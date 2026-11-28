@@ -144,7 +144,7 @@ internal static class CudaEpProbeRunner
             return null;
         }
 
-        ProbeCache.ApplyPrepend(cached.Prepend);
+        WindowsCudaRuntimeDiscovery.PrependToPath(cached.Prepend);
         return new CudaEpProbeResult(true, $"CUDA execution provider viability proven by a recent probe (cached). {cached.Detail}");
     }
 
@@ -164,7 +164,7 @@ internal static class CudaEpProbeRunner
         CudaEpProbeResult repaired = SpawnProbe(candidates);
         if (repaired.Success)
         {
-            ProbeCache.ApplyPrepend(candidates);
+            WindowsCudaRuntimeDiscovery.PrependToPath(candidates);
             ProbeCache.Write(new ProbeCacheEntry(fingerprint, true, candidates.ToArray(), repaired.Detail));
             return new CudaEpProbeResult(
                 true,
@@ -313,22 +313,6 @@ internal static class ProbeCache
     }
 
     /// <summary>
-    /// Applies a winning pairing to this process's PATH exactly as discovery would, so the
-    /// real CUDA session creation inherits the environment the probe validated empirically.
-    /// </summary>
-    public static void ApplyPrepend(IReadOnlyList<string> directories)
-    {
-        if (directories.Count == 0)
-        {
-            return;
-        }
-
-        string current = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        string addition = string.Join(Path.PathSeparator, directories);
-        Environment.SetEnvironmentVariable("PATH", addition + Path.PathSeparator + current);
-    }
-
-    /// <summary>
     /// Fingerprints the machine inputs that determine the probe outcome: the identities of the
     /// cuDNN the loader resolves, the CUDA runtime, the nvcuda driver dll (driver updates are
     /// a probe-relevant change), and the ORT binary. Any change to an input invalidates the
@@ -343,32 +327,10 @@ internal static class ProbeCache
         return string.Join('|', new[]
         {
             FileFingerprint(WindowsCudaRuntimeDiscovery.ResolveCudnnOnSearchPath()),
-            FileFingerprint(ResolveFirstCudaRuntimeOnSearchPath()),
+            FileFingerprint(WindowsCudaRuntimeDiscovery.ResolveCudaRuntimeOnSearchPath()),
             FileFingerprint(File.Exists(nvcuda) ? nvcuda : null),
             FileFingerprint(File.Exists(ort) ? ort : null),
         });
-    }
-
-    private static string? ResolveFirstCudaRuntimeOnSearchPath()
-    {
-        string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        foreach (string dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-        {
-            try
-            {
-                string? cudart = Directory.EnumerateFiles(dir, "cudart64_*.dll").FirstOrDefault();
-                if (cudart is not null)
-                {
-                    return cudart;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Unreadable PATH entries carry no fingerprint information.
-            }
-        }
-
-        return null;
     }
 
     private static string FileFingerprint(string? path)

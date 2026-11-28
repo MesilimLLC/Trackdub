@@ -266,8 +266,45 @@ public static class WindowsCudaRuntimeDiscovery
     private static bool ContainsCudaMajorSegment(string directory, string major) =>
         directory.Split(Path.DirectorySeparatorChar).Any(segment => segment.StartsWith(major + ".", StringComparison.Ordinal));
 
-    private static void PrependToPath(List<string> directories)
+    /// <summary>
+    /// The CUDA runtime dll (cudart64_*.dll, any version) the native loader would resolve
+    /// through the same search order as <see cref="ResolveCudnnOnSearchPath"/>, or null when no
+    /// CUDA runtime is loadable by name. Resolution knowledge lives here so every consumer
+    /// (discovery itself, the probe fingerprint) shares one approximation of the loader order.
+    /// </summary>
+    internal static string? ResolveCudaRuntimeOnSearchPath()
     {
+        foreach (string dir in SearchPathDirectories())
+        {
+            try
+            {
+                string? cudart = Directory.EnumerateFiles(dir, "cudart64_*.dll").FirstOrDefault();
+                if (cudart is not null)
+                {
+                    return cudart;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Unreadable PATH entries carry no resolution information.
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Prepends directories to this process's PATH. Single owner of CUDA search-environment
+    /// mutation: discovery uses it for repair, the probe viability module uses it to apply an
+    /// empirically validated pairing so real session creation inherits the probed environment.
+    /// </summary>
+    internal static void PrependToPath(IReadOnlyList<string> directories)
+    {
+        if (directories.Count == 0)
+        {
+            return;
+        }
+
         string current = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
         string addition = string.Join(Path.PathSeparator, directories);
         Environment.SetEnvironmentVariable("PATH", addition + Path.PathSeparator + current);
