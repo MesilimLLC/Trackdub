@@ -15,7 +15,7 @@ internal static class WorkerIpcFixtures
         byte[] bytes = new byte[WavByteCount];
         for (int index = 0; index < bytes.Length; index++)
         {
-            bytes[index] = (byte)((index * 31 + 17) % 251);
+            bytes[index] = (byte)(((index * 31) + 17) % 251);
         }
 
         return bytes;
