@@ -398,7 +398,7 @@ internal static partial class OnnxExecutionSessionFactory
         // identity unresolved and let the EP append path proceed without cross-process cache reuse.
         string libraryName = OperatingSystem.IsLinux()
             ? "libnvinfer.so.10"
-            : OperatingSystem.IsWindows() ? "nvinfer.dll" : string.Empty;
+            : OperatingSystem.IsWindows() ? "nvinfer_10.dll" : string.Empty;
         if (libraryName.Length == 0)
         {
             return false;

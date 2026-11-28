@@ -396,7 +396,7 @@ internal static class ProbeCache
         };
         if (kind == NativeGpuProbeKind.TensorRt)
         {
-            inputs.Add(FileFingerprint(WindowsCudaRuntimeDiscovery.ResolveOnSearchPath("nvinfer.dll")));
+            inputs.Add(FileFingerprint(WindowsCudaRuntimeDiscovery.ResolveOnSearchPath("nvinfer_10.dll")));
         }
 
         return string.Join('|', inputs);

@@ -24,7 +24,7 @@ internal static class NativeTensorRtLibraryProbe
             return false;
         }
 
-        string pattern = OperatingSystem.IsWindows() ? "nvinfer.dll" : "libnvinfer.so*";
+        string pattern = OperatingSystem.IsWindows() ? "nvinfer_10.dll" : "libnvinfer.so*";
         return EnumerateFiles(directory, pattern).Any();
     }
 
