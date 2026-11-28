@@ -101,9 +101,10 @@ implemented.
 An opt-in **cloud render tier** is in a proof of concept with SnapSoft on AWS. The
 headless pipeline is packaged as a Linux GPU container (the `Dockerfile` `server`
 target, published to GHCR), and two cloud presets are defined: English to Spanish and
-English to Chinese. The AWS infrastructure and the worker job loop are SnapSoft's POC
-deliverables and are not in this repository yet. No run on the target AWS GPU instances
-has happened. See [Headless and cloud render](#headless-and-cloud-render).
+English to Chinese. EN→ES and EN→ZH each ran end to end on AWS on 2026-11-21 (one clip
+per direction, from a published `server` image on a G6/L4 instance); later L4 runs
+failed at export. The AWS infrastructure and the worker job loop are SnapSoft's POC
+deliverables and are not in this repository yet. See [Headless and cloud render](#headless-and-cloud-render).
 
 ## Commercial model
 
