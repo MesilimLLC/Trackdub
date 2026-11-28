@@ -1,5 +1,24 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "console-fireworks-ai": {
+      "name": "Fireworks via OpenCode Console",
+      "env": ["OPENCODE_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "https://opencode.ai/inference/custom/conn_01M8H2RS7NJW60KVM4ENRAD8X7",
+        "apiKey": "{env:OPENCODE_API_KEY}"
+      },
+      "models": {
+        "accounts/fireworks/models/inkling-2-small": {
+          "name": "Inkling 2 Small"
+        },
+        "accounts/fireworks/models/minimax-m3p1-flash": {
+          "name": "MiniMax M3.1 Flash"
+        }
+      }
+    }
+  },
   "mcp": {
     "nvidia-cuda-docs": {
       "type": "remote",

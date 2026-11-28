@@ -31,8 +31,8 @@ jobs:
     uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-bot.yml@v1
     with:
       prompt: ${{ inputs.prompt }}
-      models-review: meta:muse-spark-1.3
-      models-fix: meta:muse-ember-1.0
+      models-review: console-fireworks-ai/accounts/fireworks/models/inkling-2-small
+      models-fix: console-fireworks-ai/accounts/fireworks/models/minimax-m3p1-flash
     secrets:
-      MODEL_API_KEY: ${{ secrets.MODEL_API_KEY }}
+      OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
       CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
