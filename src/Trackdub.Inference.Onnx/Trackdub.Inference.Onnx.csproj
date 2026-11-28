@@ -28,6 +28,9 @@
     <OutputPath>$(MSBuildThisFileDirectory)bin\$(Configuration)\$(TargetFramework)\stock-ort\</OutputPath>
     <IntermediateOutputPath>$(MSBuildThisFileDirectory)obj\$(Configuration)\$(TargetFramework)\stock-ort\</IntermediateOutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- The stock CUDA worker never uses Windows ML: its publish excludes the WinML payload, so the
+         windows-targeted compilation must not execute WinML catalog or resolver paths. -->
+    <DefineConstants>$(DefineConstants);TRACKDUB_ORT_STOCK</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

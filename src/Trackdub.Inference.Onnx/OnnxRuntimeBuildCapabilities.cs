@@ -10,7 +10,7 @@ namespace Trackdub.Inference.Onnx;
 /// </summary>
 public static class OnnxRuntimeBuildCapabilities
 {
-#if WINDOWS
+#if WINDOWS && !TRACKDUB_ORT_STOCK
     public static bool SupportsWindowsMlRoutes { get; } = true;
 #else
     public static bool SupportsWindowsMlRoutes { get; } = false;
