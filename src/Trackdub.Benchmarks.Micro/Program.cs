@@ -4,8 +4,16 @@ namespace Trackdub.Benchmarks.Micro;
 
 public static class Program
 {
-    public static void Main(string[] args)
+    public static async Task<int> Main(string[] args)
     {
+        if (string.Equals(
+                Environment.GetEnvironmentVariable(WorkerIpcEchoHost.EnvironmentVariable),
+                "1",
+                StringComparison.Ordinal))
+        {
+            return await WorkerIpcEchoHost.RunAsync().ConfigureAwait(false);
+        }
+
         if (args.Length == 0)
         {
             args =
@@ -18,5 +26,6 @@ public static class Program
         }
 
         BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);
+        return 0;
     }
 }

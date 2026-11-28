@@ -52,14 +52,44 @@ It is not a blanket win when methods really suspend:
 - `Task.Yield` was 15-16% faster and allocated 28% less, but this case includes thread-pool
   scheduling noise and should not be treated as proof for all suspension-heavy code.
 
+## Worker IPC measurement
+
+`WorkerIpcSerializationBenchmarks` and `WorkerIpcProcessBenchmarks` extend the probe to the real
+inference-worker shape. The process benchmark uses the production `InferenceWorkerClient` against
+a deterministic echo worker. The worker performs no inference; it answers the real framed JSON
+protocol with a representative 256 KiB TTS WAV payload. Two repetitions used the same compiler-mode
+builds, `InProcess`, 3 warmups, 8 iterations, and a 100 ms target iteration time.
+
+Means are in microseconds. Allocation is per client benchmark operation and does not include the
+child worker process.
+
+| Benchmark | Baseline means | Runtime Async means | Runtime time ratio | Baseline alloc | Runtime alloc |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `TtsRoundTrip` | 6340.3, 7099.7 us | 6903.9, 7725.7 us | 1.088-1.089x | 2086.2 KiB | 2033.9 KiB |
+| `EncodeTtsWavBase64` | 74.8, 77.3 us | 73.6, 81.3 us | 0.984-1.051x | 683.0 KiB | 683.0 KiB |
+| `DecodeTtsWavBase64` | 70.4, 74.9 us | 73.0, 82.7 us | 1.036-1.103x | 256.6 KiB | 256.7 KiB |
+| `WriteTtsResultFrame` | 1270.0, 1195.0 us | 1089.0, 1323.7 us | 0.857-1.108x | 1126.1 KiB | 1189.2 KiB |
+| `ReadTtsResultFrame` | 2462.8, 2958.8 us | 2796.6, 3214.9 us | 1.087-1.136x | 1525.5 KiB | 1514.8 KiB |
+
+The production-shaped round trip was consistently about 9% slower with Runtime Async. Managed
+allocation in the client was only about 2.5% lower. The pure base64 operations were neutral within
+noise, as expected because they contain no async machinery. Frame write results were inconsistent
+across repetitions, while frame reads were consistently slower.
+
+This confirms the cost-structure concern: the worker IPC path is dominated by JSON framing, base64,
+large-buffer copying, process pipes, and correlation machinery. Runtime Async does not provide a
+representative workload win here; it shows a measurable regression instead.
+
 ## Decision
 
-Do not enable Runtime Async repo-wide yet. The feature is compile-compatible with Trackdub and the
-synchronous-completion wins are substantial, but the suspension regressions are also substantial.
-Trackdub's important paths contain both shapes: cache hits and already-completed orchestration on
-one side, process, file, network, and inference-worker waits on the other. A global switch is not
-justified until a representative Trackdub workload shows that the wins dominate the regressions.
+Do not enable Runtime Async repo-wide. The feature is compile-compatible with Trackdub and the
+synchronous-completion microbenchmark wins are substantial, but real suspension-heavy shapes regress
+and the production-shaped worker IPC round trip is consistently slower. A global switch would trade
+a possible cache-hit orchestration improvement for a measurable regression in an important process
+IPC path.
 
-The next useful measurement is a realistic worker IPC or process-streaming benchmark, not another
-isolated task primitive benchmark. Such a benchmark should separate serialization/copying costs
-from await machinery so a nanosecond-scale regression is not hidden behind millisecond-scale I/O.
+If Runtime Async is reconsidered, the only defensible path is narrow per-project adoption after
+profiling proves that the project is dominated by completed-async cache-hit orchestration rather
+than process, file, network, or worker waits. The higher-value optimization for worker IPC is not
+async machinery: it is reducing JSON/base64 representation and copy costs, for example through
+length-prefixed binary audio frames or another binary attachment mechanism.

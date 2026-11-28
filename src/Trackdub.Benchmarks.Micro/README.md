@@ -12,6 +12,7 @@ truth for end-to-end media/model/provider evidence.
 - LatentSync tensor preprocessing
 - Kokoro and CosyVoice tokenizer encoding
 - Runtime Async compiler-mode comparison
+- Inference-worker IPC serialization and process round-trip comparison
 - Opt-in raw single-input ONNX graph execution
 
 The project references only `Trackdub.Inference.Onnx` and BenchmarkDotNet plus
@@ -65,6 +66,32 @@ numbers are still compared like-for-like across two separate builds and processe
 Compare like-for-like benchmark names in the exported JSON. Keep these results separate from
 `BenchmarkEvidenceReport`; they measure compiler/runtime async machinery, not end-to-end pipeline
 readiness.
+
+## Inference-worker IPC comparison
+
+`WorkerIpcSerializationBenchmarks` isolates base64 conversion plus framed JSON write/read costs.
+`WorkerIpcProcessBenchmarks` uses the production `InferenceWorkerClient` against the benchmark
+assembly running as a deterministic echo worker. The echo worker performs no inference; it answers
+the real protocol with a representative 256 KiB TTS WAV payload. This keeps process pipes, client
+read-loop correlation, serialization, and base64 costs in the measurement while excluding model
+execution and cold-start noise.
+
+Run it with the same two-output compiler-mode procedure as Runtime Async, changing only the filter:
+
+```bash
+dotnet /tmp/trackdub-async-builds/baseline/Trackdub.Benchmarks.Micro.dll \
+  --filter "Trackdub.Benchmarks.Micro.WorkerIpc*" \
+  --inProcess --iterationTime 100 --warmupCount 3 --iterationCount 8 \
+  --exporters fulljson --artifacts /tmp/trackdub-worker-ipc-baseline
+
+dotnet /tmp/trackdub-async-builds/runtime/Trackdub.Benchmarks.Micro.dll \
+  --filter "Trackdub.Benchmarks.Micro.WorkerIpc*" \
+  --inProcess --iterationTime 100 --warmupCount 3 --iterationCount 8 \
+  --exporters fulljson --artifacts /tmp/trackdub-worker-ipc-runtime
+```
+
+The child echo worker is selected through `TRACKDUB_BDN_WORKER_IPC_ECHO=1`, which the benchmark
+process sets only while starting its child worker.
 
 ## Model-backed benchmarks
 
