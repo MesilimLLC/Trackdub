@@ -290,6 +290,77 @@ public sealed class DependencyGraphTests
     }
 
     [Fact]
+    public void InferenceWorkerDeclaresWindowsRuntimeIdentifiers()
+    {
+        XDocument worker = XDocument.Load(Path.Join(FindRepoRoot(), "src", "Trackdub.InferenceWorker", "Trackdub.InferenceWorker.csproj"));
+        string[] runtimeIdentifiers = worker.Descendants("RuntimeIdentifiers").Single().Value
+            .Split(';', StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Contains("win-x64", runtimeIdentifiers);
+        Assert.Contains("win-arm64", runtimeIdentifiers);
+    }
+
+    [Fact]
+    public void InferenceWorkerPublishIncludesStockCudaNativeAssets()
+    {
+        XDocument worker = XDocument.Load(Path.Join(FindRepoRoot(), "src", "Trackdub.InferenceWorker", "Trackdub.InferenceWorker.csproj"));
+
+        Assert.Contains(
+            worker.Descendants("PackageReference"),
+            reference => reference.Attribute("Include")?.Value == "Microsoft.ML.OnnxRuntime.Gpu.Windows" &&
+                         reference.Attribute("IncludeAssets")?.Value == "native");
+        Assert.Contains(
+            worker.Descendants("PackageReference"),
+            reference => reference.Attribute("Include")?.Value == "Microsoft.ML.OnnxRuntimeGenAI.Cuda" &&
+                         reference.Attribute("IncludeAssets")?.Value == "native");
+    }
+
+    [Fact]
+    public void InferenceWorkerPublishExcludesWinMlRuntimePayload()
+    {
+        XDocument worker = XDocument.Load(Path.Join(FindRepoRoot(), "src", "Trackdub.InferenceWorker", "Trackdub.InferenceWorker.csproj"));
+
+        Assert.Contains(
+            worker.Descendants("PackageReference"),
+            reference => reference.Attribute("Include")?.Value == "Microsoft.Windows.AI.MachineLearning" &&
+                         reference.Attribute("ExcludeAssets")?.Value == "runtime;native");
+        Assert.Contains(
+            worker.Descendants("PackageReference"),
+            reference => reference.Attribute("Include")?.Value == "Microsoft.ML.OnnxRuntimeGenAI.WinML" &&
+                         reference.Attribute("ExcludeAssets")?.Value == "build;runtime;native");
+    }
+
+    [Fact]
+    public void StockInferenceOnnxOutputDropsWinMlPayloadItems()
+    {
+        XDocument inferenceOnnx = XDocument.Load(Path.Join(FindRepoRoot(), "src", "Trackdub.Inference.Onnx", "Trackdub.Inference.Onnx.csproj"));
+        XElement stockTarget = inferenceOnnx.Descendants("Target")
+            .Single(target => target.Attribute("Name")?.Value == "ReferenceStockManagedOrt");
+
+        Assert.Contains(
+            stockTarget.Descendants("ReferenceCopyLocalPaths"),
+            item => item.Attribute("Remove")?.Value == "@(ReferenceCopyLocalPaths)" && HasWinMlPayloadRemovalCondition(item));
+        Assert.Contains(
+            stockTarget.Descendants("None"),
+            item => item.Attribute("Remove")?.Value == "@(None)" && HasWinMlPayloadRemovalCondition(item));
+        Assert.Contains(
+            stockTarget.Descendants("Content"),
+            item => item.Attribute("Remove")?.Value == "@(Content)" && HasWinMlPayloadRemovalCondition(item));
+    }
+
+    [Fact]
+    public void InferenceWorkerLockFileIncludesWindowsRuntimeIdentifierGraphs()
+    {
+        var repoRoot = FindRepoRoot();
+        string lockFile = Path.Join(repoRoot, "src", "Trackdub.InferenceWorker", "packages.lock.json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(lockFile));
+        JsonElement dependencies = document.RootElement.GetProperty("dependencies");
+
+        Assert.True(dependencies.TryGetProperty("net11.0-windows10.0.19041/win-x64", out _));
+        Assert.True(dependencies.TryGetProperty("net11.0-windows10.0.19041/win-arm64", out _));
+    }
+
+    [Fact]
     public void DnnlNativePackageScriptRejectsArm64Hosts()
     {
         var repoRoot = FindRepoRoot();
@@ -455,6 +526,10 @@ public sealed class DependencyGraphTests
         return normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase) ||
                normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool HasWinMlPayloadRemovalCondition(XElement item) =>
+        (item.Attribute("Condition")?.Value.Contains("microsoft.ml.onnxruntimegenai.winml", StringComparison.OrdinalIgnoreCase) ?? false) &&
+        (item.Attribute("Condition")?.Value.Contains("microsoft.windows.ai.machinelearning", StringComparison.OrdinalIgnoreCase) ?? false);
 
     private static void AssertDnnlRuntimeAssetExclusion(string projectPath, params string[] packageNames)
     {

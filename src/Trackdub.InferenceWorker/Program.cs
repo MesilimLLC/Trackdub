@@ -10,7 +10,7 @@ using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
-// ORT 1.30 inference worker (ADR-0017). Standard output carries protocol messages only; all
+// ORT 1.32 inference worker (ADR-0017). Standard output carries protocol messages only; all
 // diagnostics go to standard error, which the application keeps as the crash tail.
 Stream input = Console.OpenStandardInput();
 Stream output = Console.OpenStandardOutput();

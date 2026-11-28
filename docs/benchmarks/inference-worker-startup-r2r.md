@@ -46,9 +46,12 @@ ORT 1.32 binary, and the `runtimes/win-x64/native` slot lacked the stock ORT pro
 For measurement only, both temporary publish trees were corrected by copying the pinned
 `microsoft.ml.onnxruntime.gpu.windows/1.32.0` native DLLs into the root and runtime slot.
 
-The current production composition copies the worker build output tree, not this broken publish
-output, so this experiment does not indicate a current production startup failure. It does mean that
-any future move to a published worker closure must first fix and validate the publish layout.
+That defect predated the measurements and has since been fixed in the worker packaging. The stock
+ORT and GenAI CUDA native assets now participate in the worker's publish closure, and the stock
+`Trackdub.Inference.Onnx` output no longer carries Windows ML native payloads forward as copy-local
+project artifacts. A current raw worker publish contains the pinned stock ORT 1.32 and GenAI CUDA
+files and completes the production hello handshake. Production composition still copies the worker
+build output tree rather than this publish output.
 
 ## Real-worker hello results
 
@@ -81,8 +84,8 @@ The best measured case is about a 31 ms reduction in a roughly 450 ms worker han
 comparison shows no meaningful first-request benefit. A worker normally starts once and then remains
 resident, so this is a small one-time saving rather than a per-request win. ReadyToRun also added
 about 10 MiB to a 488 MiB temporary worker publish tree and would require a real publish-composition
-change. That packaging path is currently incorrect for the native ORT payload and would need to be
-fixed before any adoption.
+change. The native publish-layout defect found during this experiment has been fixed, but the measured
+benefit still does not justify adopting ReadyToRun.
 
 This decision is about cost/benefit, not correctness. If future real-model profiling shows that
 managed JIT is a significant part of Kokoro session construction or first synthesis, this experiment
@@ -103,8 +106,9 @@ dotnet publish src/Trackdub.InferenceWorker/Trackdub.InferenceWorker.csproj \
   -p:PublishReadyToRun=true -o <out>/worker-r2r
 ```
 
-A raw publish currently needs the native ORT layout corrected before it can handshake. After fixing
-that layout, measure hello startup in both target orders:
+Current raw publishes contain the pinned native layout. The measurements above were taken before that
+packaging fix, so their temporary publish trees were corrected manually before measurement. Measure
+hello startup in both target orders:
 
 ```bash
 dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Micro.dll \

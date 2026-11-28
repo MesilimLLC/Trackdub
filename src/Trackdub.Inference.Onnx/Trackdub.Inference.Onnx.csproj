@@ -133,7 +133,7 @@
   <Import Project="../../build/Trackdub.NativePair.targets" />
 
   <!-- NuGet selects Windows ML's managed ORT for this TFM. The worker host swaps that reference
-       for stock ORT 1.30 so its compile identity matches the CUDA native it loads. -->
+       for stock ORT 1.32 so its compile identity matches the CUDA native it loads. -->
   <!-- The inference worker handshake compares this source revision (InferenceWorkerProtocol.BuildStamp).
        The application's and the worker's compilations of this assembly share it, unlike their module IDs. -->
   <Target Name="StampTrackdubSourceRevision"
@@ -152,6 +152,12 @@
     <ItemGroup>
       <ReferencePath Remove="@(ReferencePath)" Condition="'%(Filename)' == 'Microsoft.ML.OnnxRuntime'" />
       <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'Microsoft.ML.OnnxRuntime'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                              Condition="$([System.String]::Copy('%(Identity)').Contains('microsoft.ml.onnxruntimegenai.winml')) Or $([System.String]::Copy('%(Identity)').Contains('microsoft.windows.ai.machinelearning'))" />
+      <None Remove="@(None)"
+            Condition="$([System.String]::Copy('%(Identity)').Contains('microsoft.ml.onnxruntimegenai.winml')) Or $([System.String]::Copy('%(Identity)').Contains('microsoft.windows.ai.machinelearning'))" />
+      <Content Remove="@(Content)"
+               Condition="$([System.String]::Copy('%(Identity)').Contains('microsoft.ml.onnxruntimegenai.winml')) Or $([System.String]::Copy('%(Identity)').Contains('microsoft.windows.ai.machinelearning'))" />
       <ReferencePath Include="$(PkgMicrosoft_ML_OnnxRuntime_Managed)\lib\net8.0\Microsoft.ML.OnnxRuntime.dll" />
       <ReferenceCopyLocalPaths Include="$(PkgMicrosoft_ML_OnnxRuntime_Managed)\lib\net8.0\Microsoft.ML.OnnxRuntime.dll">
         <Private>true</Private>
