@@ -197,7 +197,11 @@ internal sealed class WorkerStartupProbe
         }
 
         string fullEntry = Path.GetFullPath(entryPath);
-        string root = Path.GetDirectoryName(Path.GetDirectoryName(fullEntry)!)!;
+        string entryDirectory = Path.GetDirectoryName(fullEntry)
+            ?? throw new InvalidOperationException("Cannot resolve the Kokoro model directory.");
+        string root = string.Equals(Path.GetFileName(entryDirectory), "onnx", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(entryDirectory) ?? entryDirectory
+            : entryDirectory;
         return new StageRuntimePlan
         {
             Stage = RuntimeStage.Tts,
@@ -216,8 +220,15 @@ internal sealed class WorkerStartupProbe
         };
     }
 
-    private static ExecutionProviderKind ParseProbeProvider() =>
-        Enum.TryParse(Environment.GetEnvironmentVariable("TRACKDUB_PROBE_KOKORO_PROVIDER"), ignoreCase: true, out ExecutionProviderKind provider)
-            ? provider
-            : ExecutionProviderKind.Cuda;
+    private static ExecutionProviderKind ParseProbeProvider()
+    {
+        if (!Enum.TryParse(Environment.GetEnvironmentVariable("TRACKDUB_PROBE_KOKORO_PROVIDER"), ignoreCase: true, out ExecutionProviderKind provider)
+            || !Enum.IsDefined(provider))
+        {
+            throw new ArgumentException(
+                "Set TRACKDUB_PROBE_KOKORO_PROVIDER to a defined execution provider (for example Cpu or Cuda).");
+        }
+
+        return provider;
+    }
 }

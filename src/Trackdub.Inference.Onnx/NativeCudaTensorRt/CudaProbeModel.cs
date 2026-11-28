@@ -17,8 +17,8 @@ internal static class CudaProbeModel
 {
     public const float ProbeInputValue = -2.5f;
     public const float ProbeWeightValue = 1.0f;
-    public static readonly int[] InputShape = [1, 1, 8, 8];
-    public static readonly int[] WeightShape = [1, 1, 3, 3];
+    private static readonly int[] InputShape = [1, 1, 8, 8];
+    private static readonly int[] WeightShape = [1, 1, 3, 3];
 
     /// <summary>
     /// The probe inputs matching the model graph: the input plane filled with ProbeInputValue
@@ -39,9 +39,16 @@ internal static class CudaProbeModel
 
     public static byte[] BuildProbeModel()
     {
-        byte[] inputInfo = BuildValueInfo("x", 1, 1, 8, 8);
-        byte[] weightInfo = BuildValueInfo("w", 1, 1, 3, 3);
-        byte[] outputInfo = BuildValueInfo("y", 1, 1, 6, 6);
+        byte[] inputInfo = BuildValueInfo("x", InputShape);
+        byte[] weightInfo = BuildValueInfo("w", WeightShape);
+        byte[] outputInfo = BuildValueInfo(
+            "y",
+            [
+                InputShape[0],
+                InputShape[1],
+                InputShape[2] - WeightShape[2] + 1,
+                InputShape[3] - WeightShape[3] + 1,
+            ]);
 
         byte[] convNode = Protobuf.Concat(
             Protobuf.StringField(1, "x"),
@@ -69,7 +76,7 @@ internal static class CudaProbeModel
             Protobuf.LengthDelimited(8, opset));
     }
 
-    private static byte[] BuildValueInfo(string name, params int[] dimensions)
+    private static byte[] BuildValueInfo(string name, int[] dimensions)
     {
         byte[] shape = [];
         foreach (int dimension in dimensions)

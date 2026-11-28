@@ -129,7 +129,7 @@ async Task HandleAsync(WorkerMessage request, CancellationToken cancellationToke
         Console.Error.WriteLine($"[worker] {request.Kind} #{request.Id} failed: {ex}");
         await RespondAsync(new WorkerMessage(request.Id, InferenceWorkerProtocol.Error)
         {
-            Error = ex.ToString(),
+            Error = ex.Message,
             ErrorType = ex is OperationCanceledException ? nameof(OperationCanceledException) : ex.GetType().Name,
         }).ConfigureAwait(false);
     }

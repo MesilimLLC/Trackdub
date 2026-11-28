@@ -269,11 +269,12 @@ internal sealed record ProbeCacheEntry
 
     public bool IsFresh()
     {
+        TimeSpan age = DateTimeOffset.UtcNow - TimestampUtc;
         TimeSpan lifetime = Success ? TimeSpan.FromDays(7) : TimeSpan.FromHours(1);
-        return DateTimeOffset.UtcNow - TimestampUtc < lifetime;
+        return age >= TimeSpan.Zero && age < lifetime;
     }
 
-    public bool PrependDirectoriesExist() => Prepend.All(Directory.Exists);
+    public bool PrependDirectoriesExist() => Prepend?.All(Directory.Exists) ?? false;
 }
 
 internal static class ProbeCache

@@ -164,22 +164,28 @@ execution provider: at measurement time the CUDA EP crashed the worker process o
 machine's RTX 5070 during session creation, so CUDA timings could not be collected. The managed
 JIT cost that ReadyToRun addresses is provider-independent, so the CPU measurement still
 isolates the question. The crash was later root-caused as a runtime pairing mismatch (cuDNN
-built for CUDA 12.9 loaded against a CUDA 13 ORT), not a hardware incompatibility: with the
-correct cuDNN 13.4 pairing the worker completes CUDA warm and synthesis, and
-`WindowsCudaRuntimeDiscovery` now automates that pairing at worker startup.
+built for CUDA 12.9 loaded against a CUDA 13 ORT), not a hardware incompatibility. A cuDNN 9
+build for CUDA 13 was reported to complete CUDA warm and synthesis, but this CPU-only artifact
+does not re-run that path, so the CUDA outcome is not verified here.
+`WindowsCudaRuntimeDiscovery` makes an off-PATH NVIDIA install discoverable at worker startup,
+preferring a cuDNN directory whose path carries the CUDA toolkit major; it does not re-pair a
+cuDNN that is already loadable.
 
-The residual robustness gap this originally documented is now closed: a native failure in EP
-initialization can never surface as a catchable session-creation error, so the stock worker
-validates the CUDA EP in a sacrificial subprocess of itself (`CudaEpProbeRunner`) before any
-in-process CUDA use. The probe subprocess creates a real CUDA session over a small embedded
-Conv+Relu model (Relu alone never engages cuDNN, so it cannot detect the pairing mismatch) and
-runs one inference; if the subprocess dies, the bootstrap reports CPU as the selected provider
-and session creation routes away from CUDA entirely. Verified end to end with the mismatched
-cuDNN 12.9 forced onto PATH: the worker warms and synthesizes on CPU (secondTts 5541 ms vs
-1214 ms when the probe passes and CUDA engages) instead of dying mid-synthesis. Two honest
-costs: the first CUDA warm pays probe latency (warm rises to roughly 9-10 s in probe runs,
-since the probe subprocess spins up its own ORT+CUDA session), and session routing keys off
-`SelectedProvider` alone; the `Succeeded` flag remains diagnostic-only.
+The residual robustness gap this originally documented is now closed for CUDA requests that
+pass the static preflight: once those checks succeed, a native failure in EP initialization can
+never surface as a catchable session-creation error, so the stock worker validates the CUDA EP
+in a sacrificial subprocess of itself (`CudaEpProbeRunner`) before any in-process CUDA use. A
+static preflight failure instead returns `SelectedProvider=Cuda` with `Succeeded=false`, so it
+can still reach an in-process CUDA session without the probe. The probe subprocess creates a
+real CUDA session over a small embedded Conv+Relu model (Relu alone never engages cuDNN, so it
+cannot detect the pairing mismatch) and runs one inference; if the subprocess dies, the
+bootstrap reports CPU as the selected provider and session creation routes away from CUDA
+entirely. Verified end to end with the mismatched cuDNN 12.9 forced onto PATH: the worker warms
+and synthesizes on CPU (secondTts 5541 ms vs 1214 ms when the probe passes and CUDA engages)
+instead of dying mid-synthesis. Two honest costs: the first CUDA warm pays probe latency (warm
+rises to roughly 9-10 s in probe runs, since the probe subprocess spins up its own ORT+CUDA
+session), and session routing keys off `SelectedProvider` alone; the `Succeeded` flag remains
+diagnostic-only.
 
 Medians over 8 rounds (ms):
 
@@ -200,8 +206,8 @@ Interpretation:
   graph transformation and inference compute (the fp32 Kokoro model multi-second synthesis on
   CPU), within large run-to-run variance: firstTts ranges were 3434-8924 ms (normal) and
   4794-10920 ms (r2r).
-- The first-vs-second synthesis delta (several seconds either way) is native warm-up and input
-  shape variability, not managed JIT; ReadyToRun does not touch it.
+- The first-vs-second synthesis gap (~0.19 s normal, ~1.09 s r2r; first slower in both) is
+  native warm-up and input shape variability, not managed JIT; ReadyToRun does not touch it.
 
 Decision: unchanged, now with real-model evidence. Do not adopt worker ReadyToRun: the benefit
 is a one-time ~100 ms handshake saving against a ~10 MiB publish size increase and additional
@@ -218,4 +224,9 @@ dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Mic
   worker-startup-probe kokoro-tts 8 0 \
   normal=<out>/worker-normal/Trackdub.InferenceWorker.exe \
   r2r=<out>/worker-r2r/Trackdub.InferenceWorker.exe
+
+dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Micro.dll \
+  worker-startup-probe kokoro-tts 8 0 \
+  r2r=<out>/worker-r2r/Trackdub.InferenceWorker.exe \
+  normal=<out>/worker-normal/Trackdub.InferenceWorker.exe
 ```
