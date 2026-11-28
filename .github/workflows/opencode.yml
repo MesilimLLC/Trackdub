@@ -28,7 +28,7 @@ jobs:
       pull-requests: write
       id-token: write
       actions: read
-    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-bot.yml@v1
+    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-bot.yml@482b206efab7e29478620c0e6338f6d7a23a6ec0
     with:
       prompt: ${{ inputs.prompt }}
       models-review: console-fireworks-ai/accounts/fireworks/models/inkling-2-small
