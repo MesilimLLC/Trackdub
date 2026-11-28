@@ -187,7 +187,7 @@ rises to roughly 9-10 s in probe runs, since the probe subprocess spins up its o
 session), and session routing keys off `SelectedProvider` alone; the `Succeeded` flag remains
 diagnostic-only.
 
-Medians over 8 rounds (ms):
+Medians over 8 rounds per target, from the first (normal-first) run under Reproduce (ms):
 
 | Phase | normal | r2r | delta (r2r - normal) |
 |---|---:|---:|---:|
@@ -225,6 +225,7 @@ dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Mic
   normal=<out>/worker-normal/Trackdub.InferenceWorker.exe \
   r2r=<out>/worker-r2r/Trackdub.InferenceWorker.exe
 
+# Reversed-order control, added after the table was recorded; no result from it is reported here.
 dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Micro.dll \
   worker-startup-probe kokoro-tts 8 0 \
   r2r=<out>/worker-r2r/Trackdub.InferenceWorker.exe \
