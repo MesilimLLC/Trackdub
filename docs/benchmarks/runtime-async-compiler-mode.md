@@ -128,7 +128,7 @@ simultaneous A/B benchmark in one checkout.
 | --- | ---: | ---: | --- |
 | `TtsRoundTrip` | 6340.3-7099.7 us, 2086.2 KiB | 406.4 us, 268.5 KiB | 15.6-17.5x faster; 87.1% less client allocation |
 | `WriteTtsResultFrame` | 1195.0-1270.0 us, 1126.1 KiB | 1.4 us, 1.0 KiB | base64 and large-frame copies removed |
-| `ReadTtsResultFrame` | 2462.8-2958.8 us, 1514.6-1525.5 KiB | 157.7 us, 259.7 KiB | 15.6-18.8x faster; allocation is now essentially the returned WAV byte array |
+| `ReadTtsResultFrame` | 2462.8-2958.8 us, 1525.5 KiB | 157.7 us, 259.7 KiB | 15.6-18.8x faster; allocation is now essentially the returned WAV byte array |
 
 `WriteTtsResultFrame` writes to `Stream.Null`, so its post-change cost excludes real pipe transfer.
 That is why the process round trip is the important end-to-end IPC number. The remaining round-trip
