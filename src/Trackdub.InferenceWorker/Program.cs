@@ -71,10 +71,7 @@ async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, Cancellatio
     {
         InferenceWorkerProtocol.Hello => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
             InferenceWorkerProtocol.ToPayload(DescribeWorker())),
-        InferenceWorkerProtocol.TtsSynthesize => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
-            InferenceWorkerProtocol.ToPayload(await kokoroHost.SynthesizeAsync(
-                InferenceWorkerProtocol.FromPayload<WorkerTtsRequest>(request.Payload),
-                cancellationToken).ConfigureAwait(false))),
+        InferenceWorkerProtocol.TtsSynthesize => await CreateTtsResponseAsync(request, cancellationToken).ConfigureAwait(false),
         InferenceWorkerProtocol.TtsWarm => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
             InferenceWorkerProtocol.ToPayload(await kokoroHost.WarmAsync(
                 InferenceWorkerProtocol.FromPayload<WorkerWarmRequest>(request.Payload).Plan,
@@ -86,6 +83,20 @@ async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, Cancellatio
         _ => throw new NotSupportedException($"Unknown inference worker request '{request.Kind}'."),
     };
 
+async Task<WorkerMessage> CreateTtsResponseAsync(WorkerMessage request, CancellationToken cancellationToken)
+{
+    WorkerTtsResponse response = await kokoroHost.SynthesizeAsync(
+        InferenceWorkerProtocol.FromPayload<WorkerTtsRequest>(request.Payload),
+        cancellationToken).ConfigureAwait(false);
+    return new WorkerMessage(
+        request.Id,
+        InferenceWorkerProtocol.Result,
+        InferenceWorkerProtocol.ToPayload(response.Metadata))
+    {
+        BinaryPayload = response.WavBytes,
+    };
+}
+
 async Task HandleAsync(WorkerMessage request, CancellationToken cancellationToken)
 {
     try
@@ -96,9 +107,11 @@ async Task HandleAsync(WorkerMessage request, CancellationToken cancellationToke
     catch (Exception ex)
     {
         Console.Error.WriteLine($"[worker] {request.Kind} #{request.Id} failed: {ex}");
-        await RespondAsync(new WorkerMessage(request.Id, InferenceWorkerProtocol.Error,
-            Error: ex.Message, ErrorType: ex is OperationCanceledException ? nameof(OperationCanceledException) : ex.GetType().Name))
-            .ConfigureAwait(false);
+        await RespondAsync(new WorkerMessage(request.Id, InferenceWorkerProtocol.Error)
+        {
+            Error = ex.Message,
+            ErrorType = ex is OperationCanceledException ? nameof(OperationCanceledException) : ex.GetType().Name,
+        }).ConfigureAwait(false);
     }
     finally
     {

@@ -49,7 +49,6 @@ internal static class WorkerIpcFixtures
 
     public static WorkerTtsResult CreateWorkerTtsResult(byte[] wavBytes) =>
         new(
-            Convert.ToBase64String(wavBytes),
             wavBytes.Length / 2,
             SampleRate,
             "kokoro-benchmark",

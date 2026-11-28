@@ -95,6 +95,33 @@ Even after accounting for metadata, real pipe writes, and implementation overhea
 layer has orders of magnitude more headroom than Runtime Async. Binary audio framing is therefore a
 higher-value optimization than either Runtime Async or source-generated JSON for this payload shape.
 
+## Protocol v3 binary attachment measurement
+
+The binary-floor result was implemented as inference worker protocol v3. Control and metadata
+messages remain small JSON frames. TTS WAV bytes are no longer base64-encoded inside that JSON; the
+JSON message declares `binaryPayloadLength`, and exactly that many bytes follow the JSON frame.
+Keeping the original 4-byte JSON envelope for every message also preserves deliberate hello and
+version mismatch behavior when control messages cross old and new build combinations.
+
+The post-change run used the same host, 256 KiB payload, `InProcess` job, 3 warmups, 8 iterations,
+and 100 ms target iteration time. The pre-change values are the default-compiler baseline rows from
+the earlier Runtime Async comparison. The echo worker performs no inference, so the round trip
+measures process pipes, client correlation, protocol serialization, and payload transfer rather
+than model execution.
+
+| Benchmark | Protocol v2 JSON/base64 | Protocol v3 binary attachment | Effect |
+| --- | ---: | ---: | --- |
+| `TtsRoundTrip` | 6340.3-7099.7 us, 2086.2 KiB | 406.4 us, 268.5 KiB | 15.6-17.5x faster; 87.1% less client allocation |
+| `WriteTtsResultFrame` | 1195.0-1270.0 us, 1126.1 KiB | 1.4 us, 1.0 KiB | base64 and large-frame copies removed |
+| `ReadTtsResultFrame` | 2462.8-2958.8 us, 1514.6-1525.5 KiB | 157.7 us, 259.7 KiB | 15.6-18.8x faster; allocation is now essentially the returned WAV byte array |
+
+`WriteTtsResultFrame` writes to `Stream.Null`, so its post-change cost excludes real pipe transfer.
+That is why the process round trip is the important end-to-end IPC number. The remaining round-trip
+allocation of 268.5 KiB is close to the unavoidable 256 KiB result buffer plus small correlation and
+metadata overhead. The legacy `EncodeTtsWavBase64` and `DecodeTtsWavBase64` benchmark cases remain
+only as reference measurements for the removed representation; they no longer describe production
+TTS IPC.
+
 ## Decision
 
 Do not enable Runtime Async repo-wide. The feature is compile-compatible with Trackdub and the
@@ -105,6 +132,6 @@ IPC path.
 
 If Runtime Async is reconsidered, the only defensible path is narrow per-project adoption after
 profiling proves that the project is dominated by completed-async cache-hit orchestration rather
-than process, file, network, or worker waits. The higher-value optimization for worker IPC is not
-async machinery: it is reducing JSON/base64 representation and copy costs, for example through
-length-prefixed binary audio frames or another binary attachment mechanism.
+than process, file, network, or worker waits. The higher-value optimization for worker IPC was not
+async machinery: it was reducing JSON/base64 representation and copy costs. Protocol v3 now does
+that with binary TTS attachments, producing the large round-trip improvement measured above.

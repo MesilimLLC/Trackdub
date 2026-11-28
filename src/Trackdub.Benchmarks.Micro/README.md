@@ -69,12 +69,13 @@ readiness.
 
 ## Inference-worker IPC comparison
 
-`WorkerIpcSerializationBenchmarks` isolates base64 conversion plus framed JSON write/read costs.
-`WorkerIpcProcessBenchmarks` uses the production `InferenceWorkerClient` against the benchmark
-assembly running as a deterministic echo worker. The echo worker performs no inference; it answers
-the real protocol with a representative 256 KiB TTS WAV payload. This keeps process pipes, client
-read-loop correlation, serialization, and base64 costs in the measurement while excluding model
-execution and cold-start noise.
+`WorkerIpcSerializationBenchmarks` isolates legacy base64 reference costs, raw binary floor costs,
+and current framed protocol write/read costs. `WorkerIpcProcessBenchmarks` uses the production
+`InferenceWorkerClient` against the benchmark assembly running as a deterministic echo worker. The
+echo worker performs no inference; it answers the real protocol with a representative 256 KiB TTS
+WAV binary attachment. This keeps process pipes, client read-loop correlation, metadata
+serialization, and binary transfer costs in the measurement while excluding model execution and
+cold-start noise.
 
 Run it with the same two-output compiler-mode procedure as Runtime Async, changing only the filter:
 

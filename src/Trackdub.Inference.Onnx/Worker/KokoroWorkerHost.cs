@@ -44,7 +44,7 @@ internal sealed class KokoroWorkerHost(Func<IKokoroWorkerEngine> engineFactory) 
         return new WorkerWarmResult(plan.ModelId, summary.SelectedProvider, summary.BootstrapDetail);
     }
 
-    public async Task<WorkerTtsResult> SynthesizeAsync(WorkerTtsRequest request, CancellationToken cancellationToken)
+    public async Task<WorkerTtsResponse> SynthesizeAsync(WorkerTtsRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         StageRuntimePlan plan = RequireKokoroPlan(request.Plan);
@@ -59,14 +59,15 @@ internal sealed class KokoroWorkerHost(Func<IKokoroWorkerEngine> engineFactory) 
                 TargetDurationSeconds: request.TargetDurationSeconds),
             plan,
             cancellationToken).ConfigureAwait(false);
-        return new WorkerTtsResult(
-            Convert.ToBase64String(result.WavBytes),
-            result.DurationSamples,
-            result.SampleRate,
-            result.ModelId,
-            result.VoiceId,
-            result.Provider,
-            host.LastExecutionSummary);
+        return new WorkerTtsResponse(
+            new WorkerTtsResult(
+                result.DurationSamples,
+                result.SampleRate,
+                result.ModelId,
+                result.VoiceId,
+                result.Provider,
+                host.LastExecutionSummary),
+            result.WavBytes);
     }
 
     private IKokoroWorkerEngine GetEngine()
@@ -104,3 +105,5 @@ internal sealed class KokoroWorkerHost(Func<IKokoroWorkerEngine> engineFactory) 
         }
     }
 }
+
+internal sealed record WorkerTtsResponse(WorkerTtsResult Metadata, byte[] WavBytes);

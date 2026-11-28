@@ -204,9 +204,11 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         // completion here: the result arrived, so the out-of-process inference completed.
         ColdStartCapture.MarkInferenceCompleted(SynthesisSource);
         WorkerTtsResult result = InferenceWorkerProtocol.FromPayload<WorkerTtsResult>(response.Payload);
+        byte[] wavBytes = response.BinaryPayload
+            ?? throw new InvalidDataException("The inference worker TTS response did not include binary audio.");
         LastTtsExecutionSummary = result.ExecutionSummary;
         return new TtsSynthesisResult(
-            Convert.FromBase64String(result.WavBase64),
+            wavBytes,
             result.DurationSamples,
             result.SampleRate,
             result.ModelId,

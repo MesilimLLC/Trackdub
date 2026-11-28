@@ -30,7 +30,10 @@ public class WorkerIpcSerializationBenchmarks
         responseMessage = new WorkerMessage(
             1,
             InferenceWorkerProtocol.Result,
-            InferenceWorkerProtocol.ToPayload(result));
+            InferenceWorkerProtocol.ToPayload(result))
+        {
+            BinaryPayload = wavBytes,
+        };
 
         using var frameStream = new MemoryStream();
         InferenceWorkerProtocol.WriteAsync(frameStream, responseMessage, CancellationToken.None)
@@ -87,7 +90,7 @@ public class WorkerIpcSerializationBenchmarks
         WorkerMessage message = await InferenceWorkerProtocol.ReadAsync(responseFrameStream, CancellationToken.None)
             .ConfigureAwait(false)
             ?? throw new EndOfStreamException("The prepared worker response frame is incomplete.");
-        WorkerTtsResult result = InferenceWorkerProtocol.FromPayload<WorkerTtsResult>(message.Payload);
-        return result.WavBase64.Length;
+        _ = InferenceWorkerProtocol.FromPayload<WorkerTtsResult>(message.Payload);
+        return message.BinaryPayload?.Length ?? 0;
     }
 }

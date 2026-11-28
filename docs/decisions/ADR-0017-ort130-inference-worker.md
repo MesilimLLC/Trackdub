@@ -111,3 +111,21 @@ did under the old ORT 1.30 root.
 Decision 2 therefore narrows: **the worker hosts only native-CUDA engines** (Kokoro). GenAI stays
 in-process on Windows ML. The desktop removes `AlignOnnxRuntimeNativeForGenAi` once it consumes
 this core.
+
+## Amendment (2026-11-28): protocol v3 binary TTS attachments
+
+The worker protocol is version 3. Small control and metadata messages remain JSON in the original
+4-byte length-prefixed envelope. When a message declares `binaryPayloadLength`, exactly that many
+bytes immediately follow the JSON frame. Kokoro WAV output uses this attachment instead of base64
+text inside the JSON payload; translation and other small values remain JSON.
+
+This is not a cross-version wire compatibility guarantee. Application and worker still must be the
+same build. Keeping the original JSON envelope for control messages means an accidental old/new
+pair can still parse hello and report the version or build-stamp mismatch deliberately instead of
+failing inside an incompatible binary frame.
+
+Measured through the production client against a deterministic echo worker with a 256 KiB WAV
+payload, excluding model execution, the round trip improved from 6340.3-7099.7 us to 406.4 us
+(15.6-17.5x) and managed client allocation fell from 2086.2 KiB to 268.5 KiB. The remaining
+allocation is close to the unavoidable returned WAV byte array. Evidence:
+`docs/benchmarks/runtime-async-compiler-mode.md`.

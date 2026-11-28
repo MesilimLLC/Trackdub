@@ -38,16 +38,17 @@ internal static class WorkerIpcEchoHost
                         await WriteResultAsync(
                             output,
                             message.Id,
-                            WorkerIpcFixtures.CreateWorkerTtsResult(wavBytes)).ConfigureAwait(false);
+                            WorkerIpcFixtures.CreateWorkerTtsResult(wavBytes),
+                            wavBytes).ConfigureAwait(false);
                         break;
                     default:
                         await InferenceWorkerProtocol.WriteAsync(
                             output,
-                            new WorkerMessage(
-                                message.Id,
-                                InferenceWorkerProtocol.Error,
-                                Error: $"Unsupported benchmark echo worker request '{message.Kind}'.",
-                                ErrorType: nameof(NotSupportedException)),
+                            new WorkerMessage(message.Id, InferenceWorkerProtocol.Error)
+                            {
+                                Error = $"Unsupported benchmark echo worker request '{message.Kind}'.",
+                                ErrorType = nameof(NotSupportedException),
+                            },
                             CancellationToken.None).ConfigureAwait(false);
                         break;
                 }
@@ -62,9 +63,12 @@ internal static class WorkerIpcEchoHost
         }
     }
 
-    private static Task WriteResultAsync<T>(Stream output, long id, T result) =>
+    private static Task WriteResultAsync<T>(Stream output, long id, T result, byte[]? binaryPayload = null) =>
         InferenceWorkerProtocol.WriteAsync(
             output,
-            new WorkerMessage(id, InferenceWorkerProtocol.Result, InferenceWorkerProtocol.ToPayload(result)),
+            new WorkerMessage(id, InferenceWorkerProtocol.Result, InferenceWorkerProtocol.ToPayload(result))
+            {
+                BinaryPayload = binaryPayload,
+            },
             CancellationToken.None);
 }
