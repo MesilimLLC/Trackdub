@@ -13,6 +13,7 @@ truth for end-to-end media/model/provider evidence.
 - Kokoro and CosyVoice tokenizer encoding
 - Runtime Async compiler-mode comparison
 - Inference-worker IPC serialization and process round-trip comparison
+- WSOLA correlation search kernel comparison
 - Opt-in raw single-input ONNX graph execution
 
 The project references only `Trackdub.Inference.Onnx` and BenchmarkDotNet plus
