@@ -9,20 +9,29 @@ namespace Trackdub.Inference.Onnx.Tests.Worker;
 public sealed class WorkerSmokeRoutingTests
 {
     // The worker is a Windows executable; the Linux server image registers a client with nothing to launch.
-    [Fact]
-    public async Task Smoke_test_runs_in_process_when_no_worker_is_installed()
+    // Production Qwen CUDA translation on Windows throws without it, so only that smoke test still asks for it.
+    [Theory]
+    [InlineData(RuntimeStage.Tts, "kokoro", true, 0)]
+    [InlineData(RuntimeStage.Tts, "kokoro", false, 0)]
+    [InlineData(RuntimeStage.Translation, "qwen-genai", false, 0)]
+    [InlineData(RuntimeStage.Translation, "qwen-genai", true, 1)]
+    public async Task Smoke_without_an_installed_worker_asks_for_it_only_for_Windows_qwen(
+        RuntimeStage stage, string engineFamily, bool isWindowsHost, int expectedWorkerRequests)
     {
         var worker = new UninstalledWorkerClient();
-        var tester = new OnnxExecutionProviderSmokeTester(worker);
+        var tester = new OnnxExecutionProviderSmokeTester(worker, isWindowsHost);
 
         ExecutionProviderSmokeTestResult result = await tester.SmokeTestAsync(
             new ExecutionProviderSmokeTestRequest(
-                RuntimeStage.Tts, "onnx-community/Kokoro-82M-v1.0-ONNX", "kokoro-onnx", "kokoro", "default",
-                ExecutionProviderKind.Cuda, "/models/kokoro", "/models/kokoro/onnx/model.onnx"),
+                stage, "model-id", "model-alias", engineFamily, "default",
+                ExecutionProviderKind.Cuda, "/models/missing", "/models/missing/model.onnx"),
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(0, worker.Requests);
-        Assert.DoesNotContain("Inference worker", result.Detail ?? string.Empty);
+        Assert.False(result.Passed);
+        Assert.Equal(expectedWorkerRequests, worker.Requests);
+        Assert.Equal(
+            expectedWorkerRequests > 0,
+            (result.Detail ?? string.Empty).Contains("inference worker is not installed", StringComparison.Ordinal));
     }
 
     private sealed class UninstalledWorkerClient : IInferenceWorkerClient

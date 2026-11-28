@@ -7,6 +7,7 @@ using Trackdub.Inference.Onnx.Qwen3Asr;
 using Trackdub.Inference.Onnx.NemotronAsr;
 using Trackdub.Inference.Onnx.OpusMt;
 using Trackdub.Inference.Onnx.ParakeetTdt;
+using Trackdub.Inference.Onnx.Phi;
 using Trackdub.Inference.Onnx.CosyVoice;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.SortFormer;
@@ -38,16 +39,24 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
 
     /// <summary>
     /// Smoke-tests engine families hosted by the ORT 1.30 inference worker on CUDA through that
-    /// worker when it is installed, since this process's ONNX Runtime cannot create CUDA sessions
-    /// (ADR-0017). Hosts without the worker, such as the Linux server image, smoke test in process.
+    /// worker when it is installed, because the Windows application process's ONNX Runtime cannot
+    /// create CUDA sessions (ADR-0017). Without a worker the smoke test runs in process, as on the
+    /// Linux server image, except Windows Qwen CUDA translation, which still requires the worker.
     /// </summary>
     public OnnxExecutionProviderSmokeTester(IInferenceWorkerClient workerClient)
+        : this(workerClient, OperatingSystem.IsWindows())
+    {
+    }
+
+    internal OnnxExecutionProviderSmokeTester(IInferenceWorkerClient workerClient, bool isWindowsHost)
         : this(GenAiModelPool.Shared)
     {
         this.workerClient = workerClient ?? throw new ArgumentNullException(nameof(workerClient));
+        this.isWindowsHost = isWindowsHost;
     }
 
     private readonly IInferenceWorkerClient? workerClient;
+    private readonly bool isWindowsHost;
 
     private async Task<ExecutionProviderSmokeTestResult> SmokeTestThroughWorkerAsync(
         ExecutionProviderSmokeTestRequest request,
@@ -193,7 +202,16 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             return false;
         }
 
-        if (workerClient is not { IsInstalled: true })
+        if (workerClient is null)
+        {
+            return false;
+        }
+
+        // PhiGenAiTranslationEngine refuses this plan without the worker, so its smoke test must fail too.
+        bool workerRequired = isWindowsHost &&
+            request.Stage is RuntimeStage.Translation &&
+            string.Equals(request.EngineFamily, PhiGenAiTranslationEngine.QwenEngineFamilyName, StringComparison.OrdinalIgnoreCase);
+        if (!workerClient.IsInstalled && !workerRequired)
         {
             return false;
         }
