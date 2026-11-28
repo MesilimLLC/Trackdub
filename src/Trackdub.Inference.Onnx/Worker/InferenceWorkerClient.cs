@@ -204,8 +204,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         // completion here: the result arrived, so the out-of-process inference completed.
         ColdStartCapture.MarkInferenceCompleted(SynthesisSource);
         WorkerTtsResult result = InferenceWorkerProtocol.FromPayload<WorkerTtsResult>(response.Payload);
-        byte[] wavBytes = response.BinaryPayload
-            ?? throw new InvalidDataException("The inference worker TTS response did not include binary audio.");
+        byte[] wavBytes = RequireTtsBinaryPayload(response);
         LastTtsExecutionSummary = result.ExecutionSummary;
         return new TtsSynthesisResult(
             wavBytes,
@@ -215,6 +214,10 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             result.VoiceId,
             result.Provider);
     }
+
+    internal static byte[] RequireTtsBinaryPayload(WorkerMessage response) =>
+        response.BinaryPayload
+        ?? throw new InvalidDataException("The inference worker TTS response did not include binary audio.");
 
     public async Task<WorkerWarmResult> WarmTtsAsync(
         StageRuntimePlan plan,

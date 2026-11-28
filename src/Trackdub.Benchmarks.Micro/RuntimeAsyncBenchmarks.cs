@@ -12,6 +12,7 @@ namespace Trackdub.Benchmarks.Micro;
 public class RuntimeAsyncBenchmarks
 {
     private const int CompletedIterations = 64;
+    private const int CompletedIteratorIterations = 32;
     private const int SuspendedIterations = 32;
     private const int YieldingIterations = 8;
 
@@ -88,7 +89,7 @@ public class RuntimeAsyncBenchmarks
 
     private static async IAsyncEnumerable<int> EnumerateCompletedAsync()
     {
-        for (int index = 0; index < SuspendedIterations; index++)
+        for (int index = 0; index < CompletedIteratorIterations; index++)
         {
             await Task.CompletedTask.ConfigureAwait(false);
             yield return index;

@@ -43,7 +43,7 @@ run the produced assembly directly:
 
 ```bash
 dotnet build src/Trackdub.Benchmarks.Micro/Trackdub.Benchmarks.Micro.csproj -c Release \
-  --no-restore --no-incremental --output /tmp/trackdub-async-builds/baseline
+  --no-incremental --output /tmp/trackdub-async-builds/baseline
 dotnet /tmp/trackdub-async-builds/baseline/Trackdub.Benchmarks.Micro.dll \
   --filter "Trackdub.Benchmarks.Micro.RuntimeAsyncBenchmarks.*" \
   --inProcess --iterationTime 50 --warmupCount 3 --iterationCount 8 \

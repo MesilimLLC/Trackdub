@@ -91,6 +91,16 @@ public sealed class InferenceWorkerProtocolTests
     }
 
     [Fact]
+    public void MissingTtsBinaryAttachment_IsRejectedByClientGuard()
+    {
+        var response = new WorkerMessage(11, InferenceWorkerProtocol.Result);
+
+        InvalidDataException error = Assert.Throws<InvalidDataException>(
+            () => InferenceWorkerClient.RequireTtsBinaryPayload(response));
+        Assert.Contains("did not include binary audio", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TruncatedBinaryAttachment_ThrowsEndOfStream()
     {
         using var stream = await CreateRawJsonFrameAsync(new WorkerMessage(11, InferenceWorkerProtocol.Result)

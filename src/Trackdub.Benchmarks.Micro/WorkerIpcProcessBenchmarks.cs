@@ -23,8 +23,8 @@ public class WorkerIpcProcessBenchmarks
     public void Setup()
     {
         previousEchoValue = Environment.GetEnvironmentVariable(WorkerIpcEchoHost.EnvironmentVariable);
-        Environment.SetEnvironmentVariable(WorkerIpcEchoHost.EnvironmentVariable, "1");
         client = new InferenceWorkerClient(WorkerIpcFixtures.GetWorkerExecutablePath());
+        Environment.SetEnvironmentVariable(WorkerIpcEchoHost.EnvironmentVariable, "1");
         try
         {
             WorkerHelloResult hello = client.TryGetHelloAsync(CancellationToken.None)

@@ -11,9 +11,11 @@ Should Trackdub enable .NET 11 runtime-native async (`runtime-async=on`) repo-wi
   hidden behind an indirect call.
 - Two Release builds of the same source: default compiler async and `-p:Features=runtime-async=on`.
 - The mode switch was verified by inspecting the produced benchmark assembly: the default build
-  contains compiler-generated `<...>d__` state-machine type names and the runtime-async build does
-  not. The runtime-async benchmark assembly was also smaller (24,064 bytes versus 29,696 bytes in
-  the measured comparison pair).
+  contains compiler-generated `<...>d__` state-machine type names for the task-returning methods,
+  while the runtime-async build does not. Async iterators are the exception in SDK 11.0.100:
+  `<EnumerateCompletedAsync>d__` remains in both assemblies, so the iterator row is a control
+  measurement rather than isolated Runtime Async evidence. The runtime-async benchmark assembly was
+  also smaller (24,064 bytes versus 29,696 bytes in the measured comparison pair).
 - BenchmarkDotNet ran the produced assemblies directly with `InProcessEmitToolchain`, 3 warmup
   iterations, 8 measured iterations, and a 50 ms target iteration time. Two repetitions were run
   for each mode.
@@ -43,7 +45,9 @@ Runtime Async is a large win when async methods complete synchronously:
 
 - `CompletedTaskChain` ran in 14-18% of the baseline time and reduced allocation by 98%.
 - `CompletedValueTaskChain` ran in 20-27% of the baseline time with no allocation change.
-- The already-completed async iterator case was about 8% faster with no allocation change.
+- The already-completed async iterator case was about 8% faster with no allocation change, but this
+  row is inconclusive: only two repetitions were run, no spread is available, and the iterator keeps
+  its compiler-generated state machine in both builds.
 
 It is not a blanket win when methods really suspend:
 
@@ -81,7 +85,7 @@ large-buffer copying, process pipes, and correlation machinery. Runtime Async do
 representative workload win here; it shows a measurable regression instead.
 
 A follow-up binary-floor comparison on the same 256 KiB payload measured the cost of length-prefixed
-binary audio without metadata serialization. It is not a complete protocol design, but it bounds
+binary audio without metadata serialization in a separate exploratory run. It is not a complete protocol design, but it bounds
 what binary framing could remove:
 
 | Operation | Measured cost | Allocation |
@@ -91,9 +95,12 @@ what binary framing could remove:
 | Write current JSON/base64 result frame to `Stream.Null` | 1126.5 us | 1748.5 KiB |
 | Read current JSON/base64 result frame from memory | 2699.7 us | 1514.6 KiB |
 
-Even after accounting for metadata, real pipe writes, and implementation overhead, the serialization
-layer has orders of magnitude more headroom than Runtime Async. Binary audio framing is therefore a
-higher-value optimization than either Runtime Async or source-generated JSON for this payload shape.
+The exploratory legacy write allocation of 1748.5 KiB is not directly comparable with the 1126.1 KiB
+`WriteTtsResultFrame` row above because the rows come from different runs. Treat that exact figure as
+run-dependent and use the comparison only directionally. Even after accounting for metadata, real pipe
+writes, and implementation overhead, the serialization layer has substantial headroom. Binary audio
+framing is therefore a higher-value optimization than either Runtime Async or source-generated JSON
+for this payload shape.
 
 ## Protocol v3 binary attachment measurement
 
