@@ -18,7 +18,7 @@ cost is removable?
 at production scale: 48,000 input samples (one second at 48 kHz) against a 1024-tap IR.
 Two kernels:
 
-1. `ConvolveProduction`: verbatim copy of the production nested loop.
+1. `ConvolveProduction`: verbatim copy of the former scalar production nested loop.
 2. `ConvolveTensorPrimitives`: per-tap `TensorPrimitives.MultiplyAdd` over contiguous spans,
    accumulating in place. Each output element accumulates its taps in the same ascending-tap
    order as the scalar loop, so summation order is preserved.
@@ -29,7 +29,7 @@ Measured with `--job short` on the AMD Ryzen 7 5700X3D (AVX2) reference machine,
 
 | Kernel | Mean | Ratio | Allocated |
 | --- | ---: | ---: | ---: |
-| Scalar production | 37.61 ms | 1.00 | 187.5 KB |
+| Former scalar production | 37.61 ms | 1.00 | 187.5 KB |
 | `TensorPrimitives.MultiplyAdd` | 5.04 ms | 0.13 | 187.6 KB |
 
 The JIT does not auto-vectorize the scatter-accumulate loop despite the in-code assumption:

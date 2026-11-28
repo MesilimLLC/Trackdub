@@ -5,8 +5,8 @@ namespace Trackdub.Benchmarks.Micro;
 
 // Isolates the room-tone convolution cost shapes at production scale: one second of
 // 48 kHz mono input against a 1024-tap impulse response, the maximum the convolver uses.
-// The production kernel relies on JIT auto-vectorization of the scatter-accumulate inner
-// loop; the candidate uses TensorPrimitives.MultiplyAdd per IR tap.
+// The former production kernel relied on JIT auto-vectorization of the scatter-accumulate
+// inner loop; current production and the candidate use TensorPrimitives.MultiplyAdd per IR tap.
 [BenchmarkCategory("Audio")]
 [MemoryDiagnoser]
 public class RoomToneConvolutionBenchmarks

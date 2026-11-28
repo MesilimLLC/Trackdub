@@ -70,7 +70,8 @@ internal static class RoomToneConvolver
         // 1024-tap IR) and is memory-bandwidth bound. Each output element accumulates its taps
         // in the same ascending-j order as the scalar loop.
         float[] convolved = new float[input.Length];
-        for (int j = 0; j < irNormalized.Length; j++)
+        int tapCount = Math.Min(irNormalized.Length, input.Length);
+        for (int j = 0; j < tapCount; j++)
         {
             int limit = input.Length - j;
             TensorPrimitives.MultiplyAdd(

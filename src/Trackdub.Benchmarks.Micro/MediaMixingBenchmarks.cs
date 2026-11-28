@@ -6,9 +6,10 @@ namespace Trackdub.Benchmarks.Micro;
 // Measures the media-clip mixing loop shape from PreviewRangeRenderer: per-frame linear
 // interpolation with fractional source indexing, stereo interleaved, gain applied per sample.
 // When source and render sample rates match, the stepping is exactly 1 source frame per output
-// frame and the interpolation degenerates, but production still pays the full per-frame cost.
-// The same-rate fast path is contiguous stereo AXPY: both arrays are interleaved in the same
-// order, so no deinterleaving is needed.
+// frame and the interpolation coefficients are loop-invariant, but production still pays the
+// full per-frame cost. The single-pass contiguous stereo AXPY below measures the frac == 0
+// upper bound (no deinterleaving needed); a general non-zero fractional offset requires two
+// contiguous AXPY passes over offset views.
 [BenchmarkCategory("Audio")]
 [MemoryDiagnoser]
 public class MediaMixingBenchmarks

@@ -107,6 +107,59 @@ public sealed class RoomToneConvolverTests
         Assert.Equal(input.Length, result!.Length);
     }
 
+    [Fact]
+    public void TryApply_when_input_is_shorter_than_ir_applies_reverb_without_throwing()
+    {
+        float[] input = CreateSineWave(length: 64, frequencyMultiplier: 1f);
+        float[] preRoll = CreateSineWave(length: 1024, frequencyMultiplier: 7f);
+
+        float[]? result = RoomToneConvolver.TryApply(input, preRoll);
+
+        Assert.NotNull(result);
+        Assert.Equal(input.Length, result!.Length);
+        Assert.All(result!, sample => Assert.True(float.IsFinite(sample)));
+        bool anyDifference = result!.Zip(input).Any(pair => Math.Abs(pair.First - pair.Second) > 1e-6f);
+        Assert.True(anyDifference, "Expected wet convolution to produce output different from dry input.");
+
+        // Parity check against the previous scalar scatter-accumulate loop for input.Length < ir.Length.
+        float l1Norm = preRoll.Sum(Math.Abs);
+        float[] irNormalized = preRoll.Select(s => s / l1Norm).ToArray();
+        int fadeSamples = Math.Min(32, irNormalized.Length / 4);
+        for (int i = 0; i < fadeSamples; i++)
+        {
+            irNormalized[i] *= (float)i / fadeSamples;
+        }
+
+        float[] expectedConvolved = new float[input.Length];
+        for (int j = 0; j < irNormalized.Length; j++)
+        {
+            int limit = input.Length - j;
+            for (int k = 0; k < limit; k++)
+            {
+                expectedConvolved[k + j] += irNormalized[j] * input[k];
+            }
+        }
+
+        for (int i = 0; i < input.Length; i++)
+        {
+            float expected = (input[i] * 0.80f) + (expectedConvolved[i] * 0.20f);
+            Assert.InRange(result![i] - expected, -1e-5f, 1e-5f);
+        }
+    }
+
+    [Fact]
+    public void TryApply_when_input_has_single_sample_shorter_than_ir_does_not_throw()
+    {
+        float[] input = [0.5f];
+        float[] preRoll = CreateSineWave(length: 512);
+
+        float[]? result = RoomToneConvolver.TryApply(input, preRoll);
+
+        Assert.NotNull(result);
+        Assert.Single(result!);
+        Assert.True(float.IsFinite(result![0]));
+    }
+
     private static float[] CreateSineWave(int length, float amplitude = 0.5f, float frequencyMultiplier = 1f)
     {
         var samples = new float[length];
