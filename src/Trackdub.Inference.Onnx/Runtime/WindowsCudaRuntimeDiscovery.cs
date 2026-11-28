@@ -39,8 +39,10 @@ public static class WindowsCudaRuntimeDiscovery
         string? pathCudnn = ResolveCudnnOnSearchPath();
         if (pathCudnn is not null)
         {
+            // A resolved file is only trustworthy when it actually loads; a present but
+            // unloadable cuDNN (corrupt, wrong bitness) must still allow the repair below.
             string? targetMajor = ExtractCudaMajorFromCudnnPath(pathCudnn);
-            if (targetMajor is null || CudaRuntimeExists(targetMajor))
+            if (IsCuDnnLoadable() && (targetMajor is null || CudaRuntimeExists(targetMajor)))
             {
                 return [];
             }
@@ -85,8 +87,9 @@ public static class WindowsCudaRuntimeDiscovery
     internal static string? ResolveCudnnOnSearchPath()
     {
         // Approximates the native search order for a bare dll name: application directory
-        // first, then PATH in order. System32/Windows are skipped; a machine cuDNN there is
-        // not a supported installation shape.
+        // first, then PATH in order. The system directories are reached through PATH like any
+        // other entry; a machine cuDNN installed there carries no version segment, so it is
+        // treated as carrying no pairing information and the system PATH still wins.
         foreach (string dir in SearchPathDirectories())
         {
             string candidate = Path.Join(dir, "cudnn64_9.dll");
@@ -109,7 +112,7 @@ public static class WindowsCudaRuntimeDiscovery
         }
     }
 
-    private static string? ExtractCudaMajorFromCudnnPath(string cudnnPath)
+    internal static string? ExtractCudaMajorFromCudnnPath(string cudnnPath)
     {
         // NVIDIA cuDNN 9 CUDA-targeted layout: ...\CUDNN\v9.x\bin\<cuda major.minor>\x64\.
         // The CUDA target segment sits directly under "bin". Layouts without that segment
@@ -135,9 +138,11 @@ public static class WindowsCudaRuntimeDiscovery
 
     private static bool CudaRuntimeExists(string major)
     {
+        // Only locations the loader can already reach count: toolkit bins that are not yet on
+        // PATH become reachable only when discovery prepends them, so treating an off-PATH
+        // toolkit bin as "exists" would suppress the repair and leave cudart unloadable.
         string cudartName = $"cudart64_{major}.dll";
         return SearchPathDirectories()
-            .Concat(FindCudaToolkitBins())
             .Select(dir => Path.Join(dir, cudartName))
             .Any(File.Exists);
     }
@@ -201,7 +206,9 @@ public static class WindowsCudaRuntimeDiscovery
         }
 
         var bins = new List<string>();
-        foreach (string versionDir in Directory.EnumerateDirectories(cudaRoot, "v*"))
+        foreach (string versionDir in EnumerateDirectoriesSafe(cudaRoot, "v*")
+                     .OrderByDescending(static dir => ParseToolkitVersion(dir))
+                     .ThenByDescending(static dir => dir, StringComparer.OrdinalIgnoreCase))
         {
             foreach (string candidate in new[] { Path.Join(versionDir, "bin", "x64"), Path.Join(versionDir, "bin") })
             {
@@ -212,7 +219,32 @@ public static class WindowsCudaRuntimeDiscovery
             }
         }
 
-        return bins.OrderByDescending(static path => path, StringComparer.OrdinalIgnoreCase).ToList();
+        return bins;
+    }
+
+    private static IEnumerable<string> EnumerateDirectoriesSafe(string root, string pattern)
+    {
+        IReadOnlyList<string> directories;
+        try
+        {
+            directories = Directory.EnumerateDirectories(root, pattern).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return [];
+        }
+
+        return directories;
+    }
+
+    private static Version ParseToolkitVersion(string versionDir)
+    {
+        // Toolkit directories are named v<major>.<minor>; lexicographic ordering would put
+        // v9 above v13, so order by the parsed numeric version.
+        string name = Path.GetFileName(versionDir);
+        return name.Length > 1 && Version.TryParse(name.AsSpan(1), out Version? version)
+            ? version
+            : new Version(0, 0);
     }
 
     private static bool ContainsCudaRuntime(string directory)
@@ -231,7 +263,16 @@ public static class WindowsCudaRuntimeDiscovery
     {
         foreach (string bin in toolkitBins)
         {
-            string? cudart = Directory.EnumerateFiles(bin, "cudart64_*.dll").FirstOrDefault();
+            string? cudart;
+            try
+            {
+                cudart = Directory.EnumerateFiles(bin, "cudart64_*.dll").FirstOrDefault();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
             if (cudart is null)
             {
                 continue;
@@ -248,7 +289,7 @@ public static class WindowsCudaRuntimeDiscovery
         return null;
     }
 
-    private static string ChooseCuDnnDirectory(List<string> cudnnDirs, string? preferredMajor)
+    internal static string ChooseCuDnnDirectory(List<string> cudnnDirs, string? preferredMajor)
     {
         IOrderedEnumerable<string> newestFirst = cudnnDirs.OrderByDescending(static dir => dir, StringComparer.OrdinalIgnoreCase);
         if (preferredMajor is not null)

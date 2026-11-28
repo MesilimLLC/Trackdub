@@ -129,7 +129,7 @@ async Task HandleAsync(WorkerMessage request, CancellationToken cancellationToke
         Console.Error.WriteLine($"[worker] {request.Kind} #{request.Id} failed: {ex}");
         await RespondAsync(new WorkerMessage(request.Id, InferenceWorkerProtocol.Error)
         {
-            Error = ex.ToString(),
+            Error = ex.Message,
             ErrorType = ex is OperationCanceledException ? nameof(OperationCanceledException) : ex.GetType().Name,
         }).ConfigureAwait(false);
     }
@@ -212,7 +212,6 @@ async Task CancelQuietlyAsync(CancellationTokenSource source)
         // The request finished and disposed its source between lookup and cancel.
     }
 }
-
 
 // Cancel what is still running, let it finish (its sessions are released by the engine), then
 // release the engine's native ONNX Runtime sessions before the process exits.
