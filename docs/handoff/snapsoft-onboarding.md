@@ -53,9 +53,12 @@ autoscaling, production cutover. The repository's DynamoDB/Cognito job stack is 
    and every other stage on CUDA, so jobs do not use warmed engines yet.
 3. **Models come from a seeded volume**, not at image build. The SOW has build-time download. Decide at Design.
 4. **No preset is qualified.** `poc-server-zh-v1` (EN→ZH) and `poc-server-es-qwen-v1` (EN→ES) have run end to end on
-   single clips only, and audio quality is not verified. `poc-server-v1` fails at TTS warm-up on published server
-   images, because the warm-up test sends Kokoro to an inference worker those images do not ship. The fix (#689) is
-   not merged. Until an image includes it, use `poc-server-es-qwen-v1` for EN→ES.
+   single clips only, and audio quality is not verified. `poc-server-v1` fails at TTS warm-up on server images
+   published before #689, because the warm-up test sends Kokoro to an inference worker those images do not ship. The
+   first published image with the fix is
+   `ghcr.io/mesilimllc/trackdub:sha-3e8002a436f0c9b3b5315bba5604f2f4e512df50-server`
+   (`sha256:199363a6bdb34a44e60df47ffb69b9ae5934bc35fa6ab814b2945ca3f3a54943`). `poc-server-v1` has
+   not run on AWS with it; for EN→ES, `poc-server-es-qwen-v1` is the preset that has passed there.
 5. **The batch runner stack is not the SOW infrastructure.** `deploy/aws/snapsoft-poc.yaml` encrypts the bucket with
    SSE-S3, not KMS, expires `runs/` after 30 days, not 7, and has no SQS queue or orchestrator. If the SOW bucket is
    versioned, the 7-day lifecycle must also expire noncurrent versions.
@@ -65,8 +68,8 @@ autoscaling, production cutover. The repository's DynamoDB/Cognito job stack is 
 ## Models
 
 The sets are `docker/poc-server-models.txt` and `docker/poc-server-zh-models.txt`, and host preparation seeds both. The
-two Qwen3 presets, EN→ZH and EN→ES, use the second. The first includes Kokoro, which published server images cannot
-yet run (deviation 4). Source of truth for licenses and hashes:
+two Qwen3 presets, EN→ZH and EN→ES, use the second. The first includes Kokoro, which needs a server image with the #689
+fix (deviation 4). Source of truth for licenses and hashes:
 `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`.
 
 - All POC models are permissively licensed. Seven of eight require attribution, and attribution notices must stay with

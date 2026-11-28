@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Prepares one EC2 GPU host (G6/L4 or G6e/L40S) to run POC jobs with nothing left to download, so the host's
 # AMI or the /mnt/trackdub-data EBS volume can be snapshotted afterwards. Checks the host prerequisites, pulls the
-# image, seeds both POC model lists, runs health checks and verifies model hashes, stopping at the first failure.
+# image, seeds both POC model lists, runs health checks and verifies model hashes. It stops at the first failing step,
+# except that hash verification checks every model before failing.
 # The driver, Docker, NVIDIA Container Toolkit and EBS mount are checked here, not installed. Seeding and engine
 # warming are described in docs/operations/cloud-gpu-container.md.
 #
