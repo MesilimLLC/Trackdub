@@ -43,12 +43,17 @@ public sealed class StockCudaWindowsExecutionProviderBootstrapper : IExecutionPr
             // Static probes only prove the binaries load. EP viability (cuDNN/CUDA version
             // pairing, driver, GPU) is proven by the sacrificial probe subprocess, which turns
             // a native crash during real session creation into a fail-closed result here.
+            // Unlike the static-failure path, the probe failure must not report CUDA as the
+            // selected provider: session creation with CUDA crashes natively instead of throwing
+            // a managed exception, so the only survivable outcome is routing away from CUDA.
+            // Session creation routing keys off SelectedProvider (never Succeeded), so CPU is
+            // the only honest answer here.
             CudaEpProbeResult probe = CudaEpProbeRunner.Probe();
             return probe.Success
                 ? nativeResult
                 : new ExecutionProviderBootstrapResult(
                     provider,
-                    provider,
+                    ExecutionProviderKind.Cpu,
                     Succeeded: false,
                     Detail: probe.Detail,
                     FailureReason: "cuda-ep-probe-failed");
