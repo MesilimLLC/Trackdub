@@ -166,11 +166,20 @@ JIT cost that ReadyToRun addresses is provider-independent, so the CPU measureme
 isolates the question. The crash was later root-caused as a runtime pairing mismatch (cuDNN
 built for CUDA 12.9 loaded against a CUDA 13 ORT), not a hardware incompatibility: with the
 correct cuDNN 13.4 pairing the worker completes CUDA warm and synthesis, and
-`WindowsCudaRuntimeDiscovery` now automates that pairing at worker startup. A residual
-robustness fact remains: a native failure in EP initialization terminates the worker process
-rather than surfacing as a catchable session-creation error; process isolation is the
-mitigation, and the worker stderr tail (which the application captures) carries the discovery
-log for diagnosis.
+`WindowsCudaRuntimeDiscovery` now automates that pairing at worker startup.
+
+The residual robustness gap this originally documented is now closed: a native failure in EP
+initialization can never surface as a catchable session-creation error, so the stock worker
+validates the CUDA EP in a sacrificial subprocess of itself (`CudaEpProbeRunner`) before any
+in-process CUDA use. The probe subprocess creates a real CUDA session over a small embedded
+Conv+Relu model (Relu alone never engages cuDNN, so it cannot detect the pairing mismatch) and
+runs one inference; if the subprocess dies, the bootstrap reports CPU as the selected provider
+and session creation routes away from CUDA entirely. Verified end to end with the mismatched
+cuDNN 12.9 forced onto PATH: the worker warms and synthesizes on CPU (secondTts 5541 ms vs
+1214 ms when the probe passes and CUDA engages) instead of dying mid-synthesis. Two honest
+costs: the first CUDA warm pays probe latency (warm rises to roughly 9-10 s in probe runs,
+since the probe subprocess spins up its own ORT+CUDA session), and session routing keys off
+`SelectedProvider` alone; the `Succeeded` flag remains diagnostic-only.
 
 Medians over 8 rounds (ms):
 
