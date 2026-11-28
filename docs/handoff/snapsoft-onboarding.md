@@ -53,8 +53,9 @@ autoscaling, production cutover. The repository's DynamoDB/Cognito job stack is 
    and every other stage on CUDA, so jobs do not use warmed engines yet.
 3. **Models come from a seeded volume**, not at image build. The SOW has build-time download. Decide at Design.
 4. **No preset is qualified.** `poc-server-zh-v1` (EN→ZH) and `poc-server-es-qwen-v1` (EN→ES) have run end to end on
-   single clips only, and audio quality is not verified. `poc-server-v1` cannot run on the Linux server image: it uses
-   Kokoro, which needs the Windows-only inference worker. Use `poc-server-es-qwen-v1` for EN→ES.
+   single clips only, and audio quality is not verified. `poc-server-v1` fails at TTS warm-up on published server
+   images, because the warm-up test sends Kokoro to an inference worker those images do not ship. The fix (#689) is
+   not merged. Until an image includes it, use `poc-server-es-qwen-v1` for EN→ES.
 5. **The batch runner stack is not the SOW infrastructure.** `deploy/aws/snapsoft-poc.yaml` encrypts the bucket with
    SSE-S3, not KMS, expires `runs/` after 30 days, not 7, and has no SQS queue or orchestrator. If the SOW bucket is
    versioned, the 7-day lifecycle must also expire noncurrent versions.
@@ -64,8 +65,9 @@ autoscaling, production cutover. The repository's DynamoDB/Cognito job stack is 
 ## Models
 
 The sets are `docker/poc-server-models.txt` and `docker/poc-server-zh-models.txt`, and host preparation seeds both. The
-two Qwen3 presets, EN→ZH and EN→ES, use the second. The first includes Kokoro, which the Linux server image cannot run.
-Source of truth for licenses and hashes: `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`.
+two Qwen3 presets, EN→ZH and EN→ES, use the second. The first includes Kokoro, which published server images cannot
+yet run (deviation 4). Source of truth for licenses and hashes:
+`src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`.
 
 - All POC models are permissively licensed. Seven of eight require attribution, and attribution notices must stay with
   the seeded weights.
@@ -95,11 +97,14 @@ Verified:
 - Single-clip host-ready and stage timings on `g6.xlarge` and `g6e.xlarge`.
 - The Linux GPU memory reader's status line in an L4 `run.log` (#682).
 - Local RTX 5070 (WSL2) runs of Sortformer and Parakeet on classic TensorRT.
+- `poc-server-v1` end to end on one clip in a local `server` image built with the #689 change (`691d13ab`), with
+  Kokoro on CUDA (RTX 5070, WSL2).
 
 Not verified:
 - SSM Session Manager access under the instance role's inline policy.
 - EN→ZH end to end on `g6.xlarge` from a published image.
 - Any end-to-end pass on an L4 without the VRAM budget override.
+- `poc-server-v1` on AWS with the #689 fix.
 - The export overhang fit (#683) on real audio.
 - Warmed engines on G6/G6e, or L4/L40S throughput across more than one clip.
 - Spanish and Mandarin audio quality, and parity against the RTX 5070 reference.
