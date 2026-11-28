@@ -37,6 +37,10 @@ The controlled Runtime Async compiler-mode experiment and inference-worker IPC p
 are documented in [runtime-async-compiler-mode.md](runtime-async-compiler-mode.md). They are opt-in,
 use separate compilation outputs where required, and remain separate from controlled pipeline evidence.
 
+The repeated fresh-process inference-worker startup and ReadyToRun comparison is documented in
+[inference-worker-startup-r2r.md](inference-worker-startup-r2r.md). Its `worker-startup-probe` mode is
+also opt-in and does not produce `BenchmarkEvidenceReport` evidence.
+
 ## Tokenizer benchmarks
 
 Tokenizer benchmarks require cached model sidecars and are intentionally not in

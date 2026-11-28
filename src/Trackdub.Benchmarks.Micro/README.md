@@ -94,6 +94,23 @@ dotnet /tmp/trackdub-async-builds/runtime/Trackdub.Benchmarks.Micro.dll \
 The child echo worker is selected through `TRACKDUB_BDN_WORKER_IPC_ECHO=1`, which the benchmark
 process sets only while starting its child worker.
 
+## Inference-worker startup probe
+
+`worker-startup-probe` is a non-BenchmarkDotNet mode for repeated fresh-process measurements. It
+uses the production `InferenceWorkerClient`, starts each target round-robin, and reports handshake,
+optional echo TTS, and shutdown times:
+
+```bash
+dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Micro.dll \
+  worker-startup-probe hello 12 2 \
+  normal=/path/to/normal/Trackdub.InferenceWorker.exe \
+  r2r=/path/to/r2r/Trackdub.InferenceWorker.exe
+```
+
+Use `echo-tts` instead of `hello` when every target is a copy of the benchmark assembly that should
+run as the deterministic echo worker. Redirect standard output to preserve the evidence. The ReadyToRun
+experiment and decision are documented in `docs/benchmarks/inference-worker-startup-r2r.md`.
+
 ## Model-backed benchmarks
 
 Tokenizer and ONNX benchmarks are opt-in because they require cached assets:

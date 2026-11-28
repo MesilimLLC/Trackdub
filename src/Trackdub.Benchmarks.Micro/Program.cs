@@ -14,6 +14,11 @@ public static class Program
             return await WorkerIpcEchoHost.RunAsync().ConfigureAwait(false);
         }
 
+        if (args.Length > 0 && string.Equals(args[0], "worker-startup-probe", StringComparison.OrdinalIgnoreCase))
+        {
+            return await WorkerStartupProbe.RunAsync(args[1..]).ConfigureAwait(false);
+        }
+
         if (args.Length == 0)
         {
             args =
