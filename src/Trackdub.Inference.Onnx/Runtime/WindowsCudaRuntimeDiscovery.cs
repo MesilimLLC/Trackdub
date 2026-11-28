@@ -50,6 +50,23 @@ public static class WindowsCudaRuntimeDiscovery
             return [];
         }
 
+        List<string> prepend = FindPreferredPrepend();
+        if (prepend.Count == 0)
+        {
+            return [];
+        }
+
+        PrependToPath(prepend);
+        return prepend;
+    }
+
+    /// <summary>
+    /// The pairing this machine's installations support, without mutating anything: the cuDNN
+    /// build matching the newest installed CUDA toolkit major plus every toolkit runtime bin,
+    /// preferred first. Empty when no cuDNN installation is found.
+    /// </summary>
+    internal static List<string> FindPreferredPrepend()
+    {
         List<string> cudnnDirs = FindDirectoriesContaining(FindCuDnnRoots(), "cudnn64_9.dll");
         if (cudnnDirs.Count == 0)
         {
@@ -62,11 +79,10 @@ public static class WindowsCudaRuntimeDiscovery
 
         var prepend = new List<string> { cudnnDir };
         prepend.AddRange(toolkitBins);
-        PrependToPath(prepend);
         return prepend;
     }
 
-    private static string? ResolveCudnnOnSearchPath()
+    internal static string? ResolveCudnnOnSearchPath()
     {
         // Approximates the native search order for a bare dll name: application directory
         // first, then PATH in order. System32/Windows are skipped; a machine cuDNN there is
