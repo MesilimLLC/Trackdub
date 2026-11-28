@@ -57,7 +57,7 @@ autoscaling, production cutover. The repository's DynamoDB/Cognito job stack is 
    published before #689, because the warm-up test sends Kokoro to an inference worker those images do not ship. The
    first published image with the fix is
    `ghcr.io/mesilimllc/trackdub:sha-3e8002a436f0c9b3b5315bba5604f2f4e512df50-server`
-   (`sha256:199363a6bdb34a44e60df47ffb69b9ae5934bc35fa6ab814b2945ca3f3a549433`). `poc-server-v1` has
+   (`sha256:199363a6bdb34a44e60df47ffb69b9ae5934bc35fa6ab814b2945ca3f3a54943`). `poc-server-v1` has
    not run on AWS with it; for EN→ES, `poc-server-es-qwen-v1` is the preset that has passed there.
 5. **The batch runner stack is not the SOW infrastructure.** `deploy/aws/snapsoft-poc.yaml` encrypts the bucket with
    SSE-S3, not KMS, expires `runs/` after 30 days, not 7, and has no SQS queue or orchestrator. If the SOW bucket is
