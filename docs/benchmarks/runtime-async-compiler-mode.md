@@ -80,6 +80,21 @@ This confirms the cost-structure concern: the worker IPC path is dominated by JS
 large-buffer copying, process pipes, and correlation machinery. Runtime Async does not provide a
 representative workload win here; it shows a measurable regression instead.
 
+A follow-up binary-floor comparison on the same 256 KiB payload measured the cost of length-prefixed
+binary audio without metadata serialization. It is not a complete protocol design, but it bounds
+what binary framing could remove:
+
+| Operation | Measured cost | Allocation |
+| --- | ---: | ---: |
+| Write length-prefixed binary audio to `Stream.Null` | about 0 us | 0.1 KiB |
+| Read length-prefixed binary audio from memory | 49.3 us | 257.0 KiB |
+| Write current JSON/base64 result frame to `Stream.Null` | 1126.5 us | 1748.5 KiB |
+| Read current JSON/base64 result frame from memory | 2699.7 us | 1514.6 KiB |
+
+Even after accounting for metadata, real pipe writes, and implementation overhead, the serialization
+layer has orders of magnitude more headroom than Runtime Async. Binary audio framing is therefore a
+higher-value optimization than either Runtime Async or source-generated JSON for this payload shape.
+
 ## Decision
 
 Do not enable Runtime Async repo-wide. The feature is compile-compatible with Trackdub and the

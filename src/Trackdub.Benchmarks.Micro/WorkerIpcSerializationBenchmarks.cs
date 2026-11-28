@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using BenchmarkDotNet.Attributes;
 using Trackdub.Inference.Onnx.Worker;
 
@@ -16,6 +17,9 @@ public class WorkerIpcSerializationBenchmarks
     private WorkerMessage responseMessage = null!;
     private byte[] responseFrame = null!;
     private MemoryStream responseFrameStream = null!;
+    private byte[] binaryHeader = null!;
+    private byte[] binaryFrame = null!;
+    private MemoryStream binaryFrameStream = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -34,6 +38,12 @@ public class WorkerIpcSerializationBenchmarks
             .GetResult();
         responseFrame = frameStream.ToArray();
         responseFrameStream = new MemoryStream(responseFrame, writable: false);
+        binaryHeader = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(binaryHeader, wavBytes.Length);
+        binaryFrame = new byte[4 + wavBytes.Length];
+        binaryHeader.CopyTo(binaryFrame, 0);
+        wavBytes.CopyTo(binaryFrame, 4);
+        binaryFrameStream = new MemoryStream(binaryFrame, writable: false);
     }
 
     [Benchmark]
@@ -41,6 +51,26 @@ public class WorkerIpcSerializationBenchmarks
 
     [Benchmark]
     public byte[] DecodeTtsWavBase64() => Convert.FromBase64String(wavBase64);
+
+    [Benchmark]
+    public async Task<int> WriteTtsBinaryFrame()
+    {
+        await Stream.Null.WriteAsync(binaryHeader, CancellationToken.None).ConfigureAwait(false);
+        await Stream.Null.WriteAsync(wavBytes, CancellationToken.None).ConfigureAwait(false);
+        return wavBytes.Length;
+    }
+
+    [Benchmark]
+    public async Task<int> ReadTtsBinaryFrame()
+    {
+        binaryFrameStream.Position = 0;
+        byte[] header = new byte[4];
+        await binaryFrameStream.ReadExactlyAsync(header, CancellationToken.None).ConfigureAwait(false);
+        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
+        byte[] wav = new byte[length];
+        await binaryFrameStream.ReadExactlyAsync(wav, CancellationToken.None).ConfigureAwait(false);
+        return wav.Length;
+    }
 
     [Benchmark]
     public async Task<int> WriteTtsResultFrame()
