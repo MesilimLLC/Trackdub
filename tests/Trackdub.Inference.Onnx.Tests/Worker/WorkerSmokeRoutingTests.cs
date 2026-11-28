@@ -1,0 +1,66 @@
+using Trackdub.Contracts.Pipeline;
+using Trackdub.Domain;
+using Trackdub.Inference.Onnx.Runtime.Planning;
+using Trackdub.Inference.Onnx.Worker;
+using Trackdub.Inference.Runtime.Planning;
+
+namespace Trackdub.Inference.Onnx.Tests.Worker;
+
+public sealed class WorkerSmokeRoutingTests
+{
+    // The worker is a Windows executable; the Linux server image registers a client with nothing to launch.
+    // Production Qwen CUDA translation on Windows throws without it, so only that smoke test still asks for it.
+    [Theory]
+    [InlineData(RuntimeStage.Tts, "kokoro", true, 0)]
+    [InlineData(RuntimeStage.Tts, "kokoro", false, 0)]
+    [InlineData(RuntimeStage.Translation, "qwen-genai", false, 0)]
+    [InlineData(RuntimeStage.Translation, "qwen-genai", true, 1)]
+    public async Task Smoke_without_an_installed_worker_asks_for_it_only_for_Windows_qwen(
+        RuntimeStage stage, string engineFamily, bool isWindowsHost, int expectedWorkerRequests)
+    {
+        var worker = new UninstalledWorkerClient();
+        var tester = new OnnxExecutionProviderSmokeTester(worker, isWindowsHost);
+
+        ExecutionProviderSmokeTestResult result = await tester.SmokeTestAsync(
+            new ExecutionProviderSmokeTestRequest(
+                stage, "model-id", "model-alias", engineFamily, "default",
+                ExecutionProviderKind.Cuda, "/models/missing", "/models/missing/model.onnx"),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.Passed);
+        Assert.Equal(expectedWorkerRequests, worker.Requests);
+        Assert.Equal(
+            expectedWorkerRequests > 0,
+            (result.Detail ?? string.Empty).Contains("inference worker is not installed", StringComparison.Ordinal));
+    }
+
+    private sealed class UninstalledWorkerClient : IInferenceWorkerClient
+    {
+        public int Requests { get; private set; }
+
+        public bool IsInstalled => false;
+
+        public Task<WorkerHelloResult?> TryGetHelloAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<WorkerHelloResult?>(null);
+
+        public Task<WorkerTranslationResult> TranslateAsync(
+            TranslationRequest request,
+            StageRuntimePlan plan,
+            CancellationToken cancellationToken,
+            bool nonEvictingWarmup = false) =>
+            throw NotInstalled();
+
+        public Task<TtsSynthesisResult> SynthesizeTtsAsync(
+            TtsSynthesisRequest request, StageRuntimePlan plan, CancellationToken cancellationToken) =>
+            throw NotInstalled();
+
+        public Task<WorkerWarmResult> WarmTtsAsync(StageRuntimePlan plan, CancellationToken cancellationToken) =>
+            throw NotInstalled();
+
+        private InvalidOperationException NotInstalled()
+        {
+            Requests++;
+            return new InvalidOperationException("The inference worker is not installed.");
+        }
+    }
+}

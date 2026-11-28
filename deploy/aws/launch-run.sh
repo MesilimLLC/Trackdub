@@ -6,7 +6,7 @@
 #
 #   deploy/aws/launch-run.sh --image ghcr.io/mesilimllc/trackdub@sha256:<digest> \
 #     --ghcr-user <github-user> --clips-dir ./clips --target-language zh --preset poc-server-zh-v1 \
-#     --voice SPEAKER_00:qwen3:vivian --pipeline-args "--tts-rubberband-stretch"
+#     --voice SPEAKER_00:qwen3:vivian --pipeline-args "--tts-auto-stretch-to-limit"
 set -euo pipefail
 
 usage() {
@@ -28,7 +28,7 @@ Options:
   --target-language CODE Default: zh.
   --preset NAME          Default: poc-server-zh-v1 (use poc-server-es-qwen-v1 for Spanish).
   --voice SPEAKER:VOICE  Default: none; the pipeline picks a Qwen3 preset per speaker by estimated gender.
-  --pipeline-args "ARGS" Extra arguments for run pipeline, such as "--tts-rubberband-stretch".
+  --pipeline-args "ARGS" Extra arguments for run pipeline, such as "--tts-auto-stretch-to-limit".
   --repo-commit SHA      Commit whose scripts the instance uses. Default: the commit in the image tag, or HEAD.
   --ami ID               Override the Deep Learning Base GPU AMI lookup.
   --max-minutes N        Hard cost cap for the instance (default: 180).

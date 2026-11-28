@@ -101,9 +101,10 @@ implemented.
 An opt-in **cloud render tier** is in a proof of concept with SnapSoft on AWS. The
 headless pipeline is packaged as a Linux GPU container (the `Dockerfile` `server`
 target, published to GHCR), and two cloud presets are defined: English to Spanish and
-English to Chinese. The AWS infrastructure and the worker job loop are SnapSoft's POC
-deliverables and are not in this repository yet. No run on the target AWS GPU instances
-has happened. See [Headless and cloud render](#headless-and-cloud-render).
+English to Chinese. EN→ES and EN→ZH each ran end to end on AWS on 2026-11-21 (one clip
+per direction, from a published `server` image: EN→ES on `g6.xlarge` (L4), EN→ZH on `g6e.xlarge` (L40S)); later L4 runs
+failed at export. The AWS infrastructure and the worker job loop are SnapSoft's POC
+deliverables and are not in this repository yet. See [Headless and cloud render](#headless-and-cloud-render).
 
 ## Commercial model
 
@@ -200,7 +201,9 @@ per-stage project artifacts plus a structured result file (`--result-file`) and 
 progress stream (`--progress-file`) that a job runner can parse. Cloud presets fix the
 models, variants, and per-stage providers so clients choose a preset name and never
 supply commands, model IDs, or paths: `poc-server-v1` (English to Spanish) and
-`poc-server-zh-v1` (English to Chinese).
+`poc-server-zh-v1` (English to Chinese). `poc-server-v1` currently fails at TTS warm-up on
+the Linux `server` image (fix in #689, not yet merged); until an image includes it, use
+`poc-server-es-qwen-v1` for CLI runs there.
 
 The `Dockerfile` publishes two Linux GPU images: `rtx` (consumer RTX GPUs,
 TensorRT-RTX) and `server` (datacenter GPUs such as AWS G6/L4 and G6e/L40S, CUDA and
@@ -216,7 +219,7 @@ Cloudflare API (auth, job record) -> SQS -> EC2 GPU worker (trackdub run pipelin
 ```
 
 - Runbook (build, seed, warm): [docs/operations/cloud-gpu-container.md](docs/operations/cloud-gpu-container.md)
-- POC scope, model pack, provider allow-list, and open design decisions: [docs/handoff/snapsoft-onboarding.md](docs/handoff/snapsoft-onboarding.md)
+- POC status, scope, deviations, model sets, and open design decisions: [docs/handoff/snapsoft-onboarding.md](docs/handoff/snapsoft-onboarding.md)
 
 ## Solution Filters
 
