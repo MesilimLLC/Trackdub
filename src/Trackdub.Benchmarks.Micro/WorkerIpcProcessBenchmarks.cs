@@ -8,7 +8,8 @@ namespace Trackdub.Benchmarks.Micro;
 /// <summary>
 /// Exercises the production inference-worker client against a deterministic echo worker. The
 /// worker performs no inference; it answers the real framed JSON protocol with a representative
-/// TTS-sized payload so process IPC, client correlation, serialization, and base64 costs remain.
+/// TTS-sized binary attachment so process IPC, client correlation, metadata serialization, and
+/// binary transfer costs remain.
 /// </summary>
 [BenchmarkCategory("WorkerIpc")]
 [MemoryDiagnoser]

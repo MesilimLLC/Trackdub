@@ -5,8 +5,9 @@ using Trackdub.Inference.Onnx.Worker;
 namespace Trackdub.Benchmarks.Micro;
 
 /// <summary>
-/// Isolates the serialization, framing, and base64 costs in the production inference-worker
-/// protocol without hiding them inside process startup or inference latency.
+/// Isolates serialization and framing costs in the production inference-worker protocol without
+/// hiding them inside process startup or inference latency. Base64 cases are legacy reference
+/// measurements for the removed protocol v2 representation.
 /// </summary>
 [BenchmarkCategory("WorkerIpc")]
 [MemoryDiagnoser]

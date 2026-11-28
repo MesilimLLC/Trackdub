@@ -116,6 +116,12 @@ the earlier Runtime Async comparison. The echo worker performs no inference, so 
 measures process pipes, client correlation, protocol serialization, and payload transfer rather
 than model execution.
 
+Reproducibility note: the v3 post-change run used the default compiler mode on the working tree that
+became commit `5b1636fd`. The v2 baseline is historical evidence measured while the protocol v2
+implementation was present; use commit `c9307cb6` as the v2 reproduction point. The current benchmark
+source always writes protocol v3, so the table is a commit-to-commit comparison rather than a
+simultaneous A/B benchmark in one checkout.
+
 | Benchmark | Protocol v2 JSON/base64 | Protocol v3 binary attachment | Effect |
 | --- | ---: | ---: | --- |
 | `TtsRoundTrip` | 6340.3-7099.7 us, 2086.2 KiB | 406.4 us, 268.5 KiB | 15.6-17.5x faster; 87.1% less client allocation |
@@ -131,9 +137,10 @@ TTS IPC.
 
 ## Decision
 
-Do not enable Runtime Async repo-wide. The feature is compile-compatible with Trackdub and the
-synchronous-completion microbenchmark wins are substantial, but real suspension-heavy shapes regress
-and the production-shaped worker IPC round trip is consistently slower. A global switch would trade
+Do not enable Runtime Async repo-wide. The compiler-mode experiment covers the benchmark project
+and its `Trackdub.Inference.Onnx` dependency graph. The synchronous-completion microbenchmark wins
+are substantial, but real suspension-heavy shapes regress and the production-shaped worker IPC
+round trip is consistently slower. A global switch would trade
 a possible cache-hit orchestration improvement for a measurable regression in an important process
 IPC path.
 
