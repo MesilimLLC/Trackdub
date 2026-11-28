@@ -54,16 +54,7 @@ internal static class CudaEpProbeRunner
         }
 
         using var process = new Process();
-        process.StartInfo = new ProcessStartInfo
-        {
-            FileName = processPath,
-            Arguments = ProbeArgument,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
+        process.StartInfo = CreateStartInfo(processPath);
 
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
@@ -91,6 +82,21 @@ internal static class CudaEpProbeRunner
         return new CudaEpProbeResult(
             false,
             $"CUDA probe process exited with code {process.ExitCode}. {(tail.Length > 0 ? $"stderr tail: {tail}" : "No diagnostics were captured.")}");
+    }
+
+    internal static ProcessStartInfo CreateStartInfo(string processPath)
+    {
+        return new ProcessStartInfo
+        {
+            FileName = processPath,
+            Arguments = ProbeArgument,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            KillOnParentExit = true,
+        };
     }
 
     private static string Tail(string text, int maxLength) =>
