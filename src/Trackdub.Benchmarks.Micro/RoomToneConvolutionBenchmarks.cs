@@ -25,12 +25,12 @@ public class RoomToneConvolutionBenchmarks
         _irNormalized = new float[IrLength];
         for (int i = 0; i < InputLength; i++)
         {
-            _input[i] = (float)(random.NextDouble() * 2.0 - 1.0) * 0.5f;
+            _input[i] = (float)((random.NextDouble() * 2.0) - 1.0) * 0.5f;
         }
 
         for (int i = 0; i < IrLength; i++)
         {
-            _irNormalized[i] = (float)(random.NextDouble() * 2.0 - 1.0) * 0.001f;
+            _irNormalized[i] = (float)((random.NextDouble() * 2.0) - 1.0) * 0.001f;
         }
     }
 

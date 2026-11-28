@@ -26,7 +26,7 @@ public class MediaMixingBenchmarks
         _source = new float[FrameCount * 2];
         for (int i = 0; i < _source.Length; i++)
         {
-            _source[i] = (float)(random.NextDouble() * 2.0 - 1.0) * 0.5f;
+            _source[i] = (float)((random.NextDouble() * 2.0) - 1.0) * 0.5f;
         }
 
         _output = new float[FrameCount * 2];
