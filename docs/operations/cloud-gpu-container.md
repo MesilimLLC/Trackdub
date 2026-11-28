@@ -8,13 +8,15 @@ image, and the CLI image below remains one-shot.
 `poc-server-v1` uses `docker/poc-server-models.txt` (MADLAD quantized/CUDA), distinct from
 the historical TRT warm list. `seed-and-warm-gpu-worker.sh` seeds that list by default for
 `TRACKDUB_GPU_PROFILE=server`; `TRACKDUB_MODEL_SET` still overrides it.
+`poc-server-v1` fails at TTS warm-up on Linux `server` images without the #689 fix; the onboarding page lists the
+presets to use.
 No target AWS GPU readiness is established by packaging or local protocol tests.
 
 Trackdub's Linux GPU worker is a one-shot CLI container. The image contains the application/runtime; model weights, the engine cache, and LinML provider downloads live in persistent Docker volumes. Do not copy TensorRT engine cache files between GPU families, GPU models, or driver versions.
 
 ## Published images
 
-One `Dockerfile` publishes two GPU profiles from a shared `runtime-base` stage: `--target rtx` (`TRACKDUB_GPU_PROFILE=rtx`, the TensorRT-RTX route) and `--target server` (`TRACKDUB_GPU_PROFILE=server`, the AWS datacenter-GPU route: classic TensorRT plus CUDA, no TensorRT-RTX plugin or license). Neither profile bakes a VRAM budget; the session pool auto-scales its admission budget from detected GPU VRAM. The `server` image carries the CUDA-pinned `poc-server-v1` baseline; classic TensorRT is available and warmed only for the seeded, TRT-qualified graphs.
+One `Dockerfile` publishes two GPU profiles from a shared `runtime-base` stage: `--target rtx` (`TRACKDUB_GPU_PROFILE=rtx`, the TensorRT-RTX route) and `--target server` (`TRACKDUB_GPU_PROFILE=server`, the AWS datacenter-GPU route: classic TensorRT plus CUDA, no TensorRT-RTX plugin or license). Neither profile bakes a VRAM budget; the session pool auto-scales its admission budget from detected GPU VRAM. The `server` profile seeds the CUDA-pinned `poc-server-v1` model set by default, although images without the #689 fix fail that preset's TTS warm-up; classic TensorRT is available and warmed only for the seeded, TRT-qualified graphs.
 
 `.github/workflows/container-image.yml` builds `linux/amd64` for both profiles on container-related pull requests, checks the runtime, and publishes on `main`, `container-v*` tags, or manual dispatch. Every published tag carries the profile suffix:
 

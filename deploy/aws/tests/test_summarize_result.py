@@ -22,7 +22,7 @@ def stage(name, status, records=None, reason=None):
 
 
 class SummarizeResultTests(unittest.TestCase):
-    def test_overrun_failure_names_stage_and_suggests_rubberband(self):
+    def test_overrun_failure_names_stage_and_suggests_stretch_to_limit(self):
         text = result_with([
             stage("tts", "succeeded"),
             stage("export", "failed", [OVERRUN_MESSAGE], "STAGE_FAILED"),
@@ -31,8 +31,8 @@ class SummarizeResultTests(unittest.TestCase):
         line = summarize(text, exit_code=2)
 
         self.assertTrue(line.startswith("FAILED at export: Dubbed take extends 6.826 s"), line)
-        self.assertIn("--tts-rubberband-stretch", line)
-        self.assertIn("--tts-auto-stretch-max-overrun", line)
+        self.assertIn("--tts-auto-stretch-to-limit", line)
+        self.assertIn("--pipeline-args", line)
         self.assertIn("(overrun 6.826 s)", line)
 
     def test_unknown_failure_points_to_logs(self):
