@@ -137,16 +137,7 @@ internal static class CudaEpProbeRunner
     private static CudaEpProbeResult SpawnProbe(string processPath, IReadOnlyList<string>? prependOverride)
     {
         using var process = new Process();
-        process.StartInfo = new ProcessStartInfo
-        {
-            FileName = processPath,
-            Arguments = ProbeArgument,
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
+        process.StartInfo = CreateStartInfo(processPath);
 
         if (prependOverride is not null)
         {
@@ -189,6 +180,21 @@ internal static class CudaEpProbeRunner
     private static void AppendIfData(StringBuilder builder, string? data)
     {
         if (data is not null) builder.AppendLine(data);
+    }
+
+    internal static ProcessStartInfo CreateStartInfo(string processPath)
+    {
+        return new ProcessStartInfo
+        {
+            FileName = processPath,
+            Arguments = ProbeArgument,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            KillOnParentExit = true,
+        };
     }
 
     private static string Tail(string text, int maxLength) =>
