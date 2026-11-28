@@ -189,7 +189,14 @@ public class RuntimeAsyncBenchmarks
 
         public bool IsCompleted => completed;
 
-        public void OnCompleted(Action continuation) => this.continuation = continuation;
+        public void OnCompleted(Action continuation)
+        {
+            this.continuation = continuation;
+            if (completed)
+            {
+                continuation();
+            }
+        }
 
         public int GetResult() => result;
 
