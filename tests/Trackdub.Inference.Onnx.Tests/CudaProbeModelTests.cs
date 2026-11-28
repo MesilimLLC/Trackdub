@@ -15,6 +15,10 @@ public sealed class CudaProbeModelTests
         // clamps every output element to exactly 0.
         using var sessionOptions = new SessionOptions();
         using var session = new InferenceSession(CudaProbeModel.BuildProbeModel(), sessionOptions);
+        // The conv weight must be a constant initializer, not a graph input: classic TensorRT
+        // only assigns a Conv whose weights are constant, so an input 'w' would silently move
+        // the Conv to CPU and the TensorRT probe would validate nothing on the conv path.
+        Assert.Equal(["x"], session.InputMetadata.Keys);
         using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results = session.Run(CudaProbeModel.CreateInputs());
         float[] output = results[0].AsTensor<float>().ToArray();
         Assert.Equal(36, output.Length);

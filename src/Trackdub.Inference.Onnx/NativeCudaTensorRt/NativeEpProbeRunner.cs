@@ -118,7 +118,9 @@ internal static class NativeEpProbeRunner
 
         // The classic TensorRT EP with default options: no engine cache, so the probe exercises
         // a real engine build plus kernel execution against the machine's actual nvinfer/cuDNN/
-        // cudart chain every time it runs uncached.
+        // cudart chain every time it runs uncached. The probe model's Conv weight is a baked
+        // initializer (TensorRT only assigns convolutions with constant weights), so the engine
+        // really contains the conv node instead of leaving it on CPU as an unverified fallback.
         using var providerOptions = new OrtTensorRTProviderOptions();
         sessionOptions.AppendExecutionProvider_Tensorrt(providerOptions);
     }
