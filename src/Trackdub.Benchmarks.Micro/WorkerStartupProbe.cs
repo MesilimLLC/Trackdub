@@ -18,7 +18,7 @@ internal sealed class WorkerStartupProbe
         {
             options = ProbeOptions.Parse(args);
         }
-        catch (Exception ex) when (ex is ArgumentException or FormatException)
+        catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException)
         {
             Console.Error.WriteLine(ex.Message);
             Console.Error.WriteLine(ProbeOptions.Usage);

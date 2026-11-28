@@ -29,8 +29,8 @@ Two comparisons were run:
    `PublishReadyToRun=true`. Each configuration had 24 measured hello samples across two 12-sample
    runs, with the target order reversed in the second run.
 2. The benchmark echo worker published normally versus published with ReadyToRun. This isolates the
-   managed protocol and first-request path without model execution. Each configuration had 12
-   measured samples.
+   managed protocol and first-request path without model execution. Each configuration had 24
+   measured samples across two 12-sample runs, with the target order reversed in the second run.
 
 ## Publish-layout finding
 
@@ -66,10 +66,10 @@ noisy.
 
 ## Echo-worker first-request results
 
-| Configuration | Hello median | First TTS median | Second TTS median |
-| --- | ---: | ---: | ---: |
-| Normal publish | 201.6 ms | 41.7 ms | 0.570 ms |
-| ReadyToRun publish | 200.9 ms | 39.9 ms | 0.714 ms |
+| Configuration | Samples | Hello median | First TTS median | Second TTS median |
+| --- | ---: | ---: | ---: | ---: |
+| Normal publish | 24 | 225.9 ms | 43.5 ms | 0.609 ms |
+| ReadyToRun publish | 24 | 211.6 ms | 43.6 ms | 0.716 ms |
 
 The echo comparison does not show a meaningful managed first-request win. The approximately 40 ms
 first echo request is therefore better explained by first-use pipe, scheduling, correlation, and
@@ -107,10 +107,13 @@ dotnet publish src/Trackdub.InferenceWorker/Trackdub.InferenceWorker.csproj \
 ```
 
 Current raw publishes contain the pinned native layout. The measurements above were taken before that
-packaging fix, so their temporary publish trees were corrected manually before measurement. Measure
-hello startup in both target orders:
+packaging fix, so their temporary publish trees were corrected manually before measurement.
+
+Build the probe host, then measure hello startup in both target orders:
 
 ```bash
+dotnet build src/Trackdub.Benchmarks.Micro/Trackdub.Benchmarks.Micro.csproj -c Release
+
 dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Micro.dll \
   worker-startup-probe hello 12 2 \
   normal=<out>/worker-normal/Trackdub.InferenceWorker.exe \
@@ -137,6 +140,11 @@ dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Mic
   worker-startup-probe echo-tts 12 2 \
   micro-normal=<out>/micro-normal/Trackdub.Benchmarks.Micro.exe \
   micro-r2r=<out>/micro-r2r/Trackdub.Benchmarks.Micro.exe
+
+dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Micro.dll \
+  worker-startup-probe echo-tts 12 1 \
+  micro-r2r=<out>/micro-r2r/Trackdub.Benchmarks.Micro.exe \
+  micro-normal=<out>/micro-normal/Trackdub.Benchmarks.Micro.exe
 ```
 
 The probe prints one row per measured fresh process and a summary per target. Redirect standard
