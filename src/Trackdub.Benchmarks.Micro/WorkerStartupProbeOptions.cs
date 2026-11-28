@@ -31,6 +31,14 @@ internal sealed record ProbeOptions(
         }
 
         ProbeTarget[] targets = args.Skip(3).Select(ParseTarget).ToArray();
+        IGrouping<string, ProbeTarget>? duplicate = targets
+            .GroupBy(static target => target.Name, StringComparer.Ordinal)
+            .FirstOrDefault(static group => group.Count() > 1);
+        if (duplicate is not null)
+        {
+            throw new ArgumentException($"Worker target name '{duplicate.Key}' is used more than once.");
+        }
+
         return new ProbeOptions(targets, iterations, warmups, echoTts);
     }
 
