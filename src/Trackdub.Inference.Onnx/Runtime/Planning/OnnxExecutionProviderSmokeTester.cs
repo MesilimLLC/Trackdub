@@ -38,7 +38,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
 
     /// <summary>
     /// Smoke-tests engine families hosted by the ORT 1.30 inference worker on CUDA through that
-    /// worker, since this process's ONNX Runtime cannot create CUDA sessions (ADR-0017).
+    /// worker when it is installed, since this process's ONNX Runtime cannot create CUDA sessions
+    /// (ADR-0017). Hosts without the worker, such as the Linux server image, smoke test in process.
     /// </summary>
     public OnnxExecutionProviderSmokeTester(IInferenceWorkerClient workerClient)
         : this(GenAiModelPool.Shared)
@@ -192,7 +193,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             return false;
         }
 
-        if (workerClient is null)
+        if (workerClient is not { IsInstalled: true })
         {
             return false;
         }
