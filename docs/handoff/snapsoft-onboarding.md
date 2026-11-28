@@ -68,8 +68,8 @@ autoscaling, production cutover. The repository's DynamoDB/Cognito job stack is 
 ## Models
 
 The sets are `docker/poc-server-models.txt` and `docker/poc-server-zh-models.txt`, and host preparation seeds both. The
-two Qwen3 presets, EN→ZH and EN→ES, use the second. The first includes Kokoro, which needs a server image with the #689
-fix (deviation 4). Source of truth for licenses and hashes:
+two Qwen3 presets, EN→ZH and EN→ES, use the second. The first includes Kokoro, which needs a server image with the
+#689 fix (deviation 4). Source of truth for licenses and hashes:
 `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`.
 
 - All POC models are permissively licensed. Seven of eight require attribution, and attribution notices must stay with
