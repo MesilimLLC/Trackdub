@@ -18,12 +18,8 @@ internal static class Program
         var history = new BenchmarkEvidenceRepository(database);
         var onnxHistory = new UserBenchmarkRepository(database);
         var runner = new BenchmarkRunnerService(history, onnxHistory: onnxHistory);
-        var builder = AppBuilder.Configure(() => new App(runner, history))
+        return AppBuilder.Configure(() => new App(runner, history))
             .UsePlatformDetect()
             .LogToTrace();
-#if DEBUG
-        builder = builder.WithDeveloperTools();
-#endif
-        return builder;
     }
 }
