@@ -22,6 +22,12 @@ Stream output = Console.OpenStandardOutput();
 string? ortUnavailableDetail = null;
 try
 {
+    IReadOnlyList<string> prepended = Trackdub.Inference.Onnx.Runtime.WindowsCudaRuntimeDiscovery.EnsureCudaRuntimeDiscoverable();
+    if (prepended.Count > 0)
+    {
+        Console.Error.WriteLine($"[worker] CUDA runtime discovery prepended to PATH: {string.Join("; ", prepended)}");
+    }
+
     GenAiNativeRuntimeSelection.EnsureOrtLoaded(requireVerified: false);
 }
 catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
