@@ -38,9 +38,9 @@ catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundExcepti
 // Sacrificial CUDA probe mode: the parent worker spawns this process to prove the CUDA EP can
 // create a session and execute a kernel. A native EP crash kills only this throwaway process;
 // the parent converts the nonzero exit into a managed fail-closed result.
-if (args.Any(static arg => string.Equals(arg, Trackdub.Inference.Onnx.NativeCudaTensorRt.CudaEpProbeRunner.ProbeArgument, StringComparison.Ordinal)))
+if (args.Any(static arg => Trackdub.Inference.Onnx.NativeCudaTensorRt.CudaEpProbeRunner.IsProbeArgument(arg)))
 {
-    return RunCudaEpProbe();
+    return Trackdub.Inference.Onnx.NativeCudaTensorRt.CudaEpProbeRunner.RunProbeInProcess();
 }
 
 // Start the probe now so provider bootstrap does not pay its latency on the warm path.
@@ -213,44 +213,6 @@ async Task CancelQuietlyAsync(CancellationTokenSource source)
     }
 }
 
-// Sacrificial probe entry point: create a CUDA session over the tiny embedded probe model and
-// execute its single Relu kernel. Relu(-2.5) must yield exactly 0; an identity/pass-through
-// bug would return the input unchanged. Any managed failure exits nonzero; a native crash is
-// observed by the parent as a nonzero exit with whatever stderr was captured.
-int RunCudaEpProbe()
-{
-    try
-    {
-        using var sessionOptions = new SessionOptions();
-        sessionOptions.AppendExecutionProvider_CUDA(deviceId: 0);
-        using var session = new InferenceSession(Trackdub.Inference.Onnx.Runtime.CudaProbeModel.BuildProbeModel(), sessionOptions);
-        var inputTensor = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(
-            Enumerable.Repeat(Trackdub.Inference.Onnx.Runtime.CudaProbeModel.ProbeInputValue, 64).ToArray(), new[] { 1, 1, 8, 8 });
-        var weightTensor = new Microsoft.ML.OnnxRuntime.Tensors.DenseTensor<float>(
-            Enumerable.Repeat(Trackdub.Inference.Onnx.Runtime.CudaProbeModel.ProbeWeightValue, 9).ToArray(), new[] { 1, 1, 3, 3 });
-        var inputs = new List<NamedOnnxValue>
-        {
-            NamedOnnxValue.CreateFromTensor("x", inputTensor),
-            NamedOnnxValue.CreateFromTensor("w", weightTensor),
-        };
-        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results = session.Run(inputs);
-        float output = results[0].AsTensor<float>().GetValue(0);
-        if (output != 0f)
-        {
-            Console.Error.WriteLine($"[probe] Relu probe output was {output}, not 0; the CUDA kernel did not execute correctly.");
-            return 4;
-        }
-
-        Console.WriteLine(Trackdub.Inference.Onnx.NativeCudaTensorRt.CudaEpProbeRunner.SuccessMarker);
-        Console.Out.Flush();
-        return 0;
-    }
-    catch (Exception ex)
-    {
-        Console.Error.WriteLine($"[probe] CUDA probe failed: {ex}");
-        return 3;
-    }
-}
 
 // Cancel what is still running, let it finish (its sessions are released by the engine), then
 // release the engine's native ONNX Runtime sessions before the process exits.

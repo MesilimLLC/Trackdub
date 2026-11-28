@@ -1,6 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
-using Trackdub.Inference.Onnx.Runtime;
+using Trackdub.Inference.Onnx.NativeCudaTensorRt;
 
 namespace Trackdub.Inference.Onnx.Tests;
 
@@ -15,12 +15,7 @@ public sealed class CudaProbeModelTests
         // clamps every output element to exactly 0.
         using var sessionOptions = new SessionOptions();
         using var session = new InferenceSession(CudaProbeModel.BuildProbeModel(), sessionOptions);
-        var inputs = new List<NamedOnnxValue>
-        {
-            NamedOnnxValue.CreateFromTensor("x", new DenseTensor<float>(Enumerable.Repeat(CudaProbeModel.ProbeInputValue, 64).ToArray(), new[] { 1, 1, 8, 8 })),
-            NamedOnnxValue.CreateFromTensor("w", new DenseTensor<float>(Enumerable.Repeat(CudaProbeModel.ProbeWeightValue, 9).ToArray(), new[] { 1, 1, 3, 3 })),
-        };
-        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results = session.Run(inputs);
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results = session.Run(CudaProbeModel.CreateInputs());
         float[] output = results[0].AsTensor<float>().ToArray();
         Assert.Equal(36, output.Length);
         Assert.All(output, value => Assert.Equal(0f, value));

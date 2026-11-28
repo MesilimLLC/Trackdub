@@ -1,10 +1,12 @@
 using System.Text;
+using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
 
-namespace Trackdub.Inference.Onnx.Runtime;
+namespace Trackdub.Inference.Onnx.NativeCudaTensorRt;
 
 /// <summary>
 /// Builds the bytes of a minimal valid ONNX model used by the sacrificial CUDA probe process.
-/// The graph is Conv(x, w) followed by Relu, both over 1x1x1x1 float tensors: an elementwise-only
+/// The graph is Conv(x, w) followed by Relu over small float tensors sized to engage the kernel path: an elementwise-only
 /// model (Relu alone) never engages cuDNN, so it cannot reproduce the native crash class this
 /// probe exists for (cuDNN/cuDNN-runtime version mismatch, broken driver). Conv forces the CUDA
 /// EP onto the cuDNN-backed kernel path during both session creation and kernel execution.
@@ -15,6 +17,25 @@ internal static class CudaProbeModel
 {
     public const float ProbeInputValue = -2.5f;
     public const float ProbeWeightValue = 1.0f;
+    public static readonly int[] InputShape = [1, 1, 8, 8];
+    public static readonly int[] WeightShape = [1, 1, 3, 3];
+
+    /// <summary>
+    /// The probe inputs matching the model graph: the input plane filled with ProbeInputValue
+    /// and the convolution kernel filled with ProbeWeightValue. Single source of truth for the
+    /// child probe execution and the encoding-validity test.
+    /// </summary>
+    public static List<NamedOnnxValue> CreateInputs()
+    {
+        return
+        [
+            NamedOnnxValue.CreateFromTensor("x", new DenseTensor<float>(Fill(ProbeInputValue, InputShape), InputShape)),
+            NamedOnnxValue.CreateFromTensor("w", new DenseTensor<float>(Fill(ProbeWeightValue, WeightShape), WeightShape)),
+        ];
+    }
+
+    private static float[] Fill(float value, int[] shape) =>
+        Enumerable.Repeat(value, shape.Aggregate(1, static (a, b) => a * b)).ToArray();
 
     public static byte[] BuildProbeModel()
     {

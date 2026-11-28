@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.ML.OnnxRuntime;
 using System.Text;
 using System.Text.Json;
 using Trackdub.Inference.Onnx.Runtime;
@@ -36,8 +37,10 @@ internal sealed record CudaEpProbeResult(bool Success, string Detail);
 /// </remarks>
 internal static class CudaEpProbeRunner
 {
-    public const string ProbeArgument = "--probe-cuda-ep";
-    public const string SuccessMarker = "cuda-ep-probe-ok";
+    private const string ProbeArgument = "--probe-cuda-ep";
+    private const string SuccessMarker = "cuda-ep-probe-ok";
+    private const int ManagedFailureExitCode = 3;
+    private const int InvalidOutputExitCode = 4;
 
     private const int ProbeTimeoutMilliseconds = 120_000;
 
@@ -48,6 +51,44 @@ internal static class CudaEpProbeRunner
 
     /// <summary>Starts the probe in the background so bootstrap does not pay its latency later.</summary>
     public static void KickOffInBackground() => _ = Task.Run(static () => _ = Probe());
+
+    /// <summary>True when a command-line argument requests sacrificial probe mode.</summary>
+    public static bool IsProbeArgument(string? argument) =>
+        string.Equals(argument, ProbeArgument, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Child side of the probe contract, executed inside the sacrificial subprocess: create a
+    /// CUDA session over the embedded probe model and run one inference. Conv of the negative
+    /// input plane with the all-ones kernel is negative everywhere, so Relu must yield exactly
+    /// 0; an identity/pass-through bug would return the input unchanged. Any managed failure
+    /// exits nonzero; a native crash is observed by the parent as a nonzero exit with whatever
+    /// stderr was captured.
+    /// </summary>
+    public static int RunProbeInProcess()
+    {
+        try
+        {
+            using var sessionOptions = new SessionOptions();
+            sessionOptions.AppendExecutionProvider_CUDA(deviceId: 0);
+            using var session = new InferenceSession(CudaProbeModel.BuildProbeModel(), sessionOptions);
+            using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results = session.Run(CudaProbeModel.CreateInputs());
+            float output = results[0].AsTensor<float>().GetValue(0);
+            if (output != 0f)
+            {
+                Console.Error.WriteLine($"[probe] probe output was {output}, not 0; the CUDA kernel did not execute correctly.");
+                return InvalidOutputExitCode;
+            }
+
+            Console.WriteLine(SuccessMarker);
+            Console.Out.Flush();
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"[probe] CUDA probe failed: {ex}");
+            return ManagedFailureExitCode;
+        }
+    }
 
     private static CudaEpProbeResult RunProbeSafely()
     {
@@ -70,27 +111,27 @@ internal static class CudaEpProbeRunner
         }
 
         string fingerprint = ProbeCache.ComputeFingerprint();
-        CudaEpProbeResult? cached = TryUseCachedResult(fingerprint);
+        CudaEpProbeResult? cached = TryUseCachedResult();
         if (cached is not null)
         {
             return cached;
         }
 
-        CudaEpProbeResult asIs = SpawnProbe(processPath, prependOverride: null);
+        CudaEpProbeResult asIs = SpawnProbe(prependOverride: null);
         if (asIs.Success)
         {
-            ProbeCache.Write(new ProbeCacheEntry(fingerprint, true, [], asIs.Detail, DateTimeOffset.UtcNow));
+            ProbeCache.Write(new ProbeCacheEntry(fingerprint, true, [], asIs.Detail));
             return asIs;
         }
 
-        return ProbeWithRepair(processPath, fingerprint, asIs);
+        return ProbeWithRepair(asIs);
     }
 
-    private static CudaEpProbeResult? TryUseCachedResult(string fingerprint)
+    private static CudaEpProbeResult? TryUseCachedResult()
     {
         ProbeCacheEntry? cached = ProbeCache.Read();
         if (cached is null) return null;
-        if (cached.Fingerprint != fingerprint) return null;
+        if (cached.Fingerprint != ProbeCache.ComputeFingerprint()) return null;
         if (!cached.IsFresh()) return null;
 
         if (!cached.Success)
@@ -110,34 +151,35 @@ internal static class CudaEpProbeRunner
     // The as-is environment failed. Instead of degrading, try every correctly-paired
     // installation on the machine empirically: a winning correction is applied to this
     // process so the real session creation inherits it.
-    private static CudaEpProbeResult ProbeWithRepair(string processPath, string fingerprint, CudaEpProbeResult asIs)
+    private static CudaEpProbeResult ProbeWithRepair(CudaEpProbeResult asIs)
     {
+        string fingerprint = ProbeCache.ComputeFingerprint();
         IReadOnlyList<string> candidates = WindowsCudaRuntimeDiscovery.FindPreferredPrepend();
         if (candidates.Count == 0)
         {
-            ProbeCache.Write(new ProbeCacheEntry(fingerprint, false, [], asIs.Detail, DateTimeOffset.UtcNow));
+            ProbeCache.Write(new ProbeCacheEntry(fingerprint, false, [], asIs.Detail));
             return asIs;
         }
 
-        CudaEpProbeResult repaired = SpawnProbe(processPath, candidates);
+        CudaEpProbeResult repaired = SpawnProbe(candidates);
         if (repaired.Success)
         {
             ProbeCache.ApplyPrepend(candidates);
-            ProbeCache.Write(new ProbeCacheEntry(fingerprint, true, candidates.ToArray(), repaired.Detail, DateTimeOffset.UtcNow));
+            ProbeCache.Write(new ProbeCacheEntry(fingerprint, true, candidates.ToArray(), repaired.Detail));
             return new CudaEpProbeResult(
                 true,
                 $"CUDA probe failed as-is but passed with the discovered cuDNN/CUDA pairing, which was applied to this process. {repaired.Detail}");
         }
 
         string detail = $"{asIs.Detail} Repaired-pairing probe also failed: {repaired.Detail}";
-        ProbeCache.Write(new ProbeCacheEntry(fingerprint, false, [], detail, DateTimeOffset.UtcNow));
+        ProbeCache.Write(new ProbeCacheEntry(fingerprint, false, [], detail));
         return new CudaEpProbeResult(false, detail);
     }
 
-    private static CudaEpProbeResult SpawnProbe(string processPath, IReadOnlyList<string>? prependOverride)
+    private static CudaEpProbeResult SpawnProbe(IReadOnlyList<string>? prependOverride)
     {
         using var process = new Process();
-        process.StartInfo = CreateStartInfo(processPath);
+        process.StartInfo = CreateStartInfo(Environment.ProcessPath!);
 
         if (prependOverride is not null)
         {
@@ -148,8 +190,8 @@ internal static class CudaEpProbeRunner
 
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
-        process.OutputDataReceived += (_, e) => { AppendIfData(stdout, e.Data) };
-        process.ErrorDataReceived += (_, e) => { AppendIfData(stderr, e.Data) };
+        process.OutputDataReceived += (_, e) => { AppendIfData(stdout, e.Data); };
+        process.ErrorDataReceived += (_, e) => { AppendIfData(stderr, e.Data); };
 
         process.Start();
         process.BeginOutputReadLine();
@@ -172,7 +214,7 @@ internal static class CudaEpProbeRunner
 
     private static string DescribeFailure(Process process, StringBuilder stderr)
     {
-        string tail = Tail(stderr.ToString(), 400);
+        string tail = Tail(stderr.ToString());
         string diagnostics = tail.Length > 0 ? $"stderr tail: {tail}" : "No diagnostics were captured.";
         return $"CUDA probe process exited with code {process.ExitCode}. {diagnostics}";
     }
@@ -197,8 +239,8 @@ internal static class CudaEpProbeRunner
         };
     }
 
-    private static string Tail(string text, int maxLength) =>
-        text.Length <= maxLength ? text : text[^maxLength..];
+    private static string Tail(string text) =>
+        text.Length <= 400 ? text : text[^400..];
 }
 
 /// <summary>
@@ -208,22 +250,21 @@ internal static class CudaEpProbeRunner
 /// </summary>
 internal sealed record ProbeCacheEntry
 {
-    public required string Fingerprint { get; init; }
-    public required bool Success { get; init; }
-    public required string[] Prepend { get; init; }
-    public required string Detail { get; init; }
-    public required DateTimeOffset TimestampUtc { get; init; }
+    public string Fingerprint { get; init; } = string.Empty;
+    public bool Success { get; init; }
+    public string[] Prepend { get; init; } = [];
+    public string Detail { get; init; } = string.Empty;
+    public DateTimeOffset TimestampUtc { get; init; }
 
     public ProbeCacheEntry() { }
 
-    [System.Text.Json.Serialization.JsonConstructor]
-    public ProbeCacheEntry(string fingerprint, bool success, string[] prepend, string detail, DateTimeOffset timestampUtc)
+    public ProbeCacheEntry(string fingerprint, bool success, string[] prepend, string detail)
     {
         Fingerprint = fingerprint;
         Success = success;
         Prepend = prepend;
         Detail = detail;
-        TimestampUtc = timestampUtc;
+        TimestampUtc = DateTimeOffset.UtcNow;
     }
 
     public bool IsFresh()
