@@ -10,11 +10,8 @@
         "apiKey": "{env:OPENCODE_API_KEY}"
       },
       "models": {
-        "accounts/fireworks/models/inkling-2-small": {
-          "name": "Inkling 2 Small"
-        },
-        "accounts/fireworks/models/minimax-m3p1-flash": {
-          "name": "MiniMax M3.1 Flash"
+        "auto": {
+          "name": "Nexus Auto"
         }
       }
     }

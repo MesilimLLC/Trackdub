@@ -20,10 +20,10 @@ jobs:
       pull-requests: write
       id-token: write
       actions: read
-    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-review.yml@5b48289abd503392b083b1f5ec1e1b31423aa5e1
+    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-review.yml@ae7e87f9a0f92719e5fe25788eeb5b3e75559250
     with:
-      models-review: console-fireworks-ai/accounts/fireworks/models/inkling-2-small
-      models-fix: console-fireworks-ai/accounts/fireworks/models/minimax-m3p1-flash
+      models-review: console-fireworks-ai/auto
+      models-fix: console-fireworks-ai/auto
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
       CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
