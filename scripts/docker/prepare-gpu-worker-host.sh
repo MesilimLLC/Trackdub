@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Prepares one EC2 GPU host (G6/L4 or G6e/L40S) to run POC jobs with nothing left to download, so the host's
-# AMI or the /mnt/trackdub-data EBS volume can be snapshotted afterwards. Runs steps 2-4 of
-# docs/handoff/snapsoft-onboarding.md ("From a fresh EC2 GPU host to a first job") in order and stops at the
-# first failure. Step 1 (driver, Docker, NVIDIA Container Toolkit, EBS mount) is checked here, not performed.
+# AMI or the /mnt/trackdub-data EBS volume can be snapshotted afterwards. Checks the host prerequisites, pulls the
+# image, seeds both POC model lists, runs health checks and verifies model hashes, stopping at the first failure.
+# The driver, Docker, NVIDIA Container Toolkit and EBS mount are checked here, not installed. Seeding and engine
+# warming are described in docs/operations/cloud-gpu-container.md.
 #
 # Run from the repository checkout on the GPU host, at the commit the image tag names:
 #   TRACKDUB_IMAGE=ghcr.io/mesilimllc/trackdub:sha-<commit>-server ./scripts/docker/prepare-gpu-worker-host.sh
 #
 # Optional:
 #   TRACKDUB_WARM_ENGINES=1      also build classic TensorRT engines for docker/poc-warm-models.server.txt.
-#                                The poc-server presets run every stage on CUDA, so jobs do not use these
+#                                The poc-server presets run every stage except VAD on CUDA, so jobs do not use these
 #                                engines yet. Engines only load on the GPU model and driver that built them,
 #                                so a warmed volume must not be reused on another instance family.
 #   TRACKDUB_DATA_ROOT           host data mount (default /mnt/trackdub-data, as in docker-compose.aws.yml).

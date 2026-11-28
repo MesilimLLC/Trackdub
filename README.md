@@ -200,7 +200,9 @@ per-stage project artifacts plus a structured result file (`--result-file`) and 
 progress stream (`--progress-file`) that a job runner can parse. Cloud presets fix the
 models, variants, and per-stage providers so clients choose a preset name and never
 supply commands, model IDs, or paths: `poc-server-v1` (English to Spanish) and
-`poc-server-zh-v1` (English to Chinese).
+`poc-server-zh-v1` (English to Chinese). `poc-server-v1` cannot run on the Linux `server`
+image, because Kokoro needs the Windows-only inference worker; for CLI runs there, use
+`poc-server-es-qwen-v1`.
 
 The `Dockerfile` publishes two Linux GPU images: `rtx` (consumer RTX GPUs,
 TensorRT-RTX) and `server` (datacenter GPUs such as AWS G6/L4 and G6e/L40S, CUDA and
@@ -216,7 +218,7 @@ Cloudflare API (auth, job record) -> SQS -> EC2 GPU worker (trackdub run pipelin
 ```
 
 - Runbook (build, seed, warm): [docs/operations/cloud-gpu-container.md](docs/operations/cloud-gpu-container.md)
-- POC scope, model pack, provider allow-list, and open design decisions: [docs/handoff/snapsoft-onboarding.md](docs/handoff/snapsoft-onboarding.md)
+- POC status, scope, deviations, model sets, and open design decisions: [docs/handoff/snapsoft-onboarding.md](docs/handoff/snapsoft-onboarding.md)
 
 ## Solution Filters
 

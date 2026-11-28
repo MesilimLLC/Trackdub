@@ -13,7 +13,7 @@
   - [operations/media-cleanup.md](operations/media-cleanup.md) — Attributed media-cleanup agent skill, Trackdub stage/artifact workflow, and verification boundaries
   - [operations/linear-workflow.md](operations/linear-workflow.md) — Linear source-of-truth + agent update loop (GitHub / Notion / Figma)
 - [handoff/](handoff/) — Onboarding for external delivery teams
-  - [handoff/snapsoft-onboarding.md](handoff/snapsoft-onboarding.md) — SnapSoft cloud render POC: SOW mapping, success criteria, model pack, provider allow-list, design decisions
+  - [handoff/snapsoft-onboarding.md](handoff/snapsoft-onboarding.md) — SnapSoft cloud render POC: status, SOW scope and success criteria, deviations, model sets, design decisions
 - [development/](development/) — Developer procedures and guides
 - [reference/](reference/) — Technical reference material
   - [reference/design-standards.md](reference/design-standards.md) — Canonical visual design tokens; Figma Design System + Qodo Design Review
