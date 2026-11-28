@@ -68,8 +68,8 @@ noisy.
 
 | Configuration | Samples | Hello median | First TTS median | Second TTS median |
 | --- | ---: | ---: | ---: | ---: |
-| Normal publish | 24 | 225.9 ms | 43.5 ms | 0.609 ms |
-| ReadyToRun publish | 24 | 211.6 ms | 43.6 ms | 0.716 ms |
+| Normal publish | 24 | 210.9 ms | 41.1 ms | 0.555 ms |
+| ReadyToRun publish | 24 | 202.4 ms | 42.3 ms | 0.700 ms |
 
 The echo comparison does not show a meaningful managed first-request win. The approximately 40 ms
 first echo request is therefore better explained by first-use pipe, scheduling, correlation, and
@@ -142,7 +142,7 @@ dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Mic
   micro-r2r=<out>/micro-r2r/Trackdub.Benchmarks.Micro.exe
 
 dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Micro.dll \
-  worker-startup-probe echo-tts 12 1 \
+  worker-startup-probe echo-tts 12 2 \
   micro-r2r=<out>/micro-r2r/Trackdub.Benchmarks.Micro.exe \
   micro-normal=<out>/micro-normal/Trackdub.Benchmarks.Micro.exe
 ```
