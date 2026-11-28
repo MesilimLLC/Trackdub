@@ -160,12 +160,17 @@ probe's `kokoro-tts` mode measures that path end to end against the real inferen
 
 Method: round-robin fresh worker processes, 8 rounds per target, raw `win-x64` publishes of the
 fixed packaging closure, espeak-ng supplied via `TRACKDUB_ESPEAK_NG_PATH`. Measured on the CPU
-execution provider: the CUDA EP hard-crashes the worker process on this machine's RTX 5070
-(Blackwell) during session creation before any managed fallback can run, so CUDA timings could
-not be collected. The managed JIT cost that ReadyToRun addresses is provider-independent, so the
-CPU measurement still isolates the question. The CUDA crash itself is a separate robustness
-finding: a native failure in EP initialization terminates the worker instead of surfacing as a
-catchable session-creation error.
+execution provider: at measurement time the CUDA EP crashed the worker process on this
+machine's RTX 5070 during session creation, so CUDA timings could not be collected. The managed
+JIT cost that ReadyToRun addresses is provider-independent, so the CPU measurement still
+isolates the question. The crash was later root-caused as a runtime pairing mismatch (cuDNN
+built for CUDA 12.9 loaded against a CUDA 13 ORT), not a hardware incompatibility: with the
+correct cuDNN 13.4 pairing the worker completes CUDA warm and synthesis, and
+`WindowsCudaRuntimeDiscovery` now automates that pairing at worker startup. A residual
+robustness fact remains: a native failure in EP initialization terminates the worker process
+rather than surfacing as a catchable session-creation error; process isolation is the
+mitigation, and the worker stderr tail (which the application captures) carries the discovery
+log for diagnosis.
 
 Medians over 8 rounds (ms):
 
