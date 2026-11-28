@@ -34,7 +34,24 @@ public sealed class StockCudaWindowsExecutionProviderBootstrapper : IExecutionPr
     {
         if (provider is ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt)
         {
-            return NativeCudaTensorRtWindowsBootstrap.Bootstrap(provider, allowDownloads: false);
+            ExecutionProviderBootstrapResult nativeResult = NativeCudaTensorRtWindowsBootstrap.Bootstrap(provider, allowDownloads: false);
+            if (!nativeResult.Succeeded || provider != ExecutionProviderKind.Cuda)
+            {
+                return nativeResult;
+            }
+
+            // Static probes only prove the binaries load. EP viability (cuDNN/CUDA version
+            // pairing, driver, GPU) is proven by the sacrificial probe subprocess, which turns
+            // a native crash during real session creation into a fail-closed result here.
+            CudaEpProbeResult probe = CudaEpProbeRunner.Probe();
+            return probe.Success
+                ? nativeResult
+                : new ExecutionProviderBootstrapResult(
+                    provider,
+                    provider,
+                    Succeeded: false,
+                    Detail: probe.Detail,
+                    FailureReason: "cuda-ep-probe-failed");
         }
 
         if (provider == ExecutionProviderKind.Cpu)

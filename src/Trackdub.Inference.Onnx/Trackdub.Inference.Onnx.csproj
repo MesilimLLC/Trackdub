@@ -35,6 +35,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Trackdub.Inference.Onnx.Tests" />
+    <InternalsVisibleTo Include="Trackdub.InferenceWorker" />
     <ProjectReference Include="..\Trackdub.Contracts\Trackdub.Contracts.csproj" />
     <ProjectReference Include="..\Trackdub.Domain\Trackdub.Domain.csproj" />
     <ProjectReference Include="..\Trackdub.Inference\Trackdub.Inference.csproj" />

@@ -1,0 +1,112 @@
+using System.Text;
+
+namespace Trackdub.Inference.Onnx.Runtime;
+
+/// <summary>
+/// Builds the bytes of a minimal valid ONNX model used by the sacrificial CUDA probe process.
+/// The graph is Conv(x, w) followed by Relu, both over 1x1x1x1 float tensors: an elementwise-only
+/// model (Relu alone) never engages cuDNN, so it cannot reproduce the native crash class this
+/// probe exists for (cuDNN/cuDNN-runtime version mismatch, broken driver). Conv forces the CUDA
+/// EP onto the cuDNN-backed kernel path during both session creation and kernel execution.
+/// This encoding avoids shipping a binary asset; validity is pinned by a test that round-trips
+/// these bytes through a CPU session.
+/// </summary>
+internal static class CudaProbeModel
+{
+    public const float ProbeInputValue = -2.5f;
+    public const float ProbeWeightValue = 1.0f;
+
+    public static byte[] BuildProbeModel()
+    {
+        byte[] inputInfo = BuildValueInfo("x", 1, 1, 8, 8);
+        byte[] weightInfo = BuildValueInfo("w", 1, 1, 3, 3);
+        byte[] outputInfo = BuildValueInfo("y", 1, 1, 6, 6);
+
+        byte[] convNode = Protobuf.Concat(
+            Protobuf.StringField(1, "x"),
+            Protobuf.StringField(1, "w"),
+            Protobuf.StringField(2, "c"),
+            Protobuf.StringField(4, "Conv"));
+        byte[] reluNode = Protobuf.Concat(
+            Protobuf.StringField(1, "c"),
+            Protobuf.StringField(2, "y"),
+            Protobuf.StringField(4, "Relu"));
+
+        byte[] graph = Protobuf.Concat(
+            Protobuf.LengthDelimited(1, convNode),
+            Protobuf.LengthDelimited(1, reluNode),
+            Protobuf.StringField(2, "probe"),
+            Protobuf.LengthDelimited(11, inputInfo),
+            Protobuf.LengthDelimited(11, weightInfo),
+            Protobuf.LengthDelimited(12, outputInfo));
+
+        byte[] opset = Protobuf.VarintField(2, 13);
+
+        return Protobuf.Concat(
+            Protobuf.VarintField(1, 7),
+            Protobuf.LengthDelimited(7, graph),
+            Protobuf.LengthDelimited(8, opset));
+    }
+
+    private static byte[] BuildValueInfo(string name, params int[] dimensions)
+    {
+        byte[] shape = [];
+        foreach (int dimension in dimensions)
+        {
+            shape = Protobuf.Concat(shape, Protobuf.LengthDelimited(1, Protobuf.VarintField(1, (uint)dimension)));
+        }
+
+        byte[] tensorType = Protobuf.Concat(
+            Protobuf.VarintField(1, 1),
+            Protobuf.LengthDelimited(2, shape));
+        return Protobuf.Concat(
+            Protobuf.StringField(1, name),
+            Protobuf.LengthDelimited(2, Protobuf.LengthDelimited(1, tensorType)));
+    }
+
+    private static class Protobuf
+    {
+        public static byte[] VarintField(int fieldNumber, uint value) =>
+            Concat(Tag(fieldNumber, 0), Varint(value));
+
+        public static byte[] StringField(int fieldNumber, string value) =>
+            LengthDelimited(fieldNumber, Encoding.UTF8.GetBytes(value));
+
+        public static byte[] LengthDelimited(int fieldNumber, byte[] payload) =>
+            Concat(Tag(fieldNumber, 2), Varint((uint)payload.Length), payload);
+
+        public static byte[] Concat(params byte[][] parts)
+        {
+            int length = 0;
+            foreach (byte[] part in parts)
+            {
+                length += part.Length;
+            }
+
+            var result = new byte[length];
+            int offset = 0;
+            foreach (byte[] part in parts)
+            {
+                part.CopyTo(result, offset);
+                offset += part.Length;
+            }
+
+            return result;
+        }
+
+        private static byte[] Tag(int fieldNumber, int wireType) => Varint((uint)((fieldNumber << 3) | wireType));
+
+        private static byte[] Varint(uint value)
+        {
+            var bytes = new System.Collections.Generic.List<byte>(5);
+            while (value > 0x7F)
+            {
+                bytes.Add((byte)((value & 0x7F) | 0x80));
+                value >>= 7;
+            }
+
+            bytes.Add((byte)value);
+            return bytes.ToArray();
+        }
+    }
+}
