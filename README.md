@@ -201,9 +201,9 @@ per-stage project artifacts plus a structured result file (`--result-file`) and 
 progress stream (`--progress-file`) that a job runner can parse. Cloud presets fix the
 models, variants, and per-stage providers so clients choose a preset name and never
 supply commands, model IDs, or paths: `poc-server-v1` (English to Spanish) and
-`poc-server-zh-v1` (English to Chinese). `poc-server-v1` currently fails at TTS warm-up on
-the Linux `server` image (fix in #689, not yet merged); until an image includes it, use
-`poc-server-es-qwen-v1` for CLI runs there.
+`poc-server-zh-v1` (English to Chinese). `poc-server-v1` fails at TTS warm-up on
+Linux `server` images built before the #689 fix, which images from commit `3e8002a4` on
+include; with an older image, use `poc-server-es-qwen-v1` for CLI runs.
 
 The `Dockerfile` publishes two Linux GPU images: `rtx` (consumer RTX GPUs,
 TensorRT-RTX) and `server` (datacenter GPUs such as AWS G6/L4 and G6e/L40S, CUDA and
