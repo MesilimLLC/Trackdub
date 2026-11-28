@@ -35,28 +35,24 @@ public sealed class StockCudaWindowsExecutionProviderBootstrapper : IExecutionPr
         if (provider is ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt)
         {
             ExecutionProviderBootstrapResult nativeResult = NativeCudaTensorRtWindowsBootstrap.Bootstrap(provider, allowDownloads: false);
-            if (!nativeResult.Succeeded || provider != ExecutionProviderKind.Cuda)
+            if (!nativeResult.Succeeded)
             {
                 return nativeResult;
             }
 
-            // Static probes only prove the binaries load. EP viability (cuDNN/CUDA version
-            // pairing, driver, GPU) is proven by the sacrificial probe subprocess, which turns
-            // a native crash during real session creation into a fail-closed result here.
-            // Unlike the static-failure path, the probe failure must not report CUDA as the
-            // selected provider: session creation with CUDA crashes natively instead of throwing
-            // a managed exception, so the only survivable outcome is routing away from CUDA.
-            // Session creation routing keys off SelectedProvider (never Succeeded), so CPU is
-            // the only honest answer here.
-            CudaEpProbeResult probe = CudaEpProbeRunner.Probe();
-            return probe.Success
-                ? nativeResult
-                : new ExecutionProviderBootstrapResult(
-                    provider,
-                    ExecutionProviderKind.Cpu,
-                    Succeeded: false,
-                    Detail: probe.Detail,
-                    FailureReason: "cuda-ep-probe-failed");
+            // Static probes only prove the binaries load. EP viability (cuDNN/CUDA/nvinfer
+            // version pairing, driver, GPU) is proven by the sacrificial probe subprocess,
+            // which turns a native crash during real session creation into a fail-closed
+            // result here. Unlike the static-failure path, the probe failure must not report
+            // the crashed provider as selected: session creation crashes natively instead of
+            // throwing a managed exception, and session creation routing keys off
+            // SelectedProvider (never Succeeded), so the selected provider must be one that
+            // actually survives.
+            NativeGpuProbeKind probeKind = provider == ExecutionProviderKind.Cuda
+                ? NativeGpuProbeKind.Cuda
+                : NativeGpuProbeKind.TensorRt;
+            NativeEpProbeResult probe = NativeEpProbeRunner.Probe(probeKind);
+            return probe.Success ? nativeResult : ProbeFailureResult(provider, probe);
         }
 
         if (provider == ExecutionProviderKind.Cpu)
@@ -68,11 +64,38 @@ public sealed class StockCudaWindowsExecutionProviderBootstrapper : IExecutionPr
                 Detail: "CPU execution needs no bootstrap.");
         }
 
+        return FailClosedWindowsMl(provider);
+    }
+
+    private static ExecutionProviderBootstrapResult ProbeFailureResult(ExecutionProviderKind provider, NativeEpProbeResult probe)
+    {
+        // TensorRT is an acceleration layer over the same CUDA stack. When its probe fails but
+        // the CUDA probe passes, CUDA is the honest degradation: the same models execute on the
+        // probe-verified CUDA EP, strictly better than dropping to CPU.
+        if (provider == ExecutionProviderKind.TensorRt
+            && NativeEpProbeRunner.Probe(NativeGpuProbeKind.Cuda).Success)
+        {
+            return new ExecutionProviderBootstrapResult(
+                provider,
+                ExecutionProviderKind.Cuda,
+                Succeeded: false,
+                Detail: $"TensorRT probe failed; routing to the probe-verified CUDA provider instead. {probe.Detail}",
+                FailureReason: "trt-ep-probe-failed");
+        }
+
         return new ExecutionProviderBootstrapResult(
+            provider,
+            ExecutionProviderKind.Cpu,
+            Succeeded: false,
+            Detail: probe.Detail,
+            FailureReason: provider == ExecutionProviderKind.Cuda ? "cuda-ep-probe-failed" : "trt-ep-probe-failed");
+    }
+
+    private static ExecutionProviderBootstrapResult FailClosedWindowsMl(ExecutionProviderKind provider) =>
+        new(
             provider,
             provider,
             Succeeded: false,
             Detail: $"Provider {provider} requires Windows ML, which the stock CUDA worker does not carry.",
             FailureReason: "windows-ml-unavailable-in-stock-host");
-    }
 }

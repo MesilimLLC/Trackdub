@@ -38,15 +38,15 @@ catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundExcepti
 // Sacrificial CUDA probe mode: the parent worker spawns this process to prove the CUDA EP can
 // create a session and execute a kernel. A native EP crash kills only this throwaway process;
 // the parent converts the nonzero exit into a managed fail-closed result.
-if (args.Any(static arg => Trackdub.Inference.Onnx.NativeCudaTensorRt.CudaEpProbeRunner.IsProbeArgument(arg)))
+if (args.Any(static arg => Trackdub.Inference.Onnx.NativeCudaTensorRt.NativeEpProbeRunner.IsProbeArgument(arg)))
 {
-    return Trackdub.Inference.Onnx.NativeCudaTensorRt.CudaEpProbeRunner.RunProbeInProcess();
+    return Trackdub.Inference.Onnx.NativeCudaTensorRt.NativeEpProbeRunner.RunProbeInProcess();
 }
 
 // Start the probe now so provider bootstrap does not pay its latency on the warm path.
 if (OperatingSystem.IsWindows())
 {
-    Trackdub.Inference.Onnx.NativeCudaTensorRt.CudaEpProbeRunner.KickOffInBackground();
+    Trackdub.Inference.Onnx.NativeCudaTensorRt.NativeEpProbeRunner.KickOffInBackground();
 }
 
 // Opt-in EcoQoS (MS efficiency guidance, CPU workloads): the worker is a background helper

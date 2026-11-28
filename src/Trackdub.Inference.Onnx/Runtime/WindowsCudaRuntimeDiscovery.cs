@@ -84,15 +84,19 @@ public static class WindowsCudaRuntimeDiscovery
         return prepend;
     }
 
-    internal static string? ResolveCudnnOnSearchPath()
+    internal static string? ResolveCudnnOnSearchPath() => ResolveOnSearchPath("cudnn64_9.dll");
+
+    /// <summary>
+    /// The path the native loader would resolve for a bare dll name: application directory
+    /// first, then PATH in order. The system directories are reached through PATH like any
+    /// other entry; a machine cuDNN installed there carries no version segment, so it is
+    /// treated as carrying no pairing information and the system PATH still wins.
+    /// </summary>
+    internal static string? ResolveOnSearchPath(string fileName)
     {
-        // Approximates the native search order for a bare dll name: application directory
-        // first, then PATH in order. The system directories are reached through PATH like any
-        // other entry; a machine cuDNN installed there carries no version segment, so it is
-        // treated as carrying no pairing information and the system PATH still wins.
         foreach (string dir in SearchPathDirectories())
         {
-            string candidate = Path.Join(dir, "cudnn64_9.dll");
+            string candidate = Path.Join(dir, fileName);
             if (File.Exists(candidate))
             {
                 return candidate;
