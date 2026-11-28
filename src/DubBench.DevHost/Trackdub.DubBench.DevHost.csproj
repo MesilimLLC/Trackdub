@@ -11,8 +11,8 @@
     <ProjectReference Include="..\DubBench\Trackdub.DubBench.csproj" />
     <ProjectReference Include="..\Trackdub.Infrastructure\Trackdub.Infrastructure.csproj" />
     <PackageReference Include="Avalonia.Desktop" />
-    <!-- Keep the package graph stable for lock-file restore, but don't consume or ship
-         developer-tool assets in Release. Program enables the tools only under DEBUG. -->
+    <!-- The shared DubBench App enables the tools under DEBUG. Keep this reference so
+         Release still excludes the developer-tool assets and locked restore stays stable. -->
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport">
       <ExcludeAssets Condition="'$(Configuration)' == 'Release'">all</ExcludeAssets>
     </PackageReference>

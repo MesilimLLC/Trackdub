@@ -8,7 +8,7 @@
     <OutputType>Library</OutputType>
     <TargetFrameworks>net11.0;net11.0-windows10.0.19041.0</TargetFrameworks>
     <!-- Directory.Build.props sets TargetFramework=net11.0; clear it so multi-target restore/build includes both legs -->
-    <TargetFramework Condition="'$(TargetFrameworks)' != ''"/>
+    <TargetFramework Condition="'$(TargetFrameworks)' != ''" />
     <!-- Reusable UI assembly. Only the separate dev host has an apphost. -->
     <AssemblyName>DubBench</AssemblyName>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -35,6 +35,10 @@
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <!-- Debug-only developer tools: keep the lock-file graph stable, ship no assets in Release. -->
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport">
+      <ExcludeAssets Condition="'$(Configuration)' == 'Release'">all</ExcludeAssets>
+    </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" />
   </ItemGroup>
 

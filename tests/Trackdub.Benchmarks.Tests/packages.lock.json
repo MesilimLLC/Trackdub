@@ -392,6 +392,11 @@
           "Microsoft.Extensions.Configuration.Binder": "11.0.0"
         }
       },
+      "Microsoft.IO.RecyclableMemoryStream": {
+        "type": "Transitive",
+        "resolved": "3.0.1",
+        "contentHash": "s/s20YTVY9r9TPfTrN5g8zPF1YhwxyqO6PxUkrYTGI2B+OGPe9AdajWZrLhFqXIvqIW23fnUE4+ztrUWNU1+9g=="
+      },
       "Microsoft.ML.OnnxRuntime.Gpu.Linux": {
         "type": "Transitive",
         "resolved": "1.32.0",
@@ -586,6 +591,7 @@
           "Avalonia": "[12.2.0, )",
           "Avalonia.Desktop": "[12.2.0, )",
           "Avalonia.Themes.Fluent": "[12.2.0, )",
+          "AvaloniaUI.DiagnosticsSupport": "[2.2.3, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
           "Trackdub.Benchmarks": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )",
@@ -737,6 +743,15 @@
         "contentHash": "YjQJdDq3oodw21stIFyk55yqacDBe6Tw0nfgZgFHklegHW01T5iPjLN8t4W9nLDZ6ezMCH4fHdvavxYmCzMQ3w==",
         "dependencies": {
           "Avalonia": "12.2.0"
+        }
+      },
+      "AvaloniaUI.DiagnosticsSupport": {
+        "type": "CentralTransitive",
+        "requested": "[2.2.3, )",
+        "resolved": "2.2.3",
+        "contentHash": "kQCInYusi2c9tjd9hV05Lln6Csbo07kiC672M3G7dsalDBe2j+pOk3We2nzdyy5ptQYy/9gQiC8ZaHhb6u/5Kw==",
+        "dependencies": {
+          "Microsoft.IO.RecyclableMemoryStream": "3.0.1"
         }
       },
       "CommunityToolkit.Mvvm": {
@@ -1339,6 +1354,11 @@
           "Microsoft.Extensions.Configuration.Binder": "11.0.0"
         }
       },
+      "Microsoft.IO.RecyclableMemoryStream": {
+        "type": "Transitive",
+        "resolved": "3.0.1",
+        "contentHash": "s/s20YTVY9r9TPfTrN5g8zPF1YhwxyqO6PxUkrYTGI2B+OGPe9AdajWZrLhFqXIvqIW23fnUE4+ztrUWNU1+9g=="
+      },
       "Microsoft.Testing.Extensions.Telemetry": {
         "type": "Transitive",
         "resolved": "1.9.1",
@@ -1519,6 +1539,7 @@
           "Avalonia": "[12.2.0, )",
           "Avalonia.Desktop": "[12.2.0, )",
           "Avalonia.Themes.Fluent": "[12.2.0, )",
+          "AvaloniaUI.DiagnosticsSupport": "[2.2.3, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
           "Trackdub.Benchmarks": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )",
@@ -1665,6 +1686,15 @@
         "contentHash": "YjQJdDq3oodw21stIFyk55yqacDBe6Tw0nfgZgFHklegHW01T5iPjLN8t4W9nLDZ6ezMCH4fHdvavxYmCzMQ3w==",
         "dependencies": {
           "Avalonia": "12.2.0"
+        }
+      },
+      "AvaloniaUI.DiagnosticsSupport": {
+        "type": "CentralTransitive",
+        "requested": "[2.2.3, )",
+        "resolved": "2.2.3",
+        "contentHash": "kQCInYusi2c9tjd9hV05Lln6Csbo07kiC672M3G7dsalDBe2j+pOk3We2nzdyy5ptQYy/9gQiC8ZaHhb6u/5Kw==",
+        "dependencies": {
+          "Microsoft.IO.RecyclableMemoryStream": "3.0.1"
         }
       },
       "CommunityToolkit.Mvvm": {
