@@ -46,8 +46,9 @@ Runtime Async is a large win when async methods complete synchronously:
 - `CompletedTaskChain` ran in 14-18% of the baseline time and reduced allocation by 98%.
 - `CompletedValueTaskChain` ran in 20-27% of the baseline time with no allocation change.
 - The already-completed async iterator case was about 8% faster with no allocation change, but this
-  row is inconclusive: only two repetitions were run, no spread is available, and the iterator keeps
-  its compiler-generated state machine in both builds.
+  row is inconclusive: only two repetitions were run, so no confidence interval can be derived (both
+  repetitions agree on about 0.92x), and the iterator keeps its compiler-generated state machine in
+  both builds.
 
 It is not a blanket win when methods really suspend:
 
@@ -96,11 +97,12 @@ what binary framing could remove:
 | Read current JSON/base64 result frame from memory | 2699.7 us | 1514.6 KiB |
 
 The exploratory legacy write allocation of 1748.5 KiB is not directly comparable with the 1126.1 KiB
-`WriteTtsResultFrame` row above because the rows come from different runs. Treat that exact figure as
-run-dependent and use the comparison only directionally. Even after accounting for metadata, real pipe
-writes, and implementation overhead, the serialization layer has substantial headroom. Binary audio
-framing is therefore a higher-value optimization than either Runtime Async or source-generated JSON
-for this payload shape.
+`WriteTtsResultFrame` row above because the exploratory harness measured a different write setup, not
+a rerun of the same operation. Allocation per operation is deterministic, so the gap is not run-to-run
+noise; treat that figure as a different-operation reference and use the comparison only directionally.
+Even after accounting for metadata, real pipe writes, and implementation overhead, the serialization
+layer has substantial headroom. Binary audio framing is therefore a higher-value optimization than
+either Runtime Async or source-generated JSON for this payload shape.
 
 ## Protocol v3 binary attachment measurement
 
@@ -139,10 +141,11 @@ TTS IPC.
 
 Do not enable Runtime Async repo-wide. The compiler-mode experiment covers the benchmark project
 and its `Trackdub.Inference.Onnx` dependency graph. The synchronous-completion microbenchmark wins
-are substantial, but real suspension-heavy shapes regress and the production-shaped worker IPC
-round trip is consistently slower. A global switch would trade
-a possible cache-hit orchestration improvement for a measurable regression in an important process
-IPC path.
+are substantial, but real suspension-heavy shapes regress. The production-shaped worker IPC round
+trip was also consistently slower in the historical protocol v2 measurement, before binary attachments
+replaced that representation; that is evidence against global enablement, not a measurement of the
+current protocol v3 IPC path. A global switch would trade a possible cache-hit orchestration
+improvement for regressions in important suspension-heavy shapes.
 
 If Runtime Async is reconsidered, the only defensible path is narrow per-project adoption after
 profiling proves that the project is dominated by completed-async cache-hit orchestration rather
