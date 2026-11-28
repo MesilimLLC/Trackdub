@@ -213,7 +213,6 @@ async Task CancelQuietlyAsync(CancellationTokenSource source)
     }
 }
 
-
 // Cancel what is still running, let it finish (its sessions are released by the engine), then
 // release the engine's native ONNX Runtime sessions before the process exits.
 async Task DrainAsync()
