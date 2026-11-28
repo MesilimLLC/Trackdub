@@ -8,11 +8,12 @@ internal static class WorkerStartupProbeSummary
         {
             ProbeRow[] targetRows = rows.Where(row => row.Target == target.Name).ToArray();
             ProbeStats hello = Summarize(targetRows.Select(row => row.HelloMs));
+            ProbeStats warm = Summarize(targetRows.Select(row => row.WarmMs));
             ProbeStats firstTts = Summarize(targetRows.Select(row => row.FirstTtsMs));
             ProbeStats secondTts = Summarize(targetRows.Select(row => row.SecondTtsMs));
             ProbeStats shutdown = Summarize(targetRows.Select(row => row.ShutdownMs));
             Console.WriteLine(FormattableString.Invariant(
-                $"summary {target.Name}: helloMedian={hello.Median:0.000} ms, helloP90={hello.P90:0.000} ms, firstTtsMedian={firstTts.Median:0.000} ms, secondTtsMedian={secondTts.Median:0.000} ms, shutdownMedian={shutdown.Median:0.000} ms"));
+                $"summary {target.Name}: helloMedian={hello.Median:0.000} ms, helloP90={hello.P90:0.000} ms, warmMedian={warm.Median:0.000} ms, firstTtsMedian={firstTts.Median:0.000} ms, secondTtsMedian={secondTts.Median:0.000} ms, shutdownMedian={shutdown.Median:0.000} ms"));
         }
     }
 

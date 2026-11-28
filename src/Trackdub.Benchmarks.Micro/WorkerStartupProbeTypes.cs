@@ -8,6 +8,7 @@ internal sealed record ProbeRow(
     string Target,
     int Iteration,
     double HelloMs,
+    double WarmMs,
     double FirstTtsMs,
     double SecondTtsMs,
     double ShutdownMs,

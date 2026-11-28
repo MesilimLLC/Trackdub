@@ -149,3 +149,59 @@ dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Mic
 
 The probe prints one row per measured fresh process and a summary per target. Redirect standard
 output to keep the evidence artifact.
+
+## Real-model confirmation: Kokoro first synthesis (2026-11-28)
+
+The echo-worker measurement above cannot answer whether ReadyToRun helps the real managed
+inference path (Kokoro engine construction, tokenizer, phonemization, ORT session setup). The
+probe's `kokoro-tts` mode measures that path end to end against the real inference worker:
+`TRACKDUB_PROBE_KOKORO_ENTRY` points at the cached `onnx/model.onnx` and
+`TRACKDUB_PROBE_KOKORO_PROVIDER` selects the execution provider.
+
+Method: round-robin fresh worker processes, 8 rounds per target, raw `win-x64` publishes of the
+fixed packaging closure, espeak-ng supplied via `TRACKDUB_ESPEAK_NG_PATH`. Measured on the CPU
+execution provider: the CUDA EP hard-crashes the worker process on this machine's RTX 5070
+(Blackwell) during session creation before any managed fallback can run, so CUDA timings could
+not be collected. The managed JIT cost that ReadyToRun addresses is provider-independent, so the
+CPU measurement still isolates the question. The CUDA crash itself is a separate robustness
+finding: a native failure in EP initialization terminates the worker instead of surfacing as a
+catchable session-creation error.
+
+Medians over 8 rounds (ms):
+
+| Phase | normal | r2r | delta (r2r - normal) |
+|---|---:|---:|---:|
+| hello handshake | 1074.6 | 977.2 | -97 |
+| warm (engine + session creation) | 3471.0 | 3765.7 | +295 |
+| first synthesis | 5833.6 | 6316.9 | +483 |
+| second synthesis | 5648.2 | 5224.2 | -424 |
+| shutdown | 161.4 | 185.9 | +24 |
+
+Interpretation:
+
+- The only consistent ReadyToRun benefit is roughly 100 ms in the hello handshake, once per
+  worker lifetime. Round 1 of the r2r target carried the first-ever cold-cache penalty
+  (hello 4608 ms, warm 16227 ms); excluding round 1 the hello delta is similar (~100-150 ms).
+- Warm and first synthesis show no ReadyToRun benefit. Their cost is dominated by native ORT
+  graph transformation and inference compute (the fp32 Kokoro model multi-second synthesis on
+  CPU), within large run-to-run variance: firstTts ranges were 3434-8924 ms (normal) and
+  4794-10920 ms (r2r).
+- The first-vs-second synthesis delta (several seconds either way) is native warm-up and input
+  shape variability, not managed JIT; ReadyToRun does not touch it.
+
+Decision: unchanged, now with real-model evidence. Do not adopt worker ReadyToRun: the benefit
+is a one-time ~100 ms handshake saving against a ~10 MiB publish size increase and additional
+publish complexity, with no measurable effect on warm or first real synthesis.
+
+Reproduce:
+
+```bash
+export TRACKDUB_ESPEAK_NG_PATH=<repo>/tools/espeak-ng/espeak-ng.exe
+export TRACKDUB_PROBE_KOKORO_ENTRY=<cache>/models--onnx-community--Kokoro-82M-v1.0-ONNX/snapshots/<rev>/onnx/model.onnx
+export TRACKDUB_PROBE_KOKORO_PROVIDER=Cpu
+
+dotnet src/Trackdub.Benchmarks.Micro/bin/Release/net11.0/Trackdub.Benchmarks.Micro.dll \
+  worker-startup-probe kokoro-tts 8 0 \
+  normal=<out>/worker-normal/Trackdub.InferenceWorker.exe \
+  r2r=<out>/worker-r2r/Trackdub.InferenceWorker.exe
+```

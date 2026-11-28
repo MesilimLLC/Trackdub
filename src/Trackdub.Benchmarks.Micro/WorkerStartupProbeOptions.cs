@@ -2,13 +2,28 @@ using System.Globalization;
 
 namespace Trackdub.Benchmarks.Micro;
 
-internal sealed record ProbeOptions(
-    IReadOnlyList<ProbeTarget> Targets,
-    int Iterations,
-    int Warmups,
-    bool IncludeTts)
+internal enum ProbeMode
 {
-    public const string Usage = "Usage: worker-startup-probe <hello|echo-tts> <iterations> <warmups> <name=path> [name=path...]";
+    Hello,
+    EchoTts,
+    KokoroTts,
+}
+
+internal sealed record ProbeOptions
+{
+    public const string Usage = "Usage: worker-startup-probe <hello|echo-tts|kokoro-tts> <iterations> <warmups> <name=path> [name=path...]";
+
+    public required IReadOnlyList<ProbeTarget> Targets { get; init; }
+
+    public required int Iterations { get; init; }
+
+    public required int Warmups { get; init; }
+
+    public required ProbeMode Mode { get; init; }
+
+    public bool IncludeTts => Mode != ProbeMode.Hello;
+
+    public bool RealKokoro => Mode == ProbeMode.KokoroTts;
 
     public static ProbeOptions Parse(string[] args)
     {
@@ -17,12 +32,7 @@ internal sealed record ProbeOptions(
             throw new ArgumentException("The startup probe requires a mode, iteration counts, and at least one worker.");
         }
 
-        bool echoTts = string.Equals(args[0], "echo-tts", StringComparison.OrdinalIgnoreCase);
-        if (!echoTts && !string.Equals(args[0], "hello", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException($"Unknown startup probe mode '{args[0]}'.");
-        }
-
+        ProbeMode mode = ParseMode(args[0]);
         int iterations = int.Parse(args[1], NumberStyles.None, CultureInfo.InvariantCulture);
         int warmups = int.Parse(args[2], NumberStyles.None, CultureInfo.InvariantCulture);
         if (iterations < 1 || warmups < 0)
@@ -31,6 +41,20 @@ internal sealed record ProbeOptions(
         }
 
         ProbeTarget[] targets = args.Skip(3).Select(ParseTarget).ToArray();
+        ThrowIfDuplicateNames(targets);
+        return new ProbeOptions { Targets = targets, Iterations = iterations, Warmups = warmups, Mode = mode };
+    }
+
+    private static ProbeMode ParseMode(string value) => value.ToLowerInvariant() switch
+    {
+        "hello" => ProbeMode.Hello,
+        "echo-tts" => ProbeMode.EchoTts,
+        "kokoro-tts" => ProbeMode.KokoroTts,
+        _ => throw new ArgumentException($"Unknown startup probe mode '{value}'."),
+    };
+
+    private static void ThrowIfDuplicateNames(ProbeTarget[] targets)
+    {
         IGrouping<string, ProbeTarget>? duplicate = targets
             .GroupBy(static target => target.Name, StringComparer.Ordinal)
             .FirstOrDefault(static group => group.Count() > 1);
@@ -38,8 +62,6 @@ internal sealed record ProbeOptions(
         {
             throw new ArgumentException($"Worker target name '{duplicate.Key}' is used more than once.");
         }
-
-        return new ProbeOptions(targets, iterations, warmups, echoTts);
     }
 
     private static ProbeTarget ParseTarget(string specification)

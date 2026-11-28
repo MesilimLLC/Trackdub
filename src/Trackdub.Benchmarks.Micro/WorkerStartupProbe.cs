@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
@@ -30,7 +31,7 @@ internal sealed class WorkerStartupProbe
 
     private async Task<int> RunAsync()
     {
-        if (options.IncludeTts)
+        if (options.IncludeTts && !options.RealKokoro)
         {
             Environment.SetEnvironmentVariable(WorkerIpcEchoHost.EnvironmentVariable, "1");
         }
@@ -68,7 +69,7 @@ internal sealed class WorkerStartupProbe
 
             rows.Add(row);
             Console.WriteLine(FormattableString.Invariant(
-                $"{row.Target},{row.Iteration},hello={row.HelloMs:0.000},firstTts={row.FirstTtsMs:0.000},secondTts={row.SecondTtsMs:0.000},shutdown={row.ShutdownMs:0.000},total={row.TotalMs:0.000}"));
+                $"{row.Target},{row.Iteration},hello={row.HelloMs:0.000},warm={row.WarmMs:0.000},firstTts={row.FirstTtsMs:0.000},secondTts={row.SecondTtsMs:0.000},shutdown={row.ShutdownMs:0.000},total={row.TotalMs:0.000}"));
         }
     }
 
@@ -83,11 +84,12 @@ internal sealed class WorkerStartupProbe
             WorkerHelloResult hello = await MeasureHelloAsync(client).ConfigureAwait(false);
             double helloMs = Stopwatch.GetElapsedTime(helloStart).TotalMilliseconds;
 
+            double warmMs = double.NaN;
             double firstTtsMs = double.NaN;
             double secondTtsMs = double.NaN;
             if (options.IncludeTts)
             {
-                (firstTtsMs, secondTtsMs) = await MeasureTtsAsync(client).ConfigureAwait(false);
+                (warmMs, firstTtsMs, secondTtsMs) = await MeasureTtsAsync(client).ConfigureAwait(false);
             }
 
             long shutdownStart = Stopwatch.GetTimestamp();
@@ -95,7 +97,7 @@ internal sealed class WorkerStartupProbe
             disposed = true;
             double shutdownMs = Stopwatch.GetElapsedTime(shutdownStart).TotalMilliseconds;
             double totalMs = Stopwatch.GetElapsedTime(totalStart).TotalMilliseconds;
-            return new ProbeRow(target.Name, iteration.Value, helloMs, firstTtsMs, secondTtsMs, shutdownMs, totalMs, hello.OnnxRuntimeVersion);
+            return new ProbeRow(target.Name, iteration.Value, helloMs, warmMs, firstTtsMs, secondTtsMs, shutdownMs, totalMs, hello.OnnxRuntimeVersion);
         }
         catch (Exception ex)
         {
@@ -132,7 +134,14 @@ internal sealed class WorkerStartupProbe
         throw new InvalidOperationException($"The worker did not complete the production handshake. {detail}");
     }
 
-    private static async Task<(double FirstMs, double SecondMs)> MeasureTtsAsync(InferenceWorkerClient client)
+    private async Task<(double WarmMs, double FirstMs, double SecondMs)> MeasureTtsAsync(InferenceWorkerClient client)
+    {
+        return options.RealKokoro
+            ? await MeasureKokoroTtsAsync(client).ConfigureAwait(false)
+            : await MeasureEchoTtsAsync(client).ConfigureAwait(false);
+    }
+
+    private static async Task<(double WarmMs, double FirstMs, double SecondMs)> MeasureEchoTtsAsync(InferenceWorkerClient client)
     {
         TtsSynthesisRequest request = WorkerIpcFixtures.CreateTtsRequest();
         StageRuntimePlan plan = WorkerIpcFixtures.CreatePlan();
@@ -150,6 +159,65 @@ internal sealed class WorkerStartupProbe
             throw new InvalidOperationException("The echo worker returned an unexpected payload size.");
         }
 
-        return (firstMs, secondMs);
+        return (double.NaN, firstMs, secondMs);
     }
+
+    private static async Task<(double WarmMs, double FirstMs, double SecondMs)> MeasureKokoroTtsAsync(InferenceWorkerClient client)
+    {
+        StageRuntimePlan plan = CreateKokoroPlan();
+        TtsSynthesisRequest request = WorkerIpcFixtures.CreateTtsRequest();
+
+        long warmStart = Stopwatch.GetTimestamp();
+        await client.WarmTtsAsync(plan, CancellationToken.None).ConfigureAwait(false);
+        double warmMs = Stopwatch.GetElapsedTime(warmStart).TotalMilliseconds;
+
+        long firstStart = Stopwatch.GetTimestamp();
+        TtsSynthesisResult first = await client.SynthesizeTtsAsync(request, plan, CancellationToken.None).ConfigureAwait(false);
+        double firstMs = Stopwatch.GetElapsedTime(firstStart).TotalMilliseconds;
+
+        long secondStart = Stopwatch.GetTimestamp();
+        TtsSynthesisResult second = await client.SynthesizeTtsAsync(request, plan, CancellationToken.None).ConfigureAwait(false);
+        double secondMs = Stopwatch.GetElapsedTime(secondStart).TotalMilliseconds;
+
+        if (first.WavBytes.Length < 1024 || second.WavBytes.Length < 1024)
+        {
+            throw new InvalidOperationException("The Kokoro worker returned an unexpectedly small payload.");
+        }
+
+        return (warmMs, firstMs, secondMs);
+    }
+
+    private static StageRuntimePlan CreateKokoroPlan()
+    {
+        string? entryPath = Environment.GetEnvironmentVariable("TRACKDUB_PROBE_KOKORO_ENTRY");
+        if (string.IsNullOrWhiteSpace(entryPath) || !File.Exists(entryPath))
+        {
+            throw new InvalidOperationException(
+                "Set TRACKDUB_PROBE_KOKORO_ENTRY to the absolute path of the Kokoro model.onnx for kokoro-tts mode.");
+        }
+
+        string fullEntry = Path.GetFullPath(entryPath);
+        string root = Path.GetDirectoryName(Path.GetDirectoryName(fullEntry)!)!;
+        return new StageRuntimePlan
+        {
+            Stage = RuntimeStage.Tts,
+            Status = StageRuntimePlanStatus.Ready,
+            ModelId = "onnx-community/Kokoro-82M-v1.0-ONNX",
+            ModelAlias = "kokoro",
+            EngineFamily = "kokoro",
+            Variant = "default",
+            ExecutionProvider = ParseProbeProvider(),
+            RequirePreferredExecutionProvider = false,
+            ModelEntryPath = fullEntry,
+            ModelRootPath = root,
+            ModelEntryRelativePath = Path.GetFileName(fullEntry),
+            ModelRevisionHash = "1939ad2a8e416c0acfeecc08a694d14ef25f2231",
+            DeviceIndex = 0,
+        };
+    }
+
+    private static ExecutionProviderKind ParseProbeProvider() =>
+        Enum.TryParse(Environment.GetEnvironmentVariable("TRACKDUB_PROBE_KOKORO_PROVIDER"), ignoreCase: true, out ExecutionProviderKind provider)
+            ? provider
+            : ExecutionProviderKind.Cuda;
 }
