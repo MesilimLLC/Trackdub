@@ -5,14 +5,32 @@ unless both parties sign a change order.
 
 To run a batch, use [snapsoft-quickstart.md](snapsoft-quickstart.md).
 
-## Status (2026-11-21)
+## Status (2026-11-28)
 
-- Not yet passing. Two EN→ZH runs on `g6e.xlarge` completed every stage through TTS, then failed at export: the
-  dubbed take ran past the 40.2 s source (6.8 s, then 4.9 s after raising the stretch limit), and the exporter will not
-  truncate it. No finished clip exists.
-- The batch runner (`deploy/aws/`) is in PR #666, not merged.
-- EN→ES (`poc-server-v1`) has not run on AWS.
-- The CloudFormation stack has not been deployed from the template.
+- The success criteria are not yet met: no 10-clip run or job success rate is recorded.
+- EN→ES and EN→ZH have each run end to end on AWS with one 40.2 s clip. On 2026-11-21 the published image
+  `sha-1ed89aa4a6a2923871c56ad27ba1bc834b75aece-server` passed EN→ES on `g6.xlarge` with a 30000 MB VRAM budget
+  override, and EN→ZH on `g6e.xlarge` with no override. Every run that passed that day used the pipeline flag
+  `--tts-auto-stretch-to-limit`. The launcher does not add it; pass it through `--pipeline-args`.
+- The dubs in [test-media/2026-11-21](test-media/2026-11-21/) are from `g6.xlarge` runs that day on patched builds,
+  not a published image. The `spleeter` pair uses the preset separator. The `sam2` pair uses SAM-Audio, which is not
+  a POC model: it is in neither preset, and its custom licence is accepted as a risk, not verified for commercial use.
+- Five later EN→ZH runs on `g6.xlarge` (2026-11-22), each with a pinned voice, failed. One stopped at TTS admission.
+  Four failed at export because the dubbed take ran 0.68 s to 2.212 s past the end of the source. The run bucket does
+  not record their pipeline flags.
+- A further export fix is merged. Export now compresses an overhanging take by its overhang plus 50 ms, up to 1.25x,
+  and still fails beyond that (#683). It is tested with a fake stretch service only, and the run bucket has no run log
+  from an image with it. The first published server image with the fix is
+  `ghcr.io/mesilimllc/trackdub:sha-b8ea789810001232ce78f157edc7c46d19f0bcc5-server`
+  (`sha256:c393fec21f84efeadd9aa12aa5a83c30123edbae14819c5a3a884cb981e82fdd`).
+- Qwen3-TTS now fits the L4's detected VRAM budget. A `g6.xlarge` run completed TTS with no budget override, peaking
+  at 15,178 MiB of process GPU memory against a 19,578 MiB budget (#678–#680). On an L4, use an image that includes
+  #678; earlier images cannot admit Qwen3-TTS within the detected budget.
+- The batch runner (`deploy/aws/`) is merged, with a per-clip timeout and a stall watchdog (#666–#668).
+- The CloudFormation stack is deployed in the POC account, with five subnets (#667).
+- A fresh host takes longer than the 2-minute cold-start target: ready 261 s (`g6e.xlarge`) and 384 s (`g6.xlarge`)
+  after boot. No start from an already prepared host is measured. See
+  [Cold start](snapsoft-quickstart.md#cold-start).
 
 ## Scope (SOW)
 
@@ -31,23 +49,28 @@ autoscaling, production cutover. The repository's DynamoDB/Cognito job stack is 
 ## Deviations from the SOW
 
 1. **Classic TensorRT + CUDA**, not TensorRT-RTX.
-2. **Engine caches are GPU- and driver-specific.** Build on the target instance type only. The presets pin all stages to
-   CUDA, so jobs do not use warmed engines yet.
+2. **Engine caches are GPU- and driver-specific.** Build on the target instance type only. The presets run VAD on CPU
+   and every other stage on CUDA, so jobs do not use warmed engines yet.
 3. **Models come from a seeded volume**, not at image build. The SOW has build-time download. Decide at Design.
-4. **zh preset is not qualified.** `poc-server-zh-v1` has not passed end to end. `poc-server-v1` is the baseline.
-5. **S3 versioning.** If the bucket is versioned, the 7-day lifecycle must also expire noncurrent versions.
+4. **No preset is qualified.** `poc-server-zh-v1` (EN→ZH) and `poc-server-es-qwen-v1` (EN→ES) have run end to end on
+   single clips only, and audio quality is not verified. `poc-server-v1` cannot run on the Linux server image: it uses
+   Kokoro, which needs the Windows-only inference worker. Use `poc-server-es-qwen-v1` for EN→ES.
+5. **The batch runner stack is not the SOW infrastructure.** `deploy/aws/snapsoft-poc.yaml` encrypts the bucket with
+   SSE-S3, not KMS, expires `runs/` after 30 days, not 7, and has no SQS queue or orchestrator. If the SOW bucket is
+   versioned, the 7-day lifecycle must also expire noncurrent versions.
 6. **Parity.** The SOW lists parity under Deliverables but excludes parity measurement from SnapSoft's scope. Agree
    who runs the comparison at kickoff.
 
 ## Models
 
-The sets are `docker/poc-server-models.txt` (en→es) and `docker/poc-server-zh-models.txt` (en→zh). Source of truth for
-licenses and hashes: `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`.
+The sets are `docker/poc-server-models.txt` and `docker/poc-server-zh-models.txt`, and host preparation seeds both. The
+two Qwen3 presets, EN→ZH and EN→ES, use the second. The first includes Kokoro, which the Linux server image cannot run.
+Source of truth for licenses and hashes: `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`.
 
 - All POC models are permissively licensed. Seven of eight require attribution, and attribution notices must stay with
   the seeded weights.
 - The Sortformer diarization model has no pinned upstream revision. Pin it before the build-time-download decision.
-- MADLAD `quantized` runs on CUDA. The `trt-fp16` variant is not in either preset.
+- MADLAD `quantized` runs on CUDA. The `trt-fp16` variant is not in either set.
 
 ## Decisions for Design
 
@@ -56,8 +79,8 @@ licenses and hashes: `src/Trackdub.Inference/Runtime/ModelManifest/bundled-model
 - Model storage: build-time download (SOW) or seeded volume (current).
 - Engine persistence: baked into the image or an EBS snapshot. Rebuild on any driver, TensorRT or model change.
 - Provider pins: keep CUDA for diarization and ASR, or move them to TensorRT after L4/L40S measurement.
-- Capacity for the 2-minute cold start: scale to zero, or keep one host warm. Stopping the container does not stop
-  instance billing.
+- Capacity for the 2-minute cold start: scale to zero, or keep one host warm. The batch runner formats and seeds a new
+  data volume on every launch. Stopping the container does not stop instance billing.
 - Image registry visibility and pull credentials.
 - S3 layout, versioning, lifecycle, and target US region.
 - Who runs the parity comparison.
@@ -65,12 +88,18 @@ licenses and hashes: `src/Trackdub.Inference/Runtime/ModelManifest/bundled-model
 ## Verified and not verified
 
 Verified:
-- Batch summary logic and launcher argument handling (unit and stub tests), CloudFormation lint, shell syntax.
-- Two EN→ZH runs on `g6e.xlarge` through TTS, with logs and timings in S3.
+- Batch summary logic, stall watchdog and launcher argument handling (unit and stub tests), CloudFormation lint, shell
+  syntax.
+- The CloudFormation stack update in the POC account.
+- One clip end to end from a published image: EN→ES on `g6.xlarge` and EN→ZH on `g6e.xlarge`.
+- Single-clip host-ready and stage timings on `g6.xlarge` and `g6e.xlarge`.
+- The Linux GPU memory reader's status line in an L4 `run.log` (#682).
 - Local RTX 5070 (WSL2) runs of Sortformer and Parakeet on classic TensorRT.
 
 Not verified:
-- The CloudFormation stack and the instance role's SSM agent under the inline policy, in a real account.
-- A finished EN→ZH clip, or any EN→ES run on AWS.
-- Warmed engines on G6/G6e, or L4/L40S throughput.
-- Mandarin audio quality, parity against the RTX 5070 reference, and cold start under two minutes.
+- SSM Session Manager access under the instance role's inline policy.
+- EN→ZH end to end on `g6.xlarge` from a published image.
+- Any end-to-end pass on an L4 without the VRAM budget override.
+- The export overhang fit (#683) on real audio.
+- Warmed engines on G6/G6e, or L4/L40S throughput across more than one clip.
+- Spanish and Mandarin audio quality, and parity against the RTX 5070 reference.
