@@ -14,13 +14,38 @@ namespace Trackdub.Inference.Onnx.Runtime;
 public static class WindowsCudaRuntimeDiscovery
 {
     /// <summary>
-    /// Prepends discovered CUDA/cuDNN binary directories to the process PATH when cuDNN is not
-    /// already loadable. Returns the directories prepended, newest/preferred first, or empty
-    /// when cuDNN was already available or no installation was found.
+    /// Prepends discovered CUDA/cuDNN binary directories to the process PATH when the cuDNN the
+    /// process would resolve is missing or certainly broken. Returns the directories prepended,
+    /// newest/preferred first, or empty when the existing resolution is plausible or no
+    /// installation was found.
     /// </summary>
+    /// <remarks>
+    /// Certainly broken means the cudnn64_9.dll the loader would resolve targets a CUDA major
+    /// (the NVIDIA bin\&lt;major.minor&gt;\x64 layout) whose cudart64_&lt;major&gt;.dll exists nowhere
+    /// loadable: the pairing can never execute a kernel, because cuDNN 9 loads as a bare shim
+    /// and engages the CUDA runtime only when kernels run. Loadability alone cannot see this,
+    /// so a loadable-but-mismatched cuDNN earlier on PATH would otherwise suppress discovery
+    /// and leave the CUDA EP dead even when a correct pairing is installed. Only certain
+    /// breakage is repaired: when the resolved cuDNN's target runtime exists, or its layout
+    /// carries no version segment, the system PATH configuration always wins.
+    /// </remarks>
     public static IReadOnlyList<string> EnsureCudaRuntimeDiscoverable()
     {
-        if (!OperatingSystem.IsWindows() || IsCuDnnLoadable())
+        if (!OperatingSystem.IsWindows())
+        {
+            return [];
+        }
+
+        string? pathCudnn = ResolveCudnnOnSearchPath();
+        if (pathCudnn is not null)
+        {
+            string? targetMajor = ExtractCudaMajorFromCudnnPath(pathCudnn);
+            if (targetMajor is null || CudaRuntimeExists(targetMajor))
+            {
+                return [];
+            }
+        }
+        else if (IsCuDnnLoadable())
         {
             return [];
         }
@@ -39,6 +64,66 @@ public static class WindowsCudaRuntimeDiscovery
         prepend.AddRange(toolkitBins);
         PrependToPath(prepend);
         return prepend;
+    }
+
+    private static string? ResolveCudnnOnSearchPath()
+    {
+        // Approximates the native search order for a bare dll name: application directory
+        // first, then PATH in order. System32/Windows are skipped; a machine cuDNN there is
+        // not a supported installation shape.
+        foreach (string dir in SearchPathDirectories())
+        {
+            string candidate = Path.Join(dir, "cudnn64_9.dll");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<string> SearchPathDirectories()
+    {
+        yield return AppContext.BaseDirectory;
+        string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        foreach (string dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            yield return dir;
+        }
+    }
+
+    private static string? ExtractCudaMajorFromCudnnPath(string cudnnPath)
+    {
+        // NVIDIA cuDNN 9 CUDA-targeted layout: ...\CUDNN\v9.x\bin\<cuda major.minor>\x64\.
+        // The CUDA target segment sits directly under "bin". Layouts without that segment
+        // carry no pairing information and yield null.
+        string[] segments = cudnnPath.Split(Path.DirectorySeparatorChar);
+        for (int i = segments.Length - 1; i > 0; i--)
+        {
+            if (!string.Equals(segments[i - 1], "bin", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string segment = segments[i];
+            int dot = segment.IndexOf('.', StringComparison.Ordinal);
+            if (dot > 0 && long.TryParse(segment.AsSpan(0, dot), out _))
+            {
+                return segment[..dot];
+            }
+        }
+
+        return null;
+    }
+
+    private static bool CudaRuntimeExists(string major)
+    {
+        string cudartName = $"cudart64_{major}.dll";
+        return SearchPathDirectories()
+            .Concat(FindCudaToolkitBins())
+            .Select(dir => Path.Join(dir, cudartName))
+            .Any(File.Exists);
     }
 
     private static bool IsCuDnnLoadable()
