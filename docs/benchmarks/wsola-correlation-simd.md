@@ -51,11 +51,12 @@ to the search (960 MACs versus 92k per frame) and were intentionally left scalar
 ## Implementation
 
 `FindBestSourcePosition` now evaluates candidates whose windows are fully in range with
-`TensorPrimitives.Dot` over contiguous spans. Boundary candidates (the first frame's short output
-history, or candidates running past the source end) keep the original clamped scalar evaluation,
-so edge behavior is unchanged. The comparison is argmax-only, so the float-versus-double
-accumulation difference cannot meaningfully alter alignment; the existing WSOLA test suite
-(9 tests) passes unchanged.
+`TensorPrimitives.Dot` over contiguous spans. A clamped scalar fallback remains for any candidate
+whose window is not fully in range, but the current parameters keep every production candidate in
+range: the first frame skips the search, and `searchMax`/`outStart` are clamped so both windows fit.
+The comparison is argmax-only, but the existing WSOLA tests (9 cases) assert only duration and status,
+so equivalent alignment is expected rather than proven; the float-versus-double change is accepted as
+a directional tradeoff.
 
 ## Reproduction
 
