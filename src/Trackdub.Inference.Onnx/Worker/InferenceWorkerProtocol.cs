@@ -9,12 +9,14 @@ namespace Trackdub.Inference.Onnx.Worker;
 
 /// <summary>
 /// Wire format between the application and the ORT 1.30 inference worker (ADR-0017): each
-/// message is a 4-byte little-endian length followed by that many bytes of UTF-8 JSON, over the
-/// worker's standard input and output.
+/// message is a 4-byte little-endian JSON length followed by that many bytes of UTF-8 JSON. When
+/// the JSON message declares <see cref="WorkerMessage.BinaryPayloadLength"/>, exactly that many
+/// binary bytes immediately follow. Large values such as TTS audio travel as attachments rather
+/// than base64 JSON.
 /// </summary>
 public static class InferenceWorkerProtocol
 {
-    public const int Version = 2;
+    public const int Version = 3;
     public const int MaxMessageBytes = 256 * 1024 * 1024;
 
     public const string Hello = "hello";
@@ -54,18 +56,41 @@ public static class InferenceWorkerProtocol
 
     public static async Task WriteAsync(Stream stream, WorkerMessage message, CancellationToken cancellationToken)
     {
-        // One buffer holds the whole frame: the prefix is reserved, the body serialized after it and
-        // its length backfilled, so a large audio payload is never held twice.
+        byte[]? binaryPayload = message.BinaryPayload;
+        int binaryLength = binaryPayload?.Length ?? 0;
+        if (binaryLength > MaxMessageBytes)
+        {
+            throw new InvalidDataException($"Inference worker binary payload length {binaryLength} is out of range.");
+        }
+
+        // The outer JSON frame keeps its original shape so control messages, including hello, remain
+        // readable across frame-format versions. The attachment length is declared in the small JSON
+        // message; the bytes themselves follow the JSON frame and are written without a second copy.
+        WorkerMessage wireMessage = message with
+        {
+            BinaryPayloadLength = binaryPayload is null ? null : binaryLength,
+        };
         using var frame = new MemoryStream();
         frame.Write(stackalloc byte[4]);
-        JsonSerializer.Serialize(frame, message, JsonOptions);
-        byte[] buffer = frame.GetBuffer();
-        int length = checked((int)frame.Length);
-        BinaryPrimitives.WriteInt32LittleEndian(buffer, length - 4);
+        JsonSerializer.Serialize(frame, wireMessage, JsonOptions);
+        int jsonLength = checked((int)frame.Length - 4);
+        if ((long)jsonLength + binaryLength > MaxMessageBytes)
+        {
+            throw new InvalidDataException($"Inference worker message length {(long)jsonLength + binaryLength} is out of range.");
+        }
 
-        // The frame goes out in one write. A cancellation that interrupts it leaves the pipe in an
-        // unknown state; callers must then retire the stream rather than send another frame.
-        await stream.WriteAsync(buffer.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+        byte[] buffer = frame.GetBuffer();
+        int frameLength = checked((int)frame.Length);
+        BinaryPrimitives.WriteInt32LittleEndian(buffer, jsonLength);
+
+        // Cancellation that interrupts either write leaves the pipe in an unknown state; callers
+        // must then retire the stream rather than send another frame.
+        await stream.WriteAsync(buffer.AsMemory(0, frameLength), cancellationToken).ConfigureAwait(false);
+        if (binaryPayload is not null)
+        {
+            await stream.WriteAsync(binaryPayload, cancellationToken).ConfigureAwait(false);
+        }
+
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -78,20 +103,50 @@ public static class InferenceWorkerProtocol
             return null;
         }
 
-        int length = BinaryPrimitives.ReadInt32LittleEndian(header);
-        if (length <= 0 || length > MaxMessageBytes)
-        {
-            throw new InvalidDataException($"Inference worker message length {length} is out of range.");
-        }
-
-        byte[] body = new byte[length];
-        if (!await ReadExactlyOrEndAsync(stream, body, cancellationToken).ConfigureAwait(false))
+        int jsonLength = BinaryPrimitives.ReadInt32LittleEndian(header);
+        ValidateJsonLength(jsonLength);
+        byte[] json = new byte[jsonLength];
+        if (!await ReadExactlyOrEndAsync(stream, json, cancellationToken).ConfigureAwait(false))
         {
             throw new EndOfStreamException("Inference worker stream ended inside a message.");
         }
 
-        return JsonSerializer.Deserialize<WorkerMessage>(body, JsonOptions)
+        WorkerMessage message = JsonSerializer.Deserialize<WorkerMessage>(json, JsonOptions)
             ?? throw new InvalidDataException("Inference worker sent an empty message.");
+        byte[]? binaryPayload = message.BinaryPayloadLength is { } binaryLength
+            ? await ReadBinaryPayloadAsync(stream, jsonLength, binaryLength, cancellationToken).ConfigureAwait(false)
+            : null;
+        return message with { BinaryPayload = binaryPayload };
+    }
+
+    private static void ValidateJsonLength(int jsonLength)
+    {
+        if (jsonLength <= 0 || jsonLength > MaxMessageBytes)
+        {
+            throw new InvalidDataException($"Inference worker message length {jsonLength} is out of range.");
+        }
+    }
+
+    private static async Task<byte[]> ReadBinaryPayloadAsync(
+        Stream stream,
+        int jsonLength,
+        int binaryLength,
+        CancellationToken cancellationToken)
+    {
+        if (binaryLength < 0 || (long)jsonLength + binaryLength > MaxMessageBytes)
+        {
+            throw new InvalidDataException(
+                $"Inference worker message lengths json={jsonLength}, binary={binaryLength} are out of range.");
+        }
+
+        byte[] binaryPayload = binaryLength == 0 ? [] : new byte[binaryLength];
+        if (binaryLength > 0 &&
+            !await ReadExactlyOrEndAsync(stream, binaryPayload, cancellationToken).ConfigureAwait(false))
+        {
+            throw new EndOfStreamException("Inference worker stream ended inside a binary payload.");
+        }
+
+        return binaryPayload;
     }
 
     public static JsonElement ToPayload<T>(T value) => JsonSerializer.SerializeToElement(value, JsonOptions);
@@ -125,12 +180,31 @@ public static class InferenceWorkerProtocol
 }
 
 /// <summary>One request, response or control message. Responses reuse the request id.</summary>
-public sealed record WorkerMessage(
-    long Id,
-    string Kind,
-    JsonElement? Payload = null,
-    string? Error = null,
-    string? ErrorType = null);
+public sealed record WorkerMessage
+{
+    public WorkerMessage(long id, string kind, JsonElement? payload = null)
+    {
+        Id = id;
+        Kind = kind;
+        Payload = payload;
+    }
+
+    public long Id { get; init; }
+
+    public string Kind { get; init; }
+
+    public JsonElement? Payload { get; init; }
+
+    public string? Error { get; init; }
+
+    public string? ErrorType { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? BinaryPayloadLength { get; init; }
+
+    [JsonIgnore]
+    public byte[]? BinaryPayload { get; init; }
+}
 
 public sealed record WorkerHelloResult(
     int ProtocolVersion,
@@ -201,7 +275,6 @@ public sealed record WorkerTtsRequest(
     WorkerPlan Plan);
 
 public sealed record WorkerTtsResult(
-    string WavBase64,
     int DurationSamples,
     int SampleRate,
     string ModelId,

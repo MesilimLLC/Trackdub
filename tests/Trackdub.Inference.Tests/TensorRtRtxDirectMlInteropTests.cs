@@ -83,7 +83,7 @@ public sealed class TensorRtRtxDirectMlInteropTests
 
         Assert.Equal(OperatingSystem.IsWindows(), fingerprint.EndsWith("+smem99k", StringComparison.Ordinal));
         Assert.StartsWith(
-            $"{TensorRtRtxProviderConstants.BundledVersion}+{TensorRtRtxProviderConstants.BundledCudaVariant}+trt-rtx-",
+            $"{TensorRtRtxProviderConstants.BundledVersion}+{TensorRtRtxProviderConstants.ResolvedCudaVariant}+trt-rtx-",
             fingerprint,
             StringComparison.Ordinal);
     }

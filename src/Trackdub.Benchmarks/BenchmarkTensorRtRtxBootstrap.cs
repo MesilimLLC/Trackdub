@@ -33,7 +33,7 @@ internal static class BenchmarkTensorRtRtxBootstrap
                     return ValueTask.FromResult<string?>(null);
                 }
 
-                string runtimeIdentifier = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
+                string runtimeIdentifier = Trackdub.Contracts.ApplicationContracts.TensorRtRtxCudaVariantResolver.ResolveRuntimeIdentifier();
                 string installDirectory = TensorRtRtxProviderConstants.GetDefaultInstallDirectory(
                     storagePaths.UserDataRoot,
                     runtimeIdentifier);

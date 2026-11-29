@@ -4,11 +4,11 @@
     "net11.0": {
       "LinML.Catalog": {
         "type": "Direct",
-        "requested": "[0.6.0, )",
-        "resolved": "0.6.0",
-        "contentHash": "qdnGfKXLzQFYAmXBsR/svu9p3a4N1eziKmm3MbbJV0CstQABudrswF+wcWQSJ6j3jd+7RUCDlAkjlujkR6LzYw==",
+        "requested": "[0.6.1, )",
+        "resolved": "0.6.1",
+        "contentHash": "pwQGKlaK8xsHEBbEGDZv+KyFHAePJtKTspHJq5kgLDS/6lDjDBVJSAh+EnAOKQGj3GI4hMNASIxQkWWdtTqmWw==",
         "dependencies": {
-          "LinML.Contracts": "0.6.0",
+          "LinML.Contracts": "0.6.1",
           "Microsoft.ML.OnnxRuntime.Managed": "1.31.0"
         }
       },
@@ -78,8 +78,8 @@
       },
       "LinML.Contracts": {
         "type": "Transitive",
-        "resolved": "0.6.0",
-        "contentHash": "Kf7ke+vK/O97687B/C2r5DsrEf6SeL+CFLQ4CF0f5dmMWC8/IAjE4mFAf6JvdGRPbkORD+1tCwYOT5Qf8j6K/w=="
+        "resolved": "0.6.1",
+        "contentHash": "GGQyd7dQenQGcfZNrpzS2ezx6UiJMUZ36+3CvDCTcbf4Yl165pY/dWfXSnSVhUKFV5BgT/7Nj39nLIpOYgGUXA=="
       },
       "Microsoft.Extensions.AI.Abstractions": {
         "type": "Transitive",

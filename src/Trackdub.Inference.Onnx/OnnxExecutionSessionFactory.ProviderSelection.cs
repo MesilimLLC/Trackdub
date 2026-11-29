@@ -93,9 +93,15 @@ internal static partial class OnnxExecutionSessionFactory
 
         if (requestedProvider is ExecutionProviderKind.Cuda)
         {
+#if TRACKDUB_ORT_STOCK
+            // The stock CUDA worker carries no Windows ML payload, so there is no DirectML
+            // fallback here: a bootstrap CPU select means CPU, and bootstrap CUDA means CUDA.
+            return bootstrapSelectedProvider;
+#else
             return bootstrapSelectedProvider is ExecutionProviderKind.Cpu && OperatingSystem.IsWindows()
                 ? ExecutionProviderKind.DirectMl
                 : bootstrapSelectedProvider;
+#endif
         }
 
         return bootstrapSelectedProvider;

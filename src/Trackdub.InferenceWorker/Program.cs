@@ -10,7 +10,7 @@ using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
-// ORT 1.30 inference worker (ADR-0017). Standard output carries protocol messages only; all
+// ORT 1.32 inference worker (ADR-0017). Standard output carries protocol messages only; all
 // diagnostics go to standard error, which the application keeps as the crash tail.
 Stream input = Console.OpenStandardInput();
 Stream output = Console.OpenStandardOutput();
@@ -22,11 +22,31 @@ Stream output = Console.OpenStandardOutput();
 string? ortUnavailableDetail = null;
 try
 {
+    IReadOnlyList<string> prepended = Trackdub.Inference.Onnx.Runtime.WindowsCudaRuntimeDiscovery.EnsureCudaRuntimeDiscoverable();
+    if (prepended.Count > 0)
+    {
+        Console.Error.WriteLine($"[worker] CUDA runtime discovery prepended to PATH: {string.Join("; ", prepended)}");
+    }
+
     GenAiNativeRuntimeSelection.EnsureOrtLoaded(requireVerified: false);
 }
 catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
 {
     ortUnavailableDetail = ex.Message;
+}
+
+// Sacrificial CUDA probe mode: the parent worker spawns this process to prove the CUDA EP can
+// create a session and execute a kernel. A native EP crash kills only this throwaway process;
+// the parent converts the nonzero exit into a managed fail-closed result.
+if (args.Any(static arg => Trackdub.Inference.Onnx.NativeCudaTensorRt.NativeEpProbeRunner.IsProbeArgument(arg)))
+{
+    return Trackdub.Inference.Onnx.NativeCudaTensorRt.NativeEpProbeRunner.RunProbeInProcess();
+}
+
+// Start the probe now so provider bootstrap does not pay its latency on the warm path.
+if (OperatingSystem.IsWindows())
+{
+    Trackdub.Inference.Onnx.NativeCudaTensorRt.NativeEpProbeRunner.KickOffInBackground();
 }
 
 // Opt-in EcoQoS (MS efficiency guidance, CPU workloads): the worker is a background helper
@@ -71,10 +91,7 @@ async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, Cancellatio
     {
         InferenceWorkerProtocol.Hello => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
             InferenceWorkerProtocol.ToPayload(DescribeWorker())),
-        InferenceWorkerProtocol.TtsSynthesize => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
-            InferenceWorkerProtocol.ToPayload(await kokoroHost.SynthesizeAsync(
-                InferenceWorkerProtocol.FromPayload<WorkerTtsRequest>(request.Payload),
-                cancellationToken).ConfigureAwait(false))),
+        InferenceWorkerProtocol.TtsSynthesize => await CreateTtsResponseAsync(request, cancellationToken).ConfigureAwait(false),
         InferenceWorkerProtocol.TtsWarm => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
             InferenceWorkerProtocol.ToPayload(await kokoroHost.WarmAsync(
                 InferenceWorkerProtocol.FromPayload<WorkerWarmRequest>(request.Payload).Plan,
@@ -86,6 +103,20 @@ async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, Cancellatio
         _ => throw new NotSupportedException($"Unknown inference worker request '{request.Kind}'."),
     };
 
+async Task<WorkerMessage> CreateTtsResponseAsync(WorkerMessage request, CancellationToken cancellationToken)
+{
+    WorkerTtsResponse response = await kokoroHost.SynthesizeAsync(
+        InferenceWorkerProtocol.FromPayload<WorkerTtsRequest>(request.Payload),
+        cancellationToken).ConfigureAwait(false);
+    return new WorkerMessage(
+        request.Id,
+        InferenceWorkerProtocol.Result,
+        InferenceWorkerProtocol.ToPayload(response.Metadata))
+    {
+        BinaryPayload = response.WavBytes,
+    };
+}
+
 async Task HandleAsync(WorkerMessage request, CancellationToken cancellationToken)
 {
     try
@@ -96,9 +127,11 @@ async Task HandleAsync(WorkerMessage request, CancellationToken cancellationToke
     catch (Exception ex)
     {
         Console.Error.WriteLine($"[worker] {request.Kind} #{request.Id} failed: {ex}");
-        await RespondAsync(new WorkerMessage(request.Id, InferenceWorkerProtocol.Error,
-            Error: ex.Message, ErrorType: ex is OperationCanceledException ? nameof(OperationCanceledException) : ex.GetType().Name))
-            .ConfigureAwait(false);
+        await RespondAsync(new WorkerMessage(request.Id, InferenceWorkerProtocol.Error)
+        {
+            Error = ex.Message,
+            ErrorType = ex is OperationCanceledException ? nameof(OperationCanceledException) : ex.GetType().Name,
+        }).ConfigureAwait(false);
     }
     finally
     {

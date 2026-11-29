@@ -1,14 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    ORT 1.31 inference worker (ADR-0017, amended 2026-10-09). The application process loads
-    Windows ML's ORT. GenAI stays in that process. This process loads the ORT 1.31 GPU build
+    ORT 1.32 inference worker (ADR-0017, amended 2026-10-09). The application process loads
+    Windows ML's ORT. GenAI stays in that process. This process loads the ORT 1.32 GPU build
     only for native-CUDA engines (Kokoro). It ships under inference-worker/ so the two
     onnxruntime.dll files never share a directory.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0-windows10.0.19041.0</TargetFramework>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <WindowsPackageType>None</WindowsPackageType>
@@ -21,15 +22,17 @@
     <ProjectReference Include="..\Trackdub.Inference.Onnx\Trackdub.Inference.Onnx.csproj"
                       SetTargetFramework="TargetFramework=net11.0-windows10.0.19041.0"
                       AdditionalProperties="TrackdubOrtHost=Stock" />
-    <!-- Direct reference so a worker-only restore still has the CUDA payload. Assets are copied
-         by UseOrtGpuRuntimeAtRoot into this output, never into the application root. -->
-    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
+    <!-- Direct references keep the stock CUDA payload in this worker's publish closure while keeping
+         the Windows ML and WinML GenAI runtime payloads out of this process. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" GeneratePathProperty="true" IncludeAssets="native" PrivateAssets="native" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime.Managed" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
-    <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI.Cuda" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI.Cuda" GeneratePathProperty="true" IncludeAssets="native" PrivateAssets="native" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" ExcludeAssets="runtime;native" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI.WinML" ExcludeAssets="build;runtime;native" PrivateAssets="all" />
   </ItemGroup>
 
   <!-- Inference.Onnx still restores Windows ML, whose managed ORT (assembly 0.0.0.0) would otherwise
-       flow here and win over the stock 1.31 binding the worker host was compiled against. -->
+       flow here and win over the stock 1.32 binding the worker host was compiled against. -->
   <Target Name="ReferenceStockManagedOrt" BeforeTargets="ResolveAssemblyReferences">
     <ItemGroup>
       <Reference Remove="@(Reference)"
@@ -43,13 +46,13 @@
   </Target>
 
   <!--
-    The worker reference of Trackdub.Inference.Onnx is compiled against stock managed ORT 1.31.
-    This target then places the matching ORT 1.31 GPU native build at the worker output root.
+    The worker reference of Trackdub.Inference.Onnx is compiled against stock managed ORT 1.32.
+    This target then places the matching ORT 1.32 GPU native build at the worker output root.
     Composition publishes that output only under inference-worker/.
   -->
   <!-- NuGet still copies Windows ML's managed ORT (assembly 0.0.0.0) because that package stays on the
        compile graph for its projection. Drop it from the output set, then the GPU target writes stock
-       managed ORT 1.31 last so the worker process has one binding. -->
+       managed ORT 1.32 last so the worker process has one binding. -->
   <Target Name="DropWinMlManagedOrtFromOutput" AfterTargets="GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems">
     <ItemGroup>
       <ContentWithTargetPath Remove="@(ContentWithTargetPath)"
@@ -103,7 +106,7 @@
           SkipUnchangedFiles="false" />
     <!-- deps.json runtimeTargets resolve DllImport("onnxruntime") to runtimes/<rid>/native/onnxruntime.dll
          ahead of app-dir probing, and NuGet filled that slot from Windows ML's ORT 1.27 payload while
-         the managed binding above is stock 1.31. Overwrite the slot or NativeMethods init fails.
+         the managed binding above is stock 1.32. Overwrite the slot or NativeMethods init fails.
          Copy the complete payload (onnxruntime.dll plus providers_*.dll): ORT resolves provider
          DLLs relative to the loaded runtime, so provider copies must sit beside it in this slot. -->
     <Copy Condition="'@(_OrtGpuNative)' != ''"

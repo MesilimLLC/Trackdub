@@ -24,7 +24,7 @@ internal static class NativeTensorRtLibraryProbe
             return false;
         }
 
-        string pattern = OperatingSystem.IsWindows() ? "nvinfer.dll" : "libnvinfer.so*";
+        string pattern = OperatingSystem.IsWindows() ? "nvinfer_10.dll" : "libnvinfer.so*";
         return EnumerateFiles(directory, pattern).Any();
     }
 
@@ -93,5 +93,6 @@ internal static class NativeTensorRtLibraryProbe
         yield return Path.Join(programFiles, "NVIDIA GPU Computing Toolkit", "CUDA", "v12.5", "bin");
         yield return Path.Join(programFiles, "NVIDIA GPU Computing Toolkit", "CUDA", "v12.4", "bin");
         yield return Path.Join(programFiles, "NVIDIA Corporation", "TensorRT", "lib");
+        yield return WindowsNvidiaRuntimeAcquisition.TensorRtBinDir;
     }
 }

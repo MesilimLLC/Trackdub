@@ -17,10 +17,18 @@ public sealed class TrtRtxEpBundleManifestLoaderTests
         Assert.False(string.IsNullOrWhiteSpace(manifest.Version));
         Assert.False(string.IsNullOrWhiteSpace(manifest.CudaVariant));
         Assert.False(string.IsNullOrWhiteSpace(manifest.LicenseUrl));
-        Assert.True(manifest.Packages.ContainsKey("win-x64"));
-        Assert.True(manifest.Packages.ContainsKey("linux-x64"));
+        // The matrix covers every combination NVIDIA publishes: cu12/cu13 on x64, cu13-only on arm64.
+        string[] expectedKeys =
+        [
+            "win-x64-cu13", "win-x64-cu12", "win-arm64-cu13",
+            "linux-x64-cu13", "linux-x64-cu12", "linux-arm64-cu13",
+        ];
+        foreach (string key in expectedKeys)
+        {
+            Assert.True(manifest.Packages.ContainsKey(key), $"Missing package entry '{key}'.");
+        }
 
-        foreach (string rid in new[] { "win-x64", "linux-x64" })
+        foreach (string rid in expectedKeys)
         {
             TrtRtxEpBundlePackage package = manifest.Packages[rid];
             Assert.False(string.IsNullOrWhiteSpace(package.ArchiveUrl));
@@ -88,8 +96,8 @@ public sealed class TrtRtxEpBundleManifestLoaderTests
             TrtRtxEpBundleManifest manifest = TrtRtxEpBundleManifestLoader.Load(tempPath);
 
             Assert.Equal(1, manifest.SchemaVersion);
-            Assert.True(manifest.Packages.ContainsKey("win-x64"));
-            Assert.True(manifest.Packages.ContainsKey("linux-x64"));
+            Assert.True(manifest.Packages.ContainsKey("win-x64-cu13"));
+            Assert.True(manifest.Packages.ContainsKey("linux-x64-cu13"));
         }
         finally
         {

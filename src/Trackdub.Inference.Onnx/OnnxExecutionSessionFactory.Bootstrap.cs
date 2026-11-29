@@ -93,7 +93,7 @@ internal static partial class OnnxExecutionSessionFactory
         ExecutionProviderKind provider,
         CancellationToken cancellationToken)
     {
-#if WINDOWS
+#if WINDOWS && !TRACKDUB_ORT_STOCK
         WindowsMlOnnxRuntimeNativeResolver.EnsureInitialized();
 #endif
         return await BootstrapTrackedAsync(provider, allowDownloads: false, cancellationToken)
@@ -136,7 +136,9 @@ internal static partial class OnnxExecutionSessionFactory
 
     internal static IExecutionProviderBootstrapper GetPlatformBootstrapper()
     {
-#if WINDOWS
+#if WINDOWS && TRACKDUB_ORT_STOCK
+        return new ExecutionProviders.Windows.StockCudaWindowsExecutionProviderBootstrapper();
+#elif WINDOWS
         return new ExecutionProviders.Windows.WindowsExecutionProviderBootstrapper();
 #else
         if (OperatingSystem.IsMacOSVersionAtLeast(10, 15))

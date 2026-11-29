@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Architecture review for Trackdub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+    </script>
+    <style>
+      .seam { stroke-dasharray: 4 4; }
+      .leak { stroke: #dc2626; }
+      .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+      .diagram-container { min-height: 280px; }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+      <header class="border-b border-slate-200 pb-6">
+        <h1 class="text-3xl font-bold text-slate-900">Trackdub Architecture Review</h1>
+        <p class="text-slate-600 mt-1">2026-11-28 &middot; Hot spots: inference-worker CUDA probe, Windows CUDA runtime discovery</p>
+        <div class="mt-4 text-sm text-slate-500 space-y-1">
+          <div><strong class="font-medium">Legend:</strong> solid box = module, dashed line = seam, red arrow = leakage, thick dark box = deep module</div>
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-10">
+
+        <!-- Candidate 1: Sacrificial CUDA probe module -->
+        <article class="border border-slate-200 rounded-lg bg-white p-6 shadow-sm">
+          <div class="flex items-start justify-between mb-4">
+            <h2 class="text-xl font-semibold text-slate-900">Collapse the CUDA EP viability probe into a deep module</h2>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-1 text-xs font-medium rounded bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2 py-1 text-xs font-medium rounded bg-slate-100 text-slate-600">in-process</span>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <p class="text-sm font-medium text-slate-700 mb-2">Files:</p>
+            <ul class="text-sm font-mono text-slate-600 space-y-1">
+              <li>src/Trackdub.Inference.Onnx/NativeCudaTensorRt/CudaEpProbeRunner.cs</li>
+              <li>src/Trackdub.Inference.Onnx/Runtime/CudaProbeModel.cs</li>
+              <li>src/Trackdub.Inference.Onnx/ExecutionProviders/Windows/StockCudaWindowsExecutionProviderBootstrapper.cs</li>
+              <li>src/Trackdub.InferenceWorker/Program.cs</li>
+              <li>tests/Trackdub.Inference.Onnx.Tests/CudaProbeModelTests.cs</li>
+            </ul>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 diagram-container">
+            <div class="border border-slate-200 rounded-lg p-4 bg-slate-50">
+              <h3 class="text-sm font-semibold text-slate-700 mb-3 text-center">Before: Shallow modules with scattered probe logic</h3>
+              <div class="mermaid">
+flowchart TD
+    A[StockCudaWindowsExecutionProviderBootstrapper] -->|calls| B[NativeCudaTensorRtWindowsBootstrap]
+    B -->|static checks| C[CudaOrtProbe]
+    A -->|spawns subprocess| D[CudaEpProbeRunner.Probe]
+    D -->|process start| E[InferenceWorker --probe-cuda-ep]
+    E -->|runs| F[RunCudaEpProbe]
+    F -->|uses| G[CudaProbeModel.BuildProbeModel]
+    F -->|creates session| H[InferenceSession]
+    H -->|executes| I[CUDA EP kernel]
+    
+    classDef shallow fill:#f1f5f9,stroke:#e2e8f0
+    class A,B,C,D,E,F,G,H,I shallow
+    classDef leak stroke:#dc2626,stroke-width:2px
+    class D,E,F leak
+              </div>
+            </div>
+            <div class="border border-slate-200 rounded-lg p-4 bg-slate-50">
+              <h3 class="text-sm font-semibold text-slate-700 mb-3 text-center">After: Deep CUDA EP viability module</h3>
+              <div class="mermaid">
+flowchart TD
+    A[StockCudaWindowsExecutionProviderBootstrapper] -->|calls| B[CudaEpViabilityModule]
+    B -->|static checks| C[CudaOrtProbe]
+    B -->|viability probe| D[SacrificialProbeExecutor]
+    D -->|subprocess| E[InferenceWorker --probe-cuda-ep]
+    E -->|runs| F[CudaEpViabilityModule.Probe]
+    F -->|uses| G[CudaProbeModel]
+    F -->|creates session| H[InferenceSession]
+    H -->|executes| I[CUDA EP kernel]
+    
+    classDef deep fill:#0f172a,stroke:#1e293b,color:#fff
+    class B,D,F,G,H,I deep
+    classDef shallow fill:#f1f5f9,stroke:#e2e8f0
+    class A,C shallow
+    classDef seam stroke:#334155,stroke-dasharray: 4 4
+    class B seam
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <p class="text-sm font-medium text-slate-700">Problem:</p>
+            <p class="text-sm text-slate-600">The CUDA EP viability probe logic is scattered across multiple files with no clear module boundary. The <code>CudaEpProbeRunner</code> spawns a subprocess that runs <code>RunCudaEpProbe</code> in the worker, which uses <code>CudaProbeModel</code> to create a test session. This creates a shallow interface where the probe logic leaks across seams, making it hard to test and reason about.</p>
+
+            <p class="text-sm font-medium text-slate-700 mt-4">Solution:</p>
+            <p class="text-sm text-slate-600">Create a dedicated <code>CudaEpViabilityModule</code> that encapsulates all probe-related logic: static checks, subprocess spawning, model building, and result interpretation. This module presents a single interface (<code>IsCudaEpViable()</code>) and hides all implementation details behind a clear seam.</p>
+
+            <p class="text-sm font-medium text-slate-700 mt-4">Wins:</p>
+            <ul class="text-sm text-slate-600 space-y-1 list-disc list-inside">
+              <li><strong>locality:</strong> all probe logic concentrated in one module</li>
+              <li><strong>leverage:</strong> one interface, multiple call sites (bootstrap, discovery, benchmarks)</li>
+              <li><strong>interface:</strong> shrinks from scattered methods to single viability check</li>
+              <li><strong>tests:</strong> one module to fake for testing bootstrap behavior</li>
+              <li><strong>seam:</strong> two adapters justify the seam (real subprocess, test double)</li>
+            </ul>
+          </div>
+        </article>
+
+        <!-- Candidate 2: Windows CUDA runtime discovery -->
+        <article class="border border-slate-200 rounded-lg bg-white p-6 shadow-sm">
+          <div class="flex items-start justify-between mb-4">
+            <h2 class="text-xl font-semibold text-slate-900">Deepen the Windows CUDA runtime discovery module</h2>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-1 text-xs font-medium rounded bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="px-2 py-1 text-xs font-medium rounded bg-slate-100 text-slate-600">ports & adapters</span>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <p class="text-sm font-medium text-slate-700 mb-2">Files:</p>
+            <ul class="text-sm font-mono text-slate-600 space-y-1">
+              <li>src/Trackdub.Inference.Onnx/Runtime/WindowsCudaRuntimeDiscovery.cs</li>
+              <li>src/Trackdub.InferenceWorker/Program.cs</li>
+              <li>src/Trackdub.Inference.Onnx/NativeCudaTensorRt/NativeCudaTensorRtWindowsBootstrap.cs</li>
+            </ul>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 diagram-container">
+            <div class="border border-slate-200 rounded-lg p-4 bg-slate-50">
+              <h3 class="text-sm font-semibold text-slate-700 mb-3 text-center">Before: Discovery logic exposed through static methods</h3>
+              <div class="mermaid">
+flowchart TD
+    A[WindowsCudaRuntimeDiscovery] -->|static| B[EnsureCudaRuntimeDiscoverable]
+    A -->|static| C[FindCuDnnRoots]
+    A -->|static| D[FindCudaToolkitBins]
+    A -->|static| E[ResolveCudnnOnSearchPath]
+    A -->|static| F[PrependToPath]
+    B -->|calls| C
+    B -->|calls| D
+    B -->|calls| E
+    B -->|calls| F
+    G[Program.cs] -->|calls| B
+    H[NativeCudaTensorRtWindowsBootstrap] -->|calls| B
+    
+    classDef shallow fill:#f1f5f9,stroke:#e2e8f0
+    class A,B,C,D,E,F,G,H shallow
+              </div>
+            </div>
+            <div class="border border-slate-200 rounded-lg p-4 bg-slate-50">
+              <h3 class="text-sm font-semibold text-slate-700 mb-3 text-center">After: Encapsulated discovery module with clear interface</h3>
+              <div class="mermaid">
+flowchart TD
+    A[Program.cs] -->|uses| B[CudaRuntimeDiscoveryModule]
+    H[NativeCudaTensorRtWindowsBootstrap] -->|uses| B
+    B -->|creates| C[CudaRuntimeDiscoveryService]
+    C -->|discovers| D[CuDnnFinder]
+    C -->|discovers| E[CudaToolkitFinder]
+    C -->|resolves| F[PathResolver]
+    
+    classDef deep fill:#0f172a,stroke:#1e293b,color:#fff
+    class B,C,D,E,F deep
+    classDef shallow fill:#f1f5f9,stroke:#e2e8f0
+    class A,H shallow
+    classDef seam stroke:#334155,stroke-dasharray: 4 4
+    class B seam
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <p class="text-sm font-medium text-slate-700">Problem:</p>
+            <p class="text-sm text-slate-600">The <code>WindowsCudaRuntimeDiscovery</code> class exposes discovery logic through static methods that are called directly from multiple places. This creates a shallow module where the interface (static methods) is nearly as complex as the implementation. The discovery process involves PATH manipulation, file system scanning, and version parsing, all exposed as separate static methods.</p>
+
+            <p class="text-sm font-medium text-slate-700 mt-4">Solution:</p>
+            <p class="text-sm text-slate-600">Encapsulate the discovery logic in a proper module with a clear interface. Create a <code>CudaRuntimeDiscoveryModule</code> that provides a single entry point (<code>Discover()</code>) and hides the complexity of finding CUDA runtimes, cuDNN libraries, and PATH manipulation behind internal services.</p>
+
+            <p class="text-sm font-medium text-slate-700 mt-4">Wins:</p>
+            <ul class="text-sm text-slate-600 space-y-1 list-disc list-inside">
+              <li><strong>locality:</strong> all discovery logic in one place</li>
+              <li><strong>interface:</strong> simple Discover() method hides complexity</li>
+              <li><strong>tests:</strong> can fake the entire discovery module</li>
+              <li><strong>seam:</strong> real implementation + test double justify the seam</li>
+              <li><strong>leverage:</strong> single interface used by worker and bootstrap</li>
+            </ul>
+
+            <p class="text-sm font-medium text-slate-700 mt-4">Counterarguments:</p>
+            <p class="text-sm text-slate-600">Current static methods are simple and the discovery only runs once at startup. However, the recent additions (CUDA probe, runtime discovery) suggest this area is growing and would benefit from better encapsulation.</p>
+          </div>
+        </article>
+
+        <!-- Candidate 3: Worker IPC protocol -->
+        <article class="border border-slate-200 rounded-lg bg-white p-6 shadow-sm">
+          <div class="flex items-start justify-between mb-4">
+            <h2 class="text-xl font-semibold text-slate-900">Extract worker IPC protocol into its own module</h2>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-1 text-xs font-medium rounded bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="px-2 py-1 text-xs font-medium rounded bg-slate-100 text-slate-600">ports & adapters</span>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <p class="text-sm font-medium text-slate-700 mb-2">Files:</p>
+            <ul class="text-sm font-mono text-slate-600 space-y-1">
+              <li>src/Trackdub.Inference.Onnx/Worker/InferenceWorkerProtocol.cs</li>
+              <li>src/Trackdub.Inference.Onnx/Worker/InferenceWorkerClient.cs</li>
+              <li>src/Trackdub.InferenceWorker/Program.cs</li>
+              <li>src/Trackdub.Benchmarks.Micro/WorkerIpcEchoHost.cs</li>
+              <li>src/Trackdub.Benchmarks.Micro/WorkerIpcFixtures.cs</li>
+            </ul>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 diagram-container">
+            <div class="border border-slate-200 rounded-lg p-4 bg-slate-50">
+              <h3 class="text-sm font-semibold text-slate-700 mb-3 text-center">Before: Protocol and client intertwined</h3>
+              <div class="mermaid">
+flowchart TD
+    A[InferenceWorkerProtocol] -->|used by| B[InferenceWorkerClient]
+    A -->|used by| C[Program.cs]
+    A -->|used by| D[WorkerIpcEchoHost]
+    B -->|spawns| C
+    C -->|implements| A
+    D -->|implements| A
+    
+    classDef shallow fill:#f1f5f9,stroke:#e2e8f0
+    class A,B,C,D shallow
+    classDef leak stroke:#dc2626,stroke-width:2px
+    class A,B leak
+              </div>
+            </div>
+            <div class="border border-slate-200 rounded-lg p-4 bg-slate-50">
+              <h3 class="text-sm font-semibold text-slate-700 mb-3 text-center">After: Separate protocol module with clear ports</h3>
+              <div class="mermaid">
+flowchart TD
+    A[WorkerIpcModule] -->|contains| B[InferenceWorkerProtocol]
+    A -->|contains| C[IWorkerMessageSerializer]
+    A -->|contains| D[IWorkerTransport]
+    B -->|implements| C
+    E[InferenceWorkerClient] -->|uses| A
+    F[Program.cs] -->|uses| A
+    G[WorkerIpcEchoHost] -->|implements| D
+    
+    classDef deep fill:#0f172a,stroke:#1e293b,color:#fff
+    class A,B,C,D deep
+    classDef shallow fill:#f1f5f9,stroke:#e2e8f0
+    class E,F,G shallow
+    classDef seam stroke:#334155,stroke-dasharray: 4 4
+    class A seam
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <p class="text-sm font-medium text-slate-700">Problem:</p>
+            <p class="text-sm text-slate-600">The worker IPC protocol is currently defined in <code>InferenceWorkerProtocol.cs</code> and directly used by both the client and server implementations. The protocol includes message serialization, binary payload handling, and version handshaking. This creates tight coupling between the protocol definition and its implementations, making it difficult to test the protocol independently or swap out implementations.</p>
+
+            <p class="text-sm font-medium text-slate-700 mt-4">Solution:</p>
+            <p class="text-sm text-slate-600">Extract the protocol into its own module with clear interfaces. Define <code>IWorkerMessageSerializer</code> for message encoding/decoding and <code>IWorkerTransport</code> for the actual IPC mechanism. This allows the protocol to be tested independently and enables different transport implementations (e.g., for testing).</p>
+
+            <p class="text-sm font-medium text-slate-700 mt-4">Wins:</p>
+            <ul class="text-sm text-slate-600 space-y-1 list-disc list-inside">
+              <li><strong>locality:</strong> protocol logic separated from transport</li>
+              <li><strong>seam:</strong> real transport + echo transport justify the seam</li>
+              <li><strong>tests:</strong> protocol can be tested without spawning processes</li>
+              <li><strong>interface:</strong> clear separation between message format and transport</li>
+            </ul>
+
+            <p class="text-sm font-medium text-slate-700 mt-4">Counterarguments:</p>
+            <p class="text-sm text-slate-600">The current implementation is working and the protocol is simple. However, the recent addition of binary payloads (ADR-0017 amendment) and the need for echo workers in benchmarks suggest that having a cleaner separation would improve testability and maintainability.</p>
+          </div>
+        </article>
+
+      </section>
+
+      <section id="top-recommendation" class="border-t border-slate-200 pt-10">
+        <h2 class="text-2xl font-bold text-slate-900 mb-4">Top recommendation</h2>
+        <div class="bg-emerald-50 border border-emerald-200 rounded-lg p-6">
+          <p class="text-lg font-semibold text-emerald-900">Collapse the CUDA EP viability probe into a deep module</p>
+          <p class="text-emerald-800 mt-2">
+            <a href="#candidates" class="text-emerald-700 hover:text-emerald-900">View candidate &uarr;</a>
+          </p>
+          <p class="text-sm text-emerald-700 mt-4">
+            <strong>Why first:</strong> This area has seen the most recent activity (commits fcdbd201, 99485d3e) and the probe logic is currently the most scattered. Creating a dedicated module would immediately improve testability and make the codebase more navigable for AI agents. The module has a clear single responsibility (determine if CUDA EP is viable) and well-defined seams (subprocess execution, static checks).
+          </p>
+        </div>
+      </section>
+
+      <footer class="border-t border-slate-200 pt-6 text-sm text-slate-500">
+        <p>Generated by Dirac architecture review. Uses Tailwind CSS and Mermaid.</p>
+      </footer>
+    </main>
+  </body>
+</html>

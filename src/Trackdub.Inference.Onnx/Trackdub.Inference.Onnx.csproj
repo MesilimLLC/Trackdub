@@ -22,16 +22,20 @@
   <PropertyGroup Condition="'$(TrackdubOrtRuntimeFlavor)' == 'Dnnl'">
     <DefineConstants>$(DefineConstants);TRACKDUB_ORT_DNNL</DefineConstants>
   </PropertyGroup>
-  <!-- The CUDA worker compiles this project a second time against stock managed ORT 1.30.
+  <!-- The CUDA worker compiles this project a second time against stock managed ORT 1.32.
        The Windows ML host keeps the default output, which references Windows ML's managed binding. -->
   <PropertyGroup Condition="'$(TrackdubOrtHost)' == 'Stock'">
     <OutputPath>$(MSBuildThisFileDirectory)bin\$(Configuration)\$(TargetFramework)\stock-ort\</OutputPath>
     <IntermediateOutputPath>$(MSBuildThisFileDirectory)obj\$(Configuration)\$(TargetFramework)\stock-ort\</IntermediateOutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <!-- The stock CUDA worker never uses Windows ML: its publish excludes the WinML payload, so the
+         windows-targeted compilation must not execute WinML catalog or resolver paths. -->
+    <DefineConstants>$(DefineConstants);TRACKDUB_ORT_STOCK</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Trackdub.Inference.Onnx.Tests" />
+    <InternalsVisibleTo Include="Trackdub.InferenceWorker" />
     <ProjectReference Include="..\Trackdub.Contracts\Trackdub.Contracts.csproj" />
     <ProjectReference Include="..\Trackdub.Domain\Trackdub.Domain.csproj" />
     <ProjectReference Include="..\Trackdub.Inference\Trackdub.Inference.csproj" />
@@ -77,7 +81,7 @@
 
   <!-- Windows: Windows ML owns the ORT environment and catalog EP registration, and GenAI runs on the
        same Windows ML runtime through its .WinML package. The Windows ML package's lib folder is the
-       managed Microsoft.ML.OnnxRuntime.dll (native 1.27.1). Stock ORT 1.30's managed binding is not
+       managed Microsoft.ML.OnnxRuntime.dll (native 1.27.1). Stock ORT 1.32's managed binding is not
        referenced here, so it cannot win the compile or the app output. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-windows10.0.19041.0'">
     <PackageReference Include="Microsoft.Windows.AI.MachineLearning" GeneratePathProperty="true" />
@@ -133,7 +137,7 @@
   <Import Project="../../build/Trackdub.NativePair.targets" />
 
   <!-- NuGet selects Windows ML's managed ORT for this TFM. The worker host swaps that reference
-       for stock ORT 1.30 so its compile identity matches the CUDA native it loads. -->
+       for stock ORT 1.32 so its compile identity matches the CUDA native it loads. -->
   <!-- The inference worker handshake compares this source revision (InferenceWorkerProtocol.BuildStamp).
        The application's and the worker's compilations of this assembly share it, unlike their module IDs. -->
   <Target Name="StampTrackdubSourceRevision"
@@ -152,6 +156,12 @@
     <ItemGroup>
       <ReferencePath Remove="@(ReferencePath)" Condition="'%(Filename)' == 'Microsoft.ML.OnnxRuntime'" />
       <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)' == 'Microsoft.ML.OnnxRuntime'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
+                              Condition="$([System.String]::Copy('%(Identity)').Contains('microsoft.ml.onnxruntimegenai.winml')) Or $([System.String]::Copy('%(Identity)').Contains('microsoft.windows.ai.machinelearning'))" />
+      <None Remove="@(None)"
+            Condition="$([System.String]::Copy('%(Identity)').Contains('microsoft.ml.onnxruntimegenai.winml')) Or $([System.String]::Copy('%(Identity)').Contains('microsoft.windows.ai.machinelearning'))" />
+      <Content Remove="@(Content)"
+               Condition="$([System.String]::Copy('%(Identity)').Contains('microsoft.ml.onnxruntimegenai.winml')) Or $([System.String]::Copy('%(Identity)').Contains('microsoft.windows.ai.machinelearning'))" />
       <ReferencePath Include="$(PkgMicrosoft_ML_OnnxRuntime_Managed)\lib\net8.0\Microsoft.ML.OnnxRuntime.dll" />
       <ReferenceCopyLocalPaths Include="$(PkgMicrosoft_ML_OnnxRuntime_Managed)\lib\net8.0\Microsoft.ML.OnnxRuntime.dll">
         <Private>true</Private>

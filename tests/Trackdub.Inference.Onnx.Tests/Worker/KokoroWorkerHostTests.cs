@@ -47,7 +47,7 @@ public class KokoroWorkerHostTests
         StageRuntimePlan plan = KokoroCudaPlan();
 
         WorkerWarmResult warm = await host.WarmAsync(WorkerPlan.From(plan), CancellationToken.None);
-        WorkerTtsResult synth = await host.SynthesizeAsync(SynthRequest(plan), CancellationToken.None);
+        WorkerTtsResponse synth = await host.SynthesizeAsync(SynthRequest(plan), CancellationToken.None);
 
         Assert.Equal(1, constructions);
         Assert.Single(engines);
@@ -55,7 +55,7 @@ public class KokoroWorkerHostTests
         Assert.Equal(1, engines[0].SynthesizeCalls);
         Assert.Equal("kokoro-model", warm.ModelId);
         Assert.Equal("cuda", warm.Provider);
-        Assert.Equal("kokoro-model", synth.ModelId);
+        Assert.Equal("kokoro-model", synth.Metadata.ModelId);
     }
 
     [Fact]
@@ -68,11 +68,12 @@ public class KokoroWorkerHostTests
             return new FakeKokoroWorkerEngine();
         });
 
-        WorkerTtsResult synth = await host.SynthesizeAsync(
+        WorkerTtsResponse synth = await host.SynthesizeAsync(
             SynthRequest(KokoroCudaPlan()), CancellationToken.None);
 
         Assert.Equal(1, constructions);
-        Assert.Equal(2400, synth.DurationSamples);
+        Assert.Equal(2400, synth.Metadata.DurationSamples);
+        Assert.Equal([1, 2, 3], synth.WavBytes);
     }
 
     [Fact]
@@ -88,8 +89,8 @@ public class KokoroWorkerHostTests
 
         // The failed warm must not poison the host: synthesis lazily retries construction.
         engine.WarmFailure = null;
-        WorkerTtsResult synth = await host.SynthesizeAsync(SynthRequest(plan), CancellationToken.None);
-        Assert.Equal(2400, synth.DurationSamples);
+        WorkerTtsResponse synth = await host.SynthesizeAsync(SynthRequest(plan), CancellationToken.None);
+        Assert.Equal(2400, synth.Metadata.DurationSamples);
         Assert.Equal(1, engine.SynthesizeCalls);
     }
 

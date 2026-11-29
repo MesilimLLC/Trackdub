@@ -17,6 +17,11 @@ public static class TensorRtRtxProviderBootstrapFactory
     /// </summary>
     internal static ITensorRtRtxProviderBootstrap Shared { get; } = CreateShared();
 
+    /// <summary>
+    /// LinML 0.6.1 serves every Linux TensorRT-RTX configuration: driver-driven cu12/cu13 selection
+    /// on x64 and cu13 on aarch64, so the catalog bootstrap is preferred on all Linux hosts. The
+    /// manifest-driven bundle path remains the fallback for non-LINML builds and for Windows.
+    /// </summary>
     private static ITensorRtRtxProviderBootstrap CreateShared()
     {
 #if LINML
@@ -75,8 +80,8 @@ public static class TensorRtRtxProviderBootstrapFactory
             cancellationToken =>
             {
                 _ = cancellationToken;
-                string? rid = OperatingSystem.IsWindows() ? "win-x64"
-                    : OperatingSystem.IsLinux() ? "linux-x64"
+                string? rid = OperatingSystem.IsWindows() || OperatingSystem.IsLinux()
+                    ? TensorRtRtxCudaVariantResolver.ResolveRuntimeIdentifier()
                     : null;
                 if (rid is null)
                 {

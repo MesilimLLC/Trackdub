@@ -4,11 +4,12 @@
   Refreshes runtime/trt-rtx-ep.manifest.json for a new TensorRT RTX EP ABI release.
 
 .DESCRIPTION
-  Downloads win-x64 and linux-x64 archives from the NVIDIA GitHub release tag(s), computes
-  SHA-256 and size, and patches runtime/trt-rtx-ep.manifest.json.
+  Downloads every published {rid}-{cuda} archive (win and linux, x64 cu12/cu13, arm64 cu13) from
+  the NVIDIA GitHub release tag(s), computes SHA-256 and size, and rewrites
+  runtime/trt-rtx-ep.manifest.json.
 
   NVIDIA does not publish every platform on every tag (v0.4.2 was Windows-only); pass
-  -LinuxVersion to pin the linux-x64 package to an older tag. It is recorded as a per-package
+  -LinuxVersion to pin the linux packages to an older tag. It is recorded as a per-package
   "version" and drives that platform's install directory. -TrtRtxRuntimeVersion is the
   TensorRT-RTX runtime the bundle vendors (e.g. tensorrt_rtx_1_7.dll -> 1.7.x); it must match
   TensorRtRtxProviderConstants.BundledTrtRtxRuntimeVersion because it feeds the smoke-verdict
@@ -27,6 +28,8 @@ param(
 
     [string]$LinuxVersion,
 
+    # Recorded as the manifest's default cudaVariant; every variant is always listed.
+    [ValidateSet('cu12', 'cu13')]
     [string]$CudaVariant = 'cu13',
 
     [string]$ManifestPath,
@@ -55,23 +58,19 @@ function Get-RepoRoot {
 }
 
 function Get-ReleaseArchiveSpec([string]$ReleaseVersion, [string]$Cuda, [string]$Rid) {
-    $tag = "v$ReleaseVersion"
-    $base = "https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/releases/download/$tag"
-    if ($Rid -eq 'win-x64') {
-        return @{
-            ArchiveUrl = "$base/TensorRT-RTX-EP-ABI-v$ReleaseVersion-$Cuda.zip"
-            ArchiveKind = 'zip'
-        }
+    $suffix = switch ($Rid) {
+        'win-x64' { '' }
+        'win-arm64' { '-win-arm64' }
+        'linux-x64' { '-linux-x86_64' }
+        'linux-arm64' { '-linux-aarch64' }
+        default { throw "Unsupported RID '$Rid'." }
     }
 
-    if ($Rid -eq 'linux-x64') {
-        return @{
-            ArchiveUrl = "$base/TensorRT-RTX-EP-ABI-v$ReleaseVersion-$Cuda-linux-x86_64.zip"
-            ArchiveKind = 'zip'
-        }
+    $base = "https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/releases/download/v$ReleaseVersion"
+    return @{
+        ArchiveUrl = "$base/TensorRT-RTX-EP-ABI-v$ReleaseVersion-$Cuda$suffix.zip"
+        ArchiveKind = 'zip'
     }
-
-    throw "Unsupported RID '$Rid'."
 }
 
 function Measure-RemoteArchive([string]$Url) {
@@ -103,22 +102,32 @@ if (-not $LinuxVersion) {
 }
 
 $packages = [ordered]@{}
-foreach ($rid in @('win-x64', 'linux-x64')) {
-    $ridVersion = if ($rid -eq 'linux-x64') { $LinuxVersion } else { $Version }
-    $spec = Get-ReleaseArchiveSpec -ReleaseVersion $ridVersion -Cuda $CudaVariant -Rid $rid
+# NVIDIA publishes no cu12 build for arm64.
+$matrix = @(
+    @{ Rid = 'win-x64'; Cuda = 'cu13' }
+    @{ Rid = 'win-x64'; Cuda = 'cu12' }
+    @{ Rid = 'win-arm64'; Cuda = 'cu13' }
+    @{ Rid = 'linux-x64'; Cuda = 'cu13' }
+    @{ Rid = 'linux-x64'; Cuda = 'cu12' }
+    @{ Rid = 'linux-arm64'; Cuda = 'cu13' }
+)
+foreach ($entry in $matrix) {
+    $key = "$($entry.Rid)-$($entry.Cuda)"
+    $ridVersion = if ($entry.Rid -like 'linux-*') { $LinuxVersion } else { $Version }
+    $spec = Get-ReleaseArchiveSpec -ReleaseVersion $ridVersion -Cuda $entry.Cuda -Rid $entry.Rid
     $metrics = Measure-RemoteArchive -Url $spec.ArchiveUrl
-    $packages[$rid] = [ordered]@{}
+    $packages[$key] = [ordered]@{}
     if ($ridVersion -ne $Version) {
-        $packages[$rid].version = $ridVersion
+        $packages[$key].version = $ridVersion
     }
 
-    $packages[$rid] += [ordered]@{
+    $packages[$key] += [ordered]@{
         archiveUrl = $spec.ArchiveUrl
         archiveKind = $spec.ArchiveKind
         sha256 = $metrics.Sha256
         sizeBytes = $metrics.SizeBytes
     }
-    Write-Host "$rid : sha256=$($metrics.Sha256) size=$($metrics.SizeBytes)"
+    Write-Host "$key : sha256=$($metrics.Sha256) size=$($metrics.SizeBytes)"
 }
 
 $manifest = [ordered]@{

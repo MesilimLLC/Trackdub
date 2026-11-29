@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace Trackdub.Infrastructure.Runtime.TrtRtxEp;
 
 public static class TrtRtxEpBundlePathResolver
@@ -5,20 +7,12 @@ public static class TrtRtxEpBundlePathResolver
     public const string ProvidersRootSegment = "Providers";
     public const string ProviderFamilySegment = "trt-rtx";
 
-    public static string ResolveRuntimeIdentifier()
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            return "win-x64";
-        }
-
-        if (OperatingSystem.IsLinux())
-        {
-            return "linux-x64";
-        }
-
-        throw new PlatformNotSupportedException("TensorRT RTX EP ABI is supported on Windows and Linux x64 only.");
-    }
+    /// <summary>
+    /// The RID segment for this machine's OS and architecture: win-x64, win-arm64, linux-x64, or
+    /// linux-arm64. NVIDIA publishes the EP ABI bundle for exactly these four combinations.
+    /// </summary>
+    public static string ResolveRuntimeIdentifier() =>
+        Trackdub.Contracts.ApplicationContracts.TensorRtRtxCudaVariantResolver.ResolveRuntimeIdentifier();
 
     public static string GetInstallDirectory(string userDataRoot, string version, string cudaVariant, string runtimeIdentifier)
     {

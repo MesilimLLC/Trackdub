@@ -5,17 +5,41 @@
   "trtRtxRuntimeVersion": "1.7.1",
   "licenseUrl": "https://docs.nvidia.com/deeplearning/tensorrt-rtx/latest/reference/sla.html",
   "packages": {
-    "win-x64": {
+    "win-x64-cu13": {
       "archiveUrl": "https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/releases/download/v0.5.0/TensorRT-RTX-EP-ABI-v0.5.0-cu13.zip",
       "archiveKind": "zip",
       "sha256": "41469e0b21cabf997cbee3638d9aa4400ae19601667e18ccf6628a960fb0aca3",
       "sizeBytes": 112819790
     },
-    "linux-x64": {
+    "win-x64-cu12": {
+      "archiveUrl": "https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/releases/download/v0.5.0/TensorRT-RTX-EP-ABI-v0.5.0-cu12.zip",
+      "archiveKind": "zip",
+      "sha256": "ef5df417eaa039bf2625b2285d9caab8afad3907e80d144da6443a1f73612ab1",
+      "sizeBytes": 116776412
+    },
+    "win-arm64-cu13": {
+      "archiveUrl": "https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/releases/download/v0.5.0/TensorRT-RTX-EP-ABI-v0.5.0-cu13-win-arm64.zip",
+      "archiveKind": "zip",
+      "sha256": "7d7fbea88138f77eb3b6ab40fc84326be119b7ea6483bcb85917968819f263dc",
+      "sizeBytes": 100423694
+    },
+    "linux-x64-cu13": {
       "archiveUrl": "https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/releases/download/v0.5.0/TensorRT-RTX-EP-ABI-v0.5.0-cu13-linux-x86_64.zip",
       "archiveKind": "zip",
       "sha256": "141b500bbbb6cd8b61d76f25f778e86611de02d3b02a9a2d38620191c85736a7",
       "sizeBytes": 146510199
+    },
+    "linux-x64-cu12": {
+      "archiveUrl": "https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/releases/download/v0.5.0/TensorRT-RTX-EP-ABI-v0.5.0-cu12-linux-x86_64.zip",
+      "archiveKind": "zip",
+      "sha256": "971823dfc8389156100f913def98dd27907822b32ce6cf60abba752f82e3873b",
+      "sizeBytes": 170567631
+    },
+    "linux-arm64-cu13": {
+      "archiveUrl": "https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/releases/download/v0.5.0/TensorRT-RTX-EP-ABI-v0.5.0-cu13-linux-aarch64.zip",
+      "archiveKind": "zip",
+      "sha256": "2a4aa054d5ddb580d2ffabe1b07977534abb869960d0f88f49df27b5354e8bc0",
+      "sizeBytes": 134888826
     }
   }
 }
