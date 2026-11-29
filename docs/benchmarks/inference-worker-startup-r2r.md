@@ -174,7 +174,7 @@ cuDNN that is already loadable.
 The residual robustness gap this originally documented is now closed for CUDA requests that
 pass the static preflight: once those checks succeed, a native failure in EP initialization can
 never surface as a catchable session-creation error, so the stock worker validates the CUDA EP
-in a sacrificial subprocess of itself (`CudaEpProbeRunner`) before any in-process CUDA use. A
+in a sacrificial subprocess of itself (`NativeEpProbeRunner`) before any in-process CUDA use. A
 static preflight failure instead returns `SelectedProvider=Cuda` with `Succeeded=false`, so it
 can still reach an in-process CUDA session without the probe. The probe subprocess creates a
 real CUDA session over a small embedded Conv+Relu model (Relu alone never engages cuDNN, so it
