@@ -1,8 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Application.Runtime;
+using Trackdub.Composition.Headless;
 using Trackdub.Composition.NvidiaRuntime;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
+using Trackdub.Infrastructure.Settings;
 using Trackdub.TestDoubles;
 
 namespace Trackdub.Composition.Tests;
@@ -90,6 +92,40 @@ public sealed class NvidiaRuntimeInstallerTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => installer.EnsureInstalledAsync(new Progress<string>(), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Headless_acceptance_lets_the_same_process_install()
+    {
+        string root = Path.Join(Path.GetTempPath(), "TrackdubTests", "nv-accept-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var paths = new TrackdubStoragePaths(
+                new TrackdubStorageOptions(root, root, SharedAssetRoot: null, IsPortable: false));
+            var settings = new InMemoryStudioSettingsService(
+                new HeadlessTrackdubOptions { ModelDirectory = root },
+                StudioSettings.Default,
+                _ => null);
+            var parts = new FakeParts(3);
+            var installer = new NvidiaRuntimeInstaller(settings, () => true, () => Cu13, parts.Parts);
+
+            await HeadlessPersistedEpLicenses.AcceptNvidiaRuntimeLicenseAsync(
+                settings,
+                paths,
+                TestContext.Current.CancellationToken);
+            NvidiaRuntimeInstallResult result = await installer.EnsureInstalledAsync(
+                new Progress<string>(),
+                TestContext.Current.CancellationToken);
+
+            Assert.True(result.Succeeded, result.FailureDetail);
+            Assert.Equal([(0, true), (1, true), (2, true)], parts.Calls);
+            Assert.True(HeadlessPersistedEpLicenses.Load(paths).NvidiaRuntimeLicenseAccepted);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

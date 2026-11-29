@@ -76,6 +76,26 @@ public static class HeadlessPersistedEpLicenses
             settings => settings with { NvidiaRuntimeLicenseAccepted = true },
             cancellationToken);
 
+    /// <summary>
+    /// Records NVIDIA runtime license acceptance on disk for later processes and in
+    /// <paramref name="settingsService"/> for the current one.
+    /// </summary>
+    public static async Task AcceptNvidiaRuntimeLicenseAsync(
+        IStudioSettingsService settingsService,
+        IAppStoragePaths storagePaths,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(settingsService);
+        await PersistNvidiaRuntimeAcceptanceAsync(storagePaths, cancellationToken).ConfigureAwait(false);
+
+        // The headless overlay is a snapshot taken at startup, so the disk write alone stays
+        // invisible to the installer running in this process.
+        StudioSettings current = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+        await settingsService
+            .SaveAsync(current with { NvidiaRuntimeLicenseAccepted = true }, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     private static async Task PersistAcceptanceAsync(
         IAppStoragePaths storagePaths,
         Func<StudioSettings, bool> isAccepted,

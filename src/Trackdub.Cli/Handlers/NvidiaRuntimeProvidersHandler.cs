@@ -53,14 +53,14 @@ internal static class NvidiaRuntimeProvidersHandler
         CancellationToken cancellationToken)
     {
         (bool acceptLicense, TextWriter output, TextWriter progressOutput) = options;
-        StudioSettings settings = await factory.GetRequiredService<IStudioSettingsService>()
-            .LoadAsync(cancellationToken)
-            .ConfigureAwait(false);
+        IStudioSettingsService settingsService = factory.GetRequiredService<IStudioSettingsService>();
+        StudioSettings settings = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
         bool licenseAccepted = settings.NvidiaRuntimeLicenseAccepted;
         if (acceptLicense && !licenseAccepted)
         {
             await HeadlessPersistedEpLicenses
-                .PersistNvidiaRuntimeAcceptanceAsync(
+                .AcceptNvidiaRuntimeLicenseAsync(
+                    settingsService,
                     factory.GetRequiredService<IAppStoragePaths>(),
                     cancellationToken)
                 .ConfigureAwait(false);
