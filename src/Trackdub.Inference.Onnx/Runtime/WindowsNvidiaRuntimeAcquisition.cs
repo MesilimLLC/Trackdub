@@ -8,15 +8,15 @@ namespace Trackdub.Inference.Onnx.Runtime;
 /// into a user-local install root under %LOCALAPPDATA%\Trackdub\nvidia-runtime. Downloads are
 /// hash-verified against pinned SHA-256 values and extracted atomically: a group directory either
 /// contains the complete DLL set or does not exist. The NVIDIA driver itself is out of scope;
-/// it is kernel software the machine owner must install. License acceptance is explicit through
-/// the environment variable <see cref="LicenseAcceptanceVariable"/> because these components are
-/// proprietary NVIDIA redistributables even though the download URLs are public.
+/// it is kernel software the machine owner must install. License acceptance is an explicit argument
+/// because these components are proprietary NVIDIA redistributables even though the download URLs
+/// are public. Installs of one group are serialized across processes by a lock file beside it.
 /// </summary>
 public static class WindowsNvidiaRuntimeAcquisition
 {
-    public const string LicenseAcceptanceVariable = "TRACKDUB_ACCEPT_NVIDIA_RUNTIME_LICENSE";
-
     private const string RedistBase = "https://developer.download.nvidia.com/compute/cuda/redist/";
+
+    private static readonly TimeSpan LockRetryInterval = TimeSpan.FromMilliseconds(250);
 
     private static readonly HttpClient Http = CreateHttpClient();
 
@@ -50,6 +50,9 @@ public static class WindowsNvidiaRuntimeAcquisition
 
         /// <summary>Longest a download may wait on a silent server before it fails.</summary>
         public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(120);
+
+        /// <summary>Longest an install waits for another process's install of the same group (longer than the slowest pinned archive on a slow link).</summary>
+        public TimeSpan LockWaitTimeout { get; init; } = TimeSpan.FromHours(2);
 
         public bool IsInstalled => DirectoryContains(TargetDir(), MarkerPattern);
     }
@@ -152,16 +155,16 @@ public static class WindowsNvidiaRuntimeAcquisition
     public static bool IsTensorRtInstalled => TensorRtGroup.IsInstalled;
 
     /// <summary>Ensures the CUDA runtime library set is installed and returns its directory.</summary>
-    public static Task<string> EnsureCudaRuntimeAsync(CancellationToken cancellationToken = default) =>
-        EnsureGroupAsync(CudaGroup, cancellationToken);
+    public static Task<string> EnsureCudaRuntimeAsync(bool licenseAccepted, CancellationToken cancellationToken = default) =>
+        EnsureGroupAsync(CudaGroup, licenseAccepted, cancellationToken);
 
     /// <summary>Ensures cuDNN is installed and returns its directory.</summary>
-    public static Task<string> EnsureCuDnnAsync(CancellationToken cancellationToken = default) =>
-        EnsureGroupAsync(CuDnnGroup, cancellationToken);
+    public static Task<string> EnsureCuDnnAsync(bool licenseAccepted, CancellationToken cancellationToken = default) =>
+        EnsureGroupAsync(CuDnnGroup, licenseAccepted, cancellationToken);
 
     /// <summary>Ensures classic TensorRT 10 is installed and returns its directory.</summary>
-    public static Task<string> EnsureTensorRtAsync(CancellationToken cancellationToken = default) =>
-        EnsureGroupAsync(TensorRtGroup, cancellationToken);
+    public static Task<string> EnsureTensorRtAsync(bool licenseAccepted, CancellationToken cancellationToken = default) =>
+        EnsureGroupAsync(TensorRtGroup, licenseAccepted, cancellationToken);
 
     public static string DescribeMissingComponents()
     {
@@ -179,7 +182,10 @@ public static class WindowsNvidiaRuntimeAcquisition
             : "Missing: " + string.Join(", ", missing);
     }
 
-    internal static async Task<string> EnsureGroupAsync(Group group, CancellationToken cancellationToken)
+    internal static async Task<string> EnsureGroupAsync(
+        Group group,
+        bool licenseAccepted,
+        CancellationToken cancellationToken)
     {
         string targetDir = group.TargetDir();
         if (group.IsInstalled)
@@ -187,8 +193,24 @@ public static class WindowsNvidiaRuntimeAcquisition
             return targetDir;
         }
 
-        RequireLicenseAcceptance();
+        if (!licenseAccepted)
+        {
+            throw LicenseNotAccepted();
+        }
 
+        await using FileStream installLock = await AcquireInstallLockAsync(group, cancellationToken)
+            .ConfigureAwait(false);
+        if (group.IsInstalled)
+        {
+            return targetDir;
+        }
+
+        return await InstallGroupAsync(group, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<string> InstallGroupAsync(Group group, CancellationToken cancellationToken)
+    {
+        string targetDir = group.TargetDir();
         string staging = targetDir + ".staging-" + Guid.NewGuid().ToString("N")[..8];
         string downloadDir = Path.Join(Path.GetTempPath(), "trackdub-nvidia-dl-" + Guid.NewGuid().ToString("N")[..8]);
         try
@@ -197,21 +219,15 @@ public static class WindowsNvidiaRuntimeAcquisition
             Directory.CreateDirectory(downloadDir);
             foreach (Artifact artifact in group.Artifacts)
             {
-                string archivePath = await DownloadVerifiedAsync(artifact, downloadDir, group.StallTimeout, cancellationToken)
+                string archivePath = await DownloadVerifiedAsync(artifact, group, downloadDir, cancellationToken)
                     .ConfigureAwait(false);
-                ExtractBinaries(archivePath, group.ArchiveBinaryFolder, staging);
+                ExtractBinaries(archivePath, group, staging);
             }
 
             if (!DirectoryContains(staging, group.MarkerPattern))
             {
                 throw new InvalidDataException(
                     $"Extraction completed but {group.MarkerPattern} is absent in {staging}; the archive layout may have changed.");
-            }
-
-            string? parent = Path.GetDirectoryName(targetDir);
-            if (parent is not null)
-            {
-                Directory.CreateDirectory(parent);
             }
 
             if (Directory.Exists(targetDir))
@@ -229,32 +245,53 @@ public static class WindowsNvidiaRuntimeAcquisition
         }
     }
 
-    private static void RequireLicenseAcceptance()
-    {
-        string? value = Environment.GetEnvironmentVariable(LicenseAcceptanceVariable);
-        if (string.Equals(value, "1", StringComparison.Ordinal)
-            || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        throw new InvalidOperationException(
-            "NVIDIA runtime components are proprietary redistributables. Set "
-            + LicenseAcceptanceVariable
-            + "=1 to accept the NVIDIA software license terms before download. "
+    private static InvalidOperationException LicenseNotAccepted() =>
+        new("NVIDIA runtime components are proprietary redistributables. Accept the NVIDIA software "
+            + "license terms with `trackdub providers nvidia-runtime install --accept-license` before download. "
             + "The NVIDIA driver itself is not covered by this installer and must be present already.");
+
+    // The lock file is held open exclusively for the whole install and deleted on close, so a
+    // crashed installer never leaves a stale lock behind.
+    private static async Task<FileStream> AcquireInstallLockAsync(Group group, CancellationToken cancellationToken)
+    {
+        string lockPath = group.TargetDir() + ".install.lock";
+        Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
+        DateTime deadline = DateTime.UtcNow + group.LockWaitTimeout;
+        while (true)
+        {
+            try
+            {
+                return new FileStream(
+                    lockPath,
+                    FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    bufferSize: 1,
+                    FileOptions.DeleteOnClose);
+            }
+            catch (IOException) when (DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(LockRetryInterval, cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException ex)
+            {
+                throw new IOException(
+                    $"Timed out waiting for the {group.DisplayName} install lock at {lockPath}.",
+                    ex);
+            }
+        }
     }
 
     private static async Task<string> DownloadVerifiedAsync(
         Artifact artifact,
+        Group group,
         string downloadDir,
-        TimeSpan stallTimeout,
         CancellationToken cancellationToken)
     {
         string archivePath = Path.Join(downloadDir, artifact.DisplayName);
         await using (FileStream output = new(archivePath, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            await DownloadAsync(artifact, output, stallTimeout, cancellationToken).ConfigureAwait(false);
+            await DownloadAsync(artifact, output, group.StallTimeout, cancellationToken).ConfigureAwait(false);
         }
 
         var fileInfo = new FileInfo(archivePath);
@@ -325,10 +362,10 @@ public static class WindowsNvidiaRuntimeAcquisition
         return stall;
     }
 
-    private static void ExtractBinaries(string archivePath, string archiveBinaryFolder, string targetDir)
+    private static void ExtractBinaries(string archivePath, Group group, string targetDir)
     {
         using ZipArchive archive = ZipFile.OpenRead(archivePath);
-        string folderSegment = "/" + archiveBinaryFolder + "/";
+        string folderSegment = "/" + group.ArchiveBinaryFolder + "/";
         foreach (ZipArchiveEntry entry in archive.Entries)
         {
             if (!entry.FullName.Contains(folderSegment, StringComparison.Ordinal)
