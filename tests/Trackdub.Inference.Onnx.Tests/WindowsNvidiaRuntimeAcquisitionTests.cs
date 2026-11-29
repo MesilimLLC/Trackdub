@@ -164,10 +164,10 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
         };
 
         IOException error = await Assert.ThrowsAsync<IOException>(
-            () => InstallAsync(Group(TimeSpan.FromMilliseconds(500), artifact))
+            () => InstallAsync(Group(TimeSpan.FromSeconds(2), artifact))
                 .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
 
-        Assert.Contains("stalled", error.Message, StringComparison.Ordinal);
+        Assert.Contains("no response for", error.Message, StringComparison.Ordinal);
         AssertNothingInstalled();
     }
 

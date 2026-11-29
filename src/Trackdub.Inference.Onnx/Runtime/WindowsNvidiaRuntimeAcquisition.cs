@@ -284,24 +284,24 @@ public static class WindowsNvidiaRuntimeAcquisition
         TimeSpan stallTimeout,
         CancellationToken cancellationToken)
     {
-        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         try
         {
-            stall.CancelAfter(stallTimeout);
+            using CancellationTokenSource headerStall = StartStallTimer(stallTimeout, cancellationToken);
             using HttpResponseMessage response = await Http.GetAsync(
                     artifact.Url,
                     HttpCompletionOption.ResponseHeadersRead,
-                    stall.Token)
+                    headerStall.Token)
                 .ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-            await using Stream content = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
+            await using Stream content = await response.Content.ReadAsStreamAsync(headerStall.Token)
+                .ConfigureAwait(false);
             byte[] buffer = new byte[81920];
             while (true)
             {
-                stall.CancelAfter(stallTimeout);
-                int read = await content.ReadAsync(buffer, stall.Token).ConfigureAwait(false);
-                // A slow local disk is not a stalled server.
-                stall.CancelAfter(Timeout.InfiniteTimeSpan);
+                // A canceled source cannot be re-armed, so a timer that fires just as one read
+                // completes must not carry over to the next.
+                using CancellationTokenSource readStall = StartStallTimer(stallTimeout, cancellationToken);
+                int read = await content.ReadAsync(buffer, readStall.Token).ConfigureAwait(false);
                 if (read == 0)
                 {
                     return;
@@ -316,6 +316,13 @@ public static class WindowsNvidiaRuntimeAcquisition
                 $"Download of {artifact.DisplayName} stalled: no response for {stallTimeout.TotalSeconds:0.###}s.",
                 ex);
         }
+    }
+
+    private static CancellationTokenSource StartStallTimer(TimeSpan stallTimeout, CancellationToken cancellationToken)
+    {
+        var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stall.CancelAfter(stallTimeout);
+        return stall;
     }
 
     private static void ExtractBinaries(string archivePath, string archiveBinaryFolder, string targetDir)
