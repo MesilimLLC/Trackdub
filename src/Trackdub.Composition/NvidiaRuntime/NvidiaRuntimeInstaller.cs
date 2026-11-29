@@ -24,6 +24,9 @@ internal sealed class NvidiaRuntimeInstaller(
     private const string UnsupportedPlatformDetail =
         "The NVIDIA runtime install is only available on Windows.";
 
+    private const string UnsupportedPlatformStatusDetail =
+        "The NVIDIA runtime is only managed by Trackdub on Windows.";
+
     private const string LicenseNotAcceptedDetail =
         "The NVIDIA runtime license has not been accepted. Re-run with --accept-license after reviewing the NVIDIA license terms.";
 
@@ -52,7 +55,7 @@ internal sealed class NvidiaRuntimeInstaller(
     {
         if (!_isWindows())
         {
-            return new NvidiaRuntimeStatus(false, false, false, false, null, UnsupportedPlatformDetail);
+            return new NvidiaRuntimeStatus(false, false, false, false, null, UnsupportedPlatformStatusDetail);
         }
 
         return new NvidiaRuntimeStatus(
@@ -104,10 +107,17 @@ internal sealed class NvidiaRuntimeInstaller(
             : LicenseNotAcceptedDetail;
     }
 
-    private static string? DescribeUnsupportedCudaLine(TensorRtRtxCudaVariantResolution resolution) =>
-        resolution.DriverCudaMajor is < 13 || string.Equals(resolution.Variant, "cu12", StringComparison.OrdinalIgnoreCase)
-            ? $"{resolution.Detail} The NVIDIA runtime install targets CUDA 13; update the NVIDIA driver to a CUDA 13 capable release and retry."
+    private static string? DescribeUnsupportedCudaLine(TensorRtRtxCudaVariantResolution resolution)
+    {
+        if (resolution.DriverCudaMajor is < 13)
+        {
+            return $"{resolution.Detail} The NVIDIA runtime install targets CUDA 13; update the NVIDIA driver to a CUDA 13 capable release and retry.";
+        }
+
+        return string.Equals(resolution.Variant, "cu12", StringComparison.OrdinalIgnoreCase)
+            ? $"{resolution.Detail} The NVIDIA runtime install targets CUDA 13; unset {TensorRtRtxCudaVariantResolver.OverrideEnvironmentVariable} (or set it to cu13) and retry."
             : null;
+    }
 
     private static async Task<string?> TryInstallAsync(
         NvidiaRuntimePart part,

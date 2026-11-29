@@ -29,7 +29,8 @@ public sealed class NvidiaRuntimeInstallerTests
                 parts,
                 resolution: new TensorRtRtxCudaVariantResolution("cu12", 12, "NVIDIA driver supports CUDA 12.8; selected cu12.")),
             "CUDA 12.8",
-            "CUDA 13");
+            "CUDA 13",
+            "update the NVIDIA driver");
 
     [Fact]
     public Task Refuses_when_cu12_is_forced_without_a_driver_reading() =>
@@ -38,7 +39,33 @@ public sealed class NvidiaRuntimeInstallerTests
                 parts,
                 resolution: new TensorRtRtxCudaVariantResolution("cu12", null, "Variant forced to cu12 by TRACKDUB_TRT_RTX_CUDA_VARIANT.")),
             "forced to cu12",
-            "CUDA 13");
+            "CUDA 13",
+            "unset " + TensorRtRtxCudaVariantResolver.OverrideEnvironmentVariable);
+
+    [Fact]
+    public async Task Forced_cu12_refusal_does_not_blame_the_driver()
+    {
+        var parts = new FakeParts(3);
+        NvidiaRuntimeInstaller installer = await CreateAsync(
+            parts,
+            resolution: new TensorRtRtxCudaVariantResolution("cu12", null, "Variant forced to cu12 by TRACKDUB_TRT_RTX_CUDA_VARIANT."));
+
+        NvidiaRuntimeInstallResult result = await installer.EnsureInstalledAsync(new Progress<string>(), TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain("update the NVIDIA driver", result.FailureDetail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_on_non_windows_does_not_mention_install()
+    {
+        NvidiaRuntimeInstaller installer = await CreateAsync(new FakeParts(3), isWindows: () => false);
+
+        NvidiaRuntimeStatus status = installer.GetStatus();
+
+        Assert.False(status.IsSupported);
+        Assert.Contains("Windows", status.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("install", status.Detail, StringComparison.OrdinalIgnoreCase);
+    }
 
     [Fact]
     public async Task Reports_the_cuda_assumption_when_the_driver_is_unknown()
