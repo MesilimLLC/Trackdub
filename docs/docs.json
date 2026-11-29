@@ -116,6 +116,7 @@
         "group": "Plans and strategy",
         "pages": [
           "plans/AI Search config tune-up",
+          "plans/nvidia-runtime-install",
           "plans/open-core-split-continuation",
           "plans/open-core-split-handoff",
           "strategy/strategy",
