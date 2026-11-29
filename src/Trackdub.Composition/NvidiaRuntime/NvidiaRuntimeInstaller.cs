@@ -9,7 +9,7 @@ namespace Trackdub.Composition.NvidiaRuntime;
 internal sealed record NvidiaRuntimePart(
     string DisplayName,
     Func<bool> IsInstalled,
-    Func<bool, CancellationToken, Task<string>> EnsureAsync);
+    Func<bool, IProgress<string>, CancellationToken, Task<string>> EnsureAsync);
 
 /// <summary>
 /// Installs the CUDA runtime, cuDNN and TensorRT components in order after the NVIDIA runtime
@@ -36,10 +36,17 @@ internal sealed class NvidiaRuntimeInstaller(
 
     private static IReadOnlyList<NvidiaRuntimePart> DefaultParts { get; } =
     [
-        new("CUDA runtime", () => WindowsNvidiaRuntimeAcquisition.IsCudaRuntimeInstalled, WindowsNvidiaRuntimeAcquisition.EnsureCudaRuntimeAsync),
-        new("cuDNN", () => WindowsNvidiaRuntimeAcquisition.IsCuDnnInstalled, WindowsNvidiaRuntimeAcquisition.EnsureCuDnnAsync),
-        new("TensorRT", () => WindowsNvidiaRuntimeAcquisition.IsTensorRtInstalled, WindowsNvidiaRuntimeAcquisition.EnsureTensorRtAsync),
+        FromGroup(WindowsNvidiaRuntimeAcquisition.CudaGroup),
+        FromGroup(WindowsNvidiaRuntimeAcquisition.CuDnnGroup),
+        FromGroup(WindowsNvidiaRuntimeAcquisition.TensorRtGroup),
     ];
+
+    private static NvidiaRuntimePart FromGroup(WindowsNvidiaRuntimeAcquisition.Group group) =>
+        new(
+            group.DisplayName,
+            () => group.IsInstalled,
+            (licenseAccepted, progress, cancellationToken) =>
+                WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(group, licenseAccepted, progress, cancellationToken));
 
     public NvidiaRuntimeStatus GetStatus()
     {
@@ -71,7 +78,7 @@ internal sealed class NvidiaRuntimeInstaller(
         foreach (NvidiaRuntimePart part in _parts.Where(part => !part.IsInstalled()))
         {
             progress.Report($"Installing {part.DisplayName}…");
-            if (await TryInstallAsync(part, cancellationToken).ConfigureAwait(false) is { } failure)
+            if (await TryInstallAsync(part, progress, cancellationToken).ConfigureAwait(false) is { } failure)
             {
                 return Failed(failure);
             }
@@ -102,11 +109,14 @@ internal sealed class NvidiaRuntimeInstaller(
             ? $"{resolution.Detail} The NVIDIA runtime install targets CUDA 13; update the NVIDIA driver to a CUDA 13 capable release and retry."
             : null;
 
-    private async Task<string?> TryInstallAsync(NvidiaRuntimePart part, CancellationToken cancellationToken)
+    private static async Task<string?> TryInstallAsync(
+        NvidiaRuntimePart part,
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
     {
         try
         {
-            _ = await part.EnsureAsync(true, cancellationToken).ConfigureAwait(false);
+            _ = await part.EnsureAsync(true, progress, cancellationToken).ConfigureAwait(false);
             return null;
         }
         catch (OperationCanceledException)

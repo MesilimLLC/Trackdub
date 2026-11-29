@@ -207,7 +207,7 @@ public sealed class NvidiaRuntimeInstallerTests
             new(
                 Names[index],
                 () => installed[index],
-                (licenseAccepted, _) =>
+                (licenseAccepted, _, _) =>
                 {
                     Calls.Add((index, licenseAccepted));
                     return failures[index] is { } failure

@@ -16,6 +16,9 @@ public static class WindowsNvidiaRuntimeAcquisition
 {
     private const string RedistBase = "https://developer.download.nvidia.com/compute/cuda/redist/";
 
+    private const int ErrorSharingViolation = 32;
+    private const int ErrorLockViolation = 33;
+
     private static readonly TimeSpan LockRetryInterval = TimeSpan.FromMilliseconds(250);
 
     private static readonly HttpClient Http = CreateHttpClient();
@@ -54,10 +57,14 @@ public static class WindowsNvidiaRuntimeAcquisition
         /// <summary>Longest an install waits for another process's install of the same group (longer than the slowest pinned archive on a slow link).</summary>
         public TimeSpan LockWaitTimeout { get; init; } = TimeSpan.FromHours(2);
 
+        /// <summary>Opens the install lock file exclusively; replaceable so tests can simulate open failures.</summary>
+        public Func<string, FileStream> OpenLock { get; init; } = static lockPath =>
+            new(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.DeleteOnClose);
+
         public bool IsInstalled => DirectoryContains(TargetDir(), MarkerPattern);
     }
 
-    private static Group CudaGroup => new()
+    internal static Group CudaGroup => new()
     {
         DisplayName = "CUDA runtime",
         ArchiveBinaryFolder = "bin/x64",
@@ -98,7 +105,7 @@ public static class WindowsNvidiaRuntimeAcquisition
         ],
     };
 
-    private static Group CuDnnGroup => new()
+    internal static Group CuDnnGroup => new()
     {
         DisplayName = "cuDNN",
         ArchiveBinaryFolder = "bin/x64",
@@ -115,7 +122,7 @@ public static class WindowsNvidiaRuntimeAcquisition
         ],
     };
 
-    private static Group TensorRtGroup => new()
+    internal static Group TensorRtGroup => new()
     {
         DisplayName = "TensorRT",
         // TensorRT ships its runtime DLLs under lib/ rather than bin/ in the Windows zip.
@@ -156,15 +163,15 @@ public static class WindowsNvidiaRuntimeAcquisition
 
     /// <summary>Ensures the CUDA runtime library set is installed and returns its directory.</summary>
     public static Task<string> EnsureCudaRuntimeAsync(bool licenseAccepted, CancellationToken cancellationToken = default) =>
-        EnsureGroupAsync(CudaGroup, licenseAccepted, cancellationToken);
+        EnsureGroupAsync(CudaGroup, licenseAccepted, progress: null, cancellationToken);
 
     /// <summary>Ensures cuDNN is installed and returns its directory.</summary>
     public static Task<string> EnsureCuDnnAsync(bool licenseAccepted, CancellationToken cancellationToken = default) =>
-        EnsureGroupAsync(CuDnnGroup, licenseAccepted, cancellationToken);
+        EnsureGroupAsync(CuDnnGroup, licenseAccepted, progress: null, cancellationToken);
 
     /// <summary>Ensures classic TensorRT 10 is installed and returns its directory.</summary>
     public static Task<string> EnsureTensorRtAsync(bool licenseAccepted, CancellationToken cancellationToken = default) =>
-        EnsureGroupAsync(TensorRtGroup, licenseAccepted, cancellationToken);
+        EnsureGroupAsync(TensorRtGroup, licenseAccepted, progress: null, cancellationToken);
 
     public static string DescribeMissingComponents()
     {
@@ -185,6 +192,7 @@ public static class WindowsNvidiaRuntimeAcquisition
     internal static async Task<string> EnsureGroupAsync(
         Group group,
         bool licenseAccepted,
+        IProgress<string>? progress,
         CancellationToken cancellationToken)
     {
         string targetDir = group.TargetDir();
@@ -198,7 +206,7 @@ public static class WindowsNvidiaRuntimeAcquisition
             throw LicenseNotAccepted();
         }
 
-        await using FileStream installLock = await AcquireInstallLockAsync(group, cancellationToken)
+        await using FileStream installLock = await AcquireInstallLockAsync(group, progress, cancellationToken)
             .ConfigureAwait(false);
         if (group.IsInstalled)
         {
@@ -252,28 +260,31 @@ public static class WindowsNvidiaRuntimeAcquisition
 
     // The lock file is held open exclusively for the whole install and deleted on close, so a
     // crashed installer never leaves a stale lock behind.
-    private static async Task<FileStream> AcquireInstallLockAsync(Group group, CancellationToken cancellationToken)
+    private static async Task<FileStream> AcquireInstallLockAsync(
+        Group group,
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
     {
         string lockPath = group.TargetDir() + ".install.lock";
         Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
         DateTime deadline = DateTime.UtcNow + group.LockWaitTimeout;
+        int waits = 0;
         while (true)
         {
             try
             {
-                return new FileStream(
-                    lockPath,
-                    FileMode.OpenOrCreate,
-                    FileAccess.ReadWrite,
-                    FileShare.None,
-                    bufferSize: 1,
-                    FileOptions.DeleteOnClose);
+                return group.OpenLock(lockPath);
             }
-            catch (IOException) when (DateTime.UtcNow < deadline)
+            catch (Exception ex) when (IsLockContention(ex) && DateTime.UtcNow < deadline)
             {
+                if (waits++ == 0)
+                {
+                    progress?.Report($"Waiting for another Trackdub install of {group.DisplayName}…");
+                }
+
                 await Task.Delay(LockRetryInterval, cancellationToken).ConfigureAwait(false);
             }
-            catch (IOException ex)
+            catch (Exception ex) when (IsLockContention(ex))
             {
                 throw new IOException(
                     $"Timed out waiting for the {group.DisplayName} install lock at {lockPath}.",
@@ -281,6 +292,18 @@ public static class WindowsNvidiaRuntimeAcquisition
             }
         }
     }
+
+    // A lock file another installer holds, or one still pending deletion after it closed, is the
+    // only failure worth waiting on; anything else (disk full, bad path) will not clear by itself.
+    private static bool IsLockContention(Exception exception) => exception switch
+    {
+        UnauthorizedAccessException => true,
+        IOException io when OperatingSystem.IsWindows() =>
+            (io.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation,
+        // Unix reports flock contention as EWOULDBLOCK, whose errno differs between platforms.
+        IOException => true,
+        _ => false,
+    };
 
     private static async Task<string> DownloadVerifiedAsync(
         Artifact artifact,
