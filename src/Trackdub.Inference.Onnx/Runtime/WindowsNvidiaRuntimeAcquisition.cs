@@ -1,0 +1,316 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+
+namespace Trackdub.Inference.Onnx.Runtime;
+
+/// <summary>
+/// Acquires the pinned NVIDIA runtime stack (CUDA runtime libraries, cuDNN, classic TensorRT)
+/// into a user-local install root under %LOCALAPPDATA%\Trackdub\nvidia-runtime. Downloads are
+/// hash-verified against pinned SHA-256 values and extracted atomically: a group directory either
+/// contains the complete DLL set or does not exist. The NVIDIA driver itself is out of scope;
+/// it is kernel software the machine owner must install. License acceptance is explicit through
+/// the environment variable <see cref="LicenseAcceptanceVariable"/> because these components are
+/// proprietary NVIDIA redistributables even though the download URLs are public.
+/// </summary>
+public static class WindowsNvidiaRuntimeAcquisition
+{
+    public const string LicenseAcceptanceVariable = "TRACKDUB_ACCEPT_NVIDIA_RUNTIME_LICENSE";
+
+    private const string RedistBase = "https://developer.download.nvidia.com/compute/cuda/redist/";
+
+    private static readonly HttpClient Http = new();
+
+    /// <summary>A pinned downloadable archive: where it comes from and how it is verified.</summary>
+    private sealed class Artifact
+    {
+        public required string Url { get; init; }
+        public required long SizeBytes { get; init; }
+        public required string Sha256 { get; init; }
+        public string DisplayName => Url[(Url.LastIndexOf('/') + 1)..];
+    }
+
+    /// <summary>
+    /// A self-describing installable component group: the archives to fetch, where the merged
+    /// DLL set lands, which archive folder holds the binaries, and the marker proving completeness.
+    /// </summary>
+    private sealed class Group
+    {
+        public required IReadOnlyList<Artifact> Artifacts { get; init; }
+        public required string ArchiveBinaryFolder { get; init; }
+        public required string MarkerPattern { get; init; }
+        public required string DisplayName { get; init; }
+        public required Func<string> TargetDir { get; init; }
+
+        public bool IsInstalled => DirectoryContains(TargetDir(), MarkerPattern);
+    }
+
+    private static Group CudaGroup => new()
+    {
+        DisplayName = "CUDA runtime",
+        ArchiveBinaryFolder = "bin/x64",
+        MarkerPattern = "cudart64_*.dll",
+        TargetDir = () => CudaBinDir,
+        Artifacts =
+        [
+            new Artifact
+            {
+                Url = RedistBase + "cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-13.4.92-archive.zip",
+                SizeBytes = 2737397,
+                Sha256 = "621a70c4778287b1abf8c27c61b841d797fda2aeff01033374dd19624bcfa249",
+            },
+            new Artifact
+            {
+                Url = RedistBase + "cuda_nvrtc/windows-x86_64/cuda_nvrtc-windows-x86_64-13.4.92-archive.zip",
+                SizeBytes = 319966721,
+                Sha256 = "92e4db6e79550665e1dbdc6cc09c934452a667881f5ed49a51681429874a8f0d",
+            },
+            new Artifact
+            {
+                Url = RedistBase + "libcublas/windows-x86_64/libcublas-windows-x86_64-13.8.0.4-archive.zip",
+                SizeBytes = 422415931,
+                Sha256 = "0974318e9861a61cb9091cf7de8d4c2880e9787fe311cb4bcbd08865663c5f43",
+            },
+            new Artifact
+            {
+                Url = RedistBase + "libcufft/windows-x86_64/libcufft-windows-x86_64-12.4.0.43-archive.zip",
+                SizeBytes = 159602693,
+                Sha256 = "69d0ad8dc3a1be66f01a748a8206d0ceaafa56939474663fbe790dc3e91d2009",
+            },
+            new Artifact
+            {
+                Url = RedistBase + "libcurand/windows-x86_64/libcurand-windows-x86_64-10.4.4.72-archive.zip",
+                SizeBytes = 56255209,
+                Sha256 = "5f15b55cb83938b36a1f01aa9fb32715984e8495c2217081387a0c8ca836ff62",
+            },
+        ],
+    };
+
+    private static Group CuDnnGroup => new()
+    {
+        DisplayName = "cuDNN",
+        ArchiveBinaryFolder = "bin/x64",
+        MarkerPattern = "cudnn64_9.dll",
+        TargetDir = () => CuDnnBinDir,
+        Artifacts =
+        [
+            new Artifact
+            {
+                Url = "https://developer.download.nvidia.com/compute/cudnn/redist/cudnn/windows-x86_64/cudnn-windows-x86_64-9.26.0.51_cuda13-archive.zip",
+                SizeBytes = 1279656673,
+                Sha256 = "f8610d403685c918e690de5b1ec68da0b4b1358a6be62627591362b7eb811644",
+            },
+        ],
+    };
+
+    private static Group TensorRtGroup => new()
+    {
+        DisplayName = "TensorRT",
+        // TensorRT ships its runtime DLLs under lib/ rather than bin/ in the Windows zip.
+        ArchiveBinaryFolder = "lib",
+        MarkerPattern = "nvinfer_10.dll",
+        TargetDir = () => TensorRtBinDir,
+        Artifacts =
+        [
+            new Artifact
+            {
+                Url = "https://developer.download.nvidia.com/compute/machine-learning/tensorrt/10.13.3/zip/TensorRT-10.13.3.9.Windows.win10.cuda-13.0.zip",
+                SizeBytes = 1546175955,
+                Sha256 = "10ada15b14498e0ec8556cb19433129fd362a8e3debf75db06ccacd8659d9662",
+            },
+        ],
+    };
+
+    public static string InstallRoot { get; } = Path.Join(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Trackdub",
+        "nvidia-runtime");
+
+    /// <summary>Directory holding the merged CUDA runtime DLL set (cudart, cublas, cufft, curand, nvrtc).</summary>
+    public static string CudaBinDir => Path.Join(InstallRoot, "cuda", "bin");
+
+    /// <summary>
+    /// Directory holding the cuDNN DLL set. The path mimics NVIDIA's bin\&lt;cuda version&gt;\x64
+    /// layout segment so discovery's version-pairing heuristics apply unchanged.
+    /// </summary>
+    public static string CuDnnBinDir => Path.Join(InstallRoot, "cudnn", "bin", "13.4", "x64");
+
+    /// <summary>Directory holding the classic TensorRT 10 runtime DLL set.</summary>
+    public static string TensorRtBinDir => Path.Join(InstallRoot, "tensorrt", "bin");
+
+    public static bool IsCudaRuntimeInstalled => CudaGroup.IsInstalled;
+    public static bool IsCuDnnInstalled => CuDnnGroup.IsInstalled;
+    public static bool IsTensorRtInstalled => TensorRtGroup.IsInstalled;
+
+    /// <summary>Ensures the CUDA runtime library set is installed and returns its directory.</summary>
+    public static Task<string> EnsureCudaRuntimeAsync(CancellationToken cancellationToken = default) =>
+        EnsureGroupAsync(CudaGroup, cancellationToken);
+
+    /// <summary>Ensures cuDNN is installed and returns its directory.</summary>
+    public static Task<string> EnsureCuDnnAsync(CancellationToken cancellationToken = default) =>
+        EnsureGroupAsync(CuDnnGroup, cancellationToken);
+
+    /// <summary>Ensures classic TensorRT 10 is installed and returns its directory.</summary>
+    public static Task<string> EnsureTensorRtAsync(CancellationToken cancellationToken = default) =>
+        EnsureGroupAsync(TensorRtGroup, cancellationToken);
+
+    public static string DescribeMissingComponents()
+    {
+        var missing = new List<string>();
+        foreach (Group group in new[] { CudaGroup, CuDnnGroup, TensorRtGroup })
+        {
+            if (!group.IsInstalled)
+            {
+                missing.Add(group.DisplayName);
+            }
+        }
+
+        return missing.Count == 0
+            ? "All NVIDIA runtime components are installed under " + InstallRoot
+            : "Missing: " + string.Join(", ", missing);
+    }
+
+    private static async Task<string> EnsureGroupAsync(Group group, CancellationToken cancellationToken)
+    {
+        string targetDir = group.TargetDir();
+        if (group.IsInstalled)
+        {
+            return targetDir;
+        }
+
+        RequireLicenseAcceptance();
+
+        string staging = targetDir + ".staging-" + Guid.NewGuid().ToString("N")[..8];
+        string downloadDir = Path.Join(Path.GetTempPath(), "trackdub-nvidia-dl-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            Directory.CreateDirectory(staging);
+            Directory.CreateDirectory(downloadDir);
+            foreach (Artifact artifact in group.Artifacts)
+            {
+                string archivePath = await DownloadVerifiedAsync(artifact, downloadDir, cancellationToken).ConfigureAwait(false);
+                ExtractBinaries(archivePath, group.ArchiveBinaryFolder, staging);
+            }
+
+            if (!DirectoryContains(staging, group.MarkerPattern))
+            {
+                throw new InvalidDataException(
+                    $"Extraction completed but {group.MarkerPattern} is absent in {staging}; the archive layout may have changed.");
+            }
+
+            string? parent = Path.GetDirectoryName(targetDir);
+            if (parent is not null)
+            {
+                Directory.CreateDirectory(parent);
+            }
+
+            if (Directory.Exists(targetDir))
+            {
+                Directory.Delete(targetDir, recursive: true);
+            }
+
+            Directory.Move(staging, targetDir);
+            return targetDir;
+        }
+        finally
+        {
+            TryDelete(staging);
+            TryDelete(downloadDir);
+        }
+    }
+
+    private static void RequireLicenseAcceptance()
+    {
+        string? value = Environment.GetEnvironmentVariable(LicenseAcceptanceVariable);
+        if (string.Equals(value, "1", StringComparison.Ordinal)
+            || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        throw new InvalidOperationException(
+            "NVIDIA runtime components are proprietary redistributables. Set "
+            + LicenseAcceptanceVariable
+            + "=1 to accept the NVIDIA software license terms before download. "
+            + "The NVIDIA driver itself is not covered by this installer and must be present already.");
+    }
+
+    private static async Task<string> DownloadVerifiedAsync(
+        Artifact artifact,
+        string downloadDir,
+        CancellationToken cancellationToken)
+    {
+        string archivePath = Path.Join(downloadDir, artifact.DisplayName);
+        await using (FileStream output = new(archivePath, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            using HttpResponseMessage response = await Http.GetAsync(
+                    artifact.Url,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            await response.Content.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+        }
+
+        var fileInfo = new FileInfo(archivePath);
+        if (fileInfo.Length != artifact.SizeBytes)
+        {
+            throw new InvalidDataException(
+                $"Size mismatch for {artifact.DisplayName}: expected {artifact.SizeBytes}, got {fileInfo.Length}.");
+        }
+
+        using FileStream input = new(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        byte[] hash = await SHA256.HashDataAsync(input, cancellationToken).ConfigureAwait(false);
+        string hex = Convert.ToHexString(hash).ToLowerInvariant();
+        if (!string.Equals(hex, artifact.Sha256, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException(
+                $"SHA-256 mismatch for {artifact.DisplayName}: expected {artifact.Sha256}, got {hex}.");
+        }
+
+        return archivePath;
+    }
+
+    private static void ExtractBinaries(string archivePath, string archiveBinaryFolder, string targetDir)
+    {
+        using ZipArchive archive = ZipFile.OpenRead(archivePath);
+        string folderSegment = "/" + archiveBinaryFolder + "/";
+        foreach (ZipArchiveEntry entry in archive.Entries)
+        {
+            if (!entry.FullName.Contains(folderSegment, StringComparison.Ordinal)
+                || !entry.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string destination = Path.Join(targetDir, entry.Name);
+            entry.ExtractToFile(destination, overwrite: true);
+        }
+    }
+
+    private static bool DirectoryContains(string directory, string pattern)
+    {
+        try
+        {
+            return Directory.Exists(directory) && Directory.EnumerateFiles(directory, pattern).Any();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void TryDelete(string directory)
+    {
+        try
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Staging cleanup is best-effort; a leftover staging directory is inert.
+        }
+    }
+}

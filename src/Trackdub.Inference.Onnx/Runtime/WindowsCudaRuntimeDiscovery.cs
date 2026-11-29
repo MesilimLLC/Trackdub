@@ -80,6 +80,18 @@ public static class WindowsCudaRuntimeDiscovery
         string cudnnDir = ChooseCuDnnDirectory(cudnnDirs, preferredMajor);
 
         var prepend = new List<string> { cudnnDir };
+        string tensorRtBin = WindowsNvidiaRuntimeAcquisition.TensorRtBinDir;
+        try
+        {
+            if (Directory.Exists(tensorRtBin) && Directory.EnumerateFiles(tensorRtBin, "nvinfer_10.dll").Any())
+            {
+                prepend.Add(tensorRtBin);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+
         prepend.AddRange(toolkitBins);
         return prepend;
     }
@@ -173,7 +185,21 @@ public static class WindowsCudaRuntimeDiscovery
     {
         string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         string root = Path.Join(programFiles, "NVIDIA", "CUDNN");
-        return Directory.Exists(root) ? [root] : [];
+        string acquiredRoot = Path.Join(
+            WindowsNvidiaRuntimeAcquisition.InstallRoot,
+            "cudnn");
+        var roots = new List<string>();
+        if (Directory.Exists(root))
+        {
+            roots.Add(root);
+        }
+
+        if (Directory.Exists(acquiredRoot))
+        {
+            roots.Add(acquiredRoot);
+        }
+
+        return roots;
     }
 
     private static List<string> FindDirectoriesContaining(IEnumerable<string> roots, string fileName)
@@ -202,14 +228,20 @@ public static class WindowsCudaRuntimeDiscovery
 
     private static List<string> FindCudaToolkitBins()
     {
+        var bins = new List<string>();
+        string acquiredBin = WindowsNvidiaRuntimeAcquisition.CudaBinDir;
+        if (ContainsCudaRuntime(acquiredBin))
+        {
+            bins.Add(acquiredBin);
+        }
+
         string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
         string cudaRoot = Path.Join(programFiles, "NVIDIA GPU Computing Toolkit", "CUDA");
         if (!Directory.Exists(cudaRoot))
         {
-            return [];
+            return bins;
         }
 
-        var bins = new List<string>();
         foreach (string versionDir in EnumerateDirectoriesSafe(cudaRoot, "v*")
                      .OrderByDescending(static dir => ParseToolkitVersion(dir))
                      .ThenByDescending(static dir => dir, StringComparer.OrdinalIgnoreCase))
