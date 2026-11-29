@@ -18,7 +18,14 @@ public static class WindowsNvidiaRuntimeAcquisition
 
     private const string RedistBase = "https://developer.download.nvidia.com/compute/cuda/redist/";
 
-    private static readonly HttpClient Http = new();
+    private static readonly HttpClient Http = CreateHttpClient();
+
+    private static HttpClient CreateHttpClient()
+    {
+        HttpClient client = new();
+        client.Timeout = Timeout.InfiniteTimeSpan;
+        return client;
+    }
 
     /// <summary>A pinned downloadable archive: where it comes from and how it is verified.</summary>
     internal sealed class Artifact
