@@ -110,7 +110,7 @@ public static class TensorRtRtxProviderConstants
     public static string LinuxInstallHint =>
         "Use Install in Model Manager to download NVIDIA's TensorRT-RTX EP ABI plugin (v" + BundledVersionLinux + " " + ResolvedCudaVariant
         + "), then refresh readiness. "
-        + "The CUDA variant follows the installed driver automatically (" + TensorRtRtxCudaVariantResolver.Resolution.Detail + ") "
+        + "The CUDA variant follows the installed driver automatically. " + TensorRtRtxCudaVariantResolver.Resolution.Detail + " "
         + "To use your own build instead, set " + PluginDirectoryEnvironmentVariable + ".";
 
     public static string WindowsInstallHint =>

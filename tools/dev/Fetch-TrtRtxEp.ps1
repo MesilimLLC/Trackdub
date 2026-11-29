@@ -4,7 +4,8 @@
   Downloads and installs the pinned TensorRT RTX EP ABI plugin bundle for the current OS.
 
 .DESCRIPTION
-  Reads runtime/trt-rtx-ep.manifest.json, downloads the win-x64 or linux-x64 archive,
+  Reads runtime/trt-rtx-ep.manifest.json, downloads the archive for this OS, architecture and
+  CUDA variant (-CudaVariant, else TRACKDUB_TRT_RTX_CUDA_VARIANT, else the driver's capability),
   verifies SHA-256 and size, extracts native libraries into a flat provider directory under
   the Trackdub user data root, and prints TRACKDUB_TRT_RTX_EP_DIR for the current session.
 
@@ -49,6 +50,51 @@ function Get-DefaultRuntimeIdentifier {
         default { throw "TensorRT RTX EP ABI is not published for architecture $arch." }
     }
     return "$os-$archSegment"
+}
+
+# Keep in step with TensorRtRtxCudaVariantResolver: the variant must not exceed the driver's CUDA
+# capability. cuDriverGetVersion returns major * 1000 + minor * 10 and does not require cuInit.
+function Get-DriverCudaVersion {
+    try {
+        if (-not ('Trackdub.CudaDriver' -as [type])) {
+            Add-Type -Namespace Trackdub -Name CudaDriver -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("nvcuda.dll", EntryPoint = "cuDriverGetVersion")]
+public static extern int GetVersionWindows(out int version);
+
+[System.Runtime.InteropServices.DllImport("libcuda.so.1", EntryPoint = "cuDriverGetVersion")]
+public static extern int GetVersionLinux(out int version);
+'@
+        }
+
+        $version = 0
+        $status = if ($IsWindows) {
+            [Trackdub.CudaDriver]::GetVersionWindows([ref]$version)
+        } else {
+            [Trackdub.CudaDriver]::GetVersionLinux([ref]$version)
+        }
+        if ($status -eq 0 -and $version -gt 0) { return $version }
+    }
+    catch {
+        Write-Verbose "cuDriverGetVersion failed: $_"
+    }
+
+    return $null
+}
+
+function Resolve-CudaVariant([string]$Requested, [string]$Override) {
+    if ($Requested) { return $Requested.Trim().ToLowerInvariant() }
+
+    if ($Override -and $Override.Trim() -in @('cu12', 'cu13')) { return $Override.Trim().ToLowerInvariant() }
+
+    $driverVersion = Get-DriverCudaVersion
+    if ($null -eq $driverVersion) {
+        Write-Warning 'NVIDIA driver CUDA version could not be queried; assuming cu13. If the machine only has a CUDA 12 driver, pass -CudaVariant cu12.'
+        return 'cu13'
+    }
+
+    if ($driverVersion -ge 13000) { return 'cu13' }
+
+    return 'cu12'
 }
 
 function Get-RequiredFileNames([string]$Rid) {
@@ -142,7 +188,7 @@ if ($manifest.schemaVersion -ne 1) {
 }
 
 $rid = if ($RuntimeIdentifier) { $RuntimeIdentifier } else { Get-DefaultRuntimeIdentifier }
-$variant = if ($CudaVariant) { $CudaVariant } elseif ($env:TRACKDUB_TRT_RTX_CUDA_VARIANT) { $env:TRACKDUB_TRT_RTX_CUDA_VARIANT } else { 'cu13' }
+$variant = Resolve-CudaVariant -Requested $CudaVariant -Override $env:TRACKDUB_TRT_RTX_CUDA_VARIANT
 $packageKey = "$rid-$variant"
 if (-not $manifest.packages.PSObject.Properties.Name.Contains($packageKey)) {
     $available = $manifest.packages.PSObject.Properties.Name -join ', '

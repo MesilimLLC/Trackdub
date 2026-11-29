@@ -46,20 +46,13 @@ jobs:
 
       - name: Fetch TensorRT RTX EP ABI plugin
         shell: pwsh
-        run: ./tools/dev/Fetch-TrtRtxEp.ps1
-
-      - name: Export plugin directory
-        shell: pwsh
         run: |
-          # Derive from the pinned manifest so EP ABI bumps don't need a workflow edit.
-          $manifest = Get-Content -Raw runtime/trt-rtx-ep.manifest.json | ConvertFrom-Json
-          $package = $manifest.packages.'win-x64'
-          $version = if ($package.PSObject.Properties.Name -contains 'version' -and $package.version) { $package.version } else { $manifest.version }
-          $pluginDir = Join-Path $env:LOCALAPPDATA "Trackdub\Providers\trt-rtx\$version\$($manifest.cudaVariant)\win-x64"
-          if (-not (Test-Path $pluginDir)) {
-            throw "Expected plugin directory not found: $pluginDir"
+          # The script picks the CUDA variant from the runner's driver and reports where it installed.
+          ./tools/dev/Fetch-TrtRtxEp.ps1
+          if (-not $env:TRACKDUB_TRT_RTX_EP_DIR -or -not (Test-Path $env:TRACKDUB_TRT_RTX_EP_DIR)) {
+            throw "Expected plugin directory not found: '$env:TRACKDUB_TRT_RTX_EP_DIR'"
           }
-          "TRACKDUB_TRT_RTX_EP_DIR=$pluginDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "TRACKDUB_TRT_RTX_EP_DIR=$env:TRACKDUB_TRT_RTX_EP_DIR" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Build Benchmarks
         shell: pwsh
