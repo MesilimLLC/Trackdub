@@ -1,0 +1,118 @@
+using Trackdub.Application.Runtime;
+using Trackdub.Contracts;
+using Trackdub.Contracts.ApplicationContracts;
+using Trackdub.Inference.Onnx.Runtime;
+
+namespace Trackdub.Composition.NvidiaRuntime;
+
+/// <summary>One installable NVIDIA runtime component.</summary>
+internal sealed record NvidiaRuntimePart(
+    string DisplayName,
+    Func<bool> IsInstalled,
+    Func<bool, CancellationToken, Task<string>> EnsureAsync);
+
+/// <summary>
+/// Installs the CUDA runtime, cuDNN and TensorRT components in order after the NVIDIA runtime
+/// license has been accepted. Components that are already installed are skipped.
+/// </summary>
+internal sealed class NvidiaRuntimeInstaller(
+    IStudioSettingsService settingsService,
+    Func<bool>? isWindows = null,
+    Func<TensorRtRtxCudaVariantResolution>? resolveCudaVariant = null,
+    IReadOnlyList<NvidiaRuntimePart>? parts = null) : INvidiaRuntimeInstaller
+{
+    private const string UnsupportedPlatformDetail =
+        "The NVIDIA runtime install is only available on Windows.";
+
+    private const string LicenseNotAcceptedDetail =
+        "The NVIDIA runtime license has not been accepted. Re-run with --accept-license after reviewing the NVIDIA license terms.";
+
+    private readonly Func<bool> _isWindows = isWindows ?? OperatingSystem.IsWindows;
+
+    private readonly Func<TensorRtRtxCudaVariantResolution> _resolveCudaVariant =
+        resolveCudaVariant ?? (() => TensorRtRtxCudaVariantResolver.Resolution);
+
+    private readonly IReadOnlyList<NvidiaRuntimePart> _parts = parts ?? DefaultParts;
+
+    private static IReadOnlyList<NvidiaRuntimePart> DefaultParts { get; } =
+    [
+        new("CUDA runtime", () => WindowsNvidiaRuntimeAcquisition.IsCudaRuntimeInstalled, WindowsNvidiaRuntimeAcquisition.EnsureCudaRuntimeAsync),
+        new("cuDNN", () => WindowsNvidiaRuntimeAcquisition.IsCuDnnInstalled, WindowsNvidiaRuntimeAcquisition.EnsureCuDnnAsync),
+        new("TensorRT", () => WindowsNvidiaRuntimeAcquisition.IsTensorRtInstalled, WindowsNvidiaRuntimeAcquisition.EnsureTensorRtAsync),
+    ];
+
+    public NvidiaRuntimeStatus GetStatus()
+    {
+        if (!_isWindows())
+        {
+            return new NvidiaRuntimeStatus(false, false, false, false, null, UnsupportedPlatformDetail);
+        }
+
+        return new NvidiaRuntimeStatus(
+            true,
+            WindowsNvidiaRuntimeAcquisition.IsCudaRuntimeInstalled,
+            WindowsNvidiaRuntimeAcquisition.IsCuDnnInstalled,
+            WindowsNvidiaRuntimeAcquisition.IsTensorRtInstalled,
+            WindowsNvidiaRuntimeAcquisition.InstallRoot,
+            WindowsNvidiaRuntimeAcquisition.DescribeMissingComponents());
+    }
+
+    public async Task<NvidiaRuntimeInstallResult> EnsureInstalledAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken = default)
+    {
+        if (await FindRefusalAsync(cancellationToken).ConfigureAwait(false) is { } refusal)
+        {
+            return Failed(refusal);
+        }
+
+        progress.Report(_resolveCudaVariant().Detail);
+        foreach (NvidiaRuntimePart part in _parts.Where(part => !part.IsInstalled()))
+        {
+            progress.Report($"Installing {part.DisplayName}…");
+            if (await TryInstallAsync(part, cancellationToken).ConfigureAwait(false) is { } failure)
+            {
+                return Failed(failure);
+            }
+        }
+
+        return new NvidiaRuntimeInstallResult(true, WindowsNvidiaRuntimeAcquisition.InstallRoot);
+    }
+
+    private static NvidiaRuntimeInstallResult Failed(string detail) => new(false, null, detail);
+
+    private async Task<string?> FindRefusalAsync(CancellationToken cancellationToken)
+    {
+        if (!_isWindows())
+        {
+            return UnsupportedPlatformDetail;
+        }
+
+        StudioSettings settings = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return settings.NvidiaRuntimeLicenseAccepted
+            ? DescribeUnsupportedDriver(_resolveCudaVariant())
+            : LicenseNotAcceptedDetail;
+    }
+
+    private static string? DescribeUnsupportedDriver(TensorRtRtxCudaVariantResolution resolution) =>
+        resolution.DriverCudaMajor is < 13
+            ? $"{resolution.Detail} The NVIDIA runtime install targets CUDA 13; update the NVIDIA driver to a CUDA 13 capable release and retry."
+            : null;
+
+    private async Task<string?> TryInstallAsync(NvidiaRuntimePart part, CancellationToken cancellationToken)
+    {
+        try
+        {
+            _ = await part.EnsureAsync(true, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return $"{part.DisplayName} install failed: {ex.Message}";
+        }
+    }
+}
