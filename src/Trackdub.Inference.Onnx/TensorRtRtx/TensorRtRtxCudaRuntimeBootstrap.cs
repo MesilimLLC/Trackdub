@@ -22,8 +22,11 @@ internal sealed record TensorRtRtxCudaRuntimeEnsureResult(
 /// </summary>
 internal static class TensorRtRtxCudaRuntimeBootstrap
 {
-    internal const string LinuxCudaRuntimeFileName = "libcudart.so.13";
-    internal const int RequiredCudaMajorVersion = 13;
+    internal static string LinuxCudaRuntimeFileName =>
+        "libcudart.so." + RequiredCudaMajorVersion;
+
+    internal static int RequiredCudaMajorVersion =>
+        Trackdub.Inference.Runtime.TensorRtRtx.TensorRtRtxProviderConstants.ResolvedCudaVariant == "cu12" ? 12 : 13;
     private const string CudaRuntimeEnvironmentVariable = TensorRtRtxProviderConstants.CudaRuntimeBinDirectoryEnvironmentVariable;
 
     /// <summary>Shared CUDA runtime library the plugin needs at load, or <see langword="null"/> when statically linked.</summary>
@@ -39,7 +42,7 @@ internal static class TensorRtRtxCudaRuntimeBootstrap
                 true,
                 null,
                 $"CUDA runtime is statically linked into the TensorRT-RTX {TensorRtRtxProviderConstants.BundledTrtRtxRuntimeVersion} "
-                + $"{TensorRtRtxProviderConstants.BundledCudaVariant} bundle; no CUDA runtime library is required.");
+                + $"{TensorRtRtxProviderConstants.ResolvedCudaVariant} bundle; no CUDA runtime library is required.");
         }
 
         return TryEnsureLoadedResult(DiscoverSearchDirectories(pluginDirectory), runtimeFileName);
@@ -79,7 +82,7 @@ internal static class TensorRtRtxCudaRuntimeBootstrap
         string installedCudaHint = DescribeInstalledCudaMajorVersions();
         return TensorRtRtxCudaRuntimeEnsureResult.Failed(
             $"CUDA {RequiredCudaMajorVersion} runtime ({runtimeFileName}) was not found beside the TensorRT RTX plugin "
-            + $"or in configured search paths. The {TensorRtRtxProviderConstants.BundledCudaVariant} bundle ships it; "
+            + $"or in configured search paths. The {TensorRtRtxProviderConstants.ResolvedCudaVariant} bundle ships it; "
             + "reinstall the bundle from Model Manager. "
             + installedCudaHint
             + $" To use a system CUDA {RequiredCudaMajorVersion} runtime instead, set {CudaRuntimeEnvironmentVariable} "
@@ -141,7 +144,7 @@ internal static class TensorRtRtxCudaRuntimeBootstrap
         builder.Append('.');
         if (!majors.Contains(RequiredCudaMajorVersion))
         {
-            builder.Append($" None is CUDA {RequiredCudaMajorVersion}; the {TensorRtRtxProviderConstants.BundledCudaVariant} plugin cannot use them.");
+            builder.Append($" None is CUDA {RequiredCudaMajorVersion}; the {TensorRtRtxProviderConstants.ResolvedCudaVariant} plugin cannot use them.");
         }
 
         return builder.ToString();

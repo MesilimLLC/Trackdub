@@ -30,7 +30,19 @@ public static class TensorRtRtxProviderConstants
 
     public const string BundledVersionLinux = "0.5.0";
 
+    /// <summary>
+    /// The preferred CUDA variant line of the pinned EP ABI release. The variant actually installed
+    /// and executed is machine-dependent: <see cref="ResolvedCudaVariant"/> follows the NVIDIA
+    /// driver's CUDA capability (cu13 when the driver supports CUDA 13, else cu12).
+    /// </summary>
     public const string BundledCudaVariant = "cu13";
+
+    /// <summary>
+    /// The CUDA variant selected for this machine by driver capability, process-cached. Everything
+    /// that identifies what is actually installed or executed (install layout, fingerprints,
+    /// cache keys) must use this rather than <see cref="BundledCudaVariant"/>.
+    /// </summary>
+    public static string ResolvedCudaVariant => TensorRtRtxCudaVariantResolver.ResolvedVariant;
 
     /// <summary>
     /// TensorRT-RTX runtime vendored by the pinned EP ABI bundle. Tracked separately from the EP ABI
@@ -62,7 +74,7 @@ public static class TensorRtRtxProviderConstants
     /// because engines and kernels built without the limit fail after a DirectML dispatch.
     /// </summary>
     public static string BundledFingerprintVersion =>
-        $"{BundledVersion}+{BundledCudaVariant}+trt-rtx-{BundledTrtRtxRuntimeVersion}{EngineBuildPolicyTag}";
+        $"{BundledVersion}+{ResolvedCudaVariant}+trt-rtx-{BundledTrtRtxRuntimeVersion}{EngineBuildPolicyTag}";
 
     private static string EngineBuildPolicyTag =>
         OperatingSystem.IsWindows() ? $"+smem{WindowsDirectMlInteropSharedMemoryLimitBytes / 1024}k" : string.Empty;
@@ -95,16 +107,17 @@ public static class TensorRtRtxProviderConstants
         TensorRtOnnxParserFileName
     ];
 
-    public const string LinuxInstallHint =
-        "Use Install in Model Manager to download NVIDIA's TensorRT-RTX EP ABI plugin (v" + BundledVersionLinux + " " + BundledCudaVariant
-        + ") through the LinML catalog, then refresh readiness. "
-        + "The plugin ships its own CUDA 13 runtime (libcudart.so.13). "
+    public static string LinuxInstallHint =>
+        "Use Install in Model Manager to download NVIDIA's TensorRT-RTX EP ABI plugin (v" + BundledVersionLinux + " " + ResolvedCudaVariant
+        + "), then refresh readiness. "
+        + "The CUDA variant follows the installed driver automatically (" + TensorRtRtxCudaVariantResolver.Resolution.Detail + ") "
         + "To use your own build instead, set " + PluginDirectoryEnvironmentVariable + ".";
 
-    public const string WindowsInstallHint =
-        "Use Install in Model Manager to download TensorRT-RTX-EP-ABI v" + BundledVersionWindows + " " + BundledCudaVariant
-        + " for win-x64, or run tools/dev/Fetch-TrtRtxEp.ps1, then refresh readiness. "
-        + "No CUDA Toolkit is required: the CUDA runtime is statically linked into the TensorRT-RTX 1.7 bundle.";
+    public static string WindowsInstallHint =>
+        "Use Install in Model Manager to download TensorRT-RTX-EP-ABI v" + BundledVersionWindows + " " + ResolvedCudaVariant
+        + ", or run tools/dev/Fetch-TrtRtxEp.ps1, then refresh readiness. "
+        + "The CUDA variant follows the installed driver automatically. "
+        + "No CUDA Toolkit is required: the CUDA runtime is statically linked into the TensorRT-RTX bundle.";
 
     public static string GetDefaultInstallDirectory(string userDataRoot, string runtimeIdentifier) =>
         Path.Join(
@@ -112,7 +125,7 @@ public static class TensorRtRtxProviderConstants
             "Providers",
             "trt-rtx",
             BundledVersion,
-            BundledCudaVariant,
+            ResolvedCudaVariant,
             runtimeIdentifier);
 
     /// <summary>

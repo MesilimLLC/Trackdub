@@ -2,6 +2,7 @@ using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using Trackdub.Contracts;
+using Trackdub.Contracts.ApplicationContracts;
 
 namespace Trackdub.Infrastructure.Runtime.TrtRtxEp;
 
@@ -22,17 +23,21 @@ public sealed class TrtRtxEpBundleDownloader(
         ArgumentNullException.ThrowIfNull(requiredFileNames);
 
         string runtimeIdentifier = TrtRtxEpBundlePathResolver.ResolveRuntimeIdentifier();
-        if (!manifest.Packages.TryGetValue(runtimeIdentifier, out TrtRtxEpBundlePackage? package))
+        string cudaVariant = TensorRtRtxCudaVariantResolver.ResolvedVariant;
+        string packageKey = $"{runtimeIdentifier}-{cudaVariant}";
+        if (!manifest.Packages.TryGetValue(packageKey, out TrtRtxEpBundlePackage? package))
         {
+            string available = string.Join(", ", manifest.Packages.Keys.Order());
             throw new InvalidOperationException(
-                $"TensorRT RTX EP manifest does not contain a package entry for '{runtimeIdentifier}'.");
+                $"TensorRT RTX EP manifest does not contain a package entry for '{packageKey}' (available: {available}). "
+                + "NVIDIA does not publish cu12 for arm64; a CUDA-13-capable driver is required there.");
         }
 
-        string version = manifest.ResolveVersion(runtimeIdentifier);
+        string version = manifest.ResolveVersion(packageKey);
         string installDirectory = TrtRtxEpBundlePathResolver.GetInstallDirectory(
             userDataRoot,
             version,
-            manifest.CudaVariant,
+            cudaVariant,
             runtimeIdentifier);
 
         if (IsBundleReady(installDirectory, requiredFileNames))
@@ -42,9 +47,9 @@ public sealed class TrtRtxEpBundleDownloader(
         }
 
         progress?.Report(
-            $"Downloading TensorRT RTX EP ABI v{version} {manifest.CudaVariant} ({runtimeIdentifier})...");
+            $"Downloading TensorRT RTX EP ABI v{version} {cudaVariant} ({runtimeIdentifier})...");
         logger.LogInformation(
-            $"Downloading TensorRT RTX EP ABI bundle v{version} {manifest.CudaVariant} for {runtimeIdentifier}.");
+            $"Downloading TensorRT RTX EP ABI bundle v{version} {cudaVariant} for {runtimeIdentifier}.");
 
         string parentDirectory = Path.GetDirectoryName(installDirectory)
             ?? throw new InvalidOperationException("Install directory path has no parent.");

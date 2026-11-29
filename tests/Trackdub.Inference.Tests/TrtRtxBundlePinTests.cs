@@ -16,13 +16,16 @@ public sealed class TrtRtxBundlePinTests
     {
         TrtRtxEpBundleManifest manifest = TrtRtxEpBundleManifestLoader.Load(ResolveRepoManifestPath());
 
-        Assert.Equal(TensorRtRtxProviderConstants.BundledVersionWindows, manifest.ResolveVersion("win-x64"));
-        Assert.Equal(TensorRtRtxProviderConstants.BundledVersionLinux, manifest.ResolveVersion("linux-x64"));
+        Assert.Equal(TensorRtRtxProviderConstants.BundledVersionWindows, manifest.ResolveVersion("win-x64-cu13"));
+        Assert.Equal(TensorRtRtxProviderConstants.BundledVersionLinux, manifest.ResolveVersion("linux-x64-cu13"));
         Assert.Equal(TensorRtRtxProviderConstants.BundledCudaVariant, manifest.CudaVariant);
-        foreach ((string rid, TrtRtxEpBundlePackage package) in manifest.Packages)
+        foreach ((string key, TrtRtxEpBundlePackage package) in manifest.Packages)
         {
-            Assert.Contains($"/v{manifest.ResolveVersion(rid)}/", package.ArchiveUrl, StringComparison.Ordinal);
-            Assert.Contains(manifest.CudaVariant, package.ArchiveUrl, StringComparison.Ordinal);
+            Assert.Contains($"/v{manifest.ResolveVersion(key)}/", package.ArchiveUrl, StringComparison.Ordinal);
+            // Every key ends with the CUDA variant it serves, and the asset URL must carry that
+            // same variant: a key/URL mismatch would install the wrong CUDA lineage.
+            string variant = key[(key.LastIndexOf('-') + 1)..];
+            Assert.Contains(variant, package.ArchiveUrl, StringComparison.Ordinal);
         }
     }
 
@@ -82,7 +85,7 @@ public sealed class TrtRtxBundlePinTests
                 "Providers",
                 "trt-rtx",
                 TensorRtRtxProviderConstants.BundledVersion,
-                TensorRtRtxProviderConstants.BundledCudaVariant,
+                TensorRtRtxProviderConstants.ResolvedCudaVariant,
                 "win-x64"),
             directory);
     }

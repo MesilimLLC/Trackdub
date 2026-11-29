@@ -16,6 +16,7 @@ param(
     [string]$ManifestPath,
     [string]$InstallRoot,
     [string]$RuntimeIdentifier,
+    [string]$CudaVariant,
     [switch]$Force
 )
 
@@ -38,13 +39,20 @@ function Get-RepoRoot {
 }
 
 function Get-DefaultRuntimeIdentifier {
-    if ($IsWindows) { return 'win-x64' }
-    if ($IsLinux) { return 'linux-x64' }
-    throw 'TensorRT RTX EP ABI is supported on Windows and Linux x64 only.'
+    $os = if ($IsWindows) { 'win' } elseif ($IsLinux) { 'linux' } else {
+        throw 'TensorRT RTX EP ABI is supported on Windows and Linux only.'
+    }
+    $arch = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
+    $archSegment = switch ($arch) {
+        'X64' { 'x64' }
+        'Arm64' { 'arm64' }
+        default { throw "TensorRT RTX EP ABI is not published for architecture $arch." }
+    }
+    return "$os-$archSegment"
 }
 
 function Get-RequiredFileNames([string]$Rid) {
-    if ($Rid -eq 'win-x64') {
+    if ($Rid -like 'win-*') {
         return @(
             'onnxruntime_providers_nv_tensorrt_rtx.dll',
             'tensorrt_rtx_1_7.dll',
@@ -52,7 +60,7 @@ function Get-RequiredFileNames([string]$Rid) {
         )
     }
 
-    if ($Rid -eq 'linux-x64') {
+    if ($Rid -like 'linux-*') {
         return @(
             'libonnxruntime_providers_nv_tensorrt_rtx.so',
             'libtensorrt_rtx.so',
@@ -134,11 +142,14 @@ if ($manifest.schemaVersion -ne 1) {
 }
 
 $rid = if ($RuntimeIdentifier) { $RuntimeIdentifier } else { Get-DefaultRuntimeIdentifier }
-if (-not $manifest.packages.PSObject.Properties.Name.Contains($rid)) {
-    throw "Manifest does not contain package entry for '$rid'."
+$variant = if ($CudaVariant) { $CudaVariant } elseif ($env:TRACKDUB_TRT_RTX_CUDA_VARIANT) { $env:TRACKDUB_TRT_RTX_CUDA_VARIANT } else { 'cu13' }
+$packageKey = "$rid-$variant"
+if (-not $manifest.packages.PSObject.Properties.Name.Contains($packageKey)) {
+    $available = $manifest.packages.PSObject.Properties.Name -join ', '
+    throw "Manifest does not contain package entry for '$packageKey' (available: $available). NVIDIA does not publish cu12 for arm64."
 }
 
-$package = $manifest.packages.$rid
+$package = $manifest.packages.$packageKey
 $requiredFiles = Get-RequiredFileNames $rid
 
 $userDataRoot = if ($InstallRoot) {
@@ -153,7 +164,7 @@ $userDataRoot = if ($InstallRoot) {
 
 # Packages may pin their own EP ABI release when NVIDIA does not publish every platform on every tag.
 $packageVersion = if ($package.PSObject.Properties.Name -contains 'version' -and $package.version) { $package.version } else { $manifest.version }
-$installDirectory = Join-Path $userDataRoot "Providers/trt-rtx/$packageVersion/$($manifest.cudaVariant)/$rid"
+$installDirectory = Join-Path $userDataRoot "Providers/trt-rtx/$packageVersion/$variant/$rid"
 
 if (-not $Force -and (Test-BundleReady $installDirectory $requiredFiles)) {
     Write-Host "TensorRT RTX EP bundle already installed at '$installDirectory'."
@@ -162,7 +173,7 @@ if (-not $Force -and (Test-BundleReady $installDirectory $requiredFiles)) {
     exit 0
 }
 
-Write-Host "Downloading TensorRT RTX EP ABI v$packageVersion $($manifest.cudaVariant) ($rid)..."
+Write-Host "Downloading TensorRT RTX EP ABI v$packageVersion $variant ($rid)..."
 $parentDirectory = Split-Path $installDirectory -Parent
 New-Item -ItemType Directory -Path $parentDirectory -Force | Out-Null
 
