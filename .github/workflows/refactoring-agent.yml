@@ -27,7 +27,7 @@ jobs:
       issues: write
     steps:
       - name: Run CodeScene refactoring agent
-        uses: MesilimLLC/pr-refactoring-agent@b8f2fbd944163a92a076100fbacc6794c7554d44 # ignores the pull request's OpenCode config
+        uses: MesilimLLC/pr-refactoring-agent@6071f86563051ec9d9c4c4b1dd91d6fdcf024498 # ignores the pull request's OpenCode config
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         with:
