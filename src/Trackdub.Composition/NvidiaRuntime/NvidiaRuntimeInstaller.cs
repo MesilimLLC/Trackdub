@@ -61,12 +61,13 @@ internal sealed class NvidiaRuntimeInstaller(
         IProgress<string> progress,
         CancellationToken cancellationToken = default)
     {
-        if (await FindRefusalAsync(cancellationToken).ConfigureAwait(false) is { } refusal)
+        TensorRtRtxCudaVariantResolution cudaVariant = _resolveCudaVariant();
+        if (await FindRefusalAsync(cudaVariant, cancellationToken).ConfigureAwait(false) is { } refusal)
         {
             return Failed(refusal);
         }
 
-        progress.Report(_resolveCudaVariant().Detail);
+        progress.Report(cudaVariant.Detail);
         foreach (NvidiaRuntimePart part in _parts.Where(part => !part.IsInstalled()))
         {
             progress.Report($"Installing {part.DisplayName}…");
@@ -81,7 +82,9 @@ internal sealed class NvidiaRuntimeInstaller(
 
     private static NvidiaRuntimeInstallResult Failed(string detail) => new(false, null, detail);
 
-    private async Task<string?> FindRefusalAsync(CancellationToken cancellationToken)
+    private async Task<string?> FindRefusalAsync(
+        TensorRtRtxCudaVariantResolution cudaVariant,
+        CancellationToken cancellationToken)
     {
         if (!_isWindows())
         {
@@ -90,12 +93,12 @@ internal sealed class NvidiaRuntimeInstaller(
 
         StudioSettings settings = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
         return settings.NvidiaRuntimeLicenseAccepted
-            ? DescribeUnsupportedDriver(_resolveCudaVariant())
+            ? DescribeUnsupportedCudaLine(cudaVariant)
             : LicenseNotAcceptedDetail;
     }
 
-    private static string? DescribeUnsupportedDriver(TensorRtRtxCudaVariantResolution resolution) =>
-        resolution.DriverCudaMajor is < 13
+    private static string? DescribeUnsupportedCudaLine(TensorRtRtxCudaVariantResolution resolution) =>
+        resolution.DriverCudaMajor is < 13 || string.Equals(resolution.Variant, "cu12", StringComparison.OrdinalIgnoreCase)
             ? $"{resolution.Detail} The NVIDIA runtime install targets CUDA 13; update the NVIDIA driver to a CUDA 13 capable release and retry."
             : null;
 

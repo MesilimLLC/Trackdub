@@ -30,6 +30,15 @@ public sealed class NvidiaRuntimeInstallerTests
             "CUDA 13");
 
     [Fact]
+    public Task Refuses_when_cu12_is_forced_without_a_driver_reading() =>
+        AssertRefusedAsync(
+            parts => CreateAsync(
+                parts,
+                resolution: new TensorRtRtxCudaVariantResolution("cu12", null, "Variant forced to cu12 by TRACKDUB_TRT_RTX_CUDA_VARIANT.")),
+            "forced to cu12",
+            "CUDA 13");
+
+    [Fact]
     public async Task Reports_the_cuda_assumption_when_the_driver_is_unknown()
     {
         var parts = new FakeParts(3);
