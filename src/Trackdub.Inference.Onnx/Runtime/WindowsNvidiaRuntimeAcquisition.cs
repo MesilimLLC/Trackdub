@@ -48,6 +48,9 @@ public static class WindowsNvidiaRuntimeAcquisition
         public required string DisplayName { get; init; }
         public required Func<string> TargetDir { get; init; }
 
+        /// <summary>Longest a download may wait on a silent server before it fails.</summary>
+        public TimeSpan StallTimeout { get; init; } = TimeSpan.FromSeconds(120);
+
         public bool IsInstalled => DirectoryContains(TargetDir(), MarkerPattern);
     }
 
@@ -194,7 +197,8 @@ public static class WindowsNvidiaRuntimeAcquisition
             Directory.CreateDirectory(downloadDir);
             foreach (Artifact artifact in group.Artifacts)
             {
-                string archivePath = await DownloadVerifiedAsync(artifact, downloadDir, cancellationToken).ConfigureAwait(false);
+                string archivePath = await DownloadVerifiedAsync(artifact, downloadDir, group.StallTimeout, cancellationToken)
+                    .ConfigureAwait(false);
                 ExtractBinaries(archivePath, group.ArchiveBinaryFolder, staging);
             }
 
@@ -244,18 +248,13 @@ public static class WindowsNvidiaRuntimeAcquisition
     private static async Task<string> DownloadVerifiedAsync(
         Artifact artifact,
         string downloadDir,
+        TimeSpan stallTimeout,
         CancellationToken cancellationToken)
     {
         string archivePath = Path.Join(downloadDir, artifact.DisplayName);
         await using (FileStream output = new(archivePath, FileMode.Create, FileAccess.Write, FileShare.None))
         {
-            using HttpResponseMessage response = await Http.GetAsync(
-                    artifact.Url,
-                    HttpCompletionOption.ResponseHeadersRead,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            await response.Content.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+            await DownloadAsync(artifact, output, stallTimeout, cancellationToken).ConfigureAwait(false);
         }
 
         var fileInfo = new FileInfo(archivePath);
@@ -275,6 +274,48 @@ public static class WindowsNvidiaRuntimeAcquisition
         }
 
         return archivePath;
+    }
+
+    // The client has no timeout because any overall deadline would abort the multi-gigabyte
+    // archives on a slow link, so each wait on the server is bounded here instead.
+    private static async Task DownloadAsync(
+        Artifact artifact,
+        Stream output,
+        TimeSpan stallTimeout,
+        CancellationToken cancellationToken)
+    {
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            stall.CancelAfter(stallTimeout);
+            using HttpResponseMessage response = await Http.GetAsync(
+                    artifact.Url,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    stall.Token)
+                .ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            await using Stream content = await response.Content.ReadAsStreamAsync(stall.Token).ConfigureAwait(false);
+            byte[] buffer = new byte[81920];
+            while (true)
+            {
+                stall.CancelAfter(stallTimeout);
+                int read = await content.ReadAsync(buffer, stall.Token).ConfigureAwait(false);
+                // A slow local disk is not a stalled server.
+                stall.CancelAfter(Timeout.InfiniteTimeSpan);
+                if (read == 0)
+                {
+                    return;
+                }
+
+                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new IOException(
+                $"Download of {artifact.DisplayName} stalled: no response for {stallTimeout.TotalSeconds:0.###}s.",
+                ex);
+        }
     }
 
     private static void ExtractBinaries(string archivePath, string archiveBinaryFolder, string targetDir)

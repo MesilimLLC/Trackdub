@@ -19,6 +19,9 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
         Environment.GetEnvironmentVariable(WindowsNvidiaRuntimeAcquisition.LicenseAcceptanceVariable);
     private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
     private readonly List<string> _requests = [];
+    private readonly Dictionary<string, Func<HttpListenerResponse, Task>> _responders = new(StringComparer.Ordinal);
+    private readonly TaskCompletionSource _releaseStalledResponses =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly HttpListener _server = new();
     private readonly string _baseUrl;
 
@@ -141,9 +144,79 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
         Assert.Equal([Marker], Directory.GetFiles(TargetDir).Select(Path.GetFileName));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Silent_server_fails_the_download_and_installs_nothing(bool sendFirstBytes)
+    {
+        var artifact = Publish("stalled.zip", Zip("pkg/bin/x64/" + Marker));
+        _responders["/stalled.zip"] = async response =>
+        {
+            if (sendFirstBytes)
+            {
+                byte[] content = _files["/stalled.zip"];
+                response.ContentLength64 = content.Length;
+                await response.OutputStream.WriteAsync(content.AsMemory(0, content.Length / 2));
+                await response.OutputStream.FlushAsync();
+            }
+
+            await _releaseStalledResponses.Task;
+        };
+
+        IOException error = await Assert.ThrowsAsync<IOException>(
+            () => InstallAsync(Group(TimeSpan.FromMilliseconds(500), artifact))
+                .WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+
+        Assert.Contains("stalled", error.Message, StringComparison.Ordinal);
+        AssertNothingInstalled();
+    }
+
+    [Fact]
+    public async Task Slow_download_outlasting_the_stall_timeout_succeeds_while_data_keeps_arriving()
+    {
+        var artifact = Publish("slow.zip", Zip("pkg/bin/x64/" + Marker));
+        _responders["/slow.zip"] = async response =>
+        {
+            byte[] content = _files["/slow.zip"];
+            response.ContentLength64 = content.Length;
+            const int Chunks = 8;
+            for (int i = 0; i < Chunks; i++)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(400));
+                int start = content.Length * i / Chunks;
+                int end = content.Length * (i + 1) / Chunks;
+                await response.OutputStream.WriteAsync(content.AsMemory(start, end - start));
+                await response.OutputStream.FlushAsync();
+            }
+        };
+
+        await InstallAsync(Group(TimeSpan.FromSeconds(2), artifact));
+
+        Assert.True(File.Exists(Path.Join(TargetDir, Marker)));
+        AssertNoStagingLeft();
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_during_a_silent_download_is_reported_as_cancellation()
+    {
+        var artifact = Publish("cancelled.zip", Zip("pkg/bin/x64/" + Marker));
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        _responders["/cancelled.zip"] = async _ =>
+        {
+            await caller.CancelAsync();
+            await _releaseStalledResponses.Task;
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(Group(artifact), caller.Token));
+
+        AssertNothingInstalled();
+    }
+
     public void Dispose()
     {
         SetAcceptance(_previousAcceptance);
+        _releaseStalledResponses.TrySetResult();
         _server.Close();
         if (Directory.Exists(_root))
         {
@@ -173,8 +246,14 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
     }
 
     private WindowsNvidiaRuntimeAcquisition.Group Group(params WindowsNvidiaRuntimeAcquisition.Artifact[] artifacts) =>
+        Group(TimeSpan.FromSeconds(30), artifacts);
+
+    private WindowsNvidiaRuntimeAcquisition.Group Group(
+        TimeSpan stallTimeout,
+        params WindowsNvidiaRuntimeAcquisition.Artifact[] artifacts) =>
         new()
         {
+            StallTimeout = stallTimeout,
             DisplayName = "test runtime",
             ArchiveBinaryFolder = "bin/x64",
             MarkerPattern = Marker,
@@ -222,7 +301,11 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
 
             string path = context.Request.Url!.AbsolutePath;
             _requests.Add(path);
-            if (_files.TryGetValue(path, out byte[]? content))
+            if (_responders.TryGetValue(path, out Func<HttpListenerResponse, Task>? respond))
+            {
+                await respond(context.Response);
+            }
+            else if (_files.TryGetValue(path, out byte[]? content))
             {
                 context.Response.ContentLength64 = content.Length;
                 await context.Response.OutputStream.WriteAsync(content);
