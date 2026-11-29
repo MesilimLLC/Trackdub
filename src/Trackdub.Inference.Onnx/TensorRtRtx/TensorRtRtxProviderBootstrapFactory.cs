@@ -18,19 +18,14 @@ public static class TensorRtRtxProviderBootstrapFactory
     internal static ITensorRtRtxProviderBootstrap Shared { get; } = CreateShared();
 
     /// <summary>
-    /// The LinML catalog pins a single TensorRT-RTX wheel built for linux-x64 cu13. Machines that
-    /// need another combination (a CUDA 12 driver, or linux-arm64) cannot be served by it and use
-    /// the manifest-driven bundle path instead, which mirrors NVIDIA's full release matrix.
+    /// LinML 0.6.1 serves every Linux TensorRT-RTX configuration: driver-driven cu12/cu13 selection
+    /// on x64 and cu13 on aarch64, so the catalog bootstrap is preferred on all Linux hosts. The
+    /// manifest-driven bundle path remains the fallback for non-LINML builds and for Windows.
     /// </summary>
-    private static bool LinMlCatalogCanServe =>
-        System.Runtime.InteropServices.RuntimeInformation.OSArchitecture
-            == System.Runtime.InteropServices.Architecture.X64
-        && TensorRtRtxProviderConstants.ResolvedCudaVariant == "cu13";
-
     private static ITensorRtRtxProviderBootstrap CreateShared()
     {
 #if LINML
-        if (OperatingSystem.IsLinux() && LinMlCatalogCanServe)
+        if (OperatingSystem.IsLinux())
         {
             return LinMlTensorRtRtxBootstrap.Create(
                 static _ => ValueTask.FromResult<string?>(null),
@@ -54,7 +49,7 @@ public static class TensorRtRtxProviderBootstrapFactory
         ArgumentNullException.ThrowIfNull(defaultInstallDirectoryProvider);
 
 #if LINML
-        if (OperatingSystem.IsLinux() && LinMlCatalogCanServe)
+        if (OperatingSystem.IsLinux())
         {
             return LinMlTensorRtRtxBootstrap.Create(
                 explicitPluginDirectoryProvider,
