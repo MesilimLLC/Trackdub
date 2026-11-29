@@ -49,40 +49,48 @@ public static class HeadlessPersistedEpLicenses
         return disk.LoadAsync(CancellationToken.None).ConfigureAwait(false).GetAwaiter().GetResult();
     }
 
-    public static async Task PersistNvidiaTensorRtRtxAcceptanceAsync(
+    public static Task PersistNvidiaTensorRtRtxAcceptanceAsync(
         IAppStoragePaths storagePaths,
+        CancellationToken cancellationToken) =>
+        PersistAcceptanceAsync(
+            storagePaths,
+            settings => settings.NvidiaTensorRtRtxLicenseAccepted,
+            settings => settings with { NvidiaTensorRtRtxLicenseAccepted = true },
+            cancellationToken);
+
+    public static Task PersistQualcommQnnAcceptanceAsync(
+        IAppStoragePaths storagePaths,
+        CancellationToken cancellationToken) =>
+        PersistAcceptanceAsync(
+            storagePaths,
+            settings => settings.QualcommQnnLicenseAccepted,
+            settings => settings with { QualcommQnnLicenseAccepted = true },
+            cancellationToken);
+
+    public static Task PersistNvidiaRuntimeAcceptanceAsync(
+        IAppStoragePaths storagePaths,
+        CancellationToken cancellationToken) =>
+        PersistAcceptanceAsync(
+            storagePaths,
+            settings => settings.NvidiaRuntimeLicenseAccepted,
+            settings => settings with { NvidiaRuntimeLicenseAccepted = true },
+            cancellationToken);
+
+    private static async Task PersistAcceptanceAsync(
+        IAppStoragePaths storagePaths,
+        Func<StudioSettings, bool> isAccepted,
+        Func<StudioSettings, StudioSettings> markAccepted,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(storagePaths);
         JsonStudioSettingsService disk = CreateDiskStore(storagePaths);
         StudioSettings current = await disk.LoadAsync(cancellationToken).ConfigureAwait(false);
-        if (current.NvidiaTensorRtRtxLicenseAccepted)
+        if (isAccepted(current))
         {
             return;
         }
 
-        await disk.SaveAsync(
-                current with { NvidiaTensorRtRtxLicenseAccepted = true },
-                cancellationToken)
-            .ConfigureAwait(false);
-    }
-
-    public static async Task PersistQualcommQnnAcceptanceAsync(
-        IAppStoragePaths storagePaths,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(storagePaths);
-        JsonStudioSettingsService disk = CreateDiskStore(storagePaths);
-        StudioSettings current = await disk.LoadAsync(cancellationToken).ConfigureAwait(false);
-        if (current.QualcommQnnLicenseAccepted)
-        {
-            return;
-        }
-
-        await disk.SaveAsync(
-                current with { QualcommQnnLicenseAccepted = true },
-                cancellationToken)
-            .ConfigureAwait(false);
+        await disk.SaveAsync(markAccepted(current), cancellationToken).ConfigureAwait(false);
     }
 
     private static JsonStudioSettingsService CreateDiskStore(IAppStoragePaths storagePaths) =>
