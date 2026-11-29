@@ -52,6 +52,7 @@
           "specs/design-g4-run-progress-eta",
           "specs/design-g5-readiness-gate",
           "specs/design-g6-g7-attribution-provenance",
+          "specs/nvidia-runtime-install-design",
           "specs/pipeline-readiness-spec",
           "specs/premade-hf-variants",
           "specs/service-blueprint-first-dub",
