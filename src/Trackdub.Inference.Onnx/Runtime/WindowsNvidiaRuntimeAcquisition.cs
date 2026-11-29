@@ -21,7 +21,7 @@ public static class WindowsNvidiaRuntimeAcquisition
     private static readonly HttpClient Http = new();
 
     /// <summary>A pinned downloadable archive: where it comes from and how it is verified.</summary>
-    private sealed class Artifact
+    internal sealed class Artifact
     {
         public required string Url { get; init; }
         public required long SizeBytes { get; init; }
@@ -33,7 +33,7 @@ public static class WindowsNvidiaRuntimeAcquisition
     /// A self-describing installable component group: the archives to fetch, where the merged
     /// DLL set lands, which archive folder holds the binaries, and the marker proving completeness.
     /// </summary>
-    private sealed class Group
+    internal sealed class Group
     {
         public required IReadOnlyList<Artifact> Artifacts { get; init; }
         public required string ArchiveBinaryFolder { get; init; }
@@ -169,7 +169,7 @@ public static class WindowsNvidiaRuntimeAcquisition
             : "Missing: " + string.Join(", ", missing);
     }
 
-    private static async Task<string> EnsureGroupAsync(Group group, CancellationToken cancellationToken)
+    internal static async Task<string> EnsureGroupAsync(Group group, CancellationToken cancellationToken)
     {
         string targetDir = group.TargetDir();
         if (group.IsInstalled)
