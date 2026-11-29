@@ -36,6 +36,14 @@ public sealed class NvidiaRuntimeProvidersCommandTests : IDisposable
     {
         Directory.CreateDirectory(_emptyModelDirectory);
 
+        // An explicit model directory resolves settings without the data-root variables, so this
+        // check runs before they are touched and a failure leaves the environment intact.
+        StudioSettings isolated = HeadlessPersistedEpLicenses.Load(
+            new HeadlessTrackdubOptions { ModelDirectory = _emptyModelDirectory });
+        Assert.False(
+            isolated.NvidiaRuntimeLicenseAccepted,
+            "The isolated settings must start without NVIDIA runtime license acceptance.");
+
         // Point every storage root at the empty temp folder so the developer's real studio
         // settings are never read: a saved license acceptance would otherwise make
         // `install` skip the refusal and start a multi-GB NVIDIA download.
@@ -51,12 +59,6 @@ public sealed class NvidiaRuntimeProvidersCommandTests : IDisposable
         Environment.SetEnvironmentVariable(
             TrackdubStoragePathResolver.CacheRootEnvironmentVariable,
             _emptyModelDirectory);
-
-        StudioSettings isolated = HeadlessPersistedEpLicenses.Load(
-            new HeadlessTrackdubOptions { ModelDirectory = _emptyModelDirectory });
-        Assert.False(
-            isolated.NvidiaRuntimeLicenseAccepted,
-            "The isolated settings must start without NVIDIA runtime license acceptance.");
     }
 
     public void Dispose()
