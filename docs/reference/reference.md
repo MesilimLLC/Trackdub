@@ -1160,6 +1160,33 @@ trackdub doctor   # includes tensorrt-rtx-plugin probe row (no download)
 
 DubBench ONNX runs call the same bootstrap before each benchmark invocation.
 
+### NVIDIA runtime stack (CUDA runtime, cuDNN, TensorRT 10)
+
+A separate command installs the NVIDIA runtime libraries that the CUDA and classic TensorRT
+paths load. It is independent of the TRT RTX EP bundle above:
+
+```powershell
+trackdub providers nvidia-runtime status
+trackdub providers nvidia-runtime install --accept-license
+```
+
+- **Windows only.** On other hosts `install` refuses and `status` reports the stack as unsupported.
+- **What it installs.** The CUDA runtime libraries (cudart, cuBLAS, cuFFT, cuRAND, NVRTC), cuDNN 9
+  and TensorRT 10 under `%LOCALAPPDATA%\Trackdub\nvidia-runtime`. Each archive is pinned by
+  SHA-256, and a component directory appears only once its complete DLL set is extracted.
+  Installed components are skipped. The NVIDIA driver itself is not installed.
+- **CUDA 13 driver required.** The pinned stack targets CUDA 13. The install refuses on a driver
+  that supports only CUDA 12, and when `TRACKDUB_TRT_RTX_CUDA_VARIANT` forces `cu12`. Update the driver or
+  unset the override.
+- **Separate license flag.** `--accept-license` records `NvidiaRuntimeLicenseAccepted` in the studio
+  settings on disk. The TRT RTX flag (`NvidiaTensorRtRtxLicenseAccepted`) does not cover it, and
+  there is no environment-variable form. Review the NVIDIA terms first:
+  <https://docs.nvidia.com/cuda/eula/index.html>.
+- **Concurrent installs wait.** A second Trackdub install of the same component waits for the
+  first to finish, and prints `Waiting for another Trackdub install of …` once.
+- `status` prints JSON (`isSupported`, `licenseAccepted`, `cudaRuntimeInstalled`, `cuDnnInstalled`,
+  `tensorRtInstalled`, `installRoot`, `detail`). It exits 0 only when all three components are present.
+
 ## Bumping TRT RTX EP release
 
 When NVIDIA ships a new `TensorRT-RTX-EP-ABI` GitHub release:
@@ -1463,6 +1490,7 @@ TRT RTX is **not** a Windows ML catalog EP and is **not** selected by `WindowsMl
 | VAD | `onnx-community/silero-vad` | `Trackdub.Benchmarks.DevHost --provider trt-rtx` | pending | *pending local GPU run* | Requires NVIDIA GPU + plugin bundle |
 | Headless status |  -  | `trackdub providers trt-rtx status` | pending | JSON `isOrtProviderListed` | Probe-only; no download |
 | Headless install |  -  | `trackdub providers trt-rtx install --accept-license` | pending |  -  | License-gated bundle download |
+| NVIDIA runtime stack |  -  | `trackdub providers nvidia-runtime install --accept-license` | pending |  -  | Windows only; CUDA runtime, cuDNN, TensorRT 10 under `%LOCALAPPDATA%\Trackdub\nvidia-runtime`; separate `NvidiaRuntimeLicenseAccepted` flag; needs a CUDA 13 driver |
 | DubBench | same as benchmark | DubBench ONNX run after shared bootstrap | pending |  -  | Uses `BenchmarkOnnxExecutionBootstrap` |
 
 Prerequisites: [tensorrt-rtx-ep-abi-plugin.md](tensorrt-rtx-ep-abi-plugin.md) (Model Manager, `Fetch-TrtRtxEp.ps1`, or license-accepted auto-download). Optional CI: `.github/workflows/trt-rtx-smoke.yml` when repository variable `TRACKDUB_TRT_RTX_SMOKE=true`.

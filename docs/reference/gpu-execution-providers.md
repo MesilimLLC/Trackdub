@@ -106,6 +106,15 @@ bootstrapper and the session factory are unchanged. The plugin is vendored under
   after reviewing NVIDIA's license terms; the Docker image does not set it. In a container the
   plugin lands under the user's home (`~/.local/linml-deps`, `/home/trackdub` in the image),
   so mount a volume there if it should survive `docker run --rm`.
+- **NVIDIA runtime stack is a separate, Windows-only install.**
+  `trackdub providers nvidia-runtime status|install [--accept-license]` manages the CUDA
+  runtime, cuDNN and TensorRT 10 under `%LOCALAPPDATA%\Trackdub\nvidia-runtime`. It needs a
+  CUDA 13 capable driver and refuses on CUDA 12 or when `TRACKDUB_TRT_RTX_CUDA_VARIANT=cu12`
+  is forced. Its license flag is `NvidiaRuntimeLicenseAccepted`, separate from the TRT RTX one
+  and with no environment-variable form; review the NVIDIA terms at
+  <https://docs.nvidia.com/cuda/eula/index.html> first. Concurrent installs of the same
+  component wait for each other. See the NVIDIA runtime stack section in
+  [reference.md](reference.md).
 - **Downloads stay explicit.** Session bootstrap, readiness and doctor pass
   `allowProviderDownloads: false`; `TrtRtxEpInstaller` (Model Manager, `trackdub providers
   trt-rtx install --accept-license`) is the only caller that downloads, and on Linux it skips

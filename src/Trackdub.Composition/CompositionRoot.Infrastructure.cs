@@ -279,6 +279,8 @@ public static partial class CompositionRoot
                 sp.GetRequiredService<IApplicationLogger>()));
         services.TryAddSingleton<ITrtRtxEpBundleInstaller, TrtRtxEpBundleInstaller>();
         services.TryAddSingleton<ITrtRtxEpInstaller, TrtRtxEpInstaller>();
+        services.TryAddSingleton<INvidiaRuntimeInstaller>(sp =>
+            new Trackdub.Composition.NvidiaRuntime.NvidiaRuntimeInstaller(sp.GetRequiredService<IStudioSettingsService>()));
     }
 
     private static void AddTensorRtRtxServices(IServiceCollection services)

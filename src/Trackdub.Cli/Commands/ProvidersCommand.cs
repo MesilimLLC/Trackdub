@@ -28,6 +28,8 @@ internal static class ProvidersCommand
               trackdub providers tensorrt smoke
               trackdub providers qnn status
               trackdub providers qnn install --accept-license
+              trackdub providers nvidia-runtime status
+              trackdub providers nvidia-runtime install --accept-license
             """);
 
         providersCommand.Add(CreateListCommand());
@@ -47,6 +49,7 @@ internal static class ProvidersCommand
             "Native TensorRT execution provider (NVIDIA GPU).",
             ExecutionProviderKind.TensorRt));
         providersCommand.Add(CreateQnnCommand());
+        providersCommand.Add(CreateNvidiaRuntimeCommand());
 
         return providersCommand;
     }
@@ -106,73 +109,112 @@ internal static class ProvidersCommand
         return command;
     }
 
-    private static Command CreateQnnCommand()
+    private static Command CreateQnnCommand() =>
+        CreateStatusInstallGroup(new StatusInstallSpec(
+            Name: "qnn",
+            Description: "Qualcomm QNN Windows ML catalog EP (Snapdragon NPU).",
+            StatusDescription: """
+                Probe QNN catalog EP readiness without downloading.
+
+                Examples:
+                  trackdub providers qnn status
+                """,
+            InstallDescription: """
+                Download (when allowed), register, and probe the QNN Windows ML catalog EP.
+
+                Examples:
+                  trackdub providers qnn install --accept-license
+                """,
+            LicenseOptionDescription:
+                "Persist Qualcomm QNN license acceptance in studio settings before install (required unless already accepted in Model Manager)",
+            Status: QnnProvidersHandler.StatusAsync,
+            Install: (factory, acceptLicense, cancellationToken) => QnnProvidersHandler.InstallAsync(
+                factory, acceptLicense, Console.Out, Console.Error, cancellationToken)));
+
+    private static Command CreateNvidiaRuntimeCommand() =>
+        CreateStatusInstallGroup(new StatusInstallSpec(
+            Name: "nvidia-runtime",
+            Description: "Per-user CUDA runtime, cuDNN and TensorRT for the CUDA execution provider (Windows NVIDIA GPU).",
+            StatusDescription: """
+                Report which NVIDIA runtime components are installed, without downloading.
+
+                Examples:
+                  trackdub providers nvidia-runtime status
+                """,
+            InstallDescription: """
+                Download and install the missing NVIDIA runtime components (multi-GB) into the per-user runtime folder.
+
+                Examples:
+                  trackdub providers nvidia-runtime install --accept-license
+                """,
+            LicenseOptionDescription:
+                "Persist NVIDIA runtime license acceptance in studio settings before install (required unless already accepted)",
+            Status: NvidiaRuntimeProvidersHandler.StatusAsync,
+            Install: (factory, acceptLicense, cancellationToken) => NvidiaRuntimeProvidersHandler.InstallAsync(
+                factory,
+                new NvidiaRuntimeInstallOptions(acceptLicense, Console.Out, Console.Error),
+                cancellationToken)));
+
+    private sealed record StatusInstallSpec(
+        string Name,
+        string Description,
+        string StatusDescription,
+        string InstallDescription,
+        string LicenseOptionDescription,
+        Func<TrackdubSessionFactory, TextWriter, CancellationToken, Task<int>> Status,
+        Func<TrackdubSessionFactory, bool, CancellationToken, Task<int>> Install);
+
+    private static Command CreateStatusInstallGroup(StatusInstallSpec spec)
     {
-        var qnnCommand = new Command("qnn", "Qualcomm QNN Windows ML catalog EP (Snapdragon NPU).");
+        var group = new Command(spec.Name, spec.Description);
 
-        var statusCommand = new Command("status", """
-            Probe QNN catalog EP readiness without downloading.
-
-            Examples:
-              trackdub providers qnn status
-            """);
-        statusCommand.SetAction(async (ParseResult parseResult, CancellationToken cancellationToken) =>
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            TrackdubSessionFactory? factory = CliParseHelpers.TryBuildFactory(parseResult, out int buildExitCode);
-            if (factory is null)
-            {
-                return buildExitCode;
-            }
-
-            using (factory)
-            {
-                return await QnnProvidersHandler
-                    .StatusAsync(factory, Console.Out, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-        });
+        var statusCommand = new Command("status", spec.StatusDescription);
+        statusCommand.SetAction((parseResult, cancellationToken) => RunWithFactoryAsync(
+            parseResult,
+            factory => spec.Status(factory, Console.Out, cancellationToken),
+            cancellationToken));
 
         var acceptLicenseOption = new Option<bool>("--accept-license")
         {
-            Description =
-                "Persist Qualcomm QNN license acceptance in studio settings before install (required unless already accepted in Model Manager)",
+            Description = spec.LicenseOptionDescription,
             DefaultValueFactory = _ => false,
         };
 
-        var installCommand = new Command("install", """
-            Download (when allowed), register, and probe the QNN Windows ML catalog EP.
-
-            Examples:
-              trackdub providers qnn install --accept-license
-            """)
+        var installCommand = new Command("install", spec.InstallDescription)
         {
             acceptLicenseOption,
         };
-        installCommand.SetAction(async (ParseResult parseResult, CancellationToken cancellationToken) =>
+        installCommand.SetAction((parseResult, cancellationToken) =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             bool acceptLicense = parseResult.GetValue(acceptLicenseOption);
-
-            TrackdubSessionFactory? factory = CliParseHelpers.TryBuildFactory(parseResult, out int buildExitCode);
-            if (factory is null)
-            {
-                return buildExitCode;
-            }
-
-            using (factory)
-            {
-                return await QnnProvidersHandler
-                    .InstallAsync(factory, acceptLicense, Console.Out, Console.Error, cancellationToken)
-                    .ConfigureAwait(false);
-            }
+            return RunWithFactoryAsync(
+                parseResult,
+                factory => spec.Install(factory, acceptLicense, cancellationToken),
+                cancellationToken);
         });
 
-        qnnCommand.Add(statusCommand);
-        qnnCommand.Add(installCommand);
-        return qnnCommand;
+        group.Add(statusCommand);
+        group.Add(installCommand);
+        return group;
+    }
+
+    private static async Task<int> RunWithFactoryAsync(
+        ParseResult parseResult,
+        Func<TrackdubSessionFactory, Task<int>> action,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        TrackdubSessionFactory? factory = CliParseHelpers.TryBuildFactory(parseResult, out int buildExitCode);
+        if (factory is null)
+        {
+            return buildExitCode;
+        }
+
+        using (factory)
+        {
+            return await action(factory).ConfigureAwait(false);
+        }
     }
 
     private static Command CreateListCommand()

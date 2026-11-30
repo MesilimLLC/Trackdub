@@ -6,17 +6,11 @@ using Trackdub.Inference.Onnx.Runtime;
 
 namespace Trackdub.Inference.Onnx.Tests;
 
-[CollectionDefinition(nameof(NvidiaLicenseEnvironmentCollection), DisableParallelization = true)]
-public sealed class NvidiaLicenseEnvironmentCollection;
-
-[Collection(nameof(NvidiaLicenseEnvironmentCollection))]
 public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
 {
     private const string Marker = "runtime_1.dll";
 
     private readonly string _root = Path.Join(Path.GetTempPath(), "trackdub-nvidia-test-" + Guid.NewGuid().ToString("N"));
-    private readonly string? _previousAcceptance =
-        Environment.GetEnvironmentVariable(WindowsNvidiaRuntimeAcquisition.LicenseAcceptanceVariable);
     private readonly Dictionary<string, byte[]> _files = new(StringComparer.Ordinal);
     private readonly List<string> _requests = [];
     private readonly Dictionary<string, Func<HttpListenerResponse, Task>> _responders = new(StringComparer.Ordinal);
@@ -27,7 +21,6 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
 
     public WindowsNvidiaRuntimeAcquisitionTests()
     {
-        SetAcceptance("1");
         var portProbe = new TcpListener(IPAddress.Loopback, 0);
         portProbe.Start();
         int port = ((IPEndPoint)portProbe.LocalEndpoint).Port;
@@ -60,10 +53,13 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
     {
         Directory.CreateDirectory(TargetDir);
         await File.WriteAllTextAsync(Path.Join(TargetDir, Marker), "x", TestContext.Current.CancellationToken);
-        SetAcceptance(null);
         var artifact = Publish("unused.zip", Zip("pkg/bin/x64/" + Marker));
 
-        string installed = await InstallAsync(Group(artifact));
+        string installed = await WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(
+            Group(artifact),
+            licenseAccepted: false,
+            progress: null,
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(TargetDir, installed);
         Assert.Empty(_requests);
@@ -72,13 +68,16 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
     [Fact]
     public async Task Missing_license_acceptance_fails_before_any_download()
     {
-        SetAcceptance(null);
         var artifact = Publish("licensed.zip", Zip("pkg/bin/x64/" + Marker));
 
-        InvalidOperationException error =
-            await Assert.ThrowsAsync<InvalidOperationException>(() => InstallAsync(Group(artifact)));
+        InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(
+                Group(artifact),
+                licenseAccepted: false,
+                progress: null,
+                TestContext.Current.CancellationToken));
 
-        Assert.Contains(WindowsNvidiaRuntimeAcquisition.LicenseAcceptanceVariable, error.Message, StringComparison.Ordinal);
+        Assert.Contains("--accept-license", error.Message, StringComparison.Ordinal);
         Assert.Empty(_requests);
         Assert.False(Directory.Exists(_root));
     }
@@ -197,6 +196,169 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
     }
 
     [Fact]
+    public async Task Concurrent_installs_of_one_group_download_once()
+    {
+        var artifact = Publish("slow.zip", Zip("pkg/bin/x64/" + Marker));
+        _responders["/slow.zip"] = async response =>
+        {
+            byte[] content = _files["/slow.zip"];
+            response.ContentLength64 = content.Length;
+            const int Chunks = 4;
+            for (int i = 0; i < Chunks; i++)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(200));
+                int start = content.Length * i / Chunks;
+                int end = content.Length * (i + 1) / Chunks;
+                await response.OutputStream.WriteAsync(content.AsMemory(start, end - start));
+                await response.OutputStream.FlushAsync();
+            }
+        };
+        WindowsNvidiaRuntimeAcquisition.Group group = Group(artifact);
+        CancellationToken token = TestContext.Current.CancellationToken;
+
+        string[] installed = await Task.WhenAll(
+            WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(group, licenseAccepted: true, progress: null, token),
+            WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(group, licenseAccepted: true, progress: null, token));
+
+        Assert.Equal([TargetDir, TargetDir], installed);
+        Assert.Equal(1, _requests.Count(p => p == "/slow.zip"));
+        Assert.True(File.Exists(Path.Join(TargetDir, Marker)));
+        AssertNoStagingLeft();
+    }
+
+    [Fact]
+    public async Task Lock_wait_timeout_fails_without_downloading()
+    {
+        var artifact = Publish("locked.zip", Zip("pkg/bin/x64/" + Marker));
+        string lockPath = TargetDir + ".install.lock";
+        Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
+        await using var held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        WindowsNvidiaRuntimeAcquisition.Group group = Group(artifact, TimeSpan.FromMilliseconds(300));
+
+        IOException error = await Assert.ThrowsAsync<IOException>(() => InstallAsync(group));
+
+        Assert.Contains("install lock", error.Message, StringComparison.Ordinal);
+        Assert.Empty(_requests);
+    }
+
+    [Fact]
+    public async Task Busy_install_lock_reports_the_wait_once()
+    {
+        var artifact = Publish("busy.zip", Zip("pkg/bin/x64/" + Marker));
+        string lockPath = TargetDir + ".install.lock";
+        Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
+        await using var held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var progress = new RecordingProgress();
+
+        await Assert.ThrowsAsync<IOException>(
+            () => WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(
+                Group(artifact, TimeSpan.FromMilliseconds(900)),
+                licenseAccepted: true,
+                progress,
+                TestContext.Current.CancellationToken));
+
+        string message = Assert.Single(progress.Messages);
+        Assert.Contains("Waiting for another Trackdub install of test runtime", message, StringComparison.Ordinal);
+        Assert.Empty(_requests);
+    }
+
+    [Fact]
+    public async Task Non_sharing_lock_failure_fails_fast_without_retrying()
+    {
+        var artifact = Publish("diskfull.zip", Zip("pkg/bin/x64/" + Marker));
+        int diskFullErrorCode = OperatingSystem.IsWindows() ? 112 : 28;
+        var diskFull = new IOException(
+            "There is not enough space on the disk.",
+            unchecked((int)(0x80070000 | diskFullErrorCode)));
+        int attempts = 0;
+        var group = new WindowsNvidiaRuntimeAcquisition.Group
+        {
+            LockWaitTimeout = TimeSpan.FromSeconds(30),
+            DisplayName = "test runtime",
+            ArchiveBinaryFolder = "bin/x64",
+            MarkerPattern = Marker,
+            TargetDir = () => TargetDir,
+            Artifacts = [artifact],
+            OpenLock = _ =>
+            {
+                attempts++;
+                throw diskFull;
+            },
+        };
+
+        IOException error = await Assert.ThrowsAsync<IOException>(
+            () => InstallAsync(group).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        Assert.Same(diskFull, error);
+        Assert.Equal(1, attempts);
+        Assert.Empty(_requests);
+    }
+
+    [Fact]
+    public async Task Access_denied_lock_failure_fails_fast_without_waiting()
+    {
+        var artifact = Publish("access-denied.zip", Zip("pkg/bin/x64/" + Marker));
+        var accessDenied = new UnauthorizedAccessException("Access to the install lock was denied.");
+        int attempts = 0;
+        var progress = new RecordingProgress();
+        var group = new WindowsNvidiaRuntimeAcquisition.Group
+        {
+            DisplayName = "test runtime",
+            ArchiveBinaryFolder = "bin/x64",
+            MarkerPattern = Marker,
+            TargetDir = () => TargetDir,
+            Artifacts = [artifact],
+            OpenLock = _ =>
+            {
+                attempts++;
+                throw accessDenied;
+            },
+        };
+
+        UnauthorizedAccessException error = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(
+                    group,
+                    licenseAccepted: true,
+                    progress,
+                    TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+
+        Assert.Same(accessDenied, error);
+        Assert.Equal(1, attempts);
+        Assert.Empty(progress.Messages);
+        Assert.Empty(_requests);
+    }
+
+    [Fact]
+    public void Lock_contention_classification_matches_platform_error_codes()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Sharing violation.", unchecked((int)0x80070020))));
+            Assert.True(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Lock violation.", unchecked((int)0x80070021))));
+            Assert.False(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Disk full.", unchecked((int)0x80070070))));
+        }
+        else
+        {
+            Assert.True(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Linux would-block.", unchecked((int)0x8007000B))));
+            Assert.True(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("BSD would-block.", unchecked((int)0x80070023))));
+            Assert.False(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Disk full.", unchecked((int)0x8007001C))));
+        }
+    }
+
+    [Fact]
+    public void Access_denied_is_not_lock_contention()
+    {
+        Assert.False(WindowsNvidiaRuntimeAcquisition.IsLockContention(new UnauthorizedAccessException()));
+    }
+
+    [Fact]
     public async Task Caller_cancellation_during_a_silent_download_is_reported_as_cancellation()
     {
         var artifact = Publish("cancelled.zip", Zip("pkg/bin/x64/" + Marker));
@@ -208,14 +370,13 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
         };
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(Group(artifact), caller.Token));
+            () => WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(Group(artifact), licenseAccepted: true, progress: null, caller.Token));
 
         AssertNothingInstalled();
     }
 
     public void Dispose()
     {
-        SetAcceptance(_previousAcceptance);
         _releaseStalledResponses.TrySetResult();
         _server.Close();
         if (Directory.Exists(_root))
@@ -224,11 +385,8 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
         }
     }
 
-    private static void SetAcceptance(string? value) =>
-        Environment.SetEnvironmentVariable(WindowsNvidiaRuntimeAcquisition.LicenseAcceptanceVariable, value);
-
     private static Task<string> InstallAsync(WindowsNvidiaRuntimeAcquisition.Group group) =>
-        WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(group, TestContext.Current.CancellationToken);
+        WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(group, licenseAccepted: true, progress: null, TestContext.Current.CancellationToken);
 
     private static byte[] Zip(params string[] entryNames)
     {
@@ -244,6 +402,19 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
 
         return buffer.ToArray();
     }
+
+    private WindowsNvidiaRuntimeAcquisition.Group Group(
+        WindowsNvidiaRuntimeAcquisition.Artifact artifact,
+        TimeSpan lockWaitTimeout) =>
+        new()
+        {
+            LockWaitTimeout = lockWaitTimeout,
+            DisplayName = "test runtime",
+            ArchiveBinaryFolder = "bin/x64",
+            MarkerPattern = Marker,
+            TargetDir = () => TargetDir,
+            Artifacts = [artifact],
+        };
 
     private WindowsNvidiaRuntimeAcquisition.Group Group(params WindowsNvidiaRuntimeAcquisition.Artifact[] artifacts) =>
         Group(TimeSpan.FromSeconds(30), artifacts);
@@ -284,6 +455,14 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
 
     private void AssertNoStagingLeft() =>
         Assert.Empty(Directory.GetDirectories(Path.Join(_root, "group"), "*.staging-*"));
+
+    // Progress<T> posts callbacks asynchronously, so assertions on it would race.
+    private sealed class RecordingProgress : IProgress<string>
+    {
+        public List<string> Messages { get; } = [];
+
+        public void Report(string value) => Messages.Add(value);
+    }
 
     private async Task ServeAsync()
     {

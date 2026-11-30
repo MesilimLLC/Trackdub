@@ -57,4 +57,32 @@ public sealed class HeadlessPersistedEpLicensesTests : IDisposable
         StudioSettings seeded = await inMemory.LoadAsync(TestContext.Current.CancellationToken);
         Assert.True(seeded.NvidiaTensorRtRtxLicenseAccepted);
     }
+
+    [Fact]
+    public async Task Persisted_nvidia_runtime_acceptance_is_visible_to_the_headless_overlay()
+    {
+        var paths = new TrackdubStoragePaths(
+            new TrackdubStorageOptions(_root, _root, SharedAssetRoot: null, IsPortable: false));
+
+        await HeadlessPersistedEpLicenses.PersistNvidiaRuntimeAcceptanceAsync(
+            paths,
+            TestContext.Current.CancellationToken);
+
+        StudioSettings reloaded = HeadlessPersistedEpLicenses.Load(paths);
+        Assert.True(reloaded.NvidiaRuntimeLicenseAccepted);
+
+        var options = new HeadlessTrackdubOptions
+        {
+            ModelDirectory = _root,
+            ModelCacheDirectory = _root,
+        };
+        var inMemory = new InMemoryStudioSettingsService(
+            options,
+            HeadlessPersistedEpLicenses.Load(options),
+            getEnvironmentVariable: static _ => null);
+        StudioSettings seeded = await inMemory.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.True(seeded.NvidiaRuntimeLicenseAccepted);
+        Assert.False(seeded.NvidiaTensorRtRtxLicenseAccepted);
+        Assert.False(reloaded.NvidiaTensorRtRtxLicenseAccepted);
+    }
 }
