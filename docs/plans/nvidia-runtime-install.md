@@ -69,7 +69,7 @@
 - [ ] **Step 3: Implement the license argument and the lock.**
   - **License check:** after the `IsInstalled` early return, `licenseAccepted == false` throws the existing `InvalidOperationException`. Reword it to: accept with `trackdub providers nvidia-runtime install --accept-license`.
   - **Taking the lock:**
-    - Open `targetDir + ".install.lock"` with `FileMode.OpenOrCreate`, `FileShare.None` and `FileOptions.DeleteOnClose`, creating the parent folder first.
+    - Open the persistent `targetDir + ".install.lock"` with `FileMode.OpenOrCreate` and `FileShare.None`, creating the parent folder first. The exclusive handle owns the lock; the empty file can remain after a process exits.
     - On `IOException`, retry every 250 ms until `LockWaitTimeout`, honoring the token.
     - On timeout, throw `IOException($"Timed out waiting for the {DisplayName} install lock at {path}.")`.
   - **After taking it:** re-check `IsInstalled` and return early, then run the existing staging and install inside the lock.
@@ -182,6 +182,6 @@ public sealed record NvidiaRuntimeInstallResult(bool Succeeded, string? InstallR
 - [ ] **Step 1: Run the affected test projects.**
   - `dotnet test` for `Trackdub.Inference.Onnx.Tests`, `Trackdub.Composition.Tests`, `Trackdub.Sdk.Tests` and `Trackdub.Architecture.Tests`.
   - Expected: no failures. Record the pass and skip counts.
-- [ ] **Step 2: Search for leftover references to the old variable.** `git grep -n TRACKDUB_ACCEPT_NVIDIA_RUNTIME_LICENSE`. Expected: no matches.
+- [ ] **Step 2: Search for leftover references to the old variable.** `git grep -n TRACKDUB_ACCEPT_NVIDIA_RUNTIME_LICENSE -- src tests`. Expected: no matches.
 - [ ] **Step 3: Push and open the PR.** `gh stack submit --auto`, then `gh pr edit` with a description that lists what was and wasn't verified. A real download on NVIDIA hardware is not run by the tests.
 - [ ] **Step 4: Reply on the installer thread of #684 (comment 4729334521).** Link the new PR in a one-line reply ending with the Claude Code footer, then resolve the thread.

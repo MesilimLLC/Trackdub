@@ -95,10 +95,15 @@ public sealed class NvidiaRuntimeProvidersCommandTests : IDisposable
         foreach (string field in new[]
                  {
                      "isSupported", "licenseAccepted", "cudaRuntimeInstalled", "cuDnnInstalled",
-                     "tensorRtInstalled", "installRoot", "detail",
+                     "tensorRtInstalled", "detail",
                  })
         {
             Assert.True(root.TryGetProperty(field, out _), $"missing field {field}");
+        }
+
+        if (root.GetProperty("isSupported").GetBoolean())
+        {
+            Assert.True(root.TryGetProperty("installRoot", out _), "missing field installRoot");
         }
 
         Assert.Equal(JsonValueKind.False, root.GetProperty("licenseAccepted").ValueKind);

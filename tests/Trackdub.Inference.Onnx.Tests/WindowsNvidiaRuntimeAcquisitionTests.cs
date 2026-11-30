@@ -265,9 +265,11 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
     [Fact]
     public async Task Non_sharing_lock_failure_fails_fast_without_retrying()
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Lock contention is classified by Win32 error code only on Windows.");
         var artifact = Publish("diskfull.zip", Zip("pkg/bin/x64/" + Marker));
-        var diskFull = new IOException("There is not enough space on the disk.", unchecked((int)0x80070070));
+        int diskFullErrorCode = OperatingSystem.IsWindows() ? 112 : 28;
+        var diskFull = new IOException(
+            "There is not enough space on the disk.",
+            unchecked((int)(0x80070000 | diskFullErrorCode)));
         int attempts = 0;
         var group = new WindowsNvidiaRuntimeAcquisition.Group
         {
@@ -290,6 +292,70 @@ public sealed class WindowsNvidiaRuntimeAcquisitionTests : IDisposable
         Assert.Same(diskFull, error);
         Assert.Equal(1, attempts);
         Assert.Empty(_requests);
+    }
+
+    [Fact]
+    public async Task Access_denied_lock_failure_fails_fast_without_waiting()
+    {
+        var artifact = Publish("access-denied.zip", Zip("pkg/bin/x64/" + Marker));
+        var accessDenied = new UnauthorizedAccessException("Access to the install lock was denied.");
+        int attempts = 0;
+        var progress = new RecordingProgress();
+        var group = new WindowsNvidiaRuntimeAcquisition.Group
+        {
+            DisplayName = "test runtime",
+            ArchiveBinaryFolder = "bin/x64",
+            MarkerPattern = Marker,
+            TargetDir = () => TargetDir,
+            Artifacts = [artifact],
+            OpenLock = _ =>
+            {
+                attempts++;
+                throw accessDenied;
+            },
+        };
+
+        UnauthorizedAccessException error = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => WindowsNvidiaRuntimeAcquisition.EnsureGroupAsync(
+                    group,
+                    licenseAccepted: true,
+                    progress,
+                    TestContext.Current.CancellationToken)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+
+        Assert.Same(accessDenied, error);
+        Assert.Equal(1, attempts);
+        Assert.Empty(progress.Messages);
+        Assert.Empty(_requests);
+    }
+
+    [Fact]
+    public void Lock_contention_classification_matches_platform_error_codes()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.True(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Sharing violation.", unchecked((int)0x80070020))));
+            Assert.True(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Lock violation.", unchecked((int)0x80070021))));
+            Assert.False(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Disk full.", unchecked((int)0x80070070))));
+        }
+        else
+        {
+            Assert.True(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Linux would-block.", unchecked((int)0x8007000B))));
+            Assert.True(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("BSD would-block.", unchecked((int)0x80070023))));
+            Assert.False(WindowsNvidiaRuntimeAcquisition.IsLockContention(
+                new IOException("Disk full.", unchecked((int)0x8007001C))));
+        }
+    }
+
+    [Fact]
+    public void Access_denied_is_not_lock_contention()
+    {
+        Assert.False(WindowsNvidiaRuntimeAcquisition.IsLockContention(new UnauthorizedAccessException()));
     }
 
     [Fact]

@@ -57,9 +57,9 @@ public static class WindowsNvidiaRuntimeAcquisition
         /// <summary>Longest an install waits for another process's install of the same group (longer than the slowest pinned archive on a slow link).</summary>
         public TimeSpan LockWaitTimeout { get; init; } = TimeSpan.FromHours(2);
 
-        /// <summary>Opens the install lock file exclusively; replaceable so tests can simulate open failures.</summary>
+        /// <summary>Opens the persistent install lock file exclusively; replaceable so tests can simulate open failures.</summary>
         public Func<string, FileStream> OpenLock { get; init; } = static lockPath =>
-            new(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.DeleteOnClose);
+            new(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1);
 
         public bool IsInstalled => DirectoryContains(TargetDir(), MarkerPattern);
     }
@@ -258,8 +258,8 @@ public static class WindowsNvidiaRuntimeAcquisition
             + "license terms with `trackdub providers nvidia-runtime install --accept-license` before download. "
             + "The NVIDIA driver itself is not covered by this installer and must be present already.");
 
-    // The lock file is held open exclusively for the whole install and deleted on close, so a
-    // crashed installer never leaves a stale lock behind.
+    // The persistent lock file is held open exclusively for the whole install. Only the handle
+    // represents ownership, so a crashed installer releases the lock without leaving a stale one.
     private static async Task<FileStream> AcquireInstallLockAsync(
         Group group,
         IProgress<string>? progress,
@@ -293,17 +293,13 @@ public static class WindowsNvidiaRuntimeAcquisition
         }
     }
 
-    // A lock file another installer holds, or one still pending deletion after it closed, is the
-    // only failure worth waiting on; anything else (disk full, bad path) will not clear by itself.
-    private static bool IsLockContention(Exception exception) => exception switch
-    {
-        UnauthorizedAccessException => true,
-        IOException io when OperatingSystem.IsWindows() =>
-            (io.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation,
-        // Unix reports flock contention as EWOULDBLOCK, whose errno differs between platforms.
-        IOException => true,
-        _ => false,
-    };
+    // An exclusive-sharing violation or Unix would-block error means another installer owns the
+    // lock handle; anything else (permissions, disk full, bad path) will not clear by itself.
+    internal static bool IsLockContention(Exception exception) => exception is IOException io
+        && (OperatingSystem.IsWindows()
+            ? (io.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation
+            // Linux uses EAGAIN (11); macOS and BSD use EWOULDBLOCK (35).
+            : (io.HResult & 0xFFFF) is 11 or 35);
 
     private static async Task<string> DownloadVerifiedAsync(
         Artifact artifact,
@@ -423,7 +419,7 @@ public static class WindowsNvidiaRuntimeAcquisition
                 Directory.Delete(directory, recursive: true);
             }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             // Staging cleanup is best-effort; a leftover staging directory is inert.
         }

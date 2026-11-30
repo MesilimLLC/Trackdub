@@ -80,7 +80,7 @@ internal sealed class NvidiaRuntimeInstaller(
         progress.Report(cudaVariant.Detail);
         foreach (NvidiaRuntimePart part in _parts.Where(part => !part.IsInstalled()))
         {
-            progress.Report($"Installing {part.DisplayName}…");
+            progress.Report($"Ensuring {part.DisplayName}…");
             if (await TryInstallAsync(part, progress, cancellationToken).ConfigureAwait(false) is { } failure)
             {
                 return Failed(failure);

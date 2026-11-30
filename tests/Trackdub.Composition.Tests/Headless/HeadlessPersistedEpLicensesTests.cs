@@ -76,7 +76,10 @@ public sealed class HeadlessPersistedEpLicensesTests : IDisposable
             ModelDirectory = _root,
             ModelCacheDirectory = _root,
         };
-        var inMemory = new InMemoryStudioSettingsService(options, HeadlessPersistedEpLicenses.Load(options));
+        var inMemory = new InMemoryStudioSettingsService(
+            options,
+            HeadlessPersistedEpLicenses.Load(options),
+            getEnvironmentVariable: static _ => null);
         StudioSettings seeded = await inMemory.LoadAsync(TestContext.Current.CancellationToken);
         Assert.True(seeded.NvidiaRuntimeLicenseAccepted);
         Assert.False(seeded.NvidiaTensorRtRtxLicenseAccepted);
