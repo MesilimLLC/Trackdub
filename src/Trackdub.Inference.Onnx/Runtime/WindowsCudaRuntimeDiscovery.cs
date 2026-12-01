@@ -170,10 +170,6 @@ public static class WindowsCudaRuntimeDiscovery
             })
             .ToList();
 
-    /// <summary>The highest CUDA major among the cudart64_*.dll files in a directory, or null.</summary>
-    internal static int? CudaRuntimeMajor(string directory) =>
-        CudaRuntimeMajors(directory).Select(static major => (int?)major).Max();
-
     /// <summary>
     /// Reads the CUDA major from a cudart file name. CUDA 12 and later name it by major alone
     /// (cudart64_12); CUDA 11 and earlier encoded major and minor (cudart64_110, cudart64_102).
