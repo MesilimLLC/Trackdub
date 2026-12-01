@@ -163,6 +163,26 @@ public sealed class WindowsCudaRuntimeDiscoveryTests
         }
     }
 
+    [Fact]
+    public void Legacy_cuda_runtimes_never_pair_with_cudnn_9()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-cuda-").FullName;
+        try
+        {
+            string legacy = CreateBin(root, "v9.2", "cudart64_92.dll");
+            string unversioned = Path.Join("CUDNN", "v9.10", "bin", "x64");
+
+            List<int> majors = WindowsCudaRuntimeDiscovery.RunnableRuntimeMajors([legacy], [], driverCudaMajor: 12);
+
+            Assert.Empty(majors);
+            Assert.Null(WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([unversioned], majors, driverCudaMajor: 12));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreateBin(string root, string version, string cudart)
     {
         string bin = Path.Join(root, version, "bin", "x64");

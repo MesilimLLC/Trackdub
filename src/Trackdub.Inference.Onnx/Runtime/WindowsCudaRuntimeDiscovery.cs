@@ -75,6 +75,9 @@ public static class WindowsCudaRuntimeDiscovery
     /// capability are left out, so a side-by-side 12.x and 13.x install pairs on 12.x under a
     /// CUDA 12 driver. Empty when no runnable pairing is found.
     /// </summary>
+    // cuDNN 9 builds target CUDA 11.8 and later; the file name carries no minor, so 11 is the floor.
+    private const int MinimumCuDnn9CudaMajor = 11;
+
     internal static List<string> FindPreferredPrepend() => FindPreferredPrepend(NvidiaDriverCudaVersion.CurrentMajor);
 
     internal static List<string> FindPreferredPrepend(int? driverCudaMajor)
@@ -116,7 +119,8 @@ public static class WindowsCudaRuntimeDiscovery
     /// <summary>
     /// The CUDA runtime majors a cuDNN build can pair with, newest first: those in the installed
     /// toolkit bins plus those already reachable through the native search path (a runtime
-    /// installed outside the standard toolkit roots), capped at the driver's CUDA major.
+    /// installed outside the standard toolkit roots), capped at the driver's CUDA major. Majors
+    /// older than cuDNN 9 supports are left out, so a legacy runtime never pairs with it.
     /// </summary>
     internal static List<int> RunnableRuntimeMajors(
         IEnumerable<string> toolkitBins,
@@ -125,7 +129,7 @@ public static class WindowsCudaRuntimeDiscovery
         toolkitBins
             .Concat(searchPathDirectories)
             .SelectMany(CudaRuntimeMajors)
-            .Where(major => driverCudaMajor is null || major <= driverCudaMajor)
+            .Where(major => major >= MinimumCuDnn9CudaMajor && (driverCudaMajor is null || major <= driverCudaMajor))
             .Distinct()
             .OrderDescending()
             .ToList();
