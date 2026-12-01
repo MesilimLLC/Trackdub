@@ -172,7 +172,8 @@ public static class WindowsCudaRuntimeDiscovery
 
     /// <summary>
     /// Reads the CUDA major from a cudart file name. CUDA 12 and later name it by major alone
-    /// (cudart64_12); CUDA 11 and earlier encoded major and minor (cudart64_110, cudart64_102).
+    /// (cudart64_12); CUDA 11 and earlier encoded major and minor (cudart64_110, cudart64_102,
+    /// and two digits for CUDA 9 and earlier: cudart64_92, cudart64_80).
     /// </summary>
     internal static int? ParseCudartMajor(string fileNameWithoutExtension)
     {
@@ -188,7 +189,9 @@ public static class WindowsCudaRuntimeDiscovery
             return null;
         }
 
-        return digits.Length >= 3 ? value / 10 : value;
+        // Two-digit major-only names run 12 to 19; a two-digit value of 20 or more is a pre-CUDA 10
+        // major and minor pair.
+        return digits.Length >= 3 || value >= 20 ? value / 10 : value;
     }
 
     private static bool ExceedsDriver(string cudaMajor, int? driverCudaMajor) =>

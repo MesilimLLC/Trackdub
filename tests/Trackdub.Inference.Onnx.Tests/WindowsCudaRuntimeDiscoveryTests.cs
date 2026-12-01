@@ -84,6 +84,9 @@ public sealed class WindowsCudaRuntimeDiscoveryTests
     [InlineData("cudart64_12", 12)]
     [InlineData("cudart64_110", 11)]
     [InlineData("cudart64_102", 10)]
+    [InlineData("cudart64_92", 9)]
+    [InlineData("cudart64_90", 9)]
+    [InlineData("cudart64_80", 8)]
     [InlineData("cudart64_", null)]
     [InlineData("cudart32_12", null)]
     public void Parses_the_cuda_major_from_cudart_names(string name, int? expected)
