@@ -152,17 +152,23 @@ public static class WindowsCudaRuntimeDiscovery
     }
 
     /// <summary>
-    /// Drops toolkit runtime bins whose CUDA major exceeds the driver's capability. When the
-    /// driver did not answer, or a bin's major cannot be read, the bin is kept.
+    /// Drops toolkit runtime bins with no CUDA runtime the driver can run. A bin holding several
+    /// cudart majors (12 and 13 side by side) is kept when any of them can run. When the driver
+    /// did not answer, or no major in a bin can be read, the bin is kept.
     /// </summary>
     internal static List<string> FilterToolkitBinsForDriver(IEnumerable<string> toolkitBins, int? driverCudaMajor) =>
         toolkitBins
-            .Where(bin => driverCudaMajor is null || CudaRuntimeMajor(bin) is not int major || major <= driverCudaMajor)
-            .ToList();
+            .Where(bin =>
+            {
+                if (driverCudaMajor is null)
+                {
+                    return true;
+                }
 
-    /// <summary>The highest CUDA major among the cudart64_*.dll files in a directory, or null.</summary>
-    internal static int? CudaRuntimeMajor(string directory) =>
-        CudaRuntimeMajors(directory).Select(static major => (int?)major).Max();
+                IReadOnlyList<int> majors = CudaRuntimeMajors(bin);
+                return majors.Count == 0 || majors.Any(major => major <= driverCudaMajor);
+            })
+            .ToList();
 
     /// <summary>
     /// Reads the CUDA major from a cudart file name. CUDA 12 and later name it by major alone
