@@ -68,6 +68,9 @@ public static class WindowsCudaRuntimeDiscovery
         return prepend;
     }
 
+    // cuDNN 9 builds target CUDA 11.8 and later; the file name carries no minor, so 11 is the floor.
+    private const int MinimumCuDnn9CudaMajor = 11;
+
     /// <summary>
     /// The pairing this machine's installations support, without mutating anything: the newest
     /// cuDNN build whose CUDA major has an installed toolkit runtime the driver can run, plus
@@ -75,9 +78,6 @@ public static class WindowsCudaRuntimeDiscovery
     /// capability are left out, so a side-by-side 12.x and 13.x install pairs on 12.x under a
     /// CUDA 12 driver. Empty when no runnable pairing is found.
     /// </summary>
-    // cuDNN 9 builds target CUDA 11.8 and later; the file name carries no minor, so 11 is the floor.
-    private const int MinimumCuDnn9CudaMajor = 11;
-
     internal static List<string> FindPreferredPrepend() => FindPreferredPrepend(NvidiaDriverCudaVersion.CurrentMajor);
 
     internal static List<string> FindPreferredPrepend(int? driverCudaMajor)
