@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
+using Trackdub.Contracts.ApplicationContracts;
 
 namespace Trackdub.Inference.Onnx.Runtime;
 
@@ -36,13 +38,17 @@ public static class WindowsCudaRuntimeDiscovery
             return [];
         }
 
+        int? driverCudaMajor = NvidiaDriverCudaVersion.CurrentMajor;
         string? pathCudnn = ResolveCudnnOnSearchPath();
         if (pathCudnn is not null)
         {
             // A resolved file is only trustworthy when it actually loads; a present but
             // unloadable cuDNN (corrupt, wrong bitness) must still allow the repair below.
+            // A cuDNN built for a CUDA major above the driver's is certainly broken too, even
+            // with its runtime on PATH: that runtime cannot initialize on this driver.
             string? targetMajor = ExtractCudaMajorFromCudnnPath(pathCudnn);
-            if (IsCuDnnLoadable() && (targetMajor is null || CudaRuntimeExists(targetMajor)))
+            if (IsCuDnnLoadable() &&
+                (targetMajor is null || (CudaRuntimeExists(targetMajor) && !ExceedsDriver(targetMajor, driverCudaMajor))))
             {
                 return [];
             }
@@ -52,7 +58,7 @@ public static class WindowsCudaRuntimeDiscovery
             return [];
         }
 
-        List<string> prepend = FindPreferredPrepend();
+        List<string> prepend = FindPreferredPrepend(driverCudaMajor);
         if (prepend.Count == 0)
         {
             return [];
@@ -63,11 +69,15 @@ public static class WindowsCudaRuntimeDiscovery
     }
 
     /// <summary>
-    /// The pairing this machine's installations support, without mutating anything: the cuDNN
-    /// build matching the newest installed CUDA toolkit major plus every toolkit runtime bin,
-    /// preferred first. Empty when no cuDNN installation is found.
+    /// The pairing this machine's installations support, without mutating anything: the newest
+    /// cuDNN build whose CUDA major has an installed toolkit runtime the driver can run, plus
+    /// those runtime bins with the paired major first. Toolkits newer than the driver's CUDA
+    /// capability are left out, so a side-by-side 12.x and 13.x install pairs on 12.x under a
+    /// CUDA 12 driver. Empty when no runnable pairing is found.
     /// </summary>
-    internal static List<string> FindPreferredPrepend()
+    internal static List<string> FindPreferredPrepend() => FindPreferredPrepend(NvidiaDriverCudaVersion.CurrentMajor);
+
+    internal static List<string> FindPreferredPrepend(int? driverCudaMajor)
     {
         List<string> cudnnDirs = FindDirectoriesContaining(FindCuDnnRoots(), "cudnn64_9.dll");
         if (cudnnDirs.Count == 0)
@@ -75,10 +85,20 @@ public static class WindowsCudaRuntimeDiscovery
             return [];
         }
 
-        List<string> toolkitBins = FindCudaToolkitBins();
-        string? preferredMajor = PreferredCudaMajor(toolkitBins);
-        string cudnnDir = ChooseCuDnnDirectory(cudnnDirs, preferredMajor);
+        List<string> toolkitBins = FilterToolkitBinsForDriver(FindCudaToolkitBins(), driverCudaMajor);
+        List<int> toolkitMajors = toolkitBins
+            .Select(CudaRuntimeMajor)
+            .OfType<int>()
+            .Distinct()
+            .OrderDescending()
+            .ToList();
+        string? cudnnDir = ChooseCuDnnDirectory(cudnnDirs, toolkitMajors, driverCudaMajor);
+        if (cudnnDir is null)
+        {
+            return [];
+        }
 
+        string? pairedMajor = ExtractCudaMajorFromCudnnPath(cudnnDir);
         var prepend = new List<string> { cudnnDir };
         string tensorRtBin = WindowsNvidiaRuntimeAcquisition.TensorRtBinDir;
         try
@@ -92,9 +112,62 @@ public static class WindowsCudaRuntimeDiscovery
         {
         }
 
-        prepend.AddRange(toolkitBins);
+        // OrderByDescending is stable, so bins keep newest-first order within each group.
+        prepend.AddRange(toolkitBins.OrderByDescending(bin =>
+            pairedMajor is not null && CudaRuntimeMajor(bin)?.ToString(CultureInfo.InvariantCulture) == pairedMajor));
         return prepend;
     }
+
+    /// <summary>
+    /// Drops toolkit runtime bins whose CUDA major exceeds the driver's capability. When the
+    /// driver did not answer, or a bin's major cannot be read, the bin is kept.
+    /// </summary>
+    internal static List<string> FilterToolkitBinsForDriver(IEnumerable<string> toolkitBins, int? driverCudaMajor) =>
+        toolkitBins
+            .Where(bin => driverCudaMajor is null || CudaRuntimeMajor(bin) is not int major || major <= driverCudaMajor)
+            .ToList();
+
+    /// <summary>The highest CUDA major among the cudart64_*.dll files in a directory, or null.</summary>
+    internal static int? CudaRuntimeMajor(string directory)
+    {
+        List<string> files;
+        try
+        {
+            files = Directory.EnumerateFiles(directory, "cudart64_*.dll").ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        return files.Select(static file => ParseCudartMajor(Path.GetFileNameWithoutExtension(file))).Max();
+    }
+
+    /// <summary>
+    /// Reads the CUDA major from a cudart file name. CUDA 12 and later name it by major alone
+    /// (cudart64_12); CUDA 11 and earlier encoded major and minor (cudart64_110, cudart64_102).
+    /// </summary>
+    internal static int? ParseCudartMajor(string fileNameWithoutExtension)
+    {
+        const string prefix = "cudart64_";
+        if (!fileNameWithoutExtension.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string digits = fileNameWithoutExtension[prefix.Length..];
+        if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int value) || value <= 0)
+        {
+            return null;
+        }
+
+        return digits.Length >= 3 ? value / 10 : value;
+    }
+
+    private static bool ExceedsDriver(string cudaMajor, int? driverCudaMajor) =>
+        driverCudaMajor is int driver &&
+        int.TryParse(cudaMajor, NumberStyles.None, CultureInfo.InvariantCulture, out int major) &&
+        major > driver;
 
     internal static string? ResolveCudnnOnSearchPath() => ResolveOnSearchPath("cudnn64_9.dll");
 
@@ -295,53 +368,92 @@ public static class WindowsCudaRuntimeDiscovery
         }
     }
 
-    private static string? PreferredCudaMajor(List<string> toolkitBins)
+    /// <summary>
+    /// Chooses the cuDNN directory to pair with the installed toolkit runtimes. Candidates built
+    /// for a CUDA major above the driver's capability are never chosen. Among the rest, the
+    /// newest cuDNN targeting the newest toolkit major wins, then the next toolkit major, then a
+    /// layout without a CUDA target segment. A cuDNN targeting a major with no installed runtime
+    /// cannot run, so it is chosen only when no toolkit runtime was found at all (the runtime may
+    /// still come from the system search path). Null when nothing qualifies.
+    /// </summary>
+    /// <param name="toolkitMajors">Installed toolkit runtime majors the driver can run, newest first.</param>
+    internal static string? ChooseCuDnnDirectory(
+        IReadOnlyList<string> cudnnDirs,
+        IReadOnlyList<int> toolkitMajors,
+        int? driverCudaMajor)
     {
-        foreach (string bin in toolkitBins)
+        List<(string Dir, int? Major)> runnable = cudnnDirs
+            .OrderByDescending(static dir => dir, VersionSegmentComparer.Instance)
+            .Select(static dir => (Dir: dir, Major: ParseMajor(ExtractCudaMajorFromCudnnPath(dir))))
+            .Where(candidate => driverCudaMajor is null || candidate.Major is null || candidate.Major <= driverCudaMajor)
+            .ToList();
+
+        foreach (int major in toolkitMajors)
         {
-            string? cudart;
-            try
-            {
-                cudart = Directory.EnumerateFiles(bin, "cudart64_*.dll").FirstOrDefault();
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                continue;
-            }
-
-            if (cudart is null)
-            {
-                continue;
-            }
-
-            string name = Path.GetFileNameWithoutExtension(cudart);
-            string major = name.Replace("cudart64_", string.Empty, StringComparison.Ordinal);
-            if (major.Length > 0)
-            {
-                return major;
-            }
-        }
-
-        return null;
-    }
-
-    internal static string ChooseCuDnnDirectory(List<string> cudnnDirs, string? preferredMajor)
-    {
-        IOrderedEnumerable<string> newestFirst = cudnnDirs.OrderByDescending(static dir => dir, StringComparer.OrdinalIgnoreCase);
-        if (preferredMajor is not null)
-        {
-            string? matched = newestFirst.FirstOrDefault(dir => ContainsCudaMajorSegment(dir, preferredMajor));
+            string? matched = runnable.FirstOrDefault(candidate => candidate.Major == major).Dir;
             if (matched is not null)
             {
                 return matched;
             }
         }
 
-        return newestFirst.First();
+        string? unversioned = runnable.FirstOrDefault(static candidate => candidate.Major is null).Dir;
+        if (unversioned is not null)
+        {
+            return unversioned;
+        }
+
+        return toolkitMajors.Count == 0 ? runnable.FirstOrDefault().Dir : null;
     }
 
-    private static bool ContainsCudaMajorSegment(string directory, string major) =>
-        directory.Split(Path.DirectorySeparatorChar).Any(segment => segment.StartsWith(major + ".", StringComparison.Ordinal));
+    private static int? ParseMajor(string? major) =>
+        int.TryParse(major, NumberStyles.None, CultureInfo.InvariantCulture, out int value) ? value : null;
+
+    /// <summary>
+    /// Orders paths by their version-like segments compared numerically, so cuDNN v9.10 sorts
+    /// above v9.8 and a CUDA 13.0 target above 12.9; ordinal string order gets both wrong.
+    /// </summary>
+    private sealed class VersionSegmentComparer : IComparer<string>
+    {
+        public static readonly VersionSegmentComparer Instance = new();
+
+        public int Compare(string? x, string? y)
+        {
+            List<Version> left = VersionSegments(x);
+            List<Version> right = VersionSegments(y);
+            for (int i = 0; i < Math.Min(left.Count, right.Count); i++)
+            {
+                int compared = left[i].CompareTo(right[i]);
+                if (compared != 0)
+                {
+                    return compared;
+                }
+            }
+
+            int byCount = left.Count.CompareTo(right.Count);
+            return byCount != 0 ? byCount : StringComparer.OrdinalIgnoreCase.Compare(x, y);
+        }
+
+        private static List<Version> VersionSegments(string? path)
+        {
+            var versions = new List<Version>();
+            if (path is null)
+            {
+                return versions;
+            }
+
+            foreach (string segment in path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+            {
+                string token = segment.StartsWith('v') || segment.StartsWith('V') ? segment[1..] : segment;
+                if (token.Contains('.', StringComparison.Ordinal) && Version.TryParse(token, out Version? version))
+                {
+                    versions.Add(version);
+                }
+            }
+
+            return versions;
+        }
+    }
 
     /// <summary>
     /// The CUDA runtime dll (cudart64_*.dll, any version) the native loader would resolve

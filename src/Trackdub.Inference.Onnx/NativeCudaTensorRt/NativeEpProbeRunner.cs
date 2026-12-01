@@ -395,6 +395,9 @@ internal static class ProbeCache
             FileFingerprint(WindowsCudaRuntimeDiscovery.ResolveCudaRuntimeOnSearchPath()),
             FileFingerprint(File.Exists(nvcuda) ? nvcuda : null),
             FileFingerprint(File.Exists(ort) ? ort : null),
+            // A toolkit or cuDNN installed off PATH after a failed probe changes only the repair
+            // pairing; without it here a cached failure would hide the new install.
+            string.Join(';', WindowsCudaRuntimeDiscovery.FindPreferredPrepend()),
         };
         if (kind == NativeGpuProbeKind.TensorRt)
         {

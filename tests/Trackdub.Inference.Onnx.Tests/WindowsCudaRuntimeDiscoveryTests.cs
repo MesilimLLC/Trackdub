@@ -4,6 +4,9 @@ namespace Trackdub.Inference.Onnx.Tests;
 
 public sealed class WindowsCudaRuntimeDiscoveryTests
 {
+    private static readonly string Cuda13 = Path.Join("CUDNN", "v9.10", "bin", "13.0", "x64");
+    private static readonly string Cuda12 = Path.Join("CUDNN", "v9.10", "bin", "12.9", "x64");
+
     [Fact]
     public void Extracts_cuda_major_from_a_versioned_cudnn_path()
     {
@@ -21,11 +24,88 @@ public sealed class WindowsCudaRuntimeDiscoveryTests
     }
 
     [Fact]
-    public void Chooses_the_cudnn_directory_matching_the_preferred_major()
+    public void Chooses_the_cudnn_directory_matching_the_newest_toolkit_major()
     {
-        string cuda13 = Path.Join("CUDNN", "v9.10", "bin", "13.4", "x64");
-        string cuda12 = Path.Join("CUDNN", "v9.10", "bin", "12.9", "x64");
+        Assert.Equal(Cuda13, WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda12, Cuda13], [13, 12], driverCudaMajor: 13));
+    }
 
-        Assert.Equal(cuda13, WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([cuda12, cuda13], "13"));
+    [Fact]
+    public void Side_by_side_toolkits_pair_on_cuda_12_under_a_cuda_12_driver()
+    {
+        Assert.Equal(Cuda12, WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda12, Cuda13], [12], driverCudaMajor: 12));
+    }
+
+    [Fact]
+    public void Never_chooses_a_cudnn_built_for_a_cuda_major_above_the_driver()
+    {
+        Assert.Null(WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda13], [], driverCudaMajor: 12));
+    }
+
+    [Fact]
+    public void Falls_back_to_the_next_toolkit_major_that_has_a_matching_cudnn()
+    {
+        Assert.Equal(Cuda12, WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda12], [13, 12], driverCudaMajor: 13));
+    }
+
+    [Fact]
+    public void Prefers_an_unversioned_cudnn_over_one_targeting_a_missing_runtime()
+    {
+        string unversioned = Path.Join("CUDNN", "v9.10", "bin", "x64");
+
+        Assert.Equal(unversioned, WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda12, unversioned], [13], driverCudaMajor: 13));
+    }
+
+    [Fact]
+    public void Refuses_a_cudnn_whose_runtime_is_not_installed()
+    {
+        Assert.Null(WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda12], [13], driverCudaMajor: 13));
+    }
+
+    [Fact]
+    public void Orders_cudnn_versions_numerically()
+    {
+        string older = Path.Join("CUDNN", "v9.8", "bin", "13.0", "x64");
+        string newer = Path.Join("CUDNN", "v9.10", "bin", "13.0", "x64");
+
+        Assert.Equal(newer, WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([older, newer], [13], driverCudaMajor: 13));
+    }
+
+    [Theory]
+    [InlineData("cudart64_13", 13)]
+    [InlineData("cudart64_12", 12)]
+    [InlineData("cudart64_110", 11)]
+    [InlineData("cudart64_102", 10)]
+    [InlineData("cudart64_", null)]
+    [InlineData("cudart32_12", null)]
+    public void Parses_the_cuda_major_from_cudart_names(string name, int? expected)
+    {
+        Assert.Equal(expected, WindowsCudaRuntimeDiscovery.ParseCudartMajor(name));
+    }
+
+    [Fact]
+    public void Drops_toolkit_bins_newer_than_the_driver()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-cuda-").FullName;
+        try
+        {
+            string bin13 = CreateBin(root, "v13.0", "cudart64_13.dll");
+            string bin12 = CreateBin(root, "v12.9", "cudart64_12.dll");
+
+            Assert.Equal([bin12], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([bin13, bin12], driverCudaMajor: 12));
+            Assert.Equal([bin13, bin12], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([bin13, bin12], driverCudaMajor: 13));
+            Assert.Equal([bin13, bin12], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([bin13, bin12], driverCudaMajor: null));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string CreateBin(string root, string version, string cudart)
+    {
+        string bin = Path.Join(root, version, "bin", "x64");
+        Directory.CreateDirectory(bin);
+        File.WriteAllBytes(Path.Join(bin, cudart), []);
+        return bin;
     }
 }
