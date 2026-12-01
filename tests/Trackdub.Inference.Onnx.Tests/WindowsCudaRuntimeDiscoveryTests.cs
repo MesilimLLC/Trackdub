@@ -101,6 +101,37 @@ public sealed class WindowsCudaRuntimeDiscoveryTests
         }
     }
 
+    [Fact]
+    public void Above_driver_cudnn_is_refused_even_when_every_toolkit_was_filtered_out()
+    {
+        Assert.Null(WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda13, Path.Join("CUDNN", "v9.12", "bin", "13.2", "x64")], [], driverCudaMajor: 12));
+    }
+
+    [Fact]
+    public void Runtimes_on_the_search_path_count_toward_pairing_and_respect_the_driver_cap()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-cuda-").FullName;
+        try
+        {
+            string toolkit12 = CreateBin(root, "v12.9", "cudart64_12.dll");
+            string pathRuntime13 = CreateBin(root, "custom13", "cudart64_13.dll");
+            string missing = Path.Join(root, "does-not-exist");
+
+            Assert.Equal([13, 12], WindowsCudaRuntimeDiscovery.RunnableRuntimeMajors([toolkit12], [pathRuntime13, missing], driverCudaMajor: 13));
+            Assert.Equal([12], WindowsCudaRuntimeDiscovery.RunnableRuntimeMajors([toolkit12], [pathRuntime13], driverCudaMajor: 12));
+            Assert.Equal(
+                Cuda13,
+                WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory(
+                    [Cuda13],
+                    WindowsCudaRuntimeDiscovery.RunnableRuntimeMajors([toolkit12], [pathRuntime13], driverCudaMajor: 13),
+                    driverCudaMajor: 13));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreateBin(string root, string version, string cudart)
     {
         string bin = Path.Join(root, version, "bin", "x64");

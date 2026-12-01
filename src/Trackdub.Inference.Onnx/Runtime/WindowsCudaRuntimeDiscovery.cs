@@ -86,19 +86,14 @@ public static class WindowsCudaRuntimeDiscovery
         }
 
         List<string> toolkitBins = FilterToolkitBinsForDriver(FindCudaToolkitBins(), driverCudaMajor);
-        List<int> toolkitMajors = toolkitBins
-            .Select(CudaRuntimeMajor)
-            .OfType<int>()
-            .Distinct()
-            .OrderDescending()
-            .ToList();
-        string? cudnnDir = ChooseCuDnnDirectory(cudnnDirs, toolkitMajors, driverCudaMajor);
+        List<int> runtimeMajors = RunnableRuntimeMajors(toolkitBins, SearchPathDirectories(), driverCudaMajor);
+        string? cudnnDir = ChooseCuDnnDirectory(cudnnDirs, runtimeMajors, driverCudaMajor);
         if (cudnnDir is null)
         {
             return [];
         }
 
-        string? pairedMajor = ExtractCudaMajorFromCudnnPath(cudnnDir);
+        int? pairedMajor = ParseMajor(ExtractCudaMajorFromCudnnPath(cudnnDir));
         var prepend = new List<string> { cudnnDir };
         string tensorRtBin = WindowsNvidiaRuntimeAcquisition.TensorRtBinDir;
         try
@@ -114,8 +109,46 @@ public static class WindowsCudaRuntimeDiscovery
 
         // OrderByDescending is stable, so bins keep newest-first order within each group.
         prepend.AddRange(toolkitBins.OrderByDescending(bin =>
-            pairedMajor is not null && CudaRuntimeMajor(bin)?.ToString(CultureInfo.InvariantCulture) == pairedMajor));
+            pairedMajor is not null && CudaRuntimeMajors(bin).Contains(pairedMajor.Value)));
         return prepend;
+    }
+
+    /// <summary>
+    /// The CUDA runtime majors a cuDNN build can pair with, newest first: those in the installed
+    /// toolkit bins plus those already reachable through the native search path (a runtime
+    /// installed outside the standard toolkit roots), capped at the driver's CUDA major.
+    /// </summary>
+    internal static List<int> RunnableRuntimeMajors(
+        IEnumerable<string> toolkitBins,
+        IEnumerable<string> searchPathDirectories,
+        int? driverCudaMajor) =>
+        toolkitBins
+            .Concat(searchPathDirectories)
+            .SelectMany(CudaRuntimeMajors)
+            .Where(major => driverCudaMajor is null || major <= driverCudaMajor)
+            .Distinct()
+            .OrderDescending()
+            .ToList();
+
+    /// <summary>Every CUDA major among the cudart64_*.dll files in a directory.</summary>
+    internal static IReadOnlyList<int> CudaRuntimeMajors(string directory)
+    {
+        List<string> files;
+        try
+        {
+            files = Directory.Exists(directory)
+                ? Directory.EnumerateFiles(directory, "cudart64_*.dll").ToList()
+                : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return [];
+        }
+
+        return files
+            .Select(static file => ParseCudartMajor(Path.GetFileNameWithoutExtension(file)))
+            .OfType<int>()
+            .ToList();
     }
 
     /// <summary>
@@ -128,20 +161,8 @@ public static class WindowsCudaRuntimeDiscovery
             .ToList();
 
     /// <summary>The highest CUDA major among the cudart64_*.dll files in a directory, or null.</summary>
-    internal static int? CudaRuntimeMajor(string directory)
-    {
-        List<string> files;
-        try
-        {
-            files = Directory.EnumerateFiles(directory, "cudart64_*.dll").ToList();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-
-        return files.Select(static file => ParseCudartMajor(Path.GetFileNameWithoutExtension(file))).Max();
-    }
+    internal static int? CudaRuntimeMajor(string directory) =>
+        CudaRuntimeMajors(directory).Select(static major => (int?)major).Max();
 
     /// <summary>
     /// Reads the CUDA major from a cudart file name. CUDA 12 and later name it by major alone
@@ -369,14 +390,16 @@ public static class WindowsCudaRuntimeDiscovery
     }
 
     /// <summary>
-    /// Chooses the cuDNN directory to pair with the installed toolkit runtimes. Candidates built
+    /// Chooses the cuDNN directory to pair with the available CUDA runtimes. Candidates built
     /// for a CUDA major above the driver's capability are never chosen. Among the rest, the
-    /// newest cuDNN targeting the newest toolkit major wins, then the next toolkit major, then a
-    /// layout without a CUDA target segment. A cuDNN targeting a major with no installed runtime
-    /// cannot run, so it is chosen only when no toolkit runtime was found at all (the runtime may
-    /// still come from the system search path). Null when nothing qualifies.
+    /// newest cuDNN targeting the newest runtime major wins, then the next runtime major, then a
+    /// layout without a CUDA target segment. A cuDNN targeting a major with no available runtime
+    /// cannot run, so it is chosen only when no runtime was found at all. Null when nothing
+    /// qualifies.
     /// </summary>
-    /// <param name="toolkitMajors">Installed toolkit runtime majors the driver can run, newest first.</param>
+    /// <param name="toolkitMajors">
+    /// CUDA runtime majors the driver can run, newest first, from toolkit bins and the search path.
+    /// </param>
     internal static string? ChooseCuDnnDirectory(
         IReadOnlyList<string> cudnnDirs,
         IReadOnlyList<int> toolkitMajors,
