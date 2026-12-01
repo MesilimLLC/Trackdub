@@ -62,6 +62,15 @@ public sealed class WindowsCudaRuntimeDiscoveryTests
     }
 
     [Fact]
+    public void Chooses_nothing_when_no_cuda_runtime_is_reachable()
+    {
+        string unversioned = Path.Join("CUDNN", "v9.10", "bin", "x64");
+
+        Assert.Null(WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda12, unversioned], [], driverCudaMajor: 12));
+        Assert.Null(WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda12], [], driverCudaMajor: null));
+    }
+
+    [Fact]
     public void Orders_cudnn_versions_numerically()
     {
         string older = Path.Join("CUDNN", "v9.8", "bin", "13.0", "x64");

@@ -10,13 +10,34 @@ namespace Trackdub.Contracts.ApplicationContracts;
 /// </summary>
 public static class NvidiaDriverCudaVersion
 {
-    private static readonly Lazy<int?> s_current = new(Query);
+    private const int CudaErrorNotInitialized = 3;
+
+    private static int s_cached;
 
     /// <summary>
     /// The driver API integer (major * 1000 + minor * 10, so CUDA 12.8 is 12080), or null when no
-    /// NVIDIA driver answers. Process-cached because the driver cannot change under a running process.
+    /// NVIDIA driver answers. A successful read is process-cached because the driver cannot change
+    /// under a running process; a failed read is not, so a later call retries.
     /// </summary>
-    public static int? Current => s_current.Value;
+    public static int? Current
+    {
+        get
+        {
+            int cached = Volatile.Read(ref s_cached);
+            if (cached > 0)
+            {
+                return cached;
+            }
+
+            int? queried = Query();
+            if (queried is int version)
+            {
+                Volatile.Write(ref s_cached, version);
+            }
+
+            return queried;
+        }
+    }
 
     /// <summary>The driver-supported CUDA major, or null when no NVIDIA driver answers.</summary>
     public static int? CurrentMajor => Current is int version ? Major(version) : null;
@@ -26,7 +47,9 @@ public static class NvidiaDriverCudaVersion
     public static int Minor(int version) => (version % 1000) / 10;
 
     /// <summary>
-    /// Queries cuDriverGetVersion, which does not require cuInit, so this never initializes CUDA.
+    /// Queries cuDriverGetVersion, which answers without cuInit on current drivers, so the common
+    /// path never initializes CUDA in this process. Only if the driver reports
+    /// CUDA_ERROR_NOT_INITIALIZED does it call cuInit(0) and ask once more.
     /// </summary>
     private static int? Query()
     {
@@ -63,7 +86,15 @@ public static class NvidiaDriverCudaVersion
             }
 
             var query = Marshal.GetDelegateForFunctionPointer<CuDriverGetVersionDelegate>(export);
-            return query(out int version) == 0 && version > 0 ? version : null;
+            int status = query(out int version);
+            if (status == CudaErrorNotInitialized &&
+                NativeLibrary.TryGetExport(handle, "cuInit", out nint initExport) &&
+                Marshal.GetDelegateForFunctionPointer<CuInitDelegate>(initExport)(0) == 0)
+            {
+                status = query(out version);
+            }
+
+            return status == 0 && version > 0 ? version : null;
         }
         catch
         {
@@ -77,4 +108,7 @@ public static class NvidiaDriverCudaVersion
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int CuDriverGetVersionDelegate(out int version);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int CuInitDelegate(uint flags);
 }

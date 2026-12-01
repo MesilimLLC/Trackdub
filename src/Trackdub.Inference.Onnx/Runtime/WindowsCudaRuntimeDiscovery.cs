@@ -393,9 +393,9 @@ public static class WindowsCudaRuntimeDiscovery
     /// Chooses the cuDNN directory to pair with the available CUDA runtimes. Candidates built
     /// for a CUDA major above the driver's capability are never chosen. Among the rest, the
     /// newest cuDNN targeting the newest runtime major wins, then the next runtime major, then a
-    /// layout without a CUDA target segment. A cuDNN targeting a major with no available runtime
-    /// cannot run, so it is chosen only when no runtime was found at all. Null when nothing
-    /// qualifies.
+    /// layout without a CUDA target segment. A cuDNN targeting a major with no reachable runtime
+    /// cannot run and is never chosen, and nothing is chosen when no runtime is reachable at all.
+    /// Null when nothing qualifies.
     /// </summary>
     /// <param name="toolkitMajors">
     /// CUDA runtime majors the driver can run, newest first, from toolkit bins and the search path.
@@ -420,13 +420,10 @@ public static class WindowsCudaRuntimeDiscovery
             }
         }
 
-        string? unversioned = runnable.FirstOrDefault(static candidate => candidate.Major is null).Dir;
-        if (unversioned is not null)
-        {
-            return unversioned;
-        }
-
-        return toolkitMajors.Count == 0 ? runnable.FirstOrDefault().Dir : null;
+        // With no reachable runtime at all, no cuDNN can run, versioned or not.
+        return toolkitMajors.Count == 0
+            ? null
+            : runnable.FirstOrDefault(static candidate => candidate.Major is null).Dir;
     }
 
     private static int? ParseMajor(string? major) =>
