@@ -150,10 +150,10 @@ public sealed class WhisperOnnxTrtRtxValidationTests
     }
 
     /// <summary>
-    /// Real-speech parity check for the fixed-address bound path: the same pooled TRT-RTX
-    /// sessions transcribe the 6s fixture once through OrtIoBinding (padded decoder inputs) and
-    /// once through managed Run. Token-level equality proves the padded logits indexing and
-    /// buffer reuse do not perturb decoding.
+    /// Real-speech parity check for the fixed-address bound path: TRT-RTX transcribes the 6s
+    /// fixture once through OrtIoBinding and once through managed Run, both with padded decoder
+    /// inputs. Equal text shows binding, CUDA graph replay and buffer reuse do not perturb
+    /// decoding. Both could still be wrong together, so each is also held to fixed phrases.
     /// </summary>
     [RequiresTrtRtxStagingFact("tiny")]
     [Trait("Category", "Integration")]
@@ -168,14 +168,15 @@ public sealed class WhisperOnnxTrtRtxValidationTests
 
         var regions = new[] { new SpeechRegion(0, 0.0, 6.0) };
 
-        // Managed first: proves the graph-enabled session itself decodes correctly before the
-        // bound path is compared against it.
+        // The hook also builds the managed sessions with CUDA graph capture off.
         IReadOnlyList<RecognizedTranscriptSegment> managed;
+        string? managedProvider;
         WhisperOnnxAudioTranscriptionEngine.TrtRtxBoundRunDisabled = true;
         try
         {
             var managedEngine = CreateEngine(stagingDir);
             managed = await managedEngine.TranscribeAsync(wavePath, regions, CancellationToken.None);
+            managedProvider = managedEngine.LastExecutionSummary?.SelectedProvider;
             Assert.False(
                 WhisperOnnxAudioTranscriptionEngine.LastBoundTrtRtxRunUsed,
                 "Test hook failed: managed run still reported bound-path usage.");
@@ -201,6 +202,17 @@ public sealed class WhisperOnnxTrtRtxValidationTests
         Assert.True(
             boundTranscript.Any(char.IsLetter),
             $"Expected speech transcript from real-speech fixture, got: '{boundTranscript}'");
+
+        // A silent CPU fallback would satisfy every text check below.
+        string trtRtx = ProviderNames.FormatProviderLabel(ExecutionProviderKind.TensorRTRtx);
+        Assert.Equal(trtRtx, managedProvider);
+        Assert.Equal(trtRtx, boundEngine.LastExecutionSummary?.SelectedProvider);
+
+        foreach (string transcript in new[] { managedTranscript, boundTranscript })
+        {
+            Assert.Contains("Hoy vamos a hacer un ejercicio de", transcript, StringComparison.Ordinal);
+            Assert.Contains("comprensión con un personaje histórico muy", transcript, StringComparison.Ordinal);
+        }
 
         Assert.Equal(
             managed.Select(static s => s.Text).ToArray(),
