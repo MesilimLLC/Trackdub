@@ -11,7 +11,9 @@ public sealed partial record StudioSettings
     /// <c>NvidiaAfxLicenseAccepted</c> is deliberately excluded: the desktop Settings dialog
     /// edits it directly, so the dialog value is authoritative on save. Every new
     /// <c>*LicenseAccepted</c> flag must be added here or to the dialog-owned list in
-    /// <c>StudioSettingsLicenseFlagsTests</c>; that test fails otherwise.
+    /// <c>StudioSettingsLicenseFlagsTests</c>; that test fails otherwise. Every name listed here
+    /// must also be copied in <see cref="WithExternallyAcceptedLicensesFrom"/>, which the same
+    /// test checks.
     /// </remarks>
     public static IReadOnlyList<string> ExternallyAcceptedLicenseFlagNames { get; } =
     [
