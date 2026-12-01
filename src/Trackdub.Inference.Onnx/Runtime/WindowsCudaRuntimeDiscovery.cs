@@ -68,6 +68,9 @@ public static class WindowsCudaRuntimeDiscovery
         return prepend;
     }
 
+    // cuDNN 9 builds target CUDA 11.8 and later; the file name carries no minor, so 11 is the floor.
+    private const int MinimumCuDnn9CudaMajor = 11;
+
     /// <summary>
     /// The pairing this machine's installations support, without mutating anything: the newest
     /// cuDNN build whose CUDA major has an installed toolkit runtime the driver can run, plus
@@ -116,7 +119,8 @@ public static class WindowsCudaRuntimeDiscovery
     /// <summary>
     /// The CUDA runtime majors a cuDNN build can pair with, newest first: those in the installed
     /// toolkit bins plus those already reachable through the native search path (a runtime
-    /// installed outside the standard toolkit roots), capped at the driver's CUDA major.
+    /// installed outside the standard toolkit roots), capped at the driver's CUDA major. Majors
+    /// older than cuDNN 9 supports are left out, so a legacy runtime never pairs with it.
     /// </summary>
     internal static List<int> RunnableRuntimeMajors(
         IEnumerable<string> toolkitBins,
@@ -125,7 +129,7 @@ public static class WindowsCudaRuntimeDiscovery
         toolkitBins
             .Concat(searchPathDirectories)
             .SelectMany(CudaRuntimeMajors)
-            .Where(major => driverCudaMajor is null || major <= driverCudaMajor)
+            .Where(major => major >= MinimumCuDnn9CudaMajor && (driverCudaMajor is null || major <= driverCudaMajor))
             .Distinct()
             .OrderDescending()
             .ToList();
@@ -172,7 +176,8 @@ public static class WindowsCudaRuntimeDiscovery
 
     /// <summary>
     /// Reads the CUDA major from a cudart file name. CUDA 12 and later name it by major alone
-    /// (cudart64_12); CUDA 11 and earlier encoded major and minor (cudart64_110, cudart64_102).
+    /// (cudart64_12); CUDA 11 and earlier encoded major and minor (cudart64_110, cudart64_102,
+    /// and two digits for CUDA 9 and earlier: cudart64_92, cudart64_80).
     /// </summary>
     internal static int? ParseCudartMajor(string fileNameWithoutExtension)
     {
@@ -188,7 +193,9 @@ public static class WindowsCudaRuntimeDiscovery
             return null;
         }
 
-        return digits.Length >= 3 ? value / 10 : value;
+        // Two-digit major-only names run 12 to 19; a two-digit value of 20 or more is a pre-CUDA 10
+        // major and minor pair.
+        return digits.Length >= 3 || value >= 20 ? value / 10 : value;
     }
 
     private static bool ExceedsDriver(string cudaMajor, int? driverCudaMajor) =>
