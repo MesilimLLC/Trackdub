@@ -571,7 +571,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             double? confidence;
             if (boundRun is not null)
             {
-                (nextToken, confidence) = boundRun.DecodeStep(generated, cancellationToken);
+                (nextToken, confidence) = boundRun.DecodeStep(generated, step == 0, cancellationToken);
             }
             else
             {
@@ -579,8 +579,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                 using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> decoderResults = decoder.Session.RunWithRetry(decoderInputs.Values, cancellationToken: cancellationToken);
                 Tensor<float> logits = decoderResults.Single(static result => result.Name == "logits").AsTensor<float>();
 
-                int vocabularySize = logits.Dimensions[2];
-                (nextToken, confidence) = SelectNextToken(logits, generated.Count - 1, vocabularySize, tokenizer);
+                (nextToken, confidence) = SelectNextToken(logits, generated.Count - 1, tokenizer, step == 0);
             }
             if (nextToken == tokenizer.EndOfTranscriptToken || nextToken < 0)
             {
@@ -769,15 +768,16 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
     private static (int TokenId, double? Confidence) SelectNextToken(
         Tensor<float> logits,
         int timeIndex,
-        int vocabularySize,
-        WhisperTokenizerDecoder tokenizer)
+        WhisperTokenizerDecoder tokenizer,
+        bool isFirstOutputToken)
     {
+        int vocabularySize = logits.Dimensions[2];
         // Row-span read (Seq2SeqGreedyDecoder.ArgMaxAtPosition precedent) instead of the
         // slow 3-D tensor indexer in the per-token hot loops below.
         if (logits is DenseTensor<float> dense)
         {
             ReadOnlySpan<float> row = dense.Buffer.Span.Slice(timeIndex * vocabularySize, vocabularySize);
-            return SelectNextToken(row, tokenizer);
+            return SelectNextToken(row, tokenizer, isFirstOutputToken);
         }
 
         float[] rowCopy = new float[vocabularySize];
@@ -786,13 +786,15 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             rowCopy[tokenIndex] = logits[0, timeIndex, tokenIndex];
         }
 
-        return SelectNextToken(rowCopy.AsSpan(), tokenizer);
+        return SelectNextToken(rowCopy.AsSpan(), tokenizer, isFirstOutputToken);
     }
 
-    private static (int TokenId, double? Confidence) SelectNextToken(
+    internal static (int TokenId, double? Confidence) SelectNextToken(
         ReadOnlySpan<float> row,
-        WhisperTokenizerDecoder tokenizer)
+        WhisperTokenizerDecoder tokenizer,
+        bool isFirstOutputToken)
     {
+        IReadOnlySet<int> suppressedTokens = tokenizer.GetSuppressedTokens(isFirstOutputToken);
         int vocabularySize = row.Length;
         int bestToken = -1;
         float bestValue = float.NegativeInfinity;
@@ -803,7 +805,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                 continue;
             }
 
-            if (tokenizer.SuppressedTokens.Contains(tokenIndex))
+            if (suppressedTokens.Contains(tokenIndex))
             {
                 continue;
             }
@@ -830,7 +832,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                 continue;
             }
 
-            if (tokenizer.SuppressedTokens.Contains(tokenIndex))
+            if (suppressedTokens.Contains(tokenIndex))
             {
                 continue;
             }
@@ -954,8 +956,10 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         DecoderOptionsCache.GetOrAdd(decoderModelPath, static path =>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
-            // Metadata only: a CPU session never touches the TRT plugin.
-            using InferenceSession session = new(path);
+            // This probe only reads input metadata. Skip graph rewrites, which can fail on
+            // FP16 exports during Windows ML's CPU session initialization.
+            using var optionsForMetadata = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL };
+            using InferenceSession session = new(path, optionsForMetadata);
             HashSet<string> inputNames = session.InputMetadata.Keys.ToHashSet(StringComparer.Ordinal);
             // Extra decoder inputs rule out fixed-address binding, but do not invalidate
             // the shape profiles for the two inputs this engine knows how to size.
@@ -1221,10 +1225,11 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         /// </summary>
         internal (int Token, double? Confidence) DecodeStep(
             IReadOnlyList<long> generated,
+            bool isFirstOutputToken,
             CancellationToken cancellationToken) =>
             RunDecoderStep(
                 generated,
-                logits => SelectNextToken(logits, generated.Count - 1, logits.Dimensions[2], tokenizer),
+                logits => SelectNextToken(logits, generated.Count - 1, tokenizer, isFirstOutputToken),
                 cancellationToken);
 
         private TResult RunDecoderStep<TResult>(

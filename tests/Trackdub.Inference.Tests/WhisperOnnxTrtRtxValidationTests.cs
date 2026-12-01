@@ -153,7 +153,7 @@ public sealed class WhisperOnnxTrtRtxValidationTests
     /// Real-speech parity check for the fixed-address bound path: TRT-RTX transcribes the 6s
     /// fixture once through OrtIoBinding and once through managed Run, both with padded decoder
     /// inputs. Equal text shows binding, CUDA graph replay and buffer reuse do not perturb
-    /// decoding. Both could still be wrong together, so each is also held to fixed phrases.
+    /// decoding. Both runs must also recognize known phrases and finish without the repetition guard.
     /// </summary>
     [RequiresTrtRtxStagingFact("tiny")]
     [Trait("Category", "Integration")]
@@ -170,13 +170,13 @@ public sealed class WhisperOnnxTrtRtxValidationTests
 
         // The hook also builds the managed sessions with CUDA graph capture off.
         IReadOnlyList<RecognizedTranscriptSegment> managed;
-        string? managedProvider;
+        StageRuntimeExecutionSummary? managedSummary;
         WhisperOnnxAudioTranscriptionEngine.TrtRtxBoundRunDisabled = true;
         try
         {
             var managedEngine = CreateEngine(stagingDir);
             managed = await managedEngine.TranscribeAsync(wavePath, regions, CancellationToken.None);
-            managedProvider = managedEngine.LastExecutionSummary?.SelectedProvider;
+            managedSummary = managedEngine.LastExecutionSummary;
             Assert.False(
                 WhisperOnnxAudioTranscriptionEngine.LastBoundTrtRtxRunUsed,
                 "Test hook failed: managed run still reported bound-path usage.");
@@ -205,8 +205,11 @@ public sealed class WhisperOnnxTrtRtxValidationTests
 
         // A silent CPU fallback would satisfy every text check below.
         string trtRtx = ProviderNames.FormatProviderLabel(ExecutionProviderKind.TensorRTRtx);
-        Assert.Equal(trtRtx, managedProvider);
+        Assert.Equal(trtRtx, managedSummary?.SelectedProvider);
         Assert.Equal(trtRtx, boundEngine.LastExecutionSummary?.SelectedProvider);
+
+        Assert.DoesNotContain("Decoder repetition guard", managedSummary?.BootstrapDetail ?? string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain("Decoder repetition guard", boundEngine.LastExecutionSummary?.BootstrapDetail ?? string.Empty, StringComparison.Ordinal);
 
         foreach (string transcript in new[] { managedTranscript, boundTranscript })
         {
