@@ -54,6 +54,13 @@ internal sealed record WhisperManagedDecoder(InferenceSession Session, long? Pad
         long padToken,
         Span<long> destination)
     {
+        if (tokens.Count > destination.Length)
+        {
+            throw new ArgumentException(
+                $"Token count {tokens.Count} exceeds destination length {destination.Length}.",
+                nameof(tokens));
+        }
+
         for (int index = 0; index < tokens.Count; index++)
         {
             destination[index] = tokens[index];

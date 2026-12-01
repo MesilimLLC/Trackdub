@@ -45,6 +45,23 @@ public sealed class WhisperManagedDecoderInputTests
     }
 
     [Fact]
+    public void PaddedDecoderTokens_AcceptAPrefixTheSizeOfTheContext()
+    {
+        long[] prefix = Enumerable.Range(0, 448).Select(static index => (long)index).ToArray();
+
+        long[] tokens = WhisperManagedDecoder.BuildTokens(prefix, padToken: 99);
+
+        Assert.Equal(prefix, tokens);
+    }
+
+    [Fact]
+    public void PaddedDecoderTokens_RejectAPrefixLongerThanTheContext()
+    {
+        Assert.Throws<ArgumentException>(
+            () => WhisperManagedDecoder.BuildTokens(new long[449], padToken: 99));
+    }
+
+    [Fact]
     public void UnpaddedDecoderTokens_AreTheGeneratedPrefix()
     {
         long[] tokens = WhisperManagedDecoder.BuildTokens([11, 22, 33], padToken: null);
