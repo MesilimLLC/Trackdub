@@ -156,21 +156,18 @@ public static class WindowsCudaRuntimeDiscovery
     }
 
     /// <summary>
-    /// Drops toolkit runtime bins with no CUDA runtime the driver can run. A bin holding several
-    /// cudart majors (12 and 13 side by side) is kept when any of them can run. When the driver
-    /// did not answer, or no major in a bin can be read, the bin is kept.
+    /// Drops toolkit runtime bins with no CUDA runtime that both the driver and cuDNN 9 can use. A
+    /// bin holding several cudart majors (12 and 13 side by side) is kept when any of them can run.
+    /// The driver cap is skipped when the driver did not answer, and a bin whose majors cannot be
+    /// read is kept.
     /// </summary>
     internal static List<string> FilterToolkitBinsForDriver(IEnumerable<string> toolkitBins, int? driverCudaMajor) =>
         toolkitBins
             .Where(bin =>
             {
-                if (driverCudaMajor is null)
-                {
-                    return true;
-                }
-
                 IReadOnlyList<int> majors = CudaRuntimeMajors(bin);
-                return majors.Count == 0 || majors.Any(major => major <= driverCudaMajor);
+                return majors.Count == 0 ||
+                    majors.Any(major => major >= MinimumCuDnn9CudaMajor && (driverCudaMajor is null || major <= driverCudaMajor));
             })
             .ToList();
 

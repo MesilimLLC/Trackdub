@@ -95,17 +95,18 @@ public sealed class WindowsCudaRuntimeDiscoveryTests
     }
 
     [Fact]
-    public void Drops_toolkit_bins_newer_than_the_driver()
+    public void Drops_toolkit_bins_newer_than_the_driver_or_older_than_cudnn_9_supports()
     {
         string root = Directory.CreateTempSubdirectory("trackdub-cuda-").FullName;
         try
         {
             string bin13 = CreateBin(root, "v13.0", "cudart64_13.dll");
             string bin12 = CreateBin(root, "v12.9", "cudart64_12.dll");
+            string legacy = CreateBin(root, "v9.2", "cudart64_92.dll");
 
-            Assert.Equal([bin12], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([bin13, bin12], driverCudaMajor: 12));
-            Assert.Equal([bin13, bin12], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([bin13, bin12], driverCudaMajor: 13));
-            Assert.Equal([bin13, bin12], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([bin13, bin12], driverCudaMajor: null));
+            Assert.Equal([bin12], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([bin13, bin12, legacy], driverCudaMajor: 12));
+            Assert.Equal([bin13, bin12], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([bin13, bin12, legacy], driverCudaMajor: 13));
+            Assert.Equal([bin13, bin12], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([bin13, bin12, legacy], driverCudaMajor: null));
         }
         finally
         {
