@@ -141,6 +141,25 @@ public sealed class WindowsCudaRuntimeDiscoveryTests
         }
     }
 
+    [Fact]
+    public void Keeps_a_bin_holding_both_cuda_12_and_13_runtimes_under_a_cuda_12_driver()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-cuda-").FullName;
+        try
+        {
+            string mixed = CreateBin(root, "acquired", "cudart64_12.dll");
+            File.WriteAllBytes(Path.Join(mixed, "cudart64_13.dll"), []);
+
+            Assert.Equal([mixed], WindowsCudaRuntimeDiscovery.FilterToolkitBinsForDriver([mixed], driverCudaMajor: 12));
+            Assert.Equal([12], WindowsCudaRuntimeDiscovery.RunnableRuntimeMajors([mixed], [], driverCudaMajor: 12));
+            Assert.Equal(Cuda12, WindowsCudaRuntimeDiscovery.ChooseCuDnnDirectory([Cuda12, Cuda13], [12], driverCudaMajor: 12));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static string CreateBin(string root, string version, string cudart)
     {
         string bin = Path.Join(root, version, "bin", "x64");

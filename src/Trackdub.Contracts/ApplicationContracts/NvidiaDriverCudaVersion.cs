@@ -78,6 +78,7 @@ public static class NvidiaDriverCudaVersion
             return null;
         }
 
+        bool keepLoaded = false;
         try
         {
             if (!NativeLibrary.TryGetExport(handle, "cuDriverGetVersion", out nint export))
@@ -91,6 +92,9 @@ public static class NvidiaDriverCudaVersion
                 NativeLibrary.TryGetExport(handle, "cuInit", out nint initExport) &&
                 Marshal.GetDelegateForFunctionPointer<CuInitDelegate>(initExport)(0) == 0)
             {
+                // cuInit leaves driver state live in this process; unloading the library under
+                // it could destabilize a provider that loads CUDA later, so keep it loaded.
+                keepLoaded = true;
                 status = query(out version);
             }
 
@@ -102,7 +106,10 @@ public static class NvidiaDriverCudaVersion
         }
         finally
         {
-            NativeLibrary.Free(handle);
+            if (!keepLoaded)
+            {
+                NativeLibrary.Free(handle);
+            }
         }
     }
 

@@ -240,11 +240,11 @@ public sealed class ColdStartCapture
         // like per-token decode loops mark on every step; after the first record those
         // marks must stay lock-free.
         if (phase.Phase switch
-            {
-                ColdStartPhase.Smoke => smokeRecorded,
-                ColdStartPhase.Stage => stageRecorded,
-                _ => unclassifiedRecorded,
-            })
+        {
+            ColdStartPhase.Smoke => smokeRecorded,
+            ColdStartPhase.Stage => stageRecorded,
+            _ => unclassifiedRecorded,
+        })
         {
             return;
         }
