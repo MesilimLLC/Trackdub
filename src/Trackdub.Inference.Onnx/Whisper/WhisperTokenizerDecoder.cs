@@ -7,6 +7,7 @@ internal sealed class WhisperTokenizerDecoder
 {
     private readonly IReadOnlyDictionary<int, string> tokenTextById;
     private readonly IReadOnlySet<int> suppressedTokens;
+    private readonly IReadOnlySet<int> firstStepSuppressedTokens;
     private readonly IReadOnlySet<int> languageTokenIds;
     private readonly IReadOnlyDictionary<char, byte> byteDecoder;
     private readonly int decoderStartToken;
@@ -17,21 +18,22 @@ internal sealed class WhisperTokenizerDecoder
 
     private WhisperTokenizerDecoder(
         IReadOnlyDictionary<int, string> tokenTextById,
-        IReadOnlySet<int> suppressedTokens,
+        WhisperModelConfig config,
         IReadOnlySet<int> languageTokenIds,
         IReadOnlyDictionary<char, byte> byteDecoder,
-        int decoderStartToken,
-        int endOfTranscriptToken,
         int? transcribeToken,
         int? noTimestampsToken,
         int timestampBeginToken)
     {
         this.tokenTextById = tokenTextById;
-        this.suppressedTokens = suppressedTokens;
+        suppressedTokens = new HashSet<int>(config.SuppressTokens);
+        var firstStep = new HashSet<int>(suppressedTokens);
+        firstStep.UnionWith(config.BeginSuppressTokens);
+        firstStepSuppressedTokens = firstStep;
         this.languageTokenIds = languageTokenIds;
         this.byteDecoder = byteDecoder;
-        this.decoderStartToken = decoderStartToken;
-        this.endOfTranscriptToken = endOfTranscriptToken;
+        decoderStartToken = config.DecoderStartTokenId;
+        endOfTranscriptToken = config.EndOfTranscriptTokenId;
         this.transcribeToken = transcribeToken;
         this.noTimestampsToken = noTimestampsToken;
         this.timestampBeginToken = timestampBeginToken;
@@ -43,7 +45,8 @@ internal sealed class WhisperTokenizerDecoder
 
     public int TimestampBeginToken => timestampBeginToken;
 
-    public IReadOnlySet<int> SuppressedTokens => suppressedTokens;
+    public IReadOnlySet<int> GetSuppressedTokens(bool isFirstOutputToken) =>
+        isFirstOutputToken ? firstStepSuppressedTokens : suppressedTokens;
 
     public IReadOnlySet<int> LanguageTokenIds => languageTokenIds;
 
@@ -65,12 +68,6 @@ internal sealed class WhisperTokenizerDecoder
             .Select(static pair => pair.Key)
             .DefaultIfEmpty(50364)
             .First();
-
-        var suppressed = new HashSet<int>(config.SuppressTokens);
-        foreach (int token in config.BeginSuppressTokens)
-        {
-            suppressed.Add(token);
-        }
 
         if (File.Exists(tokenizerConfigPath))
         {
@@ -103,11 +100,9 @@ internal sealed class WhisperTokenizerDecoder
 
         return new WhisperTokenizerDecoder(
             tokenTextById,
-            suppressed,
+            config,
             languageTokenIds,
             BuildByteDecoder(),
-            config.DecoderStartTokenId,
-            config.EndOfTranscriptTokenId,
             transcribeToken,
             noTimestampsToken,
             timestampBeginToken);
