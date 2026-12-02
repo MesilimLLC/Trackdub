@@ -20,7 +20,7 @@ jobs:
       pull-requests: write
       id-token: write
       actions: read
-    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-review.yml@ae7e87f9a0f92719e5fe25788eeb5b3e75559250
+    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-review.yml@60b758e085ed77e4d0f6f8c1ab8524b03691d95f # v1.6.0
     with:
       models-review: console-fireworks-ai/auto
       models-fix: console-fireworks-ai/auto
