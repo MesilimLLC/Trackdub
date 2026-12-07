@@ -19,7 +19,6 @@
     <PackageReference Include="FsCheck" />
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Condition="'$(TargetFramework)' == 'net11.0'" />
     <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI.Managed" Condition="'$(TargetFramework)' == 'net11.0-windows10.0.19041.0'" />
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" Condition="'$(TargetFramework)' == 'net11.0-windows10.0.19041.0'" ExcludeAssets="native" />
     <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
