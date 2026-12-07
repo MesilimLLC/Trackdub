@@ -42,6 +42,8 @@ Set-StrictMode -Version Latest
 
 $script:results = [System.Collections.Generic.List[object]]::new()
 $script:installRoot = Join-Path $env:LOCALAPPDATA 'Trackdub\nvidia-runtime'
+$script:stderrFile = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-$([guid]::NewGuid().ToString('N')).err"
+$script:cli = $null
 $script:markers = @(
     @{ Name = 'CUDA runtime'; Dir = Join-Path $script:installRoot 'cuda\bin';                Pattern = 'cudart64_*.dll' },
     @{ Name = 'cuDNN';        Dir = Join-Path $script:installRoot 'cudnn\bin\13.4\x64';      Pattern = 'cudnn64_9.dll' },
@@ -70,6 +72,12 @@ function Invoke-TrackdubJson([string[]]$CliArgs, [string]$Step) {
     [pscustomobject]@{ Run = $run; Obj = ($run.Json | ConvertFrom-Json) }
 }
 
+# The CLI omits null properties, so failureDetail is absent on success; StrictMode forbids reading it directly.
+function Get-JsonProperty($Obj, [string]$Name) {
+    $prop = $Obj.PSObject.Properties[$Name]
+    if ($prop) { $prop.Value } else { $null }
+}
+
 function Test-MarkerFiles([string]$Prefix) {
     foreach ($m in $script:markers) {
         $found = Get-ChildItem $m.Dir -Filter $m.Pattern -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -82,12 +90,12 @@ function Assert-Prerequisites {
     if (-not $AcceptLicense) {
         throw 'Refusing to download several GB of NVIDIA redistributables without -AcceptLicense. Review https://docs.nvidia.com/cuda/eula/index.html first.'
     }
-    if (-not $IsWindows) { throw 'The NVIDIA runtime install is Windows only.' }
+    if ([Environment]::OSVersion.Platform -ne 'Win32NT') { throw 'The NVIDIA runtime install is Windows only.' }
     if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
         throw 'nvidia-smi not found: no NVIDIA driver installed. Nothing to test here.'
     }
     $smiText = & nvidia-smi 2>&1 | Out-String
-    if ($smiText -notmatch 'CUDA Version:\s*(\d+)\.(\d+)') { throw "Could not read the driver CUDA version from nvidia-smi:`n$smiText" }
+    if ($smiText -notmatch 'CUDA (?:UMD )?Version:\s*(\d+)\.(\d+)') { throw "Could not read the driver CUDA version from nvidia-smi:`n$smiText" }
     $driverCuda = [version]"$($Matches[1]).$($Matches[2])"
     Write-Host "Driver CUDA capability: $driverCuda"
     if ($driverCuda.Major -lt 13) {
@@ -136,7 +144,7 @@ function Test-RealInstall {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $install = Invoke-TrackdubJson @('providers', 'nvidia-runtime', 'install', '--accept-license') 'install'
     $sw.Stop()
-    Add-Result 'install' ($install.Run.ExitCode -eq 0 -and $install.Obj.succeeded) ("exit=$($install.Run.ExitCode) took={0:n0}s {1}" -f $sw.Elapsed.TotalSeconds, $install.Obj.failureDetail)
+    Add-Result 'install' ($install.Run.ExitCode -eq 0 -and $install.Obj.succeeded) ("exit=$($install.Run.ExitCode) took={0:n0}s {1}" -f $sw.Elapsed.TotalSeconds, (Get-JsonProperty $install.Obj 'failureDetail'))
     if ($install.Run.Stderr) { Write-Host "--- progress ---`n$($install.Run.Stderr)`n----------------" }
 
     Test-MarkerFiles 'marker'
@@ -159,7 +167,7 @@ function Test-ConcurrentInstall {
         Write-Host 'Concurrency step skipped: needs -Clean so there is something to download.'
         return
     }
-    Remove-Item $script:installRoot -Recurse -Force
+    Remove-Item $script:installRoot -Recurse -Force -ErrorAction SilentlyContinue
     $procs = 1..2 | ForEach-Object {
         $out = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-c$_.out"
         $err = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-c$_.err"
@@ -198,7 +206,6 @@ function Write-Summary {
 function Main {
     Assert-Prerequisites
     $script:cli = Resolve-TrackdubCli
-    $script:stderrFile = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-$([guid]::NewGuid().ToString('N')).err"
     Write-Host "Using CLI: $script:cli"
     Remove-InstallState
     Test-StatusBefore
