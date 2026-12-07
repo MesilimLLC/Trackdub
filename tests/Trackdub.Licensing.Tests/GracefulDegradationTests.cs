@@ -19,34 +19,9 @@ public sealed class GracefulDegradationTests : IDisposable
     [Fact]
     public void InitializeAsync_never_throws_for_arbitrary_token_content() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_for_arbitrary_token_content_Property());
 
-    private Property InitializeAsync_never_throws_for_arbitrary_token_content_Property()
-    {
-        return Prop.ForAll(Arb.Default.String(), tokenContent =>
-        {
-            var store = new LicenseFileStore(_tempDir);
-
-            if (tokenContent is not null)
-            {
-                store.WriteToken(tokenContent);
-            }
-            else
-            {
-                store.DeleteToken();
-            }
-
-            var service = new LicenseService(
-                store,
-                new LicenseTokenParser(),
-                new LicenseTokenValidator(),
-                new StaticFingerprintProvider("sha256:test"),
-                NullLogger<LicenseService>.Instance);
-
-            var result = service.InitializeAsync().GetAwaiter().GetResult();
-
-            return (result is not null && result.Tier == LicenseTier.Free)
-                .Label($"Expected non-null result with Free tier, got: {result?.Tier}");
-        });
-    }
+    private Property InitializeAsync_never_throws_for_arbitrary_token_content_Property() =>
+        Prop.ForAll(Arb.Default.String(), tokenContent =>
+            DegradesToFree(InitializeTier(tokenContent, StaticFingerprint()), "arbitrary token content"));
 
     [Fact]
     public void InitializeAsync_never_throws_when_fingerprint_provider_throws() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_when_fingerprint_provider_throws_Property());
@@ -64,22 +39,7 @@ public sealed class GracefulDegradationTests : IDisposable
                        select TestTokenBuilder.BuildSignedToken(sub, tier, machines, iat, exp);
 
         return Prop.ForAll(tokenGen.ToArbitrary(), token =>
-        {
-            var store = new LicenseFileStore(_tempDir);
-            store.WriteToken(token);
-
-            var service = new LicenseService(
-                store,
-                new LicenseTokenParser(),
-                new LicenseTokenValidator(),
-                new ThrowingFingerprintProvider(),
-                NullLogger<LicenseService>.Instance);
-
-            var result = service.InitializeAsync().GetAwaiter().GetResult();
-
-            return (result is not null && result.Tier == LicenseTier.Free)
-                .Label($"Expected non-null result with Free tier when fingerprint throws, got: {result?.Tier}");
-        });
+            DegradesToFree(InitializeTier(token, new ThrowingFingerprintProvider()), "a token when the fingerprint provider throws"));
     }
 
     [Fact]
@@ -99,57 +59,19 @@ public sealed class GracefulDegradationTests : IDisposable
                 .Select(parts => string.Join(".", parts.Select(p => p.Get.Replace(".", "")))));
 
         return Prop.ForAll(invalidStructureGen.ToArbitrary(), invalidToken =>
-        {
-            var store = new LicenseFileStore(_tempDir);
-            store.WriteToken(invalidToken);
-
-            var service = new LicenseService(
-                store,
-                new LicenseTokenParser(),
-                new LicenseTokenValidator(),
-                new StaticFingerprintProvider("sha256:test"),
-                NullLogger<LicenseService>.Instance);
-
-            var result = service.InitializeAsync().GetAwaiter().GetResult();
-
-            return (result is not null && result.Tier == LicenseTier.Free)
-                .Label($"Expected Free tier for invalid JWT structure, got: {result?.Tier}");
-        });
+            DegradesToFree(InitializeTier(invalidToken, StaticFingerprint()), "an invalid JWT structure"));
     }
 
     [Fact]
     public void InitializeAsync_never_throws_for_random_byte_content() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_for_random_byte_content_Property());
 
-    private Property InitializeAsync_never_throws_for_random_byte_content_Property()
-    {
-        return Prop.ForAll(Arb.Default.Byte().Generator.ArrayOf().ToArbitrary(), randomBytes =>
+    private Property InitializeAsync_never_throws_for_random_byte_content_Property() =>
+        Prop.ForAll(Arb.Default.Byte().Generator.ArrayOf().ToArbitrary(), randomBytes =>
         {
-            var store = new LicenseFileStore(_tempDir);
-
-            if (randomBytes.Length > 0)
-            {
-                // Write raw bytes as a string — simulates corrupted file content
-                var content = Convert.ToBase64String(randomBytes);
-                store.WriteToken(content);
-            }
-            else
-            {
-                store.DeleteToken();
-            }
-
-            var service = new LicenseService(
-                store,
-                new LicenseTokenParser(),
-                new LicenseTokenValidator(),
-                new StaticFingerprintProvider("sha256:test"),
-                NullLogger<LicenseService>.Instance);
-
-            var result = service.InitializeAsync().GetAwaiter().GetResult();
-
-            return (result is not null && result.Tier == LicenseTier.Free)
-                .Label($"Expected Free tier for random bytes, got: {result?.Tier}");
+            // Write raw bytes as a string — simulates corrupted file content
+            string? content = randomBytes.Length > 0 ? Convert.ToBase64String(randomBytes) : null;
+            return DegradesToFree(InitializeTier(content, StaticFingerprint()), "random bytes");
         });
-    }
 
     [Fact]
     public void InitializeAsync_never_throws_for_valid_base64_but_invalid_json() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_for_valid_base64_but_invalid_json_Property());
@@ -165,22 +87,7 @@ public sealed class GracefulDegradationTests : IDisposable
             });
 
         return Prop.ForAll(garbageBase64Gen.ToArbitrary(), token =>
-        {
-            var store = new LicenseFileStore(_tempDir);
-            store.WriteToken(token);
-
-            var service = new LicenseService(
-                store,
-                new LicenseTokenParser(),
-                new LicenseTokenValidator(),
-                new StaticFingerprintProvider("sha256:test"),
-                NullLogger<LicenseService>.Instance);
-
-            var result = service.InitializeAsync().GetAwaiter().GetResult();
-
-            return (result is not null && result.Tier == LicenseTier.Free)
-                .Label($"Expected Free tier for valid base64 but invalid JSON, got: {result?.Tier}");
-        });
+            DegradesToFree(InitializeTier(token, StaticFingerprint()), "valid base64 but invalid JSON"));
     }
 
     public void Dispose()
@@ -188,6 +95,38 @@ public sealed class GracefulDegradationTests : IDisposable
         if (Directory.Exists(_tempDir))
             Directory.Delete(_tempDir, true);
     }
+
+    /// <summary>
+    /// Stores the token (or removes the stored token when null), runs a fresh
+    /// <see cref="LicenseService"/> initialization, and returns the resolved tier.
+    /// </summary>
+    private LicenseTier? InitializeTier(string? token, IHardwareFingerprintProvider fingerprint)
+    {
+        var store = new LicenseFileStore(_tempDir);
+
+        if (token is not null)
+        {
+            store.WriteToken(token);
+        }
+        else
+        {
+            store.DeleteToken();
+        }
+
+        var service = new LicenseService(
+            store,
+            new LicenseTokenParser(),
+            new LicenseTokenValidator(),
+            fingerprint,
+            NullLogger<LicenseService>.Instance);
+
+        return service.InitializeAsync().GetAwaiter().GetResult()?.Tier;
+    }
+
+    private static Property DegradesToFree(LicenseTier? tier, string scenario) =>
+        (tier == LicenseTier.Free).Label($"Expected Free tier for {scenario}, got: {tier}");
+
+    private static StaticFingerprintProvider StaticFingerprint() => new("sha256:test");
 
     private static string Base64UrlEncode(byte[] data) =>
         Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');

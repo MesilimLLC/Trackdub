@@ -41,47 +41,15 @@ public sealed class DeviceEnumeratorPropertyTests
     private bool DeviceEnumeration_ProducesCorrectEntries(PositiveInt adapterCount)
     {
         var count = Math.Min(adapterCount.Get, 8); // Cap at 8 adapters (realistic)
-        var expectedDevices = new List<DeviceEntry>();
+        var expectedDevices = Enumerable.Range(0, count).Select(ExpectedAdapter).ToList();
 
-        for (int i = 0; i < count; i++)
-        {
-            var vram = (i + 1) * 256; // Varying VRAM: 256, 512, 768, 1024, ...
-            // Per DeviceEnumerator contract: VRAM > 512 MB → DiscreteGpu, else IntegratedGpu
-            var kind = vram > 512 ? DeviceKind.DiscreteGpu : DeviceKind.IntegratedGpu;
-            expectedDevices.Add(new DeviceEntry(
-                Kind: kind,
-                DeviceIndex: i,
-                AdapterDescription: $"Adapter {i}",
-                VendorName: i % 2 == 0 ? "NVIDIA" : "AMD",
-                DedicatedVramMb: vram,
-                SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.DirectMl]));
-        }
+        // CPU always present per contract
+        expectedDevices.Add(CpuEntry());
 
-        // Add CPU (always present per contract)
-        expectedDevices.Add(new DeviceEntry(
-            Kind: DeviceKind.Cpu,
-            DeviceIndex: 0,
-            AdapterDescription: "CPU",
-            VendorName: "System",
-            DedicatedVramMb: 0,
-            SharedMemoryMb: 0,
-            SupportedProviders: [ExecutionProviderKind.Cpu]));
-
-        var enumerator = new FakeDeviceEnumerator(expectedDevices);
-        var result = enumerator.GetDevicesAsync().GetAwaiter().GetResult();
+        var result = Enumerate(expectedDevices);
 
         // Each adapter produces exactly one DeviceEntry with correct metadata
-        for (int i = 0; i < count; i++)
-        {
-            var entry = result.FirstOrDefault(d => d.Kind != DeviceKind.Cpu && d.DeviceIndex == i);
-            if (entry is null) return false;
-            if (entry.AdapterDescription != $"Adapter {i}") return false;
-            if (entry.VendorName != (i % 2 == 0 ? "NVIDIA" : "AMD")) return false;
-            if (entry.DedicatedVramMb != (i + 1) * 256) return false;
-        }
-
-        return true;
+        return Enumerable.Range(0, count).All(i => AdapterEntryMatches(result, i));
     }
 
     // Feature: hardware-matrix-routing, Property 2: CPU Device Always Present
@@ -105,55 +73,26 @@ public sealed class DeviceEnumeratorPropertyTests
     private bool CpuDevice_AlwaysPresent(NonNegativeInt gpuCount, bool includeNpu)
     {
         var count = Math.Min(gpuCount.Get, 8);
-        var devices = new List<DeviceEntry>();
 
-        // Add GPU devices (simulating various hardware configs including empty = DXGI failure)
-        for (int i = 0; i < count; i++)
-        {
-            devices.Add(new DeviceEntry(
-                Kind: i % 2 == 0 ? DeviceKind.DiscreteGpu : DeviceKind.IntegratedGpu,
-                DeviceIndex: i,
-                AdapterDescription: $"GPU {i}",
-                VendorName: "NVIDIA",
-                DedicatedVramMb: (i + 1) * 512,
-                SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.DirectMl]));
-        }
+        // GPU devices simulate various hardware configs including empty = DXGI failure
+        var devices = Enumerable.Range(0, count)
+            .Select(i => GpuEntry(
+                i % 2 == 0 ? DeviceKind.DiscreteGpu : DeviceKind.IntegratedGpu,
+                i, (i + 1) * 512))
+            .ToList();
 
-        // Optionally add NPU
         if (includeNpu)
         {
-            devices.Add(new DeviceEntry(
-                Kind: DeviceKind.Npu,
-                DeviceIndex: count,
-                AdapterDescription: "Intel NPU",
-                VendorName: "Intel",
-                DedicatedVramMb: 50,
-                SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.OpenVino]));
+            devices.Add(NpuEntry(count));
         }
 
         // CPU always present per contract
-        devices.Add(new DeviceEntry(
-            Kind: DeviceKind.Cpu,
-            DeviceIndex: 0,
-            AdapterDescription: "CPU",
-            VendorName: "System",
-            DedicatedVramMb: 0,
-            SharedMemoryMb: 0,
-            SupportedProviders: [ExecutionProviderKind.Cpu]));
+        devices.Add(CpuEntry());
 
-        var enumerator = new FakeDeviceEnumerator(devices);
-        var result = enumerator.GetDevicesAsync().GetAwaiter().GetResult();
+        var cpuEntries = Enumerate(devices).Where(d => d.Kind == DeviceKind.Cpu).ToList();
 
-        // Exactly one CPU entry
-        var cpuEntries = result.Where(d => d.Kind == DeviceKind.Cpu).ToList();
-        if (cpuEntries.Count != 1) return false;
-
-        // CPU has DeviceIndex 0
-        if (cpuEntries[0].DeviceIndex != 0) return false;
-
-        return true;
+        // Exactly one CPU entry, and it has DeviceIndex 0
+        return cpuEntries.Count == 1 && cpuEntries[0].DeviceIndex == 0;
     }
 
     // Feature: hardware-matrix-routing, Property 3: NPU Conditional Presence
@@ -178,49 +117,23 @@ public sealed class DeviceEnumeratorPropertyTests
 
     private bool NpuConditionalPresence(bool isIntelCpu, bool isOpenVinoInstalled)
     {
-        var devices = new List<DeviceEntry>();
-
-        // Add a GPU
-        devices.Add(new DeviceEntry(
-            Kind: DeviceKind.DiscreteGpu,
-            DeviceIndex: 0,
-            AdapterDescription: "NVIDIA GeForce RTX 4090",
-            VendorName: "NVIDIA",
-            DedicatedVramMb: 24576,
-            SharedMemoryMb: 0,
-            SupportedProviders: [ExecutionProviderKind.DirectMl]));
+        var devices = new List<DeviceEntry>
+        {
+            GpuEntry(DeviceKind.DiscreteGpu, 0, 24576) with { AdapterDescription = "NVIDIA GeForce RTX 4090" }
+        };
 
         // NPU is included iff Intel CPU AND OpenVINO installed (per DeviceEnumerator contract)
         bool shouldIncludeNpu = isIntelCpu && isOpenVinoInstalled;
         if (shouldIncludeNpu)
         {
-            devices.Add(new DeviceEntry(
-                Kind: DeviceKind.Npu,
-                DeviceIndex: 1,
-                AdapterDescription: "Intel NPU",
-                VendorName: "Intel",
-                DedicatedVramMb: 50,
-                SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.OpenVino]));
+            devices.Add(NpuEntry(1));
         }
 
         // CPU always present
-        devices.Add(new DeviceEntry(
-            Kind: DeviceKind.Cpu,
-            DeviceIndex: 0,
-            AdapterDescription: "CPU",
-            VendorName: "System",
-            DedicatedVramMb: 0,
-            SharedMemoryMb: 0,
-            SupportedProviders: [ExecutionProviderKind.Cpu]));
-
-        var enumerator = new FakeDeviceEnumerator(devices);
-        var result = enumerator.GetDevicesAsync().GetAwaiter().GetResult();
-
-        bool npuPresent = result.Any(d => d.Kind == DeviceKind.Npu);
+        devices.Add(CpuEntry());
 
         // NPU present iff both conditions are true
-        return npuPresent == shouldIncludeNpu;
+        return Enumerate(devices).Any(d => d.Kind == DeviceKind.Npu) == shouldIncludeNpu;
     }
 
     // Feature: hardware-matrix-routing, Property 5: Device List Ordering Invariant
@@ -243,70 +156,93 @@ public sealed class DeviceEnumeratorPropertyTests
     {
         // Generate a random but realistic device list
         var rng = new System.Random(seed.Get);
-        var devices = new List<DeviceEntry>();
         var gpuCount = rng.Next(0, 5);
+        var devices = new List<DeviceEntry>();
 
         for (int i = 0; i < gpuCount; i++)
         {
             var vram = rng.Next(128, 16384);
             var kind = vram > 512 ? DeviceKind.DiscreteGpu : DeviceKind.IntegratedGpu;
-            devices.Add(new DeviceEntry(
-                Kind: kind,
-                DeviceIndex: i,
-                AdapterDescription: $"GPU {i}",
-                VendorName: "NVIDIA",
-                DedicatedVramMb: vram,
-                SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.DirectMl]));
+            devices.Add(GpuEntry(kind, i, vram));
         }
 
         // Maybe add NPU
         if (rng.Next(2) == 1)
         {
-            devices.Add(new DeviceEntry(
-                Kind: DeviceKind.Npu,
-                DeviceIndex: gpuCount,
-                AdapterDescription: "Intel NPU",
-                VendorName: "Intel",
-                DedicatedVramMb: 50,
-                SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.OpenVino]));
+            devices.Add(NpuEntry(gpuCount));
         }
 
         // CPU always present
-        devices.Add(new DeviceEntry(
+        devices.Add(CpuEntry());
+
+        // Apply the same sort the DeviceEnumerator uses (per contract)
+        devices.Sort(CompareKindThenIndex);
+
+        var result = Enumerate(devices);
+
+        // Verify ordering: kind priority ascending (lower enum = higher priority), then index ascending
+        return result.Zip(result.Skip(1)).All(pair => CompareKindThenIndex(pair.First, pair.Second) <= 0);
+    }
+
+    private static int CompareKindThenIndex(DeviceEntry a, DeviceEntry b)
+    {
+        var kindCompare = a.Kind.CompareTo(b.Kind);
+        return kindCompare != 0 ? kindCompare : a.DeviceIndex.CompareTo(b.DeviceIndex);
+    }
+
+    private static string VendorFor(int adapterIndex) => adapterIndex % 2 == 0 ? "NVIDIA" : "AMD";
+
+    private static DeviceEntry ExpectedAdapter(int adapterIndex)
+    {
+        var vram = (adapterIndex + 1) * 256; // Varying VRAM: 256, 512, 768, 1024, ...
+        // Per DeviceEnumerator contract: VRAM > 512 MB → DiscreteGpu, else IntegratedGpu
+        var kind = vram > 512 ? DeviceKind.DiscreteGpu : DeviceKind.IntegratedGpu;
+        return GpuEntry(kind, adapterIndex, vram) with
+        {
+            AdapterDescription = $"Adapter {adapterIndex}",
+            VendorName = VendorFor(adapterIndex)
+        };
+    }
+
+    private static bool AdapterEntryMatches(IReadOnlyList<DeviceEntry> result, int adapterIndex)
+    {
+        var entry = result.FirstOrDefault(d => d.Kind != DeviceKind.Cpu && d.DeviceIndex == adapterIndex);
+        return entry is not null
+            && entry.AdapterDescription == $"Adapter {adapterIndex}"
+            && entry.VendorName == VendorFor(adapterIndex)
+            && entry.DedicatedVramMb == (adapterIndex + 1) * 256;
+    }
+
+    private static IReadOnlyList<DeviceEntry> Enumerate(List<DeviceEntry> devices) =>
+        new FakeDeviceEnumerator(devices).GetDevicesAsync().GetAwaiter().GetResult();
+
+    private static DeviceEntry GpuEntry(DeviceKind kind, int deviceIndex, int vramMb) =>
+        new(
+            Kind: kind,
+            DeviceIndex: deviceIndex,
+            AdapterDescription: $"GPU {deviceIndex}",
+            VendorName: "NVIDIA",
+            DedicatedVramMb: vramMb,
+            SharedMemoryMb: 0,
+            SupportedProviders: [ExecutionProviderKind.DirectMl]);
+
+    private static DeviceEntry NpuEntry(int deviceIndex) =>
+        new(
+            Kind: DeviceKind.Npu,
+            DeviceIndex: deviceIndex,
+            AdapterDescription: "Intel NPU",
+            VendorName: "Intel",
+            DedicatedVramMb: 50,
+            SharedMemoryMb: 0,
+            SupportedProviders: [ExecutionProviderKind.OpenVino]);
+
+    private static DeviceEntry CpuEntry() =>
+        new(
             Kind: DeviceKind.Cpu,
             DeviceIndex: 0,
             AdapterDescription: "CPU",
             VendorName: "System",
             DedicatedVramMb: 0,
             SharedMemoryMb: 0,
-            SupportedProviders: [ExecutionProviderKind.Cpu]));
-
-        // Apply the same sort the DeviceEnumerator uses (per contract)
-        devices.Sort((a, b) =>
-        {
-            var kindCompare = a.Kind.CompareTo(b.Kind);
-            return kindCompare != 0 ? kindCompare : a.DeviceIndex.CompareTo(b.DeviceIndex);
-        });
-
-        var enumerator = new FakeDeviceEnumerator(devices);
-        var result = enumerator.GetDevicesAsync().GetAwaiter().GetResult();
-
-        // Verify ordering: kind priority ascending (lower enum = higher priority), then index ascending
-        for (int i = 1; i < result.Count; i++)
-        {
-            var prev = result[i - 1];
-            var curr = result[i];
-
-            var kindCompare = prev.Kind.CompareTo(curr.Kind);
-            if (kindCompare > 0)
-                return false; // Previous kind has lower priority (higher enum value) — wrong order
-
-            if (kindCompare == 0 && prev.DeviceIndex > curr.DeviceIndex)
-                return false; // Same kind but previous has higher index — wrong order
-        }
-
-        return true;
-    }
+            SupportedProviders: [ExecutionProviderKind.Cpu]);
 }
