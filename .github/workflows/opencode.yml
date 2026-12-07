@@ -32,6 +32,9 @@ jobs:
     with:
       prompt: ${{ inputs.prompt }}
       models-review: console-fireworks-ai/auto
+      # opencode 2.4.5 (what `latest` resolved to) rejects the `run` invocation the action uses ("Unexpected positional argument: run"),
+      # which failed every review. 1.19.6 is the last version that worked; raise it once the action supports 2.x.
+      opencode-version: 1.19.6
       models-fix: console-fireworks-ai/auto
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}

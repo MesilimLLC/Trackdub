@@ -23,6 +23,9 @@ jobs:
     uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-review.yml@60b758e085ed77e4d0f6f8c1ab8524b03691d95f # v1.6.0
     with:
       models-review: console-fireworks-ai/auto
+      # opencode 2.4.5 (what `latest` resolved to) rejects the `run` invocation the action uses ("Unexpected positional argument: run"),
+      # which failed every review. 1.19.6 is the last version that worked; raise it once the action supports 2.x.
+      opencode-version: 1.19.6
       models-fix: console-fireworks-ai/auto
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
