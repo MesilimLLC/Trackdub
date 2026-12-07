@@ -50,7 +50,8 @@ function Assert-Name {
 function Invoke-Dotnet {
     param([string[]]$Args)
     # -m:1 is an MSBuild option; xUnit v4 forwards it to the test app on `dotnet test`, so skip it there.
-    $maxCpu = if ($Args[0] -eq 'test') { @() } else { @('-m:1') }
+    $maxCpu = @()
+    if ($Args[0] -ne 'test') { $maxCpu = @('-m:1') }
     & dotnet @Args @maxCpu
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
