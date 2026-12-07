@@ -41,8 +41,10 @@ public sealed partial class OnnxExecutionProviderSmokeTesterTests
         Assert.Equal(stagePin.AllowTrtInitFallback, smoke.AllowTrtInitFallback);
     }
 
-    [Fact]
-    public void ResolveTtsPoolRequest_OtherFamilies_KeepTheirPoolFamilyAndTrtFallback()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ResolveTtsPoolRequest_OtherFamilies_MatchTheirStagePinRequest(bool requirePreferredProvider)
     {
         var cases = new[]
         {
@@ -50,15 +52,48 @@ public sealed partial class OnnxExecutionProviderSmokeTesterTests
             (Request: Qwen3TtsSmoke with { ModelId = "ResembleAI/chatterbox", ModelAlias = "chatterbox", EngineFamily = "chatterbox" }, Family: "chatterbox"),
             (Request: Qwen3TtsSmoke with { ModelId = "FunAudioLLM/CosyVoice2", ModelAlias = "cosyvoice2", EngineFamily = "cosyvoice" }, Family: "cosyvoice"),
         };
+        var plan = new StageRuntimePlan
+        {
+            Stage = RuntimeStage.Tts,
+            ExecutionProvider = ExecutionProviderKind.Cuda,
+            RequirePreferredExecutionProvider = requirePreferredProvider,
+        };
 
         foreach ((ExecutionProviderSmokeTestRequest request, string family) in cases)
         {
+            OnnxExecutionSessionFactory.PooledSessionRequest stagePin = PooledProviderRequest
+                .ForPlan(plan)
+                .ToSessionRequest(family, CancellationToken.None);
+
             OnnxExecutionProviderSmokeTester.TtsSmokePoolRequest smoke =
                 OnnxExecutionProviderSmokeTester.ResolveTtsPoolRequest(
-                    request with { RequirePreferredExecutionProvider = true });
+                    request with { RequirePreferredExecutionProvider = requirePreferredProvider });
 
             Assert.Equal(family, smoke.EngineFamily);
-            Assert.True(smoke.AllowTrtInitFallback);
+            Assert.Equal(stagePin.AllowTrtInitFallback, smoke.AllowTrtInitFallback);
         }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void ChatterboxSidecarPoolRequest_MatchesTheStageSidecarPin(bool requirePreferredProvider, bool explicitPreference)
+    {
+        ExecutionProviderSmokeTestRequest request = Qwen3TtsSmoke with
+        {
+            ModelId = "ResembleAI/chatterbox",
+            ModelAlias = "chatterbox",
+            EngineFamily = "chatterbox",
+            RequirePreferredExecutionProvider = requirePreferredProvider,
+            HasExplicitProviderPreference = explicitPreference,
+        };
+
+        OnnxExecutionSessionFactory.PooledSessionRequest sidecar =
+            OnnxExecutionProviderSmokeTester.ChatterboxSidecarPoolRequest(request, CancellationToken.None);
+
+        Assert.Equal("chatterbox", sidecar.EngineFamily);
+        Assert.Equal(ExecutionProviderKind.Cpu, sidecar.Provider);
+        Assert.Equal(!requirePreferredProvider, sidecar.AllowTrtInitFallback);
+        Assert.Equal(explicitPreference, sidecar.HasExplicitProviderPreference);
     }
 }

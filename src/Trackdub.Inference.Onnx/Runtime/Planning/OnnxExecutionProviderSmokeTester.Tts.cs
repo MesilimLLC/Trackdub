@@ -53,30 +53,30 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     internal readonly record struct TtsSmokePoolRequest(string EngineFamily, bool AllowTrtInitFallback);
 
     /// <summary>
-    /// Qwen3-TTS pins its talker prefill under its own engine family with
-    /// <see cref="PooledProviderRequest.ForPlan"/>; the smoke builds that same pool key so the
-    /// TTS stage pins the session this warmup created instead of building it again.
+    /// Every TTS engine pins its sessions under its own engine family with TRT init fallback
+    /// allowed only when the plan does not require its provider (<see cref="PooledProviderRequest.ForPlan"/>
+    /// for Qwen3-TTS, Kokoro and CosyVoice; the same rule inline for Chatterbox). The smoke builds
+    /// that same pool key so the TTS stage pins the session this warmup created instead of building it again.
     /// </summary>
     internal static TtsSmokePoolRequest ResolveTtsPoolRequest(ExecutionProviderSmokeTestRequest request)
     {
+        bool allowTrtInitFallback = !request.RequirePreferredExecutionProvider;
         if (IsQwen3TtsModel(request))
         {
-            return new TtsSmokePoolRequest(
-                Qwen3TtsEngine.EngineFamilyName,
-                AllowTrtInitFallback: !request.RequirePreferredExecutionProvider);
+            return new TtsSmokePoolRequest(Qwen3TtsEngine.EngineFamilyName, allowTrtInitFallback);
         }
 
         if (IsChatterboxTtsModel(request))
         {
-            return new TtsSmokePoolRequest("chatterbox", AllowTrtInitFallback: true);
+            return new TtsSmokePoolRequest("chatterbox", allowTrtInitFallback);
         }
 
         if (IsCosyVoiceTtsModel(request))
         {
-            return new TtsSmokePoolRequest("cosyvoice", AllowTrtInitFallback: true);
+            return new TtsSmokePoolRequest("cosyvoice", allowTrtInitFallback);
         }
 
-        return new TtsSmokePoolRequest("kokoro", AllowTrtInitFallback: true);
+        return new TtsSmokePoolRequest("kokoro", allowTrtInitFallback);
     }
 
     private static bool IsQwen3TtsModel(ExecutionProviderSmokeTestRequest request) =>
@@ -144,9 +144,25 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
                 continue;
             }
 
-            await OnnxExecutionSessionFactory.WarmPooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "chatterbox", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, graphPath).ConfigureAwait(false);
+            await OnnxExecutionSessionFactory.WarmPooledSingleAsync(ChatterboxSidecarPoolRequest(request, cancellationToken), graphPath).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Matches the pool key ChatterboxVoiceCloneTtsEngine pins its CPU sidecars under, including the
+    /// TRT init fallback flag and explicit provider preference that the session options fingerprint covers.
+    /// </summary>
+    internal static OnnxExecutionSessionFactory.PooledSessionRequest ChatterboxSidecarPoolRequest(
+        ExecutionProviderSmokeTestRequest request,
+        CancellationToken cancellationToken) =>
+        new()
+        {
+            EngineFamily = "chatterbox",
+            Provider = ExecutionProviderKind.Cpu,
+            HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+            AllowTrtInitFallback = !request.RequirePreferredExecutionProvider,
+            CancellationToken = cancellationToken,
+        };
 
     private static string ResolveChatterboxGraphPath(string onnxDirectory, string graphName, string? variant)
     {
