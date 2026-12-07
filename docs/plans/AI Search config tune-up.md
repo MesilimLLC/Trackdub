@@ -102,7 +102,7 @@ and API task worktrees. No follow-up Worker deployment has occurred.
 
 ## Remaining limits
 
-> **Decommission note (2026-12-07):** The hosted `trackdub-docs-rag` Worker has been deleted. The `trackdub-docs` AI Search instance and `trackdub-docs-corpus` R2 bucket were approved for deletion; do not treat the wrangler acceptance commands below as current operational steps.
+> **Decommission note (2026-12-07):** The hosted `trackdub-docs-rag` Worker has been deleted. The `trackdub-docs` AI Search instance and `trackdub-docs-corpus` R2 bucket were approved for deletion; do not treat the wrangler acceptance commands or the `search_trackdub_docs` content canary below as current operational steps.
 
 - [ ] **Index readiness:** resolve 25 `workers_ai_out_of_capacity_error` items,
   then verify manually since the automated verifier was removed with the sync
