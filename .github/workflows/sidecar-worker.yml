@@ -75,7 +75,7 @@ jobs:
           dotnet-version: '11.0.100'
 
       - name: Run host tests
-        run: dotnet test tools/Trackdub.SidecarHost.Tests -m:1
+        run: dotnet test tools/Trackdub.SidecarHost.Tests
 
 # Live-worker tests stay env-gated OFF in CI (TRACKDUB_SIDECAR_TESTS is not
 # set here): CI runs the cheap suites only; the live evidence is summarized in

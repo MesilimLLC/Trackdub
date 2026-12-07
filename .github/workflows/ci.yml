@@ -221,7 +221,7 @@ jobs:
 
       - name: Test
         shell: bash
-        run: dotnet test Trackdub.slnx -c Release --no-build -m:1
+        run: dotnet test Trackdub.slnx -c Release --no-build
 
   build-macos:
     name: Build & Test (macOS)
@@ -255,4 +255,4 @@ jobs:
 
       - name: Test
         shell: bash
-        run: dotnet test Trackdub.slnx -c Release --no-build -m:1
+        run: dotnet test Trackdub.slnx -c Release --no-build
