@@ -114,3 +114,5 @@ else
   echo "Engines: not warmed; the seeded volume is not tied to this GPU model."
 fi
 echo "Snapshot the AMI or the $DATA_ROOT EBS volume now. Re-run after any image, model list, driver or TensorRT change."
+echo "Restored volumes are slow on first read: set VolumeInitializationRate or Fast Snapshot Restore where the volume is"
+echo "created, or run scripts/docker/preread-worker-files.sh at boot. See docs/handoff/snapsoft-quickstart.md."

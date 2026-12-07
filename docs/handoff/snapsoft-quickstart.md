@@ -135,6 +135,34 @@ Reusing a data-volume snapshot to skip host preparation is not available yet. `d
 the unmounted data disk on every run (`mkfs.xfs -f`), which would erase a restored model cache. The launcher also
 always creates a new data volume. Making this work needs launcher and bootstrap changes.
 
+### First job on a volume restored from a snapshot or AMI
+
+EBS fetches each block of a volume restored from a snapshot from S3 the first time it is read. A worker whose image
+and models are baked into an AMI pays that cost inside its first job, while the job creates its sessions. Measured on
+SnapSoft's AWS Batch worker on 2026-12-03 (`g6.xlarge`, AMI `snapsoft-poc-batch`). The root volume is gp3 at the
+default 125 MiB/s and 3000 IOPS, restored from a snapshot with about 97 GB of data, with no Fast Snapshot Restore and
+no initialization rate:
+
+| Job on the same instance | Total | Session creation (20 sessions) | Inference |
+|---|---|---|---|
+| First (`01a23b94…`) | 1470 s | 1116 s | 59 s |
+| Second (`01a23bf3…`) | 367 s | 198 s | 56 s |
+
+Fix it where the volume is created, in the launch template's block device mapping. Use one of:
+
+- `VolumeInitializationRate`, from 100 to 300 MiB/s. EBS downloads the snapshot at that rate, so the volume
+  is fully initialized after about (snapshot data ÷ rate): about 5 minutes for 97 GB at 300 MiB/s. It is charged
+  by snapshot size and rate.
+- Fast Snapshot Restore on the AMI's snapshot, in every Availability Zone the worker launches in. The volume is fully
+  initialized at creation. It is billed per hour for each Availability Zone it is enabled in.
+
+Raise the volume's `Throughput` above the gp3 default of 125 MiB/s as well. Keep the snapshot small: remove unused
+images and build caches before creating the AMI, because initialization time scales with the data in the snapshot.
+
+Without either, run `scripts/docker/preread-worker-files.sh` as root at boot, before the worker takes its first job.
+It reads only the model files and, with `TRACKDUB_IMAGE` set, the image's layers, in parallel, and prints the time and
+rate. It is limited by the volume's throughput: at 125 MiB/s, 20 GB takes about 2.5 minutes.
+
 To record the image digest on an instance, after the pull, run, with `IMAGE` set to the same image you passed to the launcher:
 
 ```bash
