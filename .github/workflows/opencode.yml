@@ -28,10 +28,13 @@ jobs:
       pull-requests: write
       id-token: write
       actions: read
-    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-bot.yml@ae7e87f9a0f92719e5fe25788eeb5b3e75559250
+    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-bot.yml@ae7e87f9a0f92719e5fe25788eeb5b3e75559250 # registers console-fireworks-ai/auto; v1.6.0 (60b758e) does not
     with:
       prompt: ${{ inputs.prompt }}
       models-review: console-fireworks-ai/auto
+      # opencode 2.4.5 (what `latest` resolved to) rejects the `run` invocation the action uses ("Unexpected positional argument: run"),
+      # which failed every review. 1.19.6 is the last version that worked; raise it once the action supports 2.x.
+      opencode-version: 1.19.6
       models-fix: console-fireworks-ai/auto
     secrets:
       OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}

@@ -49,7 +49,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
     public const string EngineFamilyName = "whisper-onnx";
 
     private const int DefaultMelBins = 80;
-    private const int MaxDecoderContextTokens = 448;
+    internal const int MaxDecoderContextTokens = 448;
     // The 30-second mel window always subsamples to 1500 encoder positions.
     private const int EncoderSequenceLength = 1500;
 
@@ -327,7 +327,11 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                     sessionLease.EncoderSession.RunWithRetry(encoderInputs.Values, cancellationToken: cancellationToken);
                 Tensor<float> hiddenStates = encoderResults.Single(static result => result.Name == "last_hidden_state").AsTensor<float>();
                 chunkLanguage = tokenizer.TryGetLanguageCode(
-                    DetectLanguageToken(sessionLease.DecoderSession, tokenizer, hiddenStates, cancellationToken));
+                    DetectLanguageToken(
+                        WhisperManagedDecoder.Create(sessionLease, tokenizer),
+                        tokenizer,
+                        hiddenStates,
+                        cancellationToken));
             }
 
             if (!string.IsNullOrWhiteSpace(chunkLanguage))
@@ -537,7 +541,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
     }
 
     private static Task<WhisperDecodeResult> GreedyDecodeAsync(
-        InferenceSession decoderSession,
+        WhisperManagedDecoder decoder,
         WhisperTrtRtxRun? boundRun,
         WhisperTokenizerDecoder tokenizer,
         Tensor<float>? encoderHiddenStates,
@@ -548,7 +552,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         int? detectedLanguageToken = tokenizer.TryGetLanguageTokenId(forcedLanguage) ??
                                      (boundRun is not null
                                          ? boundRun.DetectLanguageTokenBound(cancellationToken)
-                                         : DetectLanguageToken(decoderSession, tokenizer, encoderHiddenStates!, cancellationToken));
+                                         : DetectLanguageToken(decoder, tokenizer, encoderHiddenStates!, cancellationToken));
         IReadOnlyList<int> promptTokens = tokenizer.BuildTranscriptionPrompt(detectedLanguageToken);
         string? detectedLanguage = tokenizer.TryGetLanguageCode(detectedLanguageToken);
         var generated = promptTokens.Select(static token => (long)token).ToList();
@@ -567,17 +571,15 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             double? confidence;
             if (boundRun is not null)
             {
-                (nextToken, confidence) = boundRun.DecodeStep(generated, cancellationToken);
+                (nextToken, confidence) = boundRun.DecodeStep(generated, step == 0, cancellationToken);
             }
             else
             {
-                using var decoderInputs = CreateDecoderInputs(generated, encoderHiddenStates!);
-                using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> decoderResults = decoderSession.RunWithRetry(decoderInputs.Values, cancellationToken: cancellationToken);
+                using var decoderInputs = CreateDecoderInputs(generated, encoderHiddenStates!, decoder.PadToken);
+                using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> decoderResults = decoder.Session.RunWithRetry(decoderInputs.Values, cancellationToken: cancellationToken);
                 Tensor<float> logits = decoderResults.Single(static result => result.Name == "logits").AsTensor<float>();
 
-                int sequenceLength = logits.Dimensions[1];
-                int vocabularySize = logits.Dimensions[2];
-                (nextToken, confidence) = SelectNextToken(logits, sequenceLength - 1, vocabularySize, tokenizer);
+                (nextToken, confidence) = SelectNextToken(logits, generated.Count - 1, tokenizer, step == 0);
             }
             if (nextToken == tokenizer.EndOfTranscriptToken || nextToken < 0)
             {
@@ -605,11 +607,12 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         OnnxExecutionSessionFactory.WhisperSessionLease sessionLease,
         WhisperChunkDecodeContext context)
     {
+        WhisperManagedDecoder decoder = WhisperManagedDecoder.Create(sessionLease, context.Tokenizer);
         if (context.BoundRun is not null)
         {
             context.BoundRun.RunEncoder(context.Features, context.CancellationToken);
             return await GreedyDecodeAsync(
-                sessionLease.DecoderSession,
+                decoder,
                 context.BoundRun,
                 context.Tokenizer,
                 encoderHiddenStates: null,
@@ -627,7 +630,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         return await WhisperEncoderOutputLifetime.ConsumeAsync(
             encoderResults,
             hiddenStates => GreedyDecodeAsync(
-                sessionLease.DecoderSession,
+                decoder,
                 context.BoundRun,
                 context.Tokenizer,
                 hiddenStates,
@@ -742,7 +745,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             .FirstOrDefault();
 
     private static int? DetectLanguageToken(
-        InferenceSession decoderSession,
+        WhisperManagedDecoder decoder,
         WhisperTokenizerDecoder tokenizer,
         Tensor<float> encoderHiddenStates,
         CancellationToken cancellationToken)
@@ -752,28 +755,29 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             return null;
         }
 
-        using var decoderInputs = CreateDecoderInputs([tokenizer.DecoderStartToken], encoderHiddenStates);
+        using var decoderInputs = CreateDecoderInputs([tokenizer.DecoderStartToken], encoderHiddenStates, decoder.PadToken);
         using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> decoderResults =
-            decoderSession.RunWithRetry(decoderInputs.Values, cancellationToken: cancellationToken);
+            decoder.Session.RunWithRetry(decoderInputs.Values, cancellationToken: cancellationToken);
         Tensor<float> logits = decoderResults.Single(static result => result.Name == "logits").AsTensor<float>();
 
-        int sequenceLength = logits.Dimensions[1];
-        int bestToken = SelectBestToken(logits, sequenceLength - 1, tokenizer.LanguageTokenIds);
+        // Row 0 belongs to the only real token; any rows after it are padding.
+        int bestToken = SelectBestToken(logits, 0, tokenizer.LanguageTokenIds);
         return bestToken >= 0 ? bestToken : null;
     }
 
     private static (int TokenId, double? Confidence) SelectNextToken(
         Tensor<float> logits,
         int timeIndex,
-        int vocabularySize,
-        WhisperTokenizerDecoder tokenizer)
+        WhisperTokenizerDecoder tokenizer,
+        bool isFirstOutputToken)
     {
+        int vocabularySize = logits.Dimensions[2];
         // Row-span read (Seq2SeqGreedyDecoder.ArgMaxAtPosition precedent) instead of the
         // slow 3-D tensor indexer in the per-token hot loops below.
         if (logits is DenseTensor<float> dense)
         {
             ReadOnlySpan<float> row = dense.Buffer.Span.Slice(timeIndex * vocabularySize, vocabularySize);
-            return SelectNextToken(row, tokenizer);
+            return SelectNextToken(row, tokenizer, isFirstOutputToken);
         }
 
         float[] rowCopy = new float[vocabularySize];
@@ -782,13 +786,15 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             rowCopy[tokenIndex] = logits[0, timeIndex, tokenIndex];
         }
 
-        return SelectNextToken(rowCopy.AsSpan(), tokenizer);
+        return SelectNextToken(rowCopy.AsSpan(), tokenizer, isFirstOutputToken);
     }
 
-    private static (int TokenId, double? Confidence) SelectNextToken(
+    internal static (int TokenId, double? Confidence) SelectNextToken(
         ReadOnlySpan<float> row,
-        WhisperTokenizerDecoder tokenizer)
+        WhisperTokenizerDecoder tokenizer,
+        bool isFirstOutputToken)
     {
+        IReadOnlySet<int> suppressedTokens = tokenizer.GetSuppressedTokens(isFirstOutputToken);
         int vocabularySize = row.Length;
         int bestToken = -1;
         float bestValue = float.NegativeInfinity;
@@ -799,7 +805,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                 continue;
             }
 
-            if (tokenizer.SuppressedTokens.Contains(tokenIndex))
+            if (suppressedTokens.Contains(tokenIndex))
             {
                 continue;
             }
@@ -826,7 +832,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                 continue;
             }
 
-            if (tokenizer.SuppressedTokens.Contains(tokenIndex))
+            if (suppressedTokens.Contains(tokenIndex))
             {
                 continue;
             }
@@ -862,9 +868,12 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         return bestToken;
     }
 
-    private static InputSet CreateDecoderInputs(IReadOnlyList<long> generatedTokens, Tensor<float> encoderHiddenStates)
+    private static InputSet CreateDecoderInputs(
+        IReadOnlyList<long> generatedTokens,
+        Tensor<float> encoderHiddenStates,
+        long? padToken)
     {
-        long[] tokenArray = generatedTokens.ToArray();
+        long[] tokenArray = WhisperManagedDecoder.BuildTokens(generatedTokens, padToken);
         return new InputSet(
         [
             NamedOnnxValue.CreateFromTensor("input_ids", new DenseTensor<long>(tokenArray, [1, tokenArray.Length])),
@@ -947,8 +956,10 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         DecoderOptionsCache.GetOrAdd(decoderModelPath, static path =>
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(path);
-            // Metadata only: a CPU session never touches the TRT plugin.
-            using InferenceSession session = new(path);
+            // This probe only reads input metadata. Skip graph rewrites, which can fail on
+            // FP16 exports during Windows ML's CPU session initialization.
+            using var optionsForMetadata = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL };
+            using InferenceSession session = new(path, optionsForMetadata);
             HashSet<string> inputNames = session.InputMetadata.Keys.ToHashSet(StringComparer.Ordinal);
             // Extra decoder inputs rule out fixed-address binding, but do not invalidate
             // the shape profiles for the two inputs this engine knows how to size.
@@ -1214,10 +1225,11 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         /// </summary>
         internal (int Token, double? Confidence) DecodeStep(
             IReadOnlyList<long> generated,
+            bool isFirstOutputToken,
             CancellationToken cancellationToken) =>
             RunDecoderStep(
                 generated,
-                logits => SelectNextToken(logits, generated.Count - 1, logits.Dimensions[2], tokenizer),
+                logits => SelectNextToken(logits, generated.Count - 1, tokenizer, isFirstOutputToken),
                 cancellationToken);
 
         private TResult RunDecoderStep<TResult>(
@@ -1230,14 +1242,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                 throw new InvalidOperationException("Whisper decoder bindings must be staged by RunEncoder first.");
             }
 
-            for (int index = 0; index < tokens.Count; index++)
-            {
-                inputIds.Backing[index] = tokens[index];
-            }
-            if (tokens.Count < MaxDecoderContextTokens)
-            {
-                Array.Fill(inputIds.Backing, padToken, tokens.Count, MaxDecoderContextTokens - tokens.Count);
-            }
+            WhisperManagedDecoder.WritePaddedTokens(tokens, padToken, inputIds.Backing);
 
             OrtEnv.Instance().CopyTensors(
                 [inputIds.Host, encoderHidden!.Host],

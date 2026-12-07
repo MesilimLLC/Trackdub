@@ -30,8 +30,8 @@
       },
       "LinML.Contracts": {
         "type": "Transitive",
-        "resolved": "0.6.1",
-        "contentHash": "GGQyd7dQenQGcfZNrpzS2ezx6UiJMUZ36+3CvDCTcbf4Yl165pY/dWfXSnSVhUKFV5BgT/7Nj39nLIpOYgGUXA=="
+        "resolved": "0.7.2",
+        "contentHash": "RFYlJMMZFaWkOKP7ZOO0wsHQALt3aOLi4Maw3vDEQ2np0hcqNcgXUX7Pftgzyocz711sa7KMUdy+UDejxp8FkA=="
       },
       "Lucene.Net": {
         "type": "Transitive",
@@ -314,7 +314,7 @@
       "trackdub.inference.onnx": {
         "type": "Project",
         "dependencies": {
-          "LinML.Catalog": "[0.6.1, )",
+          "LinML.Catalog": "[0.7.2, )",
           "MathNet.Numerics": "[5.0.0, )",
           "Microsoft.ML.OnnxRuntime": "[1.32.0, )",
           "Microsoft.ML.OnnxRuntime.Gpu": "[1.32.0, )",
@@ -376,12 +376,12 @@
       },
       "LinML.Catalog": {
         "type": "CentralTransitive",
-        "requested": "[0.6.1, )",
-        "resolved": "0.6.1",
-        "contentHash": "pwQGKlaK8xsHEBbEGDZv+KyFHAePJtKTspHJq5kgLDS/6lDjDBVJSAh+EnAOKQGj3GI4hMNASIxQkWWdtTqmWw==",
+        "requested": "[0.7.2, )",
+        "resolved": "0.7.2",
+        "contentHash": "YS896wb6Uky9txg4RFuXvtKr9T28XdyF5pGGXxH+4Y93ddTCJMiP038dCNi8Y5y8KkTBsnT5/sJFvlnX4rWx6g==",
         "dependencies": {
-          "LinML.Contracts": "0.6.1",
-          "Microsoft.ML.OnnxRuntime.Managed": "1.31.0"
+          "LinML.Contracts": "0.7.2",
+          "Microsoft.ML.OnnxRuntime.Managed": "1.32.0"
         }
       },
       "Lucene.Net.Analysis.Common": {
