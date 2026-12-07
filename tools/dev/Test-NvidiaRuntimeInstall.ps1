@@ -136,7 +136,9 @@ function Test-RealInstall {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $install = Invoke-TrackdubJson @('providers', 'nvidia-runtime', 'install', '--accept-license') 'install'
     $sw.Stop()
-    Add-Result 'install' ($install.Run.ExitCode -eq 0 -and $install.Obj.succeeded) ("exit=$($install.Run.ExitCode) took={0:n0}s {1}" -f $sw.Elapsed.TotalSeconds, $install.Obj.failureDetail)
+    # The CLI omits null properties, so failureDetail is absent on success; StrictMode forbids reading it directly.
+    $failureDetail = $install.Obj.PSObject.Properties['failureDetail']?.Value
+    Add-Result 'install' ($install.Run.ExitCode -eq 0 -and $install.Obj.succeeded) ("exit=$($install.Run.ExitCode) took={0:n0}s {1}" -f $sw.Elapsed.TotalSeconds, $failureDetail)
     if ($install.Run.Stderr) { Write-Host "--- progress ---`n$($install.Run.Stderr)`n----------------" }
 
     Test-MarkerFiles 'marker'
@@ -159,7 +161,9 @@ function Test-ConcurrentInstall {
         Write-Host 'Concurrency step skipped: needs -Clean so there is something to download.'
         return
     }
-    Remove-Item $script:installRoot -Recurse -Force
+    if (Test-Path $script:installRoot) {
+        Remove-Item $script:installRoot -Recurse -Force
+    }
     $procs = 1..2 | ForEach-Object {
         $out = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-c$_.out"
         $err = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-c$_.err"
@@ -169,8 +173,18 @@ function Test-ConcurrentInstall {
                 -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
         }
     }
-    # WaitForExit() (not Wait-Process) so ExitCode is populated for -NoNewWindow processes.
-    $procs | ForEach-Object { $_.Proc.WaitForExit() }
+    # WaitForExit(ms) (not Wait-Process) so ExitCode is populated for -NoNewWindow processes.
+    # The lock wait is 2 h and the slowest archive is large, so allow a generous bound, then fail the step.
+    $timeoutMs = 3 * 60 * 60 * 1000
+    $hung = @()
+    foreach ($p in $procs) {
+        if (-not $p.Proc.WaitForExit($timeoutMs)) {
+            $hung += $p.Proc.Id
+            $p.Proc.Kill($true)
+            $p.Proc.WaitForExit()
+        }
+    }
+    Add-Result 'concurrent installs finish in time' ($hung.Count -eq 0) $(if ($hung.Count) { "killed hung process(es): $($hung -join ',')" } else { 'both exited' })
     $codes = $procs | ForEach-Object { $_.Proc.ExitCode }
     $waiters = @($procs | Where-Object { (Get-Content $_.Err -Raw) -match 'Waiting for another Trackdub install' })
     Add-Result 'concurrent installs both succeed' (@($codes | Where-Object { $_ -ne 0 }).Count -eq 0) "exit codes: $($codes -join ',')"
