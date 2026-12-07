@@ -107,6 +107,35 @@ public class RuntimeStageWarmupCoordinatorTests
         Assert.False(counters.ContainsKey("stageWarmupFailure"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WarmAsync_PassesThePlansProviderRequirementToTheSmoke(bool requirePreferredProvider)
+    {
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = req => RunnablePlan(req) with
+            {
+                RequirePreferredExecutionProvider = requirePreferredProvider,
+            },
+        };
+        ExecutionProviderSmokeTestRequest? capturedSmoke = null;
+        var smoke = new FakeExecutionProviderSmokeTester(req =>
+        {
+            capturedSmoke = req;
+            return new ExecutionProviderSmokeTestResult(true);
+        });
+        var coordinator = new RuntimeStageWarmupCoordinator(planner, smoke);
+
+        StageWarmupResult result = await coordinator.WarmAsync(
+            new StageWarmupRequest(RuntimeStage.Tts, Selections()),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.NotNull(capturedSmoke);
+        Assert.Equal(requirePreferredProvider, capturedSmoke!.RequirePreferredExecutionProvider);
+    }
+
     [Fact]
     public async Task WarmAsync_NonRunnablePlan_AttemptsNothingAndNeverSmokes()
     {

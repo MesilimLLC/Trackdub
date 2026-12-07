@@ -12,7 +12,7 @@
 ## Testing
 
 - [ ] `dotnet build Trackdub.slnx -m:1`
-- [ ] `dotnet test Trackdub.slnx -m:1`
+- [ ] `dotnet test Trackdub.slnx`
 - [ ] Targeted tests only
 - [ ] Not run, with justification below
 
