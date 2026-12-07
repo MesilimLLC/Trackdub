@@ -289,6 +289,7 @@ public sealed class RuntimeStageWarmupCoordinator(
             {
                 NonEvictingWarmup = true,
                 HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
+                RequirePreferredExecutionProvider = plan.RequirePreferredExecutionProvider,
             },
             cancellationToken);
 

@@ -4,6 +4,7 @@ using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.ExecutionProviders;
 using Trackdub.Inference.Onnx.Qwen3Asr;
+using Trackdub.Inference.Onnx.Qwen3Tts;
 using Trackdub.Inference.Onnx.NemotronAsr;
 using Trackdub.Inference.Onnx.OpusMt;
 using Trackdub.Inference.Onnx.ParakeetTdt;
@@ -28,9 +29,9 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         CancellationToken cancellationToken)
     {
         string modelPath = ResolveTtsProbeModelPath(request);
-        string poolFamily = ResolveTtsPoolFamily(request);
+        TtsSmokePoolRequest poolRequest = ResolveTtsPoolRequest(request);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, modelPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolRequest.EngineFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = poolRequest.AllowTrtInitFallback }, modelPath)
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
 
@@ -48,20 +49,38 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         }
     }
 
-    private static string ResolveTtsPoolFamily(ExecutionProviderSmokeTestRequest request)
+    /// <summary>Engine family and TRT init fallback setting the TTS smoke session is pooled under.</summary>
+    internal readonly record struct TtsSmokePoolRequest(string EngineFamily, bool AllowTrtInitFallback);
+
+    /// <summary>
+    /// Every TTS engine pins its sessions under its own engine family with TRT init fallback
+    /// allowed only when the plan does not require its provider (<see cref="PooledProviderRequest.ForPlan"/>
+    /// for Qwen3-TTS, Kokoro and CosyVoice; the same rule inline for Chatterbox). The smoke builds
+    /// that same pool key so the TTS stage pins the session this warmup created instead of building it again.
+    /// </summary>
+    internal static TtsSmokePoolRequest ResolveTtsPoolRequest(ExecutionProviderSmokeTestRequest request)
     {
+        bool allowTrtInitFallback = !request.RequirePreferredExecutionProvider;
+        if (IsQwen3TtsModel(request))
+        {
+            return new TtsSmokePoolRequest(Qwen3TtsEngine.EngineFamilyName, allowTrtInitFallback);
+        }
+
         if (IsChatterboxTtsModel(request))
         {
-            return "chatterbox";
+            return new TtsSmokePoolRequest("chatterbox", allowTrtInitFallback);
         }
 
         if (IsCosyVoiceTtsModel(request))
         {
-            return "cosyvoice";
+            return new TtsSmokePoolRequest("cosyvoice", allowTrtInitFallback);
         }
 
-        return "kokoro";
+        return new TtsSmokePoolRequest("kokoro", allowTrtInitFallback);
     }
+
+    private static bool IsQwen3TtsModel(ExecutionProviderSmokeTestRequest request) =>
+        string.Equals(request.EngineFamily, Qwen3TtsEngine.EngineFamilyName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Creates pooled TRT-pinned sessions for every remaining CosyVoice graph so a hard
@@ -125,9 +144,25 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
                 continue;
             }
 
-            await OnnxExecutionSessionFactory.WarmPooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "chatterbox", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, graphPath).ConfigureAwait(false);
+            await OnnxExecutionSessionFactory.WarmPooledSingleAsync(ChatterboxSidecarPoolRequest(request, cancellationToken), graphPath).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Matches the pool key ChatterboxVoiceCloneTtsEngine pins its CPU sidecars under, including the
+    /// TRT init fallback flag and explicit provider preference that the session options fingerprint covers.
+    /// </summary>
+    internal static OnnxExecutionSessionFactory.PooledSessionRequest ChatterboxSidecarPoolRequest(
+        ExecutionProviderSmokeTestRequest request,
+        CancellationToken cancellationToken) =>
+        new()
+        {
+            EngineFamily = "chatterbox",
+            Provider = ExecutionProviderKind.Cpu,
+            HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+            AllowTrtInitFallback = !request.RequirePreferredExecutionProvider,
+            CancellationToken = cancellationToken,
+        };
 
     private static string ResolveChatterboxGraphPath(string onnxDirectory, string graphName, string? variant)
     {

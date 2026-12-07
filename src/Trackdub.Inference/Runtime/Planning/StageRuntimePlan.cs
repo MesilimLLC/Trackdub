@@ -127,6 +127,13 @@ public sealed record ExecutionProviderSmokeTestRequest(
     public bool AllowPolicyProviderSelection { get; init; }
 
     /// <summary>
+    /// Mirrors <see cref="StageRuntimePlan.RequirePreferredExecutionProvider"/>. Smokes that warm a
+    /// session the stage later reuses build the same pool key from it, because the TRT init
+    /// fallback setting is part of the session options fingerprint.
+    /// </summary>
+    public bool RequirePreferredExecutionProvider { get; init; }
+
+    /// <summary>
     /// Set only by optimization-only warmup callers: a GenAI smoke must then never evict
     /// a resident model (or wait for eviction headroom) to make room. When loading the
     /// target model would require eviction, the smoke reports
