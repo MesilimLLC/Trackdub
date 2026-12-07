@@ -6,15 +6,17 @@ TEST_ROOT="$(mktemp -d)"
 cleanup() { rm -rf -- "$TEST_ROOT"; }
 trap cleanup EXIT
 
-# Real dd does the reads; the wrapper records each call. docker is a stub, so no daemon is used.
+# Real dd does the reads; each wrapper call writes to its own file. docker is a stub, so no daemon is used.
 REAL_DD="$(command -v dd)"
-mkdir -p "$TEST_ROOT/bin"
-cat > "$TEST_ROOT/bin/dd" <<MOCK
+export REAL_DD
+mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/dd-calls"
+cat > "$TEST_ROOT/bin/dd" <<'MOCK'
 #!/usr/bin/env bash
-flock "\$TEST_LOG.lock" printf '%s\n' "\$*" >> "\$TEST_LOG" || exit 1
-[[ -z "\${FAKE_DD_FAIL:-}" ]] || exit 1
-[[ -z "\${FAKE_DD_LOG_ONLY:-}" ]] || exit 0
-exec "$REAL_DD" "\$@"
+log_file="$(mktemp "$TEST_LOG_DIR/call.XXXXXXXX")"
+printf '%s\n' "$*" > "$log_file"
+[[ -z "${FAKE_DD_FAIL:-}" ]] || exit 1
+[[ -z "${FAKE_DD_LOG_ONLY:-}" ]] || exit 0
+exec "$REAL_DD" "$@"
 MOCK
 cat > "$TEST_ROOT/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
@@ -25,6 +27,7 @@ MOCK
 chmod +x "$TEST_ROOT/bin/"*
 export PATH="$TEST_ROOT/bin:$PATH"
 export TEST_LOG="$TEST_ROOT/calls"
+export TEST_LOG_DIR="$TEST_ROOT/dd-calls"
 export TRACKDUB_DATA_ROOT="$TEST_ROOT/data"
 export TRACKDUB_PREREAD_CHUNK_MIB=1
 unset TRACKDUB_IMAGE TRACKDUB_PREREAD_JOBS FAKE_DD_FAIL FAKE_DD_LOG_ONLY FAKE_IMAGE_LAYERS
@@ -39,8 +42,13 @@ printf 'x' > "$TEST_ROOT/layer2/libonnxruntime.so"
 
 run() {
   : > "$TEST_LOG"
+  rm -f "$TEST_LOG_DIR"/*
   local status=0
   bash "$REPO_ROOT/scripts/docker/preread-worker-files.sh" "$@" > "$TEST_ROOT/output" 2>&1 || status=$?
+  local -a call_logs=("$TEST_LOG_DIR"/*)
+  if [[ -e "${call_logs[0]}" ]]; then
+    cat "${call_logs[@]}" > "$TEST_LOG"
+  fi
   return "$status"
 }
 
