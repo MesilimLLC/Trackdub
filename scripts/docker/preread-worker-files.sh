@@ -7,10 +7,10 @@
 # Prefer fixing this where the volume is created, because it is predictable and needs no boot step. Either:
 #   - set VolumeInitializationRate (100-300 MiB/s) on the volume or the launch template's block device mapping; or
 #   - enable Fast Snapshot Restore for the snapshot in the worker's Availability Zones.
-# Run this script when neither is set. It is limited by the volume's throughput: gp3 defaults to 125 MiB/s, which is
-# about 2.5 minutes for 20 GB, so raise Throughput on the volume as well.
+# Run this script when neither is set. The volume's throughput caps it: the two POC model sets are over 20 GB, so at
+# the gp3 default of 125 MiB/s it takes at least 2.5 minutes. Raise Throughput on the volume as well.
 #
-# Run as root on the host, before the worker takes its first job:
+# Run as root on the host before the worker can take a job; on AWS Batch, before the ECS agent starts:
 #   TRACKDUB_IMAGE=ghcr.io/mesilimllc/trackdub:sha-<commit>-server ./scripts/docker/preread-worker-files.sh
 #
 # Arguments: directories or files to read. Default: $TRACKDUB_DATA_ROOT/models.
@@ -45,7 +45,7 @@ if [[ -n "${TRACKDUB_IMAGE:-}" ]]; then
       [[ -n "$dir" && "$dir" != '<no value>' ]] && paths+=("$dir")
     done
   else
-    echo "Image layers not read: Docker uses the '${driver:-unknown}' store, not overlay2. Pass its directory as an argument."
+    echo "Image layers not read: Docker uses the '${driver:-unknown}' store, not overlay2. Pass the directory that holds the image's layers as an argument."
   fi
 fi
 
