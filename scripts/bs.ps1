@@ -48,8 +48,12 @@ function Assert-Name {
 }
 
 function Invoke-Dotnet {
-    param([string[]]$Args)
-    & dotnet @Args -m:1
+    # Not named Args: that would shadow the automatic $args and the call would pass no arguments.
+    param([string[]]$DotnetArgs)
+    # -m:1 is an MSBuild option; xUnit v4 forwards it to the test app on `dotnet test`, so skip it there.
+    $maxCpu = @()
+    if ($DotnetArgs[0] -ne 'test') { $maxCpu = @('-m:1') }
+    & dotnet @DotnetArgs @maxCpu
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 

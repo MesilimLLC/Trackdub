@@ -55,7 +55,7 @@ jobs:
       - name: Run Report Export Tests
         run: >-
           dotnet test tests/Trackdub.Benchmarks.Tests
-          -c Release --no-build -m:1
+          -c Release --no-build
           --filter "FullyQualifiedName~BenchmarkReportExportTests"
 
       - name: Validate Mock Matrix JSON Output
