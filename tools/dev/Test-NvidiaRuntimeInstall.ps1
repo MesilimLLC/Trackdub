@@ -40,6 +40,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Checked before any $env:LOCALAPPDATA use: it is null off Windows, which would fail Join-Path with an opaque error.
+# [Environment]::OSVersion works on Windows PowerShell 5.1, which has no $IsWindows.
+if ([Environment]::OSVersion.Platform -ne 'Win32NT') { throw 'The NVIDIA runtime install is Windows only.' }
+
 $script:results = [System.Collections.Generic.List[object]]::new()
 $script:installRoot = Join-Path $env:LOCALAPPDATA 'Trackdub\nvidia-runtime'
 $script:stderrFile = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-$([guid]::NewGuid().ToString('N')).err"
@@ -57,7 +61,9 @@ function Add-Result([string]$Name, [bool]$Passed, [string]$Detail) {
 }
 
 function Invoke-Trackdub([string[]]$CliArgs) {
-    # stdout carries the JSON payload; stderr carries progress lines.
+    # stdout carries the JSON payload; stderr carries progress lines. On Windows PowerShell 5.1 a redirected native
+    # stderr line is a terminating error under 'Stop', so relax the preference for this call only.
+    $ErrorActionPreference = 'Continue'
     $stdout = & $script:cli @CliArgs 2>$script:stderrFile
     [pscustomobject]@{
         ExitCode = $LASTEXITCODE
@@ -90,8 +96,6 @@ function Assert-Prerequisites {
     if (-not $AcceptLicense) {
         throw 'Refusing to download several GB of NVIDIA redistributables without -AcceptLicense. Review https://docs.nvidia.com/cuda/eula/index.html first.'
     }
-    # Windows PowerShell 5.1 has no $IsWindows.
-    if ([Environment]::OSVersion.Platform -ne 'Win32NT') { throw 'The NVIDIA runtime install is Windows only.' }
     if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
         throw 'nvidia-smi not found: no NVIDIA driver installed. Nothing to test here.'
     }
