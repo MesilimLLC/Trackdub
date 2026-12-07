@@ -2,7 +2,6 @@
 using Trackdub.Domain;
 using Trackdub.TestDoubles;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -33,8 +32,13 @@ public sealed class DeviceEnumeratorPropertyTests
     ///
     /// **Validates: Requirements 1.1**
     /// </summary>
-    [Property(MaxTest = 200)]
-    public bool DeviceEnumeration_ProducesCorrectEntries(PositiveInt adapterCount)
+    [Fact]
+    public void DeviceEnumeration_ProducesCorrectEntries_Property() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            Arb.Default.PositiveInt(),
+            adapterCount => DeviceEnumeration_ProducesCorrectEntries(adapterCount)));
+
+    private bool DeviceEnumeration_ProducesCorrectEntries(PositiveInt adapterCount)
     {
         var count = Math.Min(adapterCount.Get, 8); // Cap at 8 adapters (realistic)
         var expectedDevices = new List<DeviceEntry>();
@@ -90,8 +94,15 @@ public sealed class DeviceEnumeratorPropertyTests
     ///
     /// **Validates: Requirements 1.2, 1.5**
     /// </summary>
-    [Property(MaxTest = 200)]
-    public bool CpuDevice_AlwaysPresent(NonNegativeInt gpuCount, bool includeNpu)
+    [Fact]
+    public void CpuDevice_AlwaysPresent_Property() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            Arb.Default.NonNegativeInt(),
+            gpuCount => Prop.ForAll(
+                Arb.Default.Bool(),
+                includeNpu => CpuDevice_AlwaysPresent(gpuCount, includeNpu))));
+
+    private bool CpuDevice_AlwaysPresent(NonNegativeInt gpuCount, bool includeNpu)
     {
         var count = Math.Min(gpuCount.Get, 8);
         var devices = new List<DeviceEntry>();
@@ -157,8 +168,15 @@ public sealed class DeviceEnumeratorPropertyTests
     ///
     /// **Validates: Requirements 1.3, 5.10**
     /// </summary>
-    [Property(MaxTest = 200)]
-    public bool NpuConditionalPresence(bool isIntelCpu, bool isOpenVinoInstalled)
+    [Fact]
+    public void NpuConditionalPresence_Property() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            Arb.Default.Bool(),
+            isIntelCpu => Prop.ForAll(
+                Arb.Default.Bool(),
+                isOpenVinoInstalled => NpuConditionalPresence(isIntelCpu, isOpenVinoInstalled))));
+
+    private bool NpuConditionalPresence(bool isIntelCpu, bool isOpenVinoInstalled)
     {
         var devices = new List<DeviceEntry>();
 
@@ -215,8 +233,13 @@ public sealed class DeviceEnumeratorPropertyTests
     ///
     /// **Validates: Requirements 1.7**
     /// </summary>
-    [Property(MaxTest = 200)]
-    public bool DeviceListOrdering_Invariant(PositiveInt seed)
+    [Fact]
+    public void DeviceListOrdering_Invariant_Property() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            Arb.Default.PositiveInt(),
+            seed => DeviceListOrdering_Invariant(seed)));
+
+    private bool DeviceListOrdering_Invariant(PositiveInt seed)
     {
         // Generate a random but realistic device list
         var rng = new System.Random(seed.Get);

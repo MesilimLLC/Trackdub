@@ -110,7 +110,7 @@ public sealed class ManifestGovernancePropertyTests : IDisposable
             .SelectMany(e => e.Aliases)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        Prop.ForAll(Arb.From<NonEmptyString>(), randomAlias =>
+        Prop.ForAll<NonEmptyString>(randomAlias =>
         {
             string alias = randomAlias.Get;
 

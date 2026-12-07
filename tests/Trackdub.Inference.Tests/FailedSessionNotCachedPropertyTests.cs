@@ -3,7 +3,6 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 using FsCheck;
-using FsCheck.Xunit;
 using Microsoft.ML.OnnxRuntime;
 
 namespace Trackdub.Inference.Tests;
@@ -73,8 +72,13 @@ public sealed class FailedSessionNotCachedPropertyTests
     ///
     /// **Validates: Requirements 3.4, 3.5**
     /// </summary>
-    [Property(MaxTest = 100, Arbitrary = [typeof(FailedSessionNotCachedPropertyTests)])]
-    public bool FailedFactory_DoesNotCache_AndPropagatesException(FailedSessionInput input)
+    [Fact]
+    public void FailedFactory_DoesNotCache_AndPropagatesException() =>
+        PropertyTestRunner.Run(100, Prop.ForAll(
+            FailedSessionInputArb(),
+            input => FailedFactory_DoesNotCache_AndPropagatesException_Holds(input)));
+
+    private bool FailedFactory_DoesNotCache_AndPropagatesException_Holds(FailedSessionInput input)
     {
         using var pool = new InferenceSessionPool(maxSessions: 4);
 

@@ -1,7 +1,7 @@
+using Xunit;
 using System.Security.Cryptography;
 using System.Text;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -9,8 +9,10 @@ namespace Trackdub.Licensing.Tests;
 // **Validates: Requirements 2.1, 2.2**
 public sealed class FingerprintDeterminismTests
 {
-    [Property(MaxTest = 100)]
-    public Property Fingerprint_is_deterministic_for_any_input()
+    [Fact]
+    public void Fingerprint_is_deterministic_for_any_input() => PropertyTestRunner.Run(100, Fingerprint_is_deterministic_for_any_input_Property());
+
+    private Property Fingerprint_is_deterministic_for_any_input_Property()
     {
         return Prop.ForAll(Arb.Default.NonEmptyString(), nes =>
         {

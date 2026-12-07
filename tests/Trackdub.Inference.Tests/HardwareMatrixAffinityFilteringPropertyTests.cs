@@ -1,3 +1,4 @@
+using Xunit;
 // Feature: hardware-matrix-routing, Property 9: Affinity Rule Override
 // Feature: hardware-matrix-routing, Property 10: Provider Constraint Filtering
 // Feature: hardware-matrix-routing, Property 18: Memory Exclusion and Ranking
@@ -5,7 +6,6 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -32,8 +32,10 @@ public sealed class HardwareMatrixAffinityFilteringPropertyTests
     ///
     /// **Validates: Requirements 2.4**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property AffinityRule_PinnedDevice_AppearsAtRank1()
+    [Fact]
+    public void AffinityRule_PinnedDevice_AppearsAtRank1() => PropertyTestRunner.Run(100, AffinityRule_PinnedDevice_AppearsAtRank1_Property());
+
+    private Property AffinityRule_PinnedDevice_AppearsAtRank1_Property()
     {
         return Prop.ForAll(
             AffinityScenarioArb(),
@@ -92,8 +94,10 @@ public sealed class HardwareMatrixAffinityFilteringPropertyTests
     ///
     /// **Validates: Requirements 2.5**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property ProviderConstraint_NoDeviceHasDisallowedEP()
+    [Fact]
+    public void ProviderConstraint_NoDeviceHasDisallowedEP() => PropertyTestRunner.Run(100, ProviderConstraint_NoDeviceHasDisallowedEP_Property());
+
+    private Property ProviderConstraint_NoDeviceHasDisallowedEP_Property()
     {
         return Prop.ForAll(
             ProviderFilteringScenarioArb(),
@@ -146,8 +150,10 @@ public sealed class HardwareMatrixAffinityFilteringPropertyTests
     ///
     /// **Validates: Requirements 11.3, 12.4**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property MemoryExclusion_DeviceExceedingVram_IsExcluded()
+    [Fact]
+    public void MemoryExclusion_DeviceExceedingVram_IsExcluded() => PropertyTestRunner.Run(100, MemoryExclusion_DeviceExceedingVram_IsExcluded_Property());
+
+    private Property MemoryExclusion_DeviceExceedingVram_IsExcluded_Property()
     {
         return Prop.ForAll(
             MemoryExclusionScenarioArb(),
@@ -172,8 +178,10 @@ public sealed class HardwareMatrixAffinityFilteringPropertyTests
     ///
     /// **Validates: Requirements 12.4**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property MemoryPenalty_DeviceAbove50Percent_HasReducedHeadroom()
+    [Fact]
+    public void MemoryPenalty_DeviceAbove50Percent_HasReducedHeadroom() => PropertyTestRunner.Run(100, MemoryPenalty_DeviceAbove50Percent_HasReducedHeadroom_Property());
+
+    private Property MemoryPenalty_DeviceAbove50Percent_HasReducedHeadroom_Property()
     {
         return Prop.ForAll(
             MemoryPenaltyScenarioArb(),
@@ -200,8 +208,10 @@ public sealed class HardwareMatrixAffinityFilteringPropertyTests
     ///
     /// **Validates: Requirements 13.4**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property MemoryUnknown_VramZero_NotExcludedButRankedLower()
+    [Fact]
+    public void MemoryUnknown_VramZero_NotExcludedButRankedLower() => PropertyTestRunner.Run(100, MemoryUnknown_VramZero_NotExcludedButRankedLower_Property());
+
+    private Property MemoryUnknown_VramZero_NotExcludedButRankedLower_Property()
     {
         return Prop.ForAll(
             VramZeroScenarioArb(),

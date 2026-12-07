@@ -1,5 +1,5 @@
+using Xunit;
 using FsCheck;
-using FsCheck.Xunit;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Trackdub.Licensing.Tests;
@@ -16,8 +16,10 @@ public sealed class GracefulDegradationTests : IDisposable
         Directory.CreateDirectory(_tempDir);
     }
 
-    [Property(MaxTest = 100)]
-    public Property InitializeAsync_never_throws_for_arbitrary_token_content()
+    [Fact]
+    public void InitializeAsync_never_throws_for_arbitrary_token_content() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_for_arbitrary_token_content_Property());
+
+    private Property InitializeAsync_never_throws_for_arbitrary_token_content_Property()
     {
         return Prop.ForAll(Arb.Default.String(), tokenContent =>
         {
@@ -46,8 +48,10 @@ public sealed class GracefulDegradationTests : IDisposable
         });
     }
 
-    [Property(MaxTest = 100)]
-    public Property InitializeAsync_never_throws_when_fingerprint_provider_throws()
+    [Fact]
+    public void InitializeAsync_never_throws_when_fingerprint_provider_throws() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_when_fingerprint_provider_throws_Property());
+
+    private Property InitializeAsync_never_throws_when_fingerprint_provider_throws_Property()
     {
         var tokenGen = from sub in Arb.Default.NonEmptyString().Generator.Select(s => s.Get)
                        from tier in Gen.Elements("free", "pro")
@@ -78,8 +82,10 @@ public sealed class GracefulDegradationTests : IDisposable
         });
     }
 
-    [Property(MaxTest = 100)]
-    public Property InitializeAsync_never_throws_for_invalid_jwt_structures()
+    [Fact]
+    public void InitializeAsync_never_throws_for_invalid_jwt_structures() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_for_invalid_jwt_structures_Property());
+
+    private Property InitializeAsync_never_throws_for_invalid_jwt_structures_Property()
     {
         // Generate strings with wrong dot counts: no dots, one dot, two dots (but garbage), four dots
         var invalidStructureGen = Gen.OneOf(
@@ -111,8 +117,10 @@ public sealed class GracefulDegradationTests : IDisposable
         });
     }
 
-    [Property(MaxTest = 100)]
-    public Property InitializeAsync_never_throws_for_random_byte_content()
+    [Fact]
+    public void InitializeAsync_never_throws_for_random_byte_content() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_for_random_byte_content_Property());
+
+    private Property InitializeAsync_never_throws_for_random_byte_content_Property()
     {
         return Prop.ForAll(Arb.Default.Byte().Generator.ArrayOf().ToArbitrary(), randomBytes =>
         {
@@ -143,8 +151,10 @@ public sealed class GracefulDegradationTests : IDisposable
         });
     }
 
-    [Property(MaxTest = 100)]
-    public Property InitializeAsync_never_throws_for_valid_base64_but_invalid_json()
+    [Fact]
+    public void InitializeAsync_never_throws_for_valid_base64_but_invalid_json() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_for_valid_base64_but_invalid_json_Property());
+
+    private Property InitializeAsync_never_throws_for_valid_base64_but_invalid_json_Property()
     {
         // Three base64url-encoded segments that decode but aren't valid JSON or claims
         var garbageBase64Gen = Gen.ArrayOf(3, Arb.Default.NonEmptyString().Generator)

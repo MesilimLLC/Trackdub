@@ -1,10 +1,10 @@
+using Xunit;
 // Feature: hardware-matrix-routing, Property 16: Small Model iGPU Preference
 // Feature: hardware-matrix-routing, Property 17: Large Model dGPU Preference
 
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -56,8 +56,10 @@ public sealed class HardwareMatrixGpuPreferencePropertyTests
     ///
     /// **Validates: Requirements 7.2**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property SmallModel_iGPU_ScoresHigherThan_dGPU()
+    [Fact]
+    public void SmallModel_iGPU_ScoresHigherThan_dGPU() => PropertyTestRunner.Run(100, SmallModel_iGPU_ScoresHigherThan_dGPU_Property());
+
+    private Property SmallModel_iGPU_ScoresHigherThan_dGPU_Property()
     {
         return Prop.ForAll(
             SmallModelScenarioArb(),
@@ -124,8 +126,10 @@ public sealed class HardwareMatrixGpuPreferencePropertyTests
     ///
     /// **Validates: Requirements 7.3**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property LargeModel_dGPU_ScoresHigherThan_iGPU()
+    [Fact]
+    public void LargeModel_dGPU_ScoresHigherThan_iGPU() => PropertyTestRunner.Run(100, LargeModel_dGPU_ScoresHigherThan_iGPU_Property());
+
+    private Property LargeModel_dGPU_ScoresHigherThan_iGPU_Property()
     {
         return Prop.ForAll(
             LargeModelScenarioArb(),

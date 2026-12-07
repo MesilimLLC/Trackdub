@@ -3,7 +3,6 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -110,8 +109,13 @@ public sealed class SessionPoolKeyDiscriminationPropertyTests
     ///
     /// **Validates: Requirements 3.2**
     /// </summary>
-    [Property(MaxTest = 200, Arbitrary = [typeof(SessionPoolKeyDiscriminationPropertyTests)])]
-    public bool DeviceId_Discrimination_DifferentDeviceIds_AreNotEqual(DeviceIdDiscriminationInput input)
+    [Fact]
+    public void DeviceId_Discrimination_DifferentDeviceIds_AreNotEqual_Property() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            DeviceIdInputArb(),
+            input => DeviceId_Discrimination_DifferentDeviceIds_AreNotEqual(input)));
+
+    private bool DeviceId_Discrimination_DifferentDeviceIds_AreNotEqual(DeviceIdDiscriminationInput input)
     {
         var pathHash = SessionPoolKey.HashPath($@"C:\Models\model_{input.PathSuffix}.onnx");
 
@@ -144,8 +148,13 @@ public sealed class SessionPoolKeyDiscriminationPropertyTests
     ///
     /// **Validates: Requirements 3.2**
     /// </summary>
-    [Property(MaxTest = 200, Arbitrary = [typeof(SessionPoolKeyDiscriminationPropertyTests)])]
-    public bool Provider_Discrimination_DifferentProviders_AreNotEqual(ProviderDiscriminationInput input)
+    [Fact]
+    public void Provider_Discrimination_DifferentProviders_AreNotEqual_Property() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            ProviderInputArb(),
+            input => Provider_Discrimination_DifferentProviders_AreNotEqual(input)));
+
+    private bool Provider_Discrimination_DifferentProviders_AreNotEqual(ProviderDiscriminationInput input)
     {
         var pathHash = SessionPoolKey.HashPath($@"C:\Models\model_{input.PathSuffix}.onnx");
 
@@ -178,8 +187,11 @@ public sealed class SessionPoolKeyDiscriminationPropertyTests
     ///
     /// **Validates: Requirements 3.2**
     /// </summary>
-    [Property(MaxTest = 200)]
-    public bool NullVsNonNull_DeviceId_AreNotEqual()
+    [Fact]
+    public void NullVsNonNull_DeviceId_AreNotEqual() =>
+        Assert.True(NullVsNonNull_DeviceId_AreNotEqual_Holds());
+
+    private bool NullVsNonNull_DeviceId_AreNotEqual_Holds()
     {
         // Test null vs each non-null device ID (1–7) with fixed base fields.
         // DeviceId=0 vs null is a known hash collision, so we test it separately for equality only.

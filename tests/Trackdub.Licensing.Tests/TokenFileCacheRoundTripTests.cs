@@ -1,5 +1,5 @@
+using Xunit;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -15,8 +15,10 @@ public sealed class TokenFileCacheRoundTripTests : IDisposable
         Directory.CreateDirectory(_tempDir);
     }
 
-    [Property(MaxTest = 100)]
-    public Property Token_written_and_read_back_is_byte_identical()
+    [Fact]
+    public void Token_written_and_read_back_is_byte_identical() => PropertyTestRunner.Run(100, Token_written_and_read_back_is_byte_identical_Property());
+
+    private Property Token_written_and_read_back_is_byte_identical_Property()
     {
         // Generate valid JWT-like token strings: base64url characters and dots only.
         // Real license tokens are compact JWTs (three base64url segments separated by dots)

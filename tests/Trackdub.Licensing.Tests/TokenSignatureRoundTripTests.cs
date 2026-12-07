@@ -1,8 +1,8 @@
+using Xunit;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -10,8 +10,10 @@ namespace Trackdub.Licensing.Tests;
 // **Validates: Requirements 1.1, 1.2**
 public sealed class TokenSignatureRoundTripTests
 {
-    [Property(MaxTest = 100)]
-    public Property Signed_token_round_trips_claims_through_parse_and_validate()
+    [Fact]
+    public void Signed_token_round_trips_claims_through_parse_and_validate() => PropertyTestRunner.Run(100, Signed_token_round_trips_claims_through_parse_and_validate_Property());
+
+    private Property Signed_token_round_trips_claims_through_parse_and_validate_Property()
     {
         var claimsGen = from sub in Arb.Default.NonEmptyString().Generator.Select(s => s.Get)
                         from tier in Gen.Elements("free", "pro")

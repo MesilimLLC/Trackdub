@@ -1,5 +1,5 @@
+using Xunit;
 using FsCheck;
-using FsCheck.Xunit;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Trackdub.Licensing.Tests;
@@ -8,8 +8,10 @@ namespace Trackdub.Licensing.Tests;
 // **Validates: Requirements 1.5, 1.6, 3.3**
 public sealed class TierResolutionCorrectnessTests
 {
-    [Property(MaxTest = 100)]
-    public Property Tier_is_pro_iff_valid_signature_and_fingerprint_match()
+    [Fact]
+    public void Tier_is_pro_iff_valid_signature_and_fingerprint_match() => PropertyTestRunner.Run(100, Tier_is_pro_iff_valid_signature_and_fingerprint_match_Property());
+
+    private Property Tier_is_pro_iff_valid_signature_and_fingerprint_match_Property()
     {
         // Generate scenarios covering: tier claim, fingerprint match/mismatch, valid/invalid signature
         var scenarioGen = from tier in Gen.Elements("pro", "free")
@@ -86,8 +88,10 @@ public sealed class TierResolutionCorrectnessTests
         });
     }
 
-    [Property(MaxTest = 100)]
-    public Property Expired_token_resolves_to_free_regardless_of_fingerprint_match()
+    [Fact]
+    public void Expired_token_resolves_to_free_regardless_of_fingerprint_match() => PropertyTestRunner.Run(100, Expired_token_resolves_to_free_regardless_of_fingerprint_match_Property());
+
+    private Property Expired_token_resolves_to_free_regardless_of_fingerprint_match_Property()
     {
         // Even with valid signature and matching fingerprint, expired tokens → Free
         var scenarioGen = from fingerprint in Gen.Elements(

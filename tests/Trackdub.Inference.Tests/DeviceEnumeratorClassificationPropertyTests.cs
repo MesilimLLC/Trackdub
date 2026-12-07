@@ -2,7 +2,6 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Runtime;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -31,8 +30,15 @@ public sealed class DeviceEnumeratorClassificationPropertyTests
     ///
     /// **Validates: Requirements 1.4**
     /// </summary>
-    [Property(MaxTest = 200)]
-    public bool GpuClassification_Correctness(uint adapterFlags, PositiveInt vramRaw)
+    [Fact]
+    public void GpuClassification_Correctness() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            Arb.Default.UInt32(),
+            adapterFlags => Prop.ForAll(
+                Arb.Default.PositiveInt(),
+                vramRaw => GpuClassification_Correctness_Holds(adapterFlags, vramRaw))));
+
+    private bool GpuClassification_Correctness_Holds(uint adapterFlags, PositiveInt vramRaw)
     {
         // Filter out the software adapter flag (2) since those are skipped before classification
         uint flags = adapterFlags & ~2u;
@@ -53,8 +59,13 @@ public sealed class DeviceEnumeratorClassificationPropertyTests
     /// Property 4 boundary case: VRAM exactly at 512 MB threshold.
     /// At exactly 512 MB, the device should be classified as IntegratedGpu (threshold is strictly greater than).
     /// </summary>
-    [Property(MaxTest = 100)]
-    public bool GpuClassification_BoundaryAt512_IsIntegrated(uint adapterFlags)
+    [Fact]
+    public void GpuClassification_BoundaryAt512_IsIntegrated() =>
+        PropertyTestRunner.Run(100, Prop.ForAll(
+            Arb.Default.UInt32(),
+            adapterFlags => GpuClassification_BoundaryAt512_IsIntegrated_Holds(adapterFlags)));
+
+    private bool GpuClassification_BoundaryAt512_IsIntegrated_Holds(uint adapterFlags)
     {
         uint flags = adapterFlags & ~2u;
         DeviceKind result = WindowsDeviceEnumerator.ClassifyDeviceKind(flags, 512);
@@ -65,8 +76,13 @@ public sealed class DeviceEnumeratorClassificationPropertyTests
     /// Property 4 boundary case: VRAM at 513 MB (just above threshold).
     /// At 513 MB, the device should be classified as DiscreteGpu.
     /// </summary>
-    [Property(MaxTest = 100)]
-    public bool GpuClassification_BoundaryAt513_IsDiscrete(uint adapterFlags)
+    [Fact]
+    public void GpuClassification_BoundaryAt513_IsDiscrete() =>
+        PropertyTestRunner.Run(100, Prop.ForAll(
+            Arb.Default.UInt32(),
+            adapterFlags => GpuClassification_BoundaryAt513_IsDiscrete_Holds(adapterFlags)));
+
+    private bool GpuClassification_BoundaryAt513_IsDiscrete_Holds(uint adapterFlags)
     {
         uint flags = adapterFlags & ~2u;
         DeviceKind result = WindowsDeviceEnumerator.ClassifyDeviceKind(flags, 513);

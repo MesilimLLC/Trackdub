@@ -1,9 +1,9 @@
+using Xunit;
 // Feature: hardware-matrix-routing, Property 15: Hardware Matrix Determinism
 
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -33,8 +33,10 @@ public sealed class HardwareMatrixDeterminismPropertyTests
     ///
     /// **Validates: Requirements 6.6**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property RankDevices_IsDeterministic_ForIdenticalInputs()
+    [Fact]
+    public void RankDevices_IsDeterministic_ForIdenticalInputs() => PropertyTestRunner.Run(100, RankDevices_IsDeterministic_ForIdenticalInputs_Property());
+
+    private Property RankDevices_IsDeterministic_ForIdenticalInputs_Property()
     {
         return Prop.ForAll(
             RankingScenarioArb(),
@@ -82,8 +84,10 @@ public sealed class HardwareMatrixDeterminismPropertyTests
     ///
     /// **Validates: Requirements 6.6**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property RankDevices_IsDeterministic_AcrossMatrixInstances()
+    [Fact]
+    public void RankDevices_IsDeterministic_AcrossMatrixInstances() => PropertyTestRunner.Run(100, RankDevices_IsDeterministic_AcrossMatrixInstances_Property());
+
+    private Property RankDevices_IsDeterministic_AcrossMatrixInstances_Property()
     {
         return Prop.ForAll(
             RankingScenarioArb(),
