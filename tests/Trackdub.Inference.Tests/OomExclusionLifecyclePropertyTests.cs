@@ -1,9 +1,9 @@
+using Xunit;
 // Feature: hardware-matrix-routing, Property 20: OOM Exclusion Lifecycle
 
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -33,8 +33,10 @@ public sealed class OomExclusionLifecyclePropertyTests
     ///
     /// **Validates: Requirements 13.1, 13.2**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property OomMarkedDevice_IsExcludedFromRanking()
+    [Fact]
+    public void OomMarkedDevice_IsExcludedFromRanking() => PropertyTestRunner.Run(100, OomMarkedDevice_IsExcludedFromRanking_Property());
+
+    private Property OomMarkedDevice_IsExcludedFromRanking_Property()
     {
         return Prop.ForAll(
             OomExclusionScenarioArb(),
@@ -64,8 +66,10 @@ public sealed class OomExclusionLifecyclePropertyTests
     ///
     /// **Validates: Requirements 13.2**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property AfterClearRunExclusions_DeviceIsNoLongerExcluded()
+    [Fact]
+    public void AfterClearRunExclusions_DeviceIsNoLongerExcluded() => PropertyTestRunner.Run(100, AfterClearRunExclusions_DeviceIsNoLongerExcluded_Property());
+
+    private Property AfterClearRunExclusions_DeviceIsNoLongerExcluded_Property()
     {
         return Prop.ForAll(
             OomExclusionScenarioArb(),
@@ -108,8 +112,10 @@ public sealed class OomExclusionLifecyclePropertyTests
     ///
     /// **Validates: Requirements 13.2**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property OomExclusion_AppliesToAllStagesInSameRun()
+    [Fact]
+    public void OomExclusion_AppliesToAllStagesInSameRun() => PropertyTestRunner.Run(100, OomExclusion_AppliesToAllStagesInSameRun_Property());
+
+    private Property OomExclusion_AppliesToAllStagesInSameRun_Property()
     {
         return Prop.ForAll(
             MultiStageExclusionScenarioArb(),

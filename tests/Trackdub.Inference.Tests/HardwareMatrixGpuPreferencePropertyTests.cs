@@ -1,10 +1,10 @@
+using Xunit;
 // Feature: hardware-matrix-routing, Property 16: Small Model iGPU Preference
 // Feature: hardware-matrix-routing, Property 17: Large Model dGPU Preference
 
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -56,29 +56,11 @@ public sealed class HardwareMatrixGpuPreferencePropertyTests
     ///
     /// **Validates: Requirements 7.2**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property SmallModel_iGPU_ScoresHigherThan_dGPU()
-    {
-        return Prop.ForAll(
-            SmallModelScenarioArb(),
-            scenario =>
-            {
-                var ranked = Matrix.RankDevices(scenario.Stage, scenario.Devices);
+    [Fact]
+    public void SmallModel_iGPU_ScoresHigherThan_dGPU() => PropertyTestRunner.Run(100, SmallModel_iGPU_ScoresHigherThan_dGPU_Property());
 
-                // Both devices should be present in the ranking (neither excluded)
-                if (ranked.Count < 2)
-                    return false.Label("Expected both devices in ranking");
-
-                var iGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.IntegratedGpu);
-                var dGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.DiscreteGpu);
-
-                if (iGpuScored is null || dGpuScored is null)
-                    return false.Label("Both iGPU and dGPU must be in ranking");
-
-                return (iGpuScored.Score.TotalScore > dGpuScored.Score.TotalScore)
-                    .Label($"iGPU ({iGpuScored.Score.TotalScore:F4}) should score higher than dGPU ({dGpuScored.Score.TotalScore:F4}) for stage {scenario.Stage}");
-            });
-    }
+    private Property SmallModel_iGPU_ScoresHigherThan_dGPU_Property() =>
+        GpuPreferenceProperty(SmallModelScenarioArb(), integratedShouldWin: true);
 
     /// <summary>
     /// Fallback xUnit [Fact] test that invokes FsCheck programmatically for Property 16,
@@ -87,26 +69,8 @@ public sealed class HardwareMatrixGpuPreferencePropertyTests
     /// **Validates: Requirements 7.2**
     /// </summary>
     [Fact]
-    public void SmallModel_iGPU_Preference_PropertyCheck_ViaFact()
-    {
-        Prop.ForAll(
-            SmallModelScenarioArb(),
-            scenario =>
-            {
-                var ranked = Matrix.RankDevices(scenario.Stage, scenario.Devices);
-
-                if (ranked.Count < 2)
-                    return false;
-
-                var iGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.IntegratedGpu);
-                var dGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.DiscreteGpu);
-
-                if (iGpuScored is null || dGpuScored is null)
-                    return false;
-
-                return iGpuScored.Score.TotalScore > dGpuScored.Score.TotalScore;
-            }).QuickCheckThrowOnFailure();
-    }
+    public void SmallModel_iGPU_Preference_PropertyCheck_ViaFact() =>
+        GpuPreferenceProperty(SmallModelScenarioArb(), integratedShouldWin: true).QuickCheckThrowOnFailure();
 
     // ─────────────────────────────────────────────────────────────────────────
     // Property 17: Large Model dGPU Preference
@@ -124,29 +88,11 @@ public sealed class HardwareMatrixGpuPreferencePropertyTests
     ///
     /// **Validates: Requirements 7.3**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property LargeModel_dGPU_ScoresHigherThan_iGPU()
-    {
-        return Prop.ForAll(
-            LargeModelScenarioArb(),
-            scenario =>
-            {
-                var ranked = Matrix.RankDevices(scenario.Stage, scenario.Devices);
+    [Fact]
+    public void LargeModel_dGPU_ScoresHigherThan_iGPU() => PropertyTestRunner.Run(100, LargeModel_dGPU_ScoresHigherThan_iGPU_Property());
 
-                // Both devices should be present in the ranking (neither excluded)
-                if (ranked.Count < 2)
-                    return false.Label("Expected both devices in ranking");
-
-                var iGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.IntegratedGpu);
-                var dGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.DiscreteGpu);
-
-                if (iGpuScored is null || dGpuScored is null)
-                    return false.Label("Both iGPU and dGPU must be in ranking");
-
-                return (dGpuScored.Score.TotalScore > iGpuScored.Score.TotalScore)
-                    .Label($"dGPU ({dGpuScored.Score.TotalScore:F4}) should score higher than iGPU ({iGpuScored.Score.TotalScore:F4}) for stage {scenario.Stage}");
-            });
-    }
+    private Property LargeModel_dGPU_ScoresHigherThan_iGPU_Property() =>
+        GpuPreferenceProperty(LargeModelScenarioArb(), integratedShouldWin: false);
 
     /// <summary>
     /// Fallback xUnit [Fact] test that invokes FsCheck programmatically for Property 17,
@@ -155,26 +101,25 @@ public sealed class HardwareMatrixGpuPreferencePropertyTests
     /// **Validates: Requirements 7.3**
     /// </summary>
     [Fact]
-    public void LargeModel_dGPU_Preference_PropertyCheck_ViaFact()
-    {
-        Prop.ForAll(
-            LargeModelScenarioArb(),
-            scenario =>
-            {
-                var ranked = Matrix.RankDevices(scenario.Stage, scenario.Devices);
+    public void LargeModel_dGPU_Preference_PropertyCheck_ViaFact() =>
+        GpuPreferenceProperty(LargeModelScenarioArb(), integratedShouldWin: false).QuickCheckThrowOnFailure();
 
-                if (ranked.Count < 2)
-                    return false;
+    private Property GpuPreferenceProperty(Arbitrary<GpuPreferenceScenario> arbitrary, bool integratedShouldWin) =>
+        Prop.ForAll(arbitrary, scenario =>
+        {
+            var ranked = Matrix.RankDevices(scenario.Stage, scenario.Devices);
+            var iGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.IntegratedGpu);
+            var dGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.DiscreteGpu);
 
-                var iGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.IntegratedGpu);
-                var dGpuScored = ranked.FirstOrDefault(sd => sd.Device.Kind == DeviceKind.DiscreteGpu);
+            if (iGpuScored is null || dGpuScored is null)
+                return false.Label("Both iGPU and dGPU must be in ranking");
 
-                if (iGpuScored is null || dGpuScored is null)
-                    return false;
-
-                return dGpuScored.Score.TotalScore > iGpuScored.Score.TotalScore;
-            }).QuickCheckThrowOnFailure();
-    }
+            double iGpu = iGpuScored.Score.TotalScore;
+            double dGpu = dGpuScored.Score.TotalScore;
+            bool preferredWins = integratedShouldWin ? iGpu > dGpu : dGpu > iGpu;
+            return preferredWins.Label(
+                $"{(integratedShouldWin ? "iGPU" : "dGPU")} should score higher: iGPU={iGpu:F4}, dGPU={dGpu:F4}, stage {scenario.Stage}");
+        });
 
     // ─────────────────────────────────────────────────────────────────────────
     // Generators

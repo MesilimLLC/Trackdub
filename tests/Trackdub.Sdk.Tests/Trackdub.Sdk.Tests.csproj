@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <OutputType>Exe</OutputType>
     <TargetFrameworks>net11.0;net11.0-windows10.0.19041.0</TargetFrameworks>
     <!-- Directory.Build.props supplies TargetFramework; clear it when multi-targeting. -->
     <TargetFramework Condition="'$(TargetFrameworks)' != ''" />
@@ -10,7 +11,8 @@
     <IsTestProject>true</IsTestProject>
     <LangVersion>preview</LangVersion>
     <!-- xUnit1051: suppressed pending FsCheck 3.x + xunit v3 API migration pass (see Worker.Tests). -->
-    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+    <!-- xUnit3003: custom FactAttribute subclasses do not forward caller source info (same as Inference.Onnx.Tests). -->
+    <NoWarn>$(NoWarn);xUnit1051;xUnit3003</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-windows10.0.19041.0'">
@@ -18,23 +20,16 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="coverlet.collector">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="FsCheck.Xunit" />
+    <PackageReference Include="coverlet.MTP" PrivateAssets="all" />
+    <PackageReference Include="FsCheck.Xunit.v3" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Spectre.Console.Testing" />
-    <PackageReference Include="xunit" />
-    <PackageReference Include="xunit.runner.visualstudio">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
+    <PackageReference Include="xunit.v3.mtp-v2" />
   </ItemGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="FsCheck.Fluent" />
     <Using Include="FsCheck.Xunit" />
   </ItemGroup>
 

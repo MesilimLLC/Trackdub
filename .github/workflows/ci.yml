@@ -187,7 +187,7 @@ jobs:
 
       - name: Test
         shell: bash
-        run: bash scripts/ci/dotnet-test-with-retry.sh test Trackdub.slnx -c Release --no-build
+        run: bash scripts/ci/dotnet-test-with-retry.sh test Trackdub.slnx -c Release --no-build --max-parallel-test-modules 1
 
   build-linux:
     name: Build & Test (Linux)
@@ -221,7 +221,7 @@ jobs:
 
       - name: Test
         shell: bash
-        run: dotnet test Trackdub.slnx -c Release --no-build
+        run: dotnet test Trackdub.slnx -c Release --no-build --max-parallel-test-modules 1
 
   build-macos:
     name: Build & Test (macOS)
@@ -255,4 +255,4 @@ jobs:
 
       - name: Test
         shell: bash
-        run: dotnet test Trackdub.slnx -c Release --no-build
+        run: dotnet test Trackdub.slnx -c Release --no-build --max-parallel-test-modules 1

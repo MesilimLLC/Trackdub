@@ -1,5 +1,5 @@
+using Xunit;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -7,8 +7,10 @@ namespace Trackdub.Licensing.Tests;
 // **Validates: Requirements 1.3**
 public sealed class ExpiredTokenResolvesToFreeTests
 {
-    [Property(MaxTest = 100)]
-    public Property Expired_token_always_resolves_to_free()
+    [Fact]
+    public void Expired_token_always_resolves_to_free() => PropertyTestRunner.Run(100, Expired_token_always_resolves_to_free_Property());
+
+    private Property Expired_token_always_resolves_to_free_Property()
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 

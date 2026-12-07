@@ -6,7 +6,6 @@ using Trackdub.Domain.LipSynthesis;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Sdk;
 using Xunit;
-using Xunit.Abstractions;
 
 namespace Trackdub.Sdk.Tests;
 
@@ -44,7 +43,7 @@ public sealed class HeadlessPipelineSmokeTests : IAsyncLifetime, IDisposable
                 Environment.GetEnvironmentVariable("TRACKDUB_SMOKE_TIMEOUT_SECONDS"),
                 out int seconds) ? seconds : 300);
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         _tempProjectDir = Path.Join(
             Path.GetTempPath(),
@@ -59,10 +58,10 @@ public sealed class HeadlessPipelineSmokeTests : IAsyncLifetime, IDisposable
 #endif
         _factory = builder.Build();
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _factory?.Dispose();
         _factory = null;
@@ -72,7 +71,7 @@ public sealed class HeadlessPipelineSmokeTests : IAsyncLifetime, IDisposable
             TryDeleteDirectory(_tempProjectDir);
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     public void Dispose()

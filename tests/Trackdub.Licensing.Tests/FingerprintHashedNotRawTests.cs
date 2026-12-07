@@ -1,8 +1,8 @@
+using Xunit;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -10,8 +10,10 @@ namespace Trackdub.Licensing.Tests;
 // **Validates: Requirements 2.7**
 public sealed partial class FingerprintHashedNotRawTests
 {
-    [Property(MaxTest = 100)]
-    public Property Fingerprint_is_64_char_lowercase_hex_and_differs_from_raw()
+    [Fact]
+    public void Fingerprint_is_64_char_lowercase_hex_and_differs_from_raw() => PropertyTestRunner.Run(100, Fingerprint_is_64_char_lowercase_hex_and_differs_from_raw_Property());
+
+    private Property Fingerprint_is_64_char_lowercase_hex_and_differs_from_raw_Property()
     {
         return Prop.ForAll(Arb.Default.NonEmptyString(), nes =>
         {

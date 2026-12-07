@@ -3,7 +3,6 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -110,8 +109,13 @@ public sealed class SessionPoolKeyDiscriminationPropertyTests
     ///
     /// **Validates: Requirements 3.2**
     /// </summary>
-    [Property(MaxTest = 200, Arbitrary = [typeof(SessionPoolKeyDiscriminationPropertyTests)])]
-    public bool DeviceId_Discrimination_DifferentDeviceIds_AreNotEqual(DeviceIdDiscriminationInput input)
+    [Fact]
+    public void DeviceId_Discrimination_DifferentDeviceIds_AreNotEqual_Property() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            DeviceIdInputArb(),
+            input => DeviceId_Discrimination_DifferentDeviceIds_AreNotEqual(input)));
+
+    private bool DeviceId_Discrimination_DifferentDeviceIds_AreNotEqual(DeviceIdDiscriminationInput input)
     {
         var pathHash = SessionPoolKey.HashPath($@"C:\Models\model_{input.PathSuffix}.onnx");
 
@@ -123,18 +127,17 @@ public sealed class SessionPoolKeyDiscriminationPropertyTests
             input.EngineFamily, input.ModelId, input.Variant,
             input.Provider, pathHash, input.DeviceIdB, input.GraphRole);
 
-        // Keys must not be equal
-        if (keyA.Equals(keyB))
-            return false;
-
-        // Structural equality via == operator must also report not-equal
-        if (keyA == keyB)
-            return false;
-
-        // Hash codes should differ (not strictly guaranteed but expected with high probability
-        // for well-distributed hash functions on distinct integer values)
-        return keyA.GetHashCode() != keyB.GetHashCode();
+        return AreDiscriminated(keyA, keyB, requireDifferentHash: true);
     }
+
+    /// <summary>
+    /// Keys must not be equal (by Equals or ==). Hash codes should differ too: not strictly
+    /// guaranteed, but expected with high probability for well-distributed hash functions.
+    /// </summary>
+    private static bool AreDiscriminated(SessionPoolKey keyA, SessionPoolKey keyB, bool requireDifferentHash) =>
+        !keyA.Equals(keyB)
+        && !(keyA == keyB)
+        && (!requireDifferentHash || keyA.GetHashCode() != keyB.GetHashCode());
 
     /// <summary>
     /// Property 11b: Keys differing only in Provider are NOT equal and produce different hash codes.
@@ -144,8 +147,13 @@ public sealed class SessionPoolKeyDiscriminationPropertyTests
     ///
     /// **Validates: Requirements 3.2**
     /// </summary>
-    [Property(MaxTest = 200, Arbitrary = [typeof(SessionPoolKeyDiscriminationPropertyTests)])]
-    public bool Provider_Discrimination_DifferentProviders_AreNotEqual(ProviderDiscriminationInput input)
+    [Fact]
+    public void Provider_Discrimination_DifferentProviders_AreNotEqual_Property() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            ProviderInputArb(),
+            input => Provider_Discrimination_DifferentProviders_AreNotEqual(input)));
+
+    private bool Provider_Discrimination_DifferentProviders_AreNotEqual(ProviderDiscriminationInput input)
     {
         var pathHash = SessionPoolKey.HashPath($@"C:\Models\model_{input.PathSuffix}.onnx");
 
@@ -157,16 +165,7 @@ public sealed class SessionPoolKeyDiscriminationPropertyTests
             input.EngineFamily, input.ModelId, input.Variant,
             input.ProviderB, pathHash, input.DeviceId, input.GraphRole);
 
-        // Keys must not be equal
-        if (keyA.Equals(keyB))
-            return false;
-
-        // Structural equality via == operator must also report not-equal
-        if (keyA == keyB)
-            return false;
-
-        // Hash codes should differ
-        return keyA.GetHashCode() != keyB.GetHashCode();
+        return AreDiscriminated(keyA, keyB, requireDifferentHash: true);
     }
 
     /// <summary>
@@ -178,8 +177,11 @@ public sealed class SessionPoolKeyDiscriminationPropertyTests
     ///
     /// **Validates: Requirements 3.2**
     /// </summary>
-    [Property(MaxTest = 200)]
-    public bool NullVsNonNull_DeviceId_AreNotEqual()
+    [Fact]
+    public void NullVsNonNull_DeviceId_AreNotEqual() =>
+        Assert.True(NullVsNonNull_DeviceId_AreNotEqual_Holds());
+
+    private bool NullVsNonNull_DeviceId_AreNotEqual_Holds()
     {
         // Test null vs each non-null device ID (1–7) with fixed base fields.
         // DeviceId=0 vs null is a known hash collision, so we test it separately for equality only.
@@ -197,15 +199,9 @@ public sealed class SessionPoolKeyDiscriminationPropertyTests
                 engineFamily, null, null,
                 ExecutionProviderKind.DirectMl, pathHash, nonNullId, graphRole);
 
-            // Equality must always discriminate null from non-null
-            if (keyNull.Equals(keyNonNull))
-                return false;
-            if (keyNull == keyNonNull)
-                return false;
-
-            // Hash codes should differ for non-zero IDs.
-            // DeviceId=0 vs null is a known .NET hash collision (both hash to 0).
-            if (nonNullId != 0 && keyNull.GetHashCode() == keyNonNull.GetHashCode())
+            // Equality must always discriminate null from non-null. Hash codes should differ for
+            // non-zero IDs; DeviceId=0 vs null is a known .NET hash collision (both hash to 0).
+            if (!AreDiscriminated(keyNull, keyNonNull, requireDifferentHash: nonNullId != 0))
                 return false;
         }
 

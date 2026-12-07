@@ -5,7 +5,6 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -138,8 +137,13 @@ public sealed class HardwareMatrixScoringPropertyTests
     ///
     /// **Validates: Requirements 2.1**
     /// </summary>
-    [Property(MaxTest = 200, Arbitrary = [typeof(HardwareMatrixScoringPropertyTests)])]
-    public bool ScoreNormalization_TotalScore_IsInZeroToOneRange(
+    [Fact]
+    public void ScoreNormalization_TotalScore_IsInZeroToOneRange() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            ValidStagDevicePairArbProperty(),
+            pair => ScoreNormalization_TotalScore_IsInZeroToOneRange_Holds(pair)));
+
+    private bool ScoreNormalization_TotalScore_IsInZeroToOneRange_Holds(
         (RuntimeStage Stage, DeviceEntry Device) pair)
     {
         var (stage, device) = pair;
@@ -163,8 +167,11 @@ public sealed class HardwareMatrixScoringPropertyTests
     ///
     /// **Validates: Requirements 2.2**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public bool ThroughputFactorOrdering_DiscreteGpu_GreaterThan_IntegratedGpu_GreaterThan_Npu_GreaterThan_Cpu()
+    [Fact]
+    public void ThroughputFactorOrdering_DiscreteGpu_GreaterThan_IntegratedGpu_GreaterThan_Npu_GreaterThan_Cpu() =>
+        Assert.True(ThroughputFactorOrdering_DiscreteGpu_GreaterThan_IntegratedGpu_GreaterThan_Npu_GreaterThan_Cpu_Holds());
+
+    private bool ThroughputFactorOrdering_DiscreteGpu_GreaterThan_IntegratedGpu_GreaterThan_Npu_GreaterThan_Cpu_Holds()
     {
         // For each stage, create one device of each kind with identical properties
         // (high VRAM, all providers) and verify throughput factor ordering.
@@ -229,8 +236,13 @@ public sealed class HardwareMatrixScoringPropertyTests
     ///
     /// **Validates: Requirements 2.3**
     /// </summary>
-    [Property(MaxTest = 200, Arbitrary = [typeof(HardwareMatrixScoringPropertyTests)])]
-    public bool DeterministicRanking_IdenticalInputs_ProduceIdenticalOutputs(
+    [Fact]
+    public void DeterministicRanking_IdenticalInputs_ProduceIdenticalOutputs() =>
+        PropertyTestRunner.Run(200, Prop.ForAll(
+            ValidStageDeviceListArbProperty(),
+            pair => DeterministicRanking_IdenticalInputs_ProduceIdenticalOutputs_Holds(pair)));
+
+    private bool DeterministicRanking_IdenticalInputs_ProduceIdenticalOutputs_Holds(
         (RuntimeStage Stage, IReadOnlyList<DeviceEntry> Devices) pair)
     {
         var (stage, devices) = pair;
@@ -262,8 +274,11 @@ public sealed class HardwareMatrixScoringPropertyTests
     ///
     /// **Validates: Requirements 2.3**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public bool TieBreaking_LowerDeviceIndex_AppearsFirst()
+    [Fact]
+    public void TieBreaking_LowerDeviceIndex_AppearsFirst() =>
+        Assert.True(TieBreaking_LowerDeviceIndex_AppearsFirst_Holds());
+
+    private bool TieBreaking_LowerDeviceIndex_AppearsFirst_Holds()
     {
         // Create pairs of identical devices (same kind, same VRAM) with different indices.
         // They should produce the same score, and the lower index should rank first.

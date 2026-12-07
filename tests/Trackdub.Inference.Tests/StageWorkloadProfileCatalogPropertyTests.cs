@@ -1,8 +1,8 @@
+using Xunit;
 // Feature: hardware-matrix-routing, Property 19: Workload Profile Catalog Completeness
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
-using FsCheck.Xunit;
 
 namespace Trackdub.Inference.Tests;
 
@@ -64,8 +64,10 @@ public sealed class StageWorkloadProfileCatalogPropertyTests
     ///
     /// **Validates: Requirements 12.1, 12.3**
     /// </summary>
-    [Property(MaxTest = 100)]
-    public Property AnyRuntimeStage_HasValidCatalogEntry()
+    [Fact]
+    public void AnyRuntimeStage_HasValidCatalogEntry() => PropertyTestRunner.Run(100, AnyRuntimeStage_HasValidCatalogEntry_Property());
+
+    private Property AnyRuntimeStage_HasValidCatalogEntry_Property()
     {
         var stageArb = Gen.Elements(Enum.GetValues<RuntimeStage>()).ToArbitrary();
 
