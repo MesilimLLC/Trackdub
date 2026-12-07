@@ -82,6 +82,11 @@ two Qwen3 presets, EN→ZH and EN→ES, use the second. The first includes Kokor
 - Orchestrator: AWS Batch or ECS on EC2 GPU, driven by the SQS loop.
 - Instance type and AMI: G6 (L4, 24 GB) or G6e (L40S, 48 GB); driver for CUDA 13.
 - Model storage: build-time download (SOW) or seeded volume (current).
+- Snapshot restore: a volume restored from an AMI or EBS snapshot is slow on first read. On the `g6.xlarge` Batch
+  worker, the first job took 1470 s against 367 s for the second. Set `VolumeInitializationRate` and raise gp3
+  `Throughput` in the launch template, or enable Fast Snapshot Restore on the AMI's snapshot in the worker's
+  Availability Zones. See
+  [First job on a restored volume](snapsoft-quickstart.md#first-job-on-a-volume-restored-from-a-snapshot-or-ami).
 - Engine persistence: baked into the image or an EBS snapshot. Rebuild on any driver, TensorRT or model change.
 - Provider pins: keep CUDA for diarization and ASR, or move them to TensorRT after L4/L40S measurement.
 - Capacity for the 2-minute cold start: scale to zero, or keep one host warm. The batch runner formats and seeds a new

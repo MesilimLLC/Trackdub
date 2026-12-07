@@ -135,6 +135,50 @@ Reusing a data-volume snapshot to skip host preparation is not available yet. `d
 the unmounted data disk on every run (`mkfs.xfs -f`), which would erase a restored model cache. The launcher also
 always creates a new data volume. Making this work needs launcher and bootstrap changes.
 
+### First job on a volume restored from a snapshot or AMI
+
+EBS fetches each block of a volume restored from a snapshot from S3 the first time it is read. A worker whose image
+and models are baked into an AMI pays that cost inside its first job, while the job creates its sessions. Measured on
+SnapSoft's AWS Batch worker on 2026-12-03 (`g6.xlarge`, AMI `snapsoft-poc-batch`). The root volume is gp3 at the
+default 125 MiB/s and 3000 IOPS, restored from a snapshot with about 97 GB of data, with no Fast Snapshot Restore and
+no initialization rate:
+
+| Job on the same instance | Total | Session creation (20 sessions) | Inference |
+|---|---|---|---|
+| First (`01a23b94…`) | 1470 s | 1116 s | 59 s |
+| Second (`01a23bf3…`) | 367 s | 198 s | 56 s |
+
+The compute environment `snapsoft-poc-ec2-managed-v2` keeps one instance running (`minvCpus` 4), so only a newly
+launched instance pays this, on its first job. Its custom launch template `snapsoft-poc` sets only the AMI, so the root
+volume gets the AMI's defaults. Fix it there, with a block device mapping for the root device (`/dev/sda1`). Use one of:
+
+- `VolumeInitializationRate`, from 100 to 300 MiB/s. EBS downloads the snapshot at that rate, so the volume
+  is fully initialized after about (snapshot data ÷ rate): about 5 minutes for 97 GB at 300 MiB/s. It is charged
+  by snapshot size and rate.
+- Fast Snapshot Restore on the AMI's snapshot, in every Availability Zone the worker launches in. The volume is fully
+  initialized at creation. It is billed per hour for each Availability Zone it is enabled in, and it limits how many
+  volumes per hour each snapshot can create, depending on the snapshot's size. Check that limit if the fleet scales out.
+
+Raise the volume's `Throughput` above the gp3 default of 125 MiB/s as well. Keep the snapshot small: remove unused
+images and build caches before creating the AMI, because initialization time scales with the data in the snapshot.
+
+AWS Batch copies settings from the custom launch template into its own; that it keeps `VolumeInitializationRate` is not
+verified. After the change, run `aws ec2 describe-volumes` on the next worker's root volume and check that it shows the
+rate (or that the snapshot's `describe-fast-snapshot-restores` state is `enabled`).
+
+Without either, run `scripts/docker/preread-worker-files.sh` as root at boot. It reads model files in parallel and
+prints the size, time and rate. With `TRACKDUB_IMAGE` set, it also discovers the image's layers when Docker uses
+`overlay2`. For other image stores, the script warns and skips automatic layer discovery. Pass both the model
+directory and the directory holding the image layers as arguments, since explicit paths replace the default model path.
+
+The two POC model sets are over 20 GB together (the Qwen3-TTS 1.7B repository alone is 13.8 GB). At the gp3 default
+of 125 MiB/s the pre-read takes at least 2.5 minutes, and a restored volume can read more slowly. Batch places
+jobs once the ECS agent registers, so run the script as `ExecStartPre=` in an `ecs.service` drop-in. ECS then waits
+for the read to complete and startup fails if the script fails. When `TRACKDUB_IMAGE` is set, ensure the unit
+has `Requires=docker.service` and `After=docker.service`, and make sure Docker accepts connections before the
+pre-read. For a separate model volume, use `RequiresMountsFor=` with the model directory. Set `TimeoutStartSec=`
+to accommodate the pre-read and agent startup.
+
 To record the image digest on an instance, after the pull, run, with `IMAGE` set to the same image you passed to the launcher:
 
 ```bash

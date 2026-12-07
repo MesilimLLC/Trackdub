@@ -30,6 +30,6 @@ for project in "${projects[@]}"; do
   normalized="${project//\\//}"
   echo "::group::dotnet test ${normalized}"
   # shellcheck disable=SC2086
-  dotnet test "$normalized" -c Release $framework_flag --no-build -m:1 --verbosity minimal
+  dotnet test "$normalized" -c Release $framework_flag --no-build --verbosity minimal
   echo "::endgroup::"
 done
