@@ -26,7 +26,7 @@ There is no diff from that image source to the inspected HEAD in `Dockerfile`, `
 
 **Documented but not independently rerun:** `docs/operations/cloud-gpu-container.md` records local RTX 5070 provider probes, classic TensorRT cache fixes, and cache reuse across fresh containers. It also records process crashes and smoke limitations. Raw evidence is described as local and uncommitted. No target AWS GPU end-to-end or persistence acceptance was established here. No local build/test was run for this read-only assessment; `dotnet` is not on PATH in this environment. No GPU/model downloads or containers were run.
 
-The repository asks for `trackdub-docs-rag`; no such callable tool was available. Current source and checked-in documentation were used directly.
+The repository asked for `trackdub-docs-rag`; no such callable tool was available in that environment. Current source and checked-in documentation were used directly. That Worker has since been decommissioned.
 
 ### Current source map
 
