@@ -95,6 +95,15 @@ run "$TEST_ROOT/layer1" || { cat "$TEST_ROOT/output" >&2; exit 1; }
 test "$(wc -l < "$TEST_LOG")" -eq 1
 grep -qF -- "if=$TEST_ROOT/layer1/libcudnn.so " "$TEST_LOG"
 
+# A file name with a tab is read under its real name, and a symlinked directory argument is followed.
+tab_name="tab$(printf '\t')name.bin"
+mkdir -p "$TEST_ROOT/tabbed"
+head -c 1024 /dev/zero > "$TEST_ROOT/tabbed/$tab_name"
+ln -s "$TEST_ROOT/tabbed" "$TEST_ROOT/tabbed-link"
+run "$TEST_ROOT/tabbed-link" || { cat "$TEST_ROOT/output" >&2; exit 1; }
+test "$(wc -l < "$TEST_LOG")" -eq 1
+grep -qF -- "if=$TEST_ROOT/tabbed-link/$tab_name " "$TEST_LOG"
+
 # TRACKDUB_IMAGE adds the image's overlay2 layer directories to the models.
 TRACKDUB_IMAGE=ghcr.io/mesilimllc/trackdub:sha-0123456789abcdef-server \
   FAKE_IMAGE_LAYERS="overlay2|$TEST_ROOT/layer1:$TEST_ROOT/layer2" run || { cat "$TEST_ROOT/output" >&2; exit 1; }

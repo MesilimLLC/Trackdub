@@ -54,15 +54,15 @@ for path in "${paths[@]}"; do
 done
 
 chunk_bytes=$((CHUNK_MIB * 1024 * 1024))
-total_bytes="$(find "${paths[@]}" -type f -printf '%s\n' | awk '{ s += $1 } END { printf "%.0f", s }')"
+total_bytes="$(find -H "${paths[@]}" -type f -printf '%s\n' | awk '{ s += $1 } END { printf "%.0f", s }')"
 [[ "$total_bytes" -gt 0 ]] || fail "No file content found under: ${paths[*]}"
 printf 'Reading %d MiB from %d path(s) with %d parallel reads.\n' "$((total_bytes / 1024 / 1024))" "${#paths[@]}" "$JOBS"
 
 start=$(date +%s)
 # One read per chunk, so the parallelism is spread over large files as well as many small ones.
 # shellcheck disable=SC2016  # the dd command expands its arguments inside sh, not here.
-find "${paths[@]}" -type f -size +0 -printf '%s\t%p\0' \
-  | while IFS=$'\t' read -r -d '' size path; do
+find -H "${paths[@]}" -type f -size +0 -printf '%s\0%p\0' \
+  | while IFS= read -r -d '' size && IFS= read -r -d '' path; do
       chunks=$(( (size + chunk_bytes - 1) / chunk_bytes ))
       for ((i = 0; i < chunks; i++)); do
         printf '%s\0%s\0' "$path" "$((i * CHUNK_MIB))"
