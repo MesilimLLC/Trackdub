@@ -42,7 +42,7 @@ printf 'x' > "$TEST_ROOT/layer2/libonnxruntime.so"
 
 run() {
   : > "$TEST_LOG"
-  rm -f "$TEST_LOG_DIR"/*
+  rm -f "${TEST_LOG_DIR:?}"/*
   local status=0
   bash "$REPO_ROOT/scripts/docker/preread-worker-files.sh" "$@" > "$TEST_ROOT/output" 2>&1 || status=$?
   local -a call_logs=("$TEST_LOG_DIR"/*)
