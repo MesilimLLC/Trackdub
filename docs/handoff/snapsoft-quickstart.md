@@ -166,12 +166,18 @@ AWS Batch copies settings from the custom launch template into its own; that it 
 verified. After the change, run `aws ec2 describe-volumes` on the next worker's root volume and check that it shows the
 rate (or that the snapshot's `describe-fast-snapshot-restores` state is `enabled`).
 
-Without either, run `scripts/docker/preread-worker-files.sh` as root at boot. It reads only the model files and, with
-`TRACKDUB_IMAGE` set, the image's layers, in parallel, and prints the size, time and rate. The two POC model sets are
-over 20 GB together (the Qwen3-TTS 1.7B repository alone is 13.8 GB), so at the gp3 default of 125 MiB/s it takes at
-least 2.5 minutes; a restored volume can read slower than that. Run it before the ECS agent starts, for example from a
-systemd unit ordered `Before=ecs.service`. Batch places jobs once the agent registers, so a job that starts during the
-pre-read competes with it.
+Without either, run `scripts/docker/preread-worker-files.sh` as root at boot. It reads model files in parallel and
+prints the size, time and rate. With `TRACKDUB_IMAGE` set, it also discovers the image's layers when Docker uses
+`overlay2`. For other image stores, the script warns and skips automatic layer discovery. Pass both the model
+directory and the directory holding the image layers as arguments, since explicit paths replace the default model path.
+
+The two POC model sets are over 20 GB together (the Qwen3-TTS 1.7B repository alone is 13.8 GB). At the gp3 default
+of 125 MiB/s the pre-read takes at least 2.5 minutes, and a restored volume can read more slowly. Batch places
+jobs once the ECS agent registers, so run the script as `ExecStartPre=` in an `ecs.service` drop-in. ECS then waits
+for the read to complete and startup fails if the script fails. When `TRACKDUB_IMAGE` is set, ensure the unit
+has `Requires=docker.service` and `After=docker.service`, and make sure Docker accepts connections before the
+pre-read. For a separate model volume, use `RequiresMountsFor=` with the model directory. Set `TimeoutStartSec=`
+to accommodate the pre-read and agent startup.
 
 To record the image digest on an instance, after the pull, run, with `IMAGE` set to the same image you passed to the launcher:
 

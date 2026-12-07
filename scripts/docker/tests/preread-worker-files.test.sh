@@ -11,8 +11,9 @@ REAL_DD="$(command -v dd)"
 mkdir -p "$TEST_ROOT/bin"
 cat > "$TEST_ROOT/bin/dd" <<MOCK
 #!/usr/bin/env bash
-printf '%s\n' "\$*" >> "\$TEST_LOG"
+flock "\$TEST_LOG.lock" printf '%s\n' "\$*" >> "\$TEST_LOG" || exit 1
 [[ -z "\${FAKE_DD_FAIL:-}" ]] || exit 1
+[[ -z "\${FAKE_DD_LOG_ONLY:-}" ]] || exit 0
 exec "$REAL_DD" "\$@"
 MOCK
 cat > "$TEST_ROOT/bin/docker" <<'MOCK'
@@ -26,7 +27,7 @@ export PATH="$TEST_ROOT/bin:$PATH"
 export TEST_LOG="$TEST_ROOT/calls"
 export TRACKDUB_DATA_ROOT="$TEST_ROOT/data"
 export TRACKDUB_PREREAD_CHUNK_MIB=1
-unset TRACKDUB_IMAGE TRACKDUB_PREREAD_JOBS FAKE_DD_FAIL FAKE_IMAGE_LAYERS
+unset TRACKDUB_IMAGE TRACKDUB_PREREAD_JOBS FAKE_DD_FAIL FAKE_DD_LOG_ONLY FAKE_IMAGE_LAYERS
 
 # A 3.5 MiB model spans four 1 MiB chunks, a small file one chunk, and an empty file none.
 mkdir -p "$TRACKDUB_DATA_ROOT/models/org--model" "$TEST_ROOT/empty" "$TEST_ROOT/layer1" "$TEST_ROOT/layer2"
@@ -67,6 +68,20 @@ test "$(wc -l < "$TEST_LOG")" -eq 5
 grep -q '^Reading 3 MiB from 1 path(s) with 16 parallel reads\.$' "$TEST_ROOT/output"
 grep -q '^Read 3 MiB in [0-9]*s' "$TEST_ROOT/output"
 
+# With 2 MiB chunks, the second read starts at 2 MiB and ends at EOF.
+TRACKDUB_PREREAD_CHUNK_MIB=2 run || { cat "$TEST_ROOT/output" >&2; exit 1; }
+test "$(reads_of "$model")" -eq 2
+for offset in 0 2; do
+  grep -qxF -- "if=$model of=/dev/null bs=1M skip=$offset count=2 status=none" "$TEST_LOG"
+done
+test "$(wc -l < "$TEST_LOG")" -eq 3
+
+# Exercise multi-GiB size reporting with a sparse fixture and no bulk I/O.
+truncate -s 3G "$TEST_ROOT/large.onnx"
+TRACKDUB_PREREAD_CHUNK_MIB=1024 FAKE_DD_LOG_ONLY=1 run "$TEST_ROOT/large.onnx" || { cat "$TEST_ROOT/output" >&2; exit 1; }
+test "$(reads_of "$TEST_ROOT/large.onnx")" -eq 3
+grep -q '^Read 3072 MiB in [0-9]*s' "$TEST_ROOT/output"
+
 # Explicit paths replace the default.
 run "$TEST_ROOT/layer1" || { cat "$TEST_ROOT/output" >&2; exit 1; }
 test "$(wc -l < "$TEST_LOG")" -eq 1
@@ -87,7 +102,7 @@ grep -qF "Docker uses the 'overlayfs' store, not overlay2" "$TEST_ROOT/output"
 test "$(wc -l < "$TEST_LOG")" -eq 5
 
 # Guard rails.
-TRACKDUB_IMAGE=ghcr.io/mesilimllc/trackdub:sha-0123456789abcdef-server expect_failure 'image not pulled' 'is not on this host'
+TRACKDUB_IMAGE=ghcr.io/mesilimllc/trackdub:sha-0123456789abcdef-server expect_failure 'image inspect error' 'Could not inspect image'
 expect_failure 'missing path' 'does not exist' "$TEST_ROOT/missing"
 expect_failure 'no content' 'No file content found' "$TEST_ROOT/empty"
 TRACKDUB_PREREAD_JOBS=0 expect_failure 'bad job count' 'TRACKDUB_PREREAD_JOBS must be a positive integer'

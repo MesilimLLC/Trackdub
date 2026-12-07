@@ -37,7 +37,7 @@ paths=("$@")
 if [[ -n "${TRACKDUB_IMAGE:-}" ]]; then
   command -v docker >/dev/null 2>&1 || fail "TRACKDUB_IMAGE is set but docker is not installed."
   layers="$(docker image inspect --format '{{.GraphDriver.Name}}|{{.GraphDriver.Data.LowerDir}}:{{.GraphDriver.Data.UpperDir}}' \
-    "$TRACKDUB_IMAGE")" || fail "Image $TRACKDUB_IMAGE is not on this host. Pull it before snapshotting."
+    "$TRACKDUB_IMAGE")" || fail "Could not inspect image $TRACKDUB_IMAGE. Check Docker daemon readiness and access, and verify the image is present."
   driver="${layers%%|*}"
   if [[ "$driver" == overlay2 ]]; then
     IFS=: read -r -a layer_dirs <<<"${layers#*|}"
@@ -54,7 +54,7 @@ for path in "${paths[@]}"; do
 done
 
 chunk_bytes=$((CHUNK_MIB * 1024 * 1024))
-total_bytes="$(find "${paths[@]}" -type f -printf '%s\n' | awk '{ s += $1 } END { printf "%d", s }')"
+total_bytes="$(find "${paths[@]}" -type f -printf '%s\n' | awk '{ s += $1 } END { printf "%.0f", s }')"
 [[ "$total_bytes" -gt 0 ]] || fail "No file content found under: ${paths[*]}"
 printf 'Reading %d MiB from %d path(s) with %d parallel reads.\n' "$((total_bytes / 1024 / 1024))" "${#paths[@]}" "$JOBS"
 
