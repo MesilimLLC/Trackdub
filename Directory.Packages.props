@@ -11,11 +11,11 @@
     <WindowsMlOnnxRuntimeVersion>1.27.1</WindowsMlOnnxRuntimeVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.2.1" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.4" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
     <PackageVersion Include="Avalonia" Version="12.2.1" />
-    <PackageVersion Include="Avalonia.Desktop" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.1" />
     <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
     <PackageVersion Include="Dapper" Version="2.1.100" />
@@ -70,7 +70,7 @@
          FsCheck 3.x has hard C# API breaks (Gen static class renamed, Prop class removed, LINQ comprehension changed).
          Remove once those projects are updated to FsCheck 3.x API. -->
     <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="FsCheck" Version="2.16.6" />
     <PackageVersion Include="FsCheck.Xunit" Version="2.16.6" />
     <PackageVersion Include="NSubstitute" Version="5.3.0" />
@@ -92,7 +92,7 @@
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <!-- Trackdub.Api -->
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
-    <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0.3" />
+    <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0.4" />
 
     <!-- Roslyn analyzer SDK for Trackdub.Analyzers + its in-tree test project. Analyzer tests use
          the in-box CSharpCompilation + GetAnalyzerDiagnosticsAsync path (no third-party test harness),
