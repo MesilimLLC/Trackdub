@@ -155,6 +155,35 @@ function Test-IdempotentReinstall {
     Add-Result 're-install is a fast skip' ($again.Run.ExitCode -eq 0 -and $again.Obj.succeeded -and $sw.Elapsed.TotalSeconds -lt 60) ("exit=$($again.Run.ExitCode) took={0:n1}s" -f $sw.Elapsed.TotalSeconds)
 }
 
+function Start-InstallProcesses {
+    1..2 | ForEach-Object {
+        $out = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-c$_.out"
+        $err = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-c$_.err"
+        [pscustomobject]@{
+            Err  = $err
+            Proc = Start-Process $script:cli -ArgumentList 'providers', 'nvidia-runtime', 'install', '--accept-license' `
+                -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
+        }
+    }
+}
+
+# Returns the ids of processes that outlived the bound. WaitForExit(ms) (not Wait-Process) keeps ExitCode
+# populated for -NoNewWindow processes. The lock wait is 2 h and the slowest archive is large, so the bound is generous.
+function Wait-InstallProcesses($Procs) {
+    $timeoutMs = 3 * 60 * 60 * 1000
+    $hung = @()
+    foreach ($p in $Procs) {
+        if ($p.Proc.WaitForExit($timeoutMs)) { continue }
+        $hung += $p.Proc.Id
+        # The process may exit between the timed wait and the kill; a failed kill must not abort the summary.
+        if (-not $p.Proc.HasExited) {
+            try { $p.Proc.Kill($true) } catch { Write-Host "Could not kill process $($p.Proc.Id): $($_.Exception.Message)" }
+        }
+        [void]$p.Proc.WaitForExit(30000)
+    }
+    $hung
+}
+
 function Test-ConcurrentInstall {
     if ($SkipConcurrency) { return }
     if (-not $Clean) {
@@ -164,28 +193,11 @@ function Test-ConcurrentInstall {
     if (Test-Path $script:installRoot) {
         Remove-Item $script:installRoot -Recurse -Force
     }
-    $procs = 1..2 | ForEach-Object {
-        $out = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-c$_.out"
-        $err = Join-Path ([IO.Path]::GetTempPath()) "trackdub-nvrt-c$_.err"
-        [pscustomobject]@{
-            Err  = $err
-            Proc = Start-Process $script:cli -ArgumentList 'providers', 'nvidia-runtime', 'install', '--accept-license' `
-                -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -NoNewWindow
-        }
-    }
-    # WaitForExit(ms) (not Wait-Process) so ExitCode is populated for -NoNewWindow processes.
-    # The lock wait is 2 h and the slowest archive is large, so allow a generous bound, then fail the step.
-    $timeoutMs = 3 * 60 * 60 * 1000
-    $hung = @()
-    foreach ($p in $procs) {
-        if (-not $p.Proc.WaitForExit($timeoutMs)) {
-            $hung += $p.Proc.Id
-            $p.Proc.Kill($true)
-            $p.Proc.WaitForExit()
-        }
-    }
-    Add-Result 'concurrent installs finish in time' ($hung.Count -eq 0) $(if ($hung.Count) { "killed hung process(es): $($hung -join ',')" } else { 'both exited' })
-    $codes = $procs | ForEach-Object { $_.Proc.ExitCode }
+    $procs = @(Start-InstallProcesses)
+    $hung = @(Wait-InstallProcesses $procs)
+    $hungDetail = if ($hung.Count) { "killed hung process(es): $($hung -join ',')" } else { 'both exited' }
+    Add-Result 'concurrent installs finish in time' ($hung.Count -eq 0) $hungDetail
+    $codes = $procs | ForEach-Object { if ($_.Proc.HasExited) { $_.Proc.ExitCode } else { -1 } }
     $waiters = @($procs | Where-Object { (Get-Content $_.Err -Raw) -match 'Waiting for another Trackdub install' })
     Add-Result 'concurrent installs both succeed' (@($codes | Where-Object { $_ -ne 0 }).Count -eq 0) "exit codes: $($codes -join ',')"
     Add-Result 'one process waited on the lock' ($waiters.Count -ge 1) "$($waiters.Count) of 2 printed the waiting line"
