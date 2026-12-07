@@ -77,6 +77,8 @@ public sealed partial class OnnxExecutionProviderSmokeTesterTests
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
     public void ChatterboxSidecarPoolRequest_MatchesTheStageSidecarPin(bool requirePreferredProvider, bool explicitPreference)
     {
         ExecutionProviderSmokeTestRequest request = Qwen3TtsSmoke with
