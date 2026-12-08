@@ -36,7 +36,7 @@ Convention seen in this repo: `cursor/<slug>`, `fix/<slug>`, `feature/<slug>`. F
 ```bash
 dotnet restore Trackdub.slnx -m:1
 dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror
-dotnet test Trackdub.slnx --configuration Release --no-build -m:1
+dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1
 dotnet format Trackdub.slnx --verify-no-changes
 ```
 

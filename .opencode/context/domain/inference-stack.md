@@ -99,7 +99,7 @@ Rules: commercial license only; unknown license is unsafe; `ModelManifestLoader`
 python tools/ci/validate-manifest-schema.py
 python tools/ci/audit-bundled-model-manifest.py
 python tools/ci/verify-manifest-hashes.py --structural --all-families
-dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~ModelManifest" -m:1
+dotnet test tests/Trackdub.Inference.Tests --filter-method "*ModelManifest*" --max-parallel-test-modules 1
 ```
 
 ## Readiness ladder

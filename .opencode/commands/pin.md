@@ -102,7 +102,7 @@ and the submodule path on the dotnet calls):
 git -C "$GATED_ROOT/external/Trackdub" rev-parse --show-toplevel
 dotnet restore "$GATED_ROOT/external/Trackdub/Trackdub.slnx" -m:1
 dotnet build "$GATED_ROOT/external/Trackdub/Trackdub.slnx" --configuration Release --no-restore -m:1 -warnaserror
-dotnet test "$GATED_ROOT/external/Trackdub/Trackdub.slnx" --configuration Release --no-build -m:1
+dotnet test "$GATED_ROOT/external/Trackdub/Trackdub.slnx" --configuration Release --no-build --max-parallel-test-modules 1
 ```
 
 ## Step 5 — breaking-change triage

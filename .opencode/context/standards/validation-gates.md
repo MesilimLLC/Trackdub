@@ -14,7 +14,7 @@ dotnet restore Trackdub.slnx -m:1
 dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror
 
 # Gate 3 — Release tests, no rebuild
-dotnet test Trackdub.slnx --configuration Release --no-build -m:1
+dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1
 ```
 
 Format gate (`CONTRIBUTING.md`, and job `format` in `.github/workflows/ci.yml`):
@@ -29,7 +29,8 @@ Resolve and verify `BASE_REF` from PR metadata or the supplied base ref before r
 
 | Flag | Reason |
 |---|---|
-| `-m:1` | single-node MSBuild. Multi-node builds race on shared `bin`/`obj` output in this repo layout and produce intermittent failures that look like real errors. Applies to `restore`, `build`, and `test`. |
+| `-m:1` | single-node MSBuild. Multi-node builds race on shared `bin`/`obj` output in this repo layout and produce intermittent failures that look like real errors. Applies to `restore` and `build` only — `dotnet test` runs on Microsoft.Testing.Platform (`global.json`) and rejects it. |
+| `--max-parallel-test-modules 1` | serializes test modules under Microsoft.Testing.Platform, which runs them in parallel by default — including both TFMs of a multi-targeted test project. This is what CI passes; it replaces `-m:1` for `test`. |
 | `--no-restore` (Gate 2) | restore already ran in Gate 1. Re-restoring mid-gate can silently change the resolved graph, which invalidates the lock-file story and the `-warnaserror` result. |
 | `--no-build` (Gate 3) | Gate 2 produced the Release binaries. Rebuilding inside `test` re-runs the compiler, so a warning-as-error failure surfaces as a *test* failure and the reported exit code no longer identifies the real cause. |
 | `--configuration Release` | Debug is not the shipping configuration. Analyzer and warning coverage differs, and Release-only codegen paths are untested otherwise. |
@@ -66,7 +67,7 @@ report. Never reconcile them by editing the diagram to match whatever passed.
 `tests/Trackdub.Architecture.Tests/` — runs inside Gate 3; run explicitly when Gate 3 was skipped:
 
 ```bash
-dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1
+dotnet test tests/Trackdub.Architecture.Tests --no-restore
 ```
 
 | File | Enforces |
@@ -164,9 +165,9 @@ Also gated by `tools/validation/validate-repo.ts` (Deno; targets `all`, `manifes
 |---|------|---------|--------|----------|
 | 1 | restore | `dotnet restore Trackdub.slnx -m:1` | PASS / FAIL / NOT VERIFIED | exit code |
 | 2 | Release build `-warnaserror` | `dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror` | | warning/error count |
-| 3 | Release tests | `dotnet test Trackdub.slnx --configuration Release --no-build -m:1` | | passed/failed/skipped counts |
+| 3 | Release tests | `dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1` | | passed/failed/skipped counts |
 | 4a | dependency direction | `python tools/ci/verify-dependency-graph.py` | | offending edges |
-| 4b | Architecture.Tests | `dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1` | | failing test names |
+| 4b | Architecture.Tests | `dotnet test tests/Trackdub.Architecture.Tests --no-restore` | | failing test names |
 | 4c | BannedSymbols | `git diff -U0 "$BASE_REF"...HEAD -- '*.cs'` plus `git diff -U0 HEAD -- '*.cs'` | | new/modified `Path.Combine` lines |
 | 4d | Analyzers | Gate 2 output | | new diagnostic IDs |
 | 4e | `packages.lock.json` integrity | committed and worktree diff commands above | | conflicting paths |

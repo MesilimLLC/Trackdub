@@ -73,16 +73,16 @@ git diff <current-sha>..<target-sha> -- '*.csproj' 'Directory.Build.props' 'Dire
 ```bash
 dotnet restore Trackdub.slnx -m:1
 dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror
-dotnet test Trackdub.slnx --configuration Release --no-build -m:1
+dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1
 python tools/ci/verify-dependency-graph.py
-dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1
+dotnet test tests/Trackdub.Architecture.Tests --no-restore
 ```
 
 **Consumer (`Trackdub-gated`)** — at the new pin:
 
 ```powershell
 dotnet build Trackdub.slnx -m:1
-dotnet test Trackdub.slnx -m:1
+dotnet test Trackdub.slnx --max-parallel-test-modules 1
 .\run.cmd    # UI-affecting changes only; a build is not proof the shell renders
 ```
 

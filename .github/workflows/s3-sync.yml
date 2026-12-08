@@ -1,0 +1,46 @@
+name: Sync to S3
+
+# A merged PR is a push to main. Triggering on push (not pull_request: closed)
+# gives the OIDC token a `ref:refs/heads/main` subject, which the AWS role
+# trusts exclusively. A pull_request token's subject would be `:pull_request`
+# and would let unmerged PRs assume the role.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: s3-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-to-s3:
+    name: Sync repo to S3
+    runs-on: ubuntu-latest
+    if: vars.AWS_ROLE_ARN != ''
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Sync to S3
+        env:
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+        run: |
+          aws s3 sync . "s3://${S3_BUCKET}/trackdub/" \
+            --delete \
+            --exclude ".git/*" \
+            --exclude ".github/*" \
+            --exclude "**/bin/*" \
+            --exclude "**/obj/*" \
+            --exclude "**/node_modules/*" \
+            --exclude "*.user"

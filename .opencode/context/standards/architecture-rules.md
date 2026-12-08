@@ -64,7 +64,7 @@ Verify:
 
 ```bash
 python tools/ci/verify-dependency-graph.py
-dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1
+dotnet test tests/Trackdub.Architecture.Tests --no-restore
 ```
 
 ## Rule 4 — model governance

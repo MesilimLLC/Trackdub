@@ -22,10 +22,10 @@ Rules that apply to all three: measurements and inference live in separate secti
 |---|---------|-------------|-----------|----------|
 | 1 | `dotnet restore Trackdub.slnx -m:1` | repo root | 0 | |
 | 2 | `dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror` | repo root | 0 | |
-| 3 | `dotnet test Trackdub.slnx --configuration Release --no-build -m:1` | repo root | 0 | |
+| 3 | `dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1` | repo root | 0 | |
 | 4 | `dotnet format Trackdub.slnx --verify-no-changes` | repo root | 0 | |
 | 5 | `python tools/ci/verify-dependency-graph.py` | repo root | 0 | |
-| 6 | `dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1` | repo root | 0 | |
+| 6 | `dotnet test tests/Trackdub.Architecture.Tests --no-restore` | repo root | 0 | |
 | 7 | `<execution / benchmark command>` | | | |
 
 ## Build output
@@ -166,10 +166,10 @@ Deliberately **not** changed: <scope that was intentionally left alone>
 |------|---------|--------|
 | restore | `dotnet restore Trackdub.slnx -m:1` | PASS |
 | Release build | `dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror` | PASS |
-| Release tests | `dotnet test Trackdub.slnx --configuration Release --no-build -m:1` | PASS |
+| Release tests | `dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1` | PASS |
 | format | `dotnet format Trackdub.slnx --verify-no-changes` | PASS |
 | dep graph | `python tools/ci/verify-dependency-graph.py` | PASS |
-| arch tests | `dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1` | PASS |
+| arch tests | `dotnet test tests/Trackdub.Architecture.Tests --no-restore` | PASS |
 
 Verdict: `VALIDATION: PASS`
 

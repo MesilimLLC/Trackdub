@@ -74,7 +74,7 @@ Handler rules:
 **Verify:**
 
 ```bash
-dotnet test tests/Trackdub.Application.Tests --no-restore -m:1
+dotnet test tests/Trackdub.Application.Tests --no-restore
 ```
 
 ## Step 4 — Inference (only if the stage needs a model)
@@ -87,8 +87,8 @@ Add to `AllowedProvidersByEngineFamily` for the stage if the default probe order
 
 ```bash
 dotnet build Trackdub.Inference.slnx -m:1
-dotnet test tests/Trackdub.Inference.Tests --no-restore -m:1
-dotnet test tests/Trackdub.Inference.Onnx.Tests --no-restore -m:1
+dotnet test tests/Trackdub.Inference.Tests --no-restore --max-parallel-test-modules 1
+dotnet test tests/Trackdub.Inference.Onnx.Tests --no-restore --max-parallel-test-modules 1
 ```
 
 ## Step 5 — Model manifest (only if a model is involved)
@@ -103,7 +103,7 @@ Rules: commercial license only, verified; unknown license is unsafe. Attribution
 python tools/ci/validate-manifest-schema.py
 python tools/ci/audit-bundled-model-manifest.py
 python tools/ci/verify-manifest-hashes.py --structural --all-audited
-dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~ModelManifest" -m:1
+dotnet test tests/Trackdub.Inference.Tests --filter-method "*ModelManifest*" --max-parallel-test-modules 1
 ```
 
 ## Step 6 — Composition: DI registration
@@ -113,7 +113,7 @@ dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~ModelMan
 **Verify:** resolve the service in a test (Composition tests already build the root) and confirm the stage appears in the pipeline the test executes.
 
 ```bash
-dotnet test tests/Trackdub.Composition.Tests --no-restore -m:1
+dotnet test tests/Trackdub.Composition.Tests --no-restore --max-parallel-test-modules 1
 ```
 
 ## Step 7 — Tests: four paths, always
@@ -129,7 +129,7 @@ Also assert artifact preservation on skip/failure, and that the readiness state 
 **Verify:**
 
 ```bash
-dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1
+dotnet test tests/Trackdub.Architecture.Tests --no-restore
 ```
 
 ## Step 8 — Update the docs that are load-bearing
@@ -150,7 +150,7 @@ The first three are verbatim from `AGENTS.md`. **The `dotnet format` line is not
 # Verbatim from AGENTS.md
 dotnet restore Trackdub.slnx -m:1
 dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror
-dotnet test Trackdub.slnx --configuration Release --no-build -m:1
+dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1
 
 # From .opencode/context/standards/validation-gates.md, NOT AGENTS.md
 dotnet format Trackdub.slnx --verify-no-changes
@@ -188,11 +188,11 @@ Then walk the readiness ladder rung by rung in the report: manifest entry → li
 |---|---|---|
 | 1 Domain | `dotnet build src/Trackdub.Domain/Trackdub.Domain.csproj -m:1` | compiles; `StageNames` + `RuntimeStage` extended |
 | 2 Contracts | `dotnet build src/Trackdub.Contracts/Trackdub.Contracts.csproj -m:1`; `python tools/ci/verify-dependency-graph.py` | compiles; graph clean |
-| 3 Application | `dotnet test tests/Trackdub.Application.Tests --no-restore -m:1` | four-path coverage green |
+| 3 Application | `dotnet test tests/Trackdub.Application.Tests --no-restore` | four-path coverage green |
 | 4 Inference | `dotnet build Trackdub.Inference.slnx -m:1` + both test projects | compiles and passes |
 | 5 Manifest | 3 python validators + `ModelManifest` filter | zero errors |
-| 6 Composition | `dotnet test tests/Trackdub.Composition.Tests --no-restore -m:1` | service resolves |
-| 7 Tests | `dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1` | stage name registered in the test's known set |
+| 6 Composition | `dotnet test tests/Trackdub.Composition.Tests --no-restore --max-parallel-test-modules 1` | service resolves |
+| 7 Tests | `dotnet test tests/Trackdub.Architecture.Tests --no-restore` | stage name registered in the test's known set |
 | 8 Docs | `dotnet format Trackdub.slnx --verify-no-changes` | no changes needed |
 | 9 Gate | `/validate` full Release gate | `VALIDATION: PASS` |
 | 10 Proof | `controlled-matrix` run | artifact exists, stage ran, timing recorded |

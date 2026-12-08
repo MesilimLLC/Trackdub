@@ -13,6 +13,9 @@ set -euo pipefail
 # clip's progress file. Either way the clip is recorded as failed and the batch moves on.
 : "${CLIP_TIMEOUT_MINUTES:=60}"
 : "${STALL_MINUTES:=12}"
+# SSM parameter holding the CloudWatch agent configuration. Empty disables worker monitoring.
+: "${CW_AGENT_PARAM:=}"
+INSTANCE_TYPE_NAME=unknown
 
 WORK=/opt/trackdub-e2e
 REPO_DIR="$WORK/Trackdub"
@@ -27,6 +30,36 @@ shutdown -h "+$MAX_MINUTES" "trackdub poc batch cost cap"
 
 declare -A T
 mark() { T[$1]=$(date +%s); echo "== [$(date -u +%H:%M:%S)] $1"; }
+# Sends one embedded-metric-format metric to the local CloudWatch agent (UDP 25888) in namespace
+# Trackdub/Render. Usage: emit_metric NAME UNIT VALUE [STAGE]. With STAGE the metric is also published
+# under a Stage dimension. Monitoring must never break a batch, so every failure is swallowed.
+emit_metric() {
+  local name="$1" unit="$2" value="$3" stage="${4:-}" dims='[[],["InstanceType"]]' extra=""
+  if [ -n "$stage" ]; then
+    stage="$(printf '%s' "$stage" | tr -c 'A-Za-z0-9_.-' '_' | cut -c1-60)"
+    dims='[[],["Stage"]]'
+    extra="\"Stage\":\"$stage\","
+  fi
+  ( printf '{"_aws":{"Timestamp":%s,"CloudWatchMetrics":[{"Namespace":"Trackdub/Render","Dimensions":%s,"Metrics":[{"Name":"%s","Unit":"%s"}]}]},"InstanceType":"%s",%s"%s":%s}\n' \
+      "$(date +%s%3N)" "$dims" "$name" "$unit" "$INSTANCE_TYPE_NAME" "$extra" "$name" "$value" \
+      > /dev/udp/127.0.0.1/25888 ) 2>/dev/null || true
+}
+# Installs the CloudWatch agent and starts it from the SSM configuration, so GPU metrics and run.log
+# reach CloudWatch. A failure here is reported and the batch continues unmonitored.
+setup_cloudwatch_agent() {
+  local token
+  token="$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' || true)"
+  INSTANCE_TYPE_NAME="$(curl -s -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/instance-type || true)"
+  [ -n "$INSTANCE_TYPE_NAME" ] || INSTANCE_TYPE_NAME=unknown
+  [ -n "$CW_AGENT_PARAM" ] || { echo "CW_AGENT_PARAM is empty; worker monitoring is off."; return 0; }
+  if wget -q -O /tmp/cwagent.deb https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb \
+    && dpkg -i -E /tmp/cwagent.deb \
+    && /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c "ssm:$CW_AGENT_PARAM"; then
+    echo "CloudWatch agent started from ssm:$CW_AGENT_PARAM"
+  else
+    echo "warning: CloudWatch agent setup failed; continuing without worker monitoring." >&2
+  fi
+}
 
 finish() {
   local status=$?
@@ -48,6 +81,7 @@ finish() {
 trap finish EXIT
 
 mark boot
+setup_cloudwatch_agent
 nvidia-smi -L
 
 # The data volume is the one unmounted EBS disk attached besides the root disk.
@@ -147,7 +181,8 @@ run_clip() {
     code=1
   fi
   elapsed=$(( $(date +%s) - start ))
-
+  emit_metric ClipDurationSeconds Seconds "$elapsed"
+  emit_metric "$([ "$code" -eq 0 ] && echo ClipsSucceeded || echo ClipsFailed)" Count 1
   # The data volume is deleted when the instance terminates, so an upload that never succeeds loses the
   # clip. Retry, and treat a failed upload as a failed clip. One summary line per clip, written last, so it
   # reflects the final outcome.
@@ -190,6 +225,7 @@ watch_clip() {
     if [ -n "$reason" ]; then
       # Only this clip's log lines count when naming the stage.
       stage="$(tail -n "+$log_start" "$LOG" | grep -E '^\[Started\] ' | tail -n 1 | sed 's/^\[Started\] //')"
+      emit_metric ClipsStalled Count 1 "${stage:-unknown}"
       capture_stall_snapshot "$container"
       # The snapshot takes up to ~40 s; a clip that finished meanwhile keeps its own result.
       kill -0 "$pid" 2>/dev/null || return 0
