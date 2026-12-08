@@ -42,21 +42,29 @@ Domain → (nothing)
 ```bash
 # Build & Test
 dotnet build Trackdub.slnx -m:1
-dotnet test Trackdub.slnx -m:1
+dotnet test Trackdub.slnx --max-parallel-test-modules 1
 
 # Single test project or filter
-dotnet test tests/Trackdub.<Area>.Tests --no-restore -m:1
-dotnet test tests/Trackdub.Application.Tests --filter "FullyQualifiedName~<TestName>" -m:1
+dotnet test tests/Trackdub.<Area>.Tests --no-restore
+dotnet test tests/Trackdub.Application.Tests --filter-method "*<TestName>*" --no-restore
 
 # CI validation (Release, warnings as errors)
 dotnet restore Trackdub.slnx -m:1
 dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror
-dotnet test Trackdub.slnx --configuration Release --no-build -m:1
+dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1
 
 # Headless CLI
 dotnet run --project src/Trackdub.Cli -- --help
 dotnet run --project src/Trackdub.Cli --framework net11.0 -- --help   # Windows (multi-targeted)
 ```
+
+`dotnet test` runs on Microsoft.Testing.Platform (opted in via `global.json`), so MSBuild's
+`-m:1` is rejected there — keep it on `restore` and `build` only. Use
+`--max-parallel-test-modules 1` for solution-wide runs (as CI does) and for multi-targeted test
+projects, where each TFM is a separate test module that would otherwise run in parallel. Filter
+with xUnit v3's `--filter-class` / `--filter-method` / `--filter-namespace`; VSTest's
+`--filter "FullyQualifiedName~..."` is not recognized. Force in-process serial execution with
+`-- --parallel none`.
 
 ## packages.lock.json conflicts
 Don't hand-resolve merge conflicts in `packages.lock.json`. Take either side (`git checkout --ours -- <path-to-packages.lock.json>` or `git checkout --theirs -- <path-to-packages.lock.json>`), then regenerate:

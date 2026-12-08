@@ -169,7 +169,7 @@ dotnet build Trackdub.slnx -m:1
 ## Test
 
 ```bash
-dotnet test Trackdub.slnx -m:1
+dotnet test Trackdub.slnx --max-parallel-test-modules 1
 ```
 
 Tests that require ONNX models or specific fixtures skip cleanly when dependencies

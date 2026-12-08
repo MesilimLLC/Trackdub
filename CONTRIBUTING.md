@@ -21,7 +21,10 @@ build/test commands before opening a change.
 
 ## Before submitting a change
 
-- Run `dotnet build Trackdub.slnx -m:1` and `dotnet test Trackdub.slnx -m:1`.
+- Run `dotnet build Trackdub.slnx -m:1` and
+  `dotnet test Trackdub.slnx --max-parallel-test-modules 1`.
+  Tests run on Microsoft.Testing.Platform (see `global.json`), so `dotnet test` rejects
+  MSBuild's `-m:1`; `--max-parallel-test-modules 1` is the serial equivalent CI uses.
 - Run `dotnet format Trackdub.slnx --verify-no-changes`.
 - Follow the coding style and dependency-direction rules in
   [AGENTS.md](AGENTS.md).

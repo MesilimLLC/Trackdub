@@ -119,9 +119,9 @@ permission:
   <stage id="4" name="TestFailures">
     <action>Triage test failures and isolate flakiness.</action>
     <process>
-      <step>Run the single test in isolation first: `dotnet test tests/Trackdub.<Area>.Tests --filter "FullyQualifiedName~<TestName>" --no-restore -m:1`. Isolated pass + suite failure ⇒ shared state, ordering, or parallelism.</step>
+      <step>Run the single test in isolation first: `dotnet test tests/Trackdub.<Area>.Tests --filter-method "*<TestName>*" --no-restore`. Isolated pass + suite failure ⇒ shared state, ordering, or parallelism.</step>
       <step>Then run the whole project to confirm. Suite-only failures point at temp-directory collisions, fixed sleeps, clock/locale dependence, shared SQLite or file handles, or static caches not reset between tests.</step>
-      <step>Isolation discriminator: `dotnet test tests/Trackdub.<Area>.Tests --no-restore -m:1 -- xUnit.MaxParallelThreads=1` (or the project's equivalent) — a pass under serial execution confirms a concurrency or ordering fault, not a logic fault.</step>
+      <step>Isolation discriminator: `dotnet test tests/Trackdub.<Area>.Tests --no-restore -- --parallel none` (xUnit v3/Microsoft.Testing.Platform) — a pass under serial execution confirms a concurrency or ordering fault, not a logic fault. Add `--max-parallel-test-modules 1` instead when the risk is interplay between separate test modules (e.g. both TFMs of one project).</step>
       <step>Architecture-test failures are usually structural, not logic: `AgentsMdDiagramMatchesEveryCsprojProjectReference` means a csproj reference was added or removed without updating the AGENTS.md diagram; `StageNameConsistencyTests` means an inline stage-name literal, or a `StageNames` value missing from `KnownStageNameValues`; `LicensingIsolationTests` means `Trackdub.Licensing` gained a project reference, a crypto package, or multi-targeting.</step>
       <step>Domain tests must be pure with zero I/O — a Domain test failing on a temp path or file is a layering defect. Flag it as such rather than as a flaky test.</step>
       <step>Application tests must use fakes from `tests/Trackdub.TestDoubles/` (shared source via MSBuild `Compile Include` items). A test that reaches for a real service is a design defect.</step>

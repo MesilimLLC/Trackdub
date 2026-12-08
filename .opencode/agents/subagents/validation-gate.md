@@ -70,7 +70,7 @@ permission:
       <step>Resolve the PR base ref or use the explicitly supplied base ref. Verify it with `git rev-parse --verify "$BASE_REF^{commit}"`. Capture committed changes with `git diff --name-only "$BASE_REF"...HEAD` and worktree changes with `git diff --name-only HEAD`; inspect their union. If the base cannot be resolved, report committed-change checks as NOT VERIFIED rather than substituting HEAD.</step>
       <step>From the union of changed paths, identify which `src/*` projects, which `tests/*` projects, whether `Directory.Packages.props`, any `packages.lock.json`, or the AGENTS.md diagram is in the diff.</step>
       <step>Decide scope. A change to `Directory.Packages.props`, the AGENTS.md diagram, `Directory.Build.props`, `BannedSymbols.txt`, or any `packages.lock.json` forces the FULL gate, always.</step>
-      <step>When narrow scope is legitimate (diff touches exactly one `src/*` + its `tests/*` project), define it concretely before running anything: replace `Trackdub.slnx` with the project path on every command — `dotnet build &lt;proj&gt; --configuration Release --no-restore -m:1 -warnaserror`, `dotnet test &lt;proj&gt; --configuration Release --no-build -m:1`. Narrow is **not** "run the full gate and label it narrow": either the commands really are project-scoped, or the gate is full. Record which one ran in the report's scope column.</step>
+      <step>When narrow scope is legitimate (diff touches exactly one `src/*` + its `tests/*` project), define it concretely before running anything: replace `Trackdub.slnx` with the project path on every command — `dotnet build &lt;proj&gt; --configuration Release --no-restore -m:1 -warnaserror`, `dotnet test &lt;proj&gt; --configuration Release --no-build --max-parallel-test-modules 1`. Narrow is **not** "run the full gate and label it narrow": either the commands really are project-scoped, or the gate is full. Record which one ran in the report's scope column.</step>
       <step>State the scope and the reason for it before running anything.</step>
     </process>
     <checkpoint>Scope chosen and justified against the diff. No guessing about what was touched.</checkpoint>
@@ -101,7 +101,7 @@ permission:
   <stage id="4" name="Test">
     <action>Run the tests exactly as CI does.</action>
     <process>
-      <step>Run: `dotnet test Trackdub.slnx --configuration Release --no-build -m:1`</step>
+      <step>Run: `dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1`</step>
       <step>Record passed / failed / skipped / total per test project. Skipped counts are reported, never folded into passed.</step>
       <step>Flag any project that discovered zero tests.</step>
       <step>When a failure appears, report the fully qualified test name, the assertion message, and the stack frame in the product code — not the test helper. Do not fix. Hand off to @core-diagnostics.</step>
@@ -113,7 +113,7 @@ permission:
   <stage id="5" name="ArchitectureAndBoundsAudit">
     <action>Verify the structural invariants, including the ones the test suite encodes.</action>
     <process>
-      <step>Run the architecture project directly and read every test name it contains: `dotnet test tests/Trackdub.Architecture.Tests --configuration Release --no-build -m:1`</step>
+      <step>Run the architecture project directly and read every test name it contains: `dotnet test tests/Trackdub.Architecture.Tests --configuration Release --no-build`</step>
       <step>`DependencyGraphTests.AgentsMdDiagramMatchesEveryCsprojProjectReference` — the AGENTS.md "Strict dependency direction" fenced block must match every `src/**/*.csproj` `ProjectReference` set exactly, both directions. A new project reference without a diagram update fails here.</step>
       <step>`DomainHasNoProjectReferences` — `Trackdub.Domain` must stay empty.</step>
       <step>`ContractsReferencesOnlyDomain` — ADR-0011: `Trackdub.Contracts` references Domain and nothing else.</step>
@@ -181,7 +181,7 @@ SDK: <version>   Host: <os>   Scope: <narrow|full> — <reason>
 |---|---|---|---|
 | Restore | dotnet restore Trackdub.slnx -m:1 | 0 | PASS |
 | Build (Release, warnings-as-errors) | dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror | 0 | PASS |
-| Tests | dotnet test Trackdub.slnx --configuration Release --no-build -m:1 | 0 | PASS — 4213 passed / 0 failed / 4 skipped |
+| Tests | dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1 | 0 | PASS — 4213 passed / 0 failed / 4 skipped |
 | Architecture | tests/Trackdub.Architecture.Tests | 0 | PASS — 24/24 |
 | Format | dotnet format --verify-no-changes | 0 | PASS |
 | Repository boundary | scripts/ci/check-repository-boundary.py | 0 | PASS |
