@@ -92,8 +92,8 @@ WORKDIR /app
 # upgrade libc6 and libc-bin from Ubuntu noble instead of moving the pin.
 RUN apt-get update \
     && apt-get install --no-install-recommends --only-upgrade --yes apt libapt-pkg6.0t64 libc6 libc-bin \
-    && dpkg --compare-versions "$(dpkg-query -W -f '$${Version}' libc6)" ge 2.39-0ubuntu8.13 \
-    && dpkg --compare-versions "$(dpkg-query -W -f '$${Version}' libc-bin)" ge 2.39-0ubuntu8.13 \
+    && dpkg --compare-versions "$(dpkg-query -W -f '${Version}' libc6)" ge 2.39-0ubuntu8.13 \
+    && dpkg --compare-versions "$(dpkg-query -W -f '${Version}' libc-bin)" ge 2.39-0ubuntu8.13 \
     && apt-get install --no-install-recommends --yes ca-certificates wget \
     && wget --quiet https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb \
     && dpkg --install cuda-keyring_1.1-1_all.deb \
