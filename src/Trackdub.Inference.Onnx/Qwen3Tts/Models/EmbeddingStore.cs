@@ -142,35 +142,17 @@ internal sealed class EmbeddingStore : IDisposable
             // Pre-compute projected embedding tables to avoid per-step matrix-vector multiplies
             using (BenchmarkPhaseCapture.Start("qwen-embedding-preproject"))
             {
-                int projOutDim = _cpProjectionWeight.GetLength(0);
-                var tempInput = new float[_cpProjectionWeight.GetLength(1)];
-                var tempOutput = new float[projOutDim];
-
+                // About 34,000 rows through a 1024x2048 matrix. Done blockwise with SIMD across
+                // all cores; the former per-row scalar loop took over two minutes.
                 _projectedCpCodecEmbeddings = new float[15][,];
                 for (int g = 0; g < 15; g++)
                 {
-                    int vocab = _cpCodecEmbeddings[g].GetLength(0);
-                    _projectedCpCodecEmbeddings[g] = new float[vocab, projOutDim];
-                    for (int t = 0; t < vocab; t++)
-                    {
-                        for (int j = 0; j < _cpHiddenSize; j++)
-                            tempInput[j] = _cpCodecEmbeddings[g][t, j];
-                        CpProjection(tempInput, tempOutput);
-                        for (int j = 0; j < projOutDim; j++)
-                            _projectedCpCodecEmbeddings[g][t, j] = tempOutput[j];
-                    }
+                    _projectedCpCodecEmbeddings[g] = ProjectionMath.ProjectRows(
+                        _cpCodecEmbeddings[g], _cpProjectionWeight, _cpProjectionBias);
                 }
 
-                int talkerVocab = _talkerCodecEmbedding.GetLength(0);
-                _projectedTalkerCodecEmbedding = new float[talkerVocab, projOutDim];
-                for (int t = 0; t < talkerVocab; t++)
-                {
-                    for (int j = 0; j < _hiddenSize; j++)
-                        tempInput[j] = _talkerCodecEmbedding[t, j];
-                    CpProjection(tempInput, tempOutput);
-                    for (int j = 0; j < projOutDim; j++)
-                        _projectedTalkerCodecEmbedding[t, j] = tempOutput[j];
-                }
+                _projectedTalkerCodecEmbedding = ProjectionMath.ProjectRows(
+                    _talkerCodecEmbedding, _cpProjectionWeight, _cpProjectionBias);
             }
         }
     }
@@ -350,19 +332,8 @@ internal sealed class EmbeddingStore : IDisposable
     /// Matrix-vector multiply: output = weight @ input
     /// weight is (M, N), input is (N,), output is (M,)
     /// </summary>
-    private static void MatMul(float[,] weight, ReadOnlySpan<float> input, Span<float> output)
-    {
-        int M = weight.GetLength(0);
-        int N = weight.GetLength(1);
-
-        for (int i = 0; i < M; i++)
-        {
-            float sum = 0;
-            for (int j = 0; j < N; j++)
-                sum += weight[i, j] * input[j];
-            output[i] = sum;
-        }
-    }
+    private static void MatMul(float[,] weight, ReadOnlySpan<float> input, Span<float> output) =>
+        ProjectionMath.MatVec(weight, input, output);
 }
 
 /// <summary>
