@@ -8,6 +8,9 @@ on:
 jobs:
   snapshot:
     name: Store commit snapshot
+    concurrency:
+      group: s3-snapshot-${{ github.sha }}
+      cancel-in-progress: false
     if: ${{ github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != '' && vars.S3_BUCKET != '' && vars.AWS_REGION != '' }}
     runs-on: ubuntu-latest
     permissions:
@@ -42,15 +45,23 @@ jobs:
             ':(exclude,top,glob)**/node_modules/**' \
             ':(exclude,top,glob)**/*.user'
 
-          # A retry for the same commit is a no-op. No request can overwrite a snapshot.
-          if output=$(aws s3api put-object \
-            --bucket "$S3_BUCKET" --key "$key" --body "$archive" \
-            --content-type application/gzip --checksum-algorithm SHA256 \
-            --if-none-match '*' 2>&1); then
-            printf 'Stored snapshot: %s\n' "$key"
-          elif [[ "$output" == *"(PreconditionFailed)"* || "$output" == *"(412)"* ]]; then
-            printf 'Snapshot already exists: %s\n' "$key"
-          else
-            printf '%s\n' "$output" >&2
-            exit 1
-          fi
+          # Keep the precondition on every attempt. Retry only conditional-write conflicts.
+          max_attempts=4
+          for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+            if output=$(aws s3api put-object \
+              --bucket "$S3_BUCKET" --key "$key" --body "$archive" \
+              --content-type application/gzip --checksum-algorithm SHA256 \
+              --if-none-match '*' 2>&1); then
+              printf 'Stored snapshot: %s\n' "$key"
+              exit 0
+            elif [[ "$output" == *"(PreconditionFailed)"* || "$output" == *"(412)"* ]]; then
+              printf 'Snapshot already exists: %s\n' "$key"
+              exit 0
+            elif (( attempt < max_attempts )) && [[ "$output" == *"(ConditionalRequestConflict)"* || "$output" == *"(409)"* ]]; then
+              printf 'Concurrent snapshot write (attempt %d of %d); retrying.\n' "$attempt" "$max_attempts" >&2
+              sleep "$(( 1 << (attempt - 1) ))"
+            else
+              printf '%s\n' "$output" >&2
+              exit 1
+            fi
+          done
