@@ -1,0 +1,67 @@
+name: Snapshot source to S3
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  snapshot:
+    name: Store commit snapshot
+    concurrency:
+      group: s3-snapshot-${{ github.sha }}
+      cancel-in-progress: false
+    if: ${{ github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != '' && vars.S3_BUCKET != '' && vars.AWS_REGION != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the triggering commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Upload snapshot without replacing existing data
+        shell: bash
+        env:
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+        run: |
+          archive="${RUNNER_TEMP}/source-${GITHUB_SHA}.tar.gz"
+          key="trackdub/snapshots/${GITHUB_SHA}.tar.gz"
+          # Store tracked source only, not the working directory or Git history.
+          git archive --format=tar.gz --output="$archive" "$GITHUB_SHA" -- . \
+            ':(exclude,top,glob).github/**' \
+            ':(exclude,top,glob)**/bin/**' \
+            ':(exclude,top,glob)**/obj/**' \
+            ':(exclude,top,glob)**/node_modules/**' \
+            ':(exclude,top,glob)**/*.user'
+
+          # Keep the precondition on every attempt. Retry only conditional-write conflicts.
+          max_attempts=4
+          for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+            if output=$(aws s3api put-object \
+              --bucket "$S3_BUCKET" --key "$key" --body "$archive" \
+              --content-type application/gzip --checksum-algorithm SHA256 \
+              --if-none-match '*' 2>&1); then
+              printf 'Stored snapshot: %s\n' "$key"
+              exit 0
+            elif [[ "$output" == *"(PreconditionFailed)"* || "$output" == *"(412)"* ]]; then
+              printf 'Snapshot already exists: %s\n' "$key"
+              exit 0
+            elif (( attempt < max_attempts )) && [[ "$output" == *"(ConditionalRequestConflict)"* || "$output" == *"(409)"* ]]; then
+              printf 'Concurrent snapshot write (attempt %d of %d); retrying.\n' "$attempt" "$max_attempts" >&2
+              sleep "$(( 1 << (attempt - 1) ))"
+            else
+              printf '%s\n' "$output" >&2
+              exit 1
+            fi
+          done
