@@ -182,7 +182,6 @@ run_clip() {
   fi
   elapsed=$(( $(date +%s) - start ))
   emit_metric ClipDurationSeconds Seconds "$elapsed"
-  emit_metric "$([ "$code" -eq 0 ] && echo ClipsSucceeded || echo ClipsFailed)" Count 1
   # The data volume is deleted when the instance terminates, so an upload that never succeeds loses the
   # clip. Retry, and treat a failed upload as a failed clip. One summary line per clip, written last, so it
   # reflects the final outcome.
@@ -190,6 +189,7 @@ run_clip() {
     verdict="UPLOAD FAILED: results for this clip are only on the instance. Pipeline said: $verdict"
     code=1
   fi
+  emit_metric "$([ "$code" -eq 0 ] && echo ClipsSucceeded || echo ClipsFailed)" Count 1
   printf '%s\t%s\t%ss\t%s\n' "$name" "$([ "$code" -eq 0 ] && echo ok || echo failed)" "$elapsed" "$verdict" \
     | tee -a "$SUMMARY"
   upload_with_retry aws s3 cp "$SUMMARY" "$DEST/summary.txt" --region "$AWS_REGION" || true
