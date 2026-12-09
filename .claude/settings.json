@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(gh run view *)",
+      "Bash(gh pr checks *)",
+      "Bash(gh pr view *)",
+      "Bash(gh run list *)",
+      "Bash(gh pr diff *)",
+      "Bash(gh pr list *)",
+      "Bash(az account show *)",
+      "mcp__context7__query-docs",
+      "mcp__context7__resolve-library-id",
+      "mcp__githits__grep",
+      "mcp__githits__read",
+      "mcp__githits__quick_start",
+      "mcp__ccd_pr__get_status",
+      "mcp__serena__get_symbols_overview"
+    ]
+  }
+}
