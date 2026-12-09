@@ -363,7 +363,6 @@ Resources:
     UpdateReplacePolicy: Retain
     DeletionPolicy: Retain
     Properties:
-      LogGroupName: !Sub /trackdub/${AWS::StackName}/render-worker
       RetentionInDays: !Ref LogRetentionDays
       Tags:
         - Key: Project

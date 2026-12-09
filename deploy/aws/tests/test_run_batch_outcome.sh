@@ -52,9 +52,14 @@ assert_clip_outcome() {
 }
 
 input_exit=1 pipeline_exit=0 upload_exit=0
-input_failure="$(run_clip fixture.mp4)" && { echo 'Expected input failure' >&2; exit 1; }
+input_code=0
+input_failure="$(run_clip fixture.mp4)" || input_code=$?
+[[ "$input_code" == 1 ]]
 [[ "$(grep -c '^METRIC ClipsFailed$' <<< "$input_failure")" == 1 ]]
-! grep -qE 'RESULT_UPLOAD|METRIC ClipsSucceeded' <<< "$input_failure"
+if grep -qE 'RESULT_UPLOAD|METRIC ClipsSucceeded' <<< "$input_failure"; then
+    echo 'Unexpected upload or success metric after input failure' >&2
+    exit 1
+fi
 
 input_exit=0 pipeline_exit=0 upload_exit=0
 assert_clip_outcome ClipsSucceeded 0

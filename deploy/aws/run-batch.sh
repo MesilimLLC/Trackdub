@@ -55,15 +55,17 @@ setup_cloudwatch_agent() {
   fi
 
   local instance_type
-  if instance_type="$(timeout --kill-after=5s 90s bash -c '
+  # Never interrupt dpkg mid-transaction. Only the network download and agent startup are timed.
+  if timeout --kill-after=5s 30s wget -q -O /tmp/cwagent.deb \
+      https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb \
+    && dpkg -i -E /tmp/cwagent.deb \
+    && instance_type="$(timeout --kill-after=5s 60s bash -c '
     set -e
     token="$(curl -fsS --max-time 2 -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60" || true)"
     name=""
     if [[ -n "$token" ]]; then
       name="$(curl -fsS --max-time 2 -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/instance-type || true)"
     fi
-    wget -q -O /tmp/cwagent.deb https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
-    dpkg -i -E /tmp/cwagent.deb >&2
     /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c "ssm:$1" >&2
     printf "%s" "$name"
   ' _ "$CW_AGENT_PARAM")"; then
@@ -97,7 +99,6 @@ finish() {
 trap finish EXIT
 
 mark boot
-setup_cloudwatch_agent
 nvidia-smi -L
 
 # The data volume is the one unmounted EBS disk attached besides the root disk.
@@ -118,6 +119,7 @@ mark data_volume_ready
 nvidia-ctk runtime configure --runtime=docker
 systemctl restart docker
 docker compose version >/dev/null 2>&1 || { apt-get update -y && apt-get install -y docker-compose-plugin; }
+setup_cloudwatch_agent
 
 aws ssm get-parameter --name "$GHCR_TOKEN_PARAM" --with-decryption --region "$AWS_REGION" \
   --query Parameter.Value --output text | docker login ghcr.io -u "$GHCR_USER" --password-stdin
@@ -259,7 +261,7 @@ stop_clip() {
   local pid="$1" container="$2" i
   timeout 30 docker kill "$container" >/dev/null 2>&1 || true
   kill -TERM "$pid" 2>/dev/null || true
-  for i in 1 2 3 4 5 6 7 8 9 10; do
+  for ((i=0; i<10; i++)); do
     kill -0 "$pid" 2>/dev/null || return 0
     sleep 1
   done
