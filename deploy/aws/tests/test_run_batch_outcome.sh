@@ -23,7 +23,11 @@ EXTRA_PIPELINE_ARGS=""
 # Stub every external side effect of run_clip; in particular no AWS CLI or Docker.
 install() { :; }
 rm() { :; }
-aws() { :; }
+aws() {
+    if [[ "$1 $2 $3" == 's3 cp s3://stub/fixture.mp4' ]]; then
+        return "$input_exit"
+    fi
+}
 chmod() { :; }
 dc() { return "$pipeline_exit"; }
 watch_clip() { :; }
@@ -46,7 +50,12 @@ assert_clip_outcome() {
        "$(grep -n "^METRIC $expected_metric$" <<< "$output" | cut -d: -f1)" ]]
 }
 
-pipeline_exit=0 upload_exit=0
+input_exit=1 pipeline_exit=0 upload_exit=0
+input_failure="$(run_clip fixture.mp4)" && { echo 'Expected input failure' >&2; exit 1; }
+[[ "$(grep -c '^METRIC ClipsFailed$' <<< "$input_failure")" == 1 ]]
+! grep -qE 'RESULT_UPLOAD|METRIC ClipsSucceeded' <<< "$input_failure"
+
+input_exit=0 pipeline_exit=0 upload_exit=0
 assert_clip_outcome ClipsSucceeded 0
 pipeline_exit=0 upload_exit=1
 assert_clip_outcome ClipsFailed 1

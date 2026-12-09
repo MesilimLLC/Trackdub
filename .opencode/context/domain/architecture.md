@@ -110,7 +110,7 @@ dotnet build Trackdub.slnx -m:1
 dotnet test Trackdub.slnx --max-parallel-test-modules 1
 
 # Scoped
-dotnet test tests/Trackdub.<Area>.Tests --no-restore
+dotnet test tests/Trackdub.<Area>.Tests --no-restore --max-parallel-test-modules 1
 dotnet test tests/Trackdub.Application.Tests --filter-method "*<TestName>*" --no-restore
 
 # CI-equivalent (see context/standards/validation-gates.md)

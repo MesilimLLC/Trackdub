@@ -60,7 +60,7 @@ Do NOT use for:
      dotnet build Trackdub.slnx -m:1
      dotnet test Trackdub.slnx --max-parallel-test-modules 1
      ```
-  2. For a focused failure, narrow with `dotnet test tests/Trackdub.<Area>.Tests --no-restore` or `dotnet test tests/Trackdub.Application.Tests --filter-method "*<TestName>*" --no-restore`.
+  2. For a focused failure, narrow with `dotnet test tests/Trackdub.<Area>.Tests --no-restore --max-parallel-test-modules 1` or `dotnet test tests/Trackdub.Application.Tests --filter-method "*<TestName>*" --no-restore`.
   3. Reject new `Path.Combine` occurrences in changed lines (`BannedSymbols.txt`). This is currently a warning, not an error — catch it here rather than letting it accumulate.
 - **Exit criteria**: Debug build clean; full Debug test suite green.
 - **Failure handling**: Red here means red later. Fix before advancing. Route deep diagnosis to `core-diagnostics`.

@@ -360,8 +360,10 @@ Resources:
         - !Ref InstanceRole
   RenderWorkerLogGroup:
     Type: AWS::Logs::LogGroup
+    UpdateReplacePolicy: Retain
+    DeletionPolicy: Retain
     Properties:
-      LogGroupName: /trackdub/render-worker
+      LogGroupName: !Sub /trackdub/${AWS::StackName}/render-worker
       RetentionInDays: !Ref LogRetentionDays
       Tags:
         - Key: Project
@@ -373,7 +375,7 @@ Resources:
   CloudWatchAgentConfig:
     Type: AWS::SSM::Parameter
     Properties:
-      Name: /trackdub/render-worker/cloudwatch-agent-config
+      Name: !Sub /trackdub/${AWS::StackName}/render-worker/cloudwatch-agent-config
       Type: String
       Tier: Standard
       Description: CloudWatch agent configuration for Trackdub GPU render workers.

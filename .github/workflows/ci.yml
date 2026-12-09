@@ -204,6 +204,7 @@ jobs:
           bash deploy/aws/tests/test_run_batch_helpers.sh
           bash deploy/aws/tests/test_run_batch_outcome.sh
           bash deploy/aws/tests/test_run_batch_watchdog.sh
+          bash deploy/aws/tests/test_run_batch_monitoring_setup.sh
           python3 deploy/aws/tests/test_run_batch_metrics.py
 
       - name: Setup .NET

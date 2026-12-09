@@ -84,7 +84,7 @@ Cross-platform is a requirement, not a preference. Portable .NET 10 APIs by defa
 | Domain tests | fast, pure, zero I/O |
 | Application tests | fakes from `tests/Trackdub.TestDoubles/` (shared source via `<Compile Include>`) — no real models, no network |
 | Pipeline tests | must cover **success**, **disabled/skipped**, **missing-prerequisite**, and **failure** |
-| Scoped run | `dotnet test tests/Trackdub.<Area>.Tests --no-restore` |
+| Scoped run | `dotnet test tests/Trackdub.<Area>.Tests --no-restore --max-parallel-test-modules 1` |
 | Filter | `dotnet test tests/Trackdub.Application.Tests --filter-method "*<TestName>*" --no-restore` |
 
 Coverage is not a gate; honest state is. A test asserting a resume must assert `EXISTING_ARTIFACTS_VALID`, not "succeeded".

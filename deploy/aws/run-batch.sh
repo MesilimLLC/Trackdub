@@ -49,17 +49,31 @@ emit_metric() {
 # Installs the CloudWatch agent and starts it from the SSM configuration, so GPU metrics and run.log
 # reach CloudWatch. A failure here is reported and the batch continues unmonitored.
 setup_cloudwatch_agent() {
-  local token
-  token="$(curl -s -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' || true)"
-  INSTANCE_TYPE_NAME="$(curl -s -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/instance-type || true)"
-  [ -n "$INSTANCE_TYPE_NAME" ] || INSTANCE_TYPE_NAME=unknown
-  [ -n "$CW_AGENT_PARAM" ] || { echo "CW_AGENT_PARAM is empty; worker monitoring is off."; return 0; }
-  if wget -q -O /tmp/cwagent.deb https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb \
-    && dpkg -i -E /tmp/cwagent.deb \
-    && /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c "ssm:$CW_AGENT_PARAM"; then
+  if [[ -z "$CW_AGENT_PARAM" || -z "$CW_LOG_GROUP" ]]; then
+    echo "CloudWatch worker monitoring is off."
+    return 0
+  fi
+
+  local instance_type
+  if instance_type="$(timeout --kill-after=5s 90s bash -c '
+    set -e
+    token="$(curl -fsS --max-time 2 -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60" || true)"
+    name=""
+    if [[ -n "$token" ]]; then
+      name="$(curl -fsS --max-time 2 -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/instance-type || true)"
+    fi
+    wget -q -O /tmp/cwagent.deb https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb
+    dpkg -i -E /tmp/cwagent.deb >&2
+    /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c "ssm:$1" >&2
+    printf "%s" "$name"
+  ' _ "$CW_AGENT_PARAM")"; then
+    if [[ "$instance_type" =~ ^[a-zA-Z0-9.-]+$ ]]; then
+      INSTANCE_TYPE_NAME="$instance_type"
+    fi
     echo "CloudWatch agent started from ssm:$CW_AGENT_PARAM"
   else
-    echo "warning: CloudWatch agent setup failed; continuing without worker monitoring." >&2
+    CW_AGENT_PARAM=""
+    echo "warning: CloudWatch agent setup failed or exceeded its deadline; continuing without worker monitoring." >&2
   fi
 }
 
@@ -152,6 +166,7 @@ run_clip() {
   # Remove the previous clip's input first: a failed download must not let the pipeline run on it.
   rm -f docker/input/in.mp4
   if ! aws s3 cp "s3://$RUN_BUCKET/$key" docker/input/in.mp4 --region "$AWS_REGION"; then
+    emit_metric ClipsFailed Count 1
     printf '%s\tfailed\t0s\tFAILED at input: could not download %s. Fix: check the upload and rerun this clip.\n' \
       "$name" "$key" | tee -a "$SUMMARY"
     return 1
