@@ -4,21 +4,22 @@ set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 script="${1:-$here/../run-batch.sh}"
+# shellcheck source=/dev/null
 source <(sed -n '/^run_clip() {$/,/^}$/p' "$script")
 
 sandbox="$(mktemp -d)"
 trap 'rmdir "$sandbox" 2>/dev/null || true' EXIT
-WORK="$sandbox"
-JOBS_ROOT="$sandbox"
-LOG=/dev/null
-SUMMARY=/dev/null
-RUN_BUCKET=stub
-AWS_REGION=stub
-DEST=s3://stub/results
-SOURCE_LANGUAGE=en
-TARGET_LANG=fr
-PRESET=test
-EXTRA_PIPELINE_ARGS=""
+export WORK="$sandbox"
+export JOBS_ROOT="$sandbox"
+export LOG=/dev/null
+export SUMMARY=/dev/null
+export RUN_BUCKET=stub
+export AWS_REGION=stub
+export DEST=s3://stub/results
+export SOURCE_LANGUAGE=en
+export TARGET_LANG=fr
+export PRESET='test'
+export EXTRA_PIPELINE_ARGS=""
 
 # Stub every external side effect of run_clip; in particular no AWS CLI or Docker.
 install() { :; }

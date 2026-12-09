@@ -3,6 +3,7 @@
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=/dev/null
 source <(sed -n '/^setup_cloudwatch_agent() {$/,/^}$/p' "$here/../run-batch.sh")
 
 curl() { echo unexpected-metadata >&2; exit 97; }
@@ -18,7 +19,7 @@ timeout() {
     printf 'g6.xlarge'
 }
 
-CW_AGENT_PARAM="" CW_LOG_GROUP="" INSTANCE_TYPE_NAME=unknown
+export CW_AGENT_PARAM="" CW_LOG_GROUP="" INSTANCE_TYPE_NAME=unknown
 disabled="$(setup_cloudwatch_agent 2>&1)"
 [[ "$disabled" == *'monitoring is off'* && "$disabled" != *DEADLINE* && "$disabled" != *unexpected* ]]
 

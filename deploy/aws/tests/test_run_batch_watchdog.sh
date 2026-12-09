@@ -4,13 +4,14 @@ set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 script="${1:-$here/../run-batch.sh}"
+# shellcheck source=/dev/null
 source <(sed -n '/^watch_clip() {$/,/^}$/p' "$script")
 
 LOG="$(mktemp)"
 trap 'rm -f -- "$LOG"' EXIT
 printf '[Started] Translation\n' > "$LOG"
-CLIP_TIMEOUT_MINUTES=1
-STALL_MINUTES=12
+export CLIP_TIMEOUT_MINUTES=1
+export STALL_MINUTES=12
 
 date() { echo 500; }
 sleep() { :; }
