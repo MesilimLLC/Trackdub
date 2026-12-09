@@ -82,7 +82,7 @@ dotnet test tests/Trackdub.Architecture.Tests --no-restore
 
 ```powershell
 dotnet build Trackdub.slnx -m:1
-dotnet test Trackdub.slnx --max-parallel-test-modules 1
+dotnet test Trackdub.slnx -m:1
 .\run.cmd    # UI-affecting changes only; a build is not proof the shell renders
 ```
 

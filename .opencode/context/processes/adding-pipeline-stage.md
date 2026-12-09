@@ -103,7 +103,7 @@ Rules: commercial license only, verified; unknown license is unsafe. Attribution
 python tools/ci/validate-manifest-schema.py
 python tools/ci/audit-bundled-model-manifest.py
 python tools/ci/verify-manifest-hashes.py --structural --all-audited
-dotnet test tests/Trackdub.Inference.Tests --filter-method "*ModelManifest*" --max-parallel-test-modules 1
+dotnet test --project tests/Trackdub.Inference.Tests --filter-class "*ModelManifest*" --max-parallel-test-modules 1 --minimum-expected-tests 1
 ```
 
 ## Step 6 — Composition: DI registration
