@@ -10,6 +10,9 @@ const agent = jobs.claude;
 assert.deepEqual(permissions, {});
 assert.equal(concurrency, undefined);
 assert.equal(agent.needs, "authorize");
+assert.equal(agent.if, undefined, "The privileged job must require successful authorization");
+assert.equal(auth["continue-on-error"], undefined);
+for (const step of auth.steps) assert.equal(step["continue-on-error"], undefined);
 assert.deepEqual(auth.permissions, { "pull-requests": "read" });
 const bash = process.env.TEST_BASH ?? "bash";
 function evaluate(expr, github) {
