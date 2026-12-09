@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Trackdub.Contracts.Benchmarking;
 
 namespace Trackdub.Inference.Onnx.Qwen3Tts.Models;
 
@@ -82,22 +83,25 @@ internal sealed class EmbeddingStore : IDisposable
         Config = JsonSerializer.Deserialize<ModelConfig>(configJson)
             ?? throw new InvalidDataException("Failed to parse config.json");
 
-        // Load text embedding and projection
-        _textEmbedding = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_embedding.npy"));
-        _fc1Weight = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_projection_fc1_weight.npy"));
-        _fc1Bias = NpyReader.ReadFloat1D(Path.Join(embeddingsDir, "text_projection_fc1_bias.npy"));
-        _fc2Weight = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_projection_fc2_weight.npy"));
-        _fc2Bias = NpyReader.ReadFloat1D(Path.Join(embeddingsDir, "text_projection_fc2_bias.npy"));
-
-        // Load talker codec embedding
-        _talkerCodecEmbedding = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "talker_codec_embedding.npy"));
-
-        // Load CP codec embeddings (15 groups)
-        _cpCodecEmbeddings = new float[15][,];
-        for (int i = 0; i < 15; i++)
+        using (BenchmarkPhaseCapture.Start("qwen-embedding-load"))
         {
-            var path = Path.Join(embeddingsDir, $"cp_codec_embedding_{i}.npy");
-            _cpCodecEmbeddings[i] = NpyReader.ReadFloat2D(path);
+            // Load text embedding and projection
+            _textEmbedding = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_embedding.npy"));
+            _fc1Weight = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_projection_fc1_weight.npy"));
+            _fc1Bias = NpyReader.ReadFloat1D(Path.Join(embeddingsDir, "text_projection_fc1_bias.npy"));
+            _fc2Weight = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_projection_fc2_weight.npy"));
+            _fc2Bias = NpyReader.ReadFloat1D(Path.Join(embeddingsDir, "text_projection_fc2_bias.npy"));
+
+            // Load talker codec embedding
+            _talkerCodecEmbedding = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "talker_codec_embedding.npy"));
+
+            // Load CP codec embeddings (15 groups)
+            _cpCodecEmbeddings = new float[15][,];
+            for (int i = 0; i < 15; i++)
+            {
+                var path = Path.Join(embeddingsDir, $"cp_codec_embedding_{i}.npy");
+                _cpCodecEmbeddings[i] = NpyReader.ReadFloat2D(path);
+            }
         }
 
         // Load speaker IDs
@@ -136,34 +140,37 @@ internal sealed class EmbeddingStore : IDisposable
                     $"CP projection input mismatch: weight columns ({_cpProjectionWeight.GetLength(1)}) != hidden_size ({_hiddenSize})");
 
             // Pre-compute projected embedding tables to avoid per-step matrix-vector multiplies
-            int projOutDim = _cpProjectionWeight.GetLength(0);
-            var tempInput = new float[_cpProjectionWeight.GetLength(1)];
-            var tempOutput = new float[projOutDim];
-
-            _projectedCpCodecEmbeddings = new float[15][,];
-            for (int g = 0; g < 15; g++)
+            using (BenchmarkPhaseCapture.Start("qwen-embedding-preproject"))
             {
-                int vocab = _cpCodecEmbeddings[g].GetLength(0);
-                _projectedCpCodecEmbeddings[g] = new float[vocab, projOutDim];
-                for (int t = 0; t < vocab; t++)
+                int projOutDim = _cpProjectionWeight.GetLength(0);
+                var tempInput = new float[_cpProjectionWeight.GetLength(1)];
+                var tempOutput = new float[projOutDim];
+
+                _projectedCpCodecEmbeddings = new float[15][,];
+                for (int g = 0; g < 15; g++)
                 {
-                    for (int j = 0; j < _cpHiddenSize; j++)
-                        tempInput[j] = _cpCodecEmbeddings[g][t, j];
+                    int vocab = _cpCodecEmbeddings[g].GetLength(0);
+                    _projectedCpCodecEmbeddings[g] = new float[vocab, projOutDim];
+                    for (int t = 0; t < vocab; t++)
+                    {
+                        for (int j = 0; j < _cpHiddenSize; j++)
+                            tempInput[j] = _cpCodecEmbeddings[g][t, j];
+                        CpProjection(tempInput, tempOutput);
+                        for (int j = 0; j < projOutDim; j++)
+                            _projectedCpCodecEmbeddings[g][t, j] = tempOutput[j];
+                    }
+                }
+
+                int talkerVocab = _talkerCodecEmbedding.GetLength(0);
+                _projectedTalkerCodecEmbedding = new float[talkerVocab, projOutDim];
+                for (int t = 0; t < talkerVocab; t++)
+                {
+                    for (int j = 0; j < _hiddenSize; j++)
+                        tempInput[j] = _talkerCodecEmbedding[t, j];
                     CpProjection(tempInput, tempOutput);
                     for (int j = 0; j < projOutDim; j++)
-                        _projectedCpCodecEmbeddings[g][t, j] = tempOutput[j];
+                        _projectedTalkerCodecEmbedding[t, j] = tempOutput[j];
                 }
-            }
-
-            int talkerVocab = _talkerCodecEmbedding.GetLength(0);
-            _projectedTalkerCodecEmbedding = new float[talkerVocab, projOutDim];
-            for (int t = 0; t < talkerVocab; t++)
-            {
-                for (int j = 0; j < _hiddenSize; j++)
-                    tempInput[j] = _talkerCodecEmbedding[t, j];
-                CpProjection(tempInput, tempOutput);
-                for (int j = 0; j < projOutDim; j++)
-                    _projectedTalkerCodecEmbedding[t, j] = tempOutput[j];
             }
         }
     }

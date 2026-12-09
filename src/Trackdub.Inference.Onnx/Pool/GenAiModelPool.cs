@@ -608,6 +608,7 @@ internal sealed class GenAiModelPool : IDisposable
             try
             {
                 using (BenchmarkPhaseCapture.Start("genai-model-create"))
+                using (BenchmarkPhaseCapture.Start($"genai-model-create:{key.ModelId ?? "unknown"}"))
                 {
                     resource = await factory(key, cancellationToken).ConfigureAwait(false);
                 }

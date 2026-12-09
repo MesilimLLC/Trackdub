@@ -1,7 +1,15 @@
 namespace Trackdub.Contracts.Diagnostics;
 
-/// <summary>Aggregate of one instrumented phase across a run: total elapsed and invocation count.</summary>
-public sealed record PhaseTotal(double TotalMs, int Count);
+/// <summary>
+/// Aggregate of one instrumented phase across a run: total elapsed, invocation count, and
+/// wall-clock time.
+/// </summary>
+/// <param name="TotalMs">Sum of every span's duration. Spans that ran concurrently add up to
+/// more than the time that actually passed.</param>
+/// <param name="Count">Number of spans recorded.</param>
+/// <param name="WallMs">Length of the union of all spans: the time during which at least one
+/// span of this phase was running. Null when the producer recorded durations only.</param>
+public sealed record PhaseTotal(double TotalMs, int Count, double? WallMs = null);
 
 /// <summary>
 /// Identifies the execution context an inference call runs under, so cold-start

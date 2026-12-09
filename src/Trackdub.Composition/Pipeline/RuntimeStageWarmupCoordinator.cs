@@ -43,6 +43,7 @@ public sealed class RuntimeStageWarmupCoordinator(
         try
         {
             using (BenchmarkPhaseCapture.Start("stage-warmup"))
+            using (BenchmarkPhaseCapture.Start($"stage-warmup:{request.Stage}"))
             {
                 RuntimeModelRequestOptions options =
                     RuntimeModelRequestFactory.CreateOptions(request.Selections);

@@ -28,7 +28,11 @@ public sealed class BenchmarkPhaseCapture
     /// <see cref="Diagnostics.ColdStartCapture"/> (if any). When neither is active this returns
     /// a no-op scope, so ordinary runs still pay only a null check.
     /// </summary>
-    public static Timer Start(string phase) => new(Ambient.Value, phase, Stopwatch.GetTimestamp());
+    public static Timer Start(string phase) => new(
+        Ambient.Value,
+        phase,
+        Stopwatch.GetTimestamp(),
+        Diagnostics.NvtxRange.IsEnabled ? Diagnostics.NvtxRange.BeginRange(phase) : 0);
 
     /// <summary>Adds <paramref name="amount"/> to a named counter on the active ambient
     /// capture. No ambient capture is a no-op; the name and amount are still validated.</summary>
@@ -110,12 +114,14 @@ public sealed class BenchmarkPhaseCapture
         private readonly BenchmarkPhaseCapture? _capture;
         private readonly string? _phase;
         private readonly long _start;
+        private readonly ulong _nvtxRangeId;
 
-        internal Timer(BenchmarkPhaseCapture? capture, string? phase, long start)
+        internal Timer(BenchmarkPhaseCapture? capture, string? phase, long start, ulong nvtxRangeId = 0)
         {
             _capture = capture;
             _phase = phase;
             _start = start;
+            _nvtxRangeId = nvtxRangeId;
         }
 
         public void Dispose()
@@ -125,7 +131,9 @@ public sealed class BenchmarkPhaseCapture
                 return;
             }
 
-            double elapsed = Stopwatch.GetElapsedTime(_start).TotalMilliseconds;
+            long end = Stopwatch.GetTimestamp();
+            Diagnostics.NvtxRange.EndRange(_nvtxRangeId);
+            double elapsed = Stopwatch.GetElapsedTime(_start, end).TotalMilliseconds;
             if (_capture is not null)
             {
                 _capture.Record(_phase, elapsed);
@@ -133,8 +141,9 @@ public sealed class BenchmarkPhaseCapture
 
             // Mirror into the ambient run cold-start capture so pipeline runs attribute
             // cold-start gaps to the same named phases the benchmark harness uses. A no-op
-            // when no run capture is active.
-            Diagnostics.ColdStartCapture.RecordPhase(_phase, elapsed);
+            // when no run capture is active. The interval (not just the duration) is passed so
+            // the capture can report wall-clock time for phases that overlap across threads.
+            Diagnostics.ColdStartCapture.RecordPhase(_phase, _start, end);
         }
     }
 

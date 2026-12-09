@@ -154,6 +154,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         // first real stage inference.
         using IDisposable smokePhase = ColdStartCapture.EnterPhase(ColdStartPhase.Smoke);
         using IDisposable smokeSpan = BenchmarkPhaseCapture.Start("ep-smoke");
+        using IDisposable smokeStageSpan = BenchmarkPhaseCapture.Start($"ep-smoke:{request.Stage}:{request.ModelAlias}");
 
         if (ShouldRouteCudaSmokeToWorker(request))
         {

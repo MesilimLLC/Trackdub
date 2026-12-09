@@ -741,6 +741,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
             BenchmarkPhaseCapture.Increment("sessionCreate");
             CreatedPoolSession created;
             using (BenchmarkPhaseCapture.Start("session-create"))
+            using (BenchmarkPhaseCapture.Start($"session-create:{attempt.Key.EngineFamily}/{attempt.Key.GraphRole}"))
                 created = await factory(cancellationToken).ConfigureAwait(false);
             if (created.Provider is ExecutionProviderKind.TensorRTRtx)
             {

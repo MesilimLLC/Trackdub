@@ -45,9 +45,26 @@ public sealed class ColdStartCapture
 
     private sealed record InferenceMilestone(long Timestamp, string Source, PhaseContext Phase);
 
-    private sealed record PhaseAggregate(double TotalMs, int Count)
+    private sealed record PhaseAggregate(double TotalMs, int Count, double WallMs, long CoveredUntil)
     {
-        public PhaseAggregate Add(double ms) => new(TotalMs + ms, Count + 1);
+        /// <summary>Adds a duration with no interval information; it is assumed not to overlap earlier spans.</summary>
+        public PhaseAggregate Add(double ms) => new(TotalMs + ms, Count + 1, WallMs + ms, CoveredUntil);
+
+        /// <summary>
+        /// Adds a span. Spans arrive in end-time order, so wall time (the length of the union of all
+        /// spans) grows only by the part of this span after everything already counted. A span that
+        /// arrives out of order contributes nothing extra, which can slightly undercount wall time.
+        /// </summary>
+        public PhaseAggregate Add(long startTimestamp, long endTimestamp)
+        {
+            long newStart = Math.Max(startTimestamp, CoveredUntil);
+            double added = endTimestamp > newStart ? ElapsedMs(newStart, endTimestamp) : 0;
+            return new(
+                TotalMs + ElapsedMs(startTimestamp, endTimestamp),
+                Count + 1,
+                WallMs + added,
+                Math.Max(CoveredUntil, endTimestamp));
+        }
     }
 
     /// <summary>The capture active on this async flow, or <see langword="null"/> when none.</summary>
@@ -142,6 +159,18 @@ public sealed class ColdStartCapture
         Ambient.Value?.AddPhase(name, elapsedMs);
     }
 
+    /// <summary>
+    /// Records a span, given as <see cref="Stopwatch.GetTimestamp"/> values, under a named phase.
+    /// Unlike <see cref="RecordPhase(string, double)"/> this also tracks wall-clock time, so spans
+    /// that overlap across threads are not double counted in <see cref="PhaseTotal.WallMs"/>.
+    /// No-op when no capture is active.
+    /// </summary>
+    public static void RecordPhase(string name, long startTimestamp, long endTimestamp)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        Ambient.Value?.AddPhase(name, startTimestamp, endTimestamp);
+    }
+
     /// <summary>Builds immutable evidence from the milestones recorded so far.</summary>
     public PipelineColdStartTiming BuildTiming()
     {
@@ -168,14 +197,22 @@ public sealed class ColdStartCapture
     }
 
     private void AddPhase(string name, double elapsedMs) =>
-        phases.AddOrUpdate(name, new PhaseAggregate(elapsedMs, 1), (_, existing) => existing.Add(elapsedMs));
+        phases.AddOrUpdate(name, new PhaseAggregate(elapsedMs, 1, elapsedMs, 0), (_, existing) => existing.Add(elapsedMs));
+
+    private void AddPhase(string name, long startTimestamp, long endTimestamp) =>
+        phases.AddOrUpdate(
+            name,
+            static (_, span) => new PhaseAggregate(
+                ElapsedMs(span.Start, span.End), 1, ElapsedMs(span.Start, span.End), span.End),
+            static (_, existing, span) => existing.Add(span.Start, span.End),
+            (Start: startTimestamp, End: endTimestamp));
 
     private IReadOnlyDictionary<string, PhaseTotal> SnapshotPhases() =>
         phases
             .OrderByDescending(static pair => pair.Value.TotalMs)
             .ToDictionary(
                 static pair => pair.Key,
-                static pair => new PhaseTotal(pair.Value.TotalMs, pair.Value.Count),
+                static pair => new PhaseTotal(pair.Value.TotalMs, pair.Value.Count, pair.Value.WallMs),
                 StringComparer.Ordinal);
 
     /// <summary>Formats a one-line summary of <paramref name="timing"/> for run logs.</summary>
@@ -219,10 +256,20 @@ public sealed class ColdStartCapture
 
         IEnumerable<string> entries = phaseTotals
             .Take(6)
-            .Select(static pair => pair.Value.Count > 1
-                ? $"{pair.Key}={pair.Value.TotalMs:F0} ms x{pair.Value.Count}"
-                : $"{pair.Key}={pair.Value.TotalMs:F0} ms");
+            .Select(static pair => FormatPhase(pair.Key, pair.Value));
         return $" Phases: {string.Join(", ", entries)}.";
+    }
+
+    private static string FormatPhase(string name, PhaseTotal total)
+    {
+        string text = total.Count > 1
+            ? $"{name}={total.TotalMs:F0} ms x{total.Count}"
+            : $"{name}={total.TotalMs:F0} ms";
+
+        // Parallel spans sum to more than the time that actually passed; show the real elapsed time.
+        return total.Count > 1 && total.WallMs is { } wall && wall < total.TotalMs * 0.95
+            ? $"{text} (wall {wall:F0} ms)"
+            : text;
     }
 
     private void RecordFirstStageStart(string stageName)

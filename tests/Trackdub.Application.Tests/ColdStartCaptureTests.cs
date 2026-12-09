@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Diagnostics;
 
 namespace Trackdub.Application.Tests;
@@ -174,6 +176,90 @@ public sealed class ColdStartCaptureTests
     public void RecordPhase_rejects_blank_names()
     {
         Assert.Throws<ArgumentException>(() => ColdStartCapture.RecordPhase(" ", 1));
+    }
+
+    private static long Ticks(double milliseconds) => (long)(milliseconds * Stopwatch.Frequency / 1000.0);
+
+    [Fact]
+    public void RecordPhase_spans_that_overlap_report_wall_time_below_the_summed_total()
+    {
+        var capture = new ColdStartCapture();
+        using (ColdStartCapture.Activate(capture))
+        {
+            // Two sessions created concurrently: 0-100 ms and 20-120 ms.
+            ColdStartCapture.RecordPhase("session-create", Ticks(0), Ticks(100));
+            ColdStartCapture.RecordPhase("session-create", Ticks(20), Ticks(120));
+        }
+
+        PhaseTotal total = capture.BuildTiming().PhaseTotals["session-create"];
+        Assert.Equal(200, total.TotalMs, precision: 1);
+        Assert.Equal(2, total.Count);
+        Assert.NotNull(total.WallMs);
+        Assert.Equal(120, total.WallMs!.Value, precision: 1);
+    }
+
+    [Fact]
+    public void RecordPhase_spans_that_do_not_overlap_report_wall_time_equal_to_the_total()
+    {
+        var capture = new ColdStartCapture();
+        using (ColdStartCapture.Activate(capture))
+        {
+            ColdStartCapture.RecordPhase("ep-smoke", Ticks(0), Ticks(100));
+            ColdStartCapture.RecordPhase("ep-smoke", Ticks(200), Ticks(300));
+        }
+
+        PhaseTotal total = capture.BuildTiming().PhaseTotals["ep-smoke"];
+        Assert.Equal(200, total.TotalMs, precision: 1);
+        Assert.Equal(200, total.WallMs!.Value, precision: 1);
+    }
+
+    [Fact]
+    public void RecordPhase_duration_only_overload_counts_wall_time_as_the_total()
+    {
+        var capture = new ColdStartCapture();
+        using (ColdStartCapture.Activate(capture))
+        {
+            ColdStartCapture.RecordPhase("runtime-plan", 40);
+            ColdStartCapture.RecordPhase("runtime-plan", 60);
+        }
+
+        PhaseTotal total = capture.BuildTiming().PhaseTotals["runtime-plan"];
+        Assert.Equal(100, total.TotalMs, precision: 3);
+        Assert.Equal(100, total.WallMs!.Value, precision: 3);
+    }
+
+    [Fact]
+    public void FormatPhaseTotals_shows_wall_time_only_when_spans_overlapped()
+    {
+        string formatted = ColdStartCapture.FormatPhaseTotals(new Dictionary<string, PhaseTotal>(StringComparer.Ordinal)
+        {
+            ["session-create"] = new PhaseTotal(127000, 20, 41000),
+            ["ep-smoke"] = new PhaseTotal(500, 2, 500),
+            ["runtime-plan"] = new PhaseTotal(12.7, 3),
+        });
+
+        Assert.Contains("session-create=127000 ms x20 (wall 41000 ms)", formatted, StringComparison.Ordinal);
+        Assert.Contains("ep-smoke=500 ms x2,", formatted, StringComparison.Ordinal);
+        Assert.DoesNotContain("runtime-plan=13 ms x3 (wall", formatted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BenchmarkPhaseCapture_timers_feed_wall_time_into_the_run_capture()
+    {
+        var capture = new ColdStartCapture();
+        using (ColdStartCapture.Activate(capture))
+        {
+            using (BenchmarkPhaseCapture.Start("qwen-embedding-preproject"))
+            {
+                Thread.Sleep(15);
+            }
+        }
+
+        PhaseTotal total = capture.BuildTiming().PhaseTotals["qwen-embedding-preproject"];
+        Assert.Equal(1, total.Count);
+        Assert.True(total.TotalMs >= 10);
+        Assert.NotNull(total.WallMs);
+        Assert.Equal(total.TotalMs, total.WallMs!.Value, precision: 1);
     }
 
     [Fact]
