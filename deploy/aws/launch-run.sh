@@ -129,6 +129,8 @@ GHCR_TOKEN_PARAM="$(stack_output TokenParameterName)"
 # Empty (or None) on a stack deployed before monitoring existed; the instance then runs unmonitored.
 CW_AGENT_PARAM="$(stack_output CloudWatchAgentConfigParameter 2>/dev/null || true)"
 [[ "$CW_AGENT_PARAM" != None ]] || CW_AGENT_PARAM=""
+CW_LOG_GROUP="$(stack_output LogGroupName 2>/dev/null || true)"
+[[ "$CW_LOG_GROUP" != None ]] || CW_LOG_GROUP=""
 [[ -n "$BUCKET" && "$BUCKET" != None ]] || fail "Stack $STACK has no outputs. Run deploy/aws/deploy-stack.sh first."
 
 if [[ -z "$AMI" ]]; then
@@ -151,7 +153,7 @@ USER_DATA="$WORK/user-data.sh"
   printf 'export IMAGE=%q REPO_COMMIT=%q GHCR_USER=%q GHCR_TOKEN_PARAM=%q\n' "$IMAGE" "$REPO_COMMIT" "$GHCR_USER" "$GHCR_TOKEN_PARAM"
   printf 'export SOURCE_LANGUAGE=%q TARGET_LANG=%q PRESET=%q VOICE=%q\n' "$SOURCE_LANGUAGE" "$TARGET_LANG" "$PRESET" "$VOICE"
   printf 'export EXTRA_PIPELINE_ARGS=%q MAX_MINUTES=%q SESSION_VRAM_BUDGET_MB=%q\n' "$PIPELINE_ARGS" "$MAX_MINUTES" "$VRAM_BUDGET_MB"
-  printf 'export CW_AGENT_PARAM=%q\n' "$CW_AGENT_PARAM"
+  printf 'export CW_AGENT_PARAM=%q CW_LOG_GROUP=%q\n' "$CW_AGENT_PARAM" "$CW_LOG_GROUP"
   sed '1d' "$SCRIPT_DIR/run-batch.sh"
 } > "$USER_DATA"
 

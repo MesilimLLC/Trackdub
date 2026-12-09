@@ -339,8 +339,11 @@ Resources:
                 Action:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                  - logs:DescribeLogStreams
-                Resource: !Sub ${RenderWorkerLogGroup.Arn}:*
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RenderWorkerLogGroup}:log-stream:*
+              - Sid: DescribeWorkerLogStreams
+                Effect: Allow
+                Action: logs:DescribeLogStreams
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RenderWorkerLogGroup}
               - Sid: ReadAgentConfig
                 Effect: Allow
                 Action: ssm:GetParameter

@@ -197,6 +197,15 @@ jobs:
       - name: Checkout Source
         uses: actions/checkout@v7
 
+      - name: Verify AWS worker helpers offline
+        shell: bash
+        run: |
+          bash deploy/aws/tests/test_launch_run.sh
+          bash deploy/aws/tests/test_run_batch_helpers.sh
+          bash deploy/aws/tests/test_run_batch_outcome.sh
+          bash deploy/aws/tests/test_run_batch_watchdog.sh
+          python3 deploy/aws/tests/test_run_batch_metrics.py
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
         env:
