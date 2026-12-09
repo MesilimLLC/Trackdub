@@ -52,10 +52,11 @@ jobs:
 
   claude:
     needs: authorize
-    # GitHub retains one pending authorized mention per issue or PR.
+    # Queue successive authorized mentions per issue or PR (up to GitHub's queue: max limit).
     concurrency:
       group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
       cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -75,7 +76,7 @@ jobs:
           set -euo pipefail
           guidance="$RUNNER_TEMP/trackdub-claude-guidance.md"
           {
-            for path in CLAUDE.md AGENTS.md REVIEW.md .github/pull_request_template.md .claude/skills/github-agent/SKILL.md .github/skills/code-review/SKILL.md; do
+            for path in CLAUDE.md AGENTS.md CONTRIBUTING.md REVIEW.md .github/pull_request_template.md .claude/skills/github-agent/SKILL.md .github/skills/code-review/SKILL.md; do
               printf '\n===== %s =====\n\n' "$path"
               cat -- "$path"
             done

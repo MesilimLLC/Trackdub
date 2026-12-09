@@ -24,9 +24,9 @@ issue or PR comment, and your file changes go to a branch.
 
 ## Request queue
 
-Submit one request at a time per issue or PR. GitHub retains one pending authorized request;
-another authorized mention may replace it. If GitHub marks your run canceled before it
-starts, wait for the active request to finish, then mention Claude again.
+Authorized mentions on the same issue or PR queue sequentially via GitHub Actions
+`queue: max` (up to 100 pending runs per issue or PR). Additional requests beyond that
+limit may still be rejected or canceled by GitHub.
 
 ## Working rules
 
