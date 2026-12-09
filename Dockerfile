@@ -87,8 +87,10 @@ WORKDIR /app
 # libcudart.so.13. TensorRT 10.13 is the first 10.x line with CUDA 13.0 support
 # (NVIDIA TensorRT 10.13.2 release notes). Network-repo install is NVIDIA's
 # documented method for containers. Do not install TensorRT 11: wrong soname.
+# libc6/libc-bin are upgraded in place because the pinned MCR base lags Ubuntu security
+# updates (Trivy gates the image on fixed HIGH CVEs: glibc 2.39-0ubuntu8.9 -> 8.13).
 RUN apt-get update \
-    && apt-get install --no-install-recommends --only-upgrade --yes apt libapt-pkg6.0t64 \
+    && apt-get install --no-install-recommends --only-upgrade --yes apt libapt-pkg6.0t64 libc6 libc-bin \
     && apt-get install --no-install-recommends --yes ca-certificates wget \
     && wget --quiet https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb \
     && dpkg --install cuda-keyring_1.1-1_all.deb \
