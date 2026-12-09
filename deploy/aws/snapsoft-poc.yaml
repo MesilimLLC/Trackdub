@@ -1,6 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  Trackdub cloud render POC network, bucket and instance role. Creates no compute.
+  Trackdub cloud render POC network, bucket, instance role and worker monitoring (log group, CloudWatch
+  agent config, alarms, dashboard). Creates no compute.
   Launch GPU runs with deploy/aws/launch-run.sh. Deploy in us-east-1; the SnapSoft POC
   permission set is scoped to that region.
 
@@ -30,8 +31,37 @@ Parameters:
       SSM SecureString holding a GitHub token with read:packages. Create it yourself before
       launching a run; this stack only grants the instance role permission to read it.
 
+  LogRetentionDays:
+    Type: Number
+    Default: 30
+    AllowedValues: [1, 3, 5, 7, 14, 30, 60, 90, 180, 365]
+    Description: Retention for the render worker log group.
+  AlarmEmail:
+    Type: String
+    Default: ""
+    Description: Optional address subscribed to the alarm topic. The recipient must confirm the subscription email.
+  RenderQueueName:
+    Type: String
+    Default: ""
+    Description: Optional SQS render queue name. When set, the queue age alarm is created.
+  RenderDeadLetterQueueName:
+    Type: String
+    Default: ""
+    Description: Optional SQS dead-letter queue name. When set, the dead-letter alarm is created.
+  QueueAgeAlarmSeconds:
+    Type: Number
+    Default: 1800
+    MinValue: 60
+    Description: Alarm when the oldest render queue message is older than this many seconds.
+  GpuTemperatureAlarmCelsius:
+    Type: Number
+    Default: 85
+    Description: Alarm when the hottest worker GPU reaches this temperature.
 Conditions:
   HasBucketName: !Not [!Equals [!Ref BucketName, ""]]
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+  HasRenderQueue: !Not [!Equals [!Ref RenderQueueName, ""]]
+  HasRenderDeadLetterQueue: !Not [!Equals [!Ref RenderDeadLetterQueueName, ""]]
 
 Resources:
   Vpc:
@@ -291,6 +321,33 @@ Resources:
                 Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${TokenParameterName}
+        - PolicyName: trackdub-poc-observability
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: PutWorkerMetrics
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace:
+                      - CWAgent
+                      - Trackdub/Render
+              - Sid: WriteWorkerLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RenderWorkerLogGroup}:log-stream:*
+              - Sid: DescribeWorkerLogStreams
+                Effect: Allow
+                Action: logs:DescribeLogStreams
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RenderWorkerLogGroup}
+              - Sid: ReadAgentConfig
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${CloudWatchAgentConfig}
       Tags:
         - Key: Project
           Value: trackdub-poc-e2e
@@ -301,6 +358,236 @@ Resources:
       InstanceProfileName: !Sub trackdub-poc-${AWS::StackName}-instance
       Roles:
         - !Ref InstanceRole
+  RenderWorkerLogGroup:
+    Type: AWS::Logs::LogGroup
+    UpdateReplacePolicy: Retain
+    DeletionPolicy: Retain
+    Properties:
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Project
+          Value: trackdub-poc-e2e
+  # Fetched by the instance with: amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c ssm:<name>.
+  # GPU and host metrics are aggregated by instance type and across the fleet only (no InstanceId
+  # dimension): instances are short-lived and every distinct dimension set is a separately billed metric.
+  # The emf listener receives the per-clip metrics that run-batch.sh sends to UDP port 25888.
+  CloudWatchAgentConfig:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub /trackdub/${AWS::StackName}/render-worker/cloudwatch-agent-config
+      Type: String
+      Tier: Standard
+      Description: CloudWatch agent configuration for Trackdub GPU render workers.
+      Value: !Sub |
+        {
+          "agent": {"metrics_collection_interval": 60, "run_as_user": "root"},
+          "metrics": {
+            "namespace": "CWAgent",
+            "append_dimensions": {"InstanceType": "${!aws:InstanceType}"},
+            "aggregation_dimensions": [["InstanceType"], []],
+            "metrics_collected": {
+              "nvidia_gpu": {
+                "measurement": [
+                  "utilization_gpu",
+                  "utilization_memory",
+                  "memory_used",
+                  "memory_total",
+                  "temperature_gpu",
+                  "power_draw"
+                ],
+                "drop_original_metrics": [
+                  "utilization_gpu",
+                  "utilization_memory",
+                  "memory_used",
+                  "memory_total",
+                  "temperature_gpu",
+                  "power_draw"
+                ]
+              },
+              "mem": {"measurement": ["mem_used_percent"], "drop_original_metrics": ["mem_used_percent"]},
+              "disk": {
+                "measurement": ["used_percent"],
+                "resources": ["/", "/mnt/trackdub-data"],
+                "drop_original_metrics": ["used_percent"]
+              }
+            }
+          },
+          "logs": {
+            "metrics_collected": {"emf": {}},
+            "logs_collected": {
+              "files": {
+                "collect_list": [
+                  {
+                    "file_path": "/opt/trackdub-e2e/run.log",
+                    "log_group_name": "${RenderWorkerLogGroup}",
+                    "log_stream_name": "{instance_id}/run.log",
+                    "timezone": "UTC"
+                  }
+                ]
+              }
+            }
+          }
+        }
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub trackdub-render-${AWS::StackName}-alarms
+      Tags:
+        - Key: Project
+          Value: trackdub-poc-e2e
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+  AlarmTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref AlarmTopic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CloudWatchAlarmsPublish
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlarmTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+  # Missing data is not breaching: workers exist only while a batch runs, so metrics are absent between runs.
+  ClipFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub trackdub-render-${AWS::StackName}-clip-failed
+      AlarmDescription: A render clip failed. See run.log in the run's S3 prefix and the worker log group.
+      Namespace: Trackdub/Render
+      MetricName: ClipsFailed
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+  ClipStalledAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub trackdub-render-${AWS::StackName}-clip-stalled
+      AlarmDescription: A clip was stopped for timing out or stalling. The Stage dimension of ClipsStalled names the stage.
+      Namespace: Trackdub/Render
+      MetricName: ClipsStalled
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+  GpuTemperatureAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub trackdub-render-${AWS::StackName}-gpu-temperature
+      AlarmDescription: The hottest render worker GPU is at or above the configured temperature.
+      Namespace: CWAgent
+      MetricName: nvidia_smi_temperature_gpu
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: !Ref GpuTemperatureAlarmCelsius
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+  DataDiskAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub trackdub-render-${AWS::StackName}-data-disk
+      AlarmDescription: A worker volume is at least 90 percent full.
+      Namespace: CWAgent
+      MetricName: disk_used_percent
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 90
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+  RenderQueueAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasRenderQueue
+    Properties:
+      AlarmName: !Sub trackdub-render-${AWS::StackName}-queue-age
+      AlarmDescription: The oldest render queue message has waited longer than the threshold. Check worker capacity.
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !Ref RenderQueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: !Ref QueueAgeAlarmSeconds
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+  RenderDeadLetterQueueAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: HasRenderDeadLetterQueue
+    Properties:
+      AlarmName: !Sub trackdub-render-${AWS::StackName}-dead-letter
+      AlarmDescription: A render job reached the dead-letter queue.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !Ref RenderDeadLetterQueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlarmTopic]
+  RenderDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub trackdub-render-${AWS::StackName}
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {
+              "title": "GPU utilization and memory (%)", "region": "${AWS::Region}", "stat": "Average", "period": 60,
+              "metrics": [["CWAgent", "nvidia_smi_utilization_gpu"], ["CWAgent", "nvidia_smi_utilization_memory"]]}},
+            {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {
+              "title": "GPU memory used (MiB, by instance type)", "region": "${AWS::Region}", "stat": "Maximum", "period": 60,
+              "metrics": [["CWAgent", "nvidia_smi_memory_used", "InstanceType", "g6e.xlarge"],
+                          ["CWAgent", "nvidia_smi_memory_used", "InstanceType", "g6e.2xlarge"],
+                          ["CWAgent", "nvidia_smi_memory_used", "InstanceType", "g6.xlarge"],
+                          ["CWAgent", "nvidia_smi_memory_used", "InstanceType", "g6.2xlarge"]]}},
+            {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {
+              "title": "GPU temperature (C)", "region": "${AWS::Region}", "stat": "Maximum", "period": 60,
+              "metrics": [["CWAgent", "nvidia_smi_temperature_gpu"]]}},
+            {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {
+              "title": "Clips", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+              "metrics": [["Trackdub/Render", "ClipsSucceeded"], ["Trackdub/Render", "ClipsFailed"],
+                          ["Trackdub/Render", "ClipsStalled"]]}},
+            {"type": "metric", "x": 0, "y": 12, "width": 12, "height": 6, "properties": {
+              "title": "Clip duration (s, by instance type)", "region": "${AWS::Region}", "stat": "Average", "period": 300,
+              "metrics": [["Trackdub/Render", "ClipDurationSeconds", "InstanceType", "g6e.xlarge"],
+                          ["Trackdub/Render", "ClipDurationSeconds", "InstanceType", "g6e.2xlarge"],
+                          ["Trackdub/Render", "ClipDurationSeconds", "InstanceType", "g6.xlarge"],
+                          ["Trackdub/Render", "ClipDurationSeconds", "InstanceType", "g6.2xlarge"]]}},
+            {"type": "log", "x": 12, "y": 12, "width": 12, "height": 6, "properties": {
+              "title": "Recent worker errors", "region": "${AWS::Region}", "view": "table",
+              "query": "SOURCE '${RenderWorkerLogGroup}' | fields @timestamp, @message | filter @message like /FAILED|STALLED|TIMED OUT|Traceback/ | sort @timestamp desc | limit 50"}}
+          ]
+        }
 
 Outputs:
   Region:
@@ -309,7 +596,11 @@ Outputs:
     Value: !Ref Vpc
   SubnetIds:
     Description: Comma-separated; the launcher tries them in order.
-    Value: !Join [",", [!Ref Subnet1, !Ref Subnet2, !Ref Subnet3, !Ref Subnet4, !Ref Subnet5]]
+    Value:
+      !Join [
+        ",",
+        [!Ref Subnet1, !Ref Subnet2, !Ref Subnet3, !Ref Subnet4, !Ref Subnet5],
+      ]
   SecurityGroupId:
     Value: !Ref WorkerSecurityGroup
   BucketName:
@@ -318,3 +609,12 @@ Outputs:
     Value: !Ref InstanceProfile
   TokenParameterName:
     Value: !Ref TokenParameterName
+  LogGroupName:
+    Value: !Ref RenderWorkerLogGroup
+  CloudWatchAgentConfigParameter:
+    Description: SSM parameter the instance passes to amazon-cloudwatch-agent-ctl.
+    Value: !Ref CloudWatchAgentConfig
+  AlarmTopicArn:
+    Value: !Ref AlarmTopic
+  DashboardName:
+    Value: !Ref RenderDashboard

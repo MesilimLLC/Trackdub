@@ -60,7 +60,7 @@ Verify the graph against reality — it is asserted, not assumed:
 
 ```bash
 python tools/ci/verify-dependency-graph.py
-dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1
+dotnet test tests/Trackdub.Architecture.Tests --no-restore
 ```
 
 `DependencyGraphTests.AgentsMdDiagramMatchesEveryCsprojProjectReference` fails if the `AGENTS.md` diagram and the real `<ProjectReference>` sets diverge in either direction. **Editing one without the other is a hard build failure.**
@@ -107,16 +107,16 @@ dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1
 ```bash
 # Fast loop
 dotnet build Trackdub.slnx -m:1
-dotnet test Trackdub.slnx -m:1
+dotnet test Trackdub.slnx --max-parallel-test-modules 1
 
 # Scoped
-dotnet test tests/Trackdub.<Area>.Tests --no-restore -m:1
-dotnet test tests/Trackdub.Application.Tests --filter "FullyQualifiedName~<TestName>" -m:1
+dotnet test tests/Trackdub.<Area>.Tests --no-restore --max-parallel-test-modules 1
+dotnet test tests/Trackdub.Application.Tests --filter-method "*<TestName>*" --no-restore
 
 # CI-equivalent (see context/standards/validation-gates.md)
 dotnet restore Trackdub.slnx -m:1
 dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror
-dotnet test Trackdub.slnx --configuration Release --no-build -m:1
+dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1
 
 # Format
 dotnet format Trackdub.slnx --verify-no-changes
@@ -130,7 +130,13 @@ dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0 -- controlled-ma
 dotnet run --project src/Trackdub.Benchmarks.Micro -c Release -- --list flat
 ```
 
-`-m:1` on every `dotnet` invocation: single-node MSBuild avoids the shared output races this repo hit repeatedly.
+`-m:1` on `restore` and `build`: single-node MSBuild avoids the shared output races this repo hit repeatedly.
+`dotnet test` runs on Microsoft.Testing.Platform (`global.json`), which rejects `-m:1` — use
+`--max-parallel-test-modules 1` there. Test projects that target both `net11.0` and
+`net11.0-windows10.0.19041.0` (`Benchmarks.Tests`, `Composition.Tests`, `Inference.Tests`,
+`Inference.Onnx.Tests`, `Sdk.Tests`) run one test module per TFM and need the flag; single-target
+projects run one module and do not. Filter with xUnit v3's `--filter-method` / `--filter-class` /
+`--filter-namespace`; VSTest's `--filter "FullyQualifiedName~..."` is not recognized.
 
 ## Cross-repo relationship
 

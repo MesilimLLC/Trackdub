@@ -76,7 +76,7 @@ Repeatable multi-step procedures.
 
 The bar a change is measured against. Consult before editing, cite in review.
 
-- `context/standards/validation-gates.md` — the CI-equivalent command sequence, `-m:1` rationale, `--no-restore`/`--no-build` sequencing, the non-build gates, and the PASS/FAIL report template. Backs `/validate`.
+- `context/standards/validation-gates.md` — the CI-equivalent command sequence, `-m:1` (restore/build) and `--max-parallel-test-modules 1` (test) rationale, `--no-restore`/`--no-build` sequencing, the non-build gates, and the PASS/FAIL report template. Backs `/validate`.
 - `context/standards/coding-standards.md` — file-scoped namespaces, `sealed` where extension is not intended, `Async` suffix, immutable `record` in Domain, warnings-as-errors, cross-platform portability.
 - `context/standards/architecture-rules.md` — the readiness ladder as enforceable rules, the boundary-violation catalogue, and dependency-direction rules.
 

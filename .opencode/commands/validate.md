@@ -37,7 +37,7 @@ dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserro
 
 ### Gate 3 — Release tests, no rebuild
 ```
-dotnet test Trackdub.slnx --configuration Release --no-build -m:1
+dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1
 ```
 
 ### Gate 4 — architecture bounds audit
@@ -46,7 +46,7 @@ Four sub-checks. Report each separately:
    Authoritative check: `DependencyGraphTests` (Gate 3, or item 2 below). Optional fast pre-check: `python3 tools/ci/verify-dependency-graph.py`. Run the test either way — if `python3` is not on `PATH` here the pre-check is `NOT VERIFIED` and that is acceptable; the test is not. If script and test disagree, the test wins and the disagreement is a finding to report.
 2. **`tests/Trackdub.Architecture.Tests`** — `DependencyGraphTests` (diagram/csproj parity, acyclicity, ADR-0011 Contracts isolation, ONNX/WinML/DNNL asset invariants, portable RID lock graphs), `LicensingIsolationTests`, `StageNameConsistencyTests`, `WorkflowTriggerTests`. These run inside Gate 3; if Gate 3 was skipped, run them explicitly:
    ```
-   dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1
+   dotnet test tests/Trackdub.Architecture.Tests --no-restore
    ```
 3. **`BannedSymbols.txt`** — `Path.Combine` is a banned API via `Microsoft.CodeAnalysis.BannedApiAnalyzers` (`BannedSymbols.txt` + `Directory.Build.props`). Currently a **warning**, not an error, so the build will not catch it. Count only **added** lines across both diffs — committed *and* uncommitted:
    ```bash

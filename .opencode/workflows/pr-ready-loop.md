@@ -58,9 +58,9 @@ Do NOT use for:
 - **Actions**:
   1. ```bash
      dotnet build Trackdub.slnx -m:1
-     dotnet test Trackdub.slnx -m:1
+     dotnet test Trackdub.slnx --max-parallel-test-modules 1
      ```
-  2. For a focused failure, narrow with `dotnet test tests/Trackdub.<Area>.Tests --no-restore -m:1` or `dotnet test tests/Trackdub.Application.Tests --filter "FullyQualifiedName~<TestName>" -m:1`.
+  2. For a focused failure, narrow with `dotnet test tests/Trackdub.<Area>.Tests --no-restore --max-parallel-test-modules 1` or `dotnet test tests/Trackdub.Application.Tests --filter-method "*<TestName>*" --no-restore`.
   3. Reject new `Path.Combine` occurrences in changed lines (`BannedSymbols.txt`). This is currently a warning, not an error — catch it here rather than letting it accumulate.
 - **Exit criteria**: Debug build clean; full Debug test suite green.
 - **Failure handling**: Red here means red later. Fix before advancing. Route deep diagnosis to `core-diagnostics`.
@@ -74,7 +74,7 @@ Do NOT use for:
   1. ```bash
      dotnet restore Trackdub.slnx -m:1
      dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror
-     dotnet test Trackdub.slnx --configuration Release --no-build -m:1
+     dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1
      ```
   2. Confirm Architecture tests passed inside that run. They enforce Domain-has-no-references, Contracts-references-only-Domain, the AGENTS.md diagram match, `StageNames` consistency, and the no-base-branch-filter guard on `ci.yml`, `model-audit.yml`, `benchmark-report-validation.yml`.
   3. Treat any warning under `-warnaserror` as a hard failure. Do not suppress to make it pass.
@@ -90,7 +90,7 @@ Do NOT use for:
   1. Domain depends on nothing. No new reference out of `Trackdub.Domain`.
   2. No inference leaking upward into Application, Contracts, or Media.
   3. AGENTS.md diagram matches every `src/**.csproj` `ProjectReference` in both directions.
-  4. Confirm with `dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1`.
+  4. Confirm with `dotnet test tests/Trackdub.Architecture.Tests --no-restore`.
 - **Exit criteria**: No upward or sideways edge introduced.
 - **Failure handling**: Violation → `core-diagnostics`; invert with an interface rather than adding a reference.
 
@@ -242,10 +242,10 @@ Per `.opencode/context/templates/evidence-report.md`:
 
 - [ ] Working-tree audit done; no conflict or junk staged.
 - [ ] `dotnet build Trackdub.slnx -m:1` green.
-- [ ] `dotnet test Trackdub.slnx -m:1` green.
+- [ ] `dotnet test Trackdub.slnx --max-parallel-test-modules 1` green.
 - [ ] `dotnet restore Trackdub.slnx -m:1` green.
 - [ ] `dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror` green.
-- [ ] `dotnet test Trackdub.slnx --configuration Release --no-build -m:1` green.
+- [ ] `dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1` green.
 - [ ] Architecture tests green; no new project references without diagram updates.
 - [ ] No new `Path.Combine` in changed lines.
 - [ ] Committed with `git commit -m` and an imperative title.

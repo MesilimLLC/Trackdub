@@ -75,7 +75,7 @@ Do NOT use for:
   2. Add the same string to `KnownStageNameValues` in `tests/Trackdub.Architecture.Tests/StageNameConsistencyTests.cs`. **This second step is mandatory** — `KnownStageNameValues_covers_all_StageNames_constants` fails without it, and skipping it silently disables inline-literal detection for the new stage.
   3. Domain models are immutable `record`s, file-scoped namespace, `sealed` where extension is not intended.
   4. Domain stays pure: no I/O, no inference, zero project references.
-- **Exit criteria**: `dotnet test tests/Trackdub.Domain.Tests --no-restore -m:1` green; `dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1` green.
+- **Exit criteria**: `dotnet test tests/Trackdub.Domain.Tests --no-restore` green; `dotnet test tests/Trackdub.Architecture.Tests --no-restore` green.
 - **Failure handling**: Domain test failure or dependency-graph breach → `core-diagnostics`.
 
 ### Stage 4 - Application Layer (Stage Implementation)
@@ -92,7 +92,7 @@ Do NOT use for:
   6. Register the stage on the builder via `ITranscriptPipelineBuilder.AddStage(ITranscriptGenerationStage, StageOptions?)`.
   7. Model-specific work requires fakes from `tests/Trackdub.TestDoubles/` (shared via `<Compile Include>`), not real models.
   8. Use `Path.Join`, not `Path.Combine` — see `BannedSymbols.txt`. Currently a build **warning**, not an error; do not introduce new occurrences.
-- **Exit criteria**: `dotnet build Trackdub.slnx -m:1` clean; `dotnet test tests/Trackdub.Application.Tests --no-restore -m:1` green.
+- **Exit criteria**: `dotnet build Trackdub.slnx -m:1` clean; `dotnet test tests/Trackdub.Application.Tests --no-restore` green.
 - **Failure handling**: Build/test failure, stage-registration failure, or artifact-destruction on skip → `core-diagnostics`.
 
 ### Stage 5 - Inference / Inference.Onnx (only if a new provider)
@@ -106,7 +106,7 @@ Do NOT use for:
   3. If Windows ONNX Runtime packages are involved, they must use the WinML catalog provider — enforced by `DependencyGraphTests.WindowsOnnxRuntimePackagesUseWinMlCatalogProvider` over `Directory.Packages.props`, `Trackdub.Inference.Onnx.csproj`, and `Trackdub.Composition.csproj`.
   4. Add/refresh the manifest entry in `bundled-models.manifest.json` with commercial license metadata.
   5. Do not hand-resolve a `packages.lock.json` merge conflict. Take one side (`git checkout --ours -- <path>` or `--theirs`), then `dotnet restore Trackdub.slnx --force-evaluate -m:1`.
-- **Exit criteria**: `dotnet test tests/Trackdub.Inference.Tests --no-restore -m:1` and `dotnet test tests/Trackdub.Inference.Onnx.Tests --no-restore -m:1` green.
+- **Exit criteria**: `dotnet test tests/Trackdub.Inference.Tests --no-restore --max-parallel-test-modules 1` and `dotnet test tests/Trackdub.Inference.Onnx.Tests --no-restore --max-parallel-test-modules 1` green.
 - **Failure handling**: Provider fails to register or load, manifest invalid, package conflict → `core-diagnostics`.
 
 ### Stage 6 - Composition: DI Registration and Snapshot Enablement
@@ -119,7 +119,7 @@ Do NOT use for:
   2. Add the stage to the runtime stage enumeration so readiness and snapshot selection can include it.
   3. If the stage is warmable or resumable, integrate with `IStageReadinessOrchestrator` / `IStageWarmupCoordinator` and the artifact-resume evaluator; do not fork the readiness path.
   4. Keep `src/Trackdub.Sdk` → Application, Composition, Licensing and `src/Trackdub.Cli` → Sdk intact.
-- **Exit criteria**: `dotnet test tests/Trackdub.Composition.Tests --no-restore -m:1` green; `dotnet run --project src/Trackdub.Cli --framework net10.0 -- --help` runs clean and lists the stage.
+- **Exit criteria**: `dotnet test tests/Trackdub.Composition.Tests --no-restore --max-parallel-test-modules 1` green; `dotnet run --project src/Trackdub.Cli --framework net10.0 -- --help` runs clean and lists the stage.
 - **Failure handling**: DI resolution failure, duplicate registration, or CLI not listing the stage → `core-diagnostics`.
 
 ### Stage 7 - Tests
@@ -129,7 +129,7 @@ Do NOT use for:
 - **Context to load**: `.opencode/context/standards/coding-standards.md`, `.opencode/context/standards/validation-gates.md`
 - **Actions**:
   1. Add unit tests in the matching project for success, disabled/skipped, missing-prerequisite, and failure.
-  2. Keep the Architecture suite green — it is the structural contract: `dotnet test tests/Trackdub.Architecture.Tests --no-restore -m:1`.
+  2. Keep the Architecture suite green — it is the structural contract: `dotnet test tests/Trackdub.Architecture.Tests --no-restore`.
   3. Keep Domain tests pure and I/O-free; use `tests/Trackdub.TestDoubles` for Application fakes.
   4. Confirm the two-step `StageNames` sync in Stage 3 actually holds by re-running Architecture tests after all edits.
 - **Exit criteria**: Matching test project green **and** Architecture tests green.
@@ -159,7 +159,7 @@ Do NOT use for:
      ```bash
      dotnet restore Trackdub.slnx -m:1
      dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror
-     dotnet test Trackdub.slnx --configuration Release --no-build -m:1
+     dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1
      ```
   2. Re-check Architecture invariants against the final tree.
   3. Confirm each of the four readiness claims independently: **registered ≠ downloaded ≠ ran ≠ produced output**. Registration, manifest presence, or file existence alone proves nothing about running.

@@ -13,6 +13,10 @@ set -euo pipefail
 # clip's progress file. Either way the clip is recorded as failed and the batch moves on.
 : "${CLIP_TIMEOUT_MINUTES:=60}"
 : "${STALL_MINUTES:=12}"
+# SSM parameter holding the CloudWatch agent configuration. Empty disables worker monitoring.
+: "${CW_AGENT_PARAM:=}"
+: "${CW_LOG_GROUP:=}"
+INSTANCE_TYPE_NAME=unknown
 
 WORK=/opt/trackdub-e2e
 REPO_DIR="$WORK/Trackdub"
@@ -27,6 +31,53 @@ shutdown -h "+$MAX_MINUTES" "trackdub poc batch cost cap"
 
 declare -A T
 mark() { T[$1]=$(date +%s); echo "== [$(date -u +%H:%M:%S)] $1"; }
+# Sends one embedded-metric-format metric to the local CloudWatch agent (UDP 25888) in namespace
+# Trackdub/Render. Usage: emit_metric NAME UNIT VALUE [STAGE]. With STAGE the metric is also published
+# under a Stage dimension. Monitoring must never break a batch, so every failure is swallowed.
+emit_metric() {
+  [[ -n "${CW_AGENT_PARAM:-}" && "${CW_LOG_GROUP:-}" =~ ^[a-zA-Z0-9._/#-]+$ ]] || return 0
+  local name="$1" unit="$2" value="$3" stage="${4:-}" dims='[[],["InstanceType"]]' extra=""
+  if [ -n "$stage" ]; then
+    stage="$(printf '%s' "$stage" | tr -c 'A-Za-z0-9_.-' '_' | cut -c1-60)"
+    dims='[[],["Stage"]]'
+    extra="\"Stage\":\"$stage\","
+  fi
+  ( printf '{"_aws":{"Timestamp":%s,"LogGroupName":"%s","CloudWatchMetrics":[{"Namespace":"Trackdub/Render","Dimensions":%s,"Metrics":[{"Name":"%s","Unit":"%s"}]}]},"InstanceType":"%s",%s"%s":%s}\n' \
+      "$(date +%s%3N)" "$CW_LOG_GROUP" "$dims" "$name" "$unit" "$INSTANCE_TYPE_NAME" "$extra" "$name" "$value" \
+      > /dev/udp/127.0.0.1/25888 ) 2>/dev/null || true
+}
+# Installs the CloudWatch agent and starts it from the SSM configuration, so GPU metrics and run.log
+# reach CloudWatch. A failure here is reported and the batch continues unmonitored.
+setup_cloudwatch_agent() {
+  if [[ -z "$CW_AGENT_PARAM" || -z "$CW_LOG_GROUP" ]]; then
+    echo "CloudWatch worker monitoring is off."
+    return 0
+  fi
+
+  local instance_type
+  # Never interrupt dpkg mid-transaction. Only the network download and agent startup are timed.
+  if timeout --kill-after=5s 30s wget -q -O /tmp/cwagent.deb \
+      https://amazoncloudwatch-agent.s3.amazonaws.com/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb \
+    && dpkg -i -E /tmp/cwagent.deb \
+    && instance_type="$(timeout --kill-after=5s 60s bash -c '
+    set -e
+    token="$(curl -fsS --max-time 2 -X PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60" || true)"
+    name=""
+    if [[ -n "$token" ]]; then
+      name="$(curl -fsS --max-time 2 -H "X-aws-ec2-metadata-token: $token" http://169.254.169.254/latest/meta-data/instance-type || true)"
+    fi
+    /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c "ssm:$1" >&2
+    printf "%s" "$name"
+  ' _ "$CW_AGENT_PARAM")"; then
+    if [[ "$instance_type" =~ ^[a-zA-Z0-9.-]+$ ]]; then
+      INSTANCE_TYPE_NAME="$instance_type"
+    fi
+    echo "CloudWatch agent started from ssm:$CW_AGENT_PARAM"
+  else
+    CW_AGENT_PARAM=""
+    echo "warning: CloudWatch agent setup failed or exceeded its deadline; continuing without worker monitoring." >&2
+  fi
+}
 
 finish() {
   local status=$?
@@ -68,6 +119,7 @@ mark data_volume_ready
 nvidia-ctk runtime configure --runtime=docker
 systemctl restart docker
 docker compose version >/dev/null 2>&1 || { apt-get update -y && apt-get install -y docker-compose-plugin; }
+setup_cloudwatch_agent
 
 aws ssm get-parameter --name "$GHCR_TOKEN_PARAM" --with-decryption --region "$AWS_REGION" \
   --query Parameter.Value --output text | docker login ghcr.io -u "$GHCR_USER" --password-stdin
@@ -116,6 +168,7 @@ run_clip() {
   # Remove the previous clip's input first: a failed download must not let the pipeline run on it.
   rm -f docker/input/in.mp4
   if ! aws s3 cp "s3://$RUN_BUCKET/$key" docker/input/in.mp4 --region "$AWS_REGION"; then
+    emit_metric ClipsFailed Count 1
     printf '%s\tfailed\t0s\tFAILED at input: could not download %s. Fix: check the upload and rerun this clip.\n' \
       "$name" "$key" | tee -a "$SUMMARY"
     return 1
@@ -147,7 +200,7 @@ run_clip() {
     code=1
   fi
   elapsed=$(( $(date +%s) - start ))
-
+  emit_metric ClipDurationSeconds Seconds "$elapsed"
   # The data volume is deleted when the instance terminates, so an upload that never succeeds loses the
   # clip. Retry, and treat a failed upload as a failed clip. One summary line per clip, written last, so it
   # reflects the final outcome.
@@ -155,6 +208,7 @@ run_clip() {
     verdict="UPLOAD FAILED: results for this clip are only on the instance. Pipeline said: $verdict"
     code=1
   fi
+  emit_metric "$([ "$code" -eq 0 ] && echo ClipsSucceeded || echo ClipsFailed)" Count 1
   printf '%s\t%s\t%ss\t%s\n' "$name" "$([ "$code" -eq 0 ] && echo ok || echo failed)" "$elapsed" "$verdict" \
     | tee -a "$SUMMARY"
   upload_with_retry aws s3 cp "$SUMMARY" "$DEST/summary.txt" --region "$AWS_REGION" || true
@@ -194,6 +248,7 @@ watch_clip() {
       # The snapshot takes up to ~40 s; a clip that finished meanwhile keeps its own result.
       kill -0 "$pid" 2>/dev/null || return 0
       stop_clip "$pid" "$container"
+      emit_metric ClipsStalled Count 1 "${stage:-unknown}"
       upload_stall_snapshot
       echo "$reason in stage '${stage:-unknown}'. Snapshot: stall-snapshot.txt"
       return 0
@@ -206,7 +261,7 @@ stop_clip() {
   local pid="$1" container="$2" i
   timeout 30 docker kill "$container" >/dev/null 2>&1 || true
   kill -TERM "$pid" 2>/dev/null || true
-  for i in 1 2 3 4 5 6 7 8 9 10; do
+  for ((i=0; i<10; i++)); do
     kill -0 "$pid" 2>/dev/null || return 0
     sleep 1
   done

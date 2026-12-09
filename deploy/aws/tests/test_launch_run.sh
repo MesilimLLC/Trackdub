@@ -24,6 +24,8 @@ case "$1 $2" in
       *SecurityGroupId*) echo "sg-test" ;;
       *InstanceProfileName*) echo "test-profile" ;;
       *TokenParameterName*) echo "/trackdub/ghcr-read-token" ;;
+      *CloudWatchAgentConfigParameter*) echo "/trackdub/test-agent-config" ;;
+      *LogGroupName*) echo "/trackdub/test-worker-logs" ;;
     esac ;;
   "ssm get-parameter") echo "ami-test" ;;
   "ec2 describe-images") echo "/dev/sda1" ;;
@@ -84,6 +86,7 @@ grep -q "runs/test-run/input/b.mp4" "$AWS_LOG"
 grep -q "runs/test-run/tools/summarize_result.py" "$AWS_LOG"
 grep -q -- "--instance-initiated-shutdown-behavior terminate" "$AWS_LOG"
 grep -q -- "HttpTokens=required" "$AWS_LOG"
+grep -qF 'export CW_AGENT_PARAM=/trackdub/test-agent-config CW_LOG_GROUP=/trackdub/test-worker-logs' "$USER_DATA_COPY"
 # No instance type pins a VRAM budget by default; the pool uses the one it detects.
 grep -q "SESSION_VRAM_BUDGET_MB=''$" "$USER_DATA_COPY"
 # No --voice leaves the voice empty so the pipeline pairs Qwen3 presets by speaker gender.

@@ -110,6 +110,12 @@ aws ssm delete-parameter --region us-east-1 --name /trackdub/ghcr-read-token
 The bucket is retained when the stack is deleted, so results are not lost by accident. Empty and delete it
 explicitly.
 
+The CloudWatch worker log group is also retained when the stack is deleted or the log group
+is replaced. Record the stack's `LogGroupName` output before teardown or an upgrade so you can
+find historical logs. A new stack gets a CloudFormation-generated log group name, so retained
+logs do not block redeploying the same stack name. Use the new `LogGroupName` output to find
+logs from the new workers.
+
 ## Cold start
 
 Measured on the image built from `main` at commit `1ed89aa`, pulled as
