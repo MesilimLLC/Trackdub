@@ -68,6 +68,27 @@ public sealed class EmbeddingStoreTests : IDisposable
         Assert.Equal(Row(_cp[14], 4), cp);
     }
 
+    public enum CodecTable { Talker, LaterCodePredictorGroup }
+
+    [Theory]
+    [InlineData(CodecTable.Talker)]
+    [InlineData(CodecTable.LaterCodePredictorGroup)]
+    public void WrongCodecTableWidth_IsRejectedBeforeUse(CodecTable table)
+    {
+        var (fileName, rows) = table == CodecTable.Talker
+            ? ("talker_codec_embedding.npy", TalkerVocab)
+            : ("cp_codec_embedding_14.npy", CpVocab);
+        Write(fileName, Random(rows, Hidden - 1));
+        // This bundle does not expose the optional projection.
+        File.Move(Path.Join(_embeddings, "cp_projection_bias.npy"), Path.Join(_root, "unused_projection_bias.npy"));
+
+        var error = Assert.Throws<InvalidDataException>(() =>
+        {
+            using var store = new EmbeddingStore(_embeddings, _config, _cache);
+        });
+        Assert.Contains(fileName, error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void FirstLoad_ProjectsTablesAndWritesTheCache()
     {
@@ -79,6 +100,9 @@ public sealed class EmbeddingStoreTests : IDisposable
         string file = Assert.Single(Directory.GetFiles(_cache));
         Assert.EndsWith(".npy", file, StringComparison.Ordinal);
         Assert.Equal((TalkerVocab + (15 * CpVocab), CpProjected), Shape(file));
+
+        using var cachedStore = new EmbeddingStore(_embeddings, _config, _cache);
+        AssertProjectedTablesMatchInputs(cachedStore);
     }
 
     [Fact]

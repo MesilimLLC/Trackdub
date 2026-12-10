@@ -120,6 +120,7 @@ internal sealed class EmbeddingStore : IDisposable
             _fc1OutSize = _fc1Weight.GetLength(0);
             _hiddenSize = _fc2Weight.GetLength(0);
             _cpHiddenSize = _cpCodecEmbeddings[0].Columns;
+            ValidateCodecTableWidths();
 
             // Authoritative CP hidden_size: prefer config.json, fall back to array-derived value
             _cpModelHiddenSize = Config.code_predictor.hidden_size > 0
@@ -158,6 +159,21 @@ internal sealed class EmbeddingStore : IDisposable
             foreach (IDisposable resource in opened)
                 resource.Dispose();
             throw;
+        }
+    }
+
+    private void ValidateCodecTableWidths()
+    {
+        if (_talkerCodecEmbedding.Columns != _hiddenSize)
+            throw new InvalidDataException(
+                $"talker_codec_embedding.npy has {_talkerCodecEmbedding.Columns} columns; expected {_hiddenSize}.");
+
+        for (int group = 1; group < _cpCodecEmbeddings.Length; group++)
+        {
+            int columns = _cpCodecEmbeddings[group].Columns;
+            if (columns != _cpHiddenSize)
+                throw new InvalidDataException(
+                    $"cp_codec_embedding_{group}.npy has {columns} columns; expected {_cpHiddenSize}.");
         }
     }
 
