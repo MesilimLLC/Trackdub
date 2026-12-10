@@ -126,12 +126,13 @@ internal static class Seq2SeqGreedyDecoder
 
                 previous = outputs;
                 Tensor<float> logits = outputs.Single(static value => value.Name == "logits").AsTensor<float>();
-                int nextToken = ArgMaxAtPosition(
+                int nextToken = SelectNextToken(
                     logits,
                     logits.Dimensions[1] - 1,
                     padTokenId,
-                    BannedNgramContinuations(generated, noRepeatNgramSize));
-                if (nextToken < 0 || nextToken == endOfSentenceTokenId)
+                    BannedNgramContinuations(generated, noRepeatNgramSize),
+                    step);
+                if (nextToken == endOfSentenceTokenId)
                 {
                     break;
                 }
@@ -215,12 +216,13 @@ internal static class Seq2SeqGreedyDecoder
             // from the device every step.
             using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs =
                 decoderSession.RunWithRetry(inputs, cancellationToken: cancellationToken, provider: provider, outputNames: LogitsOutput);
-            int nextToken = ArgMaxAtPosition(
+            int nextToken = SelectNextToken(
                 outputs.Single(static value => value.Name == "logits").AsTensor<float>(),
                 tokens.Count - 1,
                 padTokenId,
-                BannedNgramContinuations(tokens.Skip(1).ToList(), noRepeatNgramSize));
-            if (nextToken < 0 || nextToken == endOfSentenceTokenId)
+                BannedNgramContinuations(tokens.Skip(1).ToList(), noRepeatNgramSize),
+                step);
+            if (nextToken == endOfSentenceTokenId)
             {
                 break;
             }
@@ -249,6 +251,14 @@ internal static class Seq2SeqGreedyDecoder
         }
 
         return new DenseTensor<float>(Array.Empty<float>(), dims);
+    }
+
+    /// <summary>Greedy next token at <paramref name="position"/>.</summary>
+    /// <exception cref="NonFiniteDecoderOutputException">No candidate logit is finite.</exception>
+    internal static int SelectNextToken(Tensor<float> logits, int position, int padTokenId, HashSet<int>? bannedTokens, int step)
+    {
+        int token = ArgMaxAtPosition(logits, position, padTokenId, bannedTokens);
+        return token >= 0 ? token : throw new NonFiniteDecoderOutputException(step);
     }
 
     internal static int ArgMaxLastPosition(Tensor<float> logits, int padTokenId) =>

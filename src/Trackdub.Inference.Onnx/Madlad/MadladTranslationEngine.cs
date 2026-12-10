@@ -98,9 +98,11 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
             foreach (TranslationInputSegment segment in request.Segments.OrderBy(static segment => segment.Index))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string translatedText = await TranslateSegmentAsync(
+                string translatedText = await TranslateSegmentWithCpuRetryAsync(
                     sessionLease,
                     tokenizer,
+                    request,
+                    effectivePlan,
                     targetLanguageTag,
                     segment.Text,
                     cancellationToken).ConfigureAwait(false);
@@ -180,9 +182,11 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                     effectivePlan, effectiveEncoderModelPath, effectiveDecoderModelPath, cancellationToken)
                     .ConfigureAwait(false))
                 {
-                    string translatedText = await TranslateSegmentAsync(
+                    string translatedText = await TranslateSegmentWithCpuRetryAsync(
                         sessionLease,
                         tokenizer,
+                        request,
+                        effectivePlan,
                         targetLanguageTag,
                         segment.Text,
                         cancellationToken).ConfigureAwait(false);
@@ -304,6 +308,47 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
         MadladTokenizerDecoder tokenizer = await MadladTokenizerDecoder.LoadAsync(ResolveModelRootPath(encoderPath)).ConfigureAwait(false);
         // Exercise production padding and bucketed decoding on the same pooled CUDA-graph sessions.
         await TranslateSegmentAsync(lease, tokenizer, "<2en>", "Hello world.", cancellationToken, maxSteps: 2).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Translates one segment and, when a GPU run overflows into non-finite logits, retranslates just that
+    /// segment on CPU. Without the retry the segment would come back empty and keep its untranslated text.
+    /// </summary>
+    private async Task<string> TranslateSegmentWithCpuRetryAsync(
+        OnnxExecutionSessionFactory.OpusSessionLease sessionLease,
+        MadladTokenizerDecoder tokenizer,
+        TranslationRequest request,
+        StageRuntimePlan plan,
+        string targetLanguageTag,
+        string text,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await TranslateSegmentAsync(sessionLease, tokenizer, targetLanguageTag, text, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (NonFiniteDecoderOutputException ex) when (CanFallBackToCpu(request, plan))
+        {
+            StageRuntimePlan cpuPlan = await ReplanForCpuAsync(
+                request with { PreferredModelAlias = plan.ModelAlias ?? request.PreferredModelAlias }, ex, cancellationToken)
+                .ConfigureAwait(false);
+            string encoderModelPath = ResolveEncoderModelPath(cpuPlan, null);
+            string decoderModelPath = ResolveDecoderModelPath(cpuPlan, encoderModelPath);
+            MadladTokenizerDecoder cpuTokenizer = await MadladTokenizerDecoder.LoadAsync(ResolveModelRootPath(encoderModelPath))
+                .ConfigureAwait(false);
+            using OnnxExecutionSessionFactory.OpusSessionLease cpuLease = await OnnxExecutionSessionFactory
+                .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "madlad", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
+                .ConfigureAwait(false);
+            return await TranslateSegmentAsync(cpuLease, cpuTokenizer, targetLanguageTag, text, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (NonFiniteDecoderOutputException)
+        {
+            // CPU is already in use or a GPU provider is required: keep the existing empty-output
+            // degradation, which falls back to the source text and records it.
+            return string.Empty;
+        }
     }
 
     private static Task<string> TranslateSegmentAsync(
