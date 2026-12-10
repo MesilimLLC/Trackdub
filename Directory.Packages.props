@@ -95,6 +95,9 @@
     <PackageVersion Include="FsCheck.Xunit.v3" Version="3.6.0" />
     <!-- Trackdub.Api -->
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+    <!-- Pinned above the 10.0.2 that Microsoft.IdentityModel.Tokens (via JwtBearer) brings in:
+         GHSA-jhxf-6qff-p2jg (CVE-2026-128145) affects 10.0.0-10.0.15 and 11.0.0. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0.4" />
 
     <!-- Roslyn analyzer SDK for Trackdub.Analyzers + its in-tree test project. Analyzer tests use
