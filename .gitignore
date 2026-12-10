@@ -41,6 +41,7 @@ pretrained_models/
 *.onnx
 !tests/Trackdub.Inference.Onnx.Tests/Fixtures/NemotronAsr/managed-encoder.onnx
 !tests/Trackdub.Inference.Onnx.Tests/Fixtures/NemotronAsr/managed-decoder.onnx
+!tests/Trackdub.Inference.Onnx.Tests/Fixtures/Qwen3Tts/talker-decode.onnx
 *.onnx_data
 *.pt
 *.pth

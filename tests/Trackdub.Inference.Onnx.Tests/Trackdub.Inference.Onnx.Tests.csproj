@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <None Update="Fixtures\NemotronAsr\*.onnx" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures\Qwen3Tts\*.onnx" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Fixtures\Mel\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
