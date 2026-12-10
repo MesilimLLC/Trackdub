@@ -161,7 +161,6 @@ internal sealed class EmbeddingStore : IDisposable
         }
     }
 
-
     private NpyMatrix[] LoadOrBuildProjectedTables(
         string embeddingsDir, string projWeightPath, string projBiasPath, string? cacheDirectory)
     {
