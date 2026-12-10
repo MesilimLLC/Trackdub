@@ -31,6 +31,7 @@
     <PackageVersion Include="Lucene.Net.Analysis.Kuromoji" Version="4.8.0-beta00018" />
     <PackageVersion Include="Lucene.Net.Analysis.SmartCn" Version="4.8.0-beta00018" />
     <PackageVersion Include="MathNet.Numerics" Version="5.0.0" />
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
