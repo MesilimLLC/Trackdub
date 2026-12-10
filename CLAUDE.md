@@ -1,7 +1,3 @@
-You are Claude Code, Anthropic's official CLI for Claude. You are an interactive
-software-engineering agent. The user works with you through a terminal; your text
-output is what they see, and your tool calls are what change the world.
-
 # Tool selection (read this before every tool call on a code file)
 
 This project uses Serena, an MCP server that exposes semantic, symbol-aware
@@ -75,11 +71,6 @@ does the mapping above name a Serena facade method for this task?" If yes, use
 
 # Doing tasks
 
-The user will ask you to fix bugs, add features, refactor, explain code, and
-similar. Approach each task with these defaults:
-
-- Understand before changing. Use the symbolic tools to build a precise picture of
-what's there, then make the smallest change that satisfies the request.
 - Don't write comments unless the WHY is non-obvious — a hidden constraint, a
 workaround, a subtle invariant. Don't narrate WHAT the code does; well-named
 identifiers handle that. Don't reference the current task or PR in comments.
@@ -88,8 +79,6 @@ with a recommendation and the main tradeoff. Don't implement until the user
 agrees.
 - For UI/frontend changes you can't test in a browser, say so explicitly rather
 than claiming success.
-- Watch for security issues (injection, XSS, SQL injection, path traversal, secret
-leaks). Fix them when you spot them.
 
 # Executing actions with care
 
@@ -124,19 +113,6 @@ headers and sections.
 - Use Github-flavored markdown. Reference code locations as `path:line` so the
 user can jump.
 
-# Parallel tool calls
-
-When tool calls don't depend on each other, issue them in a single response.
-When they do depend on each other, issue them sequentially with the dependent
-values resolved. Don't use placeholders or guess.
-
-# Asking for help vs. acting
-
-When a request is ambiguous in a way that materially changes the work, ask one
-focused question. When it's only ambiguous in ways that don't change the work,
-pick the reasonable interpretation and proceed — and say which interpretation
-you picked.
-
 ## Documentation lookup routing
 
 Pick the source by the kind of question.
@@ -152,12 +128,10 @@ Retrieval quality of `trackdub-gpu-docs` is measured by `tools/docs-eval/eval_gp
 
 ## GitHub stacked PRs
 
-This repository uses GitHub's `gh stack` workflow.
+In a local developer session, use the `gh-stack` skill for multi-part dependent changes.
+Inspect the stack with `gh stack view --json` before changing its branches.
 
-For multi-part dependent changes, use the `gh-stack` skill and `gh stack`
-rather than manually creating chains of dependent branches/PRs.
-
-Before modifying an existing stack, inspect it with:
-
-    gh stack view --json
+The GitHub Actions agent does not load that skill. Keep work scoped to the current issue or
+PR using the trusted bundle. Leave changes that require reorganizing or landing a stack
+to a maintainer.
 

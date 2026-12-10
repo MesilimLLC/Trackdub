@@ -113,6 +113,13 @@ jobs:
         shell: bash
         run: python3 scripts/ci/check-repository-boundary.py
 
+      - name: Test Claude workflow authorization without services
+        working-directory: scripts/ci/claude-workflow-tests
+        shell: bash
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm test
+
   audit-mirrors:
     name: Verify Audit Mirrors
     runs-on: ubuntu-latest
