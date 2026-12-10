@@ -12,6 +12,8 @@ the historical TRT warm list. `seed-and-warm-gpu-worker.sh` seeds that list by d
 presets to use.
 No target AWS GPU readiness is established by packaging or local protocol tests.
 
+After seeding, `prepare-gpu-worker-host.sh` runs `scripts/docker/dedupe-model-files.sh`, which hard-links byte-identical model files. The Qwen3-TTS 1.7B `talker_prefill.onnx.data` and `talker_decode.onnx.data` are identical 5.66 GB files; a worker loads both graphs, so without this it reads the same 5.7 GB twice. Measured on an L4 host (184 MB/s boot disk): Qwen3-TTS session creation 66 s -> 37 s, warm run 206 s -> 178-185 s. The model downloader renames `<file>.partial` over the destination, so a later update un-links one file without touching its twin. Run the script by hand on an existing host: `scripts/docker/dedupe-model-files.sh /mnt/trackdub-data/models`.
+
 Trackdub's Linux GPU worker is a one-shot CLI container. The image contains the application/runtime; model weights, the engine cache, and LinML provider downloads live in persistent Docker volumes. Do not copy TensorRT engine cache files between GPU families, GPU models, or driver versions.
 
 ## Published images

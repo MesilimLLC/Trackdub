@@ -74,6 +74,11 @@ else
 fi
 echo "Seeding the English->Chinese set (adds Qwen3-TTS)."
 TRACKDUB_MODEL_SET="$ZH_MODELS" bash "$SCRIPT_DIR/seed-model-volume.sh"
+# The two Qwen3-TTS talker graphs ship one identical 5.7 GB weight file each. Link them so a worker reads it once
+# (about 30 s less session creation per run on an L4 host with a 184 MB/s disk). Step 5 re-verifies every hash.
+if [[ -d "$DATA_ROOT/models" ]]; then
+  bash "$SCRIPT_DIR/dedupe-model-files.sh" "$DATA_ROOT/models" || fail "Could not deduplicate identical model files."
+fi
 mkdir -p "$DATA_ROOT/jobs" 2>/dev/null || true
 
 step "4/5 Health checks"
