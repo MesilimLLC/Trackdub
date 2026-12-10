@@ -36,7 +36,24 @@ public sealed class Seq2SeqGreedyDecoderNonFiniteTests
     }
 
     [Fact]
-    public void Finite_logits_select_the_arg_max()
+    public void Positive_infinity_is_not_selected_over_a_finite_token()
+    {
+        var logits = new DenseTensor<float>(new[] { 9f, float.PositiveInfinity, 5f, 3f }, [1, 1, 4]);
+
+        Assert.Equal(2, Seq2SeqGreedyDecoder.SelectNextToken(logits, 0, padTokenId: 0, bannedTokens: null, step: 0));
+    }
+
+    [Fact]
+    public void A_row_without_any_finite_eligible_logit_throws()
+    {
+        var logits = new DenseTensor<float>(new[] { 9f, float.PositiveInfinity, float.NaN, float.NegativeInfinity }, [1, 1, 4]);
+
+        Assert.Throws<NonFiniteDecoderOutputException>(
+            () => Seq2SeqGreedyDecoder.SelectNextToken(logits, 0, padTokenId: 0, bannedTokens: null, step: 0));
+    }
+
+    [Fact]
+    public void Highest_non_padding_logit_wins_even_when_padding_scores_higher()
     {
         var logits = new DenseTensor<float>(new[] { 9f, 1f, 5f, 3f }, [1, 1, 4]);
 

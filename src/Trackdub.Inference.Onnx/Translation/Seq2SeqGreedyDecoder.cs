@@ -302,33 +302,25 @@ internal static class Seq2SeqGreedyDecoder
     internal static int ArgMaxAtPosition(Tensor<float> logits, int position, int padTokenId, HashSet<int>? bannedTokens = null)
     {
         int vocabularySize = logits.Dimensions[2];
+        ReadOnlySpan<float> row = GetDenseLogitRow(logits, position);
         int bestToken = -1;
         float bestValue = float.NegativeInfinity;
-        if (logits is DenseTensor<float> dense)
-        {
-            ReadOnlySpan<float> row = dense.Buffer.Span.Slice(position * vocabularySize, vocabularySize);
-            for (int token = 0; token < row.Length; token++)
-            {
-                if (token != padTokenId && row[token] > bestValue && bannedTokens?.Contains(token) != true)
-                {
-                    bestValue = row[token];
-                    bestToken = token;
-                }
-            }
-
-            return bestToken;
-        }
-
         for (int token = 0; token < vocabularySize; token++)
         {
-            float value = logits[0, position, token];
-            if (token != padTokenId && value > bestValue && bannedTokens?.Contains(token) != true)
-            {
-                bestValue = value;
-                bestToken = token;
-            }
+            if (token == padTokenId) continue;
+            float value = row.IsEmpty ? logits[0, position, token] : row[token];
+            if (value <= bestValue || !float.IsFinite(value)) continue;
+            if (bannedTokens?.Contains(token) == true) continue;
+
+            bestValue = value;
+            bestToken = token;
         }
 
         return bestToken;
     }
+
+    private static ReadOnlySpan<float> GetDenseLogitRow(Tensor<float> logits, int position) =>
+        logits is DenseTensor<float> dense
+            ? dense.Buffer.Span.Slice(position * logits.Dimensions[2], logits.Dimensions[2])
+            : default;
 }
