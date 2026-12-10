@@ -5,12 +5,14 @@ For the SnapSoft cloud render POC (Cloudflare API -> SQS -> EC2 GPU worker -> S3
 warming the worker image it runs. The earlier AWS-only API/supervisor stack, which is outside the POC scope, is
 described in [snapsoft-poc-acceptance.md](snapsoft-poc-acceptance.md); it adds a CPU API and derived supervisor
 image, and the CLI image below remains one-shot.
-`poc-server-v1` uses `docker/poc-server-models.txt` (MADLAD quantized/CUDA), distinct from
+`poc-server-v1` uses `docker/poc-server-models.txt` (MADLAD quantized/CUDA; the `int4-kv` variant, about 3.7 GB, is also seeded so `--variant translation:int4-kv` works without a download. On an L4 it cut the translation stage from 49.5 s to 6.8 s because its decoder has a KV cache), distinct from
 the historical TRT warm list. `seed-and-warm-gpu-worker.sh` seeds that list by default for
 `TRACKDUB_GPU_PROFILE=server`; `TRACKDUB_MODEL_SET` still overrides it.
 `poc-server-v1` fails at TTS warm-up on Linux `server` images without the #689 fix; the onboarding page lists the
 presets to use.
 No target AWS GPU readiness is established by packaging or local protocol tests.
+
+After seeding, `prepare-gpu-worker-host.sh` runs `scripts/docker/dedupe-model-files.sh`, which hard-links byte-identical model files. The Qwen3-TTS 1.7B `talker_prefill.onnx.data` and `talker_decode.onnx.data` are identical 5.66 GB files; a worker loads both graphs, so without this it reads the same 5.7 GB twice. Measured on an L4 host (184 MB/s boot disk): Qwen3-TTS session creation 66 s -> 37 s, warm run 206 s -> 178-185 s. The model downloader renames `<file>.partial` over the destination, so a later update un-links one file without touching its twin. Run the script by hand on an existing host: `scripts/docker/dedupe-model-files.sh /mnt/trackdub-data/models`.
 
 Trackdub's Linux GPU worker is a one-shot CLI container. The image contains the application/runtime; model weights, the engine cache, and LinML provider downloads live in persistent Docker volumes. Do not copy TensorRT engine cache files between GPU families, GPU models, or driver versions.
 

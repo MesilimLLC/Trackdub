@@ -21,9 +21,10 @@ Logging implementation.
   read `WallMs` for elapsed time. Colon-suffixed names (`session-create:<engine>/<graph>`,
   `ep-smoke:<stage>:<model>`, `stage-warmup:<stage>`, `genai-model-create:<model>`) break the
   plain phase of the same name down; do not add them together. Labels carry names only, never paths.
-- **Qwen3-TTS embedding setup.** `qwen-embedding-load` (reading the `.npy` tables) and
-  `qwen-embedding-preproject` (CPU projection of the codec tables) are recorded per
-  `EmbeddingStore` construction.
+- **Qwen3-TTS embedding setup.** `qwen-embedding-load` opens the source `.npy` tables.
+  `qwen-embedding-projection-cache-load` covers opening and validating an existing cache file.
+  `qwen-embedding-preproject` records CPU projection only when no usable cache is found.
+  `qwen-embedding-projection-cache-write` records the write attempt after projection.
 - **NVTX ranges.** Every phase is also an NVTX range, visible in an Nsight Systems timeline when
   the process is launched under `nsys profile --trace=nvtx,...`. It is dormant otherwise
   (`NvtxRange.Status` says why). `TRACKDUB_NVTX=0` refuses an attached profiler.

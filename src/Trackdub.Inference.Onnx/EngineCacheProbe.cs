@@ -99,7 +99,7 @@ public static class EngineCacheProbe
             + $"dominant={dominantPhase}.";
     }
 
-    private static string? ResolveCacheDirectory()
+    internal static string? ResolveCacheDirectory()
     {
         string? engineCacheRoot = Environment.GetEnvironmentVariable("TRACKDUB_ENGINE_CACHE_ROOT");
         if (!string.IsNullOrWhiteSpace(engineCacheRoot))
