@@ -215,8 +215,10 @@ internal sealed class LanguageModel : IDisposable
         // Rented before the prefill so its cache outputs land directly in their final storage:
         // allocating separate prefill arrays and copying them in would add ~109 MiB of temporary
         // allocation (28 layers x 8 heads x 128 head_dim x prefill length) for nothing.
+        // When the decode session keeps the cache in its own memory (TalkerDecodeStepper bound
+        // mode), these buffers only carry the prefill.
         int kvElementCountPerPosition = _numLayers * _numKvHeads * _headDim;
-        int kvCapacityPositions = prefillLen + maxNewTokens + 1;
+        int kvCapacityPositions = TalkerDecodeStepper.HostCapacityPositions(decodeSession, prefillLen, maxNewTokens);
         var kvKeys = ArrayPool<float>.Shared.Rent(kvElementCountPerPosition * kvCapacityPositions);
         var kvValues = ArrayPool<float>.Shared.Rent(kvElementCountPerPosition * kvCapacityPositions);
 
@@ -303,6 +305,9 @@ internal sealed class LanguageModel : IDisposable
 
         try
         {
+            using var talkerDecoder = new TalkerDecodeStepper(
+                decodeSession, _hiddenSize, _numLayers, _numKvHeads, _headDim, kvKeys, kvValues, prefillLen);
+
             for (int step = 0; step < maxNewTokens; step++)
             {
                 // Suppress EOS for min_new_tokens=2 (matching Python reference)
@@ -437,42 +442,13 @@ internal sealed class LanguageModel : IDisposable
                         nextInputBuf[i] += ttsPadEmbed[i];
                 }
 
-                // Update attention mask and position IDs
+                // Update attention mask, then run decode at position prefillLen + step
                 int newLen = prefillLen + step + 1;
                 for (int i = 0; i < newLen; i++)
                     pooledMask[i] = 1;
 
-                var newPositionIds = new long[3, 1, 1];
-                for (int ax = 0; ax < 3; ax++)
-                    newPositionIds[ax, 0, 0] = prefillLen + step;
-
-                // Run decode
-                var flatDecodePos = new long[3];
-                Buffer.BlockCopy(newPositionIds, 0, flatDecodePos, 0, 3 * sizeof(long));
-
-                var decodeInputs = new List<NamedOnnxValue>
-                {
-                    NamedOnnxValue.CreateFromTensor("inputs_embeds", new DenseTensor<float>(nextInputBuf, [1, 1, _hiddenSize])),
-                    NamedOnnxValue.CreateFromTensor("attention_mask", new DenseTensor<long>(pooledMask.AsMemory(0, newLen), [1, newLen])),
-                    NamedOnnxValue.CreateFromTensor("position_ids", new DenseTensor<long>(flatDecodePos, [3, 1, 1])),
-                    NamedOnnxValue.CreateFromTensor("past_keys", new DenseTensor<float>(kvKeys.AsMemory(0, kvElementCountPerPosition * (prefillLen + step)), [_numLayers, 1, _numKvHeads, prefillLen + step, _headDim])),
-                    NamedOnnxValue.CreateFromTensor("past_values", new DenseTensor<float>(kvValues.AsMemory(0, kvElementCountPerPosition * (prefillLen + step)), [_numLayers, 1, _numKvHeads, prefillLen + step, _headDim]))
-                };
-
-                using var decodeOutputs = decodeSession.Run(decodeInputs);
+                (logits, hiddenStates) = talkerDecoder.Step(nextInputBuf, pooledMask, newLen, prefillLen + step);
                 ColdStartCapture.MarkInferenceCompleted(DecodeRunSource);
-                logits = decodeOutputs.First(x => x.Name == "logits").AsEnumerable<float>().ToArray();
-                hiddenStates = decodeOutputs.First(x => x.Name == "hidden_states").AsEnumerable<float>().ToArray();
-                // Copy the grown caches into the pre-allocated buffers instead of allocating
-                // a new array per step (see the buffer comment above).
-                CopyTensorInto(
-                    decodeOutputs.First(x => x.Name == "present_keys").AsTensor<float>(),
-                    kvKeys,
-                    kvElementCountPerPosition * (prefillLen + step + 1));
-                CopyTensorInto(
-                    decodeOutputs.First(x => x.Name == "present_values").AsTensor<float>(),
-                    kvValues,
-                    kvElementCountPerPosition * (prefillLen + step + 1));
             }
         }
         finally
