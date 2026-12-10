@@ -58,48 +58,8 @@ internal static class NpyReader
             throw new InvalidOperationException($"NPY file too large ({fileInfo.Length / 1e6:F2} MB). Maximum allowed: {maxNpySize / 1e6:F2} MB.");
 
         using var fs = File.OpenRead(path);
+        var (dtype, shape) = ReadHeader(fs);
 
-        // Read magic: 0x93 N U M P Y
-        Span<byte> magic = stackalloc byte[6];
-        ReadOnlySpan<byte> expected = [0x93, (byte)'N', (byte)'U', (byte)'M', (byte)'P', (byte)'Y'];
-        fs.ReadExactly(magic);
-        if (!magic.SequenceEqual(expected))
-            throw new InvalidDataException("Not a valid NPY file (bad magic)");
-
-        // Version
-        int major = fs.ReadByte();
-        int minor = fs.ReadByte();
-        if (major is not (1 or 2))
-            throw new NotSupportedException($"Unsupported NPY version {major}.{minor}");
-
-        // Header length
-        int headerLen;
-        if (major == 1)
-        {
-            Span<byte> lenBytes = stackalloc byte[2];
-            fs.ReadExactly(lenBytes);
-            headerLen = BinaryPrimitives.ReadUInt16LittleEndian(lenBytes);
-        }
-        else // v2
-        {
-            Span<byte> lenBytes = stackalloc byte[4];
-            fs.ReadExactly(lenBytes);
-            headerLen = (int)BinaryPrimitives.ReadUInt32LittleEndian(lenBytes);
-        }
-
-        // Read header dict (ASCII Python literal)
-        var headerBytes = new byte[headerLen];
-        fs.ReadExactly(headerBytes);
-        var header = Encoding.ASCII.GetString(headerBytes).Trim();
-
-        // Parse header dict {'descr': '<f4', 'fortran_order': False, 'shape': (N,M), }
-        var dtype = ExtractValue(header, "'descr':");
-        var shapeStr = ExtractValue(header, "'shape':");
-
-        // Parse shape tuple: (N,) or (N,M) or (N,M,K)
-        var shape = ParseShape(shapeStr);
-
-        // Read data
         int elementSize = dtype switch
         {
             "<f4" => 4,
@@ -112,6 +72,50 @@ internal static class NpyReader
         fs.ReadExactly(data);
 
         return (dtype, shape, data);
+    }
+
+    /// <summary>
+    /// Reads the NPY magic, version and header dictionary, leaving <paramref name="stream"/>
+    /// positioned at the first data byte.
+    /// </summary>
+    internal static (string dtype, int[] shape) ReadHeader(Stream stream)
+    {
+        // Read magic: 0x93 N U M P Y
+        Span<byte> magic = stackalloc byte[6];
+        ReadOnlySpan<byte> expected = [0x93, (byte)'N', (byte)'U', (byte)'M', (byte)'P', (byte)'Y'];
+        stream.ReadExactly(magic);
+        if (!magic.SequenceEqual(expected))
+            throw new InvalidDataException("Not a valid NPY file (bad magic)");
+
+        // Version
+        int major = stream.ReadByte();
+        int minor = stream.ReadByte();
+        if (major is not (1 or 2))
+            throw new NotSupportedException($"Unsupported NPY version {major}.{minor}");
+
+        // Header length
+        int headerLen;
+        if (major == 1)
+        {
+            Span<byte> lenBytes = stackalloc byte[2];
+            stream.ReadExactly(lenBytes);
+            headerLen = BinaryPrimitives.ReadUInt16LittleEndian(lenBytes);
+        }
+        else // v2
+        {
+            Span<byte> lenBytes = stackalloc byte[4];
+            stream.ReadExactly(lenBytes);
+            headerLen = (int)BinaryPrimitives.ReadUInt32LittleEndian(lenBytes);
+        }
+
+        // Read header dict (ASCII Python literal)
+        var headerBytes = new byte[headerLen];
+        stream.ReadExactly(headerBytes);
+        var header = Encoding.ASCII.GetString(headerBytes).Trim();
+
+        // Parse header dict {'descr': '<f4', 'fortran_order': False, 'shape': (N,M), }
+        var dtype = ExtractValue(header, "'descr':");
+        return (dtype, ParseShape(ExtractValue(header, "'shape':")));
     }
 
     private static string ExtractValue(string header, string key)

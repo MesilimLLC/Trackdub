@@ -20,7 +20,8 @@ namespace Trackdub.Inference.Onnx.Qwen3Tts.Models;
 /// <para>
 /// <b>1.7B CP projection:</b> when <c>cp_projection_weight.npy</c> is present, talker hidden states
 /// are linearly mapped into the code-predictor input space. Projected codec rows are precomputed at
-/// construction time so autoregressive steps use table lookups instead of repeated matmuls.
+/// construction time, or loaded from <see cref="ProjectedCodecTableCache"/>, so autoregressive steps
+/// use table lookups instead of repeated matmuls.
 /// </para>
 /// <para>
 /// Dimensions are derived from loaded arrays and <see cref="ModelConfig"/>; see also
@@ -29,22 +30,25 @@ namespace Trackdub.Inference.Onnx.Qwen3Tts.Models;
 /// </remarks>
 internal sealed class EmbeddingStore : IDisposable
 {
-    private readonly float[,] _textEmbedding;           // (vocab_size, text_hidden_size)
+    // The lookup tables are read from their files one row at a time: a job touches a few hundred
+    // rows, and reading the 1.7B text embedding whole took most of the load time.
+    private readonly NpyMatrix _textEmbedding;          // (vocab_size, text_hidden_size)
     private readonly float[,] _fc1Weight;               // (fc1_out, text_hidden_size)
     private readonly float[] _fc1Bias;                  // (fc1_out,)
     private readonly float[,] _fc2Weight;               // (hidden_size, fc1_out)
     private readonly float[] _fc2Bias;                  // (hidden_size,)
-    private readonly float[,] _talkerCodecEmbedding;    // (vocab, hidden_size)
-    private readonly float[][,] _cpCodecEmbeddings;     // 15 × (cp_vocab, cp_hidden)
+    private readonly NpyMatrix _talkerCodecEmbedding;   // (vocab, hidden_size)
+    private readonly NpyMatrix[] _cpCodecEmbeddings;    // 15 × (cp_vocab, cp_hidden)
     private readonly Dictionary<string, int> _speakerIds;
 
     // Optional CP projection weights (only present for 1.7B with re-exported code_predictor)
     private readonly float[,]? _cpProjectionWeight;  // (cp_hidden, talker_hidden) = (1024, 2048) for 1.7B
     private readonly float[]? _cpProjectionBias;      // (cp_hidden,) = (1024,) for 1.7B
 
-    // Pre-computed projected embedding tables (avoids per-step matrix-vector multiplies during inference)
-    private readonly float[][,]? _projectedCpCodecEmbeddings;     // 15 × (cp_vocab, cpModelHiddenSize)
-    private readonly float[,]? _projectedTalkerCodecEmbedding;    // (talker_vocab, cpModelHiddenSize)
+    // Pre-computed projected embedding tables (avoids per-step matrix-vector multiplies during inference),
+    // loaded from ProjectedCodecTableCache when present.
+    private readonly NpyMatrix[]? _projectedCpCodecEmbeddings;     // 15 × (cp_vocab, cpModelHiddenSize)
+    private readonly NpyMatrix? _projectedTalkerCodecEmbedding;    // (talker_vocab, cpModelHiddenSize)
 
     // Dimensions derived from loaded arrays — no hardcoding
     private readonly int _textHiddenSize;   // text embedding dim (2048 for both 0.6B and 1.7B)
@@ -76,85 +80,149 @@ internal sealed class EmbeddingStore : IDisposable
     /// <param name="embeddingsDir">Directory containing <c>*.npy</c> tables and <c>speaker_ids.json</c>.</param>
     /// <param name="configPath">Path to bundle <c>config.json</c> (talker / code_predictor / tts sections).</param>
     /// <exception cref="InvalidDataException">Config or projection weight shapes fail validation.</exception>
-    public EmbeddingStore(string embeddingsDir, string configPath)
+    public EmbeddingStore(string embeddingsDir, string configPath, string? projectionCacheDirectory = null)
     {
         // Load config
         var configJson = File.ReadAllText(configPath);
         Config = JsonSerializer.Deserialize<ModelConfig>(configJson)
             ?? throw new InvalidDataException("Failed to parse config.json");
 
-        using (BenchmarkPhaseCapture.Start("qwen-embedding-load"))
+        var opened = new List<IDisposable>();
+        try
         {
-            // Load text embedding and projection
-            _textEmbedding = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_embedding.npy"));
-            _fc1Weight = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_projection_fc1_weight.npy"));
-            _fc1Bias = NpyReader.ReadFloat1D(Path.Join(embeddingsDir, "text_projection_fc1_bias.npy"));
-            _fc2Weight = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_projection_fc2_weight.npy"));
-            _fc2Bias = NpyReader.ReadFloat1D(Path.Join(embeddingsDir, "text_projection_fc2_bias.npy"));
-
-            // Load talker codec embedding
-            _talkerCodecEmbedding = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "talker_codec_embedding.npy"));
-
-            // Load CP codec embeddings (15 groups)
-            _cpCodecEmbeddings = new float[15][,];
-            for (int i = 0; i < 15; i++)
+            using (BenchmarkPhaseCapture.Start("qwen-embedding-load"))
             {
-                var path = Path.Join(embeddingsDir, $"cp_codec_embedding_{i}.npy");
-                _cpCodecEmbeddings[i] = NpyReader.ReadFloat2D(path);
-            }
-        }
+                // Large lookup tables stay in their files; the MLP weights are read whole.
+                _textEmbedding = Track(opened, NpyMatrix.OpenFile(Path.Join(embeddingsDir, "text_embedding.npy")));
+                _fc1Weight = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_projection_fc1_weight.npy"));
+                _fc1Bias = NpyReader.ReadFloat1D(Path.Join(embeddingsDir, "text_projection_fc1_bias.npy"));
+                _fc2Weight = NpyReader.ReadFloat2D(Path.Join(embeddingsDir, "text_projection_fc2_weight.npy"));
+                _fc2Bias = NpyReader.ReadFloat1D(Path.Join(embeddingsDir, "text_projection_fc2_bias.npy"));
 
-        // Load speaker IDs
-        var speakerIdsPath = Path.Join(embeddingsDir, "speaker_ids.json");
-        var speakerJson = File.ReadAllText(speakerIdsPath);
-        _speakerIds = JsonSerializer.Deserialize<Dictionary<string, int>>(speakerJson)
-            ?? throw new InvalidDataException("Failed to parse speaker_ids.json");
+                _talkerCodecEmbedding = Track(opened, NpyMatrix.OpenFile(Path.Join(embeddingsDir, "talker_codec_embedding.npy")));
 
-        // Derive dimensions from loaded arrays
-        _textHiddenSize = _textEmbedding.GetLength(1);
-        _fc1OutSize = _fc1Weight.GetLength(0);
-        _hiddenSize = _fc2Weight.GetLength(0);
-        _cpHiddenSize = _cpCodecEmbeddings[0].GetLength(1);
-
-        // Authoritative CP hidden_size: prefer config.json, fall back to array-derived value
-        _cpModelHiddenSize = Config.code_predictor.hidden_size > 0
-            ? Config.code_predictor.hidden_size
-            : _cpHiddenSize;
-
-        // Optional: load CP projection weights (only present for 1.7B with re-exported code_predictor)
-        var projWeightPath = Path.Join(embeddingsDir, "cp_projection_weight.npy");
-        var projBiasPath = Path.Join(embeddingsDir, "cp_projection_bias.npy");
-        if (File.Exists(projWeightPath) && File.Exists(projBiasPath))
-        {
-            _cpProjectionWeight = NpyReader.ReadFloat2D(projWeightPath);
-            _cpProjectionBias = NpyReader.ReadFloat1D(projBiasPath);
-
-            // Validate projection weight output dim matches bias length
-            if (_cpProjectionWeight.GetLength(0) != _cpProjectionBias.Length)
-                throw new InvalidDataException(
-                    $"CP projection dimension mismatch: weight rows ({_cpProjectionWeight.GetLength(0)}) != bias length ({_cpProjectionBias.Length})");
-
-            // Validate projection input dim matches talker hidden_size
-            if (_cpProjectionWeight.GetLength(1) != _hiddenSize)
-                throw new InvalidDataException(
-                    $"CP projection input mismatch: weight columns ({_cpProjectionWeight.GetLength(1)}) != hidden_size ({_hiddenSize})");
-
-            // Pre-compute projected embedding tables to avoid per-step matrix-vector multiplies
-            using (BenchmarkPhaseCapture.Start("qwen-embedding-preproject"))
-            {
-                // About 34,000 rows through a 1024x2048 matrix. Done blockwise with SIMD across
-                // all cores; the former per-row scalar loop took over two minutes.
-                _projectedCpCodecEmbeddings = new float[15][,];
-                for (int g = 0; g < 15; g++)
+                // CP codec embeddings (15 groups)
+                _cpCodecEmbeddings = new NpyMatrix[15];
+                for (int i = 0; i < 15; i++)
                 {
-                    _projectedCpCodecEmbeddings[g] = ProjectionMath.ProjectRows(
-                        _cpCodecEmbeddings[g], _cpProjectionWeight, _cpProjectionBias);
+                    _cpCodecEmbeddings[i] = Track(opened, NpyMatrix.OpenFile(CpCodecEmbeddingPath(embeddingsDir, i)));
                 }
+            }
 
-                _projectedTalkerCodecEmbedding = ProjectionMath.ProjectRows(
-                    _talkerCodecEmbedding, _cpProjectionWeight, _cpProjectionBias);
+            // Load speaker IDs
+            var speakerIdsPath = Path.Join(embeddingsDir, "speaker_ids.json");
+            var speakerJson = File.ReadAllText(speakerIdsPath);
+            _speakerIds = JsonSerializer.Deserialize<Dictionary<string, int>>(speakerJson)
+                ?? throw new InvalidDataException("Failed to parse speaker_ids.json");
+
+            // Derive dimensions from loaded arrays
+            _textHiddenSize = _textEmbedding.Columns;
+            _fc1OutSize = _fc1Weight.GetLength(0);
+            _hiddenSize = _fc2Weight.GetLength(0);
+            _cpHiddenSize = _cpCodecEmbeddings[0].Columns;
+
+            // Authoritative CP hidden_size: prefer config.json, fall back to array-derived value
+            _cpModelHiddenSize = Config.code_predictor.hidden_size > 0
+                ? Config.code_predictor.hidden_size
+                : _cpHiddenSize;
+
+            // Optional: load CP projection weights (only present for 1.7B with re-exported code_predictor)
+            var projWeightPath = Path.Join(embeddingsDir, "cp_projection_weight.npy");
+            var projBiasPath = Path.Join(embeddingsDir, "cp_projection_bias.npy");
+            if (File.Exists(projWeightPath) && File.Exists(projBiasPath))
+            {
+                _cpProjectionWeight = NpyReader.ReadFloat2D(projWeightPath);
+                _cpProjectionBias = NpyReader.ReadFloat1D(projBiasPath);
+
+                // Validate projection weight output dim matches bias length
+                if (_cpProjectionWeight.GetLength(0) != _cpProjectionBias.Length)
+                    throw new InvalidDataException(
+                        $"CP projection dimension mismatch: weight rows ({_cpProjectionWeight.GetLength(0)}) != bias length ({_cpProjectionBias.Length})");
+
+                // Validate projection input dim matches talker hidden_size
+                if (_cpProjectionWeight.GetLength(1) != _hiddenSize)
+                    throw new InvalidDataException(
+                        $"CP projection input mismatch: weight columns ({_cpProjectionWeight.GetLength(1)}) != hidden_size ({_hiddenSize})");
+
+                // Section 0 is the talker table, sections 1-15 the code-predictor groups.
+                NpyMatrix[] projected = LoadOrBuildProjectedTables(
+                    embeddingsDir, projWeightPath, projBiasPath, projectionCacheDirectory);
+                foreach (NpyMatrix table in projected)
+                    Track(opened, table);
+                _projectedTalkerCodecEmbedding = projected[0];
+                _projectedCpCodecEmbeddings = projected[1..];
             }
         }
+        catch
+        {
+            foreach (IDisposable resource in opened)
+                resource.Dispose();
+            throw;
+        }
+    }
+
+
+    private NpyMatrix[] LoadOrBuildProjectedTables(
+        string embeddingsDir, string projWeightPath, string projBiasPath, string? cacheDirectory)
+    {
+        float[,] weight = _cpProjectionWeight!;
+        float[] bias = _cpProjectionBias!;
+        int columns = weight.GetLength(0);
+        int[] sectionRows = [_talkerCodecEmbedding.Rows, .. _cpCodecEmbeddings.Select(static table => table.Rows)];
+
+        cacheDirectory ??= ProjectedCodecTableCache.DefaultDirectory();
+        string? cachePath = cacheDirectory is null
+            ? null
+            : ProjectedCodecTableCache.CacheFilePath(
+                cacheDirectory,
+                embeddingsDir,
+                [
+                    projWeightPath,
+                    projBiasPath,
+                    Path.Join(embeddingsDir, "talker_codec_embedding.npy"),
+                    .. Enumerable.Range(0, 15).Select(group => CpCodecEmbeddingPath(embeddingsDir, group)),
+                ]);
+
+        if (cachePath is not null && File.Exists(cachePath))
+        {
+            using (BenchmarkPhaseCapture.Start("qwen-embedding-projection-cache-load"))
+            {
+                if (ProjectedCodecTableCache.TryOpen(cachePath, sectionRows, columns) is { } cached)
+                    return cached;
+            }
+        }
+
+        var built = new float[sectionRows.Length][,];
+        using (BenchmarkPhaseCapture.Start("qwen-embedding-preproject"))
+        {
+            // About 34,000 rows through a 1024x2048 matrix. Done blockwise with SIMD across
+            // all cores; the former per-row scalar loop took over two minutes.
+            built[0] = ProjectionMath.ProjectRows(_talkerCodecEmbedding.ToArray(), weight, bias);
+            for (int g = 0; g < _cpCodecEmbeddings.Length; g++)
+            {
+                built[g + 1] = ProjectionMath.ProjectRows(_cpCodecEmbeddings[g].ToArray(), weight, bias);
+            }
+        }
+
+        if (cachePath is not null)
+        {
+            using (BenchmarkPhaseCapture.Start("qwen-embedding-projection-cache-write"))
+            {
+                ProjectedCodecTableCache.TryWrite(cachePath, built);
+            }
+        }
+
+        return [.. built.Select(NpyMatrix.FromArray)];
+    }
+
+    private static string CpCodecEmbeddingPath(string embeddingsDir, int group) =>
+        Path.Join(embeddingsDir, $"cp_codec_embedding_{group}.npy");
+
+    private static T Track<T>(List<IDisposable> opened, T resource)
+        where T : IDisposable
+    {
+        opened.Add(resource);
+        return resource;
     }
 
     /// <summary>
@@ -165,8 +233,7 @@ internal sealed class EmbeddingStore : IDisposable
         if (output.Length != _textHiddenSize)
             throw new ArgumentException($"Output must be length {_textHiddenSize}");
 
-        for (int i = 0; i < _textHiddenSize; i++)
-            output[i] = _textEmbedding[tokenId, i];
+        _textEmbedding.CopyRow(tokenId, output);
     }
 
     /// <summary>
@@ -200,8 +267,7 @@ internal sealed class EmbeddingStore : IDisposable
         if (output.Length != _hiddenSize)
             throw new ArgumentException($"Output must be length {_hiddenSize}");
 
-        for (int i = 0; i < _hiddenSize; i++)
-            output[i] = _talkerCodecEmbedding[tokenId, i];
+        _talkerCodecEmbedding.CopyRow(tokenId, output);
     }
 
     /// <summary>
@@ -217,9 +283,7 @@ internal sealed class EmbeddingStore : IDisposable
         if (output.Length != _cpHiddenSize)
             throw new ArgumentException($"Output must be length {_cpHiddenSize}");
 
-        var table = _cpCodecEmbeddings[groupIndex];
-        for (int i = 0; i < _cpHiddenSize; i++)
-            output[i] = table[tokenId, i];
+        _cpCodecEmbeddings[groupIndex].CopyRow(tokenId, output);
     }
 
     /// <summary>
@@ -257,10 +321,7 @@ internal sealed class EmbeddingStore : IDisposable
         if (groupIndex < 0 || groupIndex >= 15)
             throw new ArgumentException($"groupIndex must be 0-14, got {groupIndex}");
 
-        var table = _projectedCpCodecEmbeddings[groupIndex];
-        int dim = table.GetLength(1);
-        for (int i = 0; i < dim; i++)
-            output[i] = table[tokenId, i];
+        _projectedCpCodecEmbeddings[groupIndex].CopyRow(tokenId, output);
     }
 
     /// <summary>
@@ -273,9 +334,7 @@ internal sealed class EmbeddingStore : IDisposable
         if (_projectedTalkerCodecEmbedding == null)
             throw new InvalidOperationException("Projected talker codec embedding not available");
 
-        int dim = _projectedTalkerCodecEmbedding.GetLength(1);
-        for (int i = 0; i < dim; i++)
-            output[i] = _projectedTalkerCodecEmbedding[tokenId, i];
+        _projectedTalkerCodecEmbedding.CopyRow(tokenId, output);
     }
 
     /// <summary>
@@ -303,8 +362,7 @@ internal sealed class EmbeddingStore : IDisposable
     public float[] GetSpeakerEmbedding(int speakerId)
     {
         var embedding = new float[_hiddenSize];
-        for (int i = 0; i < _hiddenSize; i++)
-            embedding[i] = _talkerCodecEmbedding[speakerId, i];
+        _talkerCodecEmbedding.CopyRow(speakerId, embedding);
         return embedding;
     }
 
@@ -320,10 +378,20 @@ internal sealed class EmbeddingStore : IDisposable
         }
     }
 
-    /// <summary>No unmanaged resources; satisfies <see cref="IDisposable"/> for pipeline lifetime symmetry.</summary>
+    /// <summary>Closes the table files.</summary>
     public void Dispose()
     {
-        // No unmanaged resources
+        _textEmbedding.Dispose();
+        _talkerCodecEmbedding.Dispose();
+        foreach (NpyMatrix table in _cpCodecEmbeddings)
+            table.Dispose();
+
+        _projectedTalkerCodecEmbedding?.Dispose();
+        if (_projectedCpCodecEmbeddings is not null)
+        {
+            foreach (NpyMatrix table in _projectedCpCodecEmbeddings)
+                table.Dispose();
+        }
     }
 
     private static float SiLU(float x) => x / (1.0f + MathF.Exp(-x));
