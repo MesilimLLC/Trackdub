@@ -94,11 +94,12 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                     .ConfigureAwait(false);
             }
 
+            var execution = new MadladExecutionSummary();
             var translatedSegments = new List<TranslatedTextSegment>(request.Segments.Count);
             foreach (TranslationInputSegment segment in request.Segments.OrderBy(static segment => segment.Index))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string translatedText = await TranslateSegmentWithCpuRetryAsync(
+                MadladSegmentExecution result = await TranslateSegmentWithCpuRetryAsync(
                     sessionLease,
                     tokenizer,
                     request,
@@ -107,14 +108,11 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                     segment.Text,
                     cancellationToken).ConfigureAwait(false);
 
-                translatedSegments.Add(new TranslatedTextSegment(
-                    segment.Index,
-                    segment.StartSeconds,
-                    segment.EndSeconds,
-                    translatedText));
+                execution.Record(result);
+                translatedSegments.Add(new TranslatedTextSegment(segment.Index, segment.StartSeconds, segment.EndSeconds, result.Text));
             }
 
-            LastExecutionSummary = CreateExecutionSummary(effectivePlan, sessionLease);
+            LastExecutionSummary = execution.Summary;
             return translatedSegments;
         }
         finally
@@ -167,6 +165,7 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
             yield break;
         }
 
+        var execution = new MadladExecutionSummary();
         long sequence = 0;
         StageRuntimePlan effectivePlan = plan;
         string effectiveEncoderModelPath = encoderModelPath;
@@ -182,11 +181,10 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                     effectivePlan, effectiveEncoderModelPath, effectiveDecoderModelPath, cancellationToken)
                     .ConfigureAwait(false))
                 {
-                    string translatedText = await TranslateSegmentWithCpuRetryAsync(
+                    MadladSegmentExecution result = await TranslateSegmentWithCpuRetryAsync(
                         sessionLease, tokenizer, request, effectivePlan, targetLanguageTag, segment.Text, cancellationToken).ConfigureAwait(false);
-                    translated = new TranslatedTextSegment(
-                        segment.Index, segment.StartSeconds, segment.EndSeconds, translatedText);
-                    LastExecutionSummary = CreateExecutionSummary(effectivePlan, sessionLease);
+                    execution.Record(result);
+                    translated = new TranslatedTextSegment(segment.Index, segment.StartSeconds, segment.EndSeconds, result.Text);
                 }
             }
             catch (Exception ex) when (IsAcceleratorSessionFailure(ex, effectivePlan) && CanFallBackToCpu(request, effectivePlan))
@@ -199,14 +197,14 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                     .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "madlad", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = effectiveEncoderModelPath, Decoder = effectiveDecoderModelPath })
                     .ConfigureAwait(false))
                 {
-                    string translatedText = await TranslateSegmentWithCpuRetryAsync(
+                    MadladSegmentExecution result = await TranslateSegmentWithCpuRetryAsync(
                         sessionLease, tokenizer, request, effectivePlan, targetLanguageTag, segment.Text, cancellationToken).ConfigureAwait(false);
-                    translated = new TranslatedTextSegment(
-                        segment.Index, segment.StartSeconds, segment.EndSeconds, translatedText);
-                    LastExecutionSummary = CreateExecutionSummary(effectivePlan, sessionLease);
+                    execution.Record(result);
+                    translated = new TranslatedTextSegment(segment.Index, segment.StartSeconds, segment.EndSeconds, result.Text);
                 }
             }
 
+            LastExecutionSummary = execution.Summary;
             yield return PipelineStreamItemFactory.CreateTranslation(
                 translated, runId, snapshotId, sourceRevisionId, sequence++);
         }
@@ -307,7 +305,7 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
     /// Translates one segment and, when a GPU run overflows into non-finite logits, retranslates just that
     /// segment on CPU. Without the retry the segment would come back empty and keep its untranslated text.
     /// </summary>
-    private Task<string> TranslateSegmentWithCpuRetryAsync(
+    private async Task<MadladSegmentExecution> TranslateSegmentWithCpuRetryAsync(
         OnnxExecutionSessionFactory.OpusSessionLease sessionLease,
         MadladTokenizerDecoder tokenizer,
         TranslationRequest request,
@@ -316,10 +314,13 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
         string text,
         CancellationToken cancellationToken)
     {
-        return MadladSegmentRetry.RunAsync(
+        StageRuntimeExecutionSummary summary = CreateExecutionSummary(plan, sessionLease);
+        bool retriedOnCpu = false;
+        string translatedText = await MadladSegmentRetry.RunAsync(
             sessionLease.SelectedProviderKind,
             () => TranslateSegmentAsync(sessionLease, tokenizer, targetLanguageTag, text, cancellationToken),
-            CanFallBackToCpu(request, plan) ? RetryOnCpuAsync : null);
+            CanFallBackToCpu(request, plan) ? RetryOnCpuAsync : null).ConfigureAwait(false);
+        return new MadladSegmentExecution(translatedText, summary, retriedOnCpu);
 
         async Task<string> RetryOnCpuAsync(NonFiniteDecoderOutputException failure)
         {
@@ -333,8 +334,11 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
             using OnnxExecutionSessionFactory.OpusSessionLease cpuLease = await OnnxExecutionSessionFactory
                 .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "madlad", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
                 .ConfigureAwait(false);
-            return await TranslateSegmentAsync(cpuLease, cpuTokenizer, targetLanguageTag, text, cancellationToken)
+            string cpuText = await TranslateSegmentAsync(cpuLease, cpuTokenizer, targetLanguageTag, text, cancellationToken)
                 .ConfigureAwait(false);
+            summary = CreateExecutionSummary(cpuPlan, cpuLease) with { RequestedProvider = sessionLease.RequestedProvider };
+            retriedOnCpu = true;
+            return cpuText;
         }
     }
 
