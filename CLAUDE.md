@@ -128,5 +128,10 @@ Retrieval quality of `trackdub-gpu-docs` is measured by `tools/docs-eval/eval_gp
 
 ## GitHub stacked PRs
 
-For multi-part dependent changes or stacks, use the `gh-stack` skill (it covers `gh stack view --json` before modifying a stack).
+In a local developer session, use the `gh-stack` skill for multi-part dependent changes.
+Inspect the stack with `gh stack view --json` before changing its branches.
+
+The GitHub Actions agent does not load that skill. Keep work scoped to the current issue or
+PR using the trusted bundle. Leave changes that require reorganizing or landing a stack
+to a maintainer.
 
