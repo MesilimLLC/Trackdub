@@ -55,6 +55,7 @@ unique_models() {
 run || { cat "$TEST_ROOT/output" >&2; exit 1; }
 grep -q 'docker-compose.aws.yml pull trackdub$' "$TEST_LOG"
 grep -q 'models download google/madlad400-3b-mt --variant quantized$' "$TEST_LOG"
+grep -q 'models download google/madlad400-3b-mt --variant int4-kv$' "$TEST_LOG"
 grep -q 'models download tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX$' "$TEST_LOG"
 ! grep -q 'cache warm' "$TEST_LOG"
 grep -q ' doctor$' "$TEST_LOG"
