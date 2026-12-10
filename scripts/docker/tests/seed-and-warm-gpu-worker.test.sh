@@ -69,6 +69,7 @@ expected_server_downloads=(
   'models download cgus/diar_streaming_sortformer_4spk-v2.1-onnx'
   'models download tonythethompson/parakeet-tdt-0.6b-v3-onnx'
   'models download google/madlad400-3b-mt --variant quantized'
+  'models download google/madlad400-3b-mt --variant int4-kv'
   'models download csukuangfj/sherpa-onnx-spleeter-2stems'
   'models download onnx-community/Kokoro-82M-v1.0-ONNX --variant default'
 )
