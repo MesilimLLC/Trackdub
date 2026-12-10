@@ -89,31 +89,54 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
         CancellationToken cancellationToken)
     {
         string modelDir = modelFiles.RootDirectory;
-        QwenPooledSession? prefill = null;
-        QwenPooledSession? decode = null;
-        QwenPooledSession? codePredictor = null;
-        QwenPooledSession? vocoder = null;
-        QwenPooledSession? speakerEncoder = null;
+
+        // The graphs are separate multi-GB files and ValidateAdmission has already shown they fit
+        // together, so load them concurrently. Creating them one after another took about 70 s on a
+        // 4-vCPU L4, nearly all of it weight loading and graph optimization.
+        var acquirers = new List<Func<Task<QwenPooledSession>>>
+        {
+            () => PinAsync(modelDir, "talker_prefill.onnx", providerRequest, cancellationToken),
+            () => PinAsync(modelDir, "talker_decode.onnx", providerRequest, cancellationToken),
+            () => PinAsync(modelDir, "code_predictor.onnx", providerRequest, cancellationToken),
+            () => PinAsync(modelDir, "vocoder.onnx", providerRequest with { Provider = vocoderProvider }, cancellationToken),
+        };
+        if (modelFiles.IsBaseModel)
+        {
+            acquirers.Add(() => PinAsync(modelDir, "speaker_encoder.onnx", providerRequest, cancellationToken));
+        }
+
+        QwenPooledSession[] pins = await AcquireAllAsync(acquirers, static pin => pin.Dispose()).ConfigureAwait(false);
+        return new Qwen3TtsPooledSessions(pins[0], pins[1], pins[2], pins[3], pins.Length > 4 ? pins[4] : null);
+    }
+
+    /// <summary>
+    /// Runs every acquirer concurrently and returns the results in acquirer order. If any acquirer
+    /// fails, waits for the rest to finish, releases every result that did succeed, and rethrows,
+    /// so a partial set is never left pinned.
+    /// </summary>
+    internal static async Task<T[]> AcquireAllAsync<T>(IReadOnlyList<Func<Task<T>>> acquirers, Action<T> release)
+    {
+        ArgumentNullException.ThrowIfNull(acquirers);
+        ArgumentNullException.ThrowIfNull(release);
+
+        // Task.Run guarantees the acquirers overlap even if one does synchronous work before its
+        // first await.
+        Task<T>[] tasks = [.. acquirers.Select(acquirer => Task.Run(acquirer))];
         try
         {
-            prefill = await PinAsync(modelDir, "talker_prefill.onnx", providerRequest, cancellationToken).ConfigureAwait(false);
-            decode = await PinAsync(modelDir, "talker_decode.onnx", providerRequest, cancellationToken).ConfigureAwait(false);
-            codePredictor = await PinAsync(modelDir, "code_predictor.onnx", providerRequest, cancellationToken).ConfigureAwait(false);
-            vocoder = await PinAsync(modelDir, "vocoder.onnx", providerRequest with { Provider = vocoderProvider }, cancellationToken).ConfigureAwait(false);
-            if (modelFiles.IsBaseModel)
-            {
-                speakerEncoder = await PinAsync(modelDir, "speaker_encoder.onnx", providerRequest, cancellationToken).ConfigureAwait(false);
-            }
-
-            return new Qwen3TtsPooledSessions(prefill, decode, codePredictor, vocoder, speakerEncoder);
+            return await Task.WhenAll(tasks).ConfigureAwait(false);
         }
         catch
         {
-            prefill?.Dispose();
-            decode?.Dispose();
-            codePredictor?.Dispose();
-            vocoder?.Dispose();
-            speakerEncoder?.Dispose();
+            // WhenAll completes only after every task has finished, so successes can be released.
+            foreach (Task<T> task in tasks)
+            {
+                if (task.IsCompletedSuccessfully)
+                {
+                    release(task.Result);
+                }
+            }
+
             throw;
         }
     }
