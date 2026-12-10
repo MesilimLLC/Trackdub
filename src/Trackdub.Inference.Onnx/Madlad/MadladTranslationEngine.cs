@@ -314,13 +314,12 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
         string text,
         CancellationToken cancellationToken)
     {
-        StageRuntimeExecutionSummary summary = CreateExecutionSummary(plan, sessionLease);
-        bool retriedOnCpu = false;
+        MadladSegmentExecution? cpuAttempt = null;
         string translatedText = await MadladSegmentRetry.RunAsync(
             sessionLease.SelectedProviderKind,
             () => TranslateSegmentAsync(sessionLease, tokenizer, targetLanguageTag, text, cancellationToken),
             CanFallBackToCpu(request, plan) ? RetryOnCpuAsync : null).ConfigureAwait(false);
-        return new MadladSegmentExecution(translatedText, summary, retriedOnCpu);
+        return cpuAttempt ?? new MadladSegmentExecution(translatedText, CreateExecutionSummary(plan, sessionLease));
 
         async Task<string> RetryOnCpuAsync(NonFiniteDecoderOutputException failure)
         {
@@ -334,11 +333,10 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
             using OnnxExecutionSessionFactory.OpusSessionLease cpuLease = await OnnxExecutionSessionFactory
                 .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "madlad", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
                 .ConfigureAwait(false);
-            string cpuText = await TranslateSegmentAsync(cpuLease, cpuTokenizer, targetLanguageTag, text, cancellationToken)
-                .ConfigureAwait(false);
-            summary = CreateExecutionSummary(cpuPlan, cpuLease) with { RequestedProvider = sessionLease.RequestedProvider };
-            retriedOnCpu = true;
-            return cpuText;
+            StageRuntimeExecutionSummary cpuSummary = CreateExecutionSummary(cpuPlan, cpuLease) with { RequestedProvider = sessionLease.RequestedProvider };
+            cpuAttempt = await MadladSegmentRetry.CaptureCpuAttemptAsync(cpuSummary,
+                () => TranslateSegmentAsync(cpuLease, cpuTokenizer, targetLanguageTag, text, cancellationToken)).ConfigureAwait(false);
+            return cpuAttempt.Text;
         }
     }
 

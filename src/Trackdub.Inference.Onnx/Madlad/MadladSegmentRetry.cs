@@ -1,3 +1,4 @@
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Translation;
 
@@ -30,6 +31,24 @@ internal static class MadladSegmentRetry
                 // Empty output lets the translation pipeline retain the source text.
                 return string.Empty;
             }
+        }
+    }
+
+    internal static async Task<MadladSegmentExecution> CaptureCpuAttemptAsync(
+        StageRuntimeExecutionSummary summary,
+        Func<Task<string>> decode)
+    {
+        string detail = $"MADLAD retried decoder overflow on {summary.SelectedProvider} ({summary.ModelVariant ?? "variant unknown"}).";
+        detail = $"{detail} {summary.BootstrapDetail}".TrimEnd();
+        try
+        {
+            string text = await decode().ConfigureAwait(false);
+            return new MadladSegmentExecution(text, summary with { BootstrapDetail = detail });
+        }
+        catch (NonFiniteDecoderOutputException)
+        {
+            return new MadladSegmentExecution(string.Empty,
+                summary with { BootstrapDetail = detail + " The retry also overflowed, so the source text was retained." });
         }
     }
 }

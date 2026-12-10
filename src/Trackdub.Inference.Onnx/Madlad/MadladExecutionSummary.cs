@@ -2,35 +2,34 @@ using Trackdub.Contracts.Pipeline;
 
 namespace Trackdub.Inference.Onnx.Madlad;
 
-internal sealed record MadladSegmentExecution(string Text, StageRuntimeExecutionSummary Summary, bool RetriedOnCpu);
+internal sealed record MadladSegmentExecution(string Text, StageRuntimeExecutionSummary Summary);
 
 internal sealed class MadladExecutionSummary
 {
-    private string? cpuRetryDetail;
+    private readonly List<string> bootstrapDetails = [];
+    private StageRuntimeExecutionSummary? metadata;
 
-    public StageRuntimeExecutionSummary? Summary { get; private set; }
+    public StageRuntimeExecutionSummary? Summary => metadata is { } current
+        ? current with { BootstrapDetail = DescribeBootstrap(current) }
+        : null;
 
     public void Record(MadladSegmentExecution segment)
     {
         StageRuntimeExecutionSummary next = segment.Summary;
-        if (segment.RetriedOnCpu)
+        if (!string.IsNullOrWhiteSpace(next.BootstrapDetail) && !bootstrapDetails.Contains(next.BootstrapDetail, StringComparer.Ordinal))
         {
-            cpuRetryDetail ??= $"MADLAD retried decoder overflow on {next.SelectedProvider} ({next.ModelVariant ?? "variant unknown"}).";
-            if (!string.IsNullOrWhiteSpace(next.BootstrapDetail) && !cpuRetryDetail.Contains(next.BootstrapDetail, StringComparison.Ordinal))
-            {
-                cpuRetryDetail = $"{cpuRetryDetail} {next.BootstrapDetail}";
-            }
+            bootstrapDetails.Add(next.BootstrapDetail);
         }
 
-        Summary = Summary is { } previous ? Merge(previous, next) : next;
-        if (Summary.SelectedProvider == "mixed")
-        {
-            Summary = Summary with { BootstrapDetail = $"MADLAD completed segments on multiple providers. {cpuRetryDetail}".TrimEnd() };
-        }
-        else if (cpuRetryDetail is not null)
-        {
-            Summary = Summary with { BootstrapDetail = cpuRetryDetail };
-        }
+        metadata = metadata is { } previous ? Merge(previous, next) : next;
+    }
+
+    private string? DescribeBootstrap(StageRuntimeExecutionSummary current)
+    {
+        string details = string.Join(" ", bootstrapDetails);
+        return current.SelectedProvider == "mixed"
+            ? $"MADLAD ran segments on multiple providers. {details}".TrimEnd()
+            : bootstrapDetails.Count > 0 ? details : null;
     }
 
     private static StageRuntimeExecutionSummary Merge(StageRuntimeExecutionSummary previous, StageRuntimeExecutionSummary next) =>
