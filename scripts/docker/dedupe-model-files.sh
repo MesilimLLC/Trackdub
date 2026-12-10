@@ -74,7 +74,11 @@ for size, files in sorted(by_size.items()):
         if match is None:
             representatives.append((dev, ino, path))
             continue
-        replace_with_link(match[2], path)
+        try:
+            replace_with_link(match[2], path)
+        except PermissionError:
+            print(f"permission denied linking {os.path.relpath(path, root)}", file=sys.stderr)
+            sys.exit(13)
         linked += 1
         saved += size
         print(f"linked {os.path.relpath(path, root)} -> {os.path.relpath(match[2], root)} ({size / 1e9:.2f} GB)")
