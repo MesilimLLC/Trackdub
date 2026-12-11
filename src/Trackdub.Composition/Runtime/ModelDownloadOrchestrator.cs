@@ -11,7 +11,7 @@ using Trackdub.Inference.Runtime.ModelManifest;
 
 namespace Trackdub.Composition.Runtime;
 
-public sealed class ModelDownloadOrchestrator(
+public sealed partial class ModelDownloadOrchestrator(
     BundledModelManifestRegistry manifestRegistry,
     LocalModelCacheRecordStore cacheStore,
     IModelDownloaderContract downloader,
@@ -87,6 +87,7 @@ public sealed class ModelDownloadOrchestrator(
             // rather than propagating out of the gate semaphore.
             IReadOnlyList<string>? precomputedRequiredFiles = null;
             IReadOnlyList<string>? deltaFiles = null;
+            IReadOnlyList<string>? optionalRepairFiles = null;
 
             if (gatedState is ModelCacheState.Installed or ModelCacheState.Ready)
             {
@@ -107,22 +108,12 @@ public sealed class ModelDownloadOrchestrator(
                     // Files exist on disk, but the manifest may carry per-file hashes.
                     // Re-verify so a corrupt-but-present model falls through to re-download
                     // rather than being served as Installed.
-                    var (failedPath, hashResult) = await VerifyRequiredFilesAsync(
-                        entry, installedRootDirectory, precomputedRequiredFiles, cancellationToken).ConfigureAwait(false);
-
-                    if (hashResult.WasVerified && !hashResult.IsValid)
+                    (ModelDownloadResult? installedResult, optionalRepairFiles) = await CheckInstalledHashesForDownloadAsync(
+                        entry, new InstalledModelFiles(selectedRecord, installedRootDirectory, precomputedRequiredFiles, gatedState),
+                        modelRootDirectory, cancellationToken).ConfigureAwait(false);
+                    if (installedResult is not null)
                     {
-                        await SetModelIntegrityStateAsync(
-                            modelId, integrityFailed: true, entry, installedRootDirectory, cancellationToken).ConfigureAwait(false);
-                        logger?.LogWarning(
-                            $"Model '{modelId}' file '{failedPath}' failed hash verification (expected {hashResult.ExpectedSha256}, actual {hashResult.ActualSha256}). Marking corrupt and re-downloading.");
-                        // Fall through to the download path below.
-                        // Reset deltaFiles to null so all required files are re-downloaded, not just the empty delta.
-                        deltaFiles = null;
-                    }
-                    else
-                    {
-                        return new ModelDownloadResult(modelId, true, gatedState, null);
+                        return installedResult;
                     }
                 }
                 else
@@ -152,8 +143,7 @@ public sealed class ModelDownloadOrchestrator(
                 Directory.CreateDirectory(modelRootDirectory);
 
                 IReadOnlyList<string> allRequiredFiles = precomputedRequiredFiles ?? ModelDownloadManifestFiles.ResolveRequiredFiles(entry, variantAlias);
-                IReadOnlyList<string> filesToDownload = deltaFiles ?? allRequiredFiles;
-                int fileCount = filesToDownload.Count;
+                IReadOnlyList<string> filesToDownload = SelectDownloadFiles(optionalRepairFiles, deltaFiles, allRequiredFiles);
                 int fileIndex = 0;
 
                 foreach (string downloadFile in filesToDownload)
@@ -189,7 +179,7 @@ public sealed class ModelDownloadOrchestrator(
                     // monotonically across all files instead of resetting per file.
                     IProgress<ModelDownloadProgress>? fileProgress = progress is null
                         ? null
-                        : new AggregateDownloadProgress(progress, fileIndex, fileCount);
+                        : new AggregateDownloadProgress(progress, fileIndex, filesToDownload.Count);
 
                     bool downloaded = await DownloadFileAsync(
                         entry,
@@ -220,12 +210,12 @@ public sealed class ModelDownloadOrchestrator(
                     string hashFailureReason = $"Hash verification failed for '{hashRelativePath}': {hashResult.FailureReason}";
                     logger?.LogError($"Model download failed for '{modelId}': {hashFailureReason}");
                     EmitStateChange(modelId, ModelCacheState.Downloading, ModelCacheState.Corrupt, hashFailureReason);
-                    await SetModelIntegrityStateAsync(entry.ModelId, integrityFailed: true, entry, modelRootDirectory, cancellationToken)
+                    await RecordDownloadedHashFailureAsync(entry, modelRootDirectory, (hashRelativePath, optionalRepairFiles, deltaFiles), cancellationToken)
                         .ConfigureAwait(false);
                     return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, hashFailureReason);
                 }
 
-                await RegisterCacheRecordAsync(entry, modelRootDirectory, hashResult, cancellationToken).ConfigureAwait(false);
+                await RegisterCacheRecordAsync(entry, modelRootDirectory, new VerifiedModelFiles(hashResult, allRequiredFiles), cancellationToken).ConfigureAwait(false);
                 // Sidecar caches are keyed by model root, so a fresh install of the same model id
                 // can differ from whatever was cached for that path (e.g. a mel-bin count read
                 // from a config file that did not exist yet). Invalidate before emitting Installed, because observers run
@@ -374,7 +364,7 @@ public sealed class ModelDownloadOrchestrator(
 
         if (hashResult.IsValid)
         {
-            await RegisterCacheRecordAsync(entry, modelRootDirectory, hashResult, cancellationToken).ConfigureAwait(false);
+            await RegisterCacheRecordAsync(entry, modelRootDirectory, new VerifiedModelFiles(hashResult, requiredFiles), cancellationToken).ConfigureAwait(false);
             ModelCacheState newState = record is null || currentState is ModelCacheState.Corrupt
                 ? ModelCacheState.Installed
                 : currentState;
@@ -505,6 +495,9 @@ public sealed class ModelDownloadOrchestrator(
             await RequiredModelFileHashVerifier.VerifyAsync(candidates, hashVerifier, cancellationToken).ConfigureAwait(false);
         (RequiredModelFileHashVerifier.Candidate Candidate, HashVerificationResult Result)? firstFailure =
             results.Where(item => !item.Result.IsValid)
+                // A confirmed failure shared with the default variant must take precedence
+                // over an optional failure, regardless of the selected variant's file order.
+                .OrderByDescending(item => IsVerifiedDefaultArtifactFailure(entry, item.Result, item.Candidate.RelativePath))
                 .Select(item => ((RequiredModelFileHashVerifier.Candidate Candidate, HashVerificationResult Result)?)item)
                 .FirstOrDefault();
         if (firstFailure is { } failed)
@@ -714,7 +707,7 @@ public sealed class ModelDownloadOrchestrator(
     private Task RegisterCacheRecordAsync(
         BundledModelManifestEntry entry,
         string modelRootDirectory,
-        HashVerificationResult hashResult,
+        VerifiedModelFiles verification,
         CancellationToken cancellationToken) =>
         cacheStore.MutateAsync(
             records =>
@@ -724,7 +717,7 @@ public sealed class ModelDownloadOrchestrator(
                     LocalModelCacheRecordStore.RootsEqual(r.RootPath, modelRootDirectory));
                 string identitySha256 = ModelDownloadManifestFiles.ResolveCacheIdentitySha256(
                     entry,
-                    hashResult.ActualSha256);
+                    verification.Hash.ActualSha256);
                 var updated = records
                     .Where(r =>
                         !(r.ModelId.Equals(entry.ModelId, StringComparison.OrdinalIgnoreCase) &&
@@ -744,6 +737,7 @@ public sealed class ModelDownloadOrchestrator(
                         Sha256 = identitySha256,
                         CachedAtUtc = DateTimeOffset.UtcNow,
                         IntegrityFailed = false,
+                        FailedOptionalArtifactPaths = KeepUnverifiedOptionalArtifacts(existing, entry, verification.RequiredPaths),
                         Variants = LocalModelCacheRecordStore.CompatibleVariants(
                             existing with { Revision = string.IsNullOrWhiteSpace(entry.Revision) ? "main" : entry.Revision, Sha256 = identitySha256 }, existing.Variants)
                     });
