@@ -3,8 +3,9 @@
 # AMI or the /mnt/trackdub-data EBS volume can be snapshotted afterwards. Checks the host prerequisites, pulls the
 # image, seeds both POC model lists, runs health checks and verifies model hashes. It stops at the first failing step,
 # except that hash verification checks every model before failing.
-# The driver, Docker, NVIDIA Container Toolkit and EBS mount are checked here, not installed. Seeding and engine
-# warming are described in docs/operations/cloud-gpu-container.md.
+# The host needs NVIDIA driver R580 or newer and NVIDIA Container Toolkit 1.19.0 or newer.
+# CUDA is supplied by the worker image; no host CUDA Toolkit is required. Nothing is installed on the host.
+# Seeding and engine warming are described in docs/operations/cloud-gpu-container.md.
 #
 # Run from the repository checkout on the GPU host, at the commit the image tag names:
 #   TRACKDUB_IMAGE=ghcr.io/mesilimllc/trackdub:sha-<commit>-server ./scripts/docker/prepare-gpu-worker-host.sh
@@ -25,6 +26,8 @@ DATA_ROOT="${TRACKDUB_DATA_ROOT:-/mnt/trackdub-data}"
 export TRACKDUB_DATA_ROOT="$DATA_ROOT"
 DOCTOR_TIMEOUT="${TRACKDUB_DOCTOR_TIMEOUT:-600}"
 CONTAINER_UID=10001
+MIN_NVIDIA_DRIVER=580
+MIN_NVIDIA_CONTAINER_TOOLKIT=1.19.0
 
 export TRACKDUB_GPU_PROFILE=server
 export TRACKDUB_GPU_TARGET=server
@@ -41,8 +44,22 @@ command -v nvidia-smi >/dev/null 2>&1 || fail "nvidia-smi not found. Install the
 gpus="$(nvidia-smi -L)" || fail "nvidia-smi -L failed; the driver is not loaded."
 [[ -n "$gpus" ]] || fail "nvidia-smi -L listed no GPU."
 printf '%s\n' "$gpus"
+drivers="$(nvidia-smi --query-gpu=driver_version --format=csv,noheader)" \
+  || fail "Could not query the NVIDIA driver version with nvidia-smi."
+while IFS= read -r driver; do
+  [[ "$driver" =~ ^[0-9]+(\.[0-9]+)*$ ]] || fail "Could not read the NVIDIA driver version: '$driver'."
+  printf '%s\n' "$MIN_NVIDIA_DRIVER" "$driver" | sort -VC \
+    || fail "NVIDIA driver $driver is below the server worker minimum ($MIN_NVIDIA_DRIVER)."
+done <<< "$drivers"
 command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 \
   || fail "Docker Engine with the Compose v2 plugin is required."
+toolkit_output="$(nvidia-ctk --version)" \
+  || fail "Could not query NVIDIA Container Toolkit with nvidia-ctk --version."
+[[ "$toolkit_output" =~ ^NVIDIA\ Container\ Toolkit\ CLI\ version\ ([0-9]+\.[0-9]+\.[0-9]+)($|[[:space:]]) ]] \
+  || fail "Could not read the NVIDIA Container Toolkit version from nvidia-ctk --version."
+toolkit="${BASH_REMATCH[1]}"
+printf '%s\n' "$MIN_NVIDIA_CONTAINER_TOOLKIT" "$toolkit" | sort -VC \
+  || fail "NVIDIA Container Toolkit $toolkit is below the server worker minimum ($MIN_NVIDIA_CONTAINER_TOOLKIT)."
 command -v python3 >/dev/null 2>&1 || fail "python3 is required to read the CLI's JSON output."
 docker info --format '{{json .Runtimes}}' | grep -q nvidia \
   || fail "Docker has no nvidia runtime. Run: sudo nvidia-ctk runtime configure --runtime=docker && sudo systemctl restart docker"

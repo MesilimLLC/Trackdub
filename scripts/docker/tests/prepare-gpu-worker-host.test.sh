@@ -9,7 +9,7 @@ trap cleanup EXIT
 # Real docker CLI, if present, for offline `compose config` checks. The stub below shadows it on PATH.
 REAL_DOCKER="$(command -v docker || true)"
 
-# Run the real host preparation script with inert docker, nvidia-smi and stat. No Docker daemon or GPU is used.
+# Run host preparation with stubbed host tools. No Docker daemon or GPU is used.
 mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/data"
 cat > "$TEST_ROOT/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
@@ -22,7 +22,19 @@ case "$*" in
 esac
 exit 0
 MOCK
-printf '#!/usr/bin/env bash\necho "GPU 0: NVIDIA L4 (UUID: GPU-test)"\n' > "$TEST_ROOT/bin/nvidia-smi"
+cat > "$TEST_ROOT/bin/nvidia-smi" <<'MOCK'
+#!/usr/bin/env bash
+case "$*" in
+  '-L') echo "GPU 0: NVIDIA L4 (UUID: GPU-test)" ;;
+  '--query-gpu=driver_version --format=csv,noheader') printf '%s\n' "${FAKE_DRIVER-580.65.06}" ;;
+  *) exit 1 ;;
+esac
+MOCK
+cat > "$TEST_ROOT/bin/nvidia-ctk" <<'MOCK'
+#!/usr/bin/env bash
+[[ "$*" == --version && "${FAKE_TOOLKIT_EXIT:-0}" == 0 ]] || exit 1
+printf 'NVIDIA Container Toolkit CLI version %s\ncommit: test\n' "${FAKE_TOOLKIT-1.19.0}"
+MOCK
 printf '#!/usr/bin/env bash\necho "${FAKE_DATA_UID:-10001}"\n' > "$TEST_ROOT/bin/stat"
 chmod +x "$TEST_ROOT/bin/"*
 export PATH="$TEST_ROOT/bin:$PATH"
@@ -44,6 +56,14 @@ expect_failure() {
     echo "Expected failure: $name" >&2; cat "$TEST_ROOT/output" >&2; exit 1
   fi
   grep -qF -- "$message" "$TEST_ROOT/output" || { echo "Missing message for $name: $message" >&2; cat "$TEST_ROOT/output" >&2; exit 1; }
+}
+
+expect_preflight_failure() {
+  expect_failure "$@"
+  if grep -qE ' (pull trackdub|models download )' "$TEST_LOG"; then
+    echo "Preflight started a pull or download: $1" >&2
+    exit 1
+  fi
 }
 
 unique_models() {
@@ -74,6 +94,11 @@ grep -q 'cache warm --provider tensorrt --model /data/models/' "$TEST_LOG"
 grep -q 'Engines: warmed for this GPU and driver only' "$TEST_ROOT/output"
 
 # Guard rails stop before anything is pulled or downloaded.
+FAKE_DRIVER=579.99.99 expect_preflight_failure 'old driver' '579.99.99 is below'
+FAKE_DRIVER='' expect_preflight_failure 'unknown driver version' 'Could not read the NVIDIA driver version'
+FAKE_TOOLKIT=1.18.99 expect_preflight_failure 'old container toolkit' '1.18.99 is below'
+FAKE_TOOLKIT_EXIT=1 expect_preflight_failure 'unavailable container toolkit' 'Could not query NVIDIA Container Toolkit'
+FAKE_TOOLKIT=unknown expect_preflight_failure 'unknown container toolkit version' 'Could not read the NVIDIA Container Toolkit version'
 TRACKDUB_IMAGE=ghcr.io/mesilimllc/trackdub:main-server expect_failure 'moving tag' 'is a moving tag'
 ! grep -q ' pull ' "$TEST_LOG"
 TRACKDUB_IMAGE='' expect_failure 'missing image' 'Set TRACKDUB_IMAGE'
