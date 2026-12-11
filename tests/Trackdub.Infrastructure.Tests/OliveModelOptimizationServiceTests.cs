@@ -429,7 +429,7 @@ public sealed class OliveModelOptimizationServiceTests : IDisposable
         string fileName = OperatingSystem.IsWindows()
             ? "onnxruntime_providers_nv_tensorrt_rtx.dll"
             : "libonnxruntime_providers_nv_tensorrt_rtx.so";
-        string rid = OliveRecipePreparation.TrtRtxRuntimeIdentifier();
+        string rid = OliveRecipePreparation.TrtRtxRuntimeIdentifier()!;
         string userDataRoot = Path.Join(tempRoot, "user-data");
         string older = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.2.0", "cu12", rid, fileName);
         string newer = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.10.0", "cu12", rid, fileName);

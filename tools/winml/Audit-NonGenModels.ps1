@@ -157,10 +157,10 @@ function Invoke-ModelComponentAudit {
     (($res.stdout, $res.stderr | Where-Object { $_ }) -join "`n") | Set-Content -LiteralPath $analyzeLog -Encoding UTF8
 
     # A timed-out (or failed) analyze may leave a partially written analyze_json behind;
-    # never link it as a valid artifact. Only a clean exit keeps the JSON.
+    # never link it as a valid artifact. Exit 0 (full) and 1 (partial support) keep the JSON.
     $analyzeJsonLinked = $null
     if (Test-Path -LiteralPath $analyzeJson) {
-        if (-not $res.timed_out -and $res.exit_code -eq 0) {
+        if (-not $res.timed_out -and $res.exit_code -in @(0, 1)) {
             $analyzeJsonLinked = [System.IO.Path]::GetRelativePath($Ctx.output_dir, $analyzeJson).Replace('\', '/')
         }
         else {
@@ -213,13 +213,34 @@ function Write-AuditMatrixOutputs {
 
 function Assert-AuditSelection {
     param([object[]] $Selected, [string] $RepoRoot)
-    # An explicit -ModelId that selects nothing must not overwrite the matrix with an empty run.
-    if ($Selected.Count -gt 0 -or -not $ModelId) { return }
-    $inScope = @(Get-TrackdubNonGenerativeModels -RepoRoot $RepoRoot -Wave All -ModelIdFilter $ModelId)
-    if ($inScope.Count -gt 0) {
-        throw "-ModelId $($ModelId -join ', ') is not in -Wave $Wave (it belongs to $(($inScope.wave | Sort-Object -Unique) -join ', ')). Pass the matching -Wave or -Wave All."
+    # Every explicitly requested -ModelId must resolve: a typo or another wave's model must
+    # not be dropped silently while the matrix is overwritten with the rest.
+    if (-not $ModelId) { return }
+    $missing = @($ModelId | Where-Object { $_ -notin @($Selected | ForEach-Object { $_.model_id }) })
+    if ($missing.Count -eq 0) { return }
+    $inScope = @(Get-TrackdubNonGenerativeModels -RepoRoot $RepoRoot -Wave All -ModelIdFilter $missing)
+    $otherWave = @($inScope | ForEach-Object { "$($_.model_id) ($($_.wave))" })
+    $unknown = @($missing | Where-Object { $_ -notin @($inScope | ForEach-Object { $_.model_id }) })
+    $problems = @()
+    if ($otherWave.Count -gt 0) { $problems += "not in -Wave ${Wave}: $($otherWave -join ', ')" }
+    if ($unknown.Count -gt 0) { $problems += "not in Trackdub's non-generative winml-cli scope: $($unknown -join ', ')" }
+    throw "-ModelId could not be fully resolved; $($problems -join '; '). Fix the IDs or pass the matching -Wave (or -Wave All)."
+}
+
+function Get-AnalyzeCapabilities {
+    param([Parameter(Mandatory)] [string] $WinmlExe, [int] $TimeoutSeconds)
+    # Capabilities come from the help text; a missing help probe must not read as a CLI
+    # without --ep/json support, which would silently narrow the audit.
+    $helpRes = Invoke-BoundedProcess -FilePath $WinmlExe -Arguments @('analyze', '--help') -TimeoutSeconds $TimeoutSeconds
+    if ($helpRes.timed_out -or $helpRes.exit_code -ne 0) {
+        throw "winml analyze --help failed (timed_out=$($helpRes.timed_out), exit=$($helpRes.exit_code)); cannot determine audit capabilities. $($helpRes.stderr)"
     }
-    throw "-ModelId $($ModelId -join ', ') is not in Trackdub's non-generative winml-cli scope."
+    $analyzeHelp = (($helpRes.stdout, $helpRes.stderr | Where-Object { $_ }) -join "`n")
+    return [pscustomobject]@{
+        check_optim = ($analyzeHelp -match '--check-optim')
+        ep_flag     = ($analyzeHelp -match '(^|\s)--ep(\s|,|=)')
+        json_flag   = ($analyzeHelp -match '-f, --format \[text\|json\]')
+    }
 }
 
 function Invoke-AuditNonGenModels {
@@ -229,8 +250,6 @@ function Invoke-AuditNonGenModels {
     $logsDir = Join-Path $resolvedOutputDir 'logs'
     New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 
-    $helpRes = Invoke-BoundedProcess -FilePath $winmlExe -Arguments @('analyze', '--help') -TimeoutSeconds $PerModelTimeoutSeconds
-    $analyzeHelp = (($helpRes.stdout, $helpRes.stderr | Where-Object { $_ }) -join "`n")
     $sysRes = Invoke-BoundedProcess -FilePath $winmlExe -Arguments @('sys', '--list-device', '--list-ep') -TimeoutSeconds $PerModelTimeoutSeconds
     $sysOutput = (($sysRes.stdout, $sysRes.stderr | Where-Object { $_ }) -join "`n")
     $ctx = [pscustomobject]@{
@@ -240,11 +259,7 @@ function Invoke-AuditNonGenModels {
         logs_dir        = $logsDir
         timeout_seconds = $PerModelTimeoutSeconds
         check_optim     = [bool]$CheckOptim
-        cli_caps        = [pscustomobject]@{
-            check_optim = ($analyzeHelp -match '--check-optim')
-            ep_flag     = ($analyzeHelp -match '(^|\s)--ep(\s|,|=)')
-            json_flag   = ($analyzeHelp -match '-f, --format \[text\|json\]')
-        }
+        cli_caps        = Get-AnalyzeCapabilities -WinmlExe $winmlExe -TimeoutSeconds $PerModelTimeoutSeconds
     }
 
     $selected = @(Get-TrackdubNonGenerativeModels -RepoRoot $repoRoot -Wave $Wave -ModelIdFilter $ModelId)

@@ -48,8 +48,11 @@ function Get-WinmlProviderName {
 
 function Test-WinmlProviderEntryUsable {
     param([System.Collections.IDictionary] $Entry)
-    if ([string]$Entry['status'] -match '(?i)unavailable|error|fail|not') { return $false }
-    return @($Entry['devices']).Count -gt 0
+    # Allowlist, not denylist: winml-cli marks the entry it actually loads "primary" (lower
+    # precedence duplicates are "shadowed"); any other or missing status is not usable.
+    if ([string]$Entry['status'] -ne 'primary') { return $false }
+    $devices = @($Entry['devices'] | Where-Object { $_ })
+    return $devices.Count -gt 0
 }
 
 function Test-EpRegistered {

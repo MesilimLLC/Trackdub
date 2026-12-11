@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -60,32 +59,32 @@ internal static partial class OliveRecipePreparation
             return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
         }
 
-        string providersRoot = Path.Join(userDataRoot, "Providers", "trt-rtx");
-        if (!Directory.Exists(providersRoot))
+        // The plugin is loaded by the host-native Olive Python process, and Model Manager installs
+        // bundles under the same OS-architecture RID, so both sides share one resolver.
+        string? runtimeIdentifier = TrtRtxRuntimeIdentifier();
+        DirectoryInfo providersRoot = new(Path.Join(userDataRoot, "Providers", "trt-rtx"));
+        return runtimeIdentifier is not null && providersRoot.Exists
+            ? FindInstalledTrtRtxLibrary(providersRoot, Path.Join(runtimeIdentifier, fileName))
+            : null;
+    }
+
+    private static string? FindInstalledTrtRtxLibrary(DirectoryInfo providersRoot, string libraryRelativePath) =>
+        Directory.EnumerateDirectories(providersRoot.FullName)
+            .OrderByDescending(directory => Version.TryParse(Path.GetFileName(directory), out Version? version) ? version : new Version(0, 0))
+            .SelectMany(Directory.EnumerateDirectories)
+            .Select(cudaDirectory => Path.Join(cudaDirectory, libraryRelativePath))
+            .FirstOrDefault(File.Exists);
+
+    public static string? TrtRtxRuntimeIdentifier()
+    {
+        try
+        {
+            return Trackdub.Contracts.ApplicationContracts.TensorRtRtxCudaVariantResolver.ResolveRuntimeIdentifier();
+        }
+        catch (PlatformNotSupportedException)
         {
             return null;
         }
-
-        // The library is loaded by this process, so select by ProcessArchitecture, not
-        // OSArchitecture: an x64 process on ARM64 Windows cannot load a win-arm64 DLL, so
-        // a missing process-architecture bundle is reported as missing.
-        string runtimeIdentifier = TrtRtxRuntimeIdentifier();
-        return Directory.EnumerateDirectories(providersRoot)
-            .OrderByDescending(directory => Version.TryParse(Path.GetFileName(directory), out Version? version) ? version : new Version(0, 0))
-            .SelectMany(Directory.EnumerateDirectories)
-            .Select(cudaDirectory => Path.Join(cudaDirectory, runtimeIdentifier, fileName))
-            .FirstOrDefault(File.Exists);
-    }
-
-    public static string TrtRtxRuntimeIdentifier()
-    {
-        string platform = OperatingSystem.IsWindows() ? "win" : "linux";
-        return RuntimeInformation.ProcessArchitecture switch
-        {
-            Architecture.Arm64 => $"{platform}-arm64",
-            Architecture.X86 => $"{platform}-x86",
-            _ => $"{platform}-x64"
-        };
     }
 
     public static string? GetInputModelPath(JsonNode recipe) =>

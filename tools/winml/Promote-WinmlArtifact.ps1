@@ -98,15 +98,35 @@ function Resolve-StageVariant {
     throw "No unambiguous '$PrecisionValue' variant is declared for this model. Pass -Variant explicitly; no default precision will be substituted."
 }
 
-function Resolve-PromotedComponentPath {
-    param([string] $Component, [string] $BenchmarkEntry, [string] $PrimaryEntry, [string[]] $RequiredFiles)
+function ConvertTo-ManifestRelativePath {
+    param([string] $Path)
+    if (-not $Path) { return $Path }
+    return $Path.Replace('\', '/').TrimStart('.', '/')
+}
 
-    if ($Component -eq $BenchmarkEntry) { return $PrimaryEntry }
-    if ($Component -eq $PrimaryEntry) { return $PrimaryEntry }
-    if ($Component -notin $RequiredFiles -or [IO.Path]::GetExtension($Component) -ne '.onnx') {
-        throw "Component '$Component' is not a declared graph in the selected manifest variant."
+function Resolve-PromotedComponentPath {
+    param([string] $Component, [object] $ManifestEntry, [object] $SelectedVariant, [string[]] $RequiredFiles)
+
+    $component = ConvertTo-ManifestRelativePath -Path $Component
+    $primary = ConvertTo-ManifestRelativePath -Path ([string]$SelectedVariant.entry_path)
+    if ($component -eq $primary) { return $primary }
+
+    # A graph that is another variant's entry (wav2vec2 default = model_fp16.onnx) must not be
+    # relabelled as this variant's primary (performance = model_int8.onnx).
+    $owner = Get-ManifestVariants -ManifestEntry $ManifestEntry | Where-Object {
+        $_.alias -ne $SelectedVariant.alias -and (ConvertTo-ManifestRelativePath -Path ([string]$_.entry_path)) -eq $component
+    } | Select-Object -First 1
+    if ($owner) {
+        throw "Component '$component' is the entry of variant '$($owner.alias)', not of '$($SelectedVariant.alias)' ('$primary'). Pass -Variant $($owner.alias) to promote it."
     }
-    return $Component
+    $benchmark = [string](Get-OptionalProp -Obj $ManifestEntry -Name 'benchmark_entry')
+    if ($component -eq (ConvertTo-ManifestRelativePath -Path $benchmark)) { return $primary }
+
+    $required = @($RequiredFiles | ForEach-Object { ConvertTo-ManifestRelativePath -Path $_ })
+    if ($component -notin $required -or [IO.Path]::GetExtension($component) -ne '.onnx') {
+        throw "Component '$component' is not a declared graph in the selected manifest variant."
+    }
+    return $component
 }
 
 function Assert-ArtifactProvenance {
@@ -127,7 +147,7 @@ function Assert-ArtifactProvenance {
         throw "Artifact provenance mismatch: run_context.json model_id '$contextModel' does not match -ModelId '$ExpectedModelId'."
     }
     if ($ExpectedComponent) {
-        $contextComponent = [string](Get-OptionalProp -Obj $context -Name 'component')
+        $contextComponent = ConvertTo-ManifestRelativePath -Path ([string](Get-OptionalProp -Obj $context -Name 'component'))
         if (-not $contextComponent.Equals($ExpectedComponent, [System.StringComparison]::OrdinalIgnoreCase)) {
             throw "Artifact provenance mismatch: run_context.json component '$contextComponent' does not match requested component '$ExpectedComponent'."
         }
@@ -307,19 +327,48 @@ function Copy-PromotionFile {
     Copy-Item -LiteralPath $Source -Destination $Destination
 }
 
+function Resolve-StagedExternalDataLocation {
+    param([object] $Graph, [string] $GraphRelativeDir, [string] $Location)
+    # Keep the location when it still resolves inside the stage at the destination depth;
+    # otherwise stage the sidecar next to the graph and rewrite the graph to point at it.
+    try {
+        $relative = Resolve-PackRelativePath -Root $Graph.DestinationRoot -GraphRelativeDir $GraphRelativeDir -Location $Location
+        return [pscustomobject]@{ Relative = $relative; Location = $Location }
+    }
+    catch {
+        $flattened = [IO.Path]::GetFileName($Location.Replace('\', '/'))
+        $relative = Resolve-PackRelativePath -Root $Graph.DestinationRoot -GraphRelativeDir $GraphRelativeDir -Location $flattened
+        return [pscustomobject]@{ Relative = $relative; Location = $flattened }
+    }
+}
+
+function Update-OnnxExternalDataLocations {
+    param([string] $PythonExe, [string] $OnnxPath, [string[]] $Rewrites)
+    $probe = Join-Path $PSScriptRoot 'onnx_external_data_probe.py'
+    $out = & $PythonExe -I $probe $OnnxPath --rewrite @Rewrites 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to rewrite external-data locations in $OnnxPath (exit $LASTEXITCODE): $out"
+    }
+}
+
 function Copy-PromotionExternalData {
     param([object] $Graph, [string] $PythonExe)
     $sourceGraphDir = [IO.Path]::GetRelativePath($Graph.SourceRoot, (Split-Path -Parent $Graph.Source))
     $destinationGraphDir = [IO.Path]::GetRelativePath($Graph.DestinationRoot, (Split-Path -Parent $Graph.Destination))
+    $rewrites = [System.Collections.Generic.List[string]]::new()
     foreach ($location in (Get-OnnxExternalDataLocations -PythonExe $PythonExe -OnnxPath $Graph.Source)) {
         $sourceRel = Resolve-PackRelativePath -Root $Graph.SourceRoot -GraphRelativeDir $sourceGraphDir -Location $location
-        $destinationRel = Resolve-PackRelativePath -Root $Graph.DestinationRoot -GraphRelativeDir $destinationGraphDir -Location $location
+        $staged = Resolve-StagedExternalDataLocation -Graph $Graph -GraphRelativeDir $destinationGraphDir -Location $location
         $source = Join-SafePromotionPath -Root $Graph.SourceRoot -RelativePath $sourceRel
-        $destination = Join-SafePromotionPath -Root $Graph.DestinationRoot -RelativePath $destinationRel
+        $destination = Join-SafePromotionPath -Root $Graph.DestinationRoot -RelativePath $staged.Relative
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
             throw "External data '$location' referenced by '$($Graph.Source)' was not found in the source pack."
         }
         Copy-PromotionFile -Source $source -Destination $destination
+        if ($staged.Location -ne $location) { $rewrites.Add("$location=$($staged.Location)") }
+    }
+    if ($rewrites.Count -gt 0) {
+        Update-OnnxExternalDataLocations -PythonExe $PythonExe -OnnxPath $Graph.Destination -Rewrites $rewrites
     }
 }
 
@@ -380,7 +429,7 @@ function Invoke-HfVariantPromotion {
     $primaryEntry = [string]$stageVariant.entry_path
     if (-not $primaryEntry) { throw "Variant '$Variant' has no declared entry path." }
     $downloadFiles = @(Get-ManifestDownloadFiles -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant) + @($primaryEntry)
-    $destRel = Resolve-PromotedComponentPath -Component $compRel -BenchmarkEntry $m.benchmark_entry -PrimaryEntry $primaryEntry -RequiredFiles $downloadFiles
+    $destRel = Resolve-PromotedComponentPath -Component $compRel -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant -RequiredFiles $downloadFiles
 
     if ($contextHash) {
         $championHash = (Get-FileHash -LiteralPath $championOnnx -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -436,6 +485,29 @@ function Resolve-RecipeInputModel {
     }
     $resolved = Resolve-ExplicitChampion -Dir $ArtifactDirectory -RequestedChampion $request
     return [pscustomobject]@{ path = $resolved.Replace([char]92, [char]47); uses_artifact = $true }
+}
+
+function Assert-Fp32RecipeInput {
+    param([string] $GraphPath, [string] $PythonExe)
+    # Olive's fp32 pass here (OnnxPeepholeOptimizer) keeps tensor precision, so an fp32
+    # binding is only honest when the input graph carries no reduced-precision weights.
+    if (-not (Test-Path -LiteralPath $GraphPath -PathType Leaf)) {
+        throw "Cannot verify that the fp32 recipe input is fp32: '$GraphPath' is not available locally. Download the model (dotnet run --project src/Trackdub.Cli -- models download $ModelId) or pass the champion."
+    }
+    $probe = Join-Path $PSScriptRoot 'onnx_external_data_probe.py'
+    $types = @(& $PythonExe -I $probe $GraphPath --float-types 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "Failed to read tensor types of '$GraphPath': $types" }
+    $reduced = @($types | Where-Object { "$_".Trim() -in @('float16', 'bfloat16') })
+    if ($reduced.Count -gt 0) {
+        throw "-Precision fp32 needs an fp32 input graph, but '$GraphPath' carries $($reduced -join ', ') tensors and no fp16-to-fp32 pass is generated. Use -Precision fp16 or start from an fp32 graph."
+    }
+}
+
+function Assert-RecipeInputPrecision {
+    param([object] $RecipeInput, [string] $CacheDirectory, [string] $ComponentPath)
+    if ($Precision -ne 'fp32') { return }
+    $localInput = if ($RecipeInput.uses_artifact) { $RecipeInput.path } else { Join-SafePromotionPath -Root $CacheDirectory -RelativePath $ComponentPath }
+    Assert-Fp32RecipeInput -GraphPath $localInput -PythonExe (Get-WinmlPythonPath)
 }
 
 function New-RecipePassPlan {
@@ -494,7 +566,7 @@ if ($Target -eq 'HfVariant' -and -not $m.commercial_use_verified) {
     throw "Model '$ModelId' does not have commercial_use_verified=true in bundled-models.manifest.json."
 }
 
-$compRel = if ($Component) { $Component } else { $m.benchmark_entry }
+$compRel = ConvertTo-ManifestRelativePath -Path $(if ($Component) { $Component } else { $m.benchmark_entry })
 $resolvedStageRoot = if ([System.IO.Path]::IsPathRooted($StageRoot)) { $StageRoot } else { Join-Path $RepoRoot $StageRoot }
 $modelCacheDir = Resolve-PromotionFullPath -Path $m.cache_dir
 
@@ -508,6 +580,7 @@ if ($Target -eq 'HfVariant') {
 # source-model recipe template (${MODEL_ROOT}/<component>) and says so. It never silently
 # ignores a nonexistent artifact directory.
 $recipeInput = Resolve-RecipeInputModel -ArtifactDirectory $ArtifactDir -RequestedChampion $ChampionOnnx -ComponentPath $compRel
+Assert-RecipeInputPrecision -RecipeInput $recipeInput -CacheDirectory $modelCacheDir -ComponentPath $compRel
 $recipeModelPath = $recipeInput.path
 $recipeUsesArtifact = $recipeInput.uses_artifact
 

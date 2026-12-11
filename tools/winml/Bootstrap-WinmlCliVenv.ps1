@@ -69,6 +69,9 @@ function Test-PythonSpecCompatible {
 function ConvertTo-UvVcsRequirement {
     param([Parameter(Mandatory)] [string] $Source, [string] $Ref)
 
+    # A direct wheel/sdist URL is installed as-is; only repository URLs become VCS requirements.
+    if (-not $Ref -and $Source -match '(?i)\.(whl|zip|tar\.gz|tgz)([?#].*)?$') { return $Source }
+
     $spec = $Source
     if ($spec -match '^git@([^:]+):(.+)$') {
         $spec = "git+ssh://git@$($Matches[1])/$($Matches[2])"
@@ -86,6 +89,18 @@ function ConvertTo-UvVcsRequirement {
         throw "-WinmlCliSource '$Source' already names a ref; drop -WinmlCliRef or the ref in the URL."
     }
     return "${spec}@${Ref}"
+}
+
+function Write-WinmlBootstrapMarker {
+    param([Parameter(Mandatory)] [string] $VenvPath)
+    # Everything needed to recreate this environment, so a repair replays the same build.
+    $version = if ($WinmlCliSource) { $null } else { $WinmlCliVersion }
+    [pscustomobject]@{
+        python_spec       = $PythonSpec
+        winml_cli_version = $version
+        winml_cli_source  = $WinmlCliSource
+        winml_cli_ref     = $WinmlCliRef
+    } | ConvertTo-Json | Set-Content -LiteralPath (Get-WinmlBootstrapMarkerPath -VenvPath $VenvPath) -Encoding UTF8
 }
 
 $uv = Get-Command uv -ErrorAction SilentlyContinue
@@ -154,8 +169,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "winml sys --list-device --list-ep failed with exit code $LASTEXITCODE."
 }
 
-[pscustomobject]@{ python_spec = $PythonSpec } |
-    ConvertTo-Json | Set-Content -LiteralPath (Get-WinmlBootstrapMarkerPath -VenvPath $venvPath) -Encoding UTF8
+Write-WinmlBootstrapMarker -VenvPath $venvPath
 
 Write-Host ""
 Write-Host "winml-cli ready at: $winmlExe"
