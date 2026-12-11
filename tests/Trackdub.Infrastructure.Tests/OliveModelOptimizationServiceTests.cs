@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Trackdub.Contracts;
@@ -429,8 +430,14 @@ public sealed class OliveModelOptimizationServiceTests : IDisposable
         string fileName = OperatingSystem.IsWindows()
             ? "onnxruntime_providers_nv_tensorrt_rtx.dll"
             : "libonnxruntime_providers_nv_tensorrt_rtx.so";
-        string rid = OliveRecipePreparation.TrtRtxRuntimeIdentifier()!;
         string userDataRoot = Path.Join(tempRoot, "user-data");
+        if (OliveRecipePreparation.TrtRtxRuntimeIdentifier() is not string rid)
+        {
+            // No published bundle for this OS or architecture: nothing is ever found.
+            Assert.Null(OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null));
+            return;
+        }
+
         string older = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.2.0", "cu12", rid, fileName);
         string newer = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.10.0", "cu12", rid, fileName);
         WriteFile(older, "");
@@ -438,19 +445,36 @@ public sealed class OliveModelOptimizationServiceTests : IDisposable
         string envDir = Path.Join(tempRoot, "env-ep");
         WriteFile(Path.Join(envDir, fileName), "");
 
-        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
-        {
-            Assert.Null(OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null));
-            Assert.Null(OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => envDir));
-            return;
-        }
-
         Assert.Equal(newer, OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null));
         Assert.Equal(
             Path.Join(envDir, fileName),
             OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => envDir));
         Assert.Null(OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => Path.Join(tempRoot, "missing")));
         Assert.Null(OliveRecipePreparation.FindTrtRtxProviderLibrary(Path.Join(tempRoot, "empty"), _ => null));
+    }
+
+    [Fact]
+    public void FindTrtRtxProviderLibrary_selects_the_bundle_for_the_consumer_executable_architecture()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.ProcessPath is not string consumer)
+        {
+            return;
+        }
+
+        const string fileName = "onnxruntime_providers_nv_tensorrt_rtx.dll";
+        string userDataRoot = Path.Join(tempRoot, "consumer-data");
+        string x64 = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.5.0", "cu13", "win-x64", fileName);
+        string arm64 = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.5.0", "cu13", "win-arm64", fileName);
+        WriteFile(x64, "");
+        WriteFile(arm64, "");
+
+        string? expected = RuntimeInformation.ProcessArchitecture switch
+        {
+            Architecture.X64 => x64,
+            Architecture.Arm64 => arm64,
+            _ => null
+        };
+        Assert.Equal(expected, OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null, new FileInfo(consumer)));
     }
 
     public void Dispose()

@@ -107,13 +107,19 @@ function Test-WinmlPythonMatchesSpec {
     return $true
 }
 
+function Test-WinmlPythonSpecValid {
+    param([object] $Spec)
+    # A marker spec must name a Python version; anything else would make validation fail open.
+    return $Spec -is [string] -and $Spec -match '(?i)^(cpython-)?3\.\d+(\.\d+)?($|[-+])'
+}
+
 function Read-WinmlBootstrapMarker {
     param([Parameter(Mandatory)] [string] $VenvPath)
     $marker = Get-WinmlBootstrapMarkerPath -VenvPath $VenvPath
     if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) { return $null }
     try { $data = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json -AsHashtable }
     catch { $data = $null }
-    if ($data -isnot [System.Collections.IDictionary] -or -not $data['python_spec']) {
+    if ($data -isnot [System.Collections.IDictionary] -or -not (Test-WinmlPythonSpecValid -Spec $data['python_spec'])) {
         Write-Warning "Ignoring unreadable bootstrap marker at $marker; validating against the host default."
         return $null
     }
@@ -202,7 +208,8 @@ function Test-WinmlStorageConfigHasRoot {
     foreach ($key in 'userDataRoot', 'userCacheRoot', 'sharedAssetRoot') {
         if (-not [string]::IsNullOrWhiteSpace([string]$Config[$key])) { return $true }
     }
-    return $Config.Contains('isPortable') -or $Config.Contains('portable')
+    # Like StorageConfig.HasAnyRoot, a portable flag counts only as a real Boolean.
+    return $Config['isPortable'] -is [bool] -or $Config['portable'] -is [bool]
 }
 
 function Read-WinmlStorageConfig {
@@ -236,9 +243,8 @@ function Resolve-WinmlUserDataRoot {
         if ($dataRoot) { return $dataRoot }
         return $defaultRoot
     }
-    if ((Test-WinmlPortableMode) -and $env:TRACKDUB_PORTABLE_DATA_ROOT) {
-        return ConvertTo-WinmlStoragePath -Path $env:TRACKDUB_PORTABLE_DATA_ROOT
-    }
+    $portableRoot = if (Test-WinmlPortableMode) { ConvertTo-WinmlStoragePath -Path $env:TRACKDUB_PORTABLE_DATA_ROOT }
+    if ($portableRoot) { return $portableRoot }
     $config = Read-WinmlStorageConfig
     $configured = if ($config) { ConvertTo-WinmlStoragePath -Path ([string]$config['userDataRoot']) }
     if ($configured) { return $configured }
@@ -247,20 +253,20 @@ function Resolve-WinmlUserDataRoot {
 
 function Read-WinmlSavedModelCacheDirectory {
     param([Parameter(Mandatory)] [string] $SettingsPath)
+    # Like ReadDefaultModelCacheDirectory, an unreadable file or an unusable saved path
+    # (NormalizeSavedModelCacheDirectory: expand, then require fully qualified) means unset.
     try {
         $settings = Get-Content -Raw -LiteralPath $SettingsPath | ConvertFrom-Json
         $configured = [string](Get-OptionalProp -Obj $settings -Name 'defaultModelCacheDirectory')
+        if ([string]::IsNullOrWhiteSpace($configured)) { return $null }
+        $expanded = [Environment]::ExpandEnvironmentVariables($configured.Trim())
+        if (-not [IO.Path]::IsPathFullyQualified($expanded)) { return $null }
+        return [IO.Path]::GetFullPath($expanded)
     }
     catch {
         Write-Warning "Could not read model cache settings at '$SettingsPath'; using the default model cache."
         return $null
     }
-    # NormalizeSavedModelCacheDirectory expands environment variables before requiring a
-    # fully qualified path.
-    if ([string]::IsNullOrWhiteSpace($configured)) { return $null }
-    $expanded = [Environment]::ExpandEnvironmentVariables($configured.Trim())
-    if (-not [IO.Path]::IsPathFullyQualified($expanded)) { return $null }
-    return [IO.Path]::GetFullPath($expanded)
 }
 
 function Resolve-WinmlModelCacheRoot {

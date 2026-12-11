@@ -1,3 +1,4 @@
+using System.Reflection.PortableExecutable;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -46,7 +47,10 @@ internal static partial class OliveRecipePreparation
     /// the installed bundle under &lt;UserDataRoot&gt;/Providers/trt-rtx/&lt;version&gt;/&lt;cuda&gt;/&lt;rid&gt;
     /// (newest version first).
     /// </summary>
-    public static string? FindTrtRtxProviderLibrary(string userDataRoot, Func<string, string?> getEnvironmentVariable)
+    public static string? FindTrtRtxProviderLibrary(
+        string userDataRoot,
+        Func<string, string?> getEnvironmentVariable,
+        FileInfo? consumerExecutable = null)
     {
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return null;
 
@@ -59,29 +63,59 @@ internal static partial class OliveRecipePreparation
             return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
         }
 
-        // The plugin is loaded by the host-native Olive Python process, and Model Manager installs
-        // bundles under the same OS-architecture RID, so both sides share one resolver.
-        string? runtimeIdentifier = TrtRtxRuntimeIdentifier();
+        // The plugin is loaded by the Olive child, which may be any olive on PATH, so the bundle
+        // must match that executable's architecture rather than this process's or the OS's.
+        string? runtimeIdentifier = TrtRtxRuntimeIdentifier(consumerExecutable);
         DirectoryInfo providersRoot = new(Path.Join(userDataRoot, "Providers", "trt-rtx"));
         return runtimeIdentifier is not null && providersRoot.Exists
-            ? FindInstalledTrtRtxLibrary(providersRoot, Path.Join(runtimeIdentifier, fileName))
+            ? FindInstalledTrtRtxLibrary(providersRoot, cudaDirectory => Path.Join(cudaDirectory, runtimeIdentifier, fileName))
             : null;
     }
 
-    private static string? FindInstalledTrtRtxLibrary(DirectoryInfo providersRoot, string libraryRelativePath) =>
+    private static string? FindInstalledTrtRtxLibrary(DirectoryInfo providersRoot, Func<string, string> libraryInCudaDirectory) =>
         Directory.EnumerateDirectories(providersRoot.FullName)
             .OrderByDescending(directory => Version.TryParse(Path.GetFileName(directory), out Version? version) ? version : new Version(0, 0))
             .SelectMany(Directory.EnumerateDirectories)
-            .Select(cudaDirectory => Path.Join(cudaDirectory, libraryRelativePath))
+            .Select(libraryInCudaDirectory)
             .FirstOrDefault(File.Exists);
 
-    public static string? TrtRtxRuntimeIdentifier()
+    public static string? TrtRtxRuntimeIdentifier(FileInfo? consumerExecutable = null)
     {
+        if (OperatingSystem.IsWindows() && ReadPeMachine(consumerExecutable) is Machine machine)
+        {
+            return machine switch
+            {
+                Machine.Amd64 => "win-x64",
+                Machine.Arm64 => "win-arm64",
+                _ => null
+            };
+        }
+
+        // No readable consumer image (a Linux script, or no consumer named): the installer's
+        // OS-architecture RID, which is also what a host-native interpreter loads.
         try
         {
             return Trackdub.Contracts.ApplicationContracts.TensorRtRtxCudaVariantResolver.ResolveRuntimeIdentifier();
         }
         catch (PlatformNotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static Machine? ReadPeMachine(FileInfo? executable)
+    {
+        if (executable is not { Exists: true })
+        {
+            return null;
+        }
+
+        try
+        {
+            using FileStream stream = executable.OpenRead();
+            return new PEHeaders(stream).CoffHeader.Machine;
+        }
+        catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
