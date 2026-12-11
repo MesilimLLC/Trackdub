@@ -198,7 +198,8 @@ public class IdleModelReleaseTests
     {
         var services = new FakeServices(new Dictionary<Type, object> { [typeof(IInferenceSessionPoolEvictor)] = new FakeEvictor() });
 
-        Assert.Null(DubbingPipelineEngine.ResolveIdleModelRelease(Options(), services));
+        Assert.Null(DubbingPipelineEngine.ResolveIdleModelRelease(
+            Options() with { EjectIdleModelsBetweenStages = false }, services));
         Assert.Null(DubbingPipelineEngine.ResolveIdleModelRelease(
             Options() with { EjectIdleModelsBetweenStages = true }, new FakeServices(new Dictionary<Type, object>())));
         Assert.Null(DubbingPipelineEngine.ResolveIdleModelRelease(

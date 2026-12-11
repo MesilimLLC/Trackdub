@@ -19,6 +19,10 @@ public sealed class InferenceSessionPoolExternalEvictionTests
 
         Assert.Equal(1, pool.EvictIdleExternalReservations());
 
+        // The busy reservation must survive the sweep; the idle one must be gone.
+        Assert.True(await busy.TrySetIdleEvictionCallbackAsync(() => false));
+        Assert.False(await idle.TrySetIdleEvictionCallbackAsync(() => true));
+
         // Only the busy 40 MB remains accounted, so a non-evicting 60 MB request fits the 100 MB budget.
         using ExternalMemoryReservation? fits = await pool.TryReserveExternalWithoutEvictionAsync(
             new(ExecutionProviderKind.Cpu, null, 60), CancellationToken.None);
