@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics.Tracing;
 using System.Text.Json;
 using Trackdub.Benchmarks;
@@ -15,6 +16,7 @@ namespace Trackdub.Benchmarks.Tests.Scenarios;
 /// - CLI DevHost argument permutations (--mock, --dry-run, --format, --providers, --baseline)
 /// - Structured JSON output fidelity and mathematical consistency
 /// </summary>
+[Collection("SerialStressTests")]
 [Trait("Category", "Slow")]
 public sealed class Challenger2StressTests : IDisposable
 {
@@ -41,9 +43,9 @@ public sealed class Challenger2StressTests : IDisposable
     [Fact]
     public async Task Stress_OfflineIsolation_NoNetworkCallsDuringMockExecution()
     {
-        // Setup listener for network events from System.Net
-        int networkEventsCount = 0;
-        using var networkListener = new TestNetworkEventListener(() => Interlocked.Increment(ref networkEventsCount));
+        // This observer is process-wide; no other test collection may run while it is active.
+        var networkEvents = new ConcurrentQueue<string>();
+        using var networkListener = new TestNetworkEventListener(networkEvents.Enqueue);
 
         string fixture = _harness.CreateTempAudioFixture(durationSeconds: 1.0);
         using var runner = new ControlledDubbingBenchmarkRunner(
@@ -59,7 +61,7 @@ public sealed class Challenger2StressTests : IDisposable
         });
 
         Assert.Equal(BenchmarkEvidenceStatus.Completed, report.Status);
-        Assert.Equal(0, networkEventsCount);
+        Assert.True(networkEvents.IsEmpty, $"Unexpected network events: {string.Join(", ", networkEvents)}");
     }
 
     [Fact]
@@ -309,7 +311,7 @@ public sealed class Challenger2StressTests : IDisposable
             ?? throw new InvalidOperationException(
                 $"Provider '{comparison.Provider}' has no simulated latency budget; the mock run did not report one.");
 
-    private sealed class TestNetworkEventListener(Action onNetworkEvent) : EventListener
+    private sealed class TestNetworkEventListener(Action<string> onNetworkEvent) : EventListener
     {
         protected override void OnEventSourceCreated(EventSource eventSource)
         {
@@ -321,7 +323,7 @@ public sealed class Challenger2StressTests : IDisposable
 
         protected override void OnEventWritten(EventWrittenEventArgs eventArgs)
         {
-            onNetworkEvent();
+            onNetworkEvent($"{eventArgs.EventSource.Name}/{eventArgs.EventName}");
         }
     }
 }

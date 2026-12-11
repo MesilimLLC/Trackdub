@@ -429,8 +429,14 @@ public sealed class OliveModelOptimizationServiceTests : IDisposable
         string fileName = OperatingSystem.IsWindows()
             ? "onnxruntime_providers_nv_tensorrt_rtx.dll"
             : "libonnxruntime_providers_nv_tensorrt_rtx.so";
-        string rid = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
         string userDataRoot = Path.Join(tempRoot, "user-data");
+        if (OliveRecipePreparation.TrtRtxRuntimeIdentifier() is not string rid)
+        {
+            // No published bundle for this OS or architecture: nothing is ever found.
+            Assert.Null(OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null));
+            return;
+        }
+
         string older = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.2.0", "cu12", rid, fileName);
         string newer = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.10.0", "cu12", rid, fileName);
         WriteFile(older, "");

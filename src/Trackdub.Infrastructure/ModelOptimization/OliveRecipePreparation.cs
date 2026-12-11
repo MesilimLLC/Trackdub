@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -46,8 +47,13 @@ internal static partial class OliveRecipePreparation
     /// the installed bundle under &lt;UserDataRoot&gt;/Providers/trt-rtx/&lt;version&gt;/&lt;cuda&gt;/&lt;rid&gt;
     /// (newest version first).
     /// </summary>
-    public static string? FindTrtRtxProviderLibrary(string userDataRoot, Func<string, string?> getEnvironmentVariable)
+    public static string? FindTrtRtxProviderLibrary(
+        string userDataRoot,
+        Func<string, string?> getEnvironmentVariable,
+        FileInfo? consumerExecutable = null)
     {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return null;
+
         string fileName = OperatingSystem.IsWindows() ? TrtRtxPluginFileNameWindows : TrtRtxPluginFileNameLinux;
 
         string? environmentDirectory = getEnvironmentVariable(TrtRtxEpDirectoryEnvironmentVariable);
@@ -57,18 +63,51 @@ internal static partial class OliveRecipePreparation
             return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
         }
 
-        string providersRoot = Path.Join(userDataRoot, "Providers", "trt-rtx");
-        if (!Directory.Exists(providersRoot))
+        // The plugin is loaded by the Olive child, which may be any olive on PATH, so the bundle
+        // must match that executable's architecture rather than this process's or the OS's.
+        string? runtimeIdentifier = TrtRtxRuntimeIdentifier(consumerExecutable);
+        DirectoryInfo providersRoot = new(Path.Join(userDataRoot, "Providers", "trt-rtx"));
+        return runtimeIdentifier is not null && providersRoot.Exists
+            ? FindInstalledTrtRtxLibrary(providersRoot, cudaDirectory => Path.Join(cudaDirectory, runtimeIdentifier, fileName))
+            : null;
+    }
+
+    private static string? FindInstalledTrtRtxLibrary(DirectoryInfo providersRoot, Func<string, string> libraryInCudaDirectory) =>
+        Directory.EnumerateDirectories(providersRoot.FullName)
+            .OrderByDescending(directory => Version.TryParse(Path.GetFileName(directory), out Version? version) ? version : new Version(0, 0))
+            .SelectMany(Directory.EnumerateDirectories)
+            .Select(libraryInCudaDirectory)
+            .FirstOrDefault(File.Exists);
+
+    public static string? TrtRtxRuntimeIdentifier(FileInfo? consumerExecutable = null) =>
+        ConsumerImageArchitecture.Read(consumerExecutable) is Architecture architecture
+            ? RuntimeIdentifierFor(architecture)
+            : HostRuntimeIdentifier();
+
+    private static string? RuntimeIdentifierFor(Architecture architecture)
+    {
+        string? platform = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsLinux() ? "linux" : null;
+        return (platform, architecture) switch
+        {
+            (null, _) => null,
+            (_, Architecture.X64) => $"{platform}-x64",
+            (_, Architecture.Arm64) => $"{platform}-arm64",
+            _ => null
+        };
+    }
+
+    // No readable consumer image (none named, or "#!/usr/bin/env"): the installer's
+    // OS-architecture RID, which is also what a host-native interpreter loads.
+    private static string? HostRuntimeIdentifier()
+    {
+        try
+        {
+            return Trackdub.Contracts.ApplicationContracts.TensorRtRtxCudaVariantResolver.ResolveRuntimeIdentifier();
+        }
+        catch (PlatformNotSupportedException)
         {
             return null;
         }
-
-        string runtimeIdentifier = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
-        return Directory.EnumerateDirectories(providersRoot)
-            .OrderByDescending(directory => Version.TryParse(Path.GetFileName(directory), out Version? version) ? version : new Version(0, 0))
-            .SelectMany(Directory.EnumerateDirectories)
-            .Select(cudaDirectory => Path.Join(cudaDirectory, runtimeIdentifier, fileName))
-            .FirstOrDefault(File.Exists);
     }
 
     public static string? GetInputModelPath(JsonNode recipe) =>
