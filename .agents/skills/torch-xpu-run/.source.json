@@ -1,0 +1,6 @@
+{
+  "repo": "https://github.com/intel/gpu-ai-skills",
+  "path": "plugins/intel-gpu-ai-skills/skills/torch-xpu-run",
+  "commit": "4a64a3157c1895ef4b48b861c81c445e4e161bcf",
+  "license": "Apache-2.0"
+}
