@@ -42,6 +42,13 @@ internal sealed partial class InferenceSessionPool
         // dictionary, so readers must see the write without a lock.
         public volatile Func<bool>? TryEvictIdle;
         public long LastReleasedTicks { get; set; } = Environment.TickCount64;
+        private int evictionClaimed;
+
+        /// <summary>Claims the right to invoke <see cref="TryEvictIdle"/>; at most one caller holds it.</summary>
+        public bool TryClaimEviction() => Interlocked.CompareExchange(ref evictionClaimed, 1, 0) == 0;
+
+        /// <summary>Releases a claim after the owner refused, so a later pass may offer it again.</summary>
+        public void ReleaseEvictionClaim() => Volatile.Write(ref evictionClaimed, 0);
     }
     /// <summary>
     /// Reserves <paramref name="request"/>'s estimated memory against its admission bucket
@@ -235,23 +242,7 @@ internal sealed partial class InferenceSessionPool
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (pair.Value.TryEvictIdle is not { } tryEvictIdle)
-            {
-                continue;
-            }
-
-            bool evicted;
-            try
-            {
-                evicted = tryEvictIdle();
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                // A failing owner is a refusal, as in admission-side eviction.
-                evicted = false;
-            }
-
-            if (evicted && externalReservations.TryRemove(pair))
+            if (TryEvictClaimedExternal(pair))
             {
                 count++;
             }
@@ -263,5 +254,36 @@ internal sealed partial class InferenceSessionPool
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Claims one external resident, offers it to its owner, and drops it when the owner released
+    /// it. A refusal, a failing owner, or a resident another caller already claimed returns false.
+    /// </summary>
+    private bool TryEvictClaimedExternal(KeyValuePair<Guid, ExternalReservationState> pair)
+    {
+        if (pair.Value.TryEvictIdle is not { } tryEvictIdle || !pair.Value.TryClaimEviction())
+        {
+            return false;
+        }
+
+        bool evicted;
+        try
+        {
+            evicted = tryEvictIdle();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // A failing owner is a refusal, as in admission-side eviction.
+            evicted = false;
+        }
+
+        if (!evicted)
+        {
+            pair.Value.ReleaseEvictionClaim();
+            return false;
+        }
+
+        return externalReservations.TryRemove(pair);
     }
 }

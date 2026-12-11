@@ -560,6 +560,11 @@ internal sealed partial class InferenceSessionPool
         // declined stay registered — the resource may go idle later.
         foreach (KeyValuePair<Guid, ExternalReservationState> candidate in pass.IdleExternals)
         {
+            if (!candidate.Value.TryClaimEviction())
+            {
+                continue;
+            }
+
             bool evictedExternal;
             try
             {
@@ -583,6 +588,8 @@ internal sealed partial class InferenceSessionPool
                 pass.ObservedStallPasses = 0;
                 return true;
             }
+
+            candidate.Value.ReleaseEvictionClaim();
         }
 
         return false;

@@ -13,7 +13,7 @@ public sealed class InferenceSessionPoolExternalEvictionTests
             maxSessions: 8, hostMemoryBudgetMb: 100);
 
         using ExternalMemoryReservation busy = await pool.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 40), CancellationToken.None);
-        ExternalMemoryReservation idle = await pool.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 40), CancellationToken.None);
+        using ExternalMemoryReservation idle = await pool.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 40), CancellationToken.None);
         Assert.True(await busy.TrySetIdleEvictionCallbackAsync(() => false));
         Assert.True(await idle.TrySetIdleEvictionCallbackAsync(() => true));
 
@@ -22,6 +22,5 @@ public sealed class InferenceSessionPoolExternalEvictionTests
         using ExternalMemoryReservation fits = await pool.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 60), CancellationToken.None)
             .WaitAsync(TimeSpan.FromSeconds(5));
         Assert.NotNull(fits);
-        idle.Dispose();
     }
 }

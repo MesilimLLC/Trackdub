@@ -11,5 +11,14 @@ public sealed class InferenceSessionPoolEvictor : IInferenceSessionPoolEvictor
         => InferenceSessionPool.Shared.TrimToVramBudgetAsync(targetVramMb, cancellationToken);
 
     public Task<int> EvictIdleExternalResidentsAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult(InferenceSessionPool.Shared.EvictIdleExternalReservations(cancellationToken));
+    {
+        try
+        {
+            return Task.FromResult(InferenceSessionPool.Shared.EvictIdleExternalReservations(cancellationToken));
+        }
+        catch (Exception exception)
+        {
+            return Task.FromException<int>(exception);
+        }
+    }
 }
