@@ -316,6 +316,28 @@ function Assert-IdenticalPromotionFile {
     }
 }
 
+function Get-PromotionClaims {
+    # Promotion-wide map of staged destination -> source, so a renamed sidecar can never take a
+    # path another graph, sidecar or companion owns.
+    if (-not (Get-Variable -Name PromotionClaims -Scope Script -ErrorAction SilentlyContinue)) {
+        $script:PromotionClaims = [System.Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+    }
+    return $script:PromotionClaims
+}
+
+function Set-PromotionClaim {
+    param([string] $Source, [string] $Destination)
+    (Get-PromotionClaims)[[IO.Path]::GetFullPath($Destination)] = [IO.Path]::GetFullPath($Source)
+}
+
+function Test-PromotionDestinationAvailable {
+    param([string] $Source, [string] $Destination)
+    $claimed = $null
+    if (-not (Get-PromotionClaims).TryGetValue([IO.Path]::GetFullPath($Destination), [ref]$claimed)) { return $true }
+    if ($claimed -eq [IO.Path]::GetFullPath($Source)) { return $true }
+    return (Get-FileHash -LiteralPath $claimed -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
+}
+
 function Copy-PromotionFile {
     param([string] $Source, [string] $Destination)
     if (Test-Path -LiteralPath $Destination) {
@@ -325,37 +347,42 @@ function Copy-PromotionFile {
 
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Destination) | Out-Null
     Copy-Item -LiteralPath $Source -Destination $Destination
+    Set-PromotionClaim -Source $Source -Destination $Destination
 }
 
-function Get-FallbackExternalDataLocation {
-    param([string] $Location, [System.Collections.Generic.HashSet[string]] $Used)
-    # Drop only the leading '..' segments so distinct sources (../../one/w.bin, ../../two/w.bin)
-    # keep distinct paths, and number any name that is still taken.
-    $segments = @($Location.Replace('\', '/').Split('/') | Where-Object { $_ -and $_ -ne '.' })
-    $first = 0
-    while ($first -lt $segments.Count -and $segments[$first] -eq '..') { $first++ }
-    $kept = @($segments | Select-Object -Skip $first)
-    if ($kept -contains '..' -or $kept.Count -eq 0) { throw "External data '$Location' cannot be staged inside the artifact." }
-    $candidate = $kept -join '/'
-    $stem = [IO.Path]::ChangeExtension($candidate, $null).TrimEnd('.')
-    $extension = [IO.Path]::GetExtension($candidate)
-    for ($index = 1; -not $Used.Add($candidate); $index++) { $candidate = "${stem}_$index$extension" }
-    return $candidate
+function Register-PromotionReservations {
+    param([object] $Paths, [string[]] $Required, [string] $EntryPath)
+    # Companions are copied after the champion's sidecars; reserve their paths first.
+    $stageRoot = Resolve-PromotionFullPath -Path $Paths.Stage
+    foreach ($relativePath in $Required | Where-Object { $_ -ne $EntryPath } | Select-Object -Unique) {
+        try { $file = Resolve-RequiredPromotionFile -Paths $Paths -RelativePath $relativePath }
+        catch { continue }
+        Set-PromotionClaim -Source $file.Source -Destination (Join-SafePromotionPath -Root $stageRoot -RelativePath $relativePath)
+    }
+}
+
+function Get-ExternalDataLocationCandidates {
+    param([object] $Graph, [string] $GraphRelativeDir, [object] $Item)
+    # The original location first; then the sidecar's normalized source-pack path expressed
+    # from the staged graph (always inside the pack); then numbered names beside it.
+    $graphDir = [IO.Path]::Combine($Graph.DestinationRoot, $GraphRelativeDir)
+    $normalized = [IO.Path]::GetRelativePath($graphDir, [IO.Path]::Combine($Graph.DestinationRoot, $Item.SourceRel)).Replace('\', '/')
+    $stem = [IO.Path]::ChangeExtension($normalized, $null).TrimEnd('.')
+    $extension = [IO.Path]::GetExtension($normalized)
+    return @($Item.Location, $normalized) + @(1..99 | ForEach-Object { "${stem}_$_$extension" })
 }
 
 function Resolve-StagedExternalDataLocation {
-    param([object] $Graph, [string] $GraphRelativeDir, [string] $Location, [System.Collections.Generic.HashSet[string]] $Used)
-    # Keep the location when it still resolves inside the stage at the destination depth;
-    # otherwise stage the sidecar below the graph and rewrite the graph to point at it.
-    try {
-        $relative = Resolve-PackRelativePath -Root $Graph.DestinationRoot -GraphRelativeDir $GraphRelativeDir -Location $Location
-        return [pscustomobject]@{ Relative = $relative; Location = $Location }
+    param([object] $Graph, [string] $GraphRelativeDir, [object] $Item)
+    foreach ($candidate in (Get-ExternalDataLocationCandidates -Graph $Graph -GraphRelativeDir $GraphRelativeDir -Item $Item)) {
+        try { $relative = Resolve-PackRelativePath -Root $Graph.DestinationRoot -GraphRelativeDir $GraphRelativeDir -Location $candidate }
+        catch { continue }
+        $destination = Join-SafePromotionPath -Root $Graph.DestinationRoot -RelativePath $relative
+        if (Test-PromotionDestinationAvailable -Source $Item.Source -Destination $destination) {
+            return [pscustomobject]@{ Destination = $destination; Location = $candidate }
+        }
     }
-    catch {
-        $fallback = Get-FallbackExternalDataLocation -Location $Location -Used $Used
-        $relative = Resolve-PackRelativePath -Root $Graph.DestinationRoot -GraphRelativeDir $GraphRelativeDir -Location $fallback
-        return [pscustomobject]@{ Relative = $relative; Location = $fallback }
-    }
+    throw "No free staged path for external data '$($Item.Location)' of '$($Graph.Source)'."
 }
 
 function Update-OnnxExternalDataLocations {
@@ -372,16 +399,15 @@ function Copy-PromotionExternalData {
     $sourceGraphDir = [IO.Path]::GetRelativePath($Graph.SourceRoot, (Split-Path -Parent $Graph.Source))
     $destinationGraphDir = [IO.Path]::GetRelativePath($Graph.DestinationRoot, (Split-Path -Parent $Graph.Destination))
     $rewrites = [System.Collections.Generic.List[string]]::new()
-    $used = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($location in (Get-OnnxExternalDataLocations -PythonExe $PythonExe -OnnxPath $Graph.Source)) {
         $sourceRel = Resolve-PackRelativePath -Root $Graph.SourceRoot -GraphRelativeDir $sourceGraphDir -Location $location
-        $staged = Resolve-StagedExternalDataLocation -Graph $Graph -GraphRelativeDir $destinationGraphDir -Location $location -Used $used
         $source = Join-SafePromotionPath -Root $Graph.SourceRoot -RelativePath $sourceRel
-        $destination = Join-SafePromotionPath -Root $Graph.DestinationRoot -RelativePath $staged.Relative
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
             throw "External data '$location' referenced by '$($Graph.Source)' was not found in the source pack."
         }
-        Copy-PromotionFile -Source $source -Destination $destination
+        $item = [pscustomobject]@{ Location = $location; SourceRel = $sourceRel; Source = $source }
+        $staged = Resolve-StagedExternalDataLocation -Graph $Graph -GraphRelativeDir $destinationGraphDir -Item $item
+        Copy-PromotionFile -Source $source -Destination $staged.Destination
         if ($staged.Location -ne $location) { $rewrites.Add($location); $rewrites.Add($staged.Location) }
     }
     if ($rewrites.Count -gt 0) {
@@ -459,10 +485,11 @@ function Invoke-HfVariantPromotion {
     $promotionDir = Join-Path (Join-Path $resolvedStageRoot 'hf') ([Guid]::NewGuid().ToString('N'))
     $stageDir = Join-Path $promotionDir 'artifact'
     $destOnnx = Join-SafePromotionPath -Root $stageDir -RelativePath $destRel
+    $paths = [pscustomobject]@{ Stage = $stageDir; Artifact = $ArtifactDir; Cache = $modelCacheDir }
+    Register-PromotionReservations -Paths $paths -Required $downloadFiles -EntryPath $destRel
     Copy-PromotionFile -Source $championOnnx -Destination $destOnnx
     $graph = [pscustomobject]@{ Source = $championOnnx; SourceRoot = $ArtifactDir; Destination = $destOnnx; DestinationRoot = (Resolve-PromotionFullPath -Path $stageDir) }
     Copy-PromotionExternalData -Graph $graph -PythonExe $pythonExe
-    $paths = [pscustomobject]@{ Stage = $stageDir; Artifact = $ArtifactDir; Cache = $modelCacheDir }
     Copy-PromotionCompanions -Required $downloadFiles -Paths $paths -EntryPath $destRel -PythonExe $pythonExe
     Assert-PromotionPortability -ArtifactDirectory $stageDir -PythonExe $pythonExe
 
@@ -513,9 +540,12 @@ function Assert-Fp32RecipeInput {
         throw "Cannot verify that the fp32 recipe input is fp32: '$GraphPath' is not available locally. Download the model (dotnet run --project src/Trackdub.Cli -- models download $ModelId) or pass the champion."
     }
     $probe = Join-Path $PSScriptRoot 'onnx_external_data_probe.py'
-    $report = @(& $PythonExe -I $probe $GraphPath --precision-report 2>&1)
-    if ($LASTEXITCODE -ne 0) { throw "Failed to read tensor types of '$GraphPath': $report" }
-    $findings = @($report | ForEach-Object { "$_".Trim() } | Where-Object { $_ })
+    # Only stdout carries findings; Python warnings on stderr must not reject a valid graph.
+    $output = @(& $PythonExe -I $probe $GraphPath --precision-report 2>&1)
+    $errors = @($output | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+    if ($LASTEXITCODE -ne 0) { throw "Failed to read tensor types of '$GraphPath': $($errors -join ' ')" }
+    $findings = @($output | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } |
+            ForEach-Object { "$_".Trim() } | Where-Object { $_ })
     if ($findings.Count -gt 0) {
         throw "-Precision fp32 needs a plain fp32 input graph, but '$GraphPath' has: $($findings -join ', '). No conversion pass is generated; use the matching -Precision or start from an fp32 graph."
     }

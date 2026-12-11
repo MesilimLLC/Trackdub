@@ -456,10 +456,9 @@ public sealed class OliveModelOptimizationServiceTests : IDisposable
     [Fact]
     public void FindTrtRtxProviderLibrary_selects_the_bundle_for_the_consumer_executable_architecture()
     {
-        if (!OperatingSystem.IsWindows() || Environment.ProcessPath is not string consumer)
-        {
-            return;
-        }
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Consumer architecture is read from a Windows PE image.");
+        string consumer = Environment.ProcessPath
+            ?? throw new InvalidOperationException("The test host has no process path.");
 
         const string fileName = "onnxruntime_providers_nv_tensorrt_rtx.dll";
         string userDataRoot = Path.Join(tempRoot, "consumer-data");

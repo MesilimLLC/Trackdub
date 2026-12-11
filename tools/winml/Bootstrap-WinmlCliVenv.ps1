@@ -95,8 +95,11 @@ function Write-WinmlBootstrapMarker {
     param([Parameter(Mandatory)] [string] $VenvPath)
     # Everything needed to recreate this environment, so a repair replays the same build.
     $version = if ($WinmlCliSource) { $null } else { $WinmlCliVersion }
+    $identity = Get-WinmlPythonIdentity -PythonExe (Get-WinmlPythonPath -VenvPath $VenvPath)
     [pscustomobject]@{
         python_spec       = $PythonSpec
+        python_version    = $identity.version
+        python_arch       = $identity.arch
         winml_cli_version = $version
         winml_cli_source  = $WinmlCliSource
         winml_cli_ref     = $WinmlCliRef

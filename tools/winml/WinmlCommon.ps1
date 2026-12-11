@@ -97,20 +97,40 @@ function Invoke-WinmlPythonProbe {
 function Test-WinmlPythonMatchesSpec {
     param([Parameter(Mandatory)] [string] $PythonExe, [Parameter(Mandatory)] [string] $Spec)
 
-    if (-not (Test-Path -LiteralPath $PythonExe -PathType Leaf)) { return $false }
-    $existing = Invoke-WinmlPythonProbe -PythonExe $PythonExe
-    if (-not $existing) { return $false }
-    $version, $machine = $existing -split ' ', 2
+    $existing = Get-WinmlPythonIdentity -PythonExe $PythonExe
+    if ($null -eq $existing) { return $false }
     $wantedArch = Get-WinmlSpecArchitecture -Spec $Spec
-    if ($wantedArch -and $wantedArch -ne (ConvertTo-WinmlArchToken -Value $machine)) { return $false }
-    if ($Spec -match '3\.(\d+)' -and $version -ne "3.$($Matches[1])") { return $false }
+    if ($wantedArch -and $wantedArch -ne $existing.arch) { return $false }
+    if ($Spec -match '3\.(\d+)' -and $existing.version -ne "3.$($Matches[1])") { return $false }
     return $true
 }
 
 function Test-WinmlPythonSpecValid {
     param([object] $Spec)
-    # A marker spec must name a Python version; anything else would make validation fail open.
-    return $Spec -is [string] -and $Spec -match '(?i)^(cpython-)?3\.\d+(\.\d+)?($|[-+])'
+    # Bootstrap passes any uv request form through (cpython@3.11, an interpreter path, ...).
+    return $Spec -is [string] -and -not [string]::IsNullOrWhiteSpace($Spec)
+}
+
+function Test-WinmlPythonMatchesMarker {
+    param([Parameter(Mandatory)] [string] $PythonExe, [Parameter(Mandatory)] [System.Collections.IDictionary] $Marker)
+    # Bootstrap records the interpreter it actually resolved, so validation is exact even for
+    # spec forms that name no version or architecture.
+    $version = [string]$Marker['python_version']
+    $arch = [string]$Marker['python_arch']
+    if (-not $version -or -not $arch) {
+        return Test-WinmlPythonMatchesSpec -PythonExe $PythonExe -Spec ([string]$Marker['python_spec'])
+    }
+    $existing = Get-WinmlPythonIdentity -PythonExe $PythonExe
+    return $null -ne $existing -and $existing.version -eq $version -and $existing.arch -eq $arch
+}
+
+function Get-WinmlPythonIdentity {
+    param([Parameter(Mandatory)] [string] $PythonExe)
+    if (-not (Test-Path -LiteralPath $PythonExe -PathType Leaf)) { return $null }
+    $probe = Invoke-WinmlPythonProbe -PythonExe $PythonExe
+    if (-not $probe) { return $null }
+    $version, $machine = $probe -split ' ', 2
+    return [pscustomobject]@{ version = $version; arch = (ConvertTo-WinmlArchToken -Value $machine) }
 }
 
 function Read-WinmlBootstrapMarker {
@@ -156,8 +176,9 @@ function Ensure-WinmlEnvironment {
         # Apply Bootstrap's interpreter checks to an existing environment too: the spec it
         # was bootstrapped with (recorded in the marker), else the host-native default.
         $marker = Read-WinmlBootstrapMarker -VenvPath $VenvPath
-        $spec = if ($marker) { [string]$marker['python_spec'] } else { Get-WinmlDefaultPythonSpec }
-        if (-not (Test-WinmlPythonMatchesSpec -PythonExe (Get-WinmlPythonPath -VenvPath $VenvPath) -Spec $spec)) {
+        if (-not $marker) { $marker = @{ python_spec = Get-WinmlDefaultPythonSpec } }
+        $spec = [string]$marker['python_spec']
+        if (-not (Test-WinmlPythonMatchesMarker -PythonExe (Get-WinmlPythonPath -VenvPath $VenvPath) -Marker $marker)) {
             throw "The winml-cli environment at $VenvPath does not match PythonSpec '$spec' (Python version or architecture). Rerun tools/winml/Bootstrap-WinmlCliVenv.ps1 -Force."
         }
         return $winmlExe
@@ -234,6 +255,16 @@ function Test-WinmlEnvironmentRootOverride {
     return $false
 }
 
+function Resolve-WinmlPortableDataRoot {
+    # The app resolves portable mode before storage.json; its default portable root sits
+    # beside the app binaries, which these tools cannot locate, so require it explicitly.
+    $portableRoot = ConvertTo-WinmlStoragePath -Path $env:TRACKDUB_PORTABLE_DATA_ROOT
+    if (-not $portableRoot) {
+        throw 'TRACKDUB_PORTABLE is set but TRACKDUB_PORTABLE_DATA_ROOT is empty. Set it to the portable app''s data directory.'
+    }
+    return $portableRoot
+}
+
 function Resolve-WinmlUserDataRoot {
     # Same precedence as TrackdubStoragePathResolver.ResolveRoots: any environment root
     # override (data, cache or shared asset) beats portable mode, which beats storage.json.
@@ -243,8 +274,7 @@ function Resolve-WinmlUserDataRoot {
         if ($dataRoot) { return $dataRoot }
         return $defaultRoot
     }
-    $portableRoot = if (Test-WinmlPortableMode) { ConvertTo-WinmlStoragePath -Path $env:TRACKDUB_PORTABLE_DATA_ROOT }
-    if ($portableRoot) { return $portableRoot }
+    if (Test-WinmlPortableMode) { return Resolve-WinmlPortableDataRoot }
     $config = Read-WinmlStorageConfig
     $configured = if ($config) { ConvertTo-WinmlStoragePath -Path ([string]$config['userDataRoot']) }
     if ($configured) { return $configured }
