@@ -6,6 +6,23 @@ namespace Trackdub.Domain;
 /// </summary>
 public static class ExecutionProviderTokens
 {
+    private static readonly Dictionary<ExecutionProviderKind, string> CanonicalTags = new()
+    {
+        [ExecutionProviderKind.Cpu] = "cpu",
+        [ExecutionProviderKind.Dnnl] = "dnnl",
+        [ExecutionProviderKind.DirectMl] = "directml",
+        [ExecutionProviderKind.Cuda] = "cuda",
+        [ExecutionProviderKind.TensorRt] = "tensorrt",
+        [ExecutionProviderKind.TensorRTRtx] = "trt-rtx",
+        [ExecutionProviderKind.Migraphx] = "migraphx",
+        [ExecutionProviderKind.AmdGpu] = "amdgpu",
+        [ExecutionProviderKind.OpenVino] = "openvino",
+        [ExecutionProviderKind.OpenVinoCatalog] = "openvino-catalog",
+        [ExecutionProviderKind.Qnn] = "qnn",
+        [ExecutionProviderKind.VitisAi] = "vitisai",
+        [ExecutionProviderKind.CoreMl] = "coreml",
+    };
+
     public static IReadOnlyList<string> CliTags { get; } = BuildCliTags();
 
     public static IReadOnlyList<string> AcceptedProviderTokens { get; } = BuildAcceptedTokens();
@@ -134,22 +151,7 @@ public static class ExecutionProviderTokens
 
     /// <summary>Primary CLI / discoverability tag for a kind.</summary>
     public static string ToCanonicalTag(ExecutionProviderKind kind) =>
-        kind switch
-        {
-            ExecutionProviderKind.Cpu => "cpu",
-            ExecutionProviderKind.Dnnl => "dnnl",
-            ExecutionProviderKind.DirectMl => "directml",
-            ExecutionProviderKind.Cuda => "cuda",
-            ExecutionProviderKind.TensorRt => "tensorrt",
-            ExecutionProviderKind.TensorRTRtx => "trt-rtx",
-            ExecutionProviderKind.Migraphx => "migraphx",
-            ExecutionProviderKind.OpenVino => "openvino",
-            ExecutionProviderKind.OpenVinoCatalog => "openvino-catalog",
-            ExecutionProviderKind.Qnn => "qnn",
-            ExecutionProviderKind.VitisAi => "vitisai",
-            ExecutionProviderKind.CoreMl => "coreml",
-            _ => kind.ToString().ToLowerInvariant()
-        };
+        CanonicalTags.TryGetValue(kind, out string? tag) ? tag : kind.ToString().ToLowerInvariant();
 
     /// <summary>
     /// Manifest / Olive spelling. DNNL uses the expected-runtime form <c>onnxruntime-dnnl</c>.

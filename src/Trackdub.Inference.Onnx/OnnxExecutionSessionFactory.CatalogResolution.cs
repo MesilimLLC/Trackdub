@@ -111,8 +111,7 @@ internal static partial class OnnxExecutionSessionFactory
 
         if (optionsSelectedProvider is ExecutionProviderKind.AmdGpu)
         {
-            bool assignedGpu = GetEpDevicesForInputs(session).Any(device =>
-                WinMlCatalog.AmdGpuOrtDevice.Matches(device.EpName, device.HardwareDevice.Type));
+            bool assignedGpu = GetEpDevicesForInputs(session).Any(IsAmdGpuInputPlacement);
             return assignedGpu
                 ? new(ExecutionProviderKind.AmdGpu, null)
                 : new(ExecutionProviderKind.Cpu, "No AMDGPU graph input placement was reported.");
@@ -131,6 +130,9 @@ internal static partial class OnnxExecutionSessionFactory
 
         return new EffectiveProviderResolution(optionsSelectedProvider, null);
     }
+
+    private static bool IsAmdGpuInputPlacement(OrtEpDevice? device) =>
+        device is not null && WinMlCatalog.AmdGpuOrtDevice.Matches(device.EpName, device.HardwareDevice.Type);
 
     internal static EffectiveProviderResolution ResolveCatalogEffectiveProviderSelection(
         IReadOnlyList<OrtEpDevice> devices)
