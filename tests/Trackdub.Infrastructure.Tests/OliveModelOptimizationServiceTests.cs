@@ -431,7 +431,7 @@ public sealed class OliveModelOptimizationServiceTests : IDisposable
             ? "onnxruntime_providers_nv_tensorrt_rtx.dll"
             : "libonnxruntime_providers_nv_tensorrt_rtx.so";
         string os = OperatingSystem.IsWindows() ? "win" : "linux";
-        string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+        string arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
         string rid = $"{os}-{arch}";
         string userDataRoot = Path.Join(tempRoot, "user-data");
         string older = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.2.0", "cu12", rid, fileName);

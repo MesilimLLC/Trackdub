@@ -77,7 +77,7 @@ internal static partial class OliveRecipePreparation
     private static string GetTrtRtxRuntimeIdentifier()
     {
         string platform = OperatingSystem.IsWindows() ? "win" : "linux";
-        string architecture = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+        string architecture = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
         return $"{platform}-{architecture}";
     }
 
