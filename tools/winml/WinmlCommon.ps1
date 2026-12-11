@@ -501,7 +501,11 @@ function Get-WinmlChampionSidecars {
 
 function ConvertTo-WinmlSidecarSignature {
     param([object[]] $Sidecars)
-    return (@($Sidecars | ForEach-Object { "$($_.path)=$($_.sha256)".ToLowerInvariant() } | Sort-Object) -join ';')
+    # An all-inline champion has no sidecars; a missing or empty list must sign as '' rather
+    # than reach the pipeline as $null, which strict mode rejects on .path.
+    $present = @($Sidecars | Where-Object { $null -ne $_ })
+    if ($present.Count -eq 0) { return '' }
+    return (@($present | ForEach-Object { "$($_.path)=$($_.sha256)".ToLowerInvariant() } | Sort-Object) -join ';')
 }
 
 function Get-OnnxReferencedSidecars {
