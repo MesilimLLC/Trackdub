@@ -113,6 +113,15 @@ function Test-WinmlPythonMatchesSpec {
     return $true
 }
 
+function ConvertTo-WinmlPythonSpec {
+    param([Parameter(Mandatory)] [string] $Spec)
+    # uv accepts a relative interpreter path; record it absolute (resolved against PowerShell's
+    # location) so the marker stays valid and replayable from any working directory.
+    $looksLikePath = $Spec -match '[\\/]' -or $Spec -match '(?i)\.exe$'
+    if (-not $looksLikePath -or [IO.Path]::IsPathFullyQualified($Spec)) { return $Spec }
+    return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Spec)
+}
+
 function Test-WinmlPythonSpecValid {
     param([object] $Spec)
     # The uv request forms Bootstrap records: a version (3.11, cpython@3.11, cpython-3.11), the
@@ -159,9 +168,10 @@ function Read-WinmlBootstrapMarker {
     if (-not (Test-Path -LiteralPath $marker -PathType Leaf)) { return $null }
     try { $data = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json -AsHashtable }
     catch { $data = $null }
+    # A marker that exists but cannot be trusted must not be repaired with the defaults: that
+    # could silently replace a source-built winml-cli or accept a foreign interpreter.
     if ($data -isnot [System.Collections.IDictionary] -or -not (Test-WinmlPythonSpecValid -Spec $data['python_spec'])) {
-        Write-Warning "Ignoring unreadable bootstrap marker at $marker; validating against the host default."
-        return $null
+        throw "The winml-cli bootstrap marker at $marker is unreadable or records an invalid PythonSpec. Rerun tools/winml/Bootstrap-WinmlCliVenv.ps1 -Force with the intended -PythonSpec (and -WinmlCliSource/-WinmlCliRef for a source build)."
     }
     return $data
 }

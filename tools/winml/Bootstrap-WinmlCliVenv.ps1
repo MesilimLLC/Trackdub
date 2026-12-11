@@ -115,6 +115,7 @@ if (-not $uv) {
 }
 
 if (-not $PythonSpec) { $PythonSpec = Get-WinmlDefaultPythonSpec }
+$PythonSpec = ConvertTo-WinmlPythonSpec -Spec $PythonSpec
 Test-PythonSpecCompatible -Spec $PythonSpec -Version $WinmlCliVersion
 
 $venvPath = Resolve-WinmlVenvPath
