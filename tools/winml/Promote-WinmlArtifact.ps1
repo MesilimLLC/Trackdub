@@ -6,8 +6,10 @@
 .DESCRIPTION
     Bridges a champion artifact directory into either:
       - HfVariant: verifies commercial_use_verified and Test-IsPortableOnnxArtifact (rejects
-        EP-compiled .bin / EPContext graphs), stages relative paths, writes SHA-256 JSON, and
-        invokes Publish-TrackdubPackVariant.ps1 (-DryRun by default unless -Publish is passed).
+        EP-compiled .bin / EPContext graphs), requires a root champion.onnx, stages the declared
+        variant entry in a fresh directory, writes SHA-256 JSON, and invokes
+        Publish-TrackdubPackVariant.ps1 (-DryRun by default unless -Publish is passed).
+        Unregistered variants may only be staged as dry runs.
       - OliveRecipe: generates a Trackdub-convention Olive recipe JSON with ${MODEL_ROOT}
         placeholders plus a manifest recipe_bindings snippet.
 
@@ -43,6 +45,93 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'WinmlCommon.ps1')
 
+function Resolve-HfVariantEntryPath {
+    param([object] $ManifestEntry, [string] $Alias, [string] $FallbackPath, [bool] $RequireManifestVariant)
+
+    $declaredVariants = Get-OptionalProp -Obj $ManifestEntry -Name 'variants'
+    $selection = $declaredVariants | Where-Object { (Get-OptionalProp -Obj $_ -Name 'alias') -eq $Alias } | Select-Object -First 1
+    $entryPath = Get-OptionalProp -Obj $selection -Name 'entry_path'
+
+    if ($entryPath -like '*.onnx') {
+        return $entryPath
+    }
+    if ($selection -or $RequireManifestVariant) {
+        throw "Variant '$Alias' needs a declared ONNX entry_path in the model manifest."
+    }
+    return $FallbackPath
+}
+
+function New-HfPromotionStage {
+    param([object] $Identity, [string] $StageDirectoryRoot, [string] $ChampionOnnx, [string] $EntryPath)
+
+    $promotionDir = Join-Path (Join-Path $StageDirectoryRoot 'hf') ([Guid]::NewGuid().ToString('N'))
+    $stageDir = Join-Path $promotionDir 'artifact'
+    $destOnnx = Join-Path $stageDir $EntryPath
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destOnnx) | Out-Null
+    Copy-Item -LiteralPath $ChampionOnnx -Destination $destOnnx -Force
+
+    $dataFile = "$ChampionOnnx.data"
+    if (Test-Path -LiteralPath $dataFile) {
+        Copy-Item -LiteralPath $dataFile -Destination "$destOnnx.data" -Force
+    }
+
+    $hashes = [ordered]@{}
+    foreach ($f in (Get-ChildItem -LiteralPath $stageDir -Recurse -File)) {
+        $rel = [System.IO.Path]::GetRelativePath($stageDir, $f.FullName).Replace('\', '/')
+        $hashes[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+
+    $hashFile = Join-Path $promotionDir "hashes.json"
+    [pscustomobject]@{
+        model_id    = $Identity.ModelId
+        repo_id     = $Identity.RepoId
+        sha256      = $hashes
+    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $hashFile -Encoding UTF8
+
+    return [pscustomobject]@{ ArtifactPath = $stageDir; HashPath = $hashFile }
+}
+
+function Invoke-HfVariantPromotion {
+    param([object] $Model, [object] $Options)
+
+    $championOnnx = Join-Path $Options.ArtifactDirectory 'champion.onnx'
+    if (-not (Test-Path -LiteralPath $championOnnx -PathType Leaf)) {
+        throw "HF promotion requires champion.onnx at the root of the artifact directory: $($Options.ArtifactDirectory)"
+    }
+
+    $pythonExe = Get-WinmlPythonPath
+    $portability = Test-IsPortableOnnxArtifact -ArtifactDir $Options.ArtifactDirectory -PythonExe $pythonExe
+    if (-not $portability.is_portable) {
+        throw "HF promotion blocked: $($portability.reason)"
+    }
+
+    $HfShortName = $Options.ShortName
+    if (-not $HfShortName) {
+        $HfShortName = ($Model.model_id -split '/')[-1].ToLowerInvariant()
+    }
+    $HfVariant = $Options.Variant
+    if (-not $HfVariant) {
+        $HfVariant = "$ExecutionProvider-$Precision".ToLowerInvariant()
+    }
+
+    $entryPath = Resolve-HfVariantEntryPath -ManifestEntry $Model.manifest_entry -Alias $HfVariant -FallbackPath $Options.FallbackPath -RequireManifestVariant $Options.AllowPublish
+    $repoId = "tonythethompson/trackdub-$HfShortName-$HfVariant"
+    $identity = [pscustomobject]@{ ModelId = $Model.model_id; RepoId = $repoId }
+    $stage = New-HfPromotionStage -StageDirectoryRoot $Options.StageDirectoryRoot -ChampionOnnx $championOnnx -EntryPath $entryPath -Identity $identity
+    $publishScript = Join-Path $Options.RepositoryRoot 'tools\models\Publish-TrackdubPackVariant.ps1'
+    $pubArgs = @{
+        LocalPath = $stage.ArtifactPath
+        ShortName = $HfShortName
+        Variant   = $HfVariant
+    }
+    if (-not $Options.AllowPublish) {
+        $pubArgs['DryRun'] = $true
+    }
+    & $publishScript @pubArgs
+    Write-Host "Staged HF variant at: $($stage.ArtifactPath)"
+    Write-Host "Hashes written to:    $($stage.HashPath)"
+}
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $models = @(Get-TrackdubNonGenerativeModels -RepoRoot $RepoRoot -Wave All -ModelIdFilter @($ModelId))
 if ($models.Count -eq 0) {
@@ -58,63 +147,16 @@ $compRel = if ($Component) { $Component } else { $m.benchmark_entry }
 $resolvedStageRoot = if ([System.IO.Path]::IsPathRooted($StageRoot)) { $StageRoot } else { Join-Path $RepoRoot $StageRoot }
 
 if ($Target -eq 'HfVariant') {
-    $pythonExe = Get-WinmlPythonPath
-    $portability = Test-IsPortableOnnxArtifact -ArtifactDir $ArtifactDir -PythonExe $pythonExe
-    if (-not $portability.is_portable) {
-        throw "HF promotion blocked: $($portability.reason)"
-    }
-
-    if (-not $ShortName) {
-        $ShortName = ($ModelId -split '/')[-1].ToLowerInvariant()
-    }
-    if (-not $Variant) {
-        $Variant = "$ExecutionProvider-$Precision".ToLowerInvariant()
-    }
-
-    $championOnnx = Join-Path $ArtifactDir 'champion.onnx'
-    if (-not (Test-Path -LiteralPath $championOnnx)) {
-        $found = @(Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File -Filter '*.onnx' | Select-Object -First 1)
-        if ($found.Count -eq 0) {
-            throw "No .onnx file found under $ArtifactDir."
-        }
-        $championOnnx = $found[0].FullName
-    }
-
-    $stageDir = Join-Path $resolvedStageRoot "hf\$ShortName-$Variant"
-    $destOnnx = Join-Path $stageDir ($compRel -replace '/', '\')
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destOnnx) | Out-Null
-    Copy-Item -LiteralPath $championOnnx -Destination $destOnnx -Force
-
-    $dataFile = "$championOnnx.data"
-    if (Test-Path -LiteralPath $dataFile) {
-        Copy-Item -LiteralPath $dataFile -Destination "$destOnnx.data" -Force
-    }
-
-    $hashes = [ordered]@{}
-    foreach ($f in (Get-ChildItem -LiteralPath $stageDir -Recurse -File)) {
-        $rel = [System.IO.Path]::GetRelativePath($stageDir, $f.FullName).Replace('\', '/')
-        $hashes[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-    }
-
-    $hashFile = Join-Path $resolvedStageRoot "hashes-$ShortName-$Variant.json"
-    [pscustomobject]@{
-        model_id    = $ModelId
-        repo_id     = "tonythethompson/trackdub-$ShortName-$Variant"
-        sha256      = $hashes
-    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $hashFile -Encoding UTF8
-
-    $publishScript = Join-Path $RepoRoot 'tools\models\Publish-TrackdubPackVariant.ps1'
-    $pubArgs = @{
-        LocalPath = $stageDir
+    $promotionOptions = [pscustomobject]@{
+        ArtifactDirectory = $ArtifactDir
+        FallbackPath = $compRel
+        StageDirectoryRoot = $resolvedStageRoot
+        RepositoryRoot = $RepoRoot
         ShortName = $ShortName
-        Variant   = $Variant
+        Variant = $Variant
+        AllowPublish = [bool]$Publish
     }
-    if (-not $Publish) {
-        $pubArgs['DryRun'] = $true
-    }
-    & $publishScript @pubArgs
-    Write-Host "Staged HF variant at: $stageDir"
-    Write-Host "Hashes written to:    $hashFile"
+    Invoke-HfVariantPromotion -Model $m -Options $promotionOptions
     return
 }
 

@@ -54,6 +54,10 @@ Verifies the target EP is registered in `winml sys --list-ep`, creates an isolat
 ### 4. Promote Verified Outputs
 
 - **Stage a portable HF variant** (dry run; uploads only with explicit `-Publish`; blocks `.bin` EP-context sidecars and `EPContext` ONNX nodes):
+  Put the selected graph at `champion.onnx` in the artifact directory. Each run gets a fresh
+  staging folder and a separate SHA-256 report. Publishing requires a declared variant alias;
+  unregistered aliases are only supported in dry runs.
+
   ```powershell
   .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -ShortName silero-vad -Variant int8
   ```
