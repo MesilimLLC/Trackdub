@@ -15,7 +15,7 @@
     },
     "translation": {
       "modelId": "google/madlad400-3b-mt",
-      "variant": "quantized",
+      "variant": "int4-kv",
       "provider": "cuda",
       "revision": "67037ad42f58d6c0fc3dafaa45f3ec97a46e7eb9"
     },

@@ -106,7 +106,8 @@ public sealed class CliMachineBoundaryTests
         Assert.Equal("zh", preset.TargetLanguage);
         Assert.Equal("qwen3-tts-1.7b-customvoice", preset.Models!["tts"]);
         Assert.Equal("cuda", providers!["tts"]);
-        Assert.Equal("quantized", variants!["translation"]);
+        Assert.Equal("int4-kv", variants!["translation"]);
+        Assert.Equal("default", variants["tts"]);
         foreach (string alias in preset.Models.Values)
             Assert.Contains(models, model => model.GetProperty("aliases").EnumerateArray().Any(a => a.GetString() == alias));
     }
