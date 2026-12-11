@@ -15,6 +15,7 @@ public sealed class RuntimeProviderTokenCompatibilityTests
     [InlineData("tensorrt", ExecutionProviderKind.TensorRt)]
     [InlineData("trt-rtx", ExecutionProviderKind.TensorRTRtx)]
     [InlineData("tensorrt-rtx", ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("amdgpu", ExecutionProviderKind.AmdGpu)]
     [InlineData("migraphx", ExecutionProviderKind.Migraphx)]
     [InlineData("rocm", ExecutionProviderKind.Migraphx)]
     [InlineData("openvino", ExecutionProviderKind.OpenVino)]
@@ -55,10 +56,12 @@ public sealed class RuntimeProviderTokenCompatibilityTests
     }
 
     [Theory]
+    [InlineData("windows-ml", ExecutionProviderKind.AmdGpu, true)]
+    [InlineData("onnxruntime-migraphx", ExecutionProviderKind.AmdGpu, false)]
     [InlineData("onnxruntime-dnnl", ExecutionProviderKind.Dnnl, true)]
     [InlineData("onnxruntime-dnnl", ExecutionProviderKind.Cpu, false)]
     [InlineData("onnxruntime-cpu", ExecutionProviderKind.Dnnl, false)]
-    public void IsExpectedRuntimeCompatible_uses_canonical_dnnl_manifest_token(
+    public void IsExpectedRuntimeCompatible_distinguishes_execution_providers(
         string expectedRuntime,
         ExecutionProviderKind provider,
         bool expected)
@@ -72,6 +75,19 @@ public sealed class RuntimeProviderTokenCompatibilityTests
     public void ToManifestToken_uses_canonical_dnnl_expected_runtime_token()
     {
         Assert.Equal("onnxruntime-dnnl", RuntimeProviderTokenCompatibility.ToManifestToken(ExecutionProviderKind.Dnnl));
+    }
+
+    [Fact]
+    public void AmdGpuIsReservedForHardwareValidationAndNotAllowedForAnyStage()
+    {
+        foreach (StageRuntimeRequirements stage in StageRuntimeRequirementsCatalog.All.Values)
+        {
+            Assert.DoesNotContain(ExecutionProviderKind.AmdGpu, stage.AllowedProvidersThisMilestone);
+            if (stage.AllowedProvidersByEngineFamily is { } families)
+            {
+                Assert.All(families.Values, providers => Assert.DoesNotContain(ExecutionProviderKind.AmdGpu, providers));
+            }
+        }
     }
 
     [Fact]

@@ -89,6 +89,15 @@ public sealed class GenAiNativeCompatibilityTests
     }
 
     [Fact]
+    public void WindowsMl25RequiresTheMatchingOrtAndGenAiVersions()
+    {
+        var pair = new NativePairManifest("WindowsML", "2.5.96", "1.28.3", "WinML", "0.20.0", "win-x64", "ort", "genai");
+        Assert.True(GenAiNativeRuntimeSelection.IsSupported(pair));
+        Assert.False(GenAiNativeRuntimeSelection.IsSupported(pair with { OrtVersion = "1.27.1" }));
+        Assert.False(GenAiNativeRuntimeSelection.IsSupported(pair with { GenAiVersion = "0.19.0" }));
+    }
+
+    [Fact]
     public void ReplacedNativeFileInvalidatesProvenance()
     {
         WithFiles((directory, ort, genAi) =>

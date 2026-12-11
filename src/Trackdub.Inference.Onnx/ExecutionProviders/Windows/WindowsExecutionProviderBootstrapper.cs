@@ -8,6 +8,7 @@ using Trackdub.Inference.Onnx.Qnn;
 using Trackdub.Inference.Onnx.TensorRtRtx;
 using Trackdub.Inference.Onnx.VitisAi;
 using Trackdub.Inference.Onnx.WindowsMl;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 using Microsoft.ML.OnnxRuntime;
 using System.Runtime.Versioning;
 
@@ -297,31 +298,21 @@ public sealed class WindowsExecutionProviderBootstrapper : IExecutionProviderBoo
         bool allowProviderDownloads,
         CancellationToken cancellationToken)
     {
-        if (provider is not (ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.Qnn or ExecutionProviderKind.VitisAi))
+        // Session-driven bootstrap checks installed providers only; downloads require consent.
+        _ = allowProviderDownloads;
+        if (provider is ExecutionProviderKind.AmdGpu)
+        {
+            const string reason = AmdGpuProviderConstants.HardwareProbeOnlyDetail;
+            return new(provider, ExecutionProviderKind.Cpu, Succeeded: false, Detail: reason, FailureReason: reason);
+        }
+
+        Task<WinMlCatalogBootstrapResult>? registration = RegisterInstalledCatalogEp(provider, cancellationToken);
+        if (registration is null)
         {
             return null;
         }
 
-        // Bootstrap never triggers downloads — that path requires explicit user consent
-        // via ILicenseConsentService (surfaced in Model Manager). Pass false unconditionally
-        // so that session-driven bootstrap cannot silently install vendor EPs.
-        _ = allowProviderDownloads; // intentionally ignored here
-        const bool allowDownloadsDuringBootstrap = false;
-
-        WinMlCatalogBootstrapResult bootstrap = provider switch
-        {
-            ExecutionProviderKind.OpenVinoCatalog => await _openVinoCatalog
-                .EnsureRegisteredAsync(allowDownloadsDuringBootstrap, cancellationToken)
-                .ConfigureAwait(false),
-            ExecutionProviderKind.Qnn => await _qnnCatalog
-                .EnsureRegisteredAsync(allowDownloadsDuringBootstrap, cancellationToken)
-                .ConfigureAwait(false),
-            ExecutionProviderKind.VitisAi => await _vitisAiCatalog
-                .EnsureRegisteredAsync(allowDownloadsDuringBootstrap, cancellationToken)
-                .ConfigureAwait(false),
-            _ => throw new InvalidOperationException("Unexpected WinML catalog provider.")
-        };
-
+        WinMlCatalogBootstrapResult bootstrap = await registration.ConfigureAwait(false);
         return new ExecutionProviderBootstrapResult(
             provider,
             provider,
@@ -329,6 +320,16 @@ public sealed class WindowsExecutionProviderBootstrapper : IExecutionProviderBoo
             bootstrap.Detail,
             bootstrap.Succeeded ? null : bootstrap.Detail);
     }
+
+    private Task<WinMlCatalogBootstrapResult>? RegisterInstalledCatalogEp(
+        ExecutionProviderKind provider, CancellationToken cancellationToken) =>
+        provider switch
+        {
+            ExecutionProviderKind.OpenVinoCatalog => _openVinoCatalog.EnsureRegisteredAsync(false, cancellationToken),
+            ExecutionProviderKind.Qnn => _qnnCatalog.EnsureRegisteredAsync(false, cancellationToken),
+            ExecutionProviderKind.VitisAi => _vitisAiCatalog.EnsureRegisteredAsync(false, cancellationToken),
+            _ => null
+        };
 
     private async Task<ExecutionProviderBootstrapResult> ResolveDnnlAsync(
         ExecutionProviderKind provider,

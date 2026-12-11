@@ -26,7 +26,7 @@ public static class OnnxRuntimeBuildCapabilities
             ExecutionProviderKind.DirectMl or
             ExecutionProviderKind.OpenVinoCatalog or
             ExecutionProviderKind.Qnn or
-            ExecutionProviderKind.VitisAi => SupportsWindowsMlRoutes,
+            ExecutionProviderKind.VitisAi or ExecutionProviderKind.AmdGpu => SupportsWindowsMlRoutes,
 
             ExecutionProviderKind.Migraphx => SupportsWindowsMlRoutes || SupportsLinuxNativeRoutes,
 

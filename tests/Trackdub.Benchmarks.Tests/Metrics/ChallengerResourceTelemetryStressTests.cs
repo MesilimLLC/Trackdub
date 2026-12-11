@@ -229,46 +229,38 @@ public sealed class ChallengerResourceTelemetryStressTests
 
     [Trait("Category", "Slow")]
     [Fact]
-    public void CaptureProcess_RapidMultiThreadedInvocation_DoesNotLeakHandlesOrDeadlock()
+    public async Task CaptureProcess_RapidMultiThreadedInvocation_DoesNotLeakHandlesOrDeadlock()
     {
         const int threadCount = 20;
         const int iterationsPerThread = 25;
-        const int totalInvocations = threadCount * iterationsPerThread; // 500 invocations
+        var snapshots = new ResourceTelemetrySnapshot[threadCount * iterationsPerThread];
+        var handleCounts = new int[2];
+        TimeSpan rendezvousTimeout = TimeSpan.FromSeconds(30);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
-        using var procBefore = Process.GetCurrentProcess();
-        procBefore.Refresh();
-        int initialHandleCount = procBefore.HandleCount;
-
-        var exceptions = new System.Collections.Concurrent.ConcurrentBag<Exception>();
-        var snapshots = new ResourceTelemetrySnapshot[totalInvocations];
-
-        using var barrier = new Barrier(threadCount);
-
-        Parallel.For(0, threadCount, new ParallelOptions { MaxDegreeOfParallelism = threadCount }, threadIdx =>
+        // Sample both boundaries with all workers alive and parked at the same barrier.
+        // Otherwise test-created thread handles skew the process-wide count.
+        using var process = Process.GetCurrentProcess();
+        using var barrier = new Barrier(threadCount, phase =>
         {
-            try
-            {
-                barrier.SignalAndWait(TimeSpan.FromSeconds(10));
-                for (int i = 0; i < iterationsPerThread; i++)
-                {
-                    int index = (threadIdx * iterationsPerThread) + i;
-                    snapshots[index] = ResourceTelemetry.CaptureProcess();
-                }
-            }
-            catch (OperationCanceledException ex)
-            {
-                exceptions.Add(ex);
-            }
-            catch (InvalidOperationException ex)
-            {
-                exceptions.Add(ex);
-            }
+            process.Refresh();
+            handleCounts[phase.CurrentPhaseNumber] = process.HandleCount;
         });
 
-        Assert.Empty(exceptions);
+        Task[] workers = Enumerable.Range(0, threadCount).Select(threadIndex => Task.Factory.StartNew(() =>
+        {
+            Assert.True(barrier.SignalAndWait(rendezvousTimeout, cancellationToken), "Workers did not reach the start barrier.");
+            for (int i = 0; i < iterationsPerThread; i++)
+            {
+                snapshots[(threadIndex * iterationsPerThread) + i] = ResourceTelemetry.CaptureProcess();
+            }
+            Assert.True(barrier.SignalAndWait(rendezvousTimeout, cancellationToken), "Workers did not reach the finish barrier.");
+        }, cancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+
+        await Task.WhenAll(workers);
 
         // Verify validity of all captured snapshots
-        for (int i = 0; i < totalInvocations; i++)
+        for (int i = 0; i < snapshots.Length; i++)
         {
             ResourceTelemetrySnapshot s = snapshots[i];
             Assert.NotNull(s);
@@ -279,18 +271,10 @@ public sealed class ChallengerResourceTelemetryStressTests
             Assert.True(s.Gen1Collections >= s.Gen2Collections, $"Gen1 >= Gen2 at index {i}");
         }
 
-        // Wait for pending finalizers to settle before handle count check
-        GC.WaitForPendingFinalizers();
-
-        using var procAfter = Process.GetCurrentProcess();
-        procAfter.Refresh();
-        int finalHandleCount = procAfter.HandleCount;
-
-        // Process.GetCurrentProcess().Dispose() should clean up any duplicated process handles.
-        // Tolerating a small runtime threadpool/CLR jitter delta of 150 handles.
-        int handleDelta = Math.Abs(finalHandleCount - initialHandleCount);
+        // Only growth suggests a leak; preserve the existing allowance for runtime noise.
+        int handleDelta = handleCounts[1] - handleCounts[0];
         Assert.True(handleDelta < 150,
-            $"Potential handle leak: initial handles = {initialHandleCount}, final handles = {finalHandleCount}, delta = {handleDelta}");
+            $"Potential handle leak: initial handles = {handleCounts[0]}, final handles = {handleCounts[1]}, delta = {handleDelta}");
     }
 
     // =========================================================================

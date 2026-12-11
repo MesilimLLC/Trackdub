@@ -542,13 +542,7 @@ internal sealed class RuntimePlanFactory
         bool requirePreferredExecutionProvider,
         bool preferMigraphxOnAmdGpu)
     {
-        IReadOnlyList<ExecutionProviderKind> allowedProviders = requirements.AllowedProvidersThisMilestone;
-        if (requirements.AllowedProvidersByEngineFamily is not null &&
-            requirements.AllowedProvidersByEngineFamily.TryGetValue(entry.EngineFamily, out IReadOnlyList<ExecutionProviderKind>? engineFamilyProviders))
-        {
-            allowedProviders = engineFamilyProviders;
-        }
-
+        IReadOnlyList<ExecutionProviderKind> allowedProviders = ResolveAllowedProviders(requirements, entry);
         if (requirePreferredExecutionProvider && preferredExecutionProvider is ExecutionProviderKind requiredProvider)
         {
             if (allowedProviders.Contains(requiredProvider))
@@ -562,21 +556,22 @@ internal sealed class RuntimePlanFactory
 
         // Family overrides may intentionally change priority (for example, DirectML
         // before an expensive TensorRT RTX compile for Qwen ASR).
-        var availableProviders = allowedProviders
-            .Where(provider => Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider));
+        var availableProviders = allowedProviders.Where(provider =>
+            Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider));
 
-        IReadOnlyList<ExecutionProviderKind> ordered = availableProviders.ToArray();
-
-        if (preferredExecutionProvider is ExecutionProviderKind preferred
-            && allowedProviders.Contains(preferred))
-        {
-            ordered = availableProviders
-                .OrderByDescending(p => p == preferred)
-                .ToArray();
-        }
+        IReadOnlyList<ExecutionProviderKind> ordered = availableProviders
+            .OrderByDescending(provider => provider == preferredExecutionProvider)
+            .ToArray();
 
         return MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu);
     }
+
+    private static IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(
+        StageRuntimeRequirements requirements, BundledModelManifestEntry entry) =>
+        requirements.AllowedProvidersByEngineFamily is { } families &&
+        families.TryGetValue(entry.EngineFamily, out var providers)
+            ? providers
+            : requirements.AllowedProvidersThisMilestone;
 
     private static bool IsPreferredProviderForbiddenForEngine(
         StageRuntimeRequirements requirements,

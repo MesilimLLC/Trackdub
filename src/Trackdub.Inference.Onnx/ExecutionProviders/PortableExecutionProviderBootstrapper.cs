@@ -82,6 +82,7 @@ public sealed class PortableExecutionProviderBootstrapper : IExecutionProviderBo
             ExecutionProviderKind.TensorRt or
             ExecutionProviderKind.Migraphx or
             ExecutionProviderKind.Qnn or
+            ExecutionProviderKind.AmdGpu or
             ExecutionProviderKind.VitisAi =>
                 new(provider, ExecutionProviderKind.Cpu, Succeeded: false,
                     Detail: $"{provider} is not available in the portable net11.0 build. Falling back to CPU.",

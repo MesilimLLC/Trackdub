@@ -1311,22 +1311,9 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         };
 
     private static string FormatExecutionProvider(ExecutionProviderKind provider) =>
-        provider switch
-        {
-            ExecutionProviderKind.Cpu => "cpu",
-            ExecutionProviderKind.DirectMl => "dml",
-            ExecutionProviderKind.Migraphx => "migraphx",
-            ExecutionProviderKind.TensorRTRtx => "trt-rtx",
-            ExecutionProviderKind.OpenVino => "openvino",
-            ExecutionProviderKind.CoreMl => "coreml",
-            ExecutionProviderKind.Cuda => "cuda",
-            ExecutionProviderKind.TensorRt => "tensorrt",
-            ExecutionProviderKind.Dnnl => "dnnl",
-            ExecutionProviderKind.Qnn => "qnn",
-            ExecutionProviderKind.OpenVinoCatalog => "openvino-catalog",
-            ExecutionProviderKind.VitisAi => "vitisai",
-            _ => throw new ArgumentOutOfRangeException(nameof(provider), provider, "Unknown execution provider.")
-        };
+        provider is ExecutionProviderKind.TensorRTRtx
+            ? ExecutionProviderTokens.ToCanonicalTag(provider)
+            : ProviderNames.FormatProviderLabel(provider);
 
     private static BenchmarkMeasurements EmptyMeasurements() =>
         new(

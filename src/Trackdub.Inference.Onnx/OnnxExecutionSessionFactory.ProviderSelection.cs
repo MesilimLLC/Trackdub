@@ -290,6 +290,7 @@ internal static partial class OnnxExecutionSessionFactory
             ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options),
             ExecutionProviderKind.OpenVinoCatalog => CreateOpenVinoCatalogSelection(options),
             ExecutionProviderKind.Qnn => CreateQnnSelection(options),
+            ExecutionProviderKind.AmdGpu => CreateAmdGpuSelection(options),
             ExecutionProviderKind.VitisAi => CreateVitisAiSelection(options),
             _ => null,
         };
@@ -426,6 +427,21 @@ internal static partial class OnnxExecutionSessionFactory
         ExecutionProviderKind selectedProvider =
             WinMlCatalog.WinMlCatalogSessionOptionsExtensions.AppendQnnOrFallback(options);
         return new SessionOptionsSelection(options, selectedProvider);
+    }
+
+    private static SessionOptionsSelection CreateAmdGpuSelection(SessionOptions options)
+    {
+        try
+        {
+            return WinMlCatalog.AmdGpuOrtDevice.TryAppend(options, out string? failure)
+                ? new(options, ExecutionProviderKind.AmdGpu)
+                : new(options, ExecutionProviderKind.Cpu, failure);
+        }
+        catch
+        {
+            options.Dispose();
+            throw;
+        }
     }
 
     private static SessionOptionsSelection CreateVitisAiSelection(SessionOptions options)
