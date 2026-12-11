@@ -7,7 +7,8 @@
     run_context.json from Invoke-AutoOptimizeRun.ps1 records the baseline graph, which an
     optimized champion never matches. Once the auto-optimize loop has produced and verified a
     champion, run this script to write champion_record.json beside run_context.json with the
-    run's model and component and the champion's relative path and SHA-256.
+    run's model and component, the champion's relative path and SHA-256, and the path and
+    SHA-256 of every external-data file the champion references.
     Promote-WinmlArtifact.ps1 refuses to stage or bind a champion that does not match it.
 
 .PARAMETER ArtifactDir
@@ -27,6 +28,8 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'WinmlCommon.ps1')
 
 function Resolve-ChampionPath {
     param([string] $Root, [string] $Requested)
@@ -54,7 +57,8 @@ $record = [ordered]@{
     component     = $context.component
     champion      = $champion.Relative
     sha256        = (Get-FileHash -LiteralPath $champion.Full -Algorithm SHA256).Hash.ToLowerInvariant()
+    sidecars      = @(Get-WinmlChampionSidecars -Root $root -Champion $champion.Full -PythonExe (Get-WinmlPythonPath))
     confirmed_utc = (Get-Date).ToUniversalTime().ToString('o')
 }
-$record | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'champion_record.json') -Encoding UTF8
+$record | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $root 'champion_record.json') -Encoding UTF8
 Write-Host "Confirmed $($champion.Relative) for $($record.model_id) / $($record.component) (sha256 $($record.sha256))."

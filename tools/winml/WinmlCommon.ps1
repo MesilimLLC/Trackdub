@@ -480,6 +480,30 @@ function Test-HasEpContextNode {
     return $null
 }
 
+function Get-WinmlChampionSidecars {
+    param([Parameter(Mandatory)] [string] $Root, [Parameter(Mandatory)] [string] $Champion, [Parameter(Mandatory)] [string] $PythonExe)
+    # The champion's weights can live in external-data files; a confirmation that hashed only
+    # the graph would let replaced weights through, so each sidecar is recorded with its hash.
+    $probe = Join-Path $PSScriptRoot 'onnx_external_data_probe.py'
+    $payload = (& $PythonExe -I $probe $Champion --locations-json 2>$null) -join "`n"
+    if ($LASTEXITCODE -ne 0) { throw "Failed to read external-data locations from $Champion." }
+    $graphDir = Split-Path -Parent $Champion
+    $sidecars = foreach ($location in @(ConvertFrom-Json -InputObject $payload)) {
+        $full = [IO.Path]::GetFullPath([IO.Path]::Combine($graphDir, [string]$location))
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { throw "External data '$location' of $Champion is missing." }
+        [pscustomobject]@{
+            path   = [IO.Path]::GetRelativePath($Root, $full).Replace('\', '/')
+            sha256 = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+    }
+    return @($sidecars | Sort-Object path)
+}
+
+function ConvertTo-WinmlSidecarSignature {
+    param([object[]] $Sidecars)
+    return (@($Sidecars | ForEach-Object { "$($_.path)=$($_.sha256)".ToLowerInvariant() } | Sort-Object) -join ';')
+}
+
 function Get-OnnxReferencedSidecars {
     param([Parameter(Mandatory)] [string] $ArtifactDir, [string] $PythonExe)
     $referenced = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)

@@ -122,7 +122,11 @@ def location_entries(tensor):
 
 
 def external_locations(model):
-    locations = (entry.value for tensor in model_tensors(model) for entry in location_entries(tensor) if entry.value)
+    # Only a tensor whose data actually lives outside the graph (data_location == EXTERNAL)
+    # makes a file a real sidecar; a stale external_data entry on an inline tensor does not.
+    locations = (entry.value for tensor in model_tensors(model)
+                 if tensor.data_location == onnx.TensorProto.EXTERNAL
+                 for entry in location_entries(tensor) if entry.value)
     return list(dict.fromkeys(locations))
 
 

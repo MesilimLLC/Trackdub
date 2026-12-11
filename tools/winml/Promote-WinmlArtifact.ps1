@@ -8,7 +8,8 @@
       - HfVariant: verifies commercial_use_verified and Test-IsPortableOnnxArtifact (rejects
         EP-compiled .bin / EPContext graphs), verifies run_context.json provenance ties the
         artifact to -ModelId/-Component, stages the manifest variant's full file set, places
-        the champion in its declared graph slot, writes SHA-256 JSON, and invokes
+        the champion in its declared graph slot (-Slot picks it when the run's input graph is
+        not the variant's entry), writes SHA-256 JSON, and invokes
         Publish-TrackdubPackVariant.ps1 (-DryRun by default unless -Publish is passed).
       - OliveRecipe: generates a Trackdub-convention Olive recipe JSON with ${MODEL_ROOT}
         placeholders plus a manifest recipe_bindings snippet. The input model is the verified
@@ -41,6 +42,7 @@ param(
     [string] $Precision = 'int8',
 
     [string] $Component,
+    [string] $Slot,
     [string] $ShortName,
     [string] $Variant,
     [string] $ChampionOnnx,
@@ -141,7 +143,17 @@ function Assert-ChampionRecord {
     $relative = [IO.Path]::GetRelativePath((Resolve-Path -LiteralPath $Dir).ProviderPath, $Champion).Replace('\', '/')
     $hash = (Get-FileHash -LiteralPath $Champion -Algorithm SHA256).Hash
     $mismatch = Get-ChampionRecordMismatch -Record $record -Context $Context -Relative $relative -Hash $hash
+    if (-not $mismatch) { $mismatch = Get-ChampionSidecarMismatch -Record $record -Dir $Dir -Champion $Champion }
     if ($mismatch) { throw "Champion does not match champion_record.json ($mismatch). Re-run Confirm-WinmlChampion.ps1 for the intended graph." }
+}
+
+function Get-ChampionSidecarMismatch {
+    param([object] $Record, [string] $Dir, [string] $Champion)
+    $root = (Resolve-Path -LiteralPath $Dir).ProviderPath
+    $current = Get-WinmlChampionSidecars -Root $root -Champion $Champion -PythonExe (Get-WinmlPythonPath)
+    $recorded = @(Get-OptionalProp -Obj $Record -Name 'sidecars')
+    if ((ConvertTo-WinmlSidecarSignature -Sidecars $current) -eq (ConvertTo-WinmlSidecarSignature -Sidecars $recorded)) { return $null }
+    return 'external-data files differ from the confirmed set'
 }
 
 function Get-ChampionRecordMismatch {
@@ -167,8 +179,10 @@ function Assert-UnambiguousDestination {
     # input's own slot would leave the entry unchanged, so the caller must pick the slot.
     $entry = ConvertTo-ManifestRelativePath -Path ([string]$SelectedVariant.entry_path)
     $inputKeptInOwnSlot = $Destination -eq $Component -and $Destination -ne $entry
-    if ($script:Component -or -not $inputKeptInOwnSlot) { return }
-    throw "The champion's input '$Component' is a separate graph from variant '$($SelectedVariant.alias)' entry '$entry'. Pass -Component $entry to replace the entry, or -Component $Component to stage it in its own slot."
+    if ($script:Slot -or -not $inputKeptInOwnSlot) { return }
+    # -Slot only chooses where the champion lands; -Component stays the run's input graph so
+    # run_context.json provenance still matches.
+    throw "The champion's input '$Component' is a separate graph from variant '$($SelectedVariant.alias)' entry '$entry'. Pass -Slot $entry to replace the entry, or -Slot $Component to stage it in its own slot."
 }
 
 function Assert-ArtifactProvenance {
@@ -549,7 +563,8 @@ function Invoke-HfVariantPromotion {
     $primaryEntry = [string]$stageVariant.entry_path
     if (-not $primaryEntry) { throw "Variant '$Variant' has no declared entry path." }
     $downloadFiles = @(Get-ManifestDownloadFiles -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant) + @($primaryEntry)
-    $destRel = Resolve-PromotedComponentPath -Component $compRel -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant -RequiredFiles $downloadFiles
+    $slotRel = if ($Slot) { ConvertTo-ManifestRelativePath -Path $Slot } else { $compRel }
+    $destRel = Resolve-PromotedComponentPath -Component $slotRel -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant -RequiredFiles $downloadFiles
 
     Assert-ChampionRecord -Dir $ArtifactDir -Champion $championOnnx -Context $context
     Assert-UnambiguousDestination -Component $compRel -Destination $destRel -SelectedVariant $stageVariant
