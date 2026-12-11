@@ -80,7 +80,7 @@ function Invoke-WinmlPythonProbe {
     param([Parameter(Mandatory)] [string] $PythonExe, [int] $TimeoutMs = 30000)
 
     $psi = [System.Diagnostics.ProcessStartInfo]::new($PythonExe)
-    foreach ($arg in @('-I', '-c', "import sys, sysconfig; print(f'{sys.version_info.major}.{sys.version_info.minor} {sysconfig.get_platform().lower()}')")) {
+    foreach ($arg in @('-I', '-c', "import sys, sysconfig; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro} {sysconfig.get_platform().lower()}')")) {
         $psi.ArgumentList.Add($arg)
     }
     $psi.RedirectStandardOutput = $true
@@ -99,6 +99,19 @@ function Invoke-WinmlPythonProbe {
     finally { $process.Dispose() }
 }
 
+function Get-WinmlSpecVersion {
+    param([string] $Spec)
+    # A path is not a version request, even if a directory name contains a version.
+    if ($Spec -match '^(?i:(?:cpython|pypy|python)[-@]?)?(3\.\d+(?:\.\d+)?)(?:-|$)') { return $Matches[1] }
+    return ''
+}
+
+function Test-WinmlPythonVersion {
+    param([string] $Actual, [string] $Requested)
+    # A legacy major.minor marker permits its patch releases; a new full version is exact.
+    return -not $Requested -or $Actual -eq $Requested -or $Actual.StartsWith("$Requested.", [StringComparison]::Ordinal)
+}
+
 function Test-WinmlPythonMatchesSpec {
     param([Parameter(Mandatory)] [string] $PythonExe, [Parameter(Mandatory)] [string] $Spec)
 
@@ -109,8 +122,7 @@ function Test-WinmlPythonMatchesSpec {
     $wantedArch = Get-WinmlSpecArchitecture -Spec $Spec
     if (-not $wantedArch) { $wantedArch = Get-WinmlSpecArchitecture -Spec (Get-WinmlDefaultPythonSpec) }
     if ($wantedArch -ne $existing.arch) { return $false }
-    if ($Spec -match '3\.(\d+)' -and $existing.version -ne "3.$($Matches[1])") { return $false }
-    return $true
+    return Test-WinmlPythonVersion -Actual $existing.version -Requested (Get-WinmlSpecVersion -Spec $Spec)
 }
 
 function ConvertTo-WinmlPythonSpec {
@@ -150,7 +162,9 @@ function Test-WinmlPythonMatchesMarker {
         return Test-WinmlPythonMatchesSpec -PythonExe $PythonExe -Spec ([string]$Marker['python_spec'])
     }
     $existing = Get-WinmlPythonIdentity -PythonExe $PythonExe
-    return $null -ne $existing -and $existing.version -eq $version -and $existing.arch -eq $arch
+    return $null -ne $existing -and $existing.arch -eq $arch -and
+        (Test-WinmlPythonVersion -Actual $existing.version -Requested $version) -and
+        (Test-WinmlPythonVersion -Actual $existing.version -Requested (Get-WinmlSpecVersion -Spec $Marker['python_spec']))
 }
 
 function Get-WinmlPythonIdentity {
