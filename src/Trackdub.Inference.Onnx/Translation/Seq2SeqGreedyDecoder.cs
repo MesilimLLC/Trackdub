@@ -64,12 +64,13 @@ internal static class Seq2SeqGreedyDecoder
         ExecutionProviderKind? provider,
         CancellationToken cancellationToken,
         bool staticShapes = false,
-        int noRepeatNgramSize = 0) =>
+        int noRepeatNgramSize = 0,
+        Func<IReadOnlyList<long>, float>? endOfSentenceBias = null) =>
         !staticShapes && SupportsKeyValueCache(decoderSession)
             ? DecodeWithCache(decoderSession, encoderHiddenStates, encoderAttentionMask, decoderStartTokenId,
-                endOfSentenceTokenId, padTokenId, maxSteps, provider, cancellationToken, noRepeatNgramSize)
+                endOfSentenceTokenId, padTokenId, maxSteps, provider, cancellationToken, noRepeatNgramSize, endOfSentenceBias)
             : DecodeWithoutCache(decoderSession, encoderHiddenStates, encoderAttentionMask, decoderStartTokenId,
-                endOfSentenceTokenId, padTokenId, maxSteps, provider, cancellationToken, staticShapes, noRepeatNgramSize);
+                endOfSentenceTokenId, padTokenId, maxSteps, provider, cancellationToken, staticShapes, noRepeatNgramSize, endOfSentenceBias);
 
     private static List<long> DecodeWithCache(
         InferenceSession decoderSession,
@@ -81,7 +82,8 @@ internal static class Seq2SeqGreedyDecoder
         int maxSteps,
         ExecutionProviderKind? provider,
         CancellationToken cancellationToken,
-        int noRepeatNgramSize)
+        int noRepeatNgramSize,
+        Func<IReadOnlyList<long>, float>? endOfSentenceBias)
     {
         var generated = new List<long>();
         var maskTensor = new DenseTensor<long>(encoderAttentionMask, [1, encoderAttentionMask.Length]);
@@ -130,7 +132,9 @@ internal static class Seq2SeqGreedyDecoder
                     logits,
                     logits.Dimensions[1] - 1,
                     padTokenId,
-                    BannedNgramContinuations(generated, noRepeatNgramSize));
+                    BannedNgramContinuations(generated, noRepeatNgramSize),
+                    endOfSentenceTokenId,
+                    endOfSentenceBias?.Invoke(generated) ?? 0f);
                 if (nextToken < 0 || nextToken == endOfSentenceTokenId)
                 {
                     break;
@@ -186,7 +190,8 @@ internal static class Seq2SeqGreedyDecoder
         ExecutionProviderKind? provider,
         CancellationToken cancellationToken,
         bool staticShapes,
-        int noRepeatNgramSize)
+        int noRepeatNgramSize,
+        Func<IReadOnlyList<long>, float>? endOfSentenceBias)
     {
         var tokens = new List<long> { decoderStartTokenId };
         var maskTensor = new DenseTensor<long>(encoderAttentionMask, [1, encoderAttentionMask.Length]);
@@ -215,11 +220,14 @@ internal static class Seq2SeqGreedyDecoder
             // from the device every step.
             using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs =
                 decoderSession.RunWithRetry(inputs, cancellationToken: cancellationToken, provider: provider, outputNames: LogitsOutput);
+            IReadOnlyList<long> generated = tokens.Skip(1).ToList();
             int nextToken = ArgMaxAtPosition(
                 outputs.Single(static value => value.Name == "logits").AsTensor<float>(),
                 tokens.Count - 1,
                 padTokenId,
-                BannedNgramContinuations(tokens.Skip(1).ToList(), noRepeatNgramSize));
+                BannedNgramContinuations(generated, noRepeatNgramSize),
+                endOfSentenceTokenId,
+                endOfSentenceBias?.Invoke(generated) ?? 0f);
             if (nextToken < 0 || nextToken == endOfSentenceTokenId)
             {
                 break;
@@ -289,7 +297,13 @@ internal static class Seq2SeqGreedyDecoder
         return banned;
     }
 
-    internal static int ArgMaxAtPosition(Tensor<float> logits, int position, int padTokenId, HashSet<int>? bannedTokens = null)
+    internal static int ArgMaxAtPosition(
+        Tensor<float> logits,
+        int position,
+        int padTokenId,
+        HashSet<int>? bannedTokens = null,
+        long boostedToken = -1,
+        float boost = 0f)
     {
         int vocabularySize = logits.Dimensions[2];
         int bestToken = -1;
@@ -299,9 +313,10 @@ internal static class Seq2SeqGreedyDecoder
             ReadOnlySpan<float> row = dense.Buffer.Span.Slice(position * vocabularySize, vocabularySize);
             for (int token = 0; token < row.Length; token++)
             {
-                if (token != padTokenId && row[token] > bestValue && bannedTokens?.Contains(token) != true)
+                float value = token == boostedToken ? row[token] + boost : row[token];
+                if (token != padTokenId && value > bestValue && bannedTokens?.Contains(token) != true)
                 {
-                    bestValue = row[token];
+                    bestValue = value;
                     bestToken = token;
                 }
             }
@@ -311,7 +326,7 @@ internal static class Seq2SeqGreedyDecoder
 
         for (int token = 0; token < vocabularySize; token++)
         {
-            float value = logits[0, position, token];
+            float value = logits[0, position, token] + (token == boostedToken ? boost : 0f);
             if (token != padTokenId && value > bestValue && bannedTokens?.Contains(token) != true)
             {
                 bestValue = value;
