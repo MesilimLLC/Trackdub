@@ -98,7 +98,12 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
             foreach (TranslationInputSegment segment in request.Segments.OrderBy(static segment => segment.Index))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                string translatedText = await TranslateWithinLengthBudgetAsync(sessionLease, tokenizer, request.TargetLanguage, targetLanguageTag, segment, cancellationToken).ConfigureAwait(false);
+                string translatedText = await TranslateSegmentAsync(
+                    sessionLease,
+                    tokenizer,
+                    targetLanguageTag,
+                    segment.Text,
+                    cancellationToken).ConfigureAwait(false);
 
                 translatedSegments.Add(new TranslatedTextSegment(
                     segment.Index,
@@ -175,7 +180,12 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                     effectivePlan, effectiveEncoderModelPath, effectiveDecoderModelPath, cancellationToken)
                     .ConfigureAwait(false))
                 {
-                    string translatedText = await TranslateWithinLengthBudgetAsync(sessionLease, tokenizer, request.TargetLanguage, targetLanguageTag, segment, cancellationToken).ConfigureAwait(false);
+                    string translatedText = await TranslateSegmentAsync(
+                        sessionLease,
+                        tokenizer,
+                        targetLanguageTag,
+                        segment.Text,
+                        cancellationToken).ConfigureAwait(false);
                     translated = new TranslatedTextSegment(
                         segment.Index, segment.StartSeconds, segment.EndSeconds, translatedText);
                     LastExecutionSummary = CreateExecutionSummary(effectivePlan, sessionLease);
@@ -191,7 +201,12 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                     .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "madlad", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = effectiveEncoderModelPath, Decoder = effectiveDecoderModelPath })
                     .ConfigureAwait(false))
                 {
-                    string translatedText = await TranslateWithinLengthBudgetAsync(sessionLease, tokenizer, request.TargetLanguage, targetLanguageTag, segment, cancellationToken).ConfigureAwait(false);
+                    string translatedText = await TranslateSegmentAsync(
+                        sessionLease,
+                        tokenizer,
+                        targetLanguageTag,
+                        segment.Text,
+                        cancellationToken).ConfigureAwait(false);
                     translated = new TranslatedTextSegment(
                         segment.Index, segment.StartSeconds, segment.EndSeconds, translatedText);
                     LastExecutionSummary = CreateExecutionSummary(effectivePlan, sessionLease);
@@ -297,8 +312,7 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
         string targetLanguageTag,
         string text,
         CancellationToken cancellationToken,
-        int? maxSteps = null,
-        Func<IReadOnlyList<long>, float>? endOfSentenceBias = null)
+        int? maxSteps = null)
     {
         long[] inputIds = tokenizer.EncodeSourceText(text, targetLanguageTag);
         long[] attentionMask = Enumerable.Repeat(1L, inputIds.Length).ToArray();
@@ -337,41 +351,12 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
             provider: sessionLease.SelectedProviderKind,
             cancellationToken,
             staticShapes,
-            NoRepeatNgramSize,
-            endOfSentenceBias);
+            NoRepeatNgramSize);
         string translatedText = tokenizer.DecodeTargetText(generatedTokens);
 
         return Task.FromResult(string.IsNullOrWhiteSpace(translatedText)
             ? string.Empty
             : translatedText);
-    }
-
-    private static async Task<string> TranslateWithinLengthBudgetAsync(
-        OnnxExecutionSessionFactory.OpusSessionLease sessionLease,
-        MadladTokenizerDecoder tokenizer,
-        string targetLanguage,
-        string targetLanguageTag,
-        TranslationInputSegment segment,
-        CancellationToken cancellationToken)
-    {
-        string translated = await TranslateSegmentAsync(
-            sessionLease, tokenizer, targetLanguageTag, segment.Text, cancellationToken).ConfigureAwait(false);
-        int? maxCharacters = TranslationLengthBudget.MaxCharacters(segment.EndSeconds - segment.StartSeconds, targetLanguage);
-        if (maxCharacters is not int limit || translated.Length <= limit)
-        {
-            return translated;
-        }
-
-        string shorter = await TranslateSegmentAsync(
-            sessionLease,
-            tokenizer,
-            targetLanguageTag,
-            segment.Text,
-            cancellationToken,
-            endOfSentenceBias: generated => tokenizer.DecodeTargetText(generated).Length >= limit
-                ? TranslationLengthBudget.EndOfSentenceBoost
-                : 0f).ConfigureAwait(false);
-        return shorter.Length > 0 && shorter.Length < translated.Length ? shorter : translated;
     }
 
     private static InputSet CreateEncoderInputs(
