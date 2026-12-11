@@ -62,19 +62,10 @@ function Get-ManifestVariants {
 }
 
 function Get-ManifestDownloadFiles {
-    param([Parameter(Mandatory)] [object] $ManifestEntry)
-    $files = [System.Collections.Generic.List[string]]::new()
-    $downloads = Get-OptionalProp -Obj $ManifestEntry -Name 'download_files'
-    if ($downloads) { foreach ($d in @($downloads)) { $files.Add([string]$d) } }
-    $sources = Get-OptionalProp -Obj $ManifestEntry -Name 'download_file_sources'
-    if ($sources) {
-        foreach ($prop in $sources.PSObject.Properties) {
-            if (-not ($files -contains $prop.Name)) { $files.Add($prop.Name) }
-        }
-    }
-    $bench = Get-OptionalProp -Obj $ManifestEntry -Name 'benchmark_entry'
-    if ($bench -and -not ($files -contains [string]$bench)) { $files.Add([string]$bench) }
-    return @($files)
+    param([object] $ManifestEntry, [object] $SelectedVariant)
+    $globalFiles = Get-OptionalProp -Obj $ManifestEntry -Name 'download_files'
+    $variantFiles = Get-OptionalProp -Obj $SelectedVariant -Name 'download_files'
+    return @(@($globalFiles) + @($variantFiles) | Where-Object { $_ } | Select-Object -Unique)
 }
 
 function Resolve-StageVariant {
@@ -192,17 +183,67 @@ for t in m.graph.initializer:
     return @($out | Where-Object { $_ } | ForEach-Object { "$_".Trim() })
 }
 
-function Get-ArtifactSiblingFile {
-    param(
-        [Parameter(Mandatory)] [string] $ArtifactDir,
-        [Parameter(Mandatory)] [string] $RelativePath
-    )
+function Join-SafePromotionPath {
+    param([string] $Root, [string] $RelativePath)
 
-    $direct = Join-Path $ArtifactDir ($RelativePath -replace '/', '\')
-    if (Test-Path -LiteralPath $direct) { return $direct }
-    $byName = Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File -Filter ([System.IO.Path]::GetFileName($RelativePath)) -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($byName) { return $byName.FullName }
-    return $null
+    # These paths identify pack files, never paths outside the pack or filesystem aliases.
+    if ([IO.Path]::IsPathRooted($RelativePath) -or $RelativePath -match '^\s*$|:') {
+        throw "Expected a relative promotion path: '$RelativePath'."
+    }
+
+    $candidate = [IO.Path]::GetFullPath($Root)
+    foreach ($part in ($RelativePath -split '[/\\]')) {
+        if ($part -match '^\s*$|[. ]$') {
+            throw "Invalid promotion path: '$RelativePath'."
+        }
+
+        $candidate = Join-Path $candidate $part
+        $item = Get-Item -LiteralPath $candidate -Force -ErrorAction SilentlyContinue
+        if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Links are not valid promotion files: '$RelativePath'."
+        }
+    }
+    return $candidate
+}
+
+function Copy-PromotionFile {
+    param([string] $Source, [string] $Destination)
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Destination) | Out-Null
+    Copy-Item -LiteralPath $Source -Destination $Destination
+}
+
+function Copy-PromotionExternalData {
+    param([object] $Graph, [string] $PythonExe)
+    $sourceDir = Split-Path -Parent $Graph.Source
+    $destinationDir = Split-Path -Parent $Graph.Destination
+    foreach ($location in (Get-OnnxExternalDataLocations -PythonExe $PythonExe -OnnxPath $Graph.Source)) {
+        $source = Join-SafePromotionPath -Root $sourceDir -RelativePath $location
+        $destination = Join-SafePromotionPath -Root $destinationDir -RelativePath $location
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "External data '$location' was not found next to the champion."
+        }
+        if (Test-Path -LiteralPath $destination) {
+            throw "External data '$location' would replace a staged file."
+        }
+        Copy-PromotionFile -Source $source -Destination $destination
+    }
+}
+
+function Copy-PromotionCompanions {
+    param([string[]] $Required, [object] $Paths, [string] $EntryPath)
+    foreach ($relativePath in $Required) {
+        if ($relativePath -eq $EntryPath) { continue }
+        $destination = Join-SafePromotionPath -Root $Paths.Stage -RelativePath $relativePath
+        if (Test-Path -LiteralPath $destination -PathType Leaf) { continue }
+        $source = Join-SafePromotionPath -Root $Paths.Artifact -RelativePath $relativePath
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            $source = Join-SafePromotionPath -Root $Paths.Cache -RelativePath $relativePath
+        }
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "Required manifest file '$relativePath' does not exist in the artifact or model cache."
+        }
+        Copy-PromotionFile -Source $source -Destination $destination
+    }
 }
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -256,43 +297,13 @@ if ($Target -eq 'HfVariant') {
     # Each promotion owns a fresh directory. Preserve every previous stage and its hashes.
     $promotionDir = Join-Path (Join-Path $resolvedStageRoot 'hf') ([Guid]::NewGuid().ToString('N'))
     $stageDir = Join-Path $promotionDir 'artifact'
-    $destOnnx = Join-Path $stageDir ($destRel -replace '/', '\')
-    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destOnnx) | Out-Null
-    Copy-Item -LiteralPath $championOnnx -Destination $destOnnx -Force
-
-    # External data: copy every location the graph actually references, preserving the
-    # relative path so the staged graph still finds its weights.
-    foreach ($location in (Get-OnnxExternalDataLocations -PythonExe $pythonExe -OnnxPath $championOnnx)) {
-        $sourceData = Get-ArtifactSiblingFile -ArtifactDir $ArtifactDir -RelativePath $location
-        if (-not $sourceData) {
-            $adjacent = Join-Path (Split-Path -Parent $championOnnx) ($location -replace '/', '\')
-            if (Test-Path -LiteralPath $adjacent) { $sourceData = $adjacent }
-        }
-        if (-not $sourceData) {
-            throw "External-data file '$location' referenced by champion.onnx was not found under $ArtifactDir."
-        }
-        $destData = Join-Path $stageDir ($location -replace '/', '\')
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destData) | Out-Null
-        Copy-Item -LiteralPath $sourceData -Destination $destData -Force
-    }
-
-    # Full manifest file set: multi-component models (Spleeter vocals+accompaniment,
-    # DeepFilterNet3 enc/erb_dec/df_dec) and non-ONNX assets (wav2vec2 vocab.json) must
-    # be staged alongside the champion or the variant is incomplete.
-    $downloadFiles = Get-ManifestDownloadFiles -ManifestEntry $m.manifest_entry
-    foreach ($relFile in $downloadFiles) {
-        if ($relFile -eq $destRel -or $relFile -eq $compRel) { continue }
-        $destFile = Join-Path $stageDir ($relFile -replace '/', '\')
-        if (Test-Path -LiteralPath $destFile) { continue }
-        $sourceFile = Get-ArtifactSiblingFile -ArtifactDir $ArtifactDir -RelativePath $relFile
-        if (-not $sourceFile) {
-            $cacheCandidate = Join-Path $m.cache_dir ($relFile -replace '/', '\')
-            if (Test-Path -LiteralPath $cacheCandidate) { $sourceFile = $cacheCandidate }
-        }
-        if (-not $sourceFile) { continue }
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destFile) | Out-Null
-        Copy-Item -LiteralPath $sourceFile -Destination $destFile -Force
-    }
+    $destOnnx = Join-SafePromotionPath -Root $stageDir -RelativePath $destRel
+    Copy-PromotionFile -Source $championOnnx -Destination $destOnnx
+    $graph = [pscustomobject]@{ Source = $championOnnx; Destination = $destOnnx }
+    Copy-PromotionExternalData -Graph $graph -PythonExe $pythonExe
+    $paths = [pscustomobject]@{ Stage = $stageDir; Artifact = $ArtifactDir; Cache = $m.cache_dir }
+    $downloadFiles = Get-ManifestDownloadFiles -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant
+    Copy-PromotionCompanions -Required $downloadFiles -Paths $paths -EntryPath $destRel
 
     $hashes = [ordered]@{}
     foreach ($f in (Get-ChildItem -LiteralPath $stageDir -Recurse -File)) {
