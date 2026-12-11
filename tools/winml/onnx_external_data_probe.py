@@ -1,6 +1,7 @@
 """List the distinct external-data locations of the ONNX graph at argv[1].
 
 Other modes:
+  --locations-json                 emit exact external-data locations as a JSON array.
   --rewrite OLD NEW [OLD NEW ...]  rewrite external-data locations in place, so a graph
                                    staged at a different depth points at its staged sidecars.
   --precision-report               print every reason the graph is not provably plain fp32:
@@ -9,6 +10,7 @@ Other modes:
                                    local functions), 8/4-bit integer weights, quantization
                                    operators, and values whose type cannot be inferred.
 """
+import json
 import re
 import sys
 
@@ -119,13 +121,10 @@ def location_entries(tensor):
     return [entry for entry in tensor.external_data if entry.key == "location"]
 
 
-def list_locations(model):
-    seen = []
-    for tensor in model_tensors(model):
-        for entry in location_entries(tensor):
-            if entry.value and entry.value not in seen:
-                seen.append(entry.value)
-                print(entry.value)
+def external_locations(model):
+    locations = (entry.value for tensor in model_tensors(model) for entry in location_entries(tensor) if entry.value)
+    return list(dict.fromkeys(locations))
+
 
 
 def rewrite_locations(model, path, values):
@@ -465,5 +464,8 @@ if mode == "--rewrite":
     rewrite_locations(loaded, graph_path, sys.argv[3:])
 elif mode == "--precision-report":
     precision_report(loaded)
+elif mode == "--locations-json":
+    print(json.dumps(external_locations(loaded)))
 else:
-    list_locations(loaded)
+    for location in external_locations(loaded):
+        print(location)

@@ -244,11 +244,12 @@ function Get-OnnxExternalDataLocations {
     )
 
     $probe = Join-Path $PSScriptRoot 'onnx_external_data_probe.py'
-    $out = & $PythonExe -I $probe $OnnxPath 2>&1
+    $out = & $PythonExe -I $probe $OnnxPath --locations-json 2>&1
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to read external-data locations from $OnnxPath (exit $LASTEXITCODE): $out"
     }
-    return @($out | Where-Object { $_ } | ForEach-Object { "$_".Trim() })
+    $payload = ($out | Where-Object { $_ -is [string] }) -join "`n"
+    return @(ConvertFrom-Json -InputObject $payload -ErrorAction Stop)
 }
 
 function Resolve-PromotionFullPath {
@@ -330,10 +331,27 @@ function Set-PromotionClaim {
     (Get-PromotionClaims)[[IO.Path]::GetFullPath($Destination)] = [IO.Path]::GetFullPath($Source)
 }
 
+function Test-PromotionFilePath {
+    param([string] $Destination, [System.Collections.Generic.Dictionary[string, string]] $Claims)
+    if (Test-Path -LiteralPath $Destination -PathType Container) { return $false }
+    $parent = [IO.Path]::GetDirectoryName($Destination)
+    while ($parent) {
+        if ($Claims.ContainsKey($parent) -or (Test-Path -LiteralPath $parent -PathType Leaf)) { return $false }
+        $parent = [IO.Path]::GetDirectoryName($parent)
+    }
+    return $true
+}
+
 function Test-PromotionDestinationAvailable {
     param([string] $Source, [string] $Destination)
     $claimed = $null
-    if (-not (Get-PromotionClaims).TryGetValue([IO.Path]::GetFullPath($Destination), [ref]$claimed)) { return $true }
+    $claims = Get-PromotionClaims
+    $fullDestination = [IO.Path]::GetFullPath($Destination)
+    if (-not (Test-PromotionFilePath -Destination $fullDestination -Claims $claims)) { return $false }
+    if (-not $claims.TryGetValue($fullDestination, [ref]$claimed)) {
+        if (-not (Test-Path -LiteralPath $fullDestination -PathType Leaf)) { return $true }
+        $claimed = $fullDestination
+    }
     if ($claimed -eq [IO.Path]::GetFullPath($Source)) { return $true }
     return (Get-FileHash -LiteralPath $claimed -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
 }
