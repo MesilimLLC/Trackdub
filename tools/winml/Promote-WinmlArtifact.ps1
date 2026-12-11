@@ -132,7 +132,7 @@ function Assert-ArtifactProvenance {
     }
     if ($ExpectedComponent) {
         $contextComponent = [string](Get-OptionalProp -Obj $context -Name 'component')
-        if ($contextComponent -and -not $contextComponent.Equals($ExpectedComponent, [System.StringComparison]::OrdinalIgnoreCase)) {
+        if (-not $contextComponent.Equals($ExpectedComponent, [System.StringComparison]::OrdinalIgnoreCase)) {
             throw "Artifact provenance mismatch: run_context.json component '$contextComponent' does not match requested component '$ExpectedComponent'."
         }
     }
@@ -253,12 +253,9 @@ if ($Target -eq 'HfVariant') {
         }
     }
 
-    $stageDir = Join-Path $resolvedStageRoot "hf\$ShortName-$Variant"
-    # Clean the stage directory first: rerunning with a different component/champion/variant
-    # must not leave stale ONNX/sidecar files for the hash loop and hf upload to include.
-    if (Test-Path -LiteralPath $stageDir) {
-        Remove-Item -Recurse -Force -LiteralPath $stageDir
-    }
+    # Each promotion owns a fresh directory. Preserve every previous stage and its hashes.
+    $promotionDir = Join-Path (Join-Path $resolvedStageRoot 'hf') ([Guid]::NewGuid().ToString('N'))
+    $stageDir = Join-Path $promotionDir 'artifact'
     $destOnnx = Join-Path $stageDir ($destRel -replace '/', '\')
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destOnnx) | Out-Null
     Copy-Item -LiteralPath $championOnnx -Destination $destOnnx -Force
@@ -303,7 +300,7 @@ if ($Target -eq 'HfVariant') {
         $hashes[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     }
 
-    $hashFile = Join-Path $resolvedStageRoot "hashes-$ShortName-$Variant.json"
+    $hashFile = Join-Path $promotionDir "hashes.json"
     [pscustomobject]@{
         model_id    = $ModelId
         repo_id     = "tonythethompson/trackdub-$ShortName-$Variant"
