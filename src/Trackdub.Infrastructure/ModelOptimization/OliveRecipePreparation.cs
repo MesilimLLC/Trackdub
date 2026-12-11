@@ -49,6 +49,8 @@ internal static partial class OliveRecipePreparation
     /// </summary>
     public static string? FindTrtRtxProviderLibrary(string userDataRoot, Func<string, string?> getEnvironmentVariable)
     {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return null;
+
         string fileName = OperatingSystem.IsWindows() ? TrtRtxPluginFileNameWindows : TrtRtxPluginFileNameLinux;
 
         string? environmentDirectory = getEnvironmentVariable(TrtRtxEpDirectoryEnvironmentVariable);
@@ -64,15 +66,19 @@ internal static partial class OliveRecipePreparation
             return null;
         }
 
-        bool isArm64 = RuntimeInformation.OSArchitecture == Architecture.Arm64;
-        string runtimeIdentifier = OperatingSystem.IsWindows()
-            ? (isArm64 ? "win-arm64" : "win-x64")
-            : (isArm64 ? "linux-arm64" : "linux-x64");
+        string runtimeIdentifier = GetTrtRtxRuntimeIdentifier();
         return Directory.EnumerateDirectories(providersRoot)
             .OrderByDescending(directory => Version.TryParse(Path.GetFileName(directory), out Version? version) ? version : new Version(0, 0))
             .SelectMany(Directory.EnumerateDirectories)
             .Select(cudaDirectory => Path.Join(cudaDirectory, runtimeIdentifier, fileName))
             .FirstOrDefault(File.Exists);
+    }
+
+    private static string GetTrtRtxRuntimeIdentifier()
+    {
+        string platform = OperatingSystem.IsWindows() ? "win" : "linux";
+        string architecture = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+        return $"{platform}-{architecture}";
     }
 
     public static string? GetInputModelPath(JsonNode recipe) =>

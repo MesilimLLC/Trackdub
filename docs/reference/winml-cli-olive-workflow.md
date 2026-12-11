@@ -41,7 +41,7 @@ Creates `%LOCALAPPDATA%\Trackdub\tools\winml-cli-env` using `uv` with `cpython-3
 .\tools\winml\Audit-NonGenModels.ps1 -Wave Wave1
 ```
 
-Runs `winml inspect` and `winml analyze` across cached non-generative components and emits `build/winml-audit/compatibility-matrix.json` and `.md`. Uncached models are reported honestly as `not_downloaded` with the `dotnet run --project src/Trackdub.Tools -- ingest --model <id>` command.
+Runs a Python `onnx.load` metadata probe and `winml analyze` across cached non-generative components and emits `build/winml-audit/compatibility-matrix.json` and `.md`. Uncached models are reported honestly as `not_downloaded` with the `dotnet run --project src/Trackdub.Tools -- ingest --model <id>` command.
 
 ### 3. Stage an `auto-optimize` Run (target hardware)
 
@@ -53,7 +53,7 @@ Verifies the target EP is registered in `winml sys --list-ep`, creates an isolat
 
 ### 4. Promote Verified Outputs
 
-- **Portable HF variant** (blocks `.bin` EP-context sidecars and `EPContext` ONNX nodes):
+- **Stage a portable HF variant** (dry run; uploads only with explicit `-Publish`; blocks `.bin` EP-context sidecars and `EPContext` ONNX nodes):
   ```powershell
   .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -ShortName silero-vad -Variant int8
   ```

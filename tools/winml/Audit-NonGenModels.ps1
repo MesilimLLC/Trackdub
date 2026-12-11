@@ -48,7 +48,8 @@ function Invoke-BoundedProcess {
     $stderrTask = $proc.StandardError.ReadToEndAsync()
 
     if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
-        try { $proc.Kill($true) } catch { }
+        try { $proc.Kill($true) }
+        catch { Write-Warning "Could not stop the timed-out audit process: $($_.Exception.Message)" }
         return [pscustomobject]@{ timed_out = $true; exit_code = $null; stdout = ''; stderr = "Timed out after $TimeoutSeconds seconds." }
     }
 
@@ -97,11 +98,11 @@ function Build-AnalyzeArgs {
         [Parameter(Mandatory)] [object] $Ctx
     )
 
-    $args = @('analyze', '-m', $CompFull, '--no-color')
-    if ($Ctx.cli_caps.ep_flag) { $args += @('--ep', 'all', '--device', 'all') }
-    if ($Ctx.cli_caps.json_flag) { $args += @('-f', 'json', '-o', $AnalyzeJson, '--overwrite') }
-    if ($Ctx.check_optim -and $Ctx.cli_caps.check_optim) { $args += '--check-optim' }
-    return $args
+    $analyzeArguments = @('analyze', '-m', $CompFull, '--no-color')
+    if ($Ctx.cli_caps.ep_flag) { $analyzeArguments += @('--ep', 'all', '--device', 'all') }
+    if ($Ctx.cli_caps.json_flag) { $analyzeArguments += @('-f', 'json', '-o', $AnalyzeJson, '--overwrite') }
+    if ($Ctx.check_optim -and $Ctx.cli_caps.check_optim) { $analyzeArguments += '--check-optim' }
+    return $analyzeArguments
 }
 
 function Invoke-ModelComponentAudit {
@@ -128,9 +129,9 @@ function Invoke-ModelComponentAudit {
 
     $analyzeLog = Join-Path $Ctx.logs_dir "$slug.analyze.txt"
     $analyzeJson = Join-Path $Ctx.logs_dir "$slug.analyze.json"
-    $args = Build-AnalyzeArgs -CompFull $compFull -AnalyzeJson $analyzeJson -Ctx $Ctx
+    $analyzeArguments = Build-AnalyzeArgs -CompFull $compFull -AnalyzeJson $analyzeJson -Ctx $Ctx
 
-    $res = Invoke-BoundedProcess -FilePath $Ctx.winml_exe -Arguments $args -TimeoutSeconds $Ctx.timeout_seconds
+    $res = Invoke-BoundedProcess -FilePath $Ctx.winml_exe -Arguments $analyzeArguments -TimeoutSeconds $Ctx.timeout_seconds
     (($res.stdout, $res.stderr | Where-Object { $_ }) -join "`n") | Set-Content -LiteralPath $analyzeLog -Encoding UTF8
 
     return [pscustomobject]@{
