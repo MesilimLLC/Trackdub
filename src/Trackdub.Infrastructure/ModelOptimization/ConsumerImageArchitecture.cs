@@ -30,9 +30,14 @@ internal static class ConsumerImageArchitecture
         [183] = Architecture.Arm64,
     };
 
-    public static Architecture? Read(FileInfo? executable) => Read(executable, followShebang: true);
+    public static Architecture? Read(FileInfo? executable) =>
+        Read(executable, followShebang: true, Environment.GetEnvironmentVariable("PATH"));
 
-    private static Architecture? Read(FileInfo? executable, bool followShebang)
+    /// <summary>Reads like <see cref="Read(FileInfo?)"/>, resolving <c>#!/usr/bin/env</c> through <paramref name="searchPath"/>.</summary>
+    internal static Architecture? Read(FileInfo? executable, string? searchPath) =>
+        Read(executable, followShebang: true, searchPath);
+
+    private static Architecture? Read(FileInfo? executable, bool followShebang, string? searchPath)
     {
         if (executable is not { Exists: true })
         {
@@ -46,7 +51,7 @@ internal static class ConsumerImageArchitecture
             {
                 [(byte)'M', (byte)'Z', ..] => Lookup(PeArchitectures, ReadPeMachine(executable, head)),
                 [0x7F, (byte)'E', (byte)'L', (byte)'F', ..] => Lookup(ElfArchitectures, ReadElfMachine(head)),
-                [(byte)'#', (byte)'!', ..] when followShebang => Read(ReadShebangInterpreter(executable), followShebang: false),
+                [(byte)'#', (byte)'!', ..] when followShebang => Read(ReadShebangInterpreter(executable, searchPath), followShebang: false, searchPath),
                 _ => null
             };
         }
@@ -99,13 +104,27 @@ internal static class ConsumerImageArchitecture
         return head[5] == 2 ? BinaryPrimitives.ReadUInt16BigEndian(field) : BinaryPrimitives.ReadUInt16LittleEndian(field);
     }
 
-    private static FileInfo? ReadShebangInterpreter(FileInfo script)
+    private static FileInfo? ReadShebangInterpreter(FileInfo script, string? searchPath)
     {
         using StreamReader reader = script.OpenText();
-        string? interpreter = reader.ReadLine()?[2..].Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-        // "#!/usr/bin/env python3" names no file; only an absolute interpreter path is inspected.
-        return interpreter is not null && Path.IsPathFullyQualified(interpreter) && !interpreter.EndsWith("/env", StringComparison.Ordinal)
-            ? new FileInfo(interpreter)
-            : null;
+        // Linux separates the interpreter from its argument with any blank, including a tab.
+        string[] words = (reader.ReadLine()?[2..] ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        string? interpreter = words.FirstOrDefault();
+
+        // "#!/usr/bin/env [-S] python3" runs the first python3 on PATH, which need not be
+        // host-native (an x64 venv on ARM64), so resolve it the same way.
+        if (interpreter is not null && Path.GetFileName(interpreter) == "env")
+        {
+            return FindOnSearchPath(words.Skip(1).FirstOrDefault(word => !word.StartsWith('-') && !word.Contains('=')), searchPath);
+        }
+
+        return interpreter is not null && Path.IsPathFullyQualified(interpreter) ? new FileInfo(interpreter) : null;
     }
+
+    private static FileInfo? FindOnSearchPath(string? program, string? searchPath) =>
+        string.IsNullOrEmpty(program) || string.IsNullOrEmpty(searchPath)
+            ? null
+            : searchPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+                .Select(directory => new FileInfo(Path.Join(directory, program)))
+                .FirstOrDefault(candidate => candidate.Exists);
 }

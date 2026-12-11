@@ -49,24 +49,62 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     }
 
     [Fact]
+    public void Read_splits_the_shebang_on_tabs()
+    {
+        FileInfo interpreter = WriteElfImage(Architecture.Arm64);
+        FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!{interpreter.FullName}\t-E\n"));
+
+        Assert.Equal(Architecture.Arm64, ConsumerImageArchitecture.Read(script));
+    }
+
+    [Fact]
+    public void Read_resolves_an_env_launcher_through_the_search_path()
+    {
+        DirectoryInfo bin = _root.CreateSubdirectory("venv-bin");
+        File.Copy(WriteElfImage(Architecture.X64).FullName, Path.Join(bin.FullName, "python3"));
+        FileInfo script = WriteBytes("#!/usr/bin/env python3\nimport olive\n"u8.ToArray());
+
+        Assert.Equal(Architecture.X64, ConsumerImageArchitecture.Read(script, bin.FullName));
+        Assert.Null(ConsumerImageArchitecture.Read(script, Path.Join(_root.FullName, "empty")));
+    }
+
+    [Fact]
+    public void FindTrtRtxProviderLibrary_selects_the_linux_bundle_for_an_x64_child()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "ELF consumer images select a Linux RID.");
+        const string fileName = "libonnxruntime_providers_nv_tensorrt_rtx.so";
+        string userDataRoot = Path.Join(_root.FullName, "linux-data");
+        string x64 = WriteBundle(userDataRoot, "linux-x64", fileName);
+        WriteBundle(userDataRoot, "linux-arm64", fileName);
+        FileInfo interpreter = WriteElfImage(Architecture.X64);
+        FileInfo olive = WriteBytes(Encoding.UTF8.GetBytes($"#!{interpreter.FullName}\nimport olive\n"));
+
+        Assert.Equal("linux-x64", OliveRecipePreparation.TrtRtxRuntimeIdentifier(olive));
+        Assert.Equal(x64, OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null, olive));
+    }
+
+    [Fact]
     public void FindTrtRtxProviderLibrary_selects_the_bundle_for_the_consumer_executable_architecture()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "PE consumer images select a Windows RID.");
         const string fileName = "onnxruntime_providers_nv_tensorrt_rtx.dll";
         string userDataRoot = Path.Join(_root.FullName, "user-data");
-        string x64 = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.5.0", "cu13", "win-x64", fileName);
-        string arm64 = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.5.0", "cu13", "win-arm64", fileName);
-        foreach (string library in new[] { x64, arm64 })
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(library)!);
-            File.WriteAllBytes(library, []);
-        }
+        string x64 = WriteBundle(userDataRoot, "win-x64", fileName);
+        string arm64 = WriteBundle(userDataRoot, "win-arm64", fileName);
 
         Assert.Equal(x64, OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null, WritePeImage(Machine.Amd64)));
         Assert.Equal(arm64, OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null, WritePeImage(Machine.Arm64)));
     }
 
     public void Dispose() => _root.Delete(recursive: true);
+
+    private static string WriteBundle(string userDataRoot, string runtimeIdentifier, string fileName)
+    {
+        string library = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.5.0", "cu13", runtimeIdentifier, fileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(library)!);
+        File.WriteAllBytes(library, []);
+        return library;
+    }
 
     private FileInfo WriteBytes(byte[] content)
     {

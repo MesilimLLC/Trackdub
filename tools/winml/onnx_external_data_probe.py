@@ -159,17 +159,64 @@ def element_types(model):
         yield from cast_targets(nodes)
 
 
+STANDARD_DOMAINS = {"", "ai.onnx"}
+QUANTIZATION_DOMAINS = STANDARD_DOMAINS | {"com.microsoft"}
+
+
+def is_standard(node, domains=STANDARD_DOMAINS):
+    # Only built-in operators are classified by name; a local function or custom op that
+    # happens to be called QLinearFoo or CastSomething is judged by its body instead.
+    return node.domain in domains
+
+
 def cast_targets(nodes):
     for node in nodes:
-        if node.op_type in ("Cast", "CastLike") or node.op_type.startswith("Cast"):
+        if is_standard(node) and node.op_type == "Cast":
             yield from (attr.i for attr in node.attribute if attr.name == "to")
+
+
+def is_quantization_op(node):
+    return is_standard(node, QUANTIZATION_DOMAINS) and (
+        node.op_type in QUANTIZATION_OPS or node.op_type.startswith("QLinear"))
 
 
 def quantization_ops(model):
     for nodes in all_node_lists(model):
-        for node in nodes:
-            if node.op_type in QUANTIZATION_OPS or node.op_type.startswith("QLinear"):
-                yield node.op_type
+        yield from (node.op_type for node in nodes if is_quantization_op(node))
+
+
+# Ops a dequantized weight passes through on its way to compute (scale, shift, reshape).
+DEQUANT_PATH_OPS = {"Cast", "Sub", "Mul", "Add", "Reshape", "Transpose", "Unsqueeze", "Flatten"}
+WEIGHT_CONSUMERS = {"MatMul", "Gemm", "Conv", "ConvTranspose"}
+
+
+def consumers_by_input(graph):
+    consumers = {}
+    for node in graph.node:
+        for name in node.input:
+            consumers.setdefault(name, []).append(node)
+    return consumers
+
+
+def reaches_weight_consumer(name, consumers, hops=4):
+    # A low-bit integer initializer counts as a quantized weight only when it flows into a
+    # MatMul/Gemm/Conv within a few dequantization steps; masks and lookup tables do not.
+    return any(feeds_weight_consumer(node, consumers, hops) for node in consumers.get(name, []))
+
+
+def feeds_weight_consumer(node, consumers, hops):
+    if node.op_type in WEIGHT_CONSUMERS:
+        return True
+    can_continue = hops > 0 and node.op_type in DEQUANT_PATH_OPS
+    return can_continue and any(reaches_weight_consumer(output, consumers, hops - 1) for output in node.output)
+
+
+def quantized_weights(model):
+    for graph in all_graphs(model.graph):
+        consumers = consumers_by_input(graph)
+        for tensor in graph.initializer:
+            if tensor.data_type in QUANTIZED_WEIGHT_TYPES and reaches_weight_consumer(tensor.name, consumers):
+                yield QUANTIZED_WEIGHT_TYPES[tensor.data_type]
 
 
 def untyped_values(model):
@@ -193,10 +240,7 @@ def infer(model):
 def precision_report(model):
     model = infer(model)
     findings = {FLOATING_TYPES[t] for t in element_types(model) if t in FLOATING_TYPES}
-    findings.update(
-        f"quantized-weight:{QUANTIZED_WEIGHT_TYPES[t.data_type]}"
-        for t in graph_tensors(model.graph)
-        if t.data_type in QUANTIZED_WEIGHT_TYPES)
+    findings.update(f"quantized-weight:{name}" for name in quantized_weights(model))
     findings.update(f"quantization-op:{op}" for op in quantization_ops(model))
     untyped = list(untyped_values(model))
     if untyped:
