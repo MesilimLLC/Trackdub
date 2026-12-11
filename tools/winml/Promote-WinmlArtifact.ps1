@@ -6,14 +6,21 @@
 .DESCRIPTION
     Bridges a champion artifact directory into either:
       - HfVariant: verifies commercial_use_verified and Test-IsPortableOnnxArtifact (rejects
-        EP-compiled .bin / EPContext graphs), stages relative paths, writes SHA-256 JSON, and
-        invokes Publish-TrackdubPackVariant.ps1 (-DryRun by default unless -Publish is passed).
+        EP-compiled .bin / EPContext graphs), verifies run_context.json provenance ties the
+        artifact to -ModelId/-Component, stages the manifest variant's full file set at the
+        variant entry_path (never the benchmark entry), writes SHA-256 JSON, and invokes
+        Publish-TrackdubPackVariant.ps1 (-DryRun by default unless -Publish is passed).
       - OliveRecipe: generates a Trackdub-convention Olive recipe JSON with ${MODEL_ROOT}
-        placeholders plus a manifest recipe_bindings snippet.
+        placeholders plus a manifest recipe_bindings snippet. The input model is the verified
+        champion artifact when -ArtifactDir/champion.onnx exists; otherwise the recipe targets
+        ${MODEL_ROOT}/<component> and says so explicitly.
+
+    The commercial-use gate applies only to HfVariant: generating a local Olive recipe for a
+    model that has not cleared commercial-use review never uploads anything to Hugging Face.
 
 .EXAMPLE
-    .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -ShortName silero-vad -Variant int8
-    .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8
+    .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -Variant int8
+    .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig <name>
 #>
 [CmdletBinding()]
 param(
@@ -30,10 +37,14 @@ param(
     [ValidateSet('cpu', 'dml', 'qnn', 'openvino', 'vitisai')]
     [string] $ExecutionProvider = 'cpu',
 
+    [ValidateSet('fp32', 'fp16', 'int8')]
     [string] $Precision = 'int8',
+
     [string] $Component,
     [string] $ShortName,
     [string] $Variant,
+    [string] $ChampionOnnx,
+    [string] $CalibrationDataConfig,
     [string] $StageRoot = 'build/winml-promote',
     [switch] $Publish
 )
@@ -43,6 +54,157 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'WinmlCommon.ps1')
 
+function Get-ManifestVariants {
+    param([Parameter(Mandatory)] [object] $ManifestEntry)
+    $variants = Get-OptionalProp -Obj $ManifestEntry -Name 'variants'
+    if ($variants) { return @($variants) }
+    return @()
+}
+
+function Get-ManifestDownloadFiles {
+    param([Parameter(Mandatory)] [object] $ManifestEntry)
+    $files = [System.Collections.Generic.List[string]]::new()
+    $downloads = Get-OptionalProp -Obj $ManifestEntry -Name 'download_files'
+    if ($downloads) { foreach ($d in @($downloads)) { $files.Add([string]$d) } }
+    $sources = Get-OptionalProp -Obj $ManifestEntry -Name 'download_file_sources'
+    if ($sources) {
+        foreach ($prop in $sources.PSObject.Properties) {
+            if (-not ($files -contains $prop.Name)) { $files.Add($prop.Name) }
+        }
+    }
+    $bench = Get-OptionalProp -Obj $ManifestEntry -Name 'benchmark_entry'
+    if ($bench -and -not ($files -contains [string]$bench)) { $files.Add([string]$bench) }
+    return @($files)
+}
+
+function Resolve-StageVariant {
+    param(
+        [Parameter(Mandatory)] [object] $ManifestEntry,
+        [string] $RequestedVariant,
+        [string] $PrecisionValue,
+        [string] $ProviderValue
+    )
+
+    $variants = Get-ManifestVariants -ManifestEntry $ManifestEntry
+    if ($RequestedVariant) {
+        $match = $variants | Where-Object { $_.alias -eq $RequestedVariant } | Select-Object -First 1
+        if ($match) { return $match }
+        # Caller supplied a new alias that is not published yet: still stage it, but at the
+        # benchmark entry so the layout is explicit rather than invented.
+        $bench = [string](Get-OptionalProp -Obj $ManifestEntry -Name 'benchmark_entry')
+        return [pscustomobject]@{ alias = $RequestedVariant; entry_path = $bench; published = $false }
+    }
+
+    # Resolve the alias from the manifest by precision, never "{provider}-{precision}":
+    # the published silero int8 variant is alias "int8" with entry_path onnx/model_int8.onnx.
+    $byPrecision = $variants | Where-Object { $_.alias -eq $PrecisionValue } | Select-Object -First 1
+    if ($byPrecision) { return $byPrecision }
+
+    $f16Entry = $variants | Where-Object { $_.entry_path -like "*$PrecisionValue*" } | Select-Object -First 1
+    if ($f16Entry -and $PrecisionValue -in @('fp16', 'int8')) {
+        # Only trust a name-based precision match when the alias agrees or is the default.
+        if ($f16Entry.alias -eq $PrecisionValue -or $f16Entry.alias -eq 'default') { return $f16Entry }
+    }
+
+    $bench = [string](Get-OptionalProp -Obj $ManifestEntry -Name 'benchmark_entry')
+    $defaultVariant = $variants | Where-Object { $_.alias -eq 'default' } | Select-Object -First 1
+    if ($defaultVariant) { return [pscustomobject]@{ alias = 'default'; entry_path = [string]$defaultVariant.entry_path; published = $true } }
+
+    return [pscustomobject]@{ alias = $PrecisionValue; entry_path = $bench; published = $false }
+}
+
+function Assert-ArtifactProvenance {
+    param(
+        [Parameter(Mandatory)] [string] $Dir,
+        [Parameter(Mandatory)] [string] $ExpectedModelId,
+        [string] $ExpectedComponent
+    )
+
+    $contextPath = Join-Path $Dir 'run_context.json'
+    if (-not (Test-Path -LiteralPath $contextPath)) {
+        throw "Artifact provenance missing: no run_context.json under $Dir. Stage the artifact with Invoke-AutoOptimizeRun.ps1 so the model/component can be verified before promotion."
+    }
+
+    $context = Get-Content -LiteralPath $contextPath -Raw | ConvertFrom-Json
+    $contextModel = [string](Get-OptionalProp -Obj $context -Name 'model_id')
+    if ($contextModel -ne $ExpectedModelId) {
+        throw "Artifact provenance mismatch: run_context.json model_id '$contextModel' does not match -ModelId '$ExpectedModelId'."
+    }
+    if ($ExpectedComponent) {
+        $contextComponent = [string](Get-OptionalProp -Obj $context -Name 'component')
+        if ($contextComponent -and -not $contextComponent.Equals($ExpectedComponent, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Artifact provenance mismatch: run_context.json component '$contextComponent' does not match requested component '$ExpectedComponent'."
+        }
+    }
+    return $context
+}
+
+function Resolve-ChampionOnnx {
+    param(
+        [Parameter(Mandatory)] [string] $Dir,
+        [string] $RequestedChampion
+    )
+
+    if ($RequestedChampion) {
+        $candidate = if ([System.IO.Path]::IsPathRooted($RequestedChampion)) { $RequestedChampion } else { Join-Path $Dir $RequestedChampion }
+        if (-not (Test-Path -LiteralPath $candidate)) {
+            throw "Requested champion not found: $candidate (from -ChampionOnnx '$RequestedChampion')."
+        }
+        return $candidate
+    }
+
+    $championOnnx = Join-Path $Dir 'champion.onnx'
+    if (Test-Path -LiteralPath $championOnnx) { return $championOnnx }
+
+    $found = @(Get-ChildItem -LiteralPath $Dir -Recurse -File -Filter '*.onnx')
+    if ($found.Count -eq 0) { throw "No .onnx file found under $Dir." }
+    if ($found.Count -gt 1) {
+        $names = ($found | ForEach-Object { $_.FullName.Replace($Dir, '').TrimStart('\', '/') }) -join ', '
+        throw "Ambiguous champion in $Dir ($($found.Count) .onnx files: $names). No root champion.onnx was found; pass -ChampionOnnx explicitly so a baseline or auxiliary graph is never staged by accident."
+    }
+    return $found[0].FullName
+}
+
+function Get-OnnxExternalDataLocations {
+    param(
+        [Parameter(Mandatory)] [string] $PythonExe,
+        [Parameter(Mandatory)] [string] $OnnxPath
+    )
+
+    $probe = @'
+import sys, onnx
+m = onnx.load(sys.argv[1], load_external_data=False)
+seen = []
+for t in m.graph.initializer:
+    loc = ""
+    for e in t.external_data:
+        if e.key == "location":
+            loc = e.value
+            break
+    if loc and loc not in seen:
+        seen.append(loc)
+        print(loc)
+'@
+    $out = & $PythonExe -c $probe $OnnxPath 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to read external-data locations from $OnnxPath (exit $LASTEXITCODE): $out"
+    }
+    return @($out | Where-Object { $_ } | ForEach-Object { "$_".Trim() })
+}
+
+function Get-ArtifactSiblingFile {
+    param(
+        [Parameter(Mandatory)] [string] $ArtifactDir,
+        [Parameter(Mandatory)] [string] $RelativePath
+    )
+
+    $direct = Join-Path $ArtifactDir ($RelativePath -replace '/', '\')
+    if (Test-Path -LiteralPath $direct) { return $direct }
+    $byName = Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File -Filter ([System.IO.Path]::GetFileName($RelativePath)) -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($byName) { return $byName.FullName }
+    return $null
+}
+
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $models = @(Get-TrackdubNonGenerativeModels -RepoRoot $RepoRoot -Wave All -ModelIdFilter @($ModelId))
 if ($models.Count -eq 0) {
@@ -50,7 +212,9 @@ if ($models.Count -eq 0) {
 }
 $m = $models[0]
 
-if (-not $m.commercial_use_verified) {
+# Commercial-use gate: HF promotion only. A local Olive recipe never uploads to HF, so
+# research/on-prem recipe generation must not be blocked by this check.
+if ($Target -eq 'HfVariant' -and -not $m.commercial_use_verified) {
     throw "Model '$ModelId' does not have commercial_use_verified=true in bundled-models.manifest.json."
 }
 
@@ -58,36 +222,79 @@ $compRel = if ($Component) { $Component } else { $m.benchmark_entry }
 $resolvedStageRoot = if ([System.IO.Path]::IsPathRooted($StageRoot)) { $StageRoot } else { Join-Path $RepoRoot $StageRoot }
 
 if ($Target -eq 'HfVariant') {
+    if (-not (Test-Path -LiteralPath $ArtifactDir -PathType Container)) {
+        throw "Artifact directory does not exist: $ArtifactDir"
+    }
+
     $pythonExe = Get-WinmlPythonPath
     $portability = Test-IsPortableOnnxArtifact -ArtifactDir $ArtifactDir -PythonExe $pythonExe
     if (-not $portability.is_portable) {
         throw "HF promotion blocked: $($portability.reason)"
     }
 
+    # Tie the artifact bytes to the commercial-verified model: without run_context
+    # provenance an artifact from a different model could be staged under this name.
+    $context = Assert-ArtifactProvenance -Dir $ArtifactDir -ExpectedModelId $ModelId -ExpectedComponent $compRel
+    $contextHash = [string](Get-OptionalProp -Obj $context -Name 'model_sha256')
+
     if (-not $ShortName) {
         $ShortName = ($ModelId -split '/')[-1].ToLowerInvariant()
     }
-    if (-not $Variant) {
-        $Variant = "$ExecutionProvider-$Precision".ToLowerInvariant()
-    }
+    $stageVariant = Resolve-StageVariant -ManifestEntry $m.manifest_entry -RequestedVariant $Variant -PrecisionValue $Precision -ProviderValue $ExecutionProvider
+    $Variant = [string]$stageVariant.alias
+    $destRel = [string]$stageVariant.entry_path
+    if (-not $destRel) { $destRel = $compRel }
 
-    $championOnnx = Join-Path $ArtifactDir 'champion.onnx'
-    if (-not (Test-Path -LiteralPath $championOnnx)) {
-        $found = @(Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File -Filter '*.onnx' | Select-Object -First 1)
-        if ($found.Count -eq 0) {
-            throw "No .onnx file found under $ArtifactDir."
+    $championOnnx = Resolve-ChampionOnnx -Dir $ArtifactDir -RequestedChampion $ChampionOnnx
+    if ($contextHash) {
+        $championHash = (Get-FileHash -LiteralPath $championOnnx -Algorithm SHA256).Hash.ToLowerInvariant()
+        if (-not $championHash.Equals($contextHash, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Warning "Champion hash differs from run_context.json model_sha256 (champion=$championHash, context=$contextHash). The champion is an optimized copy, so this is expected only when the run intentionally replaced the source graph."
         }
-        $championOnnx = $found[0].FullName
     }
 
     $stageDir = Join-Path $resolvedStageRoot "hf\$ShortName-$Variant"
-    $destOnnx = Join-Path $stageDir ($compRel -replace '/', '\')
+    # Clean the stage directory first: rerunning with a different component/champion/variant
+    # must not leave stale ONNX/sidecar files for the hash loop and hf upload to include.
+    if (Test-Path -LiteralPath $stageDir) {
+        Remove-Item -Recurse -Force -LiteralPath $stageDir
+    }
+    $destOnnx = Join-Path $stageDir ($destRel -replace '/', '\')
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destOnnx) | Out-Null
     Copy-Item -LiteralPath $championOnnx -Destination $destOnnx -Force
 
-    $dataFile = "$championOnnx.data"
-    if (Test-Path -LiteralPath $dataFile) {
-        Copy-Item -LiteralPath $dataFile -Destination "$destOnnx.data" -Force
+    # External data: copy every location the graph actually references, preserving the
+    # relative path so the staged graph still finds its weights.
+    foreach ($location in (Get-OnnxExternalDataLocations -PythonExe $pythonExe -OnnxPath $championOnnx)) {
+        $sourceData = Get-ArtifactSiblingFile -ArtifactDir $ArtifactDir -RelativePath $location
+        if (-not $sourceData) {
+            $adjacent = Join-Path (Split-Path -Parent $championOnnx) ($location -replace '/', '\')
+            if (Test-Path -LiteralPath $adjacent) { $sourceData = $adjacent }
+        }
+        if (-not $sourceData) {
+            throw "External-data file '$location' referenced by champion.onnx was not found under $ArtifactDir."
+        }
+        $destData = Join-Path $stageDir ($location -replace '/', '\')
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destData) | Out-Null
+        Copy-Item -LiteralPath $sourceData -Destination $destData -Force
+    }
+
+    # Full manifest file set: multi-component models (Spleeter vocals+accompaniment,
+    # DeepFilterNet3 enc/erb_dec/df_dec) and non-ONNX assets (wav2vec2 vocab.json) must
+    # be staged alongside the champion or the variant is incomplete.
+    $downloadFiles = Get-ManifestDownloadFiles -ManifestEntry $m.manifest_entry
+    foreach ($relFile in $downloadFiles) {
+        if ($relFile -eq $destRel -or $relFile -eq $compRel) { continue }
+        $destFile = Join-Path $stageDir ($relFile -replace '/', '\')
+        if (Test-Path -LiteralPath $destFile) { continue }
+        $sourceFile = Get-ArtifactSiblingFile -ArtifactDir $ArtifactDir -RelativePath $relFile
+        if (-not $sourceFile) {
+            $cacheCandidate = Join-Path $m.cache_dir ($relFile -replace '/', '\')
+            if (Test-Path -LiteralPath $cacheCandidate) { $sourceFile = $cacheCandidate }
+        }
+        if (-not $sourceFile) { continue }
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destFile) | Out-Null
+        Copy-Item -LiteralPath $sourceFile -Destination $destFile -Force
     }
 
     $hashes = [ordered]@{}
@@ -100,6 +307,7 @@ if ($Target -eq 'HfVariant') {
     [pscustomobject]@{
         model_id    = $ModelId
         repo_id     = "tonythethompson/trackdub-$ShortName-$Variant"
+        entry_path  = $destRel
         sha256      = $hashes
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $hashFile -Encoding UTF8
 
@@ -119,6 +327,28 @@ if ($Target -eq 'HfVariant') {
 }
 
 # Target -eq 'OliveRecipe'
+# This branch uses $ArtifactDir when it contains a champion; otherwise it generates a
+# source-model recipe template (${MODEL_ROOT}/<component>) and says so. It never silently
+# ignores a nonexistent artifact directory.
+$recipeModelPath = "`${MODEL_ROOT}/$compRel"
+$recipeUsesArtifact = $false
+if ($ArtifactDir -and (Test-Path -LiteralPath $ArtifactDir -PathType Container)) {
+    $candidateChampion = $null
+    if ($ChampionOnnx) {
+        $candidateChampion = if ([System.IO.Path]::IsPathRooted($ChampionOnnx)) { $ChampionOnnx } else { Join-Path $ArtifactDir $ChampionOnnx }
+    }
+    elseif (Test-Path -LiteralPath (Join-Path $ArtifactDir 'champion.onnx')) {
+        $candidateChampion = Join-Path $ArtifactDir 'champion.onnx'
+    }
+    if ($candidateChampion -and (Test-Path -LiteralPath $candidateChampion)) {
+        $recipeModelPath = $candidateChampion.Replace('\', '/')
+        $recipeUsesArtifact = $true
+    }
+}
+elseif ($ArtifactDir -and $ChampionOnnx) {
+    throw "Artifact directory does not exist: $ArtifactDir (required because -ChampionOnnx was supplied)."
+}
+
 $epMap = @{
     'cpu'      = @{ dir = 'cpu';      device = 'cpu'; provider = 'CPUExecutionProvider' }
     'dml'      = @{ dir = 'dml';      device = 'gpu'; provider = 'DmlExecutionProvider' }
@@ -134,6 +364,7 @@ $destRecipe = Join-Path $resolvedStageRoot "olive-recipes\$($relRecipe -replace 
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destRecipe) | Out-Null
 
 $passes = [ordered]@{}
+$dataConfigs = @()
 if ($Precision -eq 'fp16') {
     $passes['fp16'] = [ordered]@{
         type                 = 'OnnxFloatToFloat16'
@@ -142,16 +373,48 @@ if ($Precision -eq 'fp16') {
     }
 }
 elseif ($Precision -eq 'int8') {
-    $passes['quantization'] = [ordered]@{
-        type      = 'OnnxStaticQuantization'
-        precision = 'int8'
+    # OnnxStaticQuantization requires calibration data_config. Without an explicit
+    # -CalibrationDataConfig the generated recipe cannot run, so fail fast instead of
+    # emitting a no-op recipe that claims provider_optimization.
+    if (-not $CalibrationDataConfig) {
+        throw "Precision 'int8' requires calibration data: pass -CalibrationDataConfig <name> (a data_configs entry to generate) or choose fp16/fp32. OnnxStaticQuantization cannot run without data_config."
     }
+    $dataConfigs = @(
+        [ordered]@{
+            name                 = $CalibrationDataConfig
+            type                 = 'HuggingfaceContainer'
+            load_dataset_config  = [ordered]@{ data_name = $ModelId; split = 'train' }
+            pre_process_data_config = [ordered]@{
+                strategy     = 'line-by-line'
+                max_samples  = 128
+            }
+        }
+    )
+    $passes['quantization'] = [ordered]@{
+        type                = 'OnnxStaticQuantization'
+        precision           = 'int8'
+        data_config         = $CalibrationDataConfig
+        activation_type     = 'uint8'
+        weight_type         = 'uint8'
+        calibrate_method    = 'minmax'
+        quant_preprocess    = $true
+        save_as_external_data = $false
+    }
+}
+elseif ($Precision -eq 'fp32') {
+    # Explicit no-op pass so the recipe shape is intentional, not an empty passes object.
+    $passes['fp32'] = [ordered]@{
+        type = 'OnnxFloatToFloat32'
+    }
+}
+else {
+    throw "Unsupported -Precision '$Precision'. Supported values: fp32, fp16, int8."
 }
 
 $recipeObj = [ordered]@{
     input_model = [ordered]@{
         type       = 'OnnxModel'
-        model_path = "`${MODEL_ROOT}/$compRel"
+        model_path = $recipeModelPath
     }
     systems = [ordered]@{
         local_system = [ordered]@{
@@ -169,6 +432,9 @@ $recipeObj = [ordered]@{
     cache_dir  = 'cache'
     output_dir = "build/${modelFolder}_${compSlug}_${ExecutionProvider}_${Precision}"
 }
+if ($dataConfigs.Count -gt 0) {
+    $recipeObj['data_configs'] = $dataConfigs
+}
 
 $recipeObj | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $destRecipe -Encoding UTF8
 
@@ -180,8 +446,15 @@ $bindingSnippet = [ordered]@{
     expected_output      = 'onnx_components'
     component            = $compRel
 }
+if ($Precision -eq 'int8') { $bindingSnippet['requires_calibration_data'] = $true }
 $snippetPath = Join-Path (Split-Path -Parent $destRecipe) "${compSlug}_${ExecutionProvider}_${Precision}.binding.json"
 $bindingSnippet | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $snippetPath -Encoding UTF8
 
 Write-Host "Generated Olive recipe:  $destRecipe"
 Write-Host "Manifest binding snippet: $snippetPath"
+if ($recipeUsesArtifact) {
+    Write-Host "Recipe input model: verified champion artifact ($recipeModelPath)"
+}
+else {
+    Write-Host "Recipe input model: source-model template (`${MODEL_ROOT}/$compRel); no champion.onnx found under $ArtifactDir."
+}

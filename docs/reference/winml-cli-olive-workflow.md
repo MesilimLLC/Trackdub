@@ -41,7 +41,7 @@ Creates `%LOCALAPPDATA%\Trackdub\tools\winml-cli-env` using `uv` with `cpython-3
 .\tools\winml\Audit-NonGenModels.ps1 -Wave Wave1
 ```
 
-Runs `winml inspect` and `winml analyze` across cached non-generative components and emits `build/winml-audit/compatibility-matrix.json` and `.md`. Uncached models are reported honestly as `not_downloaded` with the `dotnet run --project src/Trackdub.Tools -- ingest --model <id>` command.
+Runs a local Python `onnx.load` metadata probe (opsets/nodes/inputs/outputs — the audit does not invoke `winml inspect`) plus bounded `winml analyze` across cached non-generative components and emits `build/winml-audit/compatibility-matrix.json` and `.md`. Uncached models are reported honestly as `not_downloaded` with the `dotnet run --project src/Trackdub.Tools -- ingest --model <id>` command.
 
 ### 3. Stage an `auto-optimize` Run (target hardware)
 
@@ -53,13 +53,15 @@ Verifies the target EP is registered in `winml sys --list-ep`, creates an isolat
 
 ### 4. Promote Verified Outputs
 
-- **Portable HF variant** (blocks `.bin` EP-context sidecars and `EPContext` ONNX nodes):
+- **Portable HF variant** (blocks `.bin` EP-context sidecars and `EPContext` ONNX nodes). This stages and prints the upload command (`DryRun`); add `-Publish` to actually upload via `Publish-TrackdubPackVariant.ps1`:
   ```powershell
   .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -ShortName silero-vad -Variant int8
+  # Publishing step (uploads the staged variant):
+  .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -ShortName silero-vad -Variant int8 -Publish
   ```
 - **Olive recipe** (generates `${MODEL_ROOT}` recipe JSON + manifest `recipe_bindings` snippet):
   ```powershell
-  .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8
+  .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig scrfd-calibration
   ```
 
 ## Hardware Validation Policy

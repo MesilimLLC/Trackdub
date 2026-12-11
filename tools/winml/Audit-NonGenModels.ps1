@@ -48,8 +48,20 @@ function Invoke-BoundedProcess {
     $stderrTask = $proc.StandardError.ReadToEndAsync()
 
     if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
-        try { $proc.Kill($true) } catch { }
-        return [pscustomobject]@{ timed_out = $true; exit_code = $null; stdout = ''; stderr = "Timed out after $TimeoutSeconds seconds." }
+        try { $proc.Kill($true) }
+        catch { Write-Warning "Failed to kill timed-out process: $($_.Exception.Message)" }
+        # Wait for termination and drain whatever was already captured so the timeout
+        # path keeps its diagnostics instead of returning empty stdout/stderr.
+        try { $proc.WaitForExit(5000) | Out-Null } catch { Write-Warning "Timed-out process did not exit promptly: $($_.Exception.Message)" }
+        $timedOutStdout = ''
+        $timedOutStderr = "Timed out after $TimeoutSeconds seconds."
+        try { $timedOutStdout = $stdoutTask.GetAwaiter().GetResult() } catch { Write-Warning "Failed to drain stdout of timed-out process: $($_.Exception.Message)" }
+        try {
+            $drainedStderr = $stderrTask.GetAwaiter().GetResult()
+            if ($drainedStderr) { $timedOutStderr = "$timedOutStderr`n$drainedStderr" }
+        }
+        catch { Write-Warning "Failed to drain stderr of timed-out process: $($_.Exception.Message)" }
+        return [pscustomobject]@{ timed_out = $true; exit_code = $null; stdout = $timedOutStdout; stderr = $timedOutStderr }
     }
 
     return [pscustomobject]@{ timed_out = $false; exit_code = $proc.ExitCode; stdout = $stdoutTask.GetAwaiter().GetResult(); stderr = $stderrTask.GetAwaiter().GetResult() }
@@ -97,11 +109,11 @@ function Build-AnalyzeArgs {
         [Parameter(Mandatory)] [object] $Ctx
     )
 
-    $args = @('analyze', '-m', $CompFull, '--no-color')
-    if ($Ctx.cli_caps.ep_flag) { $args += @('--ep', 'all', '--device', 'all') }
-    if ($Ctx.cli_caps.json_flag) { $args += @('-f', 'json', '-o', $AnalyzeJson, '--overwrite') }
-    if ($Ctx.check_optim -and $Ctx.cli_caps.check_optim) { $args += '--check-optim' }
-    return $args
+    $analyzeArgList = @('analyze', '-m', $CompFull, '--no-color')
+    if ($Ctx.cli_caps.ep_flag) { $analyzeArgList += @('--ep', 'all', '--device', 'all') }
+    if ($Ctx.cli_caps.json_flag) { $analyzeArgList += @('-f', 'json', '-o', $AnalyzeJson, '--overwrite') }
+    if ($Ctx.check_optim -and $Ctx.cli_caps.check_optim) { $analyzeArgList += '--check-optim' }
+    return $analyzeArgList
 }
 
 function Invoke-ModelComponentAudit {
@@ -128,10 +140,22 @@ function Invoke-ModelComponentAudit {
 
     $analyzeLog = Join-Path $Ctx.logs_dir "$slug.analyze.txt"
     $analyzeJson = Join-Path $Ctx.logs_dir "$slug.analyze.json"
-    $args = Build-AnalyzeArgs -CompFull $compFull -AnalyzeJson $analyzeJson -Ctx $Ctx
+    $analyzeArgList = Build-AnalyzeArgs -CompFull $compFull -AnalyzeJson $analyzeJson -Ctx $Ctx
 
-    $res = Invoke-BoundedProcess -FilePath $Ctx.winml_exe -Arguments $args -TimeoutSeconds $Ctx.timeout_seconds
+    $res = Invoke-BoundedProcess -FilePath $Ctx.winml_exe -Arguments $analyzeArgList -TimeoutSeconds $Ctx.timeout_seconds
     (($res.stdout, $res.stderr | Where-Object { $_ }) -join "`n") | Set-Content -LiteralPath $analyzeLog -Encoding UTF8
+
+    # A timed-out (or failed) analyze may leave a partially written analyze_json behind;
+    # never link it as a valid artifact. Only a clean exit keeps the JSON.
+    $analyzeJsonLinked = $null
+    if (Test-Path -LiteralPath $analyzeJson) {
+        if (-not $res.timed_out -and $res.exit_code -eq 0) {
+            $analyzeJsonLinked = [System.IO.Path]::GetRelativePath($Ctx.output_dir, $analyzeJson).Replace('\', '/')
+        }
+        else {
+            Remove-Item -LiteralPath $analyzeJson -Force -ErrorAction SilentlyContinue
+        }
+    }
 
     return [pscustomobject]@{
         model_id = $Model.model_id; wave = $Model.wave; task = $Model.task; engine_family = $Model.engine_family
@@ -140,7 +164,7 @@ function Invoke-ModelComponentAudit {
         inspect_exit_code = $inspectExit; analyze_exit_code = $res.exit_code
         inspect_log = [System.IO.Path]::GetRelativePath($Ctx.output_dir, $inspectLog).Replace('\', '/')
         analyze_log = [System.IO.Path]::GetRelativePath($Ctx.output_dir, $analyzeLog).Replace('\', '/')
-        analyze_json = if (Test-Path -LiteralPath $analyzeJson) { [System.IO.Path]::GetRelativePath($Ctx.output_dir, $analyzeJson).Replace('\', '/') } else { $null }
+        analyze_json = $analyzeJsonLinked
     }
 }
 

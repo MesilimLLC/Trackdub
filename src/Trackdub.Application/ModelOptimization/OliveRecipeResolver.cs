@@ -33,7 +33,13 @@ public sealed class OliveRecipeResolver
 
         if (recipeBindings.Count == 0)
         {
-            return OliveRecipeResolution.AutoOpt($"No manifest recipe bindings declared for engine family '{engineFamily}'.");
+            // No declared bindings is not an implicit AutoOpt grant: a profile whose
+            // fallback policy is None must fail closed here, exactly as a matched-but-
+            // missing recipe does below. Only an explicit AutoOptAllowed profile (or a
+            // caller that never declared a policy for a binding-less model) falls back.
+            return FallbackOrFail(
+                profileFallbackPolicy,
+                $"No manifest recipe bindings declared for engine family '{engineFamily}'.");
         }
 
         string? providerKey = MapProviderKey(executionProvider);
@@ -60,7 +66,15 @@ public sealed class OliveRecipeResolver
 
         if (binding is null || string.IsNullOrWhiteSpace(binding.ConfigRelativePath))
         {
-            return FallbackOrFail(effectivePolicy, "No manifest recipe binding matched provider and precision.");
+            // Partial bindings (e.g. sortformer declares cpu/dml/cuda/tensorrt support but
+            // binds only trt-rtx/fp16) must not hard-fail every non-matching provider the
+            // moment the family allowlist is gone: before this change those providers took
+            // the outside-pilot AutoOpt path. A binding-miss therefore falls back to AutoOpt
+            // (see OliveRecipeResolutionBindingMissPolicy); a matched-but-missing recipe
+            // below still fails closed under None.
+            return FallbackOrFail(
+                OliveRecipeResolutionBindingMissPolicy(),
+                "No manifest recipe binding matched provider and precision.");
         }
 
         string relativeConfigPath = binding.ConfigRelativePath
@@ -83,6 +97,13 @@ public sealed class OliveRecipeResolver
 
         return OliveRecipeResolution.Recipe(configPath, source: "manifest-binding", selectedBinding: binding);
     }
+
+    // A binding-miss means "no recipe covers this provider/precision", not "this model
+    // must never auto-optimize": preserve the pre-allowlist AutoOpt behavior for uncovered
+    // providers. Matched-but-missing/escaping recipes keep their declared policy above
+    // and still fail closed under None.
+    private static ModelOptimizationFallbackPolicy OliveRecipeResolutionBindingMissPolicy() =>
+        ModelOptimizationFallbackPolicy.AutoOptAllowed;
 
     private static OliveRecipeResolution FallbackOrFail(ModelOptimizationFallbackPolicy policy, string reason) =>
         policy switch

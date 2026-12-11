@@ -5,6 +5,9 @@
 
 function Resolve-WinmlVenvPath {
     if ($env:TRACKDUB_WINML_VENV) { return $env:TRACKDUB_WINML_VENV }
+    if (-not $env:LOCALAPPDATA) {
+        throw 'LOCALAPPDATA is not set. This tool requires Windows. Set TRACKDUB_WINML_VENV to override the venv path.'
+    }
     return Join-Path $env:LOCALAPPDATA 'Trackdub\tools\winml-cli-env'
 }
 
@@ -27,7 +30,10 @@ function Ensure-WinmlEnvironment {
         return $winmlExe
     }
 
-    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Bootstrap-WinmlCliVenv.ps1')
+    # Redirect child stdout to the host: any pipeline output from the bootstrap would
+    # otherwise become part of this function's return value, and callers assigning
+    # `$winmlExe = Ensure-WinmlEnvironment` would receive Object[] instead of a path.
+    & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Bootstrap-WinmlCliVenv.ps1') | Out-Host
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $winmlExe)) {
         throw "Failed to bootstrap winml-cli at $VenvPath."
     }
@@ -129,14 +135,15 @@ function Test-HasEpContextNode {
         [string] $PythonExe
     )
 
-    if (-not $PythonExe -or -not (Test-Path -LiteralPath $PythonExe)) { return $null }
+    if (-not $PythonExe -or -not (Test-Path -LiteralPath $PythonExe)) { return 'EPContext check skipped (no Python interpreter available)' }
 
     $probe = @'
 import sys, pathlib
 try:
     import onnx
 except ImportError:
-    sys.exit(0)
+    print("onnx package is not importable; EPContext check skipped")
+    sys.exit(3)
 for p in pathlib.Path(sys.argv[1]).rglob("*.onnx"):
     m = onnx.load(str(p), load_external_data=False)
     for n in m.graph.node:
@@ -146,6 +153,8 @@ for p in pathlib.Path(sys.argv[1]).rglob("*.onnx"):
 '@
     $out = & $PythonExe -c $probe $ArtifactDir 2>&1
     if ($LASTEXITCODE -eq 2) { return "$out" }
+    if ($LASTEXITCODE -eq 3) { return "EPContext check skipped ($out)" }
+    if ($LASTEXITCODE -ne 0) { return "EPContext probe failed (exit $($LASTEXITCODE)): $out" }
     return $null
 }
 
