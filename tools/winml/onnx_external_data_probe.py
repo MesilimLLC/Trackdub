@@ -223,8 +223,7 @@ class ScopeIndex:
         scope = self._next_scope
         self._next_scope += 1
         chain = chain + ((scope, defined_names(graph)),)
-        self.sources.extend(((scope, name), tensor.data_type) for name, tensor in named_tensors(graph)
-                            if tensor.data_type in QUANTIZED_WEIGHT_TYPES)
+        self.sources.extend(((scope, name), data_type) for name, data_type in low_bit_values(graph))
         for node in graph.node:
             for slot, name in enumerate(node.input):
                 self._add_edge((owning_scope(chain, name), name), scope, node, slot)
@@ -269,6 +268,18 @@ def subgraph_output_bindings(node, sub):
     return [(inner, outer) for inner, outer in zip(outputs, node.output) if outer]
 
 
+def low_bit_values(graph):
+    # Low-bit data can enter as a tensor (initializer, sparse value, Constant), as a graph
+    # input, or be produced by a Cast to a low-bit integer type (fake quantization).
+    yield from ((name, tensor.data_type) for name, tensor in named_tensors(graph)
+                if tensor.data_type in QUANTIZED_WEIGHT_TYPES)
+    for info in graph.input:
+        yield from ((info.name, t) for t in type_elements(info.type) if t in QUANTIZED_WEIGHT_TYPES)
+    for node in graph.node:
+        if is_standard(node) and node.op_type == "Cast":
+            yield from ((node.output[0], t) for t in cast_targets([node]) if t in QUANTIZED_WEIGHT_TYPES)
+
+
 def named_tensors(graph):
     yield from ((tensor.name, tensor) for tensor in graph.initializer)
     yield from ((sparse.values.name, sparse.values) for sparse in graph.sparse_initializer)
@@ -302,9 +313,13 @@ def node_subgraphs(node):
         yield from ([attr.g] if attr.type == ATTR.GRAPH else list(attr.graphs))
 
 
-# The input slots that carry weights: Conv/ConvTranspose filters, Gather's table; MatMul,
-# Gemm and Einsum operands can be weights on either side.
-WEIGHT_SLOTS = {"Conv": {1}, "ConvTranspose": {1}, "Gather": {0}}
+# The input slots that carry parameters: Conv/ConvTranspose filter and bias (not the data
+# input), Gemm's A/B/C, Gather's table (not the indices), either MatMul operand, and every
+# Einsum operand (None = any slot).
+WEIGHT_SLOTS = {
+    "Conv": {1, 2}, "ConvTranspose": {1, 2}, "Gemm": {0, 1, 2}, "Gather": {0}, "MatMul": {0, 1},
+    "Einsum": None,
+}
 
 
 def reaches_weight_consumer(key, consumers, hops=6):
@@ -314,7 +329,10 @@ def reaches_weight_consumer(key, consumers, hops=6):
 
 
 def is_weight_slot(node, slot):
-    return node.op_type in WEIGHT_CONSUMERS and slot in WEIGHT_SLOTS.get(node.op_type, {0, 1})
+    if node.op_type not in WEIGHT_CONSUMERS:
+        return False
+    slots = WEIGHT_SLOTS.get(node.op_type)
+    return slots is None or slot in slots
 
 
 def feeds_weight_consumer(edge, consumers, hops):
