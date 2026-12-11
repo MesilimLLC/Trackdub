@@ -219,4 +219,49 @@ internal sealed partial class InferenceSessionPool
             SignalBundleStateChanged();
         }
     }
+
+    /// <summary>
+    /// Offers every external reservation with an eviction callback a chance to release its
+    /// resource, dropping the ones that did. Callbacks refuse while their resource is leased,
+    /// so only idle residents are freed. Callbacks run outside <see cref="creationLock"/>.
+    /// </summary>
+    /// <returns>The number of external reservations released.</returns>
+    internal int EvictIdleExternalReservations(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        int count = 0;
+        foreach (KeyValuePair<Guid, ExternalReservationState> pair in externalReservations.ToArray())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (pair.Value.TryEvictIdle is not { } tryEvictIdle)
+            {
+                continue;
+            }
+
+            bool evicted;
+            try
+            {
+                evicted = tryEvictIdle();
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // A failing owner is a refusal, as in admission-side eviction.
+                evicted = false;
+            }
+
+            if (evicted && externalReservations.TryRemove(pair))
+            {
+                count++;
+            }
+        }
+
+        if (count > 0)
+        {
+            SignalBundleStateChanged();
+        }
+
+        return count;
+    }
 }

@@ -13,4 +13,10 @@ public interface IInferenceSessionPoolEvictor
     /// sessions evicted. Leased sessions are never evicted.
     /// </summary>
     Task<int> TrimToVramBudgetAsync(long targetVramMb, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Releases idle external residents (for example cached GenAI models) whose owners can free
+    /// them now. Residents in use are kept. Returns the number released.
+    /// </summary>
+    Task<int> EvictIdleExternalResidentsAsync(CancellationToken cancellationToken = default);
 }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts.Pipeline;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Dubbing;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
@@ -49,7 +50,8 @@ public sealed partial class DubbingPipelineEngine
         Func<string, CancellationToken, Task<StageOutcome?>> GateStageAsync,
         Func<string, CancellationToken, Task<StageOutcome>> ExecuteStageAsync,
         Action<StageOutcome> RecordOutcome,
-        IProgress<PipelineProgressEvent>? Progress);
+        IProgress<PipelineProgressEvent>? Progress,
+        Func<Task>? ReleaseIdleModelsAsync = null);
 
     /// <summary>
     /// Runs each requested stage in order, honoring cancellation, failed prerequisites,
@@ -71,13 +73,48 @@ public sealed partial class DubbingPipelineEngine
                     (stageName, token) => loop.GateAsync(new StageStep(stageName, token)),
                     (stageName, token) => loop.ExecuteAsync(new StageStep(stageName, token)),
                     loop.Record,
-                    telemetry.Progress),
+                    telemetry.Progress,
+                    CreateIdleModelRelease(run)),
                 cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             await loop.DisposeAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Opt-in stage-end release: drops idle pooled ONNX sessions and idle external residents
+    /// (cached GenAI models) so the next stage starts from free accelerator memory. Null when
+    /// the run did not opt in or no evictor is registered. A failed release is logged and never
+    /// fails the stage.
+    /// </summary>
+    private Func<Task>? CreateIdleModelRelease(StageRunContext run)
+    {
+        if (!run.Options.EjectIdleModelsBetweenStages)
+        {
+            return null;
+        }
+
+        IInferenceSessionPoolEvictor? evictor = run.Session.Services?.GetService<IInferenceSessionPoolEvictor>();
+        if (evictor is null)
+        {
+            return null;
+        }
+
+        return async () =>
+        {
+            try
+            {
+                await evictor.EvictAllIdleAsync(CancellationToken.None).ConfigureAwait(false);
+                await evictor.EvictIdleExternalResidentsAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                TryResolveService<IApplicationLogger>(run.Session)?.LogWarning(
+                    "Releasing idle models after a stage failed; the next stage starts with that memory still held.", ex);
+            }
+        };
     }
 
     /// <summary>
@@ -132,6 +169,14 @@ public sealed partial class DubbingPipelineEngine
                 lookahead.StartConcurrentIfAllowed(new WarmupStart(i + 1, cancellationToken));
                 StageOutcome outcome = await callbacks.ExecuteStageAsync(step.StageName, step.CancellationToken).ConfigureAwait(false);
                 callbacks.RecordOutcome(outcome);
+
+                // A pending warmup is the next stage's proving work already in flight; releasing
+                // now would discard it, so the release is skipped for that stage boundary.
+                if (callbacks.ReleaseIdleModelsAsync is { } releaseIdleModels && !lookahead.HasPendingWarmup)
+                {
+                    await releaseIdleModels().ConfigureAwait(false);
+                }
+
                 lookahead.StartIfIdle(new WarmupStart(i + 1, cancellationToken));
             }
         }
@@ -266,6 +311,8 @@ public sealed partial class DubbingPipelineEngine
     private sealed class WarmupLookahead(IStageWarmupCoordinator? coordinator, StageSchedule schedule)
     {
         private PendingStageWarmup? _pending;
+
+        public bool HasPendingWarmup => _pending is not null;
 
         /// <summary>Joins and discards the verdict so no warmup task is left unobserved.</summary>
         public async Task DiscardIfTargetingAsync(StageStep step)
