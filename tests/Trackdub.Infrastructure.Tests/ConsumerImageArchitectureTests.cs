@@ -63,7 +63,7 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     public void Read_resolves_an_env_launcher_through_the_search_path()
     {
         DirectoryInfo bin = _root.CreateSubdirectory("venv-bin");
-        File.Copy(WriteElfImage(Architecture.X64).FullName, Path.Join(bin.FullName, "python3"));
+        InstallProgram(bin, Architecture.X64);
         FileInfo script = WriteBytes("#!/usr/bin/env python3\nimport olive\n"u8.ToArray());
 
         Assert.Equal(Architecture.X64, ConsumerImageArchitecture.Read(script, bin.FullName));
@@ -76,7 +76,7 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     public void Read_skips_env_option_operands(string options)
     {
         DirectoryInfo bin = _root.CreateSubdirectory("venv-opts");
-        File.Copy(WriteElfImage(Architecture.X64).FullName, Path.Join(bin.FullName, "python3"));
+        InstallProgram(bin, Architecture.X64);
         FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env -S {options} python3\n"));
 
         Assert.Equal(Architecture.X64, ConsumerImageArchitecture.Read(script, bin.FullName));
@@ -89,8 +89,8 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     {
         DirectoryInfo bin = _root.CreateSubdirectory("explicit-bin");
         DirectoryInfo fallback = _root.CreateSubdirectory("fallback-bin");
-        File.Copy(WriteElfImage(Architecture.Arm64).FullName, Path.Join(bin.FullName, "python3"));
-        File.Copy(WriteElfImage(Architecture.X64).FullName, Path.Join(fallback.FullName, "python3"));
+        InstallProgram(bin, Architecture.Arm64);
+        InstallProgram(fallback, Architecture.X64);
         AssertSingleShebangWord(bin);
         string option = assignment ? "PATH=" : "-P ";
         FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env -S {option}{bin.FullName} python3\n"));
@@ -105,7 +105,7 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     {
         string option = longOption ? "--argv0" : "-a";
         DirectoryInfo bin = _root.CreateSubdirectory("argv0-bin");
-        File.Copy(WriteElfImage(Architecture.Arm64).FullName, Path.Join(bin.FullName, "python3"));
+        InstallProgram(bin, Architecture.Arm64);
         FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env -S {option} custom-argv0 python3\n"));
 
         Assert.Equal(Architecture.Arm64, ConsumerImageArchitecture.Read(script, bin.FullName));
@@ -139,6 +139,30 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     }
 
     [Fact]
+    public void Read_follows_a_pip_shell_wrapper_to_its_quoted_interpreter()
+    {
+        DirectoryInfo spaced = _root.CreateSubdirectory("venv with space");
+        string interpreter = Path.Join(spaced.FullName, "python3");
+        File.Copy(WriteElfImage(Architecture.X64).FullName, interpreter);
+        string wrapper = $"#!/bin/sh\n'''exec' \"{interpreter}\" \"$0\" \"$@\"\n' '''\nimport olive\n";
+
+        Assert.Equal(Architecture.X64, ConsumerImageArchitecture.Read(WriteBytes(Encoding.UTF8.GetBytes(wrapper))));
+    }
+
+    [Fact]
+    public void Read_skips_a_non_executable_search_path_entry()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no execute bit to skip on.");
+        DirectoryInfo first = _root.CreateSubdirectory("not-executable");
+        DirectoryInfo second = _root.CreateSubdirectory("executable");
+        InstallProgram(first, Architecture.Arm64, executable: false);
+        InstallProgram(second, Architecture.X64);
+        FileInfo script = WriteBytes("#!/usr/bin/env python3\n"u8.ToArray());
+
+        Assert.Equal(Architecture.X64, ConsumerImageArchitecture.Read(script, $"{first.FullName}{Path.PathSeparator}{second.FullName}"));
+    }
+
+    [Fact]
     public void FindTrtRtxProviderLibrary_selects_the_bundle_for_the_consumer_executable_architecture()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "PE consumer images select a Windows RID.");
@@ -155,6 +179,16 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
         Assert.SkipUnless(!entry.FullName.Any(char.IsWhiteSpace), "This unquoted shebang fixture needs a whitespace-free temp path.");
 
     public void Dispose() => _root.Delete(recursive: true);
+
+    private void InstallProgram(DirectoryInfo directory, Architecture architecture, bool executable = true)
+    {
+        string program = Path.Join(directory.FullName, "python3");
+        File.Copy(WriteElfImage(architecture).FullName, program);
+        if (executable && !OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(program, File.GetUnixFileMode(program) | UnixFileMode.UserExecute);
+        }
+    }
 
     private static string WriteBundle(string userDataRoot, string runtimeIdentifier, string fileName)
     {

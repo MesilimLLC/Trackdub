@@ -53,13 +53,21 @@ Verifies the target EP is registered in `winml sys --list-ep`, creates an isolat
 
 ### 4. Promote Verified Outputs
 
-- **Stage a portable HF variant** (dry run; uploads only with explicit `-Publish` via `Publish-TrackdubPackVariant.ps1`; blocks `.bin` EP-context sidecars and `EPContext` ONNX nodes):
+Once the `auto-optimize` loop has produced and verified a champion, record it so promotion can tell it apart from any other graph in the run folder:
+
+```powershell
+.\tools\winml\Confirm-WinmlChampion.ps1 -ArtifactDir build/winml-autoopt/...   # default: champion.onnx
+```
+
+This writes `champion_record.json` (model, component, champion path and SHA-256). HF promotion and artifact-backed Olive recipes refuse a champion that does not match it.
+
+- **Stage a portable HF variant** (dry run; uploads only with explicit `-Publish` via `Publish-TrackdubPackVariant.ps1`; blocks `EPContext` ONNX nodes and any `.bin` file that no graph references as external tensor data):
   ```powershell
   .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -ShortName silero-vad -Variant int8
   # Publishing step (uploads the staged variant):
   .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -ShortName silero-vad -Variant int8 -Publish
   ```
-  Pass -Variant when the requested precision does not identify one declared variant. For a multi-graph model, -Component selects the destination slot for the champion; the other required graphs still travel with it.
+  Pass -Variant when the requested precision does not identify one declared variant. For a multi-graph model, -Component selects the destination slot for the champion; the other required graphs still travel with it. When the run's input graph is a different declared graph from the variant's entry (wav2vec2 `model_fp16.onnx` vs the `performance` entry `model_int8.onnx`), -Component is required.
 - **Olive recipe** (generates `${MODEL_ROOT}` recipe JSON + manifest `recipe_bindings` snippet):
   ```powershell
   .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig .\scrfd-calibration.json

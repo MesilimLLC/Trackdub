@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
 
 namespace Trackdub.Infrastructure.ModelOptimization;
 
@@ -123,7 +125,26 @@ internal static class ConsumerImageArchitecture
             return ResolveEnvLauncher(words.Skip(1), searchPath);
         }
 
+        // pip/distlib writes a "#!/bin/sh" wrapper when the interpreter path contains a space;
+        // the real interpreter is the quoted path on its exec line, not the shell.
+        if (interpreter is not null && Path.GetFileName(interpreter) == "sh")
+        {
+            return ReadShellWrapperInterpreter(reader);
+        }
+
         return interpreter is not null && Path.IsPathFullyQualified(interpreter) ? new FileInfo(interpreter) : null;
+    }
+
+    // distlib's wrapper exec line: '''exec' "/path with space/bin/python3" "$0" "$@"
+    private static readonly Regex ShellWrapperExec = new(
+        @"^'''exec' ""(?<interpreter>[^""]+)"" ""\$0"" ""\$@""\s*$",
+        RegexOptions.CultureInvariant);
+
+    private static FileInfo? ReadShellWrapperInterpreter(StreamReader reader)
+    {
+        Match match = ShellWrapperExec.Match(reader.ReadLine() ?? "");
+        string interpreter = match.Groups["interpreter"].Value;
+        return match.Success && Path.IsPathFullyQualified(interpreter) ? new FileInfo(interpreter) : null;
     }
 
     // GNU env supports long operands; BSD env also supports -P to override the search path.
@@ -174,5 +195,14 @@ internal static class ConsumerImageArchitecture
             ? null
             : searchPath
                 .Select(directory => new FileInfo(Path.Join(directory.FullName, program)))
-                .FirstOrDefault(candidate => candidate.Exists);
+                .FirstOrDefault(IsRunnable);
+
+    // env skips a PATH entry it cannot execute, so a readable but non-executable file on Unix
+    // must not decide the architecture; Windows has no execute bit.
+    private static bool IsRunnable(FileInfo candidate) =>
+        candidate.Exists && (OperatingSystem.IsWindows() || HasExecuteBit(candidate));
+
+    [UnsupportedOSPlatform("windows")]
+    private static bool HasExecuteBit(FileInfo candidate) =>
+        (candidate.UnixFileMode & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0;
 }

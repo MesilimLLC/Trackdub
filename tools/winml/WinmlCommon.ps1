@@ -480,6 +480,21 @@ function Test-HasEpContextNode {
     return $null
 }
 
+function Get-OnnxReferencedSidecars {
+    param([Parameter(Mandatory)] [string] $ArtifactDir, [string] $PythonExe)
+    $referenced = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    if (-not $PythonExe) { return , $referenced }
+    $probe = Join-Path $PSScriptRoot 'onnx_external_data_probe.py'
+    foreach ($graph in @(Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File -Filter '*.onnx' -ErrorAction SilentlyContinue)) {
+        $payload = (& $PythonExe -I $probe $graph.FullName --locations-json 2>$null) -join "`n"
+        if ($LASTEXITCODE -ne 0 -or -not $payload) { continue }
+        foreach ($location in @(ConvertFrom-Json -InputObject $payload)) {
+            [void]$referenced.Add([IO.Path]::GetFullPath([IO.Path]::Combine($graph.DirectoryName, [string]$location)))
+        }
+    }
+    return , $referenced
+}
+
 function Test-IsPortableOnnxArtifact {
     param(
         [Parameter(Mandatory)] [string] $ArtifactDir,
@@ -490,7 +505,11 @@ function Test-IsPortableOnnxArtifact {
         return [pscustomobject]@{ is_portable = $false; reason = "Artifact directory does not exist: $ArtifactDir" }
     }
 
-    $binFiles = @(Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File -Filter '*.bin' -ErrorAction SilentlyContinue)
+    # A .bin referenced by one of the graphs as external tensor data is ordinary weights;
+    # any other .bin is treated as an EP-compiled context.
+    $referenced = Get-OnnxReferencedSidecars -ArtifactDir $ArtifactDir -PythonExe $PythonExe
+    $binFiles = @(Get-ChildItem -LiteralPath $ArtifactDir -Recurse -File -Filter '*.bin' -ErrorAction SilentlyContinue |
+            Where-Object { -not $referenced.Contains($_.FullName) })
     if ($binFiles.Count -gt 0) {
         $names = ($binFiles | ForEach-Object { $_.Name }) -join ', '
         return [pscustomobject]@{

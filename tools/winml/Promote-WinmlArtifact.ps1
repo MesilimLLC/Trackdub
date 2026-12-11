@@ -129,6 +129,48 @@ function Resolve-PromotedComponentPath {
     throw "Component '$component' is not a declared graph in the selected manifest variant."
 }
 
+function Assert-ChampionRecord {
+    param([Parameter(Mandatory)] [string] $Dir, [Parameter(Mandatory)] [string] $Champion, [object] $Context)
+    # run_context.json hashes the baseline, which a real optimized graph never matches, so the
+    # champion is tied to its run by champion_record.json written by Confirm-WinmlChampion.ps1.
+    $recordPath = Join-Path $Dir 'champion_record.json'
+    if (-not (Test-Path -LiteralPath $recordPath -PathType Leaf)) {
+        throw "No champion_record.json under $Dir. Confirm the champion first: tools/winml/Confirm-WinmlChampion.ps1 -ArtifactDir '$Dir'."
+    }
+    $record = Get-Content -LiteralPath $recordPath -Raw | ConvertFrom-Json
+    $relative = [IO.Path]::GetRelativePath((Resolve-Path -LiteralPath $Dir).ProviderPath, $Champion).Replace('\', '/')
+    $hash = (Get-FileHash -LiteralPath $Champion -Algorithm SHA256).Hash
+    $mismatch = Get-ChampionRecordMismatch -Record $record -Context $Context -Relative $relative -Hash $hash
+    if ($mismatch) { throw "Champion does not match champion_record.json ($mismatch). Re-run Confirm-WinmlChampion.ps1 for the intended graph." }
+}
+
+function Get-ChampionRecordMismatch {
+    param([object] $Record, [object] $Context, [string] $Relative, [string] $Hash)
+    $expected = [ordered]@{
+        model_id  = [string](Get-OptionalProp -Obj $Context -Name 'model_id')
+        component = ConvertTo-ManifestRelativePath -Path ([string](Get-OptionalProp -Obj $Context -Name 'component'))
+        champion  = $Relative
+        sha256    = $Hash
+    }
+    foreach ($key in $expected.Keys) {
+        $actual = [string](Get-OptionalProp -Obj $Record -Name $key)
+        if ($key -eq 'component') { $actual = ConvertTo-ManifestRelativePath -Path $actual }
+        if (-not $actual.Equals($expected[$key], [StringComparison]::OrdinalIgnoreCase)) { return "$key '$actual' vs '$($expected[$key])'" }
+    }
+    return $null
+}
+
+function Assert-UnambiguousDestination {
+    param([string] $Component, [string] $Destination, [object] $SelectedVariant)
+    # Without -Component the run's input graph (wav2vec2 model_fp16.onnx) may be a different
+    # declared graph than the variant's entry (performance = model_int8.onnx); staging into the
+    # input's own slot would leave the entry unchanged, so the caller must pick the slot.
+    $entry = ConvertTo-ManifestRelativePath -Path ([string]$SelectedVariant.entry_path)
+    $inputKeptInOwnSlot = $Destination -eq $Component -and $Destination -ne $entry
+    if ($script:Component -or -not $inputKeptInOwnSlot) { return }
+    throw "The champion's input '$Component' is a separate graph from variant '$($SelectedVariant.alias)' entry '$entry'. Pass -Component $entry to replace the entry, or -Component $Component to stage it in its own slot."
+}
+
 function Assert-ArtifactProvenance {
     param(
         [Parameter(Mandatory)] [string] $Dir,
@@ -339,7 +381,9 @@ function Test-PromotionFilePath {
         if ($Claims.ContainsKey($parent) -or (Test-Path -LiteralPath $parent -PathType Leaf)) { return $false }
         $parent = [IO.Path]::GetDirectoryName($parent)
     }
-    return $true
+    # A file cannot be staged where another claim needs a directory (foo while foo/bar is claimed).
+    $prefix = $Destination.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+    return -not ($Claims.Keys | Where-Object { $_.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } | Select-Object -First 1)
 }
 
 function Test-PromotionDestinationAvailable {
@@ -496,7 +540,6 @@ function Invoke-HfVariantPromotion {
     # Tie the artifact bytes to the commercial-verified model: without run_context
     # provenance an artifact from a different model could be staged under this name.
     $context = Assert-ArtifactProvenance -Dir $ArtifactDir -ExpectedModelId $ModelId -ExpectedComponent $compRel
-    $contextHash = [string](Get-OptionalProp -Obj $context -Name 'model_sha256')
 
     if (-not $ShortName) {
         $ShortName = ($ModelId -split '/')[-1].ToLowerInvariant()
@@ -508,12 +551,8 @@ function Invoke-HfVariantPromotion {
     $downloadFiles = @(Get-ManifestDownloadFiles -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant) + @($primaryEntry)
     $destRel = Resolve-PromotedComponentPath -Component $compRel -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant -RequiredFiles $downloadFiles
 
-    if ($contextHash) {
-        $championHash = (Get-FileHash -LiteralPath $championOnnx -Algorithm SHA256).Hash.ToLowerInvariant()
-        if (-not $championHash.Equals($contextHash, [System.StringComparison]::OrdinalIgnoreCase)) {
-            Write-Warning "Champion hash differs from run_context.json model_sha256 (champion=$championHash, context=$contextHash). The champion is an optimized copy, so this is expected only when the run intentionally replaced the source graph."
-        }
-    }
+    Assert-ChampionRecord -Dir $ArtifactDir -Champion $championOnnx -Context $context
+    Assert-UnambiguousDestination -Component $compRel -Destination $destRel -SelectedVariant $stageVariant
 
     # Each promotion owns a fresh directory. Preserve every previous stage and its hashes.
     $promotionDir = Join-Path (Join-Path $resolvedStageRoot 'hf') ([Guid]::NewGuid().ToString('N'))
@@ -562,6 +601,10 @@ function Resolve-RecipeInputModel {
         return [pscustomobject]@{ path = "`${MODEL_ROOT}/$ComponentPath"; uses_artifact = $false }
     }
     $resolved = Resolve-ExplicitChampion -Dir $ArtifactDirectory -RequestedChampion $request
+    # An artifact-backed recipe binds this graph to -ModelId/-Component, so its run and
+    # confirmed champion must be the ones requested.
+    $context = Assert-ArtifactProvenance -Dir $ArtifactDirectory -ExpectedModelId $ModelId -ExpectedComponent $ComponentPath
+    Assert-ChampionRecord -Dir $ArtifactDirectory -Champion $resolved -Context $context
     return [pscustomobject]@{ path = $resolved.Replace([char]92, [char]47); uses_artifact = $true }
 }
 
