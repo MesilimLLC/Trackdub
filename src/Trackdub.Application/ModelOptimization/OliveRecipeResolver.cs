@@ -4,13 +4,6 @@ namespace Trackdub.Application.ModelOptimization;
 
 public sealed class OliveRecipeResolver
 {
-    private static readonly HashSet<string> PilotEngineFamilies = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "whisper-genai",
-        "whisper-onnx",
-        "phi-genai"
-    };
-
     public OliveRecipeResolution Resolve(
         string modelId,
         string engineFamily,
@@ -38,9 +31,9 @@ public sealed class OliveRecipeResolver
             return OliveRecipeResolution.AutoOpt("olive-recipes root is not configured.");
         }
 
-        if (!PilotEngineFamilies.Contains(engineFamily))
+        if (recipeBindings.Count == 0)
         {
-            return OliveRecipeResolution.AutoOpt($"Engine family '{engineFamily}' is outside the recipe pilot.");
+            return OliveRecipeResolution.AutoOpt($"No manifest recipe bindings declared for engine family '{engineFamily}'.");
         }
 
         string? providerKey = MapProviderKey(executionProvider);

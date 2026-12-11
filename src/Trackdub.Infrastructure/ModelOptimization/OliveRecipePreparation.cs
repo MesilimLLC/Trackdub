@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -63,7 +64,10 @@ internal static partial class OliveRecipePreparation
             return null;
         }
 
-        string runtimeIdentifier = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64";
+        bool isArm64 = RuntimeInformation.OSArchitecture == Architecture.Arm64;
+        string runtimeIdentifier = OperatingSystem.IsWindows()
+            ? (isArm64 ? "win-arm64" : "win-x64")
+            : (isArm64 ? "linux-arm64" : "linux-x64");
         return Directory.EnumerateDirectories(providersRoot)
             .OrderByDescending(directory => Version.TryParse(Path.GetFileName(directory), out Version? version) ? version : new Version(0, 0))
             .SelectMany(Directory.EnumerateDirectories)

@@ -120,18 +120,48 @@ public sealed class OliveRecipeResolverTests : IDisposable
     }
 
     [Fact]
-    public void Resolve_falls_back_when_engine_family_outside_pilot()
+    public void Resolve_falls_back_to_auto_opt_when_no_recipe_bindings_declared()
     {
         OliveRecipeResolution resolution = _resolver.Resolve(
             "example/kokoro",
             "kokoro",
-            [new ModelOptimizationRecipeBinding("any.json", "cpu", "fp32")],
+            [],
             OliveExecutionProvider.Cpu,
             "fp32",
             _recipesRoot);
 
         Assert.False(resolution.UseRecipe);
-        Assert.Contains("outside the recipe pilot", resolution.FallbackReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("No manifest recipe bindings", resolution.FallbackReason, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("scrfd", OliveExecutionProvider.Qnn, "qnn", "scrfd/QNN/scrfd_500m_qnn_int8.json")]
+    [InlineData("silero-vad", OliveExecutionProvider.OpenVino, "openvino", "silero-vad/OpenVINO/model_openvino_int8.json")]
+    [InlineData("sortformer", OliveExecutionProvider.VitisAi, "vitisai", "sortformer/VitisAI/model_vitisai_int8.json")]
+    public void Resolve_matches_manifest_binding_for_non_generative_and_npu_providers(
+        string engineFamily,
+        OliveExecutionProvider provider,
+        string providerKey,
+        string relativePath)
+    {
+        const string precision = "int8";
+        string configPath = WriteRecipe(relativePath, "{}");
+        var bindings = new[]
+        {
+            new ModelOptimizationRecipeBinding(relativePath, providerKey, precision)
+        };
+
+        OliveRecipeResolution resolution = _resolver.Resolve(
+            $"example/{engineFamily}",
+            engineFamily,
+            bindings,
+            provider,
+            precision,
+            _recipesRoot);
+
+        Assert.True(resolution.UseRecipe);
+        Assert.Equal(configPath, resolution.RecipeConfigPath);
+        Assert.Equal("manifest-binding", resolution.Source);
     }
 
     [Fact]
@@ -149,7 +179,7 @@ public sealed class OliveRecipeResolverTests : IDisposable
 
         OliveRecipeResolution encoderResolution = _resolver.Resolve(
             "example/two-component-model",
-            "whisper-onnx",
+            "nemotron-asr",
             bindings,
             OliveExecutionProvider.TensorRtRtx,
             "fp16",
@@ -160,7 +190,7 @@ public sealed class OliveRecipeResolverTests : IDisposable
 
         OliveRecipeResolution decoderJointResolution = _resolver.Resolve(
             "example/two-component-model",
-            "whisper-onnx",
+            "nemotron-asr",
             bindings,
             OliveExecutionProvider.TensorRtRtx,
             "fp16",
