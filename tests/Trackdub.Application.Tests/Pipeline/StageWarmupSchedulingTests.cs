@@ -125,6 +125,108 @@ public class StageWarmupSchedulingTests
         Assert.False(warmup.Task.IsCompleted);
     }
 
+    [Fact]
+    public async Task RunScheduledStagesAsync_ReleasesIdleModelsAfterEachExecutedStage()
+    {
+        var events = new List<string>();
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr]),
+            warmupCoordinator: null,
+            RecordingCallbacks(events, (_, _) => Task.FromResult<StageOutcome?>(null)),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            new[] { $"exec:{StageNames.Vad}", "release", $"exec:{StageNames.Asr}", "release" },
+            events);
+    }
+
+    [Fact]
+    public async Task RunScheduledStagesAsync_DefersIdleModelReleaseWhileNextWarmupIsPending()
+    {
+        var events = new List<string>();
+        var coordinator = new ControlledWarmupCoordinator(() => events.Add("warmup:start"));
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr]),
+            coordinator,
+            RecordingCallbacks(
+                events,
+                (stage, _) =>
+                {
+                    if (stage == StageNames.Asr)
+                    {
+                        // Completing the warmup here keeps it in flight across the Vad boundary.
+                        coordinator.Release.TrySetResult(new StageWarmupResult(Attempted: true, Succeeded: true));
+                    }
+
+                    return Task.FromResult<StageOutcome?>(null);
+                },
+                async (stage, ct) =>
+                {
+                    if (stage == StageNames.Vad)
+                    {
+                        await coordinator.Started.Task.WaitAsync(ct).ConfigureAwait(false);
+                    }
+
+                    events.Add($"exec:{stage}");
+                    return Succeeded(stage);
+                }),
+            TestContext.Current.CancellationToken);
+
+        // The Vad boundary has the Asr warmup in flight, so no release until Asr has run.
+        Assert.Equal(new[] { "warmup:start", $"exec:{StageNames.Vad}", $"exec:{StageNames.Asr}", "release" }, events);
+    }
+
+    [Fact]
+    public async Task RunScheduledStagesAsync_ReleasesWhenPendingWarmupTargetIsGateSkipped()
+    {
+        var events = new List<string>();
+        var coordinator = new ControlledWarmupCoordinator(() => events.Add("warmup:start"));
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr, StageNames.Export]),
+            coordinator,
+            RecordingCallbacks(
+                events,
+                (stage, _) =>
+                {
+                    if (stage == StageNames.Asr)
+                    {
+                        // Gate skip: the Asr warmup is consumed and Asr never executes.
+                        coordinator.Release.TrySetResult(new StageWarmupResult(Attempted: true, Succeeded: true));
+                        return Task.FromResult<StageOutcome?>(Succeeded(stage));
+                    }
+
+                    return Task.FromResult<StageOutcome?>(null);
+                }),
+            TestContext.Current.CancellationToken);
+
+        // Consuming the Asr warmup on skip releases before Export runs; the Vad boundary did not.
+        Assert.Equal(
+            new[] { "warmup:start", $"exec:{StageNames.Vad}", "release", $"exec:{StageNames.Export}", "release" },
+            events);
+    }
+
+    private static DubbingPipelineEngine.StageCallbacks RecordingCallbacks(
+        List<string> events,
+        Func<string, CancellationToken, Task<StageOutcome?>> gateStageAsync,
+        Func<string, CancellationToken, Task<StageOutcome>>? executeStageAsync = null) =>
+        new(
+            gateStageAsync,
+            executeStageAsync ?? ((stage, _) =>
+            {
+                events.Add($"exec:{stage}");
+                return Task.FromResult(Succeeded(stage));
+            }),
+            _ => { },
+            Progress: null,
+            ReleaseIdleModelsAsync: () =>
+            {
+                events.Add("release");
+                return Task.CompletedTask;
+            });
+
     private static StageOutcome Succeeded(string stageName) => new()
     {
         StageName = stageName,

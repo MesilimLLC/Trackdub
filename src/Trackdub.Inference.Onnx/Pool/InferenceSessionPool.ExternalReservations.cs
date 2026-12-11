@@ -42,6 +42,13 @@ internal sealed partial class InferenceSessionPool
         // dictionary, so readers must see the write without a lock.
         public volatile Func<bool>? TryEvictIdle;
         public long LastReleasedTicks { get; set; } = Environment.TickCount64;
+        private int evictionClaimed;
+
+        /// <summary>Claims the right to invoke <see cref="TryEvictIdle"/>; at most one caller holds it.</summary>
+        public bool TryClaimEviction() => Interlocked.CompareExchange(ref evictionClaimed, 1, 0) == 0;
+
+        /// <summary>Releases a claim after the owner refused, so a later pass may offer it again.</summary>
+        public void ReleaseEvictionClaim() => Volatile.Write(ref evictionClaimed, 0);
     }
     /// <summary>
     /// Reserves <paramref name="request"/>'s estimated memory against its admission bucket
@@ -218,5 +225,69 @@ internal sealed partial class InferenceSessionPool
         {
             SignalBundleStateChanged();
         }
+    }
+
+    /// <summary>
+    /// Offers every external reservation with an eviction callback a chance to release its
+    /// resource, dropping the ones that did. Callbacks refuse while their resource is leased,
+    /// so only idle residents are freed. Callbacks run outside <see cref="creationLock"/>.
+    /// </summary>
+    /// <returns>The number of external reservations released.</returns>
+    internal int EvictIdleExternalReservations(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        int count = 0;
+        foreach (KeyValuePair<Guid, ExternalReservationState> pair in externalReservations.ToArray())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (TryEvictClaimedExternal(pair))
+            {
+                count++;
+            }
+        }
+
+        if (count > 0)
+        {
+            SignalBundleStateChanged();
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Claims one external resident, offers it to its owner, and drops it when the owner released
+    /// it. A refusal, a failing owner, or a resident another caller already claimed returns false.
+    /// </summary>
+    private bool TryEvictClaimedExternal(KeyValuePair<Guid, ExternalReservationState> pair)
+    {
+        if (pair.Value.TryEvictIdle is not { } tryEvictIdle || !pair.Value.TryClaimEviction())
+        {
+            return false;
+        }
+
+        bool evicted;
+        try
+        {
+            evicted = tryEvictIdle();
+        }
+        catch (Exception)
+        {
+            // A failing owner, even one that throws cancellation, is a refusal; the claim below
+            // must still be released so a later pass can offer the resident again.
+            evicted = false;
+        }
+
+        if (!evicted)
+        {
+            pair.Value.ReleaseEvictionClaim();
+            return false;
+        }
+
+        // A conforming callback has usually already disposed its token, which removed this pair;
+        // the removal below only matters for callbacks that report success without disposing.
+        externalReservations.TryRemove(pair);
+        return true;
     }
 }

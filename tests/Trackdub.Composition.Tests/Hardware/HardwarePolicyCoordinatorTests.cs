@@ -66,6 +66,9 @@ public sealed class HardwarePolicyCoordinatorTests
 
         public Task<int> TrimToVramBudgetAsync(long targetVramMb, CancellationToken cancellationToken = default)
             => ExceptionToThrow is null ? Task.FromResult(0) : Task.FromException<int>(ExceptionToThrow);
+
+        public Task<int> EvictIdleExternalResidentsAsync(CancellationToken cancellationToken = default)
+            => ExceptionToThrow is null ? Task.FromResult(0) : Task.FromException<int>(ExceptionToThrow);
     }
 
     private sealed class TestApplicationLogger : IApplicationLogger
