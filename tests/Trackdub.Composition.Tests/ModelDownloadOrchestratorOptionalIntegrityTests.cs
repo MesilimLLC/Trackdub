@@ -119,7 +119,6 @@ public sealed partial class ModelDownloadOrchestratorTests
         }
     }
 
-
     [Fact]
     public async Task Delta_download_hash_mismatch_on_optional_file_keeps_default_runnable()
     {
