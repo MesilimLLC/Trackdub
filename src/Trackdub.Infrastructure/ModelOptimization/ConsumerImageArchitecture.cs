@@ -34,14 +34,13 @@ internal static class ConsumerImageArchitecture
         Read(executable, Environment.GetEnvironmentVariable("PATH"));
 
     /// <summary>Reads like <see cref="Read(FileInfo?)"/>, resolving <c>#!/usr/bin/env</c> through <paramref name="searchPath"/>.</summary>
-    internal static Architecture? Read(FileInfo? executable, string? searchPath)
-    {
-        DirectoryInfo[] directories = (searchPath ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+    internal static Architecture? Read(FileInfo? executable, string? searchPath) =>
+        Read(executable, followShebang: true, ParseSearchPath(searchPath ?? ""));
+
+    private static DirectoryInfo[] ParseSearchPath(string searchPath) =>
+        searchPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Select(directory => new DirectoryInfo(directory))
             .ToArray();
-        return Read(executable, followShebang: true, directories);
-    }
 
     private static Architecture? Read(FileInfo? executable, bool followShebang, IReadOnlyList<DirectoryInfo> searchPath)
     {
@@ -121,31 +120,28 @@ internal static class ConsumerImageArchitecture
         // host-native (an x64 venv on ARM64), so resolve it the same way.
         if (interpreter is not null && Path.GetFileName(interpreter) == "env")
         {
-            return ResolveEnvProgram(EnvProgram(words.Skip(1)), searchPath);
+            return ResolveEnvLauncher(words.Skip(1), searchPath);
         }
 
         return interpreter is not null && Path.IsPathFullyQualified(interpreter) ? new FileInfo(interpreter) : null;
     }
 
-    // env options that take a separate operand: -u NAME, -C DIR, -P PATH (BSD).
-    private static readonly HashSet<string> EnvOptionsWithOperand = new(StringComparer.Ordinal) { "-u", "-C", "-P" };
-
-    private static string? EnvProgram(IEnumerable<string> arguments)
+    // GNU env supports long operands; BSD env also supports -P to override the search path.
+    private static readonly HashSet<string> EnvOptionsWithOperand = new(StringComparer.Ordinal)
     {
-        bool skipOperand = false;
-        foreach (string word in arguments)
-        {
-            if (skipOperand)
-            {
-                skipOperand = false;
-                continue;
-            }
+        "-u", "--unset", "-C", "--chdir", "-P",
+    };
 
-            skipOperand = EnvOptionsWithOperand.Contains(word);
-            if (IsEnvProgramWord(word))
-            {
-                return word;
-            }
+    private static FileInfo? ResolveEnvLauncher(IEnumerable<string> arguments, IReadOnlyList<DirectoryInfo> searchPath)
+    {
+        using IEnumerator<string> words = arguments.GetEnumerator();
+        while (words.MoveNext())
+        {
+            string word = words.Current;
+            if (IsEnvProgramWord(word)) return ResolveEnvProgram(word, searchPath);
+            if (!EnvOptionsWithOperand.Contains(word)) continue;
+            if (!words.MoveNext()) return null;
+            if (word == "-P") searchPath = ParseSearchPath(words.Current);
         }
 
         return null;

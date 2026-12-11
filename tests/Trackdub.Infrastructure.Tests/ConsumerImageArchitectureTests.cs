@@ -68,15 +68,30 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
         Assert.Null(ConsumerImageArchitecture.Read(script, Path.Join(_root.FullName, "empty")));
     }
 
-    [Fact]
-    public void Read_skips_env_option_operands()
+    [Theory]
+    [InlineData("-u PYTHONHOME")]
+    [InlineData("--unset PYTHONHOME --chdir /opt")]
+    public void Read_skips_env_option_operands(string options)
     {
         DirectoryInfo bin = _root.CreateSubdirectory("venv-opts");
         File.Copy(WriteElfImage(Architecture.X64).FullName, Path.Join(bin.FullName, "python3"));
-        FileInfo script = WriteBytes("#!/usr/bin/env -S -u PYTHONHOME python3\n"u8.ToArray());
+        FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env -S {options} python3\n"));
 
         Assert.Equal(Architecture.X64, ConsumerImageArchitecture.Read(script, bin.FullName));
     }
+
+    [Fact]
+    public void Read_prefers_the_explicit_env_search_path()
+    {
+        DirectoryInfo bin = _root.CreateSubdirectory("explicit-bin");
+        DirectoryInfo fallback = _root.CreateSubdirectory("fallback-bin");
+        File.Copy(WriteElfImage(Architecture.Arm64).FullName, Path.Join(bin.FullName, "python3"));
+        File.Copy(WriteElfImage(Architecture.X64).FullName, Path.Join(fallback.FullName, "python3"));
+        FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env -S -P {bin.FullName} python3\n"));
+
+        Assert.Equal(Architecture.Arm64, ConsumerImageArchitecture.Read(script, fallback.FullName));
+    }
+
 
     [Fact]
     public void Read_runs_a_path_qualified_env_program_directly()
