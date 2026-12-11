@@ -379,12 +379,27 @@ function Register-PromotionReservations {
     }
 }
 
+function Test-HfCachePath {
+    param([string] $RelativePath)
+    # The publisher excludes .cache/**. Never place required tensor data in a cache directory.
+    return $RelativePath -match '(^|[/\\])\.cache([/\\]|$)'
+}
+
+function Get-PublishableExternalDataPath {
+    param([object] $Item, [string] $GraphRelativeDir)
+    if (Test-HfCachePath -RelativePath $Item.SourceRel) {
+        return [IO.Path]::Combine($GraphRelativeDir, 'external-weights', [IO.Path]::GetFileName($Item.SourceRel))
+    }
+    return $Item.SourceRel
+}
+
 function Get-ExternalDataLocationCandidates {
     param([object] $Graph, [string] $GraphRelativeDir, [object] $Item)
     # The original location first; then the sidecar's normalized source-pack path expressed
     # from the staged graph (always inside the pack); then numbered names beside it.
     $graphDir = [IO.Path]::Combine($Graph.DestinationRoot, $GraphRelativeDir)
-    $normalized = [IO.Path]::GetRelativePath($graphDir, [IO.Path]::Combine($Graph.DestinationRoot, $Item.SourceRel)).Replace('\', '/')
+    $publishPath = Get-PublishableExternalDataPath -Item $Item -GraphRelativeDir $GraphRelativeDir
+    $normalized = [IO.Path]::GetRelativePath($graphDir, [IO.Path]::Combine($Graph.DestinationRoot, $publishPath)).Replace('\', '/')
     $stem = [IO.Path]::ChangeExtension($normalized, $null).TrimEnd('.')
     $extension = [IO.Path]::GetExtension($normalized)
     return @($Item.Location, $normalized) + @(1..99 | ForEach-Object { "${stem}_$_$extension" })
@@ -395,6 +410,7 @@ function Resolve-StagedExternalDataLocation {
     foreach ($candidate in (Get-ExternalDataLocationCandidates -Graph $Graph -GraphRelativeDir $GraphRelativeDir -Item $Item)) {
         try { $relative = Resolve-PackRelativePath -Root $Graph.DestinationRoot -GraphRelativeDir $GraphRelativeDir -Location $candidate }
         catch { continue }
+        if (Test-HfCachePath -RelativePath $relative) { continue }
         $destination = Join-SafePromotionPath -Root $Graph.DestinationRoot -RelativePath $relative
         if (Test-PromotionDestinationAvailable -Source $Item.Source -Destination $destination) {
             return [pscustomobject]@{ Destination = $destination; Location = $candidate }
