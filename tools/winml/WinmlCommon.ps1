@@ -104,8 +104,11 @@ function Test-WinmlPythonMatchesSpec {
 
     $existing = Get-WinmlPythonIdentity -PythonExe $PythonExe
     if ($null -eq $existing) { return $false }
+    # A spec that names no architecture (a legacy marker's "3.11", or "cpython@3.11") means the
+    # host-native default, so a replayed spec can never accept a foreign-architecture Python.
     $wantedArch = Get-WinmlSpecArchitecture -Spec $Spec
-    if ($wantedArch -and $wantedArch -ne $existing.arch) { return $false }
+    if (-not $wantedArch) { $wantedArch = Get-WinmlSpecArchitecture -Spec (Get-WinmlDefaultPythonSpec) }
+    if ($wantedArch -ne $existing.arch) { return $false }
     if ($Spec -match '3\.(\d+)' -and $existing.version -ne "3.$($Matches[1])") { return $false }
     return $true
 }

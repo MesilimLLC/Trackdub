@@ -9,6 +9,7 @@ Other modes:
                                    local functions), 8/4-bit integer weights, quantization
                                    operators, and values whose type cannot be inferred.
 """
+import re
 import sys
 
 import onnx
@@ -31,7 +32,7 @@ FLOATING_TYPES = {getattr(TENSOR, name): name.lower() for name in REDUCED_TYPE_N
 # 8- and 4-bit integer weights in a float graph mean hand-written (de)quantization.
 QUANTIZED_WEIGHT_TYPES = {
     getattr(TENSOR, name): name.lower()
-    for name in ("INT8", "UINT8", "INT4", "UINT4", "INT2", "UINT2")
+    for name in ("INT16", "UINT16", "INT8", "UINT8", "INT4", "UINT4", "INT2", "UINT2")
     if hasattr(TENSOR, name)
 }
 
@@ -176,9 +177,17 @@ def cast_targets(nodes):
             yield from (attr.i for attr in node.attribute if attr.name == "to")
 
 
+# com.microsoft names its quantized kernels Q<Name> (QEmbedLayerNorm, QOrderedLayerNorm) or with
+# Quant/Integer/NBits; any such contrib op is treated as quantized even if it is not listed.
+CONTRIB_QUANTIZED_NAME = re.compile(r"^Q[A-Z]|Quant|Integer|NBits")
+
+
 def is_quantization_op(node):
-    return is_standard(node, QUANTIZATION_DOMAINS) and (
-        node.op_type in QUANTIZATION_OPS or node.op_type.startswith("QLinear"))
+    if not is_standard(node, QUANTIZATION_DOMAINS):
+        return False
+    if node.op_type in QUANTIZATION_OPS or node.op_type.startswith("QLinear"):
+        return True
+    return node.domain == "com.microsoft" and bool(CONTRIB_QUANTIZED_NAME.search(node.op_type))
 
 
 def quantization_ops(model):
@@ -217,24 +226,25 @@ class ScopeIndex:
         self.sources.extend(((scope, name), tensor.data_type) for name, tensor in named_tensors(graph)
                             if tensor.data_type in QUANTIZED_WEIGHT_TYPES)
         for node in graph.node:
-            for name in node.input:
-                self._add_edge((owning_scope(chain, name), name), scope, node)
+            for slot, name in enumerate(node.input):
+                self._add_edge((owning_scope(chain, name), name), scope, node, slot)
             for sub in node_subgraphs(node):
                 self._bind_subgraph(node, sub, chain, scope)
-        return scope
+        return scope, chain
 
-    def _add_edge(self, key, scope, node):
-        self.consumers.setdefault(key, []).append((scope, node))
+    def _add_edge(self, key, scope, node, slot=0):
+        self.consumers.setdefault(key, []).append((scope, node, slot))
 
     def _bind_subgraph(self, node, sub, chain, scope):
         # Values also cross a control-flow boundary through the subgraph's formal inputs and
         # outputs: Loop/Scan operands become body inputs, and branch/body outputs become the
         # parent node's outputs. Each binding is an Identity edge in the index.
-        sub_scope = self._walk(sub, chain)
+        sub_scope, sub_chain = self._walk(sub, chain)
         for outer, inner in subgraph_input_bindings(node, sub):
             self._add_edge((owning_scope(chain, outer), outer), sub_scope, binding(inner))
+        # A branch may return an outer-scope value directly, so resolve it through the chain.
         for inner, outer in subgraph_output_bindings(node, sub):
-            self._add_edge((sub_scope, inner), scope, binding(outer))
+            self._add_edge((owning_scope(sub_chain, inner), inner), scope, binding(outer))
 
 
 def binding(output_name):
@@ -264,7 +274,15 @@ def named_tensors(graph):
     yield from ((sparse.values.name, sparse.values) for sparse in graph.sparse_initializer)
     for node in graph.node:
         if is_standard(node) and node.op_type == "Constant":
-            yield from ((node.output[0], attr.t) for attr in node.attribute if attr.type == ATTR.TENSOR)
+            yield from ((node.output[0], tensor) for tensor in constant_tensors(node))
+
+
+def constant_tensors(node):
+    for attr in node.attribute:
+        if attr.type == ATTR.TENSOR:
+            yield attr.t
+        elif attr.type == ATTR.SPARSE_TENSOR:
+            yield attr.sparse_tensor.values
 
 
 def defined_names(graph):
@@ -284,16 +302,26 @@ def node_subgraphs(node):
         yield from ([attr.g] if attr.type == ATTR.GRAPH else list(attr.graphs))
 
 
+# The input slots that carry weights: Conv/ConvTranspose filters, Gather's table; MatMul,
+# Gemm and Einsum operands can be weights on either side.
+WEIGHT_SLOTS = {"Conv": {1}, "ConvTranspose": {1}, "Gather": {0}}
+
+
 def reaches_weight_consumer(key, consumers, hops=6):
     # A low-bit integer tensor counts as a quantized weight only when it flows into weight
     # compute within a few dequantization steps; masks and lookup tables do not.
-    return any(feeds_weight_consumer(scope, node, consumers, hops) for scope, node in consumers.get(key, []))
+    return any(feeds_weight_consumer(edge, consumers, hops) for edge in consumers.get(key, []))
 
 
-def feeds_weight_consumer(scope, node, consumers, hops):
+def is_weight_slot(node, slot):
+    return node.op_type in WEIGHT_CONSUMERS and slot in WEIGHT_SLOTS.get(node.op_type, {0, 1})
+
+
+def feeds_weight_consumer(edge, consumers, hops):
+    scope, node, slot = edge
     if not is_standard(node):
         return False
-    if node.op_type in WEIGHT_CONSUMERS:
+    if is_weight_slot(node, slot):
         return True
     can_continue = hops > 0 and node.op_type in DEQUANT_PATH_OPS
     return can_continue and any(reaches_weight_consumer((scope, output), consumers, hops - 1) for output in node.output)
@@ -315,14 +343,22 @@ def unverified_ops(model):
                 yield f"{node.domain}:{node.op_type}"
 
 
+def typed_names(graph):
+    # A ValueInfo counts only when it actually carries an element type.
+    typed = {info.name for info in graph_value_infos(graph) if any(True for _ in type_elements(info.type))}
+    typed.update(tensor.name for tensor in graph.initializer)
+    typed.update(sparse.values.name for sparse in graph.sparse_initializer)
+    return typed
+
+
 def untyped_values(model):
-    # After inference every node output in the main graph and its subgraphs should carry a
-    # type; anything left unknown cannot be proven fp32.
+    # After inference every graph input and node output in the main graph and its subgraphs
+    # should carry a type; anything left unknown cannot be proven fp32.
     for graph in all_graphs(model.graph):
-        typed = {info.name for info in graph_value_infos(graph)}
-        typed.update(tensor.name for tensor in graph.initializer)
-        for node in graph.node:
-            yield from (name for name in node.output if name and name not in typed)
+        typed = typed_names(graph)
+        produced = [info.name for info in graph.input]
+        produced.extend(name for node in graph.node for name in node.output)
+        yield from (name for name in produced if name and name not in typed)
 
 
 def inline_functions(model):
