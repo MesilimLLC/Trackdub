@@ -115,8 +115,14 @@ function Test-WinmlPythonMatchesSpec {
 
 function Test-WinmlPythonSpecValid {
     param([object] $Spec)
-    # Bootstrap passes any uv request form through (cpython@3.11, an interpreter path, ...).
-    return $Spec -is [string] -and -not [string]::IsNullOrWhiteSpace($Spec)
+    # The uv request forms Bootstrap records: a version (3.11, cpython@3.11, cpython-3.11), the
+    # full triple (cpython-3.11-windows-x86_64-none), or an interpreter path. Anything else
+    # (3.11-garbage) is malformed and must not be replayed as a host-native default.
+    if ($Spec -isnot [string] -or [string]::IsNullOrWhiteSpace($Spec)) { return $false }
+    if ([IO.Path]::IsPathFullyQualified($Spec)) { return $true }
+    $version = '(?:(?:cpython|pypy|python)[-@]?)?3\.\d+(?:\.\d+)?'
+    $triple = '-(?:windows|linux|macos)-(?:x86_64|amd64|x86|i686|arm64|aarch64)-(?:none|gnu|musl|msvc)'
+    return $Spec -match "(?i)^$version(?:$triple)?$"
 }
 
 function Test-WinmlMarkerComplete {

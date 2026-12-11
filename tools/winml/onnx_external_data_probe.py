@@ -343,9 +343,15 @@ def unverified_ops(model):
                 yield f"{node.domain}:{node.op_type}"
 
 
+def has_known_types(type_proto):
+    # UNDEFINED (0) is no type at all, so it never proves a value's precision.
+    elements = list(type_elements(type_proto))
+    return bool(elements) and TENSOR.UNDEFINED not in elements
+
+
 def typed_names(graph):
     # A ValueInfo counts only when it actually carries an element type.
-    typed = {info.name for info in graph_value_infos(graph) if any(True for _ in type_elements(info.type))}
+    typed = {info.name for info in graph_value_infos(graph) if has_known_types(info.type)}
     typed.update(tensor.name for tensor in graph.initializer)
     typed.update(sparse.values.name for sparse in graph.sparse_initializer)
     return typed

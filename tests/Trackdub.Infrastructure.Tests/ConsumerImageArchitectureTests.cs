@@ -92,6 +92,17 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
         Assert.Equal(Architecture.Arm64, ConsumerImageArchitecture.Read(script, fallback.FullName));
     }
 
+    [Theory]
+    [InlineData("-a")]
+    [InlineData("--argv0")]
+    public void Read_skips_the_env_argv0_operand(string option)
+    {
+        DirectoryInfo bin = _root.CreateSubdirectory($"argv0-{option.TrimStart('-')}");
+        File.Copy(WriteElfImage(Architecture.Arm64).FullName, Path.Join(bin.FullName, "python3"));
+        FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env -S {option} custom-argv0 python3\n"));
+
+        Assert.Equal(Architecture.Arm64, ConsumerImageArchitecture.Read(script, bin.FullName));
+    }
 
     [Fact]
     public void Read_runs_a_path_qualified_env_program_directly()

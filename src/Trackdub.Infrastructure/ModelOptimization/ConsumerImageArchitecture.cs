@@ -129,7 +129,7 @@ internal static class ConsumerImageArchitecture
     // GNU env supports long operands; BSD env also supports -P to override the search path.
     private static readonly HashSet<string> EnvOptionsWithOperand = new(StringComparer.Ordinal)
     {
-        "-u", "--unset", "-C", "--chdir", "-P",
+        "-u", "--unset", "-C", "--chdir", "-P", "-a", "--argv0",
     };
 
     private static FileInfo? ResolveEnvLauncher(IEnumerable<string> arguments, IReadOnlyList<DirectoryInfo> searchPath)
