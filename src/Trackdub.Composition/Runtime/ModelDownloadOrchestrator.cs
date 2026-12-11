@@ -11,7 +11,7 @@ using Trackdub.Inference.Runtime.ModelManifest;
 
 namespace Trackdub.Composition.Runtime;
 
-public sealed class ModelDownloadOrchestrator(
+public sealed partial class ModelDownloadOrchestrator(
     BundledModelManifestRegistry manifestRegistry,
     LocalModelCacheRecordStore cacheStore,
     IModelDownloaderContract downloader,
@@ -112,16 +112,15 @@ public sealed class ModelDownloadOrchestrator(
 
                     if (hashResult.WasVerified && !hashResult.IsValid)
                     {
-                        await SetModelIntegrityStateAsync(
-                            modelId, integrityFailed: true, entry, installedRootDirectory, cancellationToken).ConfigureAwait(false);
-                        logger?.LogWarning(
-                            $"Model '{modelId}' file '{failedPath}' failed hash verification (expected {hashResult.ExpectedSha256}, actual {hashResult.ActualSha256}). Marking corrupt and re-downloading.");
+                        await RecordInstalledHashFailureAsync(entry, installedRootDirectory, failedPath, cancellationToken).ConfigureAwait(false);
+                        logger?.LogWarning($"Model '{modelId}' file '{failedPath}' failed hash verification (expected {hashResult.ExpectedSha256}, actual {hashResult.ActualSha256}). Repair is required.");
                         // Fall through to the download path below.
                         // Reset deltaFiles to null so all required files are re-downloaded, not just the empty delta.
                         deltaFiles = null;
                     }
                     else
                     {
+                        await ClearVerifiedOptionalArtifactsAsync(selectedRecord, entry, precomputedRequiredFiles, cancellationToken).ConfigureAwait(false);
                         return new ModelDownloadResult(modelId, true, gatedState, null);
                     }
                 }
@@ -225,7 +224,7 @@ public sealed class ModelDownloadOrchestrator(
                     return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, hashFailureReason);
                 }
 
-                await RegisterCacheRecordAsync(entry, modelRootDirectory, hashResult, cancellationToken).ConfigureAwait(false);
+                await RegisterCacheRecordAsync(entry, modelRootDirectory, new VerifiedModelFiles(hashResult, allRequiredFiles), cancellationToken).ConfigureAwait(false);
                 // Sidecar caches are keyed by model root, so a fresh install of the same model id
                 // can differ from whatever was cached for that path (e.g. a mel-bin count read
                 // from a config file that did not exist yet). Invalidate before emitting Installed, because observers run
@@ -374,7 +373,7 @@ public sealed class ModelDownloadOrchestrator(
 
         if (hashResult.IsValid)
         {
-            await RegisterCacheRecordAsync(entry, modelRootDirectory, hashResult, cancellationToken).ConfigureAwait(false);
+            await RegisterCacheRecordAsync(entry, modelRootDirectory, new VerifiedModelFiles(hashResult, requiredFiles), cancellationToken).ConfigureAwait(false);
             ModelCacheState newState = record is null || currentState is ModelCacheState.Corrupt
                 ? ModelCacheState.Installed
                 : currentState;
@@ -714,7 +713,7 @@ public sealed class ModelDownloadOrchestrator(
     private Task RegisterCacheRecordAsync(
         BundledModelManifestEntry entry,
         string modelRootDirectory,
-        HashVerificationResult hashResult,
+        VerifiedModelFiles verification,
         CancellationToken cancellationToken) =>
         cacheStore.MutateAsync(
             records =>
@@ -724,7 +723,7 @@ public sealed class ModelDownloadOrchestrator(
                     LocalModelCacheRecordStore.RootsEqual(r.RootPath, modelRootDirectory));
                 string identitySha256 = ModelDownloadManifestFiles.ResolveCacheIdentitySha256(
                     entry,
-                    hashResult.ActualSha256);
+                    verification.Hash.ActualSha256);
                 var updated = records
                     .Where(r =>
                         !(r.ModelId.Equals(entry.ModelId, StringComparison.OrdinalIgnoreCase) &&
@@ -744,6 +743,7 @@ public sealed class ModelDownloadOrchestrator(
                         Sha256 = identitySha256,
                         CachedAtUtc = DateTimeOffset.UtcNow,
                         IntegrityFailed = false,
+                        FailedOptionalArtifactPaths = KeepUnverifiedOptionalArtifacts(existing, entry, verification.RequiredPaths),
                         Variants = LocalModelCacheRecordStore.CompatibleVariants(
                             existing with { Revision = string.IsNullOrWhiteSpace(entry.Revision) ? "main" : entry.Revision, Sha256 = identitySha256 }, existing.Variants)
                     });

@@ -881,11 +881,9 @@ internal sealed class RuntimePlanFactory
 
         foreach (LocalModelCacheRecord cacheRecord in cacheRecords)
         {
-            if (cacheRecord.IntegrityFailed)
+            if (ModelArtifactIntegrity.DescribeFailure(cacheRecord, variant.RequiredRelativePaths) is { } artifactFailure)
             {
-                integrityFallback ??= new RuntimePlanFallback(
-                    RuntimePlanFallbackCode.ModelIntegrityMismatch,
-                    $"Cached model '{entry.ModelId}' is marked as integrity-failed. Re-download the model.");
+                integrityFallback ??= new RuntimePlanFallback(RuntimePlanFallbackCode.ModelIntegrityMismatch, artifactFailure);
                 continue;
             }
 

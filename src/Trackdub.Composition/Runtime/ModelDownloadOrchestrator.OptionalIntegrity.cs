@@ -1,0 +1,58 @@
+using Trackdub.Domain;
+using Trackdub.Inference.Runtime.ModelManifest;
+using Trackdub.Infrastructure.Persistence.Repositories;
+
+namespace Trackdub.Composition.Runtime;
+
+public sealed partial class ModelDownloadOrchestrator
+{
+    private Task RecordInstalledHashFailureAsync(
+        BundledModelManifestEntry entry,
+        string rootDirectory,
+        string failedPath,
+        CancellationToken cancellationToken)
+    {
+        if (ModelDownloadManifestFiles.ResolveRequiredFiles(entry).Contains(failedPath, StringComparer.OrdinalIgnoreCase))
+        {
+            return SetModelIntegrityStateAsync(entry.ModelId, integrityFailed: true, entry, rootDirectory, cancellationToken);
+        }
+
+        return cacheStore.MutateAsync(records => records.Select(record => Matches(record, entry, rootDirectory)
+            ? record with
+            {
+                FailedOptionalArtifactPaths = record.FailedOptionalArtifactPaths.Append(failedPath)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            }
+            : record).ToArray(), cancellationToken);
+    }
+
+    private Task ClearVerifiedOptionalArtifactsAsync(
+        LocalModelCacheRecord? selectedRecord,
+        BundledModelManifestEntry entry,
+        IReadOnlyList<string> verifiedFiles,
+        CancellationToken cancellationToken)
+    {
+        if (selectedRecord is null || !selectedRecord.FailedOptionalArtifactPaths.Intersect(verifiedFiles, StringComparer.OrdinalIgnoreCase).Any())
+        {
+            return Task.CompletedTask;
+        }
+
+        return cacheStore.MutateAsync(records => records.Select(record => Matches(record, entry, selectedRecord.RootPath)
+            ? record with { FailedOptionalArtifactPaths = KeepUnverifiedOptionalArtifacts(record, entry, verifiedFiles) }
+            : record).ToArray(), cancellationToken);
+    }
+
+    private static IReadOnlyList<string> KeepUnverifiedOptionalArtifacts(
+        LocalModelCacheRecord record,
+        BundledModelManifestEntry entry,
+        IReadOnlyList<string> verifiedFiles) =>
+        record.FailedOptionalArtifactPaths.Except(
+            verifiedFiles.Where(path => entry.DownloadFileHashes.TryGetValue(path, out string? hash) && !string.IsNullOrWhiteSpace(hash)),
+            StringComparer.OrdinalIgnoreCase).ToArray();
+
+    private static bool Matches(LocalModelCacheRecord record, BundledModelManifestEntry entry, string rootDirectory) =>
+        record.ModelId.Equals(entry.ModelId, StringComparison.OrdinalIgnoreCase) &&
+        LocalModelCacheRecordStore.RootsEqual(record.RootPath, rootDirectory);
+
+    private sealed record VerifiedModelFiles(HashVerificationResult Hash, IReadOnlyList<string> RequiredPaths);
+}

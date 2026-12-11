@@ -12,7 +12,7 @@ using Trackdub.TestDoubles;
 
 namespace Trackdub.Composition.Tests;
 
-public sealed class ModelDownloadOrchestratorTests : IDisposable
+public sealed partial class ModelDownloadOrchestratorTests : IDisposable
 {
     private readonly string tempRoot = Path.Join(Path.GetTempPath(), "Trackdub.ModelDownloadOrchestrator.Tests", Guid.NewGuid().ToString("N"));
 
