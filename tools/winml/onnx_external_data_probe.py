@@ -218,9 +218,45 @@ class ScopeIndex:
                             if tensor.data_type in QUANTIZED_WEIGHT_TYPES)
         for node in graph.node:
             for name in node.input:
-                self.consumers.setdefault((owning_scope(chain, name), name), []).append((scope, node))
+                self._add_edge((owning_scope(chain, name), name), scope, node)
             for sub in node_subgraphs(node):
-                self._walk(sub, chain)
+                self._bind_subgraph(node, sub, chain, scope)
+        return scope
+
+    def _add_edge(self, key, scope, node):
+        self.consumers.setdefault(key, []).append((scope, node))
+
+    def _bind_subgraph(self, node, sub, chain, scope):
+        # Values also cross a control-flow boundary through the subgraph's formal inputs and
+        # outputs: Loop/Scan operands become body inputs, and branch/body outputs become the
+        # parent node's outputs. Each binding is an Identity edge in the index.
+        sub_scope = self._walk(sub, chain)
+        for outer, inner in subgraph_input_bindings(node, sub):
+            self._add_edge((owning_scope(chain, outer), outer), sub_scope, binding(inner))
+        for inner, outer in subgraph_output_bindings(node, sub):
+            self._add_edge((sub_scope, inner), scope, binding(outer))
+
+
+def binding(output_name):
+    return onnx.helper.make_node("Identity", ["binding"], [output_name])
+
+
+def subgraph_input_bindings(node, sub):
+    # Loop: (M, cond, v...) -> (iter, cond, v...); Scan: operands map to body inputs in order.
+    formal = [info.name for info in sub.input]
+    if is_standard(node) and node.op_type == "Loop":
+        return [(outer, inner) for outer, inner in zip(node.input[1:], formal[1:]) if outer]
+    if is_standard(node) and node.op_type == "Scan":
+        return [(outer, inner) for outer, inner in zip(node.input, formal) if outer]
+    return []
+
+
+def subgraph_output_bindings(node, sub):
+    # A Loop body also returns the continue condition first; If and Scan outputs map in order.
+    outputs = [info.name for info in sub.output]
+    if is_standard(node) and node.op_type == "Loop":
+        outputs = outputs[1:]
+    return [(inner, outer) for inner, outer in zip(outputs, node.output) if outer]
 
 
 def named_tensors(graph):
