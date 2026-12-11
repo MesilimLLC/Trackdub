@@ -4,7 +4,7 @@
 
 **Scope:** Trackdub's C# pipeline, ONNX Runtime (ORT), Windows ML and LinML OpenVINO catalog paths, and the optional oneDNN CPU path. Quick Sync is a separate export experiment. No new serving stack, end-user runtime dependency, or provider-default change is proposed.
 
-**Review baseline:** Local checkout at `a7126aa9` with unrelated in-progress AMD-provider work; .NET SDK `11.0.100`. Windows inventory reported a Ryzen 7 5700X3D and GeForce RTX 5070. No Intel CPU, GPU, or NPU was identified. This is a plan, not a record of successful tests or Intel benchmark runs.
+**Review baseline:** Drafted against `a7126aa9`; re-identify HEAD before executing because the checkout has since moved and the AMD-provider work has been committed. .NET SDK `11.0.100`. Windows inventory reported a Ryzen 7 5700X3D and GeForce RTX 5070. No Intel CPU, GPU, or NPU was identified. This is a plan, not a record of successful tests or Intel benchmark runs.
 
 ## Skill selection
 
@@ -22,6 +22,18 @@ The other 27 are not installed in this project. They cover additional model serv
 
 **Companion skill:** Use `windows-ml` for catalog readiness, explicit `OrtEpDevice` selection, and diagnostics. Use Trackdub source/tests for which selection path and knobs actually apply to its pinned runtime.
 
+## Cloud lab options
+
+No public AWS or Azure VM SKU was found that exposes an Intel Core Ultra integrated GPU or NPU. The published AWS accelerated-instance catalog is NVIDIA (plus AMD on G4ad), and Azure's GPU families are NVIDIA or AMD. That is a catalog finding, not proof that no private or preview offering exists.
+
+| Option | What it can verify | Limits |
+| --- | --- | --- |
+| **Intel AI PC Cloud** | The closest match: Windows Core Ultra Series 2 (Lunar Lake, `BM-LNL`) and Series 3 (Panther Lake, `BM-PTL`) with the Intel iGPU. Use it for the placement, output and performance checks in sections 2–3. | Developer access is gated by registration (company or university email) and a specific machine is not guaranteed. Confirm the session exposes the iGPU before relying on it. |
+| **AWS EC2 M8i** | Intel Xeon 6 CPU correctness and ORT CPU vs. oneDNN performance on Linux. | CPU only; no Intel GPU. A Xeon result does not predict Core Ultra CPU behavior. Instances are billable. |
+| **Azure `Dsv7`** | Intel Xeon 6 6973PC CPU correctness and performance on Linux or Windows. | CPU only; no Intel GPU. Instances are billable. |
+
+Request the Intel AI PC Cloud machine first. Use one Xeon VM in parallel only if server-class CPU numbers are useful. On any cloud host, confirm the actual device through the placement evidence in section 2; a VM size or provider name does not prove which accelerator executed the work.
+
 ## 1. Prepare and verify the harness on the current machine
 
 - [ ] Start from an identified clean revision or isolated worktree; don't fold the existing AMD-provider changes into this experiment. Record commit, target framework, OS, driver, runtime/package versions, model aliases and hashes, fixture hash, explicit language pair and power settings. Use `global.json` and the live `.csproj` targets; some provider and benchmark docs still show `net10.0`.
@@ -31,7 +43,7 @@ The other 27 are not installed in this project. They cover additional model serv
 
 ## 2. Prove execution on an Intel host before recording speed
 
-- [ ] First target: a Windows Intel Core Ultra system with an enabled Intel iGPU. This covers Intel CPU and iGPU in one booking and tests ambiguity if an NPU is exposed. Add native Linux on Intel hardware for the LinML path and `linux-perf`; add discrete Arc if discrete-GPU coverage is a release requirement. A result on one device/OS combination doesn't validate the others.
+- [ ] First target: a Windows Intel Core Ultra system with an enabled Intel iGPU, either local or an Intel AI PC Cloud session. This covers Intel CPU and iGPU in one booking and tests ambiguity if an NPU is exposed. Add native Linux on Intel hardware for the LinML path and `linux-perf`; add discrete Arc if discrete-GPU coverage is a release requirement. A result on one device/OS combination doesn't validate the others, and a Xeon cloud VM does not cover the iGPU.
 - [ ] Verify a short, deterministic Trackdub inference invocation: **Windows** `OpenVinoCatalog` via Windows ML; **Linux** `OpenVino` via LinML. In this checkout both generic append helpers can prefer NPU before GPU and CPU. Require an explicit Intel GPU target or a diagnostic path that proves the actual device, plus real execution and correct output. If the benchmark cannot isolate the GPU, add an opt-in test/diagnostic seam rather than reporting the result as GPU or changing production ordering.
 - [ ] Harden `LinuxOpenVinoSessionE2ETests`: the existing opt-in test returns when no model is configured and only asserts `SelectedProvider` after session creation. The hardware case must require a model, run it, check output and record which physical device executed the work. Cover the equivalent on Windows. Where ORT only exposes an OpenVINO subgraph, pair the ORT profile with adapter-attributed execution telemetry. An EP name, allocation, or inventory alone isn't sufficient. Record CPU partitions or fallback separately; if placement cannot be established, mark it unverified.
 - [ ] On the **same Intel host**, run ORT `Cpu` and `Dnnl` with the version-matched native package, where available, plus OpenVINO explicitly on CPU only if supported by that catalog/device. Treat OpenVINO CPU-proxy as CPU. Keep DirectML on the same Intel GPU as an optional Windows comparator only for models it can run with verified placement. Run normal Auto/fallback as a separate compatibility case, not as a forced-placement score.
