@@ -195,16 +195,32 @@ WEIGHT_CONSUMERS = {"MatMul", "Gemm", "Conv", "ConvTranspose", "Einsum", "Gather
 KNOWN_DOMAINS = QUANTIZATION_DOMAINS | {"ai.onnx.ml"}
 
 
-def global_consumers(model):
-    # One map across the graph and every subgraph: a subgraph node reads an outer-scope value
-    # by the same name, so the edge across the If/Loop/Scan boundary is kept. Local functions
-    # are inlined before this runs.
-    consumers = {}
-    for graph in all_graphs(model.graph):
+class ScopeIndex:
+    """Consumer edges and low-bit sources keyed by (scope, name).
+
+    Each input resolves to the innermost enclosing graph that defines the name, so a subgraph's
+    local tensor never borrows the edges of a same-named outer value, while a value the subgraph
+    really captures from an outer If/Loop/Scan scope keeps its edge across the boundary. Local
+    functions are inlined before this runs.
+    """
+
+    def __init__(self, model):
+        self.consumers = {}
+        self.sources = []
+        self._next_scope = 0
+        self._walk(model.graph, ())
+
+    def _walk(self, graph, chain):
+        scope = self._next_scope
+        self._next_scope += 1
+        chain = chain + ((scope, defined_names(graph)),)
+        self.sources.extend(((scope, name), tensor.data_type) for name, tensor in named_tensors(graph)
+                            if tensor.data_type in QUANTIZED_WEIGHT_TYPES)
         for node in graph.node:
             for name in node.input:
-                consumers.setdefault(name, []).append(node)
-    return consumers
+                self.consumers.setdefault((owning_scope(chain, name), name), []).append((scope, node))
+            for sub in node_subgraphs(node):
+                self._walk(sub, chain)
 
 
 def named_tensors(graph):
@@ -215,31 +231,42 @@ def named_tensors(graph):
             yield from ((node.output[0], attr.t) for attr in node.attribute if attr.type == ATTR.TENSOR)
 
 
-def low_bit_sources(model):
-    for graph in all_graphs(model.graph):
-        yield from ((name, tensor.data_type) for name, tensor in named_tensors(graph)
-                    if tensor.data_type in QUANTIZED_WEIGHT_TYPES)
+def defined_names(graph):
+    names = {info.name for info in graph.input}
+    names.update(tensor.name for tensor in graph.initializer)
+    names.update(sparse.values.name for sparse in graph.sparse_initializer)
+    names.update(output for node in graph.node for output in node.output)
+    return names
 
 
-def reaches_weight_consumer(name, consumers, hops=6):
+def owning_scope(chain, name):
+    return next((scope for scope, names in reversed(chain) if name in names), None)
+
+
+def node_subgraphs(node):
+    for attr in node.attribute:
+        yield from ([attr.g] if attr.type == ATTR.GRAPH else list(attr.graphs))
+
+
+def reaches_weight_consumer(key, consumers, hops=6):
     # A low-bit integer tensor counts as a quantized weight only when it flows into weight
     # compute within a few dequantization steps; masks and lookup tables do not.
-    return any(feeds_weight_consumer(node, consumers, hops) for node in consumers.get(name, []))
+    return any(feeds_weight_consumer(scope, node, consumers, hops) for scope, node in consumers.get(key, []))
 
 
-def feeds_weight_consumer(node, consumers, hops):
+def feeds_weight_consumer(scope, node, consumers, hops):
     if not is_standard(node):
         return False
     if node.op_type in WEIGHT_CONSUMERS:
         return True
     can_continue = hops > 0 and node.op_type in DEQUANT_PATH_OPS
-    return can_continue and any(reaches_weight_consumer(output, consumers, hops - 1) for output in node.output)
+    return can_continue and any(reaches_weight_consumer((scope, output), consumers, hops - 1) for output in node.output)
 
 
 def quantized_weights(model):
-    consumers = global_consumers(model)
-    for name, data_type in low_bit_sources(model):
-        if reaches_weight_consumer(name, consumers):
+    index = ScopeIndex(model)
+    for key, data_type in index.sources:
+        if reaches_weight_consumer(key, index.consumers):
             yield QUANTIZED_WEIGHT_TYPES[data_type]
 
 
