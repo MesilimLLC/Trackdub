@@ -310,22 +310,23 @@ trackdub run pipeline --media in.mp4 --source-language es --target-language en  
 - [windows-ml-stage-provider-matrix.md](windows-ml-stage-provider-matrix.md): per-stage allow-lists and smoke history
 - [ADR-0002](../decisions/ADR-0002-windows-ml-provider-strategy.md): provider strategy
 
-### AMD GPU on Windows (explicit opt-in)
+### AMD GPU hardware probe on Windows (experimental)
 
-`amdgpu` selects the Windows ML catalog's `AMDGPUExecutionProvider`; it does not
+`amdgpu` names the Windows ML catalog's `AMDGPUExecutionProvider`; it does not
 alias `migraphx` or `rocm`. On Linux, keep using `migraphx` for the existing
-MIGraphX/ROCm routes. The AMD GPU route is opt-in while hardware coverage is
-being established. It selects an AMDGPU GPU device explicitly rather than
-applying an automatic Windows ML device policy. Bundled GenAI exports are not
-part of this route's initial scope.
+MIGraphX/ROCm routes. On Windows, this provider is currently available only
+through the hardware probe below, not as a dubbing route. Do not pin it for a
+pipeline stage: AMDGPU is excluded from every stage allow-list, and an explicit
+pin is blocked until representative Radeon stage smoke results meet
+[ADR-0002](../decisions/ADR-0002-windows-ml-provider-strategy.md).
 
 Use the Windows build on Windows 11 24H2 or later with a supported AMD GPU and
 driver. See [Microsoft's AMD GPU catalog requirements](https://learn.microsoft.com/windows/ai/new-windows-ml/supported-execution-providers#amd-gpu-amd).
 Trackdub does not register AMDGPU during app or CLI discovery, so automatic
 Windows ML device policies cannot select it. `amdgpu` is reserved for the
-hardware probe below. Pipeline stages remain disabled for AMDGPU, even when
-explicitly pinned, until representative Radeon stage smoke results meet
-[ADR-0002](../decisions/ADR-0002-windows-ml-provider-strategy.md).
+hardware probe below, which explicitly selects an AMDGPU GPU device rather than
+applying an automatic Windows ML device policy. Bundled GenAI exports are not
+part of this probe's initial scope.
 
 To collect hardware evidence from this checkout, run the opt-in FP32 MatMul
 probe. Review [AMD's license terms](https://ryzenai.docs.amd.com/en/latest/licenses.html)
