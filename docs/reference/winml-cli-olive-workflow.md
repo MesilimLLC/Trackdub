@@ -59,6 +59,7 @@ Verifies the target EP is registered in `winml sys --list-ep`, creates an isolat
   # Publishing step (uploads the staged variant):
   .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -ShortName silero-vad -Variant int8 -Publish
   ```
+  Pass -Variant when the requested precision does not identify one declared variant. For a multi-graph model, -Component selects the destination slot for the champion; the other required graphs still travel with it.
 - **Olive recipe** (generates `${MODEL_ROOT}` recipe JSON + manifest `recipe_bindings` snippet):
   ```powershell
   .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig scrfd-calibration

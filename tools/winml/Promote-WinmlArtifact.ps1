@@ -7,8 +7,8 @@
     Bridges a champion artifact directory into either:
       - HfVariant: verifies commercial_use_verified and Test-IsPortableOnnxArtifact (rejects
         EP-compiled .bin / EPContext graphs), verifies run_context.json provenance ties the
-        artifact to -ModelId/-Component, stages the manifest variant's full file set at the
-        variant entry_path (never the benchmark entry), writes SHA-256 JSON, and invokes
+        artifact to -ModelId/-Component, stages the manifest variant's full file set, places
+        the champion in its declared graph slot, writes SHA-256 JSON, and invokes
         Publish-TrackdubPackVariant.ps1 (-DryRun by default unless -Publish is passed).
       - OliveRecipe: generates a Trackdub-convention Olive recipe JSON with ${MODEL_ROOT}
         placeholders plus a manifest recipe_bindings snippet. The input model is the verified
@@ -72,8 +72,7 @@ function Resolve-StageVariant {
     param(
         [Parameter(Mandatory)] [object] $ManifestEntry,
         [string] $RequestedVariant,
-        [string] $PrecisionValue,
-        [string] $ProviderValue
+        [string] $PrecisionValue
     )
 
     $variants = Get-ManifestVariants -ManifestEntry $ManifestEntry
@@ -86,22 +85,28 @@ function Resolve-StageVariant {
         return [pscustomobject]@{ alias = $RequestedVariant; entry_path = $bench; published = $false }
     }
 
-    # Resolve the alias from the manifest by precision, never "{provider}-{precision}":
-    # the published silero int8 variant is alias "int8" with entry_path onnx/model_int8.onnx.
-    $byPrecision = $variants | Where-Object { $_.alias -eq $PrecisionValue } | Select-Object -First 1
-    if ($byPrecision) { return $byPrecision }
+    $byAlias = $variants | Where-Object { $_.alias -eq $PrecisionValue } | Select-Object -First 1
+    if ($byAlias) { return $byAlias }
 
-    $f16Entry = $variants | Where-Object { $_.entry_path -like "*$PrecisionValue*" } | Select-Object -First 1
-    if ($f16Entry -and $PrecisionValue -in @('fp16', 'int8')) {
-        # Only trust a name-based precision match when the alias agrees or is the default.
-        if ($f16Entry.alias -eq $PrecisionValue -or $f16Entry.alias -eq 'default') { return $f16Entry }
+    $precisionToken = [regex]::Escape($PrecisionValue)
+    $matchingEntries = @($variants | Where-Object {
+        (Get-OptionalProp -Obj $_ -Name 'precision') -eq $PrecisionValue -or
+        [IO.Path]::GetFileNameWithoutExtension($_.entry_path) -match "(^|[._-])$precisionToken($|[._-])"
+    })
+    if ($matchingEntries.Count -eq 1) { return $matchingEntries[0] }
+
+    throw "No unambiguous '$PrecisionValue' variant is declared for this model. Pass -Variant explicitly; no default precision will be substituted."
+}
+
+function Resolve-PromotedComponentPath {
+    param([string] $Component, [string] $BenchmarkEntry, [string] $PrimaryEntry, [string[]] $RequiredFiles)
+
+    if ($Component -eq $BenchmarkEntry) { return $PrimaryEntry }
+    if ($Component -eq $PrimaryEntry) { return $PrimaryEntry }
+    if ($Component -notin $RequiredFiles -or [IO.Path]::GetExtension($Component) -ne '.onnx') {
+        throw "Component '$Component' is not a declared graph in the selected manifest variant."
     }
-
-    $bench = [string](Get-OptionalProp -Obj $ManifestEntry -Name 'benchmark_entry')
-    $defaultVariant = $variants | Where-Object { $_.alias -eq 'default' } | Select-Object -First 1
-    if ($defaultVariant) { return [pscustomobject]@{ alias = 'default'; entry_path = [string]$defaultVariant.entry_path; published = $true } }
-
-    return [pscustomobject]@{ alias = $PrecisionValue; entry_path = $bench; published = $false }
+    return $Component
 }
 
 function Assert-ArtifactProvenance {
@@ -320,10 +325,12 @@ if ($Target -eq 'HfVariant') {
     if (-not $ShortName) {
         $ShortName = ($ModelId -split '/')[-1].ToLowerInvariant()
     }
-    $stageVariant = Resolve-StageVariant -ManifestEntry $m.manifest_entry -RequestedVariant $Variant -PrecisionValue $Precision -ProviderValue $ExecutionProvider
+    $stageVariant = Resolve-StageVariant -ManifestEntry $m.manifest_entry -RequestedVariant $Variant -PrecisionValue $Precision
     $Variant = [string]$stageVariant.alias
-    $destRel = [string]$stageVariant.entry_path
-    if (-not $destRel) { $destRel = $compRel }
+    $primaryEntry = [string]$stageVariant.entry_path
+    if (-not $primaryEntry) { throw "Variant '$Variant' has no declared entry path." }
+    $downloadFiles = @(Get-ManifestDownloadFiles -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant) + @($primaryEntry)
+    $destRel = Resolve-PromotedComponentPath -Component $compRel -BenchmarkEntry $m.benchmark_entry -PrimaryEntry $primaryEntry -RequiredFiles $downloadFiles
 
     if ($contextHash) {
         $championHash = (Get-FileHash -LiteralPath $championOnnx -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -340,7 +347,6 @@ if ($Target -eq 'HfVariant') {
     $graph = [pscustomobject]@{ Source = $championOnnx; Destination = $destOnnx }
     Copy-PromotionExternalData -Graph $graph -PythonExe $pythonExe
     $paths = [pscustomobject]@{ Stage = $stageDir; Artifact = $ArtifactDir; Cache = $m.cache_dir }
-    $downloadFiles = Get-ManifestDownloadFiles -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant
     Copy-PromotionCompanions -Required $downloadFiles -Paths $paths -EntryPath $destRel
     Assert-PromotionPortability -ArtifactDirectory $stageDir -PythonExe $pythonExe
 
