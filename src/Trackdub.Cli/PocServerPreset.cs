@@ -88,7 +88,8 @@ internal static class PocServerZhPreset
     internal const string Name = "poc-server-zh-v1";
     internal static PipelinePreset Create() => PocServerQualityPreset.Create() with { TargetLanguage = "zh" };
     internal static IReadOnlyDictionary<string, string> Providers => PocServerQualityPreset.Providers;
-    internal static IReadOnlyDictionary<string, string> Variants => PocServerQualityPreset.Variants;
+    internal static IReadOnlyDictionary<string, string> Variants { get; } = new Dictionary<string, string>
+    { ["translation"] = "int4-kv", ["tts"] = "default" };
 }
 
 /// <summary>
