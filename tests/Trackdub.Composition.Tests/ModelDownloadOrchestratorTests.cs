@@ -12,7 +12,7 @@ using Trackdub.TestDoubles;
 
 namespace Trackdub.Composition.Tests;
 
-public sealed class ModelDownloadOrchestratorTests : IDisposable
+public sealed partial class ModelDownloadOrchestratorTests : IDisposable
 {
     private readonly string tempRoot = Path.Join(Path.GetTempPath(), "Trackdub.ModelDownloadOrchestrator.Tests", Guid.NewGuid().ToString("N"));
 
@@ -1254,64 +1254,6 @@ public sealed class ModelDownloadOrchestratorTests : IDisposable
         BundledModelManifestRegistry registry = ClearedManifestRegistry.Load(manifestPath);
         BundledModelManifestEntry entry = registry.Entries.Single(e => e.ModelId == "example/model");
         return (registry, storagePaths, entry.DefaultBenchmarkEntryPath);
-    }
-
-    private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistryWithOptionalVariantHashes(
-        string sha256,
-        string optionalVariantHash)
-    {
-        TrackdubStoragePaths storagePaths = new(tempRoot);
-        string manifestPath = Path.Join(storagePaths.ModelCacheDirectory, "_orch", "manifest-optional-hashes.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
-        Directory.CreateDirectory(Path.Join(storagePaths.ModelCacheDirectory, "example-model"));
-        File.WriteAllText(
-            manifestPath,
-            $$"""
-            {
-              "models": [
-                {
-                  "model_id": "example/model",
-                  "task": "tts",
-                  "engine_family": "example-tts",
-                  "capabilities": [ "tts" ],
-                  "language_coverage": {
-                    "target_languages": [ "en" ]
-                  },
-                  "tier": "balanced",
-                  "license": "MIT",
-                  "commercial_allowed": true,
-                  "redistribution_allowed": true,
-                  "requires_attribution": false,
-                  "requires_user_consent": false,
-                  "voice_cloning": false,
-                  "commercial_use_verified": true,
-                  "source_url": "https://huggingface.co/example/model",
-                  "revision": "main",
-                  "sha256": "{{sha256}}",
-                  "aliases": [ "example" ],
-                  "root_path": "../example-model",
-                  "benchmark_entry": "onnx/model.onnx",
-                  "download_files": [ "tokenizer.json" ],
-                  "download_file_hashes": {
-                    "onnx/model_fp16.onnx": "{{optionalVariantHash}}"
-                  },
-                  "variants": [
-                    {
-                      "alias": "default",
-                      "entry_path": "onnx/model.onnx",
-                      "is_default": true
-                    },
-                    {
-                      "alias": "fp16",
-                      "entry_path": "onnx/model_fp16.onnx"
-                    }
-                  ]
-                }
-              ]
-            }
-            """);
-
-        return (ClearedManifestRegistry.Load(manifestPath), storagePaths);
     }
 
     private static BundledModelManifestRegistry LoadBundledRegistry()

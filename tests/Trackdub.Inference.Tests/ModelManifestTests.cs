@@ -7,7 +7,7 @@ using Trackdub.Domain;
 
 namespace Trackdub.Inference.Tests;
 
-public sealed class ModelManifestLoaderTests
+public sealed partial class ModelManifestLoaderTests
 {
     private const string ValidSha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
@@ -1898,14 +1898,8 @@ public sealed class ModelManifestLoaderTests
         Assert.Contains("mixed_fp16_int4/decoder_model_merged.onnx", kvVariant.DownloadFiles);
         Assert.Contains("mixed_fp16_int4/decoder_model_merged.onnx.data", kvVariant.DownloadFiles);
         Assert.Contains("mixed_fp16_int4/encoder_model.onnx.data", kvVariant.DownloadFiles);
-        Assert.All(kvVariant.DownloadFiles, file =>
-        {
-            Assert.StartsWith(
-                "https://huggingface.co/tonythethompson/madlad400-3b-mt-onnx/resolve/c165d741425c82365761aae98d0891bd9e7995ed/",
-                manifest.DownloadFileSources[file],
-                StringComparison.Ordinal);
-            Assert.True(manifest.DownloadFileHashes.ContainsKey(file), $"Missing pinned hash for {file}.");
-        });
+        Assert.Contains(kvVariant.EntryPath, kvVariant.DownloadFiles);
+        Assert.All(kvVariant.DownloadFiles, file => AssertMadladInt4KvPin(manifest, file, kvVariant.EntryPath));
 
         // TensorRT RTX decodes with static shapes over the plain decoder, so the variant ships the
         // encoder and decoder_model only (no decoder_with_past). It is limited to the two TensorRT

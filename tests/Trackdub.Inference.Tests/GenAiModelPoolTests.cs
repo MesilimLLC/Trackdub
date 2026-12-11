@@ -743,9 +743,9 @@ public class GenAiModelPoolTests
     public async Task GetLeaseAsync_FactoryCompletesDuringPoolDispose_NothingPublishes()
     {
         using var admission = NewAdmissionPool(hostBudgetMb: 100);
-        var factoryStarted = new TaskCompletionSource();
-        var completeFactory = new TaskCompletionSource<IGenAiModelResource>();
-        var pool = new GenAiModelPool(
+        var factoryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completeFactory = new TaskCompletionSource<IGenAiModelResource>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var pool = new GenAiModelPool(
             admission,
             (_, _) =>
             {
@@ -754,12 +754,12 @@ public class GenAiModelPoolTests
             });
 
         Task<GenAiModelLease> acquire = pool.GetLeaseAsync(Key("d1", estimatedMb: 80), CancellationToken.None);
-        await factoryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await factoryStarted.Task.AwaitWithHangGuard("the factory never started");
 
-        Task disposeTask = Task.Run(pool.Dispose);
-        // Deterministic: only complete the factory once disposal has actually marked the
-        // pool, so the post-factory check observes it rather than racing the task start.
-        Assert.True(SpinWait.SpinUntil(() => pool.IsDisposed, TimeSpan.FromSeconds(5)));
+        // Keep construction in flight while disposal marks the pool. Await disposal instead
+        // of tying up a test worker polling a separate thread-pool work item.
+        await Task.Run(pool.Dispose).AwaitWithHangGuard("disposal did not finish while the factory was in flight");
+        Assert.True(pool.IsDisposed);
 
         var fake = new FakeGenAiModelResource();
         completeFactory.SetResult(fake);
@@ -767,12 +767,11 @@ public class GenAiModelPoolTests
         // The create observes disposal between factory completion and publish: the resource
         // and reservation are torn down and the acquire reports ODE instead of a lease.
         await Assert.ThrowsAsync<ObjectDisposedException>(
-            () => acquire.WaitAsync(TimeSpan.FromSeconds(5)));
+            () => acquire.AwaitWithHangGuard("the acquire never observed pool disposal"));
         Assert.Equal(1, fake.DisposeCount);
-        await disposeTask.WaitAsync(TimeSpan.FromSeconds(5));
 
         using ExternalMemoryReservation probe = await admission.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 100), CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(5));
+            .AwaitWithHangGuard("the post-disposal accounting probe never completed");
         Assert.NotNull(probe);
     }
 

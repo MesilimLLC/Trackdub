@@ -75,7 +75,8 @@ two Qwen3 presets, EN→ZH and EN→ES, use the second. The first includes Kokor
 - All POC models are permissively licensed. Seven of eight require attribution, and attribution notices must stay with
   the seeded weights.
 - The Sortformer diarization model has no pinned upstream revision. Pin it before the build-time-download decision.
-- MADLAD `quantized` runs on CUDA. The `trt-fp16` variant is not in either set.
+- MADLAD runs on CUDA: `poc-server-zh-v1` uses `int4-kv`, the other presets `quantized`. The `trt-fp16` variant is not in
+  either set.
 
 ## Decisions for Design
 
