@@ -12,6 +12,7 @@ Other modes:
 import sys
 
 import onnx
+import onnx.inliner
 
 ATTR = onnx.AttributeProto
 TENSOR = onnx.TensorProto
@@ -186,25 +187,49 @@ def quantization_ops(model):
 
 
 # Ops a dequantized weight passes through on its way to compute (scale, shift, reshape).
-DEQUANT_PATH_OPS = {"Cast", "Sub", "Mul", "Add", "Reshape", "Transpose", "Unsqueeze", "Flatten"}
-WEIGHT_CONSUMERS = {"MatMul", "Gemm", "Conv", "ConvTranspose"}
+DEQUANT_PATH_OPS = {
+    "Cast", "Sub", "Mul", "Div", "Add", "Reshape", "Transpose", "Unsqueeze", "Squeeze", "Flatten",
+    "Expand", "Identity",
+}
+WEIGHT_CONSUMERS = {"MatMul", "Gemm", "Conv", "ConvTranspose", "Einsum", "Gather"}
+KNOWN_DOMAINS = QUANTIZATION_DOMAINS | {"ai.onnx.ml"}
 
 
-def consumers_by_input(graph):
+def global_consumers(model):
+    # One map across the graph and every subgraph: a subgraph node reads an outer-scope value
+    # by the same name, so the edge across the If/Loop/Scan boundary is kept. Local functions
+    # are inlined before this runs.
     consumers = {}
-    for node in graph.node:
-        for name in node.input:
-            consumers.setdefault(name, []).append(node)
+    for graph in all_graphs(model.graph):
+        for node in graph.node:
+            for name in node.input:
+                consumers.setdefault(name, []).append(node)
     return consumers
 
 
-def reaches_weight_consumer(name, consumers, hops=4):
-    # A low-bit integer initializer counts as a quantized weight only when it flows into a
-    # MatMul/Gemm/Conv within a few dequantization steps; masks and lookup tables do not.
+def named_tensors(graph):
+    yield from ((tensor.name, tensor) for tensor in graph.initializer)
+    yield from ((sparse.values.name, sparse.values) for sparse in graph.sparse_initializer)
+    for node in graph.node:
+        if is_standard(node) and node.op_type == "Constant":
+            yield from ((node.output[0], attr.t) for attr in node.attribute if attr.type == ATTR.TENSOR)
+
+
+def low_bit_sources(model):
+    for graph in all_graphs(model.graph):
+        yield from ((name, tensor.data_type) for name, tensor in named_tensors(graph)
+                    if tensor.data_type in QUANTIZED_WEIGHT_TYPES)
+
+
+def reaches_weight_consumer(name, consumers, hops=6):
+    # A low-bit integer tensor counts as a quantized weight only when it flows into weight
+    # compute within a few dequantization steps; masks and lookup tables do not.
     return any(feeds_weight_consumer(node, consumers, hops) for node in consumers.get(name, []))
 
 
 def feeds_weight_consumer(node, consumers, hops):
+    if not is_standard(node):
+        return False
     if node.op_type in WEIGHT_CONSUMERS:
         return True
     can_continue = hops > 0 and node.op_type in DEQUANT_PATH_OPS
@@ -212,11 +237,19 @@ def feeds_weight_consumer(node, consumers, hops):
 
 
 def quantized_weights(model):
+    consumers = global_consumers(model)
+    for name, data_type in low_bit_sources(model):
+        if reaches_weight_consumer(name, consumers):
+            yield QUANTIZED_WEIGHT_TYPES[data_type]
+
+
+def unverified_ops(model):
+    # An operator outside the ONNX, ML and com.microsoft domains has no definition to inspect
+    # once local functions are inlined, so its precision is unknown: fail closed.
     for graph in all_graphs(model.graph):
-        consumers = consumers_by_input(graph)
-        for tensor in graph.initializer:
-            if tensor.data_type in QUANTIZED_WEIGHT_TYPES and reaches_weight_consumer(tensor.name, consumers):
-                yield QUANTIZED_WEIGHT_TYPES[tensor.data_type]
+        for node in graph.node:
+            if node.domain not in KNOWN_DOMAINS:
+                yield f"{node.domain}:{node.op_type}"
 
 
 def untyped_values(model):
@@ -229,6 +262,14 @@ def untyped_values(model):
             yield from (name for name in node.output if name and name not in typed)
 
 
+def inline_functions(model):
+    try:
+        return onnx.inliner.inline_local_functions(model)
+    except Exception as error:  # noqa: BLE001 - without inlining, function bodies stay unproven
+        print(f"function-inlining-failed:{type(error).__name__}")
+        return model
+
+
 def infer(model):
     try:
         return onnx.shape_inference.infer_shapes(model, strict_mode=False, data_prop=False)
@@ -238,10 +279,11 @@ def infer(model):
 
 
 def precision_report(model):
-    model = infer(model)
+    model = infer(inline_functions(model))
     findings = {FLOATING_TYPES[t] for t in element_types(model) if t in FLOATING_TYPES}
     findings.update(f"quantized-weight:{name}" for name in quantized_weights(model))
     findings.update(f"quantization-op:{op}" for op in quantization_ops(model))
+    findings.update(f"unverified-op:{op}" for op in unverified_ops(model))
     untyped = list(untyped_values(model))
     if untyped:
         findings.add(f"untyped-values:{len(untyped)} (first: {untyped[0]})")

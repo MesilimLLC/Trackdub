@@ -31,13 +31,19 @@ internal static class ConsumerImageArchitecture
     };
 
     public static Architecture? Read(FileInfo? executable) =>
-        Read(executable, followShebang: true, Environment.GetEnvironmentVariable("PATH"));
+        Read(executable, Environment.GetEnvironmentVariable("PATH"));
 
     /// <summary>Reads like <see cref="Read(FileInfo?)"/>, resolving <c>#!/usr/bin/env</c> through <paramref name="searchPath"/>.</summary>
-    internal static Architecture? Read(FileInfo? executable, string? searchPath) =>
-        Read(executable, followShebang: true, searchPath);
+    internal static Architecture? Read(FileInfo? executable, string? searchPath)
+    {
+        DirectoryInfo[] directories = (searchPath ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(directory => new DirectoryInfo(directory))
+            .ToArray();
+        return Read(executable, followShebang: true, directories);
+    }
 
-    private static Architecture? Read(FileInfo? executable, bool followShebang, string? searchPath)
+    private static Architecture? Read(FileInfo? executable, bool followShebang, IReadOnlyList<DirectoryInfo> searchPath)
     {
         if (executable is not { Exists: true })
         {
@@ -104,7 +110,7 @@ internal static class ConsumerImageArchitecture
         return head[5] == 2 ? BinaryPrimitives.ReadUInt16BigEndian(field) : BinaryPrimitives.ReadUInt16LittleEndian(field);
     }
 
-    private static FileInfo? ReadShebangInterpreter(FileInfo script, string? searchPath)
+    private static FileInfo? ReadShebangInterpreter(FileInfo script, IReadOnlyList<DirectoryInfo> searchPath)
     {
         using StreamReader reader = script.OpenText();
         // Linux separates the interpreter from its argument with any blank, including a tab.
@@ -115,16 +121,50 @@ internal static class ConsumerImageArchitecture
         // host-native (an x64 venv on ARM64), so resolve it the same way.
         if (interpreter is not null && Path.GetFileName(interpreter) == "env")
         {
-            return FindOnSearchPath(words.Skip(1).FirstOrDefault(word => !word.StartsWith('-') && !word.Contains('=')), searchPath);
+            return ResolveEnvProgram(EnvProgram(words.Skip(1)), searchPath);
         }
 
         return interpreter is not null && Path.IsPathFullyQualified(interpreter) ? new FileInfo(interpreter) : null;
     }
 
-    private static FileInfo? FindOnSearchPath(string? program, string? searchPath) =>
-        string.IsNullOrEmpty(program) || string.IsNullOrEmpty(searchPath)
+    // env options that take a separate operand: -u NAME, -C DIR, -P PATH (BSD).
+    private static readonly HashSet<string> EnvOptionsWithOperand = new(StringComparer.Ordinal) { "-u", "-C", "-P" };
+
+    private static string? EnvProgram(IEnumerable<string> arguments)
+    {
+        bool skipOperand = false;
+        foreach (string word in arguments)
+        {
+            if (skipOperand)
+            {
+                skipOperand = false;
+                continue;
+            }
+
+            skipOperand = EnvOptionsWithOperand.Contains(word);
+            if (IsEnvProgramWord(word))
+            {
+                return word;
+            }
+        }
+
+        return null;
+    }
+
+    // Options start with '-' and environment assignments contain '='; the first other word is the program.
+    private static readonly Predicate<string> IsEnvProgramWord = word => !word.StartsWith('-') && !word.Contains('=');
+
+    // env runs a program that contains a slash as given and searches PATH only for a bare name;
+    // a relative path depends on the launcher's working directory, so it stays unresolved.
+    private static FileInfo? ResolveEnvProgram(string? program, IReadOnlyList<DirectoryInfo> searchPath) =>
+        program is null || !program.Contains('/') ? FindOnSearchPath(program, searchPath)
+        : Path.IsPathFullyQualified(program) ? new FileInfo(program)
+        : null;
+
+    private static FileInfo? FindOnSearchPath(string? program, IReadOnlyList<DirectoryInfo> searchPath) =>
+        string.IsNullOrEmpty(program)
             ? null
-            : searchPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-                .Select(directory => new FileInfo(Path.Join(directory, program)))
+            : searchPath
+                .Select(directory => new FileInfo(Path.Join(directory.FullName, program)))
                 .FirstOrDefault(candidate => candidate.Exists);
 }

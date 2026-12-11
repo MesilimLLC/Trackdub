@@ -69,6 +69,26 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     }
 
     [Fact]
+    public void Read_skips_env_option_operands()
+    {
+        DirectoryInfo bin = _root.CreateSubdirectory("venv-opts");
+        File.Copy(WriteElfImage(Architecture.X64).FullName, Path.Join(bin.FullName, "python3"));
+        FileInfo script = WriteBytes("#!/usr/bin/env -S -u PYTHONHOME python3\n"u8.ToArray());
+
+        Assert.Equal(Architecture.X64, ConsumerImageArchitecture.Read(script, bin.FullName));
+    }
+
+    [Fact]
+    public void Read_runs_a_path_qualified_env_program_directly()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "A rooted '/...' program path is fully qualified only on Unix.");
+        FileInfo interpreter = WriteElfImage(Architecture.Arm64);
+        FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env {interpreter.FullName}\n"));
+
+        Assert.Equal(Architecture.Arm64, ConsumerImageArchitecture.Read(script, Path.Join(_root.FullName, "empty")));
+    }
+
+    [Fact]
     public void FindTrtRtxProviderLibrary_selects_the_linux_bundle_for_an_x64_child()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "ELF consumer images select a Linux RID.");
