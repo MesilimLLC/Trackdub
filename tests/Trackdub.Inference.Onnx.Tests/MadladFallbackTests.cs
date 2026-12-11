@@ -2,6 +2,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Madlad;
 using Trackdub.Inference.Onnx.Runtime.Planning;
+using Trackdub.Inference.Onnx.Translation;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.Tests;
@@ -38,6 +39,22 @@ public sealed class MadladFallbackTests
         Assert.Equal(ExecutionProviderKind.Cpu, planner.Request.PreferredExecutionProvider);
         Assert.True(planner.Request.RequirePreferredExecutionProvider);
         Assert.True(planner.Request.RequirePreferredModelAlias);
+    }
+
+    [Fact]
+    public async Task Missing_cpu_model_after_decode_overflow_names_the_actual_failure()
+    {
+        var planner = new Planner(StageRuntimePlanStatus.DownloadRequired);
+        var engine = new MadladTranslationEngine(planner, BenchmarkModelPathResolver.CreateDefault());
+        var overflow = new NonFiniteDecoderOutputException(2);
+        var request = new TranslationRequest("en", "fr", [], PreferredModelAlias: "madlad400");
+
+        InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            engine.ReplanForCpuAsync(request, overflow, CancellationToken.None));
+
+        Assert.Contains("decoding produced non-finite logits", failure.Message);
+        Assert.DoesNotContain("initialization failed", failure.Message);
+        Assert.Same(overflow, failure.InnerException);
     }
 
     [Fact]
