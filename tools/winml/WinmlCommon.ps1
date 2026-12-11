@@ -53,7 +53,10 @@ function Get-WinmlBootstrapMarkerPath {
 
 function ConvertTo-WinmlArchToken {
     param([string] $Value)
-    switch -Regex ($Value) {
+    # Accepts a bare machine name or a sysconfig platform tag (win-amd64, win32, linux-aarch64).
+    $token = $Value.ToLowerInvariant()
+    if ($token -eq 'win32') { return 'x86' }
+    switch -Regex ($token.Split('-')[-1]) {
         '^(arm64|aarch64)$' { return 'arm64' }
         '^(x86_64|amd64|x64)$' { return 'x64' }
         '^(x86|i386|i686)$' { return 'x86' }
@@ -72,10 +75,12 @@ function Get-WinmlSpecArchitecture {
 }
 
 function Invoke-WinmlPythonProbe {
+    # sysconfig reports the interpreter build; platform.machine() would echo the parent
+    # process's PROCESSOR_ARCHITECTURE, which differs under emulation.
     param([Parameter(Mandatory)] [string] $PythonExe, [int] $TimeoutMs = 30000)
 
     $psi = [System.Diagnostics.ProcessStartInfo]::new($PythonExe)
-    foreach ($arg in @('-I', '-c', "import platform, sys; print(f'{sys.version_info.major}.{sys.version_info.minor} {platform.machine().lower()}')")) {
+    foreach ($arg in @('-I', '-c', "import sys, sysconfig; print(f'{sys.version_info.major}.{sys.version_info.minor} {sysconfig.get_platform().lower()}')")) {
         $psi.ArgumentList.Add($arg)
     }
     $psi.RedirectStandardOutput = $true
@@ -109,6 +114,12 @@ function Test-WinmlPythonSpecValid {
     param([object] $Spec)
     # Bootstrap passes any uv request form through (cpython@3.11, an interpreter path, ...).
     return $Spec -is [string] -and -not [string]::IsNullOrWhiteSpace($Spec)
+}
+
+function Test-WinmlMarkerComplete {
+    param([System.Collections.IDictionary] $Marker)
+    return $null -ne $Marker -and $Marker['complete'] -eq $true -and
+        [bool]$Marker['python_version'] -and [bool]$Marker['python_arch']
 }
 
 function Test-WinmlPythonMatchesMarker {
@@ -172,14 +183,10 @@ function Ensure-WinmlEnvironment {
     param([string] $VenvPath = (Resolve-WinmlVenvPath))
 
     $winmlExe = Get-WinmlExecutablePath -VenvPath $VenvPath
-    if (Test-WinmlEnvironmentReady -VenvPath $VenvPath) {
-        # Apply Bootstrap's interpreter checks to an existing environment too: the spec it
-        # was bootstrapped with (recorded in the marker), else the host-native default.
-        $marker = Read-WinmlBootstrapMarker -VenvPath $VenvPath
-        if (-not $marker) { $marker = @{ python_spec = Get-WinmlDefaultPythonSpec } }
-        $spec = [string]$marker['python_spec']
+    $marker = Read-WinmlBootstrapMarker -VenvPath $VenvPath
+    if ((Test-WinmlEnvironmentReady -VenvPath $VenvPath) -and (Test-WinmlMarkerComplete -Marker $marker)) {
         if (-not (Test-WinmlPythonMatchesMarker -PythonExe (Get-WinmlPythonPath -VenvPath $VenvPath) -Marker $marker)) {
-            throw "The winml-cli environment at $VenvPath does not match PythonSpec '$spec' (Python version or architecture). Rerun tools/winml/Bootstrap-WinmlCliVenv.ps1 -Force."
+            throw "The winml-cli environment at $VenvPath is no longer the recorded Python $($marker['python_version']) ($($marker['python_arch'])). Rerun tools/winml/Bootstrap-WinmlCliVenv.ps1 -Force."
         }
         return $winmlExe
     }
@@ -190,7 +197,10 @@ function Ensure-WinmlEnvironment {
     # The bootstrap resolves its venv from TRACKDUB_WINML_VENV, so point it at this one.
     $previousVenv = $env:TRACKDUB_WINML_VENV
     $env:TRACKDUB_WINML_VENV = $VenvPath
-    $bootstrapArgs = Get-WinmlBootstrapArguments -Marker (Read-WinmlBootstrapMarker -VenvPath $VenvPath)
+    # An unfinished, legacy or missing marker is repaired by replaying what was requested, so
+    # validation always ends on a recorded interpreter identity and a failed source build is
+    # retried from its source rather than replaced by the PyPI default.
+    $bootstrapArgs = Get-WinmlBootstrapArguments -Marker $marker
     try { & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Bootstrap-WinmlCliVenv.ps1') @bootstrapArgs | Out-Host }
     finally { $env:TRACKDUB_WINML_VENV = $previousVenv }
     if ($LASTEXITCODE -ne 0 -or -not (Test-WinmlEnvironmentReady -VenvPath $VenvPath)) {
@@ -283,21 +293,32 @@ function Resolve-WinmlPortableDataRoot {
     return $null
 }
 
-function Resolve-WinmlUserDataRoot {
+function New-WinmlStorageRoots {
+    param([string] $DataRoot, [string] $CacheRoot)
+    return [pscustomobject]@{ DataRoot = $DataRoot; CacheRoot = $(if ($CacheRoot) { $CacheRoot } else { $DataRoot }) }
+}
+
+function Resolve-WinmlStorageRoots {
     # Same precedence as TrackdubStoragePathResolver.ResolveRoots: any environment root
     # override (data, cache or shared asset) beats portable mode, which beats storage.json.
+    # The cache root defaults to the data root, as UserCacheRoot does in the app.
     $defaultRoot = Join-Path $env:LOCALAPPDATA 'Trackdub'
     if (Test-WinmlEnvironmentRootOverride) {
         $dataRoot = ConvertTo-WinmlStoragePath -Path $env:TRACKDUB_DATA_ROOT
-        if ($dataRoot) { return $dataRoot }
-        return $defaultRoot
+        if (-not $dataRoot) { $dataRoot = $defaultRoot }
+        return New-WinmlStorageRoots -DataRoot $dataRoot -CacheRoot (ConvertTo-WinmlStoragePath -Path $env:TRACKDUB_CACHE_ROOT)
     }
     $portableRoot = if (Test-WinmlPortableMode) { Resolve-WinmlPortableDataRoot }
-    if ($portableRoot) { return $portableRoot }
+    if ($portableRoot) { return New-WinmlStorageRoots -DataRoot $portableRoot }
     $config = Read-WinmlStorageConfig
-    $configured = if ($config) { ConvertTo-WinmlStoragePath -Path ([string]$config['userDataRoot']) }
-    if ($configured) { return $configured }
-    return $defaultRoot
+    if (-not $config) { return New-WinmlStorageRoots -DataRoot $defaultRoot }
+    $dataRoot = ConvertTo-WinmlStoragePath -Path ([string]$config['userDataRoot'])
+    if (-not $dataRoot) { $dataRoot = $defaultRoot }
+    return New-WinmlStorageRoots -DataRoot $dataRoot -CacheRoot (ConvertTo-WinmlStoragePath -Path ([string]$config['userCacheRoot']))
+}
+
+function Resolve-WinmlUserDataRoot {
+    return (Resolve-WinmlStorageRoots).DataRoot
 }
 
 function Read-WinmlSavedModelCacheDirectory {
@@ -322,12 +343,13 @@ function Resolve-WinmlModelCacheRoot {
     # Mirrors TrackdubStoragePathResolver: an explicit TRACKDUB_MODEL_CACHE wins, then the
     # app's settings.json defaultModelCacheDirectory, then the shared storage-root default.
     if ($env:TRACKDUB_MODEL_CACHE) { return $env:TRACKDUB_MODEL_CACHE }
-    $settingsPath = Join-Path (Resolve-WinmlUserDataRoot) 'settings.json'
+    $roots = Resolve-WinmlStorageRoots
+    $settingsPath = Join-Path $roots.DataRoot 'settings.json'
     if (Test-Path -LiteralPath $settingsPath -PathType Leaf) {
         $configured = Read-WinmlSavedModelCacheDirectory -SettingsPath $settingsPath
         if ($configured) { return $configured }
     }
-    return Resolve-TrackdubModelCacheRoot
+    return [IO.Path]::Join($roots.CacheRoot, 'model-cache')
 }
 
 function Get-OptionalProp {

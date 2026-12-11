@@ -94,7 +94,7 @@ function ConvertTo-UvVcsRequirement {
 }
 
 function Write-WinmlBootstrapMarker {
-    param([Parameter(Mandatory)] [string] $VenvPath)
+    param([Parameter(Mandatory)] [string] $VenvPath, [bool] $Complete)
     # Everything needed to recreate this environment, so a repair replays the same build.
     $version = if ($WinmlCliSource) { $null } else { $WinmlCliVersion }
     $identity = Get-WinmlPythonIdentity -PythonExe (Get-WinmlPythonPath -VenvPath $VenvPath)
@@ -105,6 +105,7 @@ function Write-WinmlBootstrapMarker {
         winml_cli_version = $version
         winml_cli_source  = $WinmlCliSource
         winml_cli_ref     = $WinmlCliRef
+        complete          = $Complete
     } | ConvertTo-Json | Set-Content -LiteralPath (Get-WinmlBootstrapMarkerPath -VenvPath $VenvPath) -Encoding UTF8
 }
 
@@ -140,6 +141,10 @@ else {
     }
 }
 
+# Record what was requested before installing, so a failed install is retried with the same
+# interpreter and source instead of being repaired with the defaults.
+Write-WinmlBootstrapMarker -VenvPath $venvPath -Complete $false
+
 if ($WinmlCliSource) {
     $packageSpec = ConvertTo-UvVcsRequirement -Source $WinmlCliSource -Ref $WinmlCliRef
     Write-Host "Installing winml-cli from source: $packageSpec..."
@@ -174,7 +179,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "winml sys --list-device --list-ep failed with exit code $LASTEXITCODE."
 }
 
-Write-WinmlBootstrapMarker -VenvPath $venvPath
+Write-WinmlBootstrapMarker -VenvPath $venvPath -Complete $true
 
 Write-Host ""
 Write-Host "winml-cli ready at: $winmlExe"

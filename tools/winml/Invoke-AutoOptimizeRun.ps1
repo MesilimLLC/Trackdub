@@ -72,6 +72,17 @@ function Test-EpRegistered {
     return $usable.Count -gt 0
 }
 
+function New-AnalyzeArguments {
+    param([string] $Help, [string] $ModelPath)
+    $arguments = @('analyze', '-m', $ModelPath)
+    if ($Help -match '--check-optim') { $arguments += '--check-optim' }
+    if ($Help -match '(^|\s)--ep(\s|,|=)') { $arguments += @('--ep', $TargetEp) }
+    # Static staging may target an EP this host cannot load; the default "auto" device needs a
+    # local binding, so analyze every rule-backed device instead. Hardware baselines keep auto.
+    if ($SkipPerfBaseline -and $Help -match '(^|\s)--device(\s|,|=)') { $arguments += @('--device', 'all') }
+    return $arguments
+}
+
 function Invoke-WinmlStep {
     param(
         [Parameter(Mandatory)] [string] $WinmlExe,
@@ -170,9 +181,7 @@ if ($inspectExit -ne 0) {
 
 $analyzeHelp = (& $winmlExe analyze --help 2>&1) -join "`n"
 if ($LASTEXITCODE -ne 0) { throw "winml analyze --help failed with exit code $LASTEXITCODE." }
-$analyzeArgs = @('analyze', '-m', $compFull)
-if ($analyzeHelp -match '--check-optim') { $analyzeArgs += '--check-optim' }
-if ($analyzeHelp -match '(^|\s)--ep(\s|,|=)') { $analyzeArgs += @('--ep', $TargetEp) }
+$analyzeArgs = New-AnalyzeArguments -Help $analyzeHelp -ModelPath $compFull
 # analyze exits 1 for partial support (some unsupported operators), which is exactly the
 # case auto-optimize exists for; only other nonzero codes are failures.
 Invoke-WinmlStep -WinmlExe $winmlExe -StepArgs $analyzeArgs -LogPath (Join-Path $runDir 'baseline_analyze.txt') -AllowedExitCodes @(0, 1) | Out-Null

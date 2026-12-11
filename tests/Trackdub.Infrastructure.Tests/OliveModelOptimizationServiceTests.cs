@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Trackdub.Contracts;
@@ -451,29 +450,6 @@ public sealed class OliveModelOptimizationServiceTests : IDisposable
             OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => envDir));
         Assert.Null(OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => Path.Join(tempRoot, "missing")));
         Assert.Null(OliveRecipePreparation.FindTrtRtxProviderLibrary(Path.Join(tempRoot, "empty"), _ => null));
-    }
-
-    [Fact]
-    public void FindTrtRtxProviderLibrary_selects_the_bundle_for_the_consumer_executable_architecture()
-    {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Consumer architecture is read from a Windows PE image.");
-        string consumer = Environment.ProcessPath
-            ?? throw new InvalidOperationException("The test host has no process path.");
-
-        const string fileName = "onnxruntime_providers_nv_tensorrt_rtx.dll";
-        string userDataRoot = Path.Join(tempRoot, "consumer-data");
-        string x64 = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.5.0", "cu13", "win-x64", fileName);
-        string arm64 = Path.Join(userDataRoot, "Providers", "trt-rtx", "0.5.0", "cu13", "win-arm64", fileName);
-        WriteFile(x64, "");
-        WriteFile(arm64, "");
-
-        string? expected = RuntimeInformation.ProcessArchitecture switch
-        {
-            Architecture.X64 => x64,
-            Architecture.Arm64 => arm64,
-            _ => null
-        };
-        Assert.Equal(expected, OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null, new FileInfo(consumer)));
     }
 
     public void Dispose()

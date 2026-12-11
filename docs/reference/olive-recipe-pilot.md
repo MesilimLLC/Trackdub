@@ -1,15 +1,15 @@
 # Olive recipe pilot
 
-Trackdub can run [Olive](https://microsoft.github.io/Olive/) **recipe configs** for any bundled model whose manifest declares `recipe_bindings`, instead of always using `olive auto-opt`.
+Trackdub can run [Olive](https://microsoft.github.io/Olive/) **recipe configs** instead of `olive auto-opt`. Today a recipe runs only when it is chosen explicitly through ModelLab (`--olive-recipe-config`). The manifest `recipe_bindings` and `fallback_policy` described below are read by `OliveRecipeResolver`, which is not yet called from the optimization request path, so Model Manager optimization does not select recipes or apply `fallback_policy` automatically.
 
 ## Scope
 
-- **Automatic (Model Manager):** manifest `recipe_bindings` on any model family declared in `bundled-models.manifest.json` (previously limited to a 3-family pilot of `whisper-genai`, `whisper-onnx`, and `phi-genai`).
-- **Fallback:** controlled by `optimization.olive.fallback_policy` (or a binding's own `fallback_policy`). With `auto_opt_allowed`, a model with no matching recipe falls back to `auto-opt` (or bundled GenAI folder optimization); with the default `none`, it fails with an explicit error. Families that ran `auto-opt` before recipe routing (sortformer, spleeter, Qwen3 ASR, Nemotron, Parakeet, Madlad) declare `auto_opt_allowed`.
+- **Manifest bindings (resolver only, not yet wired into Model Manager):** `recipe_bindings` on any model family declared in `bundled-models.manifest.json` (previously limited to a 3-family pilot of `whisper-genai`, `whisper-onnx`, and `phi-genai`). Once the resolver is connected to optimization requests, these bindings select the recipe.
+- **Fallback (resolver policy):** controlled by `optimization.olive.fallback_policy` (or a binding's own `fallback_policy`). With `auto_opt_allowed`, a model with no matching recipe falls back to `auto-opt` (or bundled GenAI folder optimization); with the default `none`, it fails with an explicit error. Families that ran `auto-opt` before recipe routing (sortformer, spleeter, Qwen3 ASR, Nemotron, Parakeet, Madlad) declare `auto_opt_allowed`.
 - **Developer override (ModelLab only):** `--olive-recipe-config <path>` runs `olive run --config <path>`.
 - **Non-generative EP/NPU authoring:** see [winml-cli-olive-workflow.md](winml-cli-olive-workflow.md) for using `winml-cli` and `auto-optimize` offline to audit and promote non-generative Olive recipes.
 
-End users still choose **execution provider** and **precision** only; there is no recipe picker in Model Manager.
+End users still choose **execution provider** and **precision** only; there is no recipe picker in Model Manager, and Model Manager optimization currently always uses `auto-opt`.
 
 ## Recipes root
 
@@ -21,7 +21,7 @@ $env:TRACKDUB_OLIVE_RECIPES_ROOT = "D:\Dev\olive-recipes"
 
 Paths in `bundled-models.manifest.json` are relative to that root (for example `openai-whisper-tiny/cpu/whisper-tiny_cpu_int8.json`).
 
-If no recipes root is available, optimization uses `auto-opt`. If a binding matches but its config file is missing or escapes the root, the profile's fallback policy decides: `auto_opt_allowed` falls back to `auto-opt` and logs the reason; `none` fails the optimization.
+When the resolver is used: if no recipes root is available, it chooses `auto-opt`. If a binding matches but its config file is missing or escapes the root, the profile's fallback policy decides: `auto_opt_allowed` falls back to `auto-opt` and logs the reason; `none` fails the optimization.
 
 ## Manifest bindings
 

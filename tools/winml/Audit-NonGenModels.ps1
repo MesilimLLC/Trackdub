@@ -136,8 +136,9 @@ function Invoke-ModelComponentAudit {
     $analyzeLog = Join-Path $Ctx.logs_dir "$slug.analyze.txt"
     $analyzeJson = Join-Path $Ctx.logs_dir "$slug.analyze.json"
     # Outputs from a previous run must never be read back as this run's results.
-    foreach ($stale in @($inspectLog, $analyzeLog, $analyzeJson)) {
-        Remove-Item -LiteralPath $stale -Force -ErrorAction SilentlyContinue
+    # A file that exists but cannot be removed (held by another process) stops the audit.
+    foreach ($stale in @($inspectLog, $analyzeLog, $analyzeJson) | Where-Object { Test-Path -LiteralPath $_ }) {
+        Remove-Item -LiteralPath $stale -Force -ErrorAction Stop
     }
     if (-not (Test-Path -LiteralPath $compFull)) {
         return [pscustomobject]@{

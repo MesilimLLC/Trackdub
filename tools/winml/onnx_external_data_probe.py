@@ -3,9 +3,11 @@
 Other modes:
   --rewrite OLD NEW [OLD NEW ...]  rewrite external-data locations in place, so a graph
                                    staged at a different depth points at its staged sidecars.
-  --precision-report               print every reason the graph is not plain fp32: non-fp32
-                                   floating-point element types (weights, inputs, outputs,
-                                   value_info, subgraphs) and quantization operators.
+  --precision-report               print every reason the graph is not provably plain fp32:
+                                   non-fp32 floating-point element types (weights, inputs,
+                                   outputs, inferred intermediates, Cast targets, subgraphs and
+                                   local functions), 8/4-bit integer weights, quantization
+                                   operators, and values whose type cannot be inferred.
 """
 import sys
 
@@ -17,12 +19,18 @@ TENSOR = onnx.TensorProto
 QUANTIZATION_OPS = {
     "QuantizeLinear", "DequantizeLinear", "DynamicQuantizeLinear", "MatMulInteger",
     "ConvInteger", "MatMulNBits", "GatherBlockQuantized", "QAttention", "QGemm",
-    "DynamicQuantizeMatMul",
+    "DynamicQuantizeMatMul", "DynamicQuantizeLSTM", "MatMulIntegerToFloat", "QOrderedMatMul",
+    "QMoE",
 }
-FLOATING_TYPES = {
+REDUCED_TYPE_NAMES = (
+    "FLOAT16", "BFLOAT16", "DOUBLE", "COMPLEX64", "COMPLEX128", "FLOAT8E4M3FN",
+    "FLOAT8E4M3FNUZ", "FLOAT8E5M2", "FLOAT8E5M2FNUZ", "FLOAT8E8M0", "FLOAT4E2M1",
+)
+FLOATING_TYPES = {getattr(TENSOR, name): name.lower() for name in REDUCED_TYPE_NAMES if hasattr(TENSOR, name)}
+# 8- and 4-bit integer weights in a float graph mean hand-written (de)quantization.
+QUANTIZED_WEIGHT_TYPES = {
     getattr(TENSOR, name): name.lower()
-    for name in ("FLOAT16", "BFLOAT16", "DOUBLE", "FLOAT8E4M3FN", "FLOAT8E4M3FNUZ",
-                 "FLOAT8E5M2", "FLOAT8E5M2FNUZ", "FLOAT4E2M1")
+    for name in ("INT8", "UINT8", "INT4", "UINT4", "INT2", "UINT2")
     if hasattr(TENSOR, name)
 }
 
@@ -68,13 +76,26 @@ def attribute_tensors(attr):
         yield from walk(attr)
 
 
+def subgraphs_of(nodes):
+    for node in nodes:
+        for attr in node.attribute:
+            for sub in ([attr.g] if attr.type == ATTR.GRAPH else list(attr.graphs)):
+                yield from all_graphs(sub)
+
+
 def all_graphs(graph):
     yield graph
-    for node in graph.node:
-        for attr in node.attribute:
-            subgraphs = [attr.g] if attr.type == ATTR.GRAPH else list(attr.graphs)
-            for sub in subgraphs:
-                yield from all_graphs(sub)
+    yield from subgraphs_of(graph.node)
+
+
+def all_node_lists(model):
+    # Graph bodies, their subgraphs, and local function bodies (and their subgraphs).
+    for graph in all_graphs(model.graph):
+        yield graph.node
+    for function in model.functions:
+        yield function.node
+        for graph in subgraphs_of(function.node):
+            yield graph.node
 
 
 def location_entries(tensor):
@@ -101,29 +122,85 @@ def rewrite_locations(model, path, values):
     onnx.save(model, path)
 
 
-def value_info_types(graph):
-    for info in [*graph.input, *graph.output, *graph.value_info]:
-        if info.type.HasField("tensor_type"):
-            yield info.type.tensor_type.elem_type
+def type_elements(type_proto):
+    # Element types inside tensors and inside sequence/optional/map/sparse containers.
+    kind = type_proto.WhichOneof("value")
+    if kind in ("tensor_type", "sparse_tensor_type"):
+        yield getattr(type_proto, kind).elem_type
+    elif kind in ("sequence_type", "optional_type"):
+        yield from type_elements(getattr(type_proto, kind).elem_type)
+    elif kind == "map_type":
+        yield type_proto.map_type.key_type
+        yield from type_elements(type_proto.map_type.value_type)
+
+
+def graph_value_infos(graph):
+    return [*graph.input, *graph.output, *graph.value_info]
+
+
+def function_attribute_types(model):
+    for function in model.functions:
+        for node in function.node:
+            for attr in node.attribute:
+                yield from (tensor.data_type for tensor in attribute_tensors(attr))
+
+
+def declared_value_types(model):
+    for graph in all_graphs(model.graph):
+        for info in graph_value_infos(graph):
+            yield from type_elements(info.type)
 
 
 def element_types(model):
-    for tensor in graph_tensors(model.graph):
-        yield tensor.data_type
-    for graph in all_graphs(model.graph):
-        yield from value_info_types(graph)
+    yield from (tensor.data_type for tensor in graph_tensors(model.graph))
+    yield from function_attribute_types(model)
+    yield from declared_value_types(model)
+    for nodes in all_node_lists(model):
+        yield from cast_targets(nodes)
+
+
+def cast_targets(nodes):
+    for node in nodes:
+        if node.op_type in ("Cast", "CastLike") or node.op_type.startswith("Cast"):
+            yield from (attr.i for attr in node.attribute if attr.name == "to")
 
 
 def quantization_ops(model):
-    for graph in all_graphs(model.graph):
-        for node in graph.node:
+    for nodes in all_node_lists(model):
+        for node in nodes:
             if node.op_type in QUANTIZATION_OPS or node.op_type.startswith("QLinear"):
                 yield node.op_type
 
 
+def untyped_values(model):
+    # After inference every node output in the main graph and its subgraphs should carry a
+    # type; anything left unknown cannot be proven fp32.
+    for graph in all_graphs(model.graph):
+        typed = {info.name for info in graph_value_infos(graph)}
+        typed.update(tensor.name for tensor in graph.initializer)
+        for node in graph.node:
+            yield from (name for name in node.output if name and name not in typed)
+
+
+def infer(model):
+    try:
+        return onnx.shape_inference.infer_shapes(model, strict_mode=False, data_prop=False)
+    except Exception as error:  # noqa: BLE001 - any inference failure means "unproven"
+        print(f"type-inference-failed:{type(error).__name__}")
+        return model
+
+
 def precision_report(model):
+    model = infer(model)
     findings = {FLOATING_TYPES[t] for t in element_types(model) if t in FLOATING_TYPES}
+    findings.update(
+        f"quantized-weight:{QUANTIZED_WEIGHT_TYPES[t.data_type]}"
+        for t in graph_tensors(model.graph)
+        if t.data_type in QUANTIZED_WEIGHT_TYPES)
     findings.update(f"quantization-op:{op}" for op in quantization_ops(model))
+    untyped = list(untyped_values(model))
+    if untyped:
+        findings.add(f"untyped-values:{len(untyped)} (first: {untyped[0]})")
     for finding in sorted(findings):
         print(finding)
 

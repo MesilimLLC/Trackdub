@@ -582,7 +582,7 @@ function New-RecipePassPlan {
             data_config         = [string]$calibration['name']
             activation_type     = 'uint8'
             weight_type         = 'uint8'
-            calibrate_method    = 'minmax'
+            calibrate_method    = 'MinMax'
             quant_preprocess    = $true
             save_as_external_data = $false
         }

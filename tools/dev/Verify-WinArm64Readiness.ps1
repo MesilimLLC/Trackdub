@@ -55,19 +55,37 @@ function Get-PeClrDirectoryRva {
     return $clrRva
 }
 
+function Read-PeUInt32At {
+    param([Parameter(Mandatory)] [object] $Pe, [long] $Offset)
+    if ($Offset -lt 0 -or ($Offset + 4) -gt $Pe.Stream.Length) { return $null }
+    $Pe.Stream.Position = $Offset
+    return $Pe.Reader.ReadUInt32()
+}
+
+function Test-PeReadyToRunPlatformNeutral {
+    param([Parameter(Mandatory)] [object] $Pe, [long] $ClrOffset)
+    # IMAGE_COR20_HEADER.ManagedNativeHeader (offset 64) points at the READYTORUN_HEADER:
+    # Signature 'RTR' (0x00525452), Major/Minor (u16 each), then Flags; bit 0x1 is
+    # READYTORUN_FLAG_PLATFORM_NEUTRAL_SOURCE, set only when the IL itself runs anywhere.
+    $headerRva = Read-PeUInt32At -Pe $Pe -Offset ($ClrOffset + 64)
+    $headerOffset = if ($headerRva) { Convert-PeRvaToFileOffset -Pe $Pe -Rva $headerRva }
+    if ($null -eq $headerOffset -or (Read-PeUInt32At -Pe $Pe -Offset $headerOffset) -ne 0x00525452) { return $false }
+    return ((Read-PeUInt32At -Pe $Pe -Offset ($headerOffset + 8)) -band 0x1) -ne 0
+}
+
 function Test-PeIsManaged {
     param([Parameter(Mandatory)] [object] $Pe)
 
     $clrRva = Get-PeClrDirectoryRva -Pe $Pe
-    if ($clrRva -eq 0) { return $false }
+    $clrOffset = if ($clrRva -ne 0) { Convert-PeRvaToFileOffset -Pe $Pe -Rva $clrRva }
+    if ($null -eq $clrOffset) { return $false }
 
     # A CLR header alone does not make an image portable: mixed-mode (C++/CLI) assemblies
-    # carry native code for their Machine. Only ILOnly (0x1) or ReadyToRun IL_LIBRARY (0x4),
-    # whose IL still runs where the precompiled code cannot, exempts the image.
-    $clrOffset = Convert-PeRvaToFileOffset -Pe $Pe -Rva $clrRva
-    if ($null -eq $clrOffset -or ($clrOffset + 20) -gt $Pe.Stream.Length) { return $false }
-    $Pe.Stream.Position = $clrOffset + 16
-    return (($Pe.Reader.ReadUInt32() -band 0x5) -ne 0)
+    # carry native code for their Machine. ILOnly (0x1) images are exempt; a ReadyToRun
+    # IL_LIBRARY (0x4) image only when it was compiled from platform-neutral IL.
+    $flags = [uint32](Read-PeUInt32At -Pe $Pe -Offset ($clrOffset + 16))
+    if (($flags -band 0x1) -ne 0) { return $true }
+    return (($flags -band 0x4) -ne 0) -and (Test-PeReadyToRunPlatformNeutral -Pe $Pe -ClrOffset $clrOffset)
 }
 
 function Convert-PeRvaToFileOffset {

@@ -1,4 +1,4 @@
-using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -79,43 +79,32 @@ internal static partial class OliveRecipePreparation
             .Select(libraryInCudaDirectory)
             .FirstOrDefault(File.Exists);
 
-    public static string? TrtRtxRuntimeIdentifier(FileInfo? consumerExecutable = null)
-    {
-        if (OperatingSystem.IsWindows() && ReadPeMachine(consumerExecutable) is Machine machine)
-        {
-            return machine switch
-            {
-                Machine.Amd64 => "win-x64",
-                Machine.Arm64 => "win-arm64",
-                _ => null
-            };
-        }
+    public static string? TrtRtxRuntimeIdentifier(FileInfo? consumerExecutable = null) =>
+        ConsumerImageArchitecture.Read(consumerExecutable) is Architecture architecture
+            ? RuntimeIdentifierFor(architecture)
+            : HostRuntimeIdentifier();
 
-        // No readable consumer image (a Linux script, or no consumer named): the installer's
-        // OS-architecture RID, which is also what a host-native interpreter loads.
+    private static string? RuntimeIdentifierFor(Architecture architecture)
+    {
+        string? platform = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsLinux() ? "linux" : null;
+        return (platform, architecture) switch
+        {
+            (null, _) => null,
+            (_, Architecture.X64) => $"{platform}-x64",
+            (_, Architecture.Arm64) => $"{platform}-arm64",
+            _ => null
+        };
+    }
+
+    // No readable consumer image (none named, or "#!/usr/bin/env"): the installer's
+    // OS-architecture RID, which is also what a host-native interpreter loads.
+    private static string? HostRuntimeIdentifier()
+    {
         try
         {
             return Trackdub.Contracts.ApplicationContracts.TensorRtRtxCudaVariantResolver.ResolveRuntimeIdentifier();
         }
         catch (PlatformNotSupportedException)
-        {
-            return null;
-        }
-    }
-
-    private static Machine? ReadPeMachine(FileInfo? executable)
-    {
-        if (executable is not { Exists: true })
-        {
-            return null;
-        }
-
-        try
-        {
-            using FileStream stream = executable.OpenRead();
-            return new PEHeaders(stream).CoffHeader.Machine;
-        }
-        catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
