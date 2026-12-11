@@ -291,6 +291,7 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
         if (desc.VendorId == 0x1002)
         {
             supportedProviders.Insert(0, ExecutionProviderKind.Migraphx);
+            supportedProviders.Insert(0, ExecutionProviderKind.AmdGpu);
         }
 
         if (_openVinoAvailability.IsAvailable)

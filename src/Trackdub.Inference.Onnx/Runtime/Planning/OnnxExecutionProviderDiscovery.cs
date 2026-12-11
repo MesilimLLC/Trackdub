@@ -268,23 +268,33 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
                 : new(ExecutionProviderKind.OpenVino, false, "OpenVINO not installed."));
         }
 
+        await AddWindowsCatalogAvailabilityAsync(availabilities, hardwareProfile, cancel: cancellationToken)
+            .ConfigureAwait(false);
+        return availabilities;
+    }
+
+    private async Task AddWindowsCatalogAvailabilityAsync(
+        List<ExecutionProviderAvailability> availabilities, HardwareProfile hardwareProfile, CancellationToken cancel)
+    {
+        bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
+        bool isAmdGpu = MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu(hardwareProfile);
+        availabilities.Add(await AmdGpuDiscovery.DiscoverAsync(isWindows, isAmdGpu, cancel)
+            .ConfigureAwait(false));
         availabilities.Add(await ResolveWinMlCatalogEpAvailabilityAsync(
             ExecutionProviderKind.OpenVinoCatalog,
             isWindows,
             _openVinoCatalogReadinessProbe.ProbeAsync,
-            cancellationToken).ConfigureAwait(false));
+            cancel).ConfigureAwait(false));
         availabilities.Add(await ResolveWinMlCatalogEpAvailabilityAsync(
             ExecutionProviderKind.Qnn,
             isWindows,
             _qnnCatalogReadinessProbe.ProbeAsync,
-            cancellationToken).ConfigureAwait(false));
+            cancel).ConfigureAwait(false));
         availabilities.Add(await ResolveWinMlCatalogEpAvailabilityAsync(
             ExecutionProviderKind.VitisAi,
             isWindows,
             _vitisAiCatalogReadinessProbe.ProbeAsync,
-            cancellationToken).ConfigureAwait(false));
-
-        return availabilities;
+            cancel).ConfigureAwait(false));
     }
 
     /// <summary>

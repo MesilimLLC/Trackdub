@@ -40,6 +40,7 @@ internal static partial class OnnxExecutionSessionFactory
     private static readonly IReadOnlyDictionary<(ExecutionProviderKind Provider, OrtHardwareDeviceType DeviceType), int> DeviceCatalogEpRank =
         new Dictionary<(ExecutionProviderKind Provider, OrtHardwareDeviceType DeviceType), int>
         {
+            [(ExecutionProviderKind.AmdGpu, OrtHardwareDeviceType.GPU)] = 1,
             [(ExecutionProviderKind.Qnn, OrtHardwareDeviceType.NPU)] = 2,
             [(ExecutionProviderKind.OpenVinoCatalog, OrtHardwareDeviceType.NPU)] = 3,
             [(ExecutionProviderKind.Qnn, OrtHardwareDeviceType.GPU)] = 6,
@@ -58,6 +59,7 @@ internal static partial class OnnxExecutionSessionFactory
             [MigraphxProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.Migraphx,
             [OpenVinoCatalogProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.OpenVinoCatalog,
             [QnnProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.Qnn,
+            [AmdGpuProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.AmdGpu,
             [VitisAiProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.VitisAi,
             ["CPUExecutionProvider"] = ExecutionProviderKind.Cpu,
         };
@@ -105,6 +107,15 @@ internal static partial class OnnxExecutionSessionFactory
             return openVinoResolution.Provider is ExecutionProviderKind.OpenVinoCatalog
                 ? openVinoResolution with { Provider = ExecutionProviderKind.OpenVino }
                 : openVinoResolution with { Provider = ExecutionProviderKind.Cpu };
+        }
+
+        if (optionsSelectedProvider is ExecutionProviderKind.AmdGpu)
+        {
+            bool assignedGpu = GetEpDevicesForInputs(session).Any(device =>
+                WinMlCatalog.AmdGpuOrtDevice.Matches(device.EpName, device.HardwareDevice.Type));
+            return assignedGpu
+                ? new(ExecutionProviderKind.AmdGpu, null)
+                : new(ExecutionProviderKind.Cpu, "No AMDGPU graph input placement was reported.");
         }
 
         // Probe catalog placement so CPU-only and unreported placement are labeled conservatively.
@@ -213,6 +224,12 @@ internal static partial class OnnxExecutionSessionFactory
         if (!TryMapCatalogEpNameToExecutionProviderKind(device.EpName, out ExecutionProviderKind provider))
         {
             ReportUnmappedCatalogEpName(device.EpName, CatalogEpNameSource.GetEpDeviceForInputs, deviceCount);
+            return (ExecutionProviderKind.Cpu, int.MaxValue);
+        }
+
+        if (provider is ExecutionProviderKind.AmdGpu &&
+            !WinMlCatalog.AmdGpuOrtDevice.Matches(device.EpName, device.HardwareDevice.Type))
+        {
             return (ExecutionProviderKind.Cpu, int.MaxValue);
         }
 

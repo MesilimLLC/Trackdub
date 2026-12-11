@@ -81,7 +81,7 @@
 
   <!-- Windows: Windows ML owns the ORT environment and catalog EP registration, and GenAI runs on the
        same Windows ML runtime through its .WinML package. The Windows ML package's lib folder is the
-       managed Microsoft.ML.OnnxRuntime.dll (native 1.27.1). Stock ORT 1.32's managed binding is not
+       managed Microsoft.ML.OnnxRuntime.dll (native Windows ML ORT). Stock ORT 1.32's managed binding is not
        referenced here, so it cannot win the compile or the app output. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-windows10.0.19041.0'">
     <PackageReference Include="Microsoft.Windows.AI.MachineLearning" GeneratePathProperty="true" />

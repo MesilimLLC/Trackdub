@@ -33,6 +33,7 @@ public static class ExecutionProviderTokens
             ["openvino"] = ExecutionProviderKind.OpenVino,
             ["openvino-catalog"] = ExecutionProviderKind.OpenVinoCatalog,
             ["qnn"] = ExecutionProviderKind.Qnn,
+            ["amdgpu"] = ExecutionProviderKind.AmdGpu,
             ["vitisai"] = ExecutionProviderKind.VitisAi,
             ["coreml"] = ExecutionProviderKind.CoreMl,
         };

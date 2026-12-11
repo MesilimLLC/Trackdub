@@ -562,21 +562,19 @@ internal sealed class RuntimePlanFactory
 
         // Family overrides may intentionally change priority (for example, DirectML
         // before an expensive TensorRT RTX compile for Qwen ASR).
-        var availableProviders = allowedProviders
-            .Where(provider => Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider));
+        var availableProviders = allowedProviders.Where(provider =>
+            Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider) &&
+            IsOptInSatisfied(provider, preferredExecutionProvider));
 
-        IReadOnlyList<ExecutionProviderKind> ordered = availableProviders.ToArray();
-
-        if (preferredExecutionProvider is ExecutionProviderKind preferred
-            && allowedProviders.Contains(preferred))
-        {
-            ordered = availableProviders
-                .OrderByDescending(p => p == preferred)
-                .ToArray();
-        }
+        IReadOnlyList<ExecutionProviderKind> ordered = availableProviders
+            .OrderByDescending(provider => provider == preferredExecutionProvider)
+            .ToArray();
 
         return MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu);
     }
+
+    private static bool IsOptInSatisfied(ExecutionProviderKind provider, ExecutionProviderKind? preferred) =>
+        provider is not ExecutionProviderKind.AmdGpu || preferred is ExecutionProviderKind.AmdGpu;
 
     private static bool IsPreferredProviderForbiddenForEngine(
         StageRuntimeRequirements requirements,
@@ -632,7 +630,7 @@ internal sealed class RuntimePlanFactory
         {
             ExecutionProviderKind.DirectMl or ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.Migraphx
                 or ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt or ExecutionProviderKind.OpenVino
-                or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.Qnn or ExecutionProviderKind.VitisAi
+                or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.Qnn or ExecutionProviderKind.VitisAi or ExecutionProviderKind.AmdGpu
                 or ExecutionProviderKind.CoreMl =>
                 GpuVariantPreferencePolicy.GetPreferredGpuVariantAliases(requirements, hardwareProfile, provider, entry),
             _ => requirements.PreferredCpuVariants

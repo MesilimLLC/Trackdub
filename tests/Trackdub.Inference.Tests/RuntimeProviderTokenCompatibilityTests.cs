@@ -15,6 +15,7 @@ public sealed class RuntimeProviderTokenCompatibilityTests
     [InlineData("tensorrt", ExecutionProviderKind.TensorRt)]
     [InlineData("trt-rtx", ExecutionProviderKind.TensorRTRtx)]
     [InlineData("tensorrt-rtx", ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("amdgpu", ExecutionProviderKind.AmdGpu)]
     [InlineData("migraphx", ExecutionProviderKind.Migraphx)]
     [InlineData("rocm", ExecutionProviderKind.Migraphx)]
     [InlineData("openvino", ExecutionProviderKind.OpenVino)]
@@ -55,10 +56,12 @@ public sealed class RuntimeProviderTokenCompatibilityTests
     }
 
     [Theory]
+    [InlineData("windows-ml", ExecutionProviderKind.AmdGpu, true)]
+    [InlineData("onnxruntime-migraphx", ExecutionProviderKind.AmdGpu, false)]
     [InlineData("onnxruntime-dnnl", ExecutionProviderKind.Dnnl, true)]
     [InlineData("onnxruntime-dnnl", ExecutionProviderKind.Cpu, false)]
     [InlineData("onnxruntime-cpu", ExecutionProviderKind.Dnnl, false)]
-    public void IsExpectedRuntimeCompatible_uses_canonical_dnnl_manifest_token(
+    public void IsExpectedRuntimeCompatible_distinguishes_execution_providers(
         string expectedRuntime,
         ExecutionProviderKind provider,
         bool expected)
@@ -82,6 +85,7 @@ public sealed class RuntimeProviderTokenCompatibilityTests
         Assert.Equal(
         [
             ExecutionProviderKind.TensorRTRtx,
+            ExecutionProviderKind.AmdGpu,
             ExecutionProviderKind.Migraphx,
             ExecutionProviderKind.OpenVinoCatalog,
             ExecutionProviderKind.Qnn,

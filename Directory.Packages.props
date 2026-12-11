@@ -8,7 +8,7 @@
     <OnnxRuntimeGenAiCudaVersion>0.20.0</OnnxRuntimeGenAiCudaVersion>
     <!-- Native ORT version inside the Microsoft.Windows.AI.MachineLearning pin below. Bump the two together:
          EP-context artifact stamps record it, so a stale value would reuse artifacts across ORT runtimes. -->
-    <WindowsMlOnnxRuntimeVersion>1.27.1</WindowsMlOnnxRuntimeVersion>
+    <WindowsMlOnnxRuntimeVersion>1.28.3</WindowsMlOnnxRuntimeVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="AWSSDK.S3" Version="4.1.4" />
@@ -62,8 +62,8 @@
     <!-- Native CUDA/TensorRT payload for the out-of-process worker. Not a compile reference. -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" Version="$(OnnxRuntimeVersion)" />
 
-    <!-- Windows ML 2.4 ships ONNX Runtime 1.27.1 with DirectML. -->
-    <PackageVersion Include="Microsoft.Windows.AI.MachineLearning" Version="2.4.89" />
+    <!-- Windows ML 2.5 ships ONNX Runtime 1.28.3 with DirectML. -->
+    <PackageVersion Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.96" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <!-- xunit v2 kept for projects pending FsCheck 3.x API migration (App.Avalonia.Tests, Inference.Tests, Api.Billing.Tests).

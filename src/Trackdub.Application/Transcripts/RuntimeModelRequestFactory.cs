@@ -572,19 +572,9 @@ public static class RuntimeModelRequestFactory
     public static string FormatExecutionProviderLabel(ExecutionProviderKind provider) =>
         provider switch
         {
-            ExecutionProviderKind.Cpu => "cpu",
             ExecutionProviderKind.DirectMl => "dml",
             ExecutionProviderKind.TensorRTRtx => "tensorrt-rtx",
-            ExecutionProviderKind.OpenVino => "openvino",
-            ExecutionProviderKind.CoreMl => "coreml",
-            ExecutionProviderKind.Cuda => "cuda",
-            ExecutionProviderKind.TensorRt => "tensorrt",
-            ExecutionProviderKind.Migraphx => "migraphx",
-            ExecutionProviderKind.Dnnl => "dnnl",
-            ExecutionProviderKind.Qnn => "qnn",
-            ExecutionProviderKind.OpenVinoCatalog => "openvino-catalog",
-            ExecutionProviderKind.VitisAi => "vitisai",
-            _ => provider.ToString().ToLowerInvariant()
+            _ => ExecutionProviderTokens.ToCanonicalTag(provider)
         };
 
     public static ExecutionProviderKind? ResolvePreferredExecutionProvider(
