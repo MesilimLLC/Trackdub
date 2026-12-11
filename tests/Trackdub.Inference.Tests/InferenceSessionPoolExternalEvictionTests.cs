@@ -19,8 +19,25 @@ public sealed class InferenceSessionPoolExternalEvictionTests
 
         Assert.Equal(1, pool.EvictIdleExternalReservations());
 
-        using ExternalMemoryReservation fits = await pool.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 60), CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(5));
+        // Only the busy 40 MB remains accounted, so a non-evicting 60 MB request fits the 100 MB budget.
+        using ExternalMemoryReservation? fits = await pool.TryReserveExternalWithoutEvictionAsync(
+            new(ExecutionProviderKind.Cpu, null, 60), CancellationToken.None);
         Assert.NotNull(fits);
+    }
+
+    [Fact]
+    public async Task EvictIdleExternalReservations_CountsCallbackThatDisposesItsToken()
+    {
+        using var pool = new InferenceSessionPool(
+            maxSessions: 8, hostMemoryBudgetMb: 100);
+
+        ExternalMemoryReservation resident = await pool.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 80), CancellationToken.None);
+        Assert.True(await resident.TrySetIdleEvictionCallbackAsync(() =>
+        {
+            resident.Dispose();
+            return true;
+        }));
+
+        Assert.Equal(1, pool.EvictIdleExternalReservations());
     }
 }

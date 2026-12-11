@@ -89,15 +89,23 @@ public sealed partial class DubbingPipelineEngine
     /// the run did not opt in or no evictor is registered. A failed release is logged and never
     /// fails the stage.
     /// </summary>
-    private Func<Task>? CreateIdleModelRelease(StageRunContext run)
-    {
-        if (!run.Options.EjectIdleModelsBetweenStages)
-        {
-            return null;
-        }
+    private Func<Task>? CreateIdleModelRelease(StageRunContext run) =>
+        BuildIdleModelRelease(
+            run.Options.EjectIdleModelsBetweenStages,
+            run.Session.Services?.GetService<IInferenceSessionPoolEvictor>(),
+            TryResolveService<IApplicationLogger>(run.Session));
 
-        IInferenceSessionPoolEvictor? evictor = run.Session.Services?.GetService<IInferenceSessionPoolEvictor>();
-        if (evictor is null)
+    /// <summary>
+    /// Builds the release action for an opted-in run, or null when disabled or when no evictor is
+    /// registered. Every failure is logged and swallowed: the release runs with
+    /// <see cref="CancellationToken.None"/>, so a cancellation it raises is an eviction failure.
+    /// </summary>
+    internal static Func<Task>? BuildIdleModelRelease(
+        bool enabled,
+        IInferenceSessionPoolEvictor? evictor,
+        IApplicationLogger? logger)
+    {
+        if (!enabled || evictor is null)
         {
             return null;
         }
@@ -109,12 +117,24 @@ public sealed partial class DubbingPipelineEngine
                 await evictor.EvictAllIdleAsync(CancellationToken.None).ConfigureAwait(false);
                 await evictor.EvictIdleExternalResidentsAsync(CancellationToken.None).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex)
             {
-                TryResolveService<IApplicationLogger>(run.Session)?.LogWarning(
+                logger?.LogWarning(
                     "Releasing idle models after a stage failed; the next stage starts with that memory still held.", ex);
             }
         };
+    }
+
+    /// <summary>
+    /// Releases idle models at a stage boundary, unless a warmup for the next stage is still
+    /// pending: that warmup's proving sessions are the work the next stage needs.
+    /// </summary>
+    private static async Task ReleaseAtBoundaryAsync(StageCallbacks callbacks, WarmupLookahead lookahead)
+    {
+        if (callbacks.ReleaseIdleModelsAsync is { } release && !lookahead.HasPendingWarmup)
+        {
+            await release().ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -154,6 +174,7 @@ public sealed partial class DubbingPipelineEngine
                 {
                     await lookahead.DiscardIfTargetingAsync(step).ConfigureAwait(false);
                     callbacks.RecordOutcome(gateOutcome);
+                    await ReleaseAtBoundaryAsync(callbacks, lookahead).ConfigureAwait(false);
                     continue;
                 }
 
@@ -163,6 +184,7 @@ public sealed partial class DubbingPipelineEngine
                 if (warmupSkip is not null)
                 {
                     callbacks.RecordOutcome(warmupSkip);
+                    await ReleaseAtBoundaryAsync(callbacks, lookahead).ConfigureAwait(false);
                     continue;
                 }
 
@@ -170,12 +192,7 @@ public sealed partial class DubbingPipelineEngine
                 StageOutcome outcome = await callbacks.ExecuteStageAsync(step.StageName, step.CancellationToken).ConfigureAwait(false);
                 callbacks.RecordOutcome(outcome);
 
-                // A pending warmup is the next stage's proving work already in flight; releasing
-                // now would discard it, so the release is skipped for that stage boundary.
-                if (callbacks.ReleaseIdleModelsAsync is { } releaseIdleModels && !lookahead.HasPendingWarmup)
-                {
-                    await releaseIdleModels().ConfigureAwait(false);
-                }
+                await ReleaseAtBoundaryAsync(callbacks, lookahead).ConfigureAwait(false);
 
                 lookahead.StartIfIdle(new WarmupStart(i + 1, cancellationToken));
             }

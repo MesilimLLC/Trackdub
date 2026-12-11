@@ -284,6 +284,9 @@ internal sealed partial class InferenceSessionPool
             return false;
         }
 
-        return externalReservations.TryRemove(pair);
+        // A conforming callback has usually already disposed its token, which removed this pair;
+        // the removal below only matters for callbacks that report success without disposing.
+        externalReservations.TryRemove(pair);
+        return true;
     }
 }
