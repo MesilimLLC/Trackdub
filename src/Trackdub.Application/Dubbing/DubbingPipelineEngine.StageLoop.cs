@@ -119,15 +119,25 @@ public sealed partial class DubbingPipelineEngine
 
         return async () =>
         {
+            // Each eviction has its own guard so a failing pool sweep cannot skip the external residents.
             try
             {
                 await evictor.EvictAllIdleAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(
+                    "Releasing idle pooled sessions after a stage failed; the next stage starts with that memory still held.", ex);
+            }
+
+            try
+            {
                 await evictor.EvictIdleExternalResidentsAsync(CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
                 logger?.LogWarning(
-                    "Releasing idle models after a stage failed; the next stage starts with that memory still held.", ex);
+                    "Releasing idle external model residents after a stage failed; the next stage starts with that memory still held.", ex);
             }
         };
     }
@@ -143,6 +153,18 @@ public sealed partial class DubbingPipelineEngine
             await release().ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Releases at a stage boundary unless the run was cancelled: a cancelled stage still returns an
+    /// outcome, and an uncancellable sweep would delay the cancellation.
+    /// </summary>
+    private static Task ReleaseAtBoundaryUnlessCancelledAsync(
+        StageStep step,
+        StageCallbacks callbacks,
+        WarmupLookahead lookahead) =>
+        step.CancellationToken.IsCancellationRequested
+            ? Task.CompletedTask
+            : ReleaseAtBoundaryAsync(callbacks, lookahead);
 
     /// <summary>
     /// Stage sequence with next-stage warmup lookahead: the warmup for the next warmable
@@ -184,9 +206,9 @@ public sealed partial class DubbingPipelineEngine
 
                     // Only a consumed warmup changes what is resident; a skipped stage with no warmup
                     // in flight leaves memory alone, and a cancelled run releases nothing.
-                    if (warmupDiscarded && !step.CancellationToken.IsCancellationRequested)
+                    if (warmupDiscarded)
                     {
-                        await ReleaseAtBoundaryAsync(callbacks, lookahead).ConfigureAwait(false);
+                        await ReleaseAtBoundaryUnlessCancelledAsync(step, callbacks, lookahead).ConfigureAwait(false);
                     }
 
                     continue;
@@ -198,7 +220,7 @@ public sealed partial class DubbingPipelineEngine
                 if (warmupSkip is not null)
                 {
                     callbacks.RecordOutcome(warmupSkip);
-                    await ReleaseAtBoundaryAsync(callbacks, lookahead).ConfigureAwait(false);
+                    await ReleaseAtBoundaryUnlessCancelledAsync(step, callbacks, lookahead).ConfigureAwait(false);
                     continue;
                 }
 
@@ -206,7 +228,7 @@ public sealed partial class DubbingPipelineEngine
                 StageOutcome outcome = await callbacks.ExecuteStageAsync(step.StageName, step.CancellationToken).ConfigureAwait(false);
                 callbacks.RecordOutcome(outcome);
 
-                await ReleaseAtBoundaryAsync(callbacks, lookahead).ConfigureAwait(false);
+                await ReleaseAtBoundaryUnlessCancelledAsync(step, callbacks, lookahead).ConfigureAwait(false);
 
                 lookahead.StartIfIdle(new WarmupStart(i + 1, cancellationToken));
             }
