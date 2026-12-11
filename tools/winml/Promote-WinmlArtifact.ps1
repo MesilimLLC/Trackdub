@@ -284,8 +284,25 @@ function Join-SafePromotionPath {
     return $candidate
 }
 
+function Assert-IdenticalPromotionFile {
+    param([string] $Source, [string] $Destination)
+    if (-not (Test-Path -LiteralPath $Destination -PathType Leaf)) {
+        throw "Staging path is not a file: '$Destination'."
+    }
+    $sourceHash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
+    $destinationHash = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash
+    if ($sourceHash -ne $destinationHash) {
+        throw "Different inputs claim the same staged file: '$Destination'."
+    }
+}
+
 function Copy-PromotionFile {
     param([string] $Source, [string] $Destination)
+    if (Test-Path -LiteralPath $Destination) {
+        Assert-IdenticalPromotionFile -Source $Source -Destination $Destination
+        return
+    }
+
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Destination) | Out-Null
     Copy-Item -LiteralPath $Source -Destination $Destination
 }
@@ -300,29 +317,41 @@ function Copy-PromotionExternalData {
         $source = Join-SafePromotionPath -Root $Graph.SourceRoot -RelativePath $sourceRel
         $destination = Join-SafePromotionPath -Root $Graph.DestinationRoot -RelativePath $destinationRel
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-            throw "External data '$location' was not found next to the champion."
-        }
-        if (Test-Path -LiteralPath $destination) {
-            throw "External data '$location' would replace a staged file."
+            throw "External data '$location' referenced by '$($Graph.Source)' was not found in the source pack."
         }
         Copy-PromotionFile -Source $source -Destination $destination
     }
 }
 
+function Resolve-RequiredPromotionFile {
+    param([object] $Paths, [string] $RelativePath)
+    foreach ($root in @($Paths.Artifact, $Paths.Cache)) {
+        $sourceRoot = Resolve-PromotionFullPath -Path $root
+        $source = Join-SafePromotionPath -Root $sourceRoot -RelativePath $RelativePath
+        if (Test-Path -LiteralPath $source -PathType Leaf) {
+            return [pscustomobject]@{ Source = $source; SourceRoot = $sourceRoot }
+        }
+    }
+    throw "Required manifest file '$RelativePath' does not exist in the artifact or model cache."
+}
+
 function Copy-PromotionCompanions {
-    param([string[]] $Required, [object] $Paths, [string] $EntryPath)
-    foreach ($relativePath in $Required) {
+    param([string[]] $Required, [object] $Paths, [string] $EntryPath, [string] $PythonExe)
+    $destinationRoot = Resolve-PromotionFullPath -Path $Paths.Stage
+    foreach ($relativePath in $Required | Select-Object -Unique) {
         if ($relativePath -eq $EntryPath) { continue }
-        $destination = Join-SafePromotionPath -Root $Paths.Stage -RelativePath $relativePath
-        if (Test-Path -LiteralPath $destination -PathType Leaf) { continue }
-        $source = Join-SafePromotionPath -Root $Paths.Artifact -RelativePath $relativePath
-        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-            $source = Join-SafePromotionPath -Root $Paths.Cache -RelativePath $relativePath
+        $file = Resolve-RequiredPromotionFile -Paths $Paths -RelativePath $relativePath
+        $destination = Join-SafePromotionPath -Root $destinationRoot -RelativePath $relativePath
+        Copy-PromotionFile -Source $file.Source -Destination $destination
+        if ([IO.Path]::GetExtension($relativePath) -ne '.onnx') { continue }
+
+        $graph = [pscustomobject]@{
+            Source = $file.Source
+            SourceRoot = $file.SourceRoot
+            Destination = $destination
+            DestinationRoot = $destinationRoot
         }
-        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
-            throw "Required manifest file '$relativePath' does not exist in the artifact or model cache."
-        }
-        Copy-PromotionFile -Source $source -Destination $destination
+        Copy-PromotionExternalData -Graph $graph -PythonExe $PythonExe
     }
 }
 
@@ -368,7 +397,7 @@ function Invoke-HfVariantPromotion {
     $graph = [pscustomobject]@{ Source = $championOnnx; SourceRoot = $ArtifactDir; Destination = $destOnnx; DestinationRoot = (Resolve-PromotionFullPath -Path $stageDir) }
     Copy-PromotionExternalData -Graph $graph -PythonExe $pythonExe
     $paths = [pscustomobject]@{ Stage = $stageDir; Artifact = $ArtifactDir; Cache = $modelCacheDir }
-    Copy-PromotionCompanions -Required $downloadFiles -Paths $paths -EntryPath $destRel
+    Copy-PromotionCompanions -Required $downloadFiles -Paths $paths -EntryPath $destRel -PythonExe $pythonExe
     Assert-PromotionPortability -ArtifactDirectory $stageDir -PythonExe $pythonExe
 
     $hashes = [ordered]@{}
