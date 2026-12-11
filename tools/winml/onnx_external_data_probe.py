@@ -322,12 +322,6 @@ WEIGHT_SLOTS = {
 }
 
 
-def reaches_weight_consumer(key, consumers, hops=6):
-    # A low-bit integer tensor counts as a quantized weight only when it flows into weight
-    # compute within a few dequantization steps; masks and lookup tables do not.
-    return any(feeds_weight_consumer(edge, consumers, hops) for edge in consumers.get(key, []))
-
-
 def is_weight_slot(node, slot):
     if node.op_type not in WEIGHT_CONSUMERS:
         return False
@@ -335,21 +329,56 @@ def is_weight_slot(node, slot):
     return slots is None or slot in slots
 
 
-def feeds_weight_consumer(edge, consumers, hops):
-    scope, node, slot = edge
-    if not is_standard(node):
-        return False
-    if is_weight_slot(node, slot):
-        return True
-    can_continue = hops > 0 and node.op_type in DEQUANT_PATH_OPS
-    return can_continue and any(reaches_weight_consumer((scope, output), consumers, hops - 1) for output in node.output)
+SHAPE_OPERAND_OPS = {"Reshape", "Expand", "Unsqueeze", "Squeeze"}
+
+
+def forwards_weight_data(node, slot):
+    # Shape and axes inputs do not become weight values.
+    return node.op_type in DEQUANT_PATH_OPS and (slot == 0 or node.op_type not in SHAPE_OPERAND_OPS)
+
+
+def standard_consumer_edges(consumers):
+    for key, edges in consumers.items():
+        yield from ((key, scope, node, slot) for scope, node, slot in edges if is_standard(node))
+
+
+def forwarding_edges(consumers):
+    for key, scope, node, slot in standard_consumer_edges(consumers):
+        if forwards_weight_data(node, slot):
+            yield from ((key, (scope, output)) for output in filter(None, node.output))
+
+
+def weight_predecessors(consumers):
+    # Traverse backwards once from actual weight slots. This handles arbitrary forwarding
+    # length without repeatedly exploring shared paths from each low-bit tensor.
+    seeds = {key for key, _, node, slot in standard_consumer_edges(consumers) if is_weight_slot(node, slot)}
+    predecessors = {}
+    for source, destination in forwarding_edges(consumers):
+        predecessors.setdefault(destination, set()).add(source)
+    return seeds, predecessors
+
+
+
+def reachable_weight_values(consumers):
+    visited, predecessors = weight_predecessors(consumers)
+    pending = list(visited)
+    while pending:
+        for predecessor in predecessors.get(pending.pop(), ()):
+            if predecessor not in visited:
+                visited.add(predecessor)
+                pending.append(predecessor)
+    return visited
 
 
 def quantized_weights(model):
     index = ScopeIndex(model)
+    if not index.sources:
+        return
+    weight_values = reachable_weight_values(index.consumers)
     for key, data_type in index.sources:
-        if reaches_weight_consumer(key, index.consumers):
+        if key in weight_values:
             yield QUANTIZED_WEIGHT_TYPES[data_type]
+
 
 
 def unverified_ops(model):
