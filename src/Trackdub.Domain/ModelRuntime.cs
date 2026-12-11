@@ -34,6 +34,8 @@ public sealed record LocalModelCacheRecord
 
     public bool IntegrityFailed { get; init; }
 
+    public IReadOnlyList<string> FailedOptionalArtifactPaths { get; init; } = [];
+
     public IReadOnlyList<LocalModelVariantRecord> Variants { get; init; } = [];
 }
 
