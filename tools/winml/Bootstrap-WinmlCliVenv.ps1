@@ -84,11 +84,13 @@ function ConvertTo-UvVcsRequirement {
     if ($spec -notmatch '^git\+') {
         throw "-WinmlCliRef needs a Git repository -WinmlCliSource (https, ssh, scp-style or git+ URL); got '$Source'."
     }
-    $pathPart = ($spec -replace '^git\+[a-z]+://', '') -replace '^[^/]*/', ''
+    $repository = $spec -replace '#.*$', ''
+    $suffix = $spec.Substring($repository.Length)
+    $pathPart = ($repository -replace '^git\+[a-z]+://', '') -replace '^[^/]*/', ''
     if ($pathPart -match '@') {
         throw "-WinmlCliSource '$Source' already names a ref; drop -WinmlCliRef or the ref in the URL."
     }
-    return "${spec}@${Ref}"
+    return "${repository}@${Ref}${suffix}"
 }
 
 function Write-WinmlBootstrapMarker {
