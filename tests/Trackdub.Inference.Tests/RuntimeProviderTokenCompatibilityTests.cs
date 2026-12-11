@@ -78,6 +78,19 @@ public sealed class RuntimeProviderTokenCompatibilityTests
     }
 
     [Fact]
+    public void AmdGpuIsReservedForHardwareValidationAndNotAllowedForAnyStage()
+    {
+        foreach (StageRuntimeRequirements stage in StageRuntimeRequirementsCatalog.All.Values)
+        {
+            Assert.DoesNotContain(ExecutionProviderKind.AmdGpu, stage.AllowedProvidersThisMilestone);
+            if (stage.AllowedProvidersByEngineFamily is { } families)
+            {
+                Assert.All(families.Values, providers => Assert.DoesNotContain(ExecutionProviderKind.AmdGpu, providers));
+            }
+        }
+    }
+
+    [Fact]
     public void Milestone5PlanningPolicy_listsCatalogProvidersInProbeOrder()
     {
         IReadOnlyList<ExecutionProviderKind> providers = Milestone5PlanningPolicy.SupportedProvidersThisMilestone;
@@ -85,7 +98,6 @@ public sealed class RuntimeProviderTokenCompatibilityTests
         Assert.Equal(
         [
             ExecutionProviderKind.TensorRTRtx,
-            ExecutionProviderKind.AmdGpu,
             ExecutionProviderKind.Migraphx,
             ExecutionProviderKind.OpenVinoCatalog,
             ExecutionProviderKind.Qnn,

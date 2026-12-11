@@ -21,7 +21,6 @@ internal static class Milestone5PlanningPolicy
     public static IReadOnlyList<ExecutionProviderKind> SupportedProvidersThisMilestone { get; } =
     [
         ExecutionProviderKind.TensorRTRtx,
-        ExecutionProviderKind.AmdGpu,
         ExecutionProviderKind.Migraphx,
         ExecutionProviderKind.OpenVinoCatalog,
         ExecutionProviderKind.Qnn,
@@ -53,7 +52,7 @@ internal static class StageRuntimeRequirementsCatalog
     // retested in an isolated process. Do not treat the observation as a provider-wide restriction.
     private static IReadOnlyList<ExecutionProviderKind> GenAiProviders(
         IReadOnlyList<ExecutionProviderKind> providers) =>
-        [.. WithoutTensorRtFamilies(providers).Where(static p => p is not (ExecutionProviderKind.DirectMl or ExecutionProviderKind.AmdGpu))];
+        [.. WithoutTensorRtFamilies(providers).Where(static p => p is not ExecutionProviderKind.DirectMl)];
 
     private static IReadOnlyList<ExecutionProviderKind> CpuFirst(
         IReadOnlyList<ExecutionProviderKind> providers) =>

@@ -20,6 +20,7 @@ public sealed class AmdGpuRouteTests
     {
         Assert.Equal("amdgpu", ExecutionProviderTokens.ToCanonicalTag(ExecutionProviderKind.AmdGpu));
         Assert.Equal("migraphx", ExecutionProviderTokens.ToCanonicalTag(ExecutionProviderKind.Migraphx));
+        Assert.False(AmdGpuOrtDevice.Matches(null));
         Assert.True(AmdGpuOrtDevice.Matches(AmdGpu, OrtHardwareDeviceType.GPU));
         Assert.False(AmdGpuOrtDevice.Matches(AmdGpu, OrtHardwareDeviceType.CPU));
         Assert.False(AmdGpuOrtDevice.Matches("MIGraphXExecutionProvider", OrtHardwareDeviceType.GPU));
@@ -47,7 +48,7 @@ public sealed class AmdGpuRouteTests
         Directory.CreateDirectory(evidenceDirectory!);
 
         bool allowDownload = Environment.GetEnvironmentVariable("TRACKDUB_AMDGPU_ACCEPT_LICENSE") == "1";
-        var registration = await WindowsMlAmdGpuCatalog.EnsureRegisteredAsync(TestContext.Current.CancellationToken, allowDownload);
+        var registration = await WindowsMlAmdGpuCatalog.EnsureRegisteredAsync(allowDownload, TestContext.Current.CancellationToken);
         Assert.True(registration.Succeeded, registration.Detail);
         using var options = new SessionOptions
         {

@@ -11,7 +11,7 @@ namespace Trackdub.Inference.Onnx.WinMlCatalog;
 internal static class WindowsMlAmdGpuCatalog
 {
     public static Task<WinMlCatalogBootstrapResult> EnsureRegisteredAsync(
-        CancellationToken cancellationToken, bool allowDownloads = false) =>
+        bool allowDownloads, CancellationToken cancellationToken) =>
         WindowsMlCatalogEpRegistration.EnsureRegisteredAsync(
             AmdGpuProviderConstants.OrtExecutionProviderName,
             "amdgpu-winml",

@@ -8,7 +8,7 @@ using Trackdub.Inference.Onnx.Qnn;
 using Trackdub.Inference.Onnx.TensorRtRtx;
 using Trackdub.Inference.Onnx.VitisAi;
 using Trackdub.Inference.Onnx.WindowsMl;
-using Trackdub.Inference.Onnx.WinMlCatalog;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 using Microsoft.ML.OnnxRuntime;
 using System.Runtime.Versioning;
 
@@ -300,6 +300,12 @@ public sealed class WindowsExecutionProviderBootstrapper : IExecutionProviderBoo
     {
         // Session-driven bootstrap checks installed providers only; downloads require consent.
         _ = allowProviderDownloads;
+        if (provider is ExecutionProviderKind.AmdGpu)
+        {
+            const string reason = AmdGpuProviderConstants.HardwareProbeOnlyDetail;
+            return new(provider, ExecutionProviderKind.Cpu, Succeeded: false, Detail: reason, FailureReason: reason);
+        }
+
         Task<WinMlCatalogBootstrapResult>? registration = RegisterInstalledCatalogEp(provider, cancellationToken);
         if (registration is null)
         {
@@ -321,7 +327,6 @@ public sealed class WindowsExecutionProviderBootstrapper : IExecutionProviderBoo
         {
             ExecutionProviderKind.OpenVinoCatalog => _openVinoCatalog.EnsureRegisteredAsync(false, cancellationToken),
             ExecutionProviderKind.Qnn => _qnnCatalog.EnsureRegisteredAsync(false, cancellationToken),
-            ExecutionProviderKind.AmdGpu => WindowsMlAmdGpuCatalog.EnsureRegisteredAsync(cancellationToken),
             ExecutionProviderKind.VitisAi => _vitisAiCatalog.EnsureRegisteredAsync(false, cancellationToken),
             _ => null
         };

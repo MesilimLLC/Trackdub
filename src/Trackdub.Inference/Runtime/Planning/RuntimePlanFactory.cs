@@ -542,13 +542,7 @@ internal sealed class RuntimePlanFactory
         bool requirePreferredExecutionProvider,
         bool preferMigraphxOnAmdGpu)
     {
-        IReadOnlyList<ExecutionProviderKind> allowedProviders = requirements.AllowedProvidersThisMilestone;
-        if (requirements.AllowedProvidersByEngineFamily is not null &&
-            requirements.AllowedProvidersByEngineFamily.TryGetValue(entry.EngineFamily, out IReadOnlyList<ExecutionProviderKind>? engineFamilyProviders))
-        {
-            allowedProviders = engineFamilyProviders;
-        }
-
+        IReadOnlyList<ExecutionProviderKind> allowedProviders = ResolveAllowedProviders(requirements, entry);
         if (requirePreferredExecutionProvider && preferredExecutionProvider is ExecutionProviderKind requiredProvider)
         {
             if (allowedProviders.Contains(requiredProvider))
@@ -563,8 +557,7 @@ internal sealed class RuntimePlanFactory
         // Family overrides may intentionally change priority (for example, DirectML
         // before an expensive TensorRT RTX compile for Qwen ASR).
         var availableProviders = allowedProviders.Where(provider =>
-            Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider) &&
-            IsOptInSatisfied(provider, preferredExecutionProvider));
+            Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider));
 
         IReadOnlyList<ExecutionProviderKind> ordered = availableProviders
             .OrderByDescending(provider => provider == preferredExecutionProvider)
@@ -573,8 +566,12 @@ internal sealed class RuntimePlanFactory
         return MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu);
     }
 
-    private static bool IsOptInSatisfied(ExecutionProviderKind provider, ExecutionProviderKind? preferred) =>
-        provider is not ExecutionProviderKind.AmdGpu || preferred is ExecutionProviderKind.AmdGpu;
+    private static IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(
+        StageRuntimeRequirements requirements, BundledModelManifestEntry entry) =>
+        requirements.AllowedProvidersByEngineFamily is { } families &&
+        families.TryGetValue(entry.EngineFamily, out var providers)
+            ? providers
+            : requirements.AllowedProvidersThisMilestone;
 
     private static bool IsPreferredProviderForbiddenForEngine(
         StageRuntimeRequirements requirements,
@@ -630,7 +627,7 @@ internal sealed class RuntimePlanFactory
         {
             ExecutionProviderKind.DirectMl or ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.Migraphx
                 or ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt or ExecutionProviderKind.OpenVino
-                or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.Qnn or ExecutionProviderKind.VitisAi or ExecutionProviderKind.AmdGpu
+                or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.Qnn or ExecutionProviderKind.VitisAi
                 or ExecutionProviderKind.CoreMl =>
                 GpuVariantPreferencePolicy.GetPreferredGpuVariantAliases(requirements, hardwareProfile, provider, entry),
             _ => requirements.PreferredCpuVariants

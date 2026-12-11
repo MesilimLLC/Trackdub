@@ -321,11 +321,11 @@ part of this route's initial scope.
 
 Use the Windows build on Windows 11 24H2 or later with a supported AMD GPU and
 driver. See [Microsoft's AMD GPU catalog requirements](https://learn.microsoft.com/windows/ai/new-windows-ml/supported-execution-providers#amd-gpu-amd).
-`trackdub providers list` checks the installed catalog provider without
-downloading. `available: true` means a GPU device is registered, not that any
-model has run. For a supported ONNX stage, pass `--execution-provider amdgpu
---require-execution-provider` to require the route. The desktop app needs a
-core repin before it can consume the new provider.
+Trackdub does not register AMDGPU during app or CLI discovery, so automatic
+Windows ML device policies cannot select it. `amdgpu` is reserved for the
+hardware probe below. Pipeline stages remain disabled for AMDGPU, even when
+explicitly pinned, until representative Radeon stage smoke results meet
+[ADR-0002](../decisions/ADR-0002-windows-ml-provider-strategy.md).
 
 To collect hardware evidence from this checkout, run the opt-in FP32 MatMul
 probe. Review [AMD's license terms](https://ryzenai.docs.amd.com/en/latest/licenses.html)

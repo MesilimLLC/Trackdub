@@ -5,6 +5,7 @@ using Trackdub.Inference.Onnx.Migraphx;
 using Trackdub.Inference.Onnx.WinMlCatalog;
 using Trackdub.Inference.Onnx.TensorRtRtx;
 using Trackdub.Inference.Runtime.Migraphx;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 using Trackdub.Inference.Runtime.NativeCudaTensorRt;
 using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Inference.Onnx.Worker;
@@ -277,9 +278,8 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         List<ExecutionProviderAvailability> availabilities, HardwareProfile hardwareProfile, CancellationToken cancel)
     {
         bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
-        bool isAmdGpu = MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu(hardwareProfile);
-        availabilities.Add(await AmdGpuDiscovery.DiscoverAsync(isWindows, isAmdGpu, cancel)
-            .ConfigureAwait(false));
+        availabilities.Add(new(ExecutionProviderKind.AmdGpu, false,
+            AmdGpuProviderConstants.HardwareProbeOnlyDetail));
         availabilities.Add(await ResolveWinMlCatalogEpAvailabilityAsync(
             ExecutionProviderKind.OpenVinoCatalog,
             isWindows,
