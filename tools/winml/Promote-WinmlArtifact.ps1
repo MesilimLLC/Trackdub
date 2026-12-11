@@ -20,7 +20,7 @@
 
 .EXAMPLE
     .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -Variant int8
-    .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig <name>
+    .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig .\scrfd-calibration.json
 #>
 [CmdletBinding()]
 param(
@@ -75,7 +75,7 @@ function Resolve-StageVariant {
         [string] $PrecisionValue
     )
 
-    $variants = Get-ManifestVariants -ManifestEntry $ManifestEntry
+    $variants = @(Get-ManifestVariants -ManifestEntry $ManifestEntry)
     if ($RequestedVariant) {
         $match = $variants | Where-Object { $_.alias -eq $RequestedVariant } | Select-Object -First 1
         if ($match) { return $match }
@@ -201,31 +201,64 @@ function Assert-PromotionPortability {
     }
 }
 
+function Read-CalibrationDataConfig {
+    param([string] $Path)
+    if (-not $Path) {
+        throw "Precision 'int8' requires calibration data: pass -CalibrationDataConfig <path to a JSON file holding one Olive data_configs entry> or choose fp16/fp32. OnnxStaticQuantization cannot run without data_config."
+    }
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "-CalibrationDataConfig must be a JSON file with an Olive data_configs entry; not found: $Path"
+    }
+    $calibration = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -AsHashtable
+    $missingKeys = @('name', 'type' | Where-Object { -not ($calibration -is [System.Collections.IDictionary]) -or -not $calibration[$_] })
+    if ($missingKeys.Count -gt 0) {
+        throw "-CalibrationDataConfig '$Path' must be a JSON object with at least 'name' and 'type' (an Olive data_configs entry)."
+    }
+    return $calibration
+}
+
 function Get-OnnxExternalDataLocations {
     param(
         [Parameter(Mandatory)] [string] $PythonExe,
         [Parameter(Mandatory)] [string] $OnnxPath
     )
 
-    $probe = @'
-import sys, onnx
-m = onnx.load(sys.argv[1], load_external_data=False)
-seen = []
-for t in m.graph.initializer:
-    loc = ""
-    for e in t.external_data:
-        if e.key == "location":
-            loc = e.value
-            break
-    if loc and loc not in seen:
-        seen.append(loc)
-        print(loc)
-'@
-    $out = & $PythonExe -c $probe $OnnxPath 2>&1
+    $probe = Join-Path $PSScriptRoot 'onnx_external_data_probe.py'
+    $out = & $PythonExe -I $probe $OnnxPath 2>&1
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to read external-data locations from $OnnxPath (exit $LASTEXITCODE): $out"
     }
     return @($out | Where-Object { $_ } | ForEach-Object { "$_".Trim() })
+}
+
+function Resolve-PromotionFullPath {
+    param([Parameter(Mandatory)] [string] $Path)
+    # [IO.Path]::GetFullPath follows the process directory, not Set-Location; the copy
+    # cmdlets follow PowerShell's location, so every root is resolved the PowerShell way.
+    return $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
+}
+
+function Test-IsInsidePackPath {
+    param([string] $RelativePath)
+    if ([IO.Path]::IsPathRooted($RelativePath)) { return $false }
+    $first = ($RelativePath -split '[/\\]')[0]
+    return $first -notin @('.', '..')
+}
+
+function Resolve-PackRelativePath {
+    param([string] $Root, [string] $GraphRelativeDir, [string] $Location)
+
+    # External-data locations are relative to the graph and may climb with '..'
+    # (onnx/model.onnx -> ../model.onnx.data); only an escape from the pack is invalid.
+    if ([IO.Path]::IsPathRooted($Location) -or $Location -match '^\s*$|:') {
+        throw "Expected a relative external-data location: '$Location'."
+    }
+    $full = [IO.Path]::GetFullPath([IO.Path]::Combine($Root, $GraphRelativeDir, $Location))
+    $relative = [IO.Path]::GetRelativePath($Root, $full)
+    if (-not (Test-IsInsidePackPath -RelativePath $relative)) {
+        throw "External data '$Location' resolves outside the artifact."
+    }
+    return $relative
 }
 
 function Join-SafePromotionPath {
@@ -236,7 +269,7 @@ function Join-SafePromotionPath {
         throw "Expected a relative promotion path: '$RelativePath'."
     }
 
-    $candidate = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Root)
+    $candidate = Resolve-PromotionFullPath -Path $Root
     foreach ($part in ($RelativePath -split '[/\\]')) {
         if ($part -match '^\s*$|[. ]$') {
             throw "Invalid promotion path: '$RelativePath'."
@@ -259,11 +292,13 @@ function Copy-PromotionFile {
 
 function Copy-PromotionExternalData {
     param([object] $Graph, [string] $PythonExe)
-    $sourceDir = Split-Path -Parent $Graph.Source
-    $destinationDir = Split-Path -Parent $Graph.Destination
+    $sourceGraphDir = [IO.Path]::GetRelativePath($Graph.SourceRoot, (Split-Path -Parent $Graph.Source))
+    $destinationGraphDir = [IO.Path]::GetRelativePath($Graph.DestinationRoot, (Split-Path -Parent $Graph.Destination))
     foreach ($location in (Get-OnnxExternalDataLocations -PythonExe $PythonExe -OnnxPath $Graph.Source)) {
-        $source = Join-SafePromotionPath -Root $sourceDir -RelativePath $location
-        $destination = Join-SafePromotionPath -Root $destinationDir -RelativePath $location
+        $sourceRel = Resolve-PackRelativePath -Root $Graph.SourceRoot -GraphRelativeDir $sourceGraphDir -Location $location
+        $destinationRel = Resolve-PackRelativePath -Root $Graph.DestinationRoot -GraphRelativeDir $destinationGraphDir -Location $location
+        $source = Join-SafePromotionPath -Root $Graph.SourceRoot -RelativePath $sourceRel
+        $destination = Join-SafePromotionPath -Root $Graph.DestinationRoot -RelativePath $destinationRel
         if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
             throw "External data '$location' was not found next to the champion."
         }
@@ -291,23 +326,9 @@ function Copy-PromotionCompanions {
     }
 }
 
-$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$models = @(Get-TrackdubNonGenerativeModels -RepoRoot $RepoRoot -Wave All -ModelIdFilter @($ModelId))
-if ($models.Count -eq 0) {
-    throw "Model '$ModelId' is not in Trackdub's non-generative winml-cli scope."
-}
-$m = $models[0]
-
-# Commercial-use gate: HF promotion only. A local Olive recipe never uploads to HF, so
-# research/on-prem recipe generation must not be blocked by this check.
-if ($Target -eq 'HfVariant' -and -not $m.commercial_use_verified) {
-    throw "Model '$ModelId' does not have commercial_use_verified=true in bundled-models.manifest.json."
-}
-
-$compRel = if ($Component) { $Component } else { $m.benchmark_entry }
-$resolvedStageRoot = if ([System.IO.Path]::IsPathRooted($StageRoot)) { $StageRoot } else { Join-Path $RepoRoot $StageRoot }
-
-if ($Target -eq 'HfVariant') {
+function Invoke-HfVariantPromotion {
+    # Reads the script's parameters and resolved model context ($m, $compRel, $resolvedStageRoot,
+    # $modelCacheDir, $RepoRoot) from script scope.
     if (-not (Test-Path -LiteralPath $ArtifactDir -PathType Container)) {
         throw "Artifact directory does not exist: $ArtifactDir"
     }
@@ -344,9 +365,9 @@ if ($Target -eq 'HfVariant') {
     $stageDir = Join-Path $promotionDir 'artifact'
     $destOnnx = Join-SafePromotionPath -Root $stageDir -RelativePath $destRel
     Copy-PromotionFile -Source $championOnnx -Destination $destOnnx
-    $graph = [pscustomobject]@{ Source = $championOnnx; Destination = $destOnnx }
+    $graph = [pscustomobject]@{ Source = $championOnnx; SourceRoot = $ArtifactDir; Destination = $destOnnx; DestinationRoot = (Resolve-PromotionFullPath -Path $stageDir) }
     Copy-PromotionExternalData -Graph $graph -PythonExe $pythonExe
-    $paths = [pscustomobject]@{ Stage = $stageDir; Artifact = $ArtifactDir; Cache = $m.cache_dir }
+    $paths = [pscustomobject]@{ Stage = $stageDir; Artifact = $ArtifactDir; Cache = $modelCacheDir }
     Copy-PromotionCompanions -Required $downloadFiles -Paths $paths -EntryPath $destRel
     Assert-PromotionPortability -ArtifactDirectory $stageDir -PythonExe $pythonExe
 
@@ -376,6 +397,80 @@ if ($Target -eq 'HfVariant') {
     & $publishScript @pubArgs
     Write-Host "Staged HF variant at: $stageDir"
     Write-Host "Hashes written to:    $hashFile"
+}
+
+function Resolve-RecipeInputModel {
+    param([string] $ArtifactDirectory, [string] $RequestedChampion, [string] $ComponentPath)
+    $request = Get-RecipeChampionRequest -ArtifactDirectory $ArtifactDirectory -RequestedChampion $RequestedChampion
+    if (-not $request) {
+        return [pscustomobject]@{ path = "`${MODEL_ROOT}/$ComponentPath"; uses_artifact = $false }
+    }
+    $resolved = Resolve-ExplicitChampion -Dir $ArtifactDirectory -RequestedChampion $request
+    return [pscustomobject]@{ path = $resolved.Replace([char]92, [char]47); uses_artifact = $true }
+}
+
+function New-RecipePassPlan {
+    $passes = [ordered]@{}
+    $dataConfigs = @()
+    if ($Precision -eq 'fp16') {
+        $passes['fp16'] = [ordered]@{
+            type                 = 'OnnxFloatToFloat16'
+            save_as_external_data = $false
+            keep_io_types        = $true
+        }
+    }
+    elseif ($Precision -eq 'int8') {
+        # OnnxStaticQuantization requires calibration data_config. Without an explicit
+        # -CalibrationDataConfig the generated recipe cannot run, so fail fast instead of
+        # emitting a no-op recipe that claims provider_optimization.
+        # A model repository is not a calibration dataset, so the data_config is never
+        # synthesized here: the caller supplies a complete Olive data_configs entry.
+        $calibration = Read-CalibrationDataConfig -Path $CalibrationDataConfig
+        $dataConfigs = @($calibration)
+        $passes['quantization'] = [ordered]@{
+            type                = 'OnnxStaticQuantization'
+            precision           = 'int8'
+            data_config         = [string]$calibration['name']
+            activation_type     = 'uint8'
+            weight_type         = 'uint8'
+            calibrate_method    = 'minmax'
+            quant_preprocess    = $true
+            save_as_external_data = $false
+        }
+    }
+    elseif ($Precision -eq 'fp32') {
+        # fp32 keeps the precision; the peephole optimizer is a registered Olive pass that
+        # only fuses and cleans up the graph, so the recipe stays executable.
+        $passes['fp32'] = [ordered]@{
+            type                  = 'OnnxPeepholeOptimizer'
+            save_as_external_data = $false
+        }
+    }
+    else {
+        throw "Unsupported -Precision '$Precision'. Supported values: fp32, fp16, int8."
+    }
+    return [pscustomobject]@{ passes = $passes; data_configs = $dataConfigs }
+}
+
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$models = @(Get-TrackdubNonGenerativeModels -RepoRoot $RepoRoot -Wave All -ModelIdFilter @($ModelId))
+if ($models.Count -eq 0) {
+    throw "Model '$ModelId' is not in Trackdub's non-generative winml-cli scope."
+}
+$m = $models[0]
+
+# Commercial-use gate: HF promotion only. A local Olive recipe never uploads to HF, so
+# research/on-prem recipe generation must not be blocked by this check.
+if ($Target -eq 'HfVariant' -and -not $m.commercial_use_verified) {
+    throw "Model '$ModelId' does not have commercial_use_verified=true in bundled-models.manifest.json."
+}
+
+$compRel = if ($Component) { $Component } else { $m.benchmark_entry }
+$resolvedStageRoot = if ([System.IO.Path]::IsPathRooted($StageRoot)) { $StageRoot } else { Join-Path $RepoRoot $StageRoot }
+$modelCacheDir = Resolve-PromotionFullPath -Path $m.cache_dir
+
+if ($Target -eq 'HfVariant') {
+    Invoke-HfVariantPromotion
     return
 }
 
@@ -383,14 +478,9 @@ if ($Target -eq 'HfVariant') {
 # This branch uses $ArtifactDir when it contains a champion; otherwise it generates a
 # source-model recipe template (${MODEL_ROOT}/<component>) and says so. It never silently
 # ignores a nonexistent artifact directory.
-$recipeModelPath = "`${MODEL_ROOT}/$compRel"
-$recipeUsesArtifact = $false
-$requestedRecipeChampion = Get-RecipeChampionRequest -ArtifactDirectory $ArtifactDir -RequestedChampion $ChampionOnnx
-if ($requestedRecipeChampion) {
-    $resolved = Resolve-ExplicitChampion -Dir $ArtifactDir -RequestedChampion $requestedRecipeChampion
-    $recipeModelPath = $resolved.Replace([char]92, [char]47)
-    $recipeUsesArtifact = $true
-}
+$recipeInput = Resolve-RecipeInputModel -ArtifactDirectory $ArtifactDir -RequestedChampion $ChampionOnnx -ComponentPath $compRel
+$recipeModelPath = $recipeInput.path
+$recipeUsesArtifact = $recipeInput.uses_artifact
 
 $epMap = @{
     'cpu'      = @{ dir = 'cpu';      device = 'cpu'; provider = 'CPUExecutionProvider' }
@@ -406,53 +496,9 @@ $relRecipe = "$modelFolder/$($epInfo.dir)/${compSlug}_${ExecutionProvider}_${Pre
 $destRecipe = Join-Path $resolvedStageRoot "olive-recipes\$($relRecipe -replace '/', '\')"
 New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destRecipe) | Out-Null
 
-$passes = [ordered]@{}
-$dataConfigs = @()
-if ($Precision -eq 'fp16') {
-    $passes['fp16'] = [ordered]@{
-        type                 = 'OnnxFloatToFloat16'
-        save_as_external_data = $false
-        keep_io_types        = $true
-    }
-}
-elseif ($Precision -eq 'int8') {
-    # OnnxStaticQuantization requires calibration data_config. Without an explicit
-    # -CalibrationDataConfig the generated recipe cannot run, so fail fast instead of
-    # emitting a no-op recipe that claims provider_optimization.
-    if (-not $CalibrationDataConfig) {
-        throw "Precision 'int8' requires calibration data: pass -CalibrationDataConfig <name> (a data_configs entry to generate) or choose fp16/fp32. OnnxStaticQuantization cannot run without data_config."
-    }
-    $dataConfigs = @(
-        [ordered]@{
-            name                 = $CalibrationDataConfig
-            type                 = 'HuggingfaceContainer'
-            load_dataset_config  = [ordered]@{ data_name = $ModelId; split = 'train' }
-            pre_process_data_config = [ordered]@{
-                strategy     = 'line-by-line'
-                max_samples  = 128
-            }
-        }
-    )
-    $passes['quantization'] = [ordered]@{
-        type                = 'OnnxStaticQuantization'
-        precision           = 'int8'
-        data_config         = $CalibrationDataConfig
-        activation_type     = 'uint8'
-        weight_type         = 'uint8'
-        calibrate_method    = 'minmax'
-        quant_preprocess    = $true
-        save_as_external_data = $false
-    }
-}
-elseif ($Precision -eq 'fp32') {
-    # Explicit no-op pass so the recipe shape is intentional, not an empty passes object.
-    $passes['fp32'] = [ordered]@{
-        type = 'OnnxFloatToFloat32'
-    }
-}
-else {
-    throw "Unsupported -Precision '$Precision'. Supported values: fp32, fp16, int8."
-}
+$recipePasses = New-RecipePassPlan
+$passes = $recipePasses.passes
+$dataConfigs = $recipePasses.data_configs
 
 $recipeObj = [ordered]@{
     input_model = [ordered]@{

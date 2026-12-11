@@ -67,49 +67,25 @@ internal static partial class OliveRecipePreparation
         }
 
         // The library is loaded by this process, so select by ProcessArchitecture, not
-        // OSArchitecture: an x64 process on ARM64 Windows must not be handed a win-arm64
-        // DLL it cannot load (and must still find an existing win-x64 install).
-        string runtimeIdentifier = GetTrtRtxRuntimeIdentifier();
+        // OSArchitecture: an x64 process on ARM64 Windows cannot load a win-arm64 DLL, so
+        // a missing process-architecture bundle is reported as missing.
+        string runtimeIdentifier = TrtRtxRuntimeIdentifier();
         return Directory.EnumerateDirectories(providersRoot)
             .OrderByDescending(directory => Version.TryParse(Path.GetFileName(directory), out Version? version) ? version : new Version(0, 0))
             .SelectMany(Directory.EnumerateDirectories)
-            .SelectMany(cudaDirectory => ProviderRuntimeIdentifiers(runtimeIdentifier)
-                .Select(rid => Path.Join(cudaDirectory, rid, fileName)))
+            .Select(cudaDirectory => Path.Join(cudaDirectory, runtimeIdentifier, fileName))
             .FirstOrDefault(File.Exists);
     }
 
-    private static string GetTrtRtxRuntimeIdentifier() =>
-        RuntimeIdentifierForArchitecture(
-            OperatingSystem.IsWindows() ? "win" : "linux",
-            RuntimeInformation.ProcessArchitecture);
-
-    private static string RuntimeIdentifierForArchitecture(string platform, Architecture architecture) =>
-        architecture switch
+    public static string TrtRtxRuntimeIdentifier()
+    {
+        string platform = OperatingSystem.IsWindows() ? "win" : "linux";
+        return RuntimeInformation.ProcessArchitecture switch
         {
             Architecture.Arm64 => $"{platform}-arm64",
             Architecture.X86 => $"{platform}-x86",
             _ => $"{platform}-x64"
         };
-
-    private static IEnumerable<string> ProviderRuntimeIdentifiers(string processRuntimeIdentifier)
-    {
-        yield return processRuntimeIdentifier;
-
-        // Emulated process on newer hardware (e.g. x64 process on ARM64 Windows): if no
-        // process-architecture install exists, fall back to the OS-architecture RID so an
-        // existing bundle is still discovered instead of reporting the plugin missing.
-        // The process-architecture candidate above always wins when present.
-        Architecture osArchitecture = RuntimeInformation.OSArchitecture;
-        if (osArchitecture != RuntimeInformation.ProcessArchitecture)
-        {
-            string osRuntimeIdentifier = RuntimeIdentifierForArchitecture(
-                OperatingSystem.IsWindows() ? "win" : "linux",
-                osArchitecture);
-            if (!string.Equals(osRuntimeIdentifier, processRuntimeIdentifier, StringComparison.Ordinal))
-            {
-                yield return osRuntimeIdentifier;
-            }
-        }
     }
 
     public static string? GetInputModelPath(JsonNode recipe) =>

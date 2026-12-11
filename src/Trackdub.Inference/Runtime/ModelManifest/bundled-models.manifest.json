@@ -103,6 +103,7 @@
       "optimization": {
         "olive": {
           "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
           "components": [
             "onnx/model.onnx"
           ],
@@ -165,6 +166,7 @@
       "optimization": {
         "olive": {
           "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
           "components": [
             "vocals.onnx",
             "accompaniment.onnx"
@@ -823,6 +825,7 @@
       "optimization": {
         "olive": {
           "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
           "components": [
             "encoder.onnx",
             "decoder_init.onnx",
@@ -1104,6 +1107,7 @@
       "optimization": {
         "olive": {
           "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
           "components": [
             "encoder.onnx",
             "decoder_init.onnx",
@@ -1255,6 +1259,7 @@
       "optimization": {
         "olive": {
           "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
           "components": [
             "encoder.onnx",
             "decoder_joint.onnx"
@@ -1391,6 +1396,7 @@
       "optimization": {
         "olive": {
           "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
           "components": [
             "encoder-model.onnx",
             "decoder_joint-model.onnx"
@@ -4067,6 +4073,7 @@
       "optimization": {
         "olive": {
           "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
           "components": [
             "encoder_model_quantized.onnx",
             "decoder_model_quantized.onnx"

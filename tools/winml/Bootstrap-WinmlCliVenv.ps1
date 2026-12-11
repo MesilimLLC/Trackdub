@@ -20,8 +20,8 @@
     Recreate the venv from scratch.
 
 .PARAMETER PythonSpec
-    uv Python spec. Default: architecture-appropriate cpython-3.11 (windows-arm64 on
-    Windows ARM64 hosts, windows-x86_64 otherwise).
+    uv Python spec. Default: host-architecture cpython-3.11 (windows-arm64 on Windows ARM64
+    hosts, even from an emulated x64 PowerShell; windows-x86_64 otherwise).
 
 .PARAMETER WinmlCliVersion
     Pinned PyPI winml-cli version (default: 0.5.0). Ignored when -WinmlCliSource is set.
@@ -31,7 +31,8 @@
     When set, -WinmlCliVersion is ignored and the source is installed as-is.
 
 .PARAMETER WinmlCliRef
-    Git ref appended to -WinmlCliSource when it looks like a repository URL.
+    Git ref for a repository -WinmlCliSource. https, ssh, scp-style (git@host:path) and git+
+    URLs are normalized to a uv VCS requirement (git+<url>@<ref>).
 
 .EXAMPLE
     .\tools\winml\Bootstrap-WinmlCliVenv.ps1
@@ -52,12 +53,6 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'WinmlCommon.ps1')
 
-function Get-DefaultPythonSpec {
-    $processArch = [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString()
-    if ($processArch -eq 'Arm64') { return 'cpython-3.11-windows-arm64-none' }
-    return 'cpython-3.11-windows-x86_64-none'
-}
-
 function Test-PythonSpecCompatible {
     param([Parameter(Mandatory)] [string] $Spec, [Parameter(Mandatory)] [string] $Version)
 
@@ -71,21 +66,26 @@ function Test-PythonSpecCompatible {
     }
 }
 
-function Test-ExistingVenvMatchesSpec {
-    param([Parameter(Mandatory)] [string] $PythonExe, [Parameter(Mandatory)] [string] $Spec)
+function ConvertTo-UvVcsRequirement {
+    param([Parameter(Mandatory)] [string] $Source, [string] $Ref)
 
-    if (-not (Test-Path -LiteralPath $PythonExe)) { return $false }
-    $existingSpec = (& $PythonExe -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')") -join ' '
-    $wantsArm64 = $Spec -match 'arm64'
-    $probe = @'
-import platform, sys
-print(platform.machine().lower())
-'@
-    $existingArch = (& $PythonExe -c $probe) -join ' '
-    if ($wantsArm64 -and $existingArch -notmatch 'arm64') { return $false }
-    if (-not $wantsArm64 -and $existingArch -match 'arm64') { return $false }
-    if ($Spec -match '3\.(\d+)' -and $existingSpec -notmatch "3\.$($Matches[1])") { return $false }
-    return $true
+    $spec = $Source
+    if ($spec -match '^git@([^:]+):(.+)$') {
+        $spec = "git+ssh://git@$($Matches[1])/$($Matches[2])"
+    }
+    elseif ($spec -match '^(https?|ssh)://') {
+        $spec = "git+$spec"
+    }
+
+    if (-not $Ref) { return $spec }
+    if ($spec -notmatch '^git\+') {
+        throw "-WinmlCliRef needs a Git repository -WinmlCliSource (https, ssh, scp-style or git+ URL); got '$Source'."
+    }
+    $pathPart = ($spec -replace '^git\+[a-z]+://', '') -replace '^[^/]*/', ''
+    if ($pathPart -match '@') {
+        throw "-WinmlCliSource '$Source' already names a ref; drop -WinmlCliRef or the ref in the URL."
+    }
+    return "${spec}@${Ref}"
 }
 
 $uv = Get-Command uv -ErrorAction SilentlyContinue
@@ -93,7 +93,7 @@ if (-not $uv) {
     throw 'uv not found on PATH. Install uv (https://docs.astral.sh/uv/) or run tools/dev/Fetch-WinNativeDeps.ps1.'
 }
 
-if (-not $PythonSpec) { $PythonSpec = Get-DefaultPythonSpec }
+if (-not $PythonSpec) { $PythonSpec = Get-WinmlDefaultPythonSpec }
 Test-PythonSpecCompatible -Spec $PythonSpec -Version $WinmlCliVersion
 
 $venvPath = Resolve-WinmlVenvPath
@@ -101,12 +101,13 @@ $pythonExe = Get-WinmlPythonPath -VenvPath $venvPath
 $winmlExe = Get-WinmlExecutablePath -VenvPath $venvPath
 
 if ($Force -and (Test-Path -LiteralPath $venvPath)) {
+    Assert-WinmlVenvDeletable -VenvPath $venvPath
     Write-Host "Removing existing winml-cli venv at $venvPath (-Force)..."
     Remove-Item -Recurse -Force -LiteralPath $venvPath
 }
 
 if (Test-Path -LiteralPath $pythonExe) {
-    if (-not (Test-ExistingVenvMatchesSpec -PythonExe $pythonExe -Spec $PythonSpec)) {
+    if (-not (Test-WinmlPythonMatchesSpec -PythonExe $pythonExe -Spec $PythonSpec)) {
         throw "Existing venv at $venvPath was not created with requested PythonSpec '$PythonSpec'. Rerun with -Force to recreate it."
     }
     Write-Host "winml-cli venv already exists at $venvPath (matches PythonSpec '$PythonSpec')."
@@ -120,10 +121,7 @@ else {
 }
 
 if ($WinmlCliSource) {
-    $packageSpec = $WinmlCliSource
-    if ($WinmlCliRef -and $packageSpec -match '^(https?://|git@)' -and $packageSpec -notmatch '@') {
-        $packageSpec = "${packageSpec}@${WinmlCliRef}"
-    }
+    $packageSpec = ConvertTo-UvVcsRequirement -Source $WinmlCliSource -Ref $WinmlCliRef
     Write-Host "Installing winml-cli from source: $packageSpec..."
     & $uv.Source pip install --python $pythonExe $packageSpec
     if ($LASTEXITCODE -ne 0) {
@@ -155,6 +153,9 @@ Write-Host "Registered devices & execution providers (winml sys --list-device --
 if ($LASTEXITCODE -ne 0) {
     throw "winml sys --list-device --list-ep failed with exit code $LASTEXITCODE."
 }
+
+[pscustomobject]@{ python_spec = $PythonSpec } |
+    ConvertTo-Json | Set-Content -LiteralPath (Get-WinmlBootstrapMarkerPath -VenvPath $venvPath) -Encoding UTF8
 
 Write-Host ""
 Write-Host "winml-cli ready at: $winmlExe"

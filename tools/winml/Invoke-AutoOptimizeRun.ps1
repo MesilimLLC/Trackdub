@@ -34,23 +34,39 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'WinmlCommon.ps1')
 
+function Get-WinmlProviderName {
+    param([Parameter(Mandatory)] [string] $Ep)
+    $names = @{
+        qnn      = 'QNNExecutionProvider'
+        openvino = 'OpenVINOExecutionProvider'
+        vitisai  = 'VitisAIExecutionProvider'
+        dml      = 'DmlExecutionProvider'
+        cpu      = 'CPUExecutionProvider'
+    }
+    return $names[$Ep.ToLowerInvariant()]
+}
+
+function Test-WinmlProviderEntryUsable {
+    param([System.Collections.IDictionary] $Entry)
+    if ([string]$Entry['status'] -match '(?i)unavailable|error|fail|not') { return $false }
+    return @($Entry['devices']).Count -gt 0
+}
+
 function Test-EpRegistered {
     param(
-        [Parameter(Mandatory)] [string] $SysOutput,
+        [Parameter(Mandatory)] [AllowEmptyString()] [string] $SysJson,
         [Parameter(Mandatory)] [string] $Ep
     )
 
-    # Exact EP identifier lines only: a line such as "QNN provider not available" must
-    # not satisfy registration. Escape the EP so future values with regex
-    # metacharacters (e.g. trt+rtx, openvino.gpu) cannot silently mismatch.
-    $escaped = [Regex]::Escape($Ep)
-    foreach ($line in ($SysOutput -split "`r?`n")) {
-        if ($line -match "(?i)^\s*$escaped\b" -and $line -notmatch '(?i)not available|not registered|unavailable') {
-            return $true
-        }
-        if ($line -match "(?i)\b$escaped\b\s*[:=]") { return $true }
-    }
-    return $false
+    # `winml sys --list-ep` lists providers by canonical name (QNNExecutionProvider), so
+    # the alias is mapped first; a provider counts only with a usable entry that reports
+    # at least one device.
+    $providers = ($SysJson | ConvertFrom-Json -AsHashtable)['executionProviders']
+    if (-not $providers) { return $false }
+    $provider = $providers[[string](Get-WinmlProviderName -Ep $Ep)]
+    $entries = if ($provider) { $provider['entries'] } else { @() }
+    $usable = @($entries | Where-Object { Test-WinmlProviderEntryUsable -Entry $_ })
+    return $usable.Count -gt 0
 }
 
 function Invoke-WinmlStep {
@@ -58,13 +74,15 @@ function Invoke-WinmlStep {
         [Parameter(Mandatory)] [string] $WinmlExe,
         [Parameter(Mandatory)] [string[]] $StepArgs,
         [Parameter(Mandatory)] [string] $LogPath,
-        [Parameter(Mandatory)] [string] $StepName
+        [int[]] $AllowedExitCodes = @(0)
     )
+
+    $StepName = $StepArgs[0]
 
     $output = & $WinmlExe @StepArgs 2>&1
     $exitCode = $LASTEXITCODE
     ($output | ForEach-Object { "$_" }) | Set-Content -LiteralPath $LogPath -Encoding UTF8
-    if ($exitCode -ne 0) {
+    if ($exitCode -notin $AllowedExitCodes) {
         throw "winml $StepName failed with exit code $exitCode. See $LogPath."
     }
     return $exitCode
@@ -81,15 +99,15 @@ $m = $models[0]
 $compRel = if ($Component) { $Component } else { $m.benchmark_entry }
 $compFull = Join-Path $m.cache_dir ($compRel -replace '/', '\')
 if (-not (Test-Path -LiteralPath $compFull)) {
-    throw "Model component not found in cache: $compFull`nDownload with: dotnet run --project src/Trackdub.Tools -- ingest --model $ModelId"
+    throw "Model component not found in cache: $compFull`nDownload with: dotnet run --project src/Trackdub.Cli -- models download $ModelId"
 }
 
-$sysEpOutput = (& $winmlExe sys --list-ep 2>&1) -join "`n"
+$sysEpOutput = (& $winmlExe sys --list-ep --format json 2>$null) -join "`n"
 $sysEpExit = $LASTEXITCODE
 if ($sysEpExit -ne 0) {
-    throw "winml sys --list-ep failed with exit code $sysEpExit. Output:`n$sysEpOutput"
+    throw "winml sys --list-ep --format json failed with exit code $sysEpExit. Output:`n$sysEpOutput"
 }
-$epRegistered = Test-EpRegistered -SysOutput $sysEpOutput -Ep $TargetEp
+$epRegistered = Test-EpRegistered -SysJson $sysEpOutput -Ep $TargetEp
 if (-not $epRegistered -and -not $SkipPerfBaseline) {
     throw "Target EP '$TargetEp' is not registered on this host (winml sys --list-ep). Run on target hardware or pass -SkipPerfBaseline for static staging only."
 }
@@ -152,17 +170,19 @@ if ($LASTEXITCODE -ne 0) { throw "winml analyze --help failed with exit code $LA
 $analyzeArgs = @('analyze', '-m', $compFull)
 if ($analyzeHelp -match '--check-optim') { $analyzeArgs += '--check-optim' }
 if ($analyzeHelp -match '(^|\s)--ep(\s|,|=)') { $analyzeArgs += @('--ep', $TargetEp) }
-Invoke-WinmlStep -WinmlExe $winmlExe -StepArgs $analyzeArgs -LogPath (Join-Path $runDir 'baseline_analyze.txt') -StepName 'analyze' | Out-Null
+# analyze exits 1 for partial support (some unsupported operators), which is exactly the
+# case auto-optimize exists for; only other nonzero codes are failures.
+Invoke-WinmlStep -WinmlExe $winmlExe -StepArgs $analyzeArgs -LogPath (Join-Path $runDir 'baseline_analyze.txt') -AllowedExitCodes @(0, 1) | Out-Null
 
 if (-not $SkipPerfBaseline) {
     $perfHelp = (& $winmlExe perf --help 2>&1) -join "`n"
     if ($LASTEXITCODE -ne 0) { throw "winml perf --help failed with exit code $LASTEXITCODE." }
     $perfArgs = @('perf', '-m', $compFull)
     if ($perfHelp -match '(^|\s)--ep(\s|,|=)') { $perfArgs += @('--ep', $TargetEp) }
-    if ($perfHelp -match '(^|\s)-o(\s|,)' -or $perfHelp -match '--output') {
-        $perfArgs += @('--output-dir', (Join-Path $runDir 'baseline_perf'))
+    if ($perfHelp -match '(^|\s)--output(\s|,|=)') {
+        $perfArgs += @('--output', (Join-Path $runDir 'baseline_perf.json'))
     }
-    Invoke-WinmlStep -WinmlExe $winmlExe -StepArgs $perfArgs -LogPath (Join-Path $runDir 'baseline_perf.txt') -StepName 'perf' | Out-Null
+    Invoke-WinmlStep -WinmlExe $winmlExe -StepArgs $perfArgs -LogPath (Join-Path $runDir 'baseline_perf.txt') | Out-Null
 }
 
 Write-Host "Staged auto-optimize run directory: $runDir"

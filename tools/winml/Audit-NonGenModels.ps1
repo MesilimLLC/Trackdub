@@ -28,6 +28,12 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'WinmlCommon.ps1')
 
+function Receive-BoundedStream {
+    param([Parameter(Mandatory)] [System.Threading.Tasks.Task[string]] $Task)
+    if ($Task.Wait(5000)) { return $Task.Result }
+    return ''
+}
+
 function Invoke-BoundedProcess {
     param(
         [Parameter(Mandatory)] [string] $FilePath,
@@ -47,31 +53,32 @@ function Invoke-BoundedProcess {
     $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
     $stderrTask = $proc.StandardError.ReadToEndAsync()
 
-    if (-not $proc.WaitForExit($TimeoutSeconds * 1000)) {
+    $exited = $proc.WaitForExit($TimeoutSeconds * 1000)
+    if (-not $exited) {
         try { $proc.Kill($true) }
         catch { Write-Warning "Failed to kill timed-out process: $($_.Exception.Message)" }
-        # Wait for termination and drain whatever was already captured so the timeout
-        # path keeps its diagnostics instead of returning empty stdout/stderr.
-        try { $proc.WaitForExit(5000) | Out-Null } catch { Write-Warning "Timed-out process did not exit promptly: $($_.Exception.Message)" }
-        $timedOutStdout = ''
-        $timedOutStderr = "Timed out after $TimeoutSeconds seconds."
-        try { $timedOutStdout = $stdoutTask.GetAwaiter().GetResult() } catch { Write-Warning "Failed to drain stdout of timed-out process: $($_.Exception.Message)" }
-        try {
-            $drainedStderr = $stderrTask.GetAwaiter().GetResult()
-            if ($drainedStderr) { $timedOutStderr = "$timedOutStderr`n$drainedStderr" }
+        if (-not $proc.WaitForExit(5000)) {
+            Write-Warning "Timed-out process $($proc.Id) did not exit within 5s of being killed."
         }
-        catch { Write-Warning "Failed to drain stderr of timed-out process: $($_.Exception.Message)" }
-        return [pscustomobject]@{ timed_out = $true; exit_code = $null; stdout = $timedOutStdout; stderr = $timedOutStderr }
     }
 
-    return [pscustomobject]@{ timed_out = $false; exit_code = $proc.ExitCode; stdout = $stdoutTask.GetAwaiter().GetResult(); stderr = $stderrTask.GetAwaiter().GetResult() }
+    # Pipe EOF never arrives while a surviving process or a child holding inherited handles
+    # keeps the pipe open, so the drains are bounded as well.
+    $stdout = Receive-BoundedStream -Task $stdoutTask
+    $stderr = Receive-BoundedStream -Task $stderrTask
+    if (-not $exited) {
+        $stderr = "Timed out after $TimeoutSeconds seconds.$(if ($stderr) { "`n$stderr" })"
+        return [pscustomobject]@{ timed_out = $true; exit_code = $null; stdout = $stdout; stderr = $stderr }
+    }
+    return [pscustomobject]@{ timed_out = $false; exit_code = $proc.ExitCode; stdout = $stdout; stderr = $stderr }
 }
 
 function Save-OnnxInspectLog {
     param(
         [Parameter(Mandatory)] [string] $PythonExe,
         [Parameter(Mandatory)] [string] $OnnxPath,
-        [Parameter(Mandatory)] [string] $LogPath
+        [Parameter(Mandatory)] [string] $LogPath,
+        [int] $TimeoutSeconds = 90
     )
 
     $onnxProbe = @'
@@ -82,9 +89,9 @@ print("nodes:", len(m.graph.node))
 print("inputs:", ", ".join(i.name for i in m.graph.input))
 print("outputs:", ", ".join(o.name for o in m.graph.output))
 '@
-    $inspectOut = & $PythonExe -c $onnxProbe $OnnxPath 2>&1
-    ($inspectOut | ForEach-Object { "$_" }) | Set-Content -LiteralPath $LogPath -Encoding UTF8
-    return $LASTEXITCODE
+    $res = Invoke-BoundedProcess -FilePath $PythonExe -Arguments @('-c', $onnxProbe, $OnnxPath) -TimeoutSeconds $TimeoutSeconds
+    (($res.stdout, $res.stderr | Where-Object { $_ }) -join "`n") | Set-Content -LiteralPath $LogPath -Encoding UTF8
+    return $res.exit_code
 }
 
 function Get-RecommendedPath {
@@ -125,21 +132,25 @@ function Invoke-ModelComponentAudit {
 
     $compFull = Join-Path $Model.cache_dir ($ComponentRel -replace '/', '\')
     $slug = ("{0}__{1}" -f $Model.model_id, $ComponentRel) -replace '[^a-zA-Z0-9._-]', '_'
+    $inspectLog = Join-Path $Ctx.logs_dir "$slug.inspect.txt"
+    $analyzeLog = Join-Path $Ctx.logs_dir "$slug.analyze.txt"
+    $analyzeJson = Join-Path $Ctx.logs_dir "$slug.analyze.json"
+    # Outputs from a previous run must never be read back as this run's results.
+    foreach ($stale in @($inspectLog, $analyzeLog, $analyzeJson)) {
+        Remove-Item -LiteralPath $stale -Force -ErrorAction SilentlyContinue
+    }
     if (-not (Test-Path -LiteralPath $compFull)) {
         return [pscustomobject]@{
             model_id = $Model.model_id; wave = $Model.wave; task = $Model.task; engine_family = $Model.engine_family
             component = $ComponentRel; status = 'not_downloaded'; sha256 = $null; commercial_use_verified = $Model.commercial_use_verified
-            recommended_path = "Run: dotnet run --project src/Trackdub.Tools -- ingest --model $($Model.model_id)"
+            recommended_path = "Run: dotnet run --project src/Trackdub.Cli -- models download $($Model.model_id)"
             inspect_exit_code = $null; analyze_exit_code = $null; inspect_log = $null; analyze_log = $null; analyze_json = $null
         }
     }
 
     Write-Host "Auditing $($Model.model_id) :: $ComponentRel..."
-    $inspectLog = Join-Path $Ctx.logs_dir "$slug.inspect.txt"
-    $inspectExit = Save-OnnxInspectLog -PythonExe $Ctx.python_exe -OnnxPath $compFull -LogPath $inspectLog
+    $inspectExit = Save-OnnxInspectLog -PythonExe $Ctx.python_exe -OnnxPath $compFull -LogPath $inspectLog -TimeoutSeconds $Ctx.timeout_seconds
 
-    $analyzeLog = Join-Path $Ctx.logs_dir "$slug.analyze.txt"
-    $analyzeJson = Join-Path $Ctx.logs_dir "$slug.analyze.json"
     $analyzeArguments = Build-AnalyzeArgs -CompFull $compFull -AnalyzeJson $analyzeJson -Ctx $Ctx
 
     $res = Invoke-BoundedProcess -FilePath $Ctx.winml_exe -Arguments $analyzeArguments -TimeoutSeconds $Ctx.timeout_seconds
@@ -200,6 +211,17 @@ function Write-AuditMatrixOutputs {
     Write-Host "`nAudit complete:`n  JSON: $jsonPath`n  MD:   $mdPath"
 }
 
+function Assert-AuditSelection {
+    param([object[]] $Selected, [string] $RepoRoot)
+    # An explicit -ModelId that selects nothing must not overwrite the matrix with an empty run.
+    if ($Selected.Count -gt 0 -or -not $ModelId) { return }
+    $inScope = @(Get-TrackdubNonGenerativeModels -RepoRoot $RepoRoot -Wave All -ModelIdFilter $ModelId)
+    if ($inScope.Count -gt 0) {
+        throw "-ModelId $($ModelId -join ', ') is not in -Wave $Wave (it belongs to $(($inScope.wave | Sort-Object -Unique) -join ', ')). Pass the matching -Wave or -Wave All."
+    }
+    throw "-ModelId $($ModelId -join ', ') is not in Trackdub's non-generative winml-cli scope."
+}
+
 function Invoke-AuditNonGenModels {
     $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
     $winmlExe = Ensure-WinmlEnvironment
@@ -207,8 +229,10 @@ function Invoke-AuditNonGenModels {
     $logsDir = Join-Path $resolvedOutputDir 'logs'
     New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
 
-    $analyzeHelp = (& $winmlExe analyze --help 2>&1) -join "`n"
-    $sysOutput = (& $winmlExe sys --list-device --list-ep 2>&1) -join "`n"
+    $helpRes = Invoke-BoundedProcess -FilePath $winmlExe -Arguments @('analyze', '--help') -TimeoutSeconds $PerModelTimeoutSeconds
+    $analyzeHelp = (($helpRes.stdout, $helpRes.stderr | Where-Object { $_ }) -join "`n")
+    $sysRes = Invoke-BoundedProcess -FilePath $winmlExe -Arguments @('sys', '--list-device', '--list-ep') -TimeoutSeconds $PerModelTimeoutSeconds
+    $sysOutput = (($sysRes.stdout, $sysRes.stderr | Where-Object { $_ }) -join "`n")
     $ctx = [pscustomobject]@{
         winml_exe       = $winmlExe
         python_exe      = Get-WinmlPythonPath
@@ -223,8 +247,10 @@ function Invoke-AuditNonGenModels {
         }
     }
 
+    $selected = @(Get-TrackdubNonGenerativeModels -RepoRoot $repoRoot -Wave $Wave -ModelIdFilter $ModelId)
+    Assert-AuditSelection -Selected $selected -RepoRoot $repoRoot
     $entries = [System.Collections.Generic.List[object]]::new()
-    foreach ($m in (Get-TrackdubNonGenerativeModels -RepoRoot $repoRoot -Wave $Wave -ModelIdFilter $ModelId)) {
+    foreach ($m in $selected) {
         foreach ($compRel in $m.components) {
             $entries.Add((Invoke-ModelComponentAudit -Model $m -ComponentRel $compRel -Ctx $ctx))
         }

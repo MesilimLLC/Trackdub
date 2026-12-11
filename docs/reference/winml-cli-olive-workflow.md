@@ -2,7 +2,7 @@
 
 Trackdub uses Microsoft's `winml-cli` and the `auto-optimize` skill as an **offline developer / ModelLab toolchain** (`tools/winml/`) to audit, quantize, and profile **non-generative ONNX models** across Windows ML execution providers (`qnn`, `openvino`, `vitisai`, `dml`, `cpu`), feeding validated outputs into Olive recipes and premade Hugging Face variants.
 
-> **Shipping boundary:** `winml-cli` requires an x64 Python venv (`cpython-3.11-windows-x86_64-none` for PyPI `winml-cli` 0.5.0, or `cpython-3.14-windows-x86_64-none` for unreleased upstream `main`, via `uv`) and is **never** invoked by the shipping desktop app. All generative, seq2seq, and diffusion models (`whisper-*`, `phi-genai`, `qwen-*`, `opus-mt`, `madlad`, TTS, `LatentSync`) remain exclusively on Olive / ORT GenAI.
+> **Shipping boundary:** `winml-cli` runs in an isolated host-native Python 3.11 venv created with `uv` (`cpython-3.11-windows-x86_64-none` on x64, `cpython-3.11-windows-arm64-none` on Windows on Arm, for PyPI `winml-cli` 0.5.0) and is **never** invoked by the shipping desktop app. All generative, seq2seq, and diffusion models (`whisper-*`, `phi-genai`, `qwen-*`, `opus-mt`, `madlad`, TTS, `LatentSync`) remain exclusively on Olive / ORT GenAI.
 
 ## Model Scope
 
@@ -25,7 +25,7 @@ Trackdub uses Microsoft's `winml-cli` and the `auto-optimize` skill as an **offl
 .\tools\dev\Verify-WinArm64Readiness.ps1 -ProbeWinMl
 ```
 
-Builds `Trackdub.Cli` for `win-arm64`, verifies all non-IL native binaries in the output have PE Machine `0xAA64` (`ARM64`, no stray `0x8664` x64 DLLs), and probes Windows ML provider registration on Arm64 hosts.
+Builds `Trackdub.Cli` for `win-arm64`, verifies all non-IL native binaries in the output have PE Machine `0xAA64` (`ARM64`, no stray `0x8664` x64 DLLs), and probes Windows ML providers on Arm64 hosts. The probe passes only when every `-RequiredProvider` (default `qnn`) is reported available; `-ProbeWinMl` on a non-Arm64 host fails rather than passing a static scan.
 
 ### 1. Bootstrap `winml-cli` (idempotent)
 
@@ -33,7 +33,7 @@ Builds `Trackdub.Cli` for `win-arm64`, verifies all non-IL native binaries in th
 .\tools\winml\Bootstrap-WinmlCliVenv.ps1
 ```
 
-Creates `%LOCALAPPDATA%\Trackdub\tools\winml-cli-env` using `uv` with `cpython-3.11-windows-x86_64-none` (x64 works on both x64 and Windows on Arm; pass `-PythonSpec cpython-3.14-windows-x86_64-none` for unreleased upstream `main`), installs `winml-cli[audio]`, and prints `winml sys --list-device --list-ep`.
+Creates `%LOCALAPPDATA%\Trackdub\tools\winml-cli-env` using `uv` with a host-native Python 3.11: `cpython-3.11-windows-arm64-none` on Windows on Arm (even from an emulated x64 PowerShell, because emulated x64 Python cannot load ARM64 EP DLLs such as QNN) and `cpython-3.11-windows-x86_64-none` otherwise. On-device QNN runs need the ARM64 interpreter. `-PythonSpec` choices: `cpython-3.11-windows-arm64-none` or `cpython-3.11-windows-x86_64-none` for PyPI `winml-cli` 0.5.0, and `cpython-3.14-windows-arm64-none` or `cpython-3.14-windows-x86_64-none` for unreleased upstream `main` (pass `-WinmlCliSource https://github.com/microsoft/winml-cli -WinmlCliRef main`). Pick the spec matching the host architecture. It installs `winml-cli[audio]`, records the spec in `trackdub-bootstrap.json`, and prints `winml sys --list-device --list-ep`. The other scripts refuse an existing environment whose Python version or architecture does not match that spec.
 
 ### 2. Multi-EP Static Compatibility Audit
 
@@ -41,7 +41,7 @@ Creates `%LOCALAPPDATA%\Trackdub\tools\winml-cli-env` using `uv` with `cpython-3
 .\tools\winml\Audit-NonGenModels.ps1 -Wave Wave1
 ```
 
-Runs a local Python `onnx.load` metadata probe (opsets/nodes/inputs/outputs — the audit does not invoke `winml inspect`) plus bounded `winml analyze` across cached non-generative components and emits `build/winml-audit/compatibility-matrix.json` and `.md`. Uncached models are reported honestly as `not_downloaded` with the `dotnet run --project src/Trackdub.Tools -- ingest --model <id>` command.
+Runs a local Python `onnx.load` metadata probe (opsets/nodes/inputs/outputs — the audit does not invoke `winml inspect`) plus bounded `winml analyze` across cached non-generative components and emits `build/winml-audit/compatibility-matrix.json` and `.md`. The model cache follows the app: `TRACKDUB_MODEL_CACHE`, then `settings.json` `defaultModelCacheDirectory`, then the storage-root default. Uncached models are reported honestly as `not_downloaded` with the `dotnet run --project src/Trackdub.Cli -- models download <id>` command.
 
 ### 3. Stage an `auto-optimize` Run (target hardware)
 
@@ -62,8 +62,9 @@ Verifies the target EP is registered in `winml sys --list-ep`, creates an isolat
   Pass -Variant when the requested precision does not identify one declared variant. For a multi-graph model, -Component selects the destination slot for the champion; the other required graphs still travel with it.
 - **Olive recipe** (generates `${MODEL_ROOT}` recipe JSON + manifest `recipe_bindings` snippet):
   ```powershell
-  .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig scrfd-calibration
+  .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig .\scrfd-calibration.json
   ```
+  `int8` needs `-CalibrationDataConfig`: a JSON file holding one complete Olive `data_configs` entry (at least `name` and `type`) that points at real calibration inputs. A model repository is not a calibration dataset, so the script never synthesizes one.
 
 ## Hardware Validation Policy
 
