@@ -147,7 +147,9 @@ function Resolve-WinmlModelCacheRoot {
             $configured = [string](Get-OptionalProp -Obj $settings -Name 'defaultModelCacheDirectory')
             if ($configured -and [IO.Path]::IsPathFullyQualified($configured)) { return $configured }
         }
-        catch { }
+        catch {
+            Write-Warning "Could not read model cache settings at '$settingsPath'; using the default model cache."
+        }
     }
     return Resolve-TrackdubModelCacheRoot
 }
