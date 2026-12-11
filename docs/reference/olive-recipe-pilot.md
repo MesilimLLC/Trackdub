@@ -4,15 +4,16 @@ Trackdub can run [Olive](https://microsoft.github.io/Olive/) **recipe configs** 
 
 ## Scope
 
-- **Automatic (Model Manager):** manifest `recipe_bindings` on pilot families `whisper-genai`, `whisper-onnx`, and `phi-genai`.
+- **Automatic (Model Manager):** manifest `recipe_bindings` on any model family declared in `bundled-models.manifest.json` (previously limited to a 3-family pilot of `whisper-genai`, `whisper-onnx`, and `phi-genai`).
 - **Fallback:** `auto-opt`, or bundled GenAI folder optimization when no recipe matches.
 - **Developer override (ModelLab only):** `--olive-recipe-config <path>` runs `olive run --config <path>`.
+- **Non-generative EP/NPU authoring:** see [winml-cli-olive-workflow.md](winml-cli-olive-workflow.md) for using `winml-cli` and `auto-optimize` offline to audit and promote non-generative Olive recipes.
 
 End users still choose **execution provider** and **precision** only; there is no recipe picker in Model Manager.
 
 ## Recipes root
 
-Recipe JSON files are **not vendored** in the repo. Set:
+Checked-in recipes live under `resources/olive-recipes/` (resolved automatically by `OliveRecipesPathProvider` as a fallback). To override with an external directory, set:
 
 ```powershell
 $env:TRACKDUB_OLIVE_RECIPES_ROOT = "D:\Dev\olive-recipes"
