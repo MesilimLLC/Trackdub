@@ -40,4 +40,25 @@ public sealed class InferenceSessionPoolExternalEvictionTests
 
         Assert.Equal(1, pool.EvictIdleExternalReservations());
     }
+
+    [Fact]
+    public async Task EvictIdleExternalReservations_CancelingCallbackReleasesClaimForLaterPasses()
+    {
+        using var pool = new InferenceSessionPool(
+            maxSessions: 8, hostMemoryBudgetMb: 100);
+
+        using ExternalMemoryReservation resident = await pool.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 80), CancellationToken.None);
+        int offers = 0;
+        Assert.True(await resident.TrySetIdleEvictionCallbackAsync(() =>
+        {
+            offers++;
+            throw new OperationCanceledException();
+        }));
+
+        Assert.Equal(0, pool.EvictIdleExternalReservations());
+        Assert.Equal(0, pool.EvictIdleExternalReservations());
+
+        // The first refusal released the claim, so the second pass offered the resident again.
+        Assert.Equal(2, offers);
+    }
 }

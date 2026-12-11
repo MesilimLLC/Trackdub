@@ -90,10 +90,17 @@ public sealed partial class DubbingPipelineEngine
     /// fails the stage.
     /// </summary>
     private Func<Task>? CreateIdleModelRelease(StageRunContext run) =>
+        ResolveIdleModelRelease(run.Options, run.Session.Services);
+
+    /// <summary>
+    /// Resolves the opt-in release for a run's options and services; null when the run did not opt
+    /// in or no evictor is registered.
+    /// </summary>
+    internal static Func<Task>? ResolveIdleModelRelease(DubbingSessionOptions options, IServiceProvider? services) =>
         BuildIdleModelRelease(
-            run.Options.EjectIdleModelsBetweenStages,
-            run.Session.Services?.GetService<IInferenceSessionPoolEvictor>(),
-            TryResolveService<IApplicationLogger>(run.Session));
+            options.EjectIdleModelsBetweenStages,
+            services?.GetService<IInferenceSessionPoolEvictor>(),
+            services?.GetService<IApplicationLogger>());
 
     /// <summary>
     /// Builds the release action for an opted-in run, or null when disabled or when no evictor is
@@ -172,9 +179,16 @@ public sealed partial class DubbingPipelineEngine
                 StageOutcome? gateOutcome = await callbacks.GateStageAsync(step.StageName, step.CancellationToken).ConfigureAwait(false);
                 if (gateOutcome is not null)
                 {
-                    await lookahead.DiscardIfTargetingAsync(step).ConfigureAwait(false);
+                    bool warmupDiscarded = await lookahead.DiscardIfTargetingAsync(step).ConfigureAwait(false);
                     callbacks.RecordOutcome(gateOutcome);
-                    await ReleaseAtBoundaryAsync(callbacks, lookahead).ConfigureAwait(false);
+
+                    // Only a consumed warmup changes what is resident; a skipped stage with no warmup
+                    // in flight leaves memory alone, and a cancelled run releases nothing.
+                    if (warmupDiscarded && !step.CancellationToken.IsCancellationRequested)
+                    {
+                        await ReleaseAtBoundaryAsync(callbacks, lookahead).ConfigureAwait(false);
+                    }
+
                     continue;
                 }
 
@@ -332,12 +346,16 @@ public sealed partial class DubbingPipelineEngine
         public bool HasPendingWarmup => _pending is not null;
 
         /// <summary>Joins and discards the verdict so no warmup task is left unobserved.</summary>
-        public async Task DiscardIfTargetingAsync(StageStep step)
+        /// <returns>Whether a pending warmup was consumed.</returns>
+        public async Task<bool> DiscardIfTargetingAsync(StageStep step)
         {
-            if (TakePendingFor(step) is { } pending)
+            if (TakePendingFor(step) is not { } pending)
             {
-                await ObserveWarmupAsync(pending.Task, step.CancellationToken).ConfigureAwait(false);
+                return false;
             }
+
+            await ObserveWarmupAsync(pending.Task, step.CancellationToken).ConfigureAwait(false);
+            return true;
         }
 
         public async Task<StageOutcome?> TakeFailedVerdictAsync(

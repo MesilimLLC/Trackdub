@@ -272,9 +272,10 @@ internal sealed partial class InferenceSessionPool
         {
             evicted = tryEvictIdle();
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        catch (Exception)
         {
-            // A failing owner is a refusal, as in admission-side eviction.
+            // A failing owner, even one that throws cancellation, is a refusal; the claim below
+            // must still be released so a later pass can offer the resident again.
             evicted = false;
         }
 
