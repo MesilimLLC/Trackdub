@@ -29,7 +29,7 @@ internal static class GenAiNativeRuntimeSelection
     private static bool IsSupportedWindowsMl(NativePairManifest pair) =>
         IsKnownWindowsMlOrt(pair) && pair.GenAiFlavor == "WinML" &&
         (pair.GenAiVersion == "0.20.0" ||
-            pair.OrtPackageVersion == "2.4.89" && pair.GenAiVersion is "0.17.1" or "0.18.0" or "0.19.0");
+            (pair.OrtPackageVersion == "2.4.89" && pair.GenAiVersion is "0.17.1" or "0.18.0" or "0.19.0"));
 
     private static bool IsSupportedStock(NativePairManifest pair) =>
         pair.GenAiVersion is "0.17.1" or "0.18.0" or "0.19.0" or "0.20.0" &&
