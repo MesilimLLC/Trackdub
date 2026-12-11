@@ -23,7 +23,11 @@ public sealed class LocalModelCacheRegistrar(LocalModelCacheRecordStore recordSt
 
                     LocalModelCacheRecord merged = existing is null
                         ? record
-                        : record with { Variants = LocalModelCacheRecordStore.CompatibleVariants(record, existing.Variants.Concat(record.Variants)) };
+                        : record with
+                        {
+                            FailedOptionalArtifactPaths = MergeFailedOptionalArtifactPaths(existing, record),
+                            Variants = LocalModelCacheRecordStore.CompatibleVariants(record, existing.Variants.Concat(record.Variants))
+                        };
 
                     return existingRecords
                         .Where(candidate =>
@@ -34,5 +38,12 @@ public sealed class LocalModelCacheRegistrar(LocalModelCacheRecordStore recordSt
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private static IReadOnlyList<string>? MergeFailedOptionalArtifactPaths(LocalModelCacheRecord existing, LocalModelCacheRecord record)
+    {
+        string[] paths = (existing.FailedOptionalArtifactPaths ?? [])
+            .Union(record.FailedOptionalArtifactPaths ?? [], StringComparer.OrdinalIgnoreCase).ToArray();
+        return paths.Length == 0 ? null : paths;
     }
 }

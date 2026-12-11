@@ -37,16 +37,16 @@ public sealed partial class ModelDownloadOrchestratorTests
         Assert.Empty(downloader.Destinations);
         var rejected = Assert.Single(await store.LoadAsync(ct));
         Assert.False(rejected.IntegrityFailed);
-        Assert.Equal(optionalPath, Assert.Single(rejected.FailedOptionalArtifactPaths));
+        Assert.Equal(optionalPath, Assert.Single(rejected.FailedOptionalArtifactPaths!));
         Assert.Null(ModelArtifactIntegrity.DescribeFailure(rejected, [defaultPath]));
         Assert.NotNull(ModelArtifactIntegrity.DescribeFailure(rejected, [optionalPath]));
 
         Assert.True((await orchestrator.DownloadAsync(modelId, cancellationToken: ct)).Success);
-        Assert.Equal(optionalPath, Assert.Single(Assert.Single(await store.LoadAsync(ct)).FailedOptionalArtifactPaths));
+        Assert.Equal(optionalPath, Assert.Single(Assert.Single(await store.LoadAsync(ct)).FailedOptionalArtifactPaths!));
 
         await File.WriteAllTextAsync(Path.Join(root, optionalPath), optionalContents, ct);
         Assert.True((await orchestrator.DownloadAsync(modelId, "fp16", progress: null, cancellationToken: ct)).Success);
-        Assert.Empty(Assert.Single(await store.LoadAsync(ct)).FailedOptionalArtifactPaths);
+        Assert.Null(Assert.Single(await store.LoadAsync(ct)).FailedOptionalArtifactPaths);
         Assert.Empty(downloader.Destinations);
     }
 }

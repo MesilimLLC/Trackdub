@@ -100,6 +100,31 @@ public sealed class LocalModelCacheRecordStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Registrar_preserves_optional_artifact_failure_at_same_root()
+    {
+        const string artifact = "onnx/optional.onnx";
+        var ct = TestContext.Current.CancellationToken;
+        LocalModelCacheRecordStore store = CreateStore();
+        LocalModelCacheRecord original = BuildGoldenRecords()[0] with
+        {
+            RootPath = tempRoot,
+            FailedOptionalArtifactPaths = [artifact]
+        };
+        await store.SaveAsync([original], ct);
+
+        var registrar = new LocalModelCacheRegistrar(store);
+        await registrar.RegisterAsync(original with
+        {
+            RootPath = Path.Join(tempRoot, "."),
+            FailedOptionalArtifactPaths = null
+        }, ct);
+
+        LocalModelCacheRecord result = Assert.Single(await store.LoadAsync(ct));
+        Assert.Equal(artifact, Assert.Single(result.FailedOptionalArtifactPaths!));
+    }
+
+
+    [Fact]
     public async Task Registrar_replaces_normalized_root_and_invalidates_stale_variants()
     {
         LocalModelCacheRecordStore store = CreateStore();

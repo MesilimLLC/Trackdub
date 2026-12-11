@@ -20,7 +20,7 @@ public sealed partial class ModelDownloadOrchestrator
         return cacheStore.MutateAsync(records => records.Select(record => Matches(record, entry, rootDirectory)
             ? record with
             {
-                FailedOptionalArtifactPaths = record.FailedOptionalArtifactPaths.Append(failedPath)
+                FailedOptionalArtifactPaths = (record.FailedOptionalArtifactPaths ?? []).Append(failedPath)
                     .Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
             }
             : record).ToArray(), cancellationToken);
@@ -32,7 +32,7 @@ public sealed partial class ModelDownloadOrchestrator
         IReadOnlyList<string> verifiedFiles,
         CancellationToken cancellationToken)
     {
-        if (selectedRecord is null || !selectedRecord.FailedOptionalArtifactPaths.Intersect(verifiedFiles, StringComparer.OrdinalIgnoreCase).Any())
+        if (selectedRecord?.FailedOptionalArtifactPaths is not { } failedPaths || !failedPaths.Intersect(verifiedFiles, StringComparer.OrdinalIgnoreCase).Any())
         {
             return Task.CompletedTask;
         }
@@ -42,13 +42,19 @@ public sealed partial class ModelDownloadOrchestrator
             : record).ToArray(), cancellationToken);
     }
 
-    private static IReadOnlyList<string> KeepUnverifiedOptionalArtifacts(
+    private static IReadOnlyList<string>? KeepUnverifiedOptionalArtifacts(
         LocalModelCacheRecord record,
         BundledModelManifestEntry entry,
-        IReadOnlyList<string> verifiedFiles) =>
-        record.FailedOptionalArtifactPaths.Except(
+        IReadOnlyList<string> verifiedFiles)
+    {
+        if (record.FailedOptionalArtifactPaths is not { Count: > 0 } failedPaths)
+            return null;
+
+        string[] remaining = failedPaths.Except(
             verifiedFiles.Where(path => entry.DownloadFileHashes.TryGetValue(path, out string? hash) && !string.IsNullOrWhiteSpace(hash)),
             StringComparer.OrdinalIgnoreCase).ToArray();
+        return remaining.Length == 0 ? null : remaining;
+    }
 
     private static bool Matches(LocalModelCacheRecord record, BundledModelManifestEntry entry, string rootDirectory) =>
         record.ModelId.Equals(entry.ModelId, StringComparison.OrdinalIgnoreCase) &&
