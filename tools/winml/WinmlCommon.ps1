@@ -5,8 +5,8 @@
 
 function Resolve-WinmlVenvPath {
     if ($env:TRACKDUB_WINML_VENV) { return $env:TRACKDUB_WINML_VENV }
-    if (-not $env:LOCALAPPDATA) {
-        throw 'LOCALAPPDATA is not set. This tool requires Windows. Set TRACKDUB_WINML_VENV to override the venv path.'
+    if (-not [OperatingSystem]::IsWindows() -or [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        throw 'The WinML CLI default environment requires Windows and LOCALAPPDATA. Set TRACKDUB_WINML_VENV to an existing environment if one is available.'
     }
     return Join-Path $env:LOCALAPPDATA 'Trackdub\tools\winml-cli-env'
 }
@@ -21,12 +21,17 @@ function Get-WinmlExecutablePath {
     return Join-Path $VenvPath 'Scripts\winml.exe'
 }
 
+function Test-WinmlEnvironmentReady {
+    param([Parameter(Mandatory)] [string] $VenvPath)
+    return (Test-Path -LiteralPath (Get-WinmlExecutablePath -VenvPath $VenvPath) -PathType Leaf) -and
+        (Test-Path -LiteralPath (Get-WinmlPythonPath -VenvPath $VenvPath) -PathType Leaf)
+}
+
 function Ensure-WinmlEnvironment {
     param([string] $VenvPath = (Resolve-WinmlVenvPath))
 
     $winmlExe = Get-WinmlExecutablePath -VenvPath $VenvPath
-    $pythonExe = Get-WinmlPythonPath -VenvPath $VenvPath
-    if ((Test-Path -LiteralPath $winmlExe) -and (Test-Path -LiteralPath $pythonExe)) {
+    if (Test-WinmlEnvironmentReady -VenvPath $VenvPath) {
         return $winmlExe
     }
 
@@ -34,7 +39,7 @@ function Ensure-WinmlEnvironment {
     # otherwise become part of this function's return value, and callers assigning
     # `$winmlExe = Ensure-WinmlEnvironment` would receive Object[] instead of a path.
     & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Bootstrap-WinmlCliVenv.ps1') | Out-Host
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $winmlExe)) {
+    if ($LASTEXITCODE -ne 0 -or -not (Test-WinmlEnvironmentReady -VenvPath $VenvPath)) {
         throw "Failed to bootstrap winml-cli at $VenvPath."
     }
 
@@ -135,14 +140,16 @@ function Test-HasEpContextNode {
         [string] $PythonExe
     )
 
-    if (-not $PythonExe -or -not (Test-Path -LiteralPath $PythonExe)) { return 'EPContext check skipped (no Python interpreter available)' }
+    if (-not $PythonExe -or -not (Test-Path -LiteralPath $PythonExe -PathType Leaf)) {
+        throw 'ONNX portability could not be verified: provide the WinML Python executable.'
+    }
 
     $probe = @'
 import sys, pathlib
 try:
     import onnx
 except ImportError:
-    print("onnx package is not importable; EPContext check skipped")
+    print("the onnx Python package is required", file=sys.stderr)
     sys.exit(3)
 for p in pathlib.Path(sys.argv[1]).rglob("*.onnx"):
     m = onnx.load(str(p), load_external_data=False)
@@ -152,9 +159,11 @@ for p in pathlib.Path(sys.argv[1]).rglob("*.onnx"):
             sys.exit(2)
 '@
     $out = & $PythonExe -c $probe $ArtifactDir 2>&1
-    if ($LASTEXITCODE -eq 2) { return "$out" }
-    if ($LASTEXITCODE -eq 3) { return "EPContext check skipped ($out)" }
-    if ($LASTEXITCODE -ne 0) { return "EPContext probe failed (exit $($LASTEXITCODE)): $out" }
+    $probeExitCode = $LASTEXITCODE
+    if ($probeExitCode -eq 2) { return "$out" }
+    if ($probeExitCode -ne 0) {
+        throw "ONNX portability could not be verified (probe exit code $probeExitCode): $out"
+    }
     return $null
 }
 
@@ -182,7 +191,21 @@ function Test-IsPortableOnnxArtifact {
         return [pscustomobject]@{ is_portable = $false; reason = "No .onnx files found under $ArtifactDir." }
     }
 
-    $epContextHit = Test-HasEpContextNode -ArtifactDir $ArtifactDir -PythonExe $PythonExe
+    return Get-OnnxGraphPortability -ArtifactDir $ArtifactDir -PythonExe $PythonExe
+}
+
+function Get-OnnxGraphPortability {
+    param(
+        [Parameter(Mandatory)] [string] $ArtifactDir,
+        [string] $PythonExe
+    )
+
+    try {
+        $epContextHit = Test-HasEpContextNode -ArtifactDir $ArtifactDir -PythonExe $PythonExe
+    }
+    catch {
+        return [pscustomobject]@{ is_portable = $false; reason = $_.Exception.Message }
+    }
     if ($epContextHit) {
         return [pscustomobject]@{
             is_portable = $false

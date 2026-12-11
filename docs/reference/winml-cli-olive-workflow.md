@@ -53,7 +53,7 @@ Verifies the target EP is registered in `winml sys --list-ep`, creates an isolat
 
 ### 4. Promote Verified Outputs
 
-- **Portable HF variant** (blocks `.bin` EP-context sidecars and `EPContext` ONNX nodes). This stages and prints the upload command (`DryRun`); add `-Publish` to actually upload via `Publish-TrackdubPackVariant.ps1`:
+- **Stage a portable HF variant** (dry run; uploads only with explicit `-Publish` via `Publish-TrackdubPackVariant.ps1`; blocks `.bin` EP-context sidecars and `EPContext` ONNX nodes):
   ```powershell
   .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target HfVariant -ShortName silero-vad -Variant int8
   # Publishing step (uploads the staged variant):

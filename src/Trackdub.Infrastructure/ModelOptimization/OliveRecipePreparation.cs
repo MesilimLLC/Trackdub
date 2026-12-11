@@ -49,6 +49,8 @@ internal static partial class OliveRecipePreparation
     /// </summary>
     public static string? FindTrtRtxProviderLibrary(string userDataRoot, Func<string, string?> getEnvironmentVariable)
     {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux()) return null;
+
         string fileName = OperatingSystem.IsWindows() ? TrtRtxPluginFileNameWindows : TrtRtxPluginFileNameLinux;
 
         string? environmentDirectory = getEnvironmentVariable(TrtRtxEpDirectoryEnvironmentVariable);
@@ -67,7 +69,7 @@ internal static partial class OliveRecipePreparation
         // The library is loaded by this process, so select by ProcessArchitecture, not
         // OSArchitecture: an x64 process on ARM64 Windows must not be handed a win-arm64
         // DLL it cannot load (and must still find an existing win-x64 install).
-        string runtimeIdentifier = ResolveProviderRuntimeIdentifier();
+        string runtimeIdentifier = GetTrtRtxRuntimeIdentifier();
         return Directory.EnumerateDirectories(providersRoot)
             .OrderByDescending(directory => Version.TryParse(Path.GetFileName(directory), out Version? version) ? version : new Version(0, 0))
             .SelectMany(Directory.EnumerateDirectories)
@@ -76,23 +78,18 @@ internal static partial class OliveRecipePreparation
             .FirstOrDefault(File.Exists);
     }
 
-    private static string ResolveProviderRuntimeIdentifier()
-    {
-        Architecture processArchitecture = RuntimeInformation.ProcessArchitecture;
-        return OperatingSystem.IsWindows()
-            ? processArchitecture switch
-            {
-                Architecture.Arm64 => "win-arm64",
-                Architecture.X86 => "win-x86",
-                _ => "win-x64"
-            }
-            : processArchitecture switch
-            {
-                Architecture.Arm64 => "linux-arm64",
-                Architecture.X86 => "linux-x86",
-                _ => "linux-x64"
-            };
-    }
+    private static string GetTrtRtxRuntimeIdentifier() =>
+        RuntimeIdentifierForArchitecture(
+            OperatingSystem.IsWindows() ? "win" : "linux",
+            RuntimeInformation.ProcessArchitecture);
+
+    private static string RuntimeIdentifierForArchitecture(string platform, Architecture architecture) =>
+        architecture switch
+        {
+            Architecture.Arm64 => $"{platform}-arm64",
+            Architecture.X86 => $"{platform}-x86",
+            _ => $"{platform}-x64"
+        };
 
     private static IEnumerable<string> ProviderRuntimeIdentifiers(string processRuntimeIdentifier)
     {
@@ -105,19 +102,9 @@ internal static partial class OliveRecipePreparation
         Architecture osArchitecture = RuntimeInformation.OSArchitecture;
         if (osArchitecture != RuntimeInformation.ProcessArchitecture)
         {
-            string osRuntimeIdentifier = OperatingSystem.IsWindows()
-                ? osArchitecture switch
-                {
-                    Architecture.Arm64 => "win-arm64",
-                    Architecture.X86 => "win-x86",
-                    _ => "win-x64"
-                }
-                : osArchitecture switch
-                {
-                    Architecture.Arm64 => "linux-arm64",
-                    Architecture.X86 => "linux-x86",
-                    _ => "linux-x64"
-                };
+            string osRuntimeIdentifier = RuntimeIdentifierForArchitecture(
+                OperatingSystem.IsWindows() ? "win" : "linux",
+                osArchitecture);
             if (!string.Equals(osRuntimeIdentifier, processRuntimeIdentifier, StringComparison.Ordinal))
             {
                 yield return osRuntimeIdentifier;

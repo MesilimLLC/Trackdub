@@ -109,11 +109,11 @@ function Build-AnalyzeArgs {
         [Parameter(Mandatory)] [object] $Ctx
     )
 
-    $analyzeArgList = @('analyze', '-m', $CompFull, '--no-color')
-    if ($Ctx.cli_caps.ep_flag) { $analyzeArgList += @('--ep', 'all', '--device', 'all') }
-    if ($Ctx.cli_caps.json_flag) { $analyzeArgList += @('-f', 'json', '-o', $AnalyzeJson, '--overwrite') }
-    if ($Ctx.check_optim -and $Ctx.cli_caps.check_optim) { $analyzeArgList += '--check-optim' }
-    return $analyzeArgList
+    $analyzeArguments = @('analyze', '-m', $CompFull, '--no-color')
+    if ($Ctx.cli_caps.ep_flag) { $analyzeArguments += @('--ep', 'all', '--device', 'all') }
+    if ($Ctx.cli_caps.json_flag) { $analyzeArguments += @('-f', 'json', '-o', $AnalyzeJson, '--overwrite') }
+    if ($Ctx.check_optim -and $Ctx.cli_caps.check_optim) { $analyzeArguments += '--check-optim' }
+    return $analyzeArguments
 }
 
 function Invoke-ModelComponentAudit {
@@ -140,9 +140,9 @@ function Invoke-ModelComponentAudit {
 
     $analyzeLog = Join-Path $Ctx.logs_dir "$slug.analyze.txt"
     $analyzeJson = Join-Path $Ctx.logs_dir "$slug.analyze.json"
-    $analyzeArgList = Build-AnalyzeArgs -CompFull $compFull -AnalyzeJson $analyzeJson -Ctx $Ctx
+    $analyzeArguments = Build-AnalyzeArgs -CompFull $compFull -AnalyzeJson $analyzeJson -Ctx $Ctx
 
-    $res = Invoke-BoundedProcess -FilePath $Ctx.winml_exe -Arguments $analyzeArgList -TimeoutSeconds $Ctx.timeout_seconds
+    $res = Invoke-BoundedProcess -FilePath $Ctx.winml_exe -Arguments $analyzeArguments -TimeoutSeconds $Ctx.timeout_seconds
     (($res.stdout, $res.stderr | Where-Object { $_ }) -join "`n") | Set-Content -LiteralPath $analyzeLog -Encoding UTF8
 
     # A timed-out (or failed) analyze may leave a partially written analyze_json behind;
