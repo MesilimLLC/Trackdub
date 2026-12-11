@@ -255,14 +255,32 @@ function Test-WinmlEnvironmentRootOverride {
     return $false
 }
 
-function Resolve-WinmlPortableDataRoot {
-    # The app resolves portable mode before storage.json; its default portable root sits
-    # beside the app binaries, which these tools cannot locate, so require it explicitly.
-    $portableRoot = ConvertTo-WinmlStoragePath -Path $env:TRACKDUB_PORTABLE_DATA_ROOT
-    if (-not $portableRoot) {
-        throw 'TRACKDUB_PORTABLE is set but TRACKDUB_PORTABLE_DATA_ROOT is empty. Set it to the portable app''s data directory.'
+function Find-WinmlPortableDataRoot {
+    # The portable app keeps its data in portable-data beside its executable (marked by that
+    # folder or Trackdub.portable), so a running portable DubBench or Trackdub tool reveals it.
+    foreach ($process in @(Get-Process -Name 'DubBench', 'Trackdub*' -ErrorAction SilentlyContinue)) {
+        $appDirectory = if ($process.Path) { Split-Path -Parent $process.Path }
+        if (-not $appDirectory) { continue }
+        $dataRoot = Join-Path $appDirectory 'portable-data'
+        if ((Test-Path -LiteralPath $dataRoot -PathType Container) -or (Test-Path -LiteralPath (Join-Path $appDirectory 'Trackdub.portable'))) {
+            return $dataRoot
+        }
     }
-    return $portableRoot
+    return $null
+}
+
+function Resolve-WinmlPortableDataRoot {
+    $configured = ConvertTo-WinmlStoragePath -Path $env:TRACKDUB_PORTABLE_DATA_ROOT
+    if ($configured) { return $configured }
+    $found = Find-WinmlPortableDataRoot
+    if ($found) {
+        Write-Host "Portable mode: using the running portable app's data folder $found."
+        return $found
+    }
+    Write-Warning ("TRACKDUB_PORTABLE is set, but the portable app's data folder was not found, so the normal Trackdub storage location is used. " +
+        "To use the portable app's models, start the portable app and rerun, or point this session at it: " +
+        "`$env:TRACKDUB_PORTABLE_DATA_ROOT = '<portable app folder>\portable-data'")
+    return $null
 }
 
 function Resolve-WinmlUserDataRoot {
@@ -274,7 +292,8 @@ function Resolve-WinmlUserDataRoot {
         if ($dataRoot) { return $dataRoot }
         return $defaultRoot
     }
-    if (Test-WinmlPortableMode) { return Resolve-WinmlPortableDataRoot }
+    $portableRoot = if (Test-WinmlPortableMode) { Resolve-WinmlPortableDataRoot }
+    if ($portableRoot) { return $portableRoot }
     $config = Read-WinmlStorageConfig
     $configured = if ($config) { ConvertTo-WinmlStoragePath -Path ([string]$config['userDataRoot']) }
     if ($configured) { return $configured }
