@@ -137,15 +137,13 @@ function Resolve-ChampionOnnx {
     )
 
     if ($RequestedChampion) {
-        $candidate = if ([System.IO.Path]::IsPathRooted($RequestedChampion)) { $RequestedChampion } else { Join-Path $Dir $RequestedChampion }
-        if (-not (Test-Path -LiteralPath $candidate)) {
-            throw "Requested champion not found: $candidate (from -ChampionOnnx '$RequestedChampion')."
-        }
-        return $candidate
+        return Resolve-ExplicitChampion -Dir $Dir -RequestedChampion $RequestedChampion
     }
 
     $championOnnx = Join-Path $Dir 'champion.onnx'
-    if (Test-Path -LiteralPath $championOnnx) { return $championOnnx }
+    if (Test-Path -LiteralPath $championOnnx -PathType Leaf) {
+        return Resolve-ExplicitChampion -Dir $Dir -RequestedChampion 'champion.onnx'
+    }
 
     $found = @(Get-ChildItem -LiteralPath $Dir -Recurse -File -Filter '*.onnx')
     if ($found.Count -eq 0) { throw "No .onnx file found under $Dir." }
@@ -153,7 +151,49 @@ function Resolve-ChampionOnnx {
         $names = ($found | ForEach-Object { $_.FullName.Replace($Dir, '').TrimStart('\', '/') }) -join ', '
         throw "Ambiguous champion in $Dir ($($found.Count) .onnx files: $names). No root champion.onnx was found; pass -ChampionOnnx explicitly so a baseline or auxiliary graph is never staged by accident."
     }
-    return $found[0].FullName
+    return Resolve-ExplicitChampion -Dir $Dir -RequestedChampion $found[0].FullName
+}
+
+function Resolve-ExplicitChampion {
+    param([string] $Dir, [string] $RequestedChampion)
+
+    $root = (Resolve-Path -LiteralPath $Dir).ProviderPath
+    $relativePath = $RequestedChampion
+    if ([IO.Path]::IsPathRooted($RequestedChampion)) {
+        $relativePath = [IO.Path]::GetRelativePath($root, $RequestedChampion)
+    }
+
+    $candidate = Join-SafePromotionPath -Root $root -RelativePath $relativePath
+    if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+        throw "Requested champion not found: $candidate."
+    }
+    if ([IO.Path]::GetExtension($candidate) -ne '.onnx') {
+        throw 'A promotion champion must be an ONNX file.'
+    }
+
+    return $candidate
+}
+
+function Get-RecipeChampionRequest {
+    param([string] $ArtifactDirectory, [string] $RequestedChampion)
+    if ($RequestedChampion) {
+        if (-not (Test-Path -LiteralPath $ArtifactDirectory -PathType Container)) {
+            throw "Artifact directory does not exist: $ArtifactDirectory (required with -ChampionOnnx)."
+        }
+        return $RequestedChampion
+    }
+    if (Test-Path -LiteralPath (Join-Path $ArtifactDirectory 'champion.onnx') -PathType Leaf) {
+        return 'champion.onnx'
+    }
+    return $null
+}
+
+function Assert-PromotionPortability {
+    param([string] $ArtifactDirectory, [string] $PythonExe)
+    $portability = Test-IsPortableOnnxArtifact -ArtifactDir $ArtifactDirectory -PythonExe $PythonExe
+    if (-not $portability.is_portable) {
+        throw "HF promotion blocked: $($portability.reason)"
+    }
 }
 
 function Get-OnnxExternalDataLocations {
@@ -191,7 +231,7 @@ function Join-SafePromotionPath {
         throw "Expected a relative promotion path: '$RelativePath'."
     }
 
-    $candidate = [IO.Path]::GetFullPath($Root)
+    $candidate = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Root)
     foreach ($part in ($RelativePath -split '[/\\]')) {
         if ($part -match '^\s*$|[. ]$') {
             throw "Invalid promotion path: '$RelativePath'."
@@ -267,11 +307,10 @@ if ($Target -eq 'HfVariant') {
         throw "Artifact directory does not exist: $ArtifactDir"
     }
 
+    $ArtifactDir = (Resolve-Path -LiteralPath $ArtifactDir).ProviderPath
+    $championOnnx = Resolve-ChampionOnnx -Dir $ArtifactDir -RequestedChampion $ChampionOnnx
     $pythonExe = Get-WinmlPythonPath
-    $portability = Test-IsPortableOnnxArtifact -ArtifactDir $ArtifactDir -PythonExe $pythonExe
-    if (-not $portability.is_portable) {
-        throw "HF promotion blocked: $($portability.reason)"
-    }
+    Assert-PromotionPortability -ArtifactDirectory $ArtifactDir -PythonExe $pythonExe
 
     # Tie the artifact bytes to the commercial-verified model: without run_context
     # provenance an artifact from a different model could be staged under this name.
@@ -286,7 +325,6 @@ if ($Target -eq 'HfVariant') {
     $destRel = [string]$stageVariant.entry_path
     if (-not $destRel) { $destRel = $compRel }
 
-    $championOnnx = Resolve-ChampionOnnx -Dir $ArtifactDir -RequestedChampion $ChampionOnnx
     if ($contextHash) {
         $championHash = (Get-FileHash -LiteralPath $championOnnx -Algorithm SHA256).Hash.ToLowerInvariant()
         if (-not $championHash.Equals($contextHash, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -304,6 +342,7 @@ if ($Target -eq 'HfVariant') {
     $paths = [pscustomobject]@{ Stage = $stageDir; Artifact = $ArtifactDir; Cache = $m.cache_dir }
     $downloadFiles = Get-ManifestDownloadFiles -ManifestEntry $m.manifest_entry -SelectedVariant $stageVariant
     Copy-PromotionCompanions -Required $downloadFiles -Paths $paths -EntryPath $destRel
+    Assert-PromotionPortability -ArtifactDirectory $stageDir -PythonExe $pythonExe
 
     $hashes = [ordered]@{}
     foreach ($f in (Get-ChildItem -LiteralPath $stageDir -Recurse -File)) {
@@ -340,21 +379,11 @@ if ($Target -eq 'HfVariant') {
 # ignores a nonexistent artifact directory.
 $recipeModelPath = "`${MODEL_ROOT}/$compRel"
 $recipeUsesArtifact = $false
-if ($ArtifactDir -and (Test-Path -LiteralPath $ArtifactDir -PathType Container)) {
-    $candidateChampion = $null
-    if ($ChampionOnnx) {
-        $candidateChampion = if ([System.IO.Path]::IsPathRooted($ChampionOnnx)) { $ChampionOnnx } else { Join-Path $ArtifactDir $ChampionOnnx }
-    }
-    elseif (Test-Path -LiteralPath (Join-Path $ArtifactDir 'champion.onnx')) {
-        $candidateChampion = Join-Path $ArtifactDir 'champion.onnx'
-    }
-    if ($candidateChampion -and (Test-Path -LiteralPath $candidateChampion)) {
-        $recipeModelPath = $candidateChampion.Replace('\', '/')
-        $recipeUsesArtifact = $true
-    }
-}
-elseif ($ArtifactDir -and $ChampionOnnx) {
-    throw "Artifact directory does not exist: $ArtifactDir (required because -ChampionOnnx was supplied)."
+$requestedRecipeChampion = Get-RecipeChampionRequest -ArtifactDirectory $ArtifactDir -RequestedChampion $ChampionOnnx
+if ($requestedRecipeChampion) {
+    $resolved = Resolve-ExplicitChampion -Dir $ArtifactDir -RequestedChampion $requestedRecipeChampion
+    $recipeModelPath = $resolved.Replace([char]92, [char]47)
+    $recipeUsesArtifact = $true
 }
 
 $epMap = @{
@@ -461,7 +490,7 @@ $bindingSnippet | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $snippetPat
 Write-Host "Generated Olive recipe:  $destRecipe"
 Write-Host "Manifest binding snippet: $snippetPath"
 if ($recipeUsesArtifact) {
-    Write-Host "Recipe input model: verified champion artifact ($recipeModelPath)"
+    Write-Host "Recipe input model: local champion artifact ($recipeModelPath)"
 }
 else {
     Write-Host "Recipe input model: source-model template (`${MODEL_ROOT}/$compRel); no champion.onnx found under $ArtifactDir."
