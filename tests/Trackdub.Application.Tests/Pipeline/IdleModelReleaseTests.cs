@@ -43,12 +43,27 @@ public class IdleModelReleaseTests
         Assert.NotNull(release);
 
         await release!();
-        Assert.Single(logger.Warnings);
-        Assert.IsType<InvalidOperationException>(logger.Warnings[0]);
+        Assert.Equal(2, logger.Warnings.Count);
+        Assert.All(logger.Warnings, warning => Assert.IsType<InvalidOperationException>(warning));
 
         evictor.ExceptionToThrow = new OperationCanceledException();
         await release();
-        Assert.Equal(2, logger.Warnings.Count);
+        Assert.Equal(4, logger.Warnings.Count);
+    }
+
+    [Fact]
+    public async Task BuildIdleModelRelease_PoolSweepFailureStillEvictsExternalResidents()
+    {
+        var logger = new FakeLogger();
+        var evictor = new FakeEvictor { PoolSweepException = new InvalidOperationException("dispose failed") };
+        Func<Task>? release = DubbingPipelineEngine.BuildIdleModelRelease(enabled: true, evictor, logger);
+        Assert.NotNull(release);
+
+        await release!();
+
+        Assert.Equal(1, evictor.EvictAllCalls);
+        Assert.Equal(1, evictor.ExternalCalls);
+        Assert.Single(logger.Warnings);
     }
 
     [Fact]
@@ -270,6 +285,46 @@ public class IdleModelReleaseTests
         public object? GetService(Type serviceType) => services.GetValueOrDefault(serviceType);
     }
 
+    [Fact]
+    public async Task RunScheduledStagesAsync_CancelledStageDoesNotRelease()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int releases = 0;
+        var schedule = new DubbingPipelineEngine.StageSchedule(
+            [StageNames.Vad],
+            new RuntimeModelSelections(
+                AsrModelOverride.Auto,
+                IsDevBuild: false,
+                HardwareOverrides: new Dictionary<string, ExecutionProviderKind>()),
+            new DubbingSessionOptions { SourceMediaPath = "/tmp/in.wav", TargetLanguageCode = "es" },
+            new HashSet<string>());
+        var callbacks = new DubbingPipelineEngine.StageCallbacks(
+            (_, _) => Task.FromResult<StageOutcome?>(null),
+            (stage, _) =>
+            {
+                cts.Cancel();
+                return Task.FromResult(new StageOutcome
+                {
+                    StageName = stage,
+                    Status = StageStatus.Failed,
+                    StartTime = DateTimeOffset.UtcNow,
+                    EndTime = DateTimeOffset.UtcNow,
+                    ArtifactPaths = [],
+                });
+            },
+            _ => { },
+            Progress: null,
+            ReleaseIdleModelsAsync: () =>
+            {
+                releases++;
+                return Task.CompletedTask;
+            });
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(schedule, null, callbacks, cts.Token);
+
+        Assert.Equal(0, releases);
+    }
+
     private sealed class FakeEvictor : IInferenceSessionPoolEvictor
     {
         public int EvictAllCalls { get; private set; }
@@ -278,10 +333,13 @@ public class IdleModelReleaseTests
 
         public Exception? ExceptionToThrow { get; set; }
 
+        public Exception? PoolSweepException { get; set; }
+
         public Task EvictAllIdleAsync(CancellationToken cancellationToken = default)
         {
             EvictAllCalls++;
-            return ExceptionToThrow is null ? Task.CompletedTask : Task.FromException(ExceptionToThrow);
+            Exception? failure = PoolSweepException ?? ExceptionToThrow;
+            return failure is null ? Task.CompletedTask : Task.FromException(failure);
         }
 
         public Task<int> TrimToVramBudgetAsync(long targetVramMb, CancellationToken cancellationToken = default)
