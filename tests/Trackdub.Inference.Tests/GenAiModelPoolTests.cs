@@ -513,19 +513,17 @@ public class GenAiModelPoolTests
             EstimatedVramMb = 80,
         };
 
-        GenAiModelLease held = await pool.GetLeaseAsync(Key("a", estimatedMb: 80), CancellationToken.None);
+        using GenAiModelLease held = await pool.GetLeaseAsync(Key("a", estimatedMb: 80), CancellationToken.None);
 
-        // Busy GenAI refuses eviction: the ONNX acquire cancels rather than fitting.
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => admission.GetLeaseAsync(
-                onnxKey, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()), cts.Token));
+        // The 80 MB request cannot fit while the 80 MB GenAI lease is held. Follow the
+        // same acquire through release instead of racing cancellation against stall detection.
+        Task<SessionLease> pending = admission.GetLeaseAsync(
+            onnxKey, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()), CancellationToken.None);
+        Assert.False(pending.IsCompleted, "Admission should wait for the busy GenAI lease.");
         Assert.Equal(0, created[0].DisposeCount);
 
         held.Dispose();
-        using SessionLease onnx = await admission.GetLeaseAsync(
-            onnxKey, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()),
-            CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        using SessionLease onnx = await pending.AwaitWithHangGuard("admission did not complete after the busy lease was released");
         Assert.Equal(1, created[0].DisposeCount);
         Assert.NotNull(onnx.Session);
     }
