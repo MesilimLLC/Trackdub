@@ -123,7 +123,6 @@ public sealed class LocalModelCacheRecordStoreTests : IDisposable
         Assert.Equal(artifact, Assert.Single(result.FailedOptionalArtifactPaths!));
     }
 
-
     [Fact]
     public async Task Registrar_replaces_normalized_root_and_invalidates_stale_variants()
     {

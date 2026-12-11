@@ -1,5 +1,6 @@
 using Trackdub.Composition.Runtime;
 using Trackdub.Domain;
+using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Infrastructure.Persistence.Repositories;
 using Trackdub.Infrastructure.Settings;
 using Trackdub.TestDoubles;
@@ -48,5 +49,46 @@ public sealed partial class ModelDownloadOrchestratorTests
         Assert.True((await orchestrator.DownloadAsync(modelId, "fp16", progress: null, cancellationToken: ct)).Success);
         Assert.Null(Assert.Single(await store.LoadAsync(ct)).FailedOptionalArtifactPaths);
         Assert.Empty(downloader.Destinations);
+    }
+
+    [Fact]
+    public async Task Incomplete_hash_verification_never_clears_a_cached_optional_failure()
+    {
+        const string modelId = "example/model";
+        const string optionalPath = "onnx/model_fp16.onnx";
+        var ct = TestContext.Current.CancellationToken;
+        string defaultHash = Sha256Hex("hello");
+        var (registry, storagePaths) = CreateRegistryWithOptionalVariantHashes(defaultHash, Sha256Hex("correct"));
+        string root = Path.Join(storagePaths.ModelCacheDirectory, "example", "model");
+        Directory.CreateDirectory(Path.Join(root, "onnx"));
+        await File.WriteAllTextAsync(Path.Join(root, "onnx/model.onnx"), "hello", ct);
+        await File.WriteAllTextAsync(Path.Join(root, optionalPath), "damaged", ct);
+        await File.WriteAllTextAsync(Path.Join(root, "tokenizer.json"), "{}", ct);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        await store.SaveAsync([new LocalModelCacheRecord(modelId, root, "main", defaultHash, DateTimeOffset.UtcNow)
+        {
+            FailedOptionalArtifactPaths = [optionalPath]
+        }], ct);
+        var downloader = new CaptureDestinationDownloader();
+        using var orchestrator = new ModelDownloadOrchestrator(registry, store, downloader, storagePaths,
+            hashVerifier: new IncompleteHashVerifier());
+
+        var result = await orchestrator.DownloadAsync(modelId, "fp16", progress: null, cancellationToken: ct);
+
+        Assert.False(result.Success);
+        Assert.Equal(IncompleteHashVerifier.Failure, result.FailureReason);
+        Assert.Equal(optionalPath, Assert.Single(Assert.Single(await store.LoadAsync(ct)).FailedOptionalArtifactPaths!));
+        Assert.Empty(downloader.Destinations);
+    }
+
+    private sealed class IncompleteHashVerifier : IModelHashVerifier
+    {
+        public const string Failure = "Required model file is no longer available.";
+
+        public Task<HashVerificationResult> VerifyAsync(ModelManifest manifest, string filePath, CancellationToken cancellationToken = default) =>
+            VerifyAsync(manifest.Sha256, filePath, cancellationToken);
+
+        public Task<HashVerificationResult> VerifyAsync(string? expectedSha256, string filePath, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new HashVerificationResult(false, false, expectedSha256, null, Failure));
     }
 }

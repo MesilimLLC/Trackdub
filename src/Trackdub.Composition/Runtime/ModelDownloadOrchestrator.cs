@@ -107,21 +107,12 @@ public sealed partial class ModelDownloadOrchestrator(
                     // Files exist on disk, but the manifest may carry per-file hashes.
                     // Re-verify so a corrupt-but-present model falls through to re-download
                     // rather than being served as Installed.
-                    var (failedPath, hashResult) = await VerifyRequiredFilesAsync(
-                        entry, installedRootDirectory, precomputedRequiredFiles, cancellationToken).ConfigureAwait(false);
-
-                    if (hashResult.WasVerified && !hashResult.IsValid)
+                    ModelDownloadResult? installedResult = await CheckInstalledHashesForDownloadAsync(
+                        entry, new InstalledModelFiles(selectedRecord, installedRootDirectory, precomputedRequiredFiles, gatedState), cancellationToken)
+                        .ConfigureAwait(false);
+                    if (installedResult is not null)
                     {
-                        await RecordInstalledHashFailureAsync(entry, installedRootDirectory, failedPath, cancellationToken).ConfigureAwait(false);
-                        logger?.LogWarning($"Model '{modelId}' file '{failedPath}' failed hash verification (expected {hashResult.ExpectedSha256}, actual {hashResult.ActualSha256}). Repair is required.");
-                        // Fall through to the download path below.
-                        // Reset deltaFiles to null so all required files are re-downloaded, not just the empty delta.
-                        deltaFiles = null;
-                    }
-                    else
-                    {
-                        await ClearVerifiedOptionalArtifactsAsync(selectedRecord, entry, precomputedRequiredFiles, cancellationToken).ConfigureAwait(false);
-                        return new ModelDownloadResult(modelId, true, gatedState, null);
+                        return installedResult;
                     }
                 }
                 else
