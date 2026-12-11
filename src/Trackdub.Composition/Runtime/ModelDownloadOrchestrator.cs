@@ -210,7 +210,7 @@ public sealed partial class ModelDownloadOrchestrator(
                     string hashFailureReason = $"Hash verification failed for '{hashRelativePath}': {hashResult.FailureReason}";
                     logger?.LogError($"Model download failed for '{modelId}': {hashFailureReason}");
                     EmitStateChange(modelId, ModelCacheState.Downloading, ModelCacheState.Corrupt, hashFailureReason);
-                    await RecordDownloadedHashFailureAsync(entry, modelRootDirectory, (hashRelativePath, optionalRepairFiles is not null), cancellationToken)
+                    await RecordDownloadedHashFailureAsync(entry, modelRootDirectory, (hashRelativePath, optionalRepairFiles, deltaFiles), cancellationToken)
                         .ConfigureAwait(false);
                     return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, hashFailureReason);
                 }

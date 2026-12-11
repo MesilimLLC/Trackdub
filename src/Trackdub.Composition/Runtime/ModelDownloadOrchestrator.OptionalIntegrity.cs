@@ -50,9 +50,9 @@ public sealed partial class ModelDownloadOrchestrator
     private Task RecordDownloadedHashFailureAsync(
         BundledModelManifestEntry entry,
         string rootDirectory,
-        (string Path, bool OptionalRepair) failure,
+        (string Path, IReadOnlyList<string>? OptionalRepairFiles, IReadOnlyList<string>? DeltaFiles) failure,
         CancellationToken cancellationToken) =>
-        failure.OptionalRepair
+        failure.OptionalRepairFiles is not null || failure.DeltaFiles is not null
             ? RecordInstalledHashFailureAsync(entry, rootDirectory, failure.Path, cancellationToken)
             : SetModelIntegrityStateAsync(entry.ModelId, integrityFailed: true, entry, rootDirectory, cancellationToken);
 

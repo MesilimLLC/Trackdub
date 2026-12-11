@@ -119,6 +119,37 @@ public sealed partial class ModelDownloadOrchestratorTests
         }
     }
 
+
+    [Fact]
+    public async Task Delta_download_hash_mismatch_on_optional_file_keeps_default_runnable()
+    {
+        const string modelId = "example/model";
+        const string defaultPath = "onnx/model.onnx";
+        const string optionalPath = "onnx/model_fp16.onnx";
+        var ct = TestContext.Current.CancellationToken;
+        string defaultHash = Sha256Hex("hello");
+        var (registry, paths) = CreateRegistryWithOptionalVariantHashes(defaultHash, Sha256Hex("correct optional graph"));
+        string root = Path.Join(paths.ModelCacheDirectory, "example", "model");
+        Directory.CreateDirectory(Path.Join(root, "onnx"));
+        await File.WriteAllTextAsync(Path.Join(root, defaultPath), "hello", ct);
+        await File.WriteAllTextAsync(Path.Join(root, "tokenizer.json"), "{}", ct);
+        var store = new LocalModelCacheRecordStore(paths);
+        await store.SaveAsync([new LocalModelCacheRecord(modelId, root, "main", defaultHash, DateTimeOffset.UtcNow)], ct);
+        var downloader = new CaptureDestinationDownloader();
+        using var orchestrator = new ModelDownloadOrchestrator(registry, store, downloader, paths);
+
+        var result = await orchestrator.DownloadAsync(modelId, "fp16", progress: null, cancellationToken: ct);
+
+        Assert.False(result.Success);
+        Assert.Contains("Hash verification failed", result.FailureReason, StringComparison.Ordinal);
+        Assert.Equal(optionalPath, Assert.Single(downloader.HubDownloads));
+        var record = Assert.Single(await store.LoadAsync(ct));
+        Assert.False(record.IntegrityFailed);
+        Assert.Equal(optionalPath, Assert.Single(record.FailedOptionalArtifactPaths!));
+        Assert.True((await orchestrator.DownloadAsync(modelId, cancellationToken: ct)).Success);
+        Assert.Equal(optionalPath, Assert.Single(downloader.HubDownloads));
+    }
+
     private sealed class IncompleteHashVerifier : IModelHashVerifier
     {
         public const string Failure = "Required model file is no longer available.";
