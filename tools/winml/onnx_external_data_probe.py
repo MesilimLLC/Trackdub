@@ -100,13 +100,28 @@ def all_node_lists(model):
             yield graph.node
 
 
+def function_tensors(function):
+    for attr in function.attribute_proto:
+        yield from attribute_tensors(attr)
+    for node in function.node:
+        for attr in node.attribute:
+            yield from attribute_tensors(attr)
+
+
+def model_tensors(model):
+    yield from graph_tensors(model.graph)
+    for function in model.functions:
+        yield from function_tensors(function)
+
+
+
 def location_entries(tensor):
     return [entry for entry in tensor.external_data if entry.key == "location"]
 
 
 def list_locations(model):
     seen = []
-    for tensor in graph_tensors(model.graph):
+    for tensor in model_tensors(model):
         for entry in location_entries(tensor):
             if entry.value and entry.value not in seen:
                 seen.append(entry.value)
@@ -118,7 +133,7 @@ def rewrite_locations(model, path, values):
     if len(values) % 2:
         raise SystemExit("--rewrite needs OLD NEW pairs")
     mapping = dict(zip(values[::2], values[1::2]))
-    for tensor in graph_tensors(model.graph):
+    for tensor in model_tensors(model):
         for entry in location_entries(tensor):
             entry.value = mapping.get(entry.value, entry.value)
     onnx.save(model, path)
