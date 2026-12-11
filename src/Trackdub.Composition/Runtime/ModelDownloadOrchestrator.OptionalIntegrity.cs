@@ -7,10 +7,11 @@ namespace Trackdub.Composition.Runtime;
 
 public sealed partial class ModelDownloadOrchestrator
 {
-    // Null means a verified mismatch has been recorded and the caller should attempt repair.
-    private async Task<ModelDownloadResult?> CheckInstalledHashesForDownloadAsync(
+    // A null result means a verified mismatch was recorded and repair may proceed.
+    private async Task<(ModelDownloadResult? Result, IReadOnlyList<string>? OptionalRepairFiles)> CheckInstalledHashesForDownloadAsync(
         BundledModelManifestEntry entry,
         InstalledModelFiles installed,
+        string downloadRoot,
         CancellationToken cancellationToken)
     {
         var (failedPath, hashResult) = await VerifyRequiredFilesAsync(
@@ -19,18 +20,41 @@ public sealed partial class ModelDownloadOrchestrator
         if (!hashResult.IsValid)
         {
             if (!hashResult.WasVerified)
-                return new ModelDownloadResult(entry.ModelId, false, installed.State, hashResult.FailureReason);
+                return (new ModelDownloadResult(entry.ModelId, false, installed.State, hashResult.FailureReason), null);
 
             await RecordInstalledHashFailureAsync(entry, installed.RootDirectory, failedPath, cancellationToken).ConfigureAwait(false);
             logger?.LogWarning($"Model '{entry.ModelId}' file '{failedPath}' failed hash verification (expected {hashResult.ExpectedSha256}, actual {hashResult.ActualSha256}). Repair is required.");
-            return null;
+            return (null, ResolveOptionalRepairFiles(entry, installed.RootDirectory, downloadRoot, failedPath));
         }
 
         if (hashResult.WasVerified)
             await ClearVerifiedOptionalArtifactsAsync(installed.Record, entry, installed.RequiredFiles, cancellationToken).ConfigureAwait(false);
 
-        return new ModelDownloadResult(entry.ModelId, true, installed.State, null);
+        return (new ModelDownloadResult(entry.ModelId, true, installed.State, null), null);
     }
+
+    private static IReadOnlyList<string> SelectDownloadFiles(
+        IReadOnlyList<string>? optionalRepairFiles,
+        IReadOnlyList<string>? deltaFiles,
+        IReadOnlyList<string> allRequiredFiles) => optionalRepairFiles ?? deltaFiles ?? allRequiredFiles;
+
+    private static IReadOnlyList<string>? ResolveOptionalRepairFiles(
+        BundledModelManifestEntry entry, string installedRoot, string downloadRoot, string failedPath) =>
+        LocalModelCacheRecordStore.RootsEqual(installedRoot, downloadRoot) && !IsDefaultArtifact(entry, failedPath)
+            ? [failedPath]
+            : null;
+
+    private static bool IsDefaultArtifact(BundledModelManifestEntry entry, string path) =>
+        ModelDownloadManifestFiles.ResolveRequiredFiles(entry).Contains(path, StringComparer.OrdinalIgnoreCase);
+
+    private Task RecordDownloadedHashFailureAsync(
+        BundledModelManifestEntry entry,
+        string rootDirectory,
+        (string Path, bool OptionalRepair) failure,
+        CancellationToken cancellationToken) =>
+        failure.OptionalRepair
+            ? RecordInstalledHashFailureAsync(entry, rootDirectory, failure.Path, cancellationToken)
+            : SetModelIntegrityStateAsync(entry.ModelId, integrityFailed: true, entry, rootDirectory, cancellationToken);
 
     private Task RecordInstalledHashFailureAsync(
         BundledModelManifestEntry entry,
@@ -38,7 +62,7 @@ public sealed partial class ModelDownloadOrchestrator
         string failedPath,
         CancellationToken cancellationToken)
     {
-        if (ModelDownloadManifestFiles.ResolveRequiredFiles(entry).Contains(failedPath, StringComparer.OrdinalIgnoreCase))
+        if (IsDefaultArtifact(entry, failedPath))
         {
             return SetModelIntegrityStateAsync(entry.ModelId, integrityFailed: true, entry, rootDirectory, cancellationToken);
         }

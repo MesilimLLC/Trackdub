@@ -81,6 +81,44 @@ public sealed partial class ModelDownloadOrchestratorTests
         Assert.Empty(downloader.Destinations);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Targeted_optional_repair_never_replaces_healthy_shared_files(bool repairSucceeds)
+    {
+        const string modelId = "example/model";
+        const string optionalPath = "onnx/model_fp16.onnx";
+        string replacement = repairSucceeds ? $"downloaded:{modelId}:{optionalPath}" : "correct optional graph";
+        var ct = TestContext.Current.CancellationToken;
+        string defaultHash = Sha256Hex("hello");
+        var (registry, paths) = CreateRegistryWithOptionalVariantHashes(defaultHash, Sha256Hex(replacement));
+        string root = Path.Join(paths.ModelCacheDirectory, "example", "model");
+        Directory.CreateDirectory(Path.Join(root, "onnx"));
+        await File.WriteAllTextAsync(Path.Join(root, "onnx/model.onnx"), "hello", ct);
+        await File.WriteAllTextAsync(Path.Join(root, optionalPath), "corrupt", ct);
+        await File.WriteAllTextAsync(Path.Join(root, "tokenizer.json"), "existing tokenizer", ct);
+        var store = new LocalModelCacheRecordStore(paths);
+        await store.SaveAsync([new LocalModelCacheRecord(modelId, root, "main", defaultHash, DateTimeOffset.UtcNow)], ct);
+        var downloader = new CaptureDestinationDownloader();
+        using var orchestrator = new ModelDownloadOrchestrator(registry, store, downloader, paths);
+
+        var result = await orchestrator.DownloadAsync(modelId, "fp16", progress: null, cancellationToken: ct);
+
+        Assert.Equal(repairSucceeds, result.Success);
+        Assert.Equal(optionalPath, Assert.Single(downloader.HubDownloads));
+        Assert.Equal("existing tokenizer", await File.ReadAllTextAsync(Path.Join(root, "tokenizer.json"), ct));
+        var record = Assert.Single(await store.LoadAsync(ct));
+        Assert.False(record.IntegrityFailed);
+        if (repairSucceeds)
+        {
+            Assert.Null(record.FailedOptionalArtifactPaths);
+        }
+        else
+        {
+            Assert.Equal(optionalPath, Assert.Single(record.FailedOptionalArtifactPaths!));
+        }
+    }
+
     private sealed class IncompleteHashVerifier : IModelHashVerifier
     {
         public const string Failure = "Required model file is no longer available.";

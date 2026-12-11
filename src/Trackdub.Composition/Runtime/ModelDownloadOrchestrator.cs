@@ -87,6 +87,7 @@ public sealed partial class ModelDownloadOrchestrator(
             // rather than propagating out of the gate semaphore.
             IReadOnlyList<string>? precomputedRequiredFiles = null;
             IReadOnlyList<string>? deltaFiles = null;
+            IReadOnlyList<string>? optionalRepairFiles = null;
 
             if (gatedState is ModelCacheState.Installed or ModelCacheState.Ready)
             {
@@ -107,9 +108,9 @@ public sealed partial class ModelDownloadOrchestrator(
                     // Files exist on disk, but the manifest may carry per-file hashes.
                     // Re-verify so a corrupt-but-present model falls through to re-download
                     // rather than being served as Installed.
-                    ModelDownloadResult? installedResult = await CheckInstalledHashesForDownloadAsync(
-                        entry, new InstalledModelFiles(selectedRecord, installedRootDirectory, precomputedRequiredFiles, gatedState), cancellationToken)
-                        .ConfigureAwait(false);
+                    (ModelDownloadResult? installedResult, optionalRepairFiles) = await CheckInstalledHashesForDownloadAsync(
+                        entry, new InstalledModelFiles(selectedRecord, installedRootDirectory, precomputedRequiredFiles, gatedState),
+                        modelRootDirectory, cancellationToken).ConfigureAwait(false);
                     if (installedResult is not null)
                     {
                         return installedResult;
@@ -142,8 +143,7 @@ public sealed partial class ModelDownloadOrchestrator(
                 Directory.CreateDirectory(modelRootDirectory);
 
                 IReadOnlyList<string> allRequiredFiles = precomputedRequiredFiles ?? ModelDownloadManifestFiles.ResolveRequiredFiles(entry, variantAlias);
-                IReadOnlyList<string> filesToDownload = deltaFiles ?? allRequiredFiles;
-                int fileCount = filesToDownload.Count;
+                IReadOnlyList<string> filesToDownload = SelectDownloadFiles(optionalRepairFiles, deltaFiles, allRequiredFiles);
                 int fileIndex = 0;
 
                 foreach (string downloadFile in filesToDownload)
@@ -179,7 +179,7 @@ public sealed partial class ModelDownloadOrchestrator(
                     // monotonically across all files instead of resetting per file.
                     IProgress<ModelDownloadProgress>? fileProgress = progress is null
                         ? null
-                        : new AggregateDownloadProgress(progress, fileIndex, fileCount);
+                        : new AggregateDownloadProgress(progress, fileIndex, filesToDownload.Count);
 
                     bool downloaded = await DownloadFileAsync(
                         entry,
@@ -210,7 +210,7 @@ public sealed partial class ModelDownloadOrchestrator(
                     string hashFailureReason = $"Hash verification failed for '{hashRelativePath}': {hashResult.FailureReason}";
                     logger?.LogError($"Model download failed for '{modelId}': {hashFailureReason}");
                     EmitStateChange(modelId, ModelCacheState.Downloading, ModelCacheState.Corrupt, hashFailureReason);
-                    await SetModelIntegrityStateAsync(entry.ModelId, integrityFailed: true, entry, modelRootDirectory, cancellationToken)
+                    await RecordDownloadedHashFailureAsync(entry, modelRootDirectory, (hashRelativePath, optionalRepairFiles is not null), cancellationToken)
                         .ConfigureAwait(false);
                     return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, hashFailureReason);
                 }
