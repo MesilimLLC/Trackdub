@@ -134,17 +134,29 @@ internal static class ConsumerImageArchitecture
 
     private static FileInfo? ResolveEnvLauncher(IEnumerable<string> arguments, IReadOnlyList<DirectoryInfo> searchPath)
     {
+        var paths = new EnvSearchPaths(searchPath);
         using IEnumerator<string> words = arguments.GetEnumerator();
         while (words.MoveNext())
         {
             string word = words.Current;
-            if (IsEnvProgramWord(word)) return ResolveEnvProgram(word, searchPath);
-            if (!EnvOptionsWithOperand.Contains(word)) continue;
-            if (!words.MoveNext()) return null;
-            if (word == "-P") searchPath = ParseSearchPath(words.Current);
+            if (IsEnvProgramWord(word)) return ResolveEnvProgram(word, paths.Effective);
+            if (EnvOptionsWithOperand.Contains(word) && !words.MoveNext()) return null;
+            paths = paths.Apply(word, words.Current);
         }
 
         return null;
+    }
+
+    private readonly record struct EnvSearchPaths(IReadOnlyList<DirectoryInfo> Assigned, IReadOnlyList<DirectoryInfo>? Explicit = null)
+    {
+        public IReadOnlyList<DirectoryInfo> Effective => Explicit ?? Assigned;
+
+        public EnvSearchPaths Apply(string option, string operand) => option switch
+        {
+            "-P" => this with { Explicit = ParseSearchPath(operand) },
+            _ when option.StartsWith("PATH=", StringComparison.Ordinal) => this with { Assigned = ParseSearchPath(option[5..]) },
+            _ => this,
+        };
     }
 
     // Options start with '-' and environment assignments contain '='; the first other word is the program.

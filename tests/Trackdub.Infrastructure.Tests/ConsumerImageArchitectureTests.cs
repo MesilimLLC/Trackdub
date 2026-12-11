@@ -42,6 +42,7 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     public void Read_follows_a_shebang_to_the_elf_interpreter(Architecture expected)
     {
         FileInfo interpreter = WriteElfImage(expected);
+        AssertSingleShebangWord(interpreter);
         FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!{interpreter.FullName}\nimport olive\n"));
 
         Assert.Equal(expected, ConsumerImageArchitecture.Read(interpreter));
@@ -52,6 +53,7 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     public void Read_splits_the_shebang_on_tabs()
     {
         FileInfo interpreter = WriteElfImage(Architecture.Arm64);
+        AssertSingleShebangWord(interpreter);
         FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!{interpreter.FullName}\t-E\n"));
 
         Assert.Equal(Architecture.Arm64, ConsumerImageArchitecture.Read(script));
@@ -80,24 +82,29 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
         Assert.Equal(Architecture.X64, ConsumerImageArchitecture.Read(script, bin.FullName));
     }
 
-    [Fact]
-    public void Read_prefers_the_explicit_env_search_path()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_prefers_the_explicit_env_search_path(bool assignment)
     {
         DirectoryInfo bin = _root.CreateSubdirectory("explicit-bin");
         DirectoryInfo fallback = _root.CreateSubdirectory("fallback-bin");
         File.Copy(WriteElfImage(Architecture.Arm64).FullName, Path.Join(bin.FullName, "python3"));
         File.Copy(WriteElfImage(Architecture.X64).FullName, Path.Join(fallback.FullName, "python3"));
-        FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env -S -P {bin.FullName} python3\n"));
+        AssertSingleShebangWord(bin);
+        string option = assignment ? "PATH=" : "-P ";
+        FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env -S {option}{bin.FullName} python3\n"));
 
         Assert.Equal(Architecture.Arm64, ConsumerImageArchitecture.Read(script, fallback.FullName));
     }
 
     [Theory]
-    [InlineData("-a")]
-    [InlineData("--argv0")]
-    public void Read_skips_the_env_argv0_operand(string option)
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_skips_the_env_argv0_operand(bool longOption)
     {
-        DirectoryInfo bin = _root.CreateSubdirectory($"argv0-{option.TrimStart('-')}");
+        string option = longOption ? "--argv0" : "-a";
+        DirectoryInfo bin = _root.CreateSubdirectory("argv0-bin");
         File.Copy(WriteElfImage(Architecture.Arm64).FullName, Path.Join(bin.FullName, "python3"));
         FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env -S {option} custom-argv0 python3\n"));
 
@@ -109,6 +116,7 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "A rooted '/...' program path is fully qualified only on Unix.");
         FileInfo interpreter = WriteElfImage(Architecture.Arm64);
+        AssertSingleShebangWord(interpreter);
         FileInfo script = WriteBytes(Encoding.UTF8.GetBytes($"#!/usr/bin/env {interpreter.FullName}\n"));
 
         Assert.Equal(Architecture.Arm64, ConsumerImageArchitecture.Read(script, Path.Join(_root.FullName, "empty")));
@@ -123,6 +131,7 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
         string x64 = WriteBundle(userDataRoot, "linux-x64", fileName);
         WriteBundle(userDataRoot, "linux-arm64", fileName);
         FileInfo interpreter = WriteElfImage(Architecture.X64);
+        AssertSingleShebangWord(interpreter);
         FileInfo olive = WriteBytes(Encoding.UTF8.GetBytes($"#!{interpreter.FullName}\nimport olive\n"));
 
         Assert.Equal("linux-x64", OliveRecipePreparation.TrtRtxRuntimeIdentifier(olive));
@@ -141,6 +150,9 @@ public sealed class ConsumerImageArchitectureTests : IDisposable
         Assert.Equal(x64, OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null, WritePeImage(Machine.Amd64)));
         Assert.Equal(arm64, OliveRecipePreparation.FindTrtRtxProviderLibrary(userDataRoot, _ => null, WritePeImage(Machine.Arm64)));
     }
+
+    private static void AssertSingleShebangWord(FileSystemInfo entry) =>
+        Assert.SkipUnless(!entry.FullName.Any(char.IsWhiteSpace), "This unquoted shebang fixture needs a whitespace-free temp path.");
 
     public void Dispose() => _root.Delete(recursive: true);
 
