@@ -52,6 +52,40 @@ public sealed partial class ModelDownloadOrchestratorTests
     }
 
     [Fact]
+    public async Task Offline_mixed_hash_failure_blocks_default_even_when_the_optional_file_is_first()
+    {
+        const string modelId = "example/model";
+        const string defaultPath = "onnx/model.onnx";
+        const string optionalPath = "onnx/model_fp16.onnx";
+        var ct = TestContext.Current.CancellationToken;
+        string defaultHash = Sha256Hex("expected default");
+        var (registry, paths) = CreateRegistryWithOptionalVariantHashes(defaultHash, Sha256Hex("expected optional"),
+            includeDefaultGraphInVariant: true);
+        var requiredFiles = ModelDownloadManifestFiles.ResolveRequiredFiles(registry.Entries.Single(), "fp16");
+        Assert.Equal(["tokenizer.json", optionalPath, defaultPath], requiredFiles);
+
+        string root = Path.Join(paths.ModelCacheDirectory, "example", "model");
+        Directory.CreateDirectory(Path.Join(root, "onnx"));
+        await File.WriteAllTextAsync(Path.Join(root, defaultPath), "damaged default", ct);
+        await File.WriteAllTextAsync(Path.Join(root, optionalPath), "damaged optional", ct);
+        await File.WriteAllTextAsync(Path.Join(root, "tokenizer.json"), "{}", ct);
+        var store = new LocalModelCacheRecordStore(paths);
+        await store.SaveAsync([new LocalModelCacheRecord(modelId, root, "main", defaultHash, DateTimeOffset.UtcNow)], ct);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = true }, ct);
+        var downloader = new CaptureDestinationDownloader();
+        using var orchestrator = new ModelDownloadOrchestrator(registry, store, downloader, paths, settingsService: settings);
+
+        var result = await orchestrator.DownloadAsync(modelId, "fp16", progress: null, cancellationToken: ct);
+
+        Assert.False(result.Success);
+        Assert.Empty(downloader.Destinations);
+        var rejected = Assert.Single(await store.LoadAsync(ct));
+        Assert.True(rejected.IntegrityFailed);
+        Assert.NotNull(ModelArtifactIntegrity.DescribeFailure(rejected, [defaultPath]));
+    }
+
+    [Fact]
     public async Task Incomplete_hash_verification_never_clears_a_cached_optional_failure()
     {
         const string modelId = "example/model";
@@ -147,6 +181,67 @@ public sealed partial class ModelDownloadOrchestratorTests
         Assert.Equal(optionalPath, Assert.Single(record.FailedOptionalArtifactPaths!));
         Assert.True((await orchestrator.DownloadAsync(modelId, cancellationToken: ct)).Success);
         Assert.Equal(optionalPath, Assert.Single(downloader.HubDownloads));
+    }
+
+    private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistryWithOptionalVariantHashes(
+        string sha256,
+        string optionalVariantHash, bool includeDefaultGraphInVariant = false)
+    {
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string manifestPath = Path.Join(storagePaths.ModelCacheDirectory, "_orch", "manifest-optional-hashes.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+        Directory.CreateDirectory(Path.Join(storagePaths.ModelCacheDirectory, "example-model"));
+        string variantDownloadFiles = includeDefaultGraphInVariant
+            ? """ "download_files": [ "onnx/model_fp16.onnx", "onnx/model.onnx" ], """
+            : string.Empty;
+        File.WriteAllText(
+            manifestPath,
+            $$"""
+            {
+              "models": [
+                {
+                  "model_id": "example/model",
+                  "task": "tts",
+                  "engine_family": "example-tts",
+                  "capabilities": [ "tts" ],
+                  "language_coverage": {
+                    "target_languages": [ "en" ]
+                  },
+                  "tier": "balanced",
+                  "license": "MIT",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": true,
+                  "requires_attribution": false,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "source_url": "https://huggingface.co/example/model",
+                  "revision": "main",
+                  "sha256": "{{sha256}}",
+                  "aliases": [ "example" ],
+                  "root_path": "../example-model",
+                  "benchmark_entry": "onnx/model.onnx",
+                  "download_files": [ "tokenizer.json" ],
+                  "download_file_hashes": {
+                    "onnx/model_fp16.onnx": "{{optionalVariantHash}}"
+                  },
+                  "variants": [
+                    {
+                      "alias": "default",
+                      "entry_path": "onnx/model.onnx",
+                      "is_default": true
+                    },
+                    {
+                      "alias": "fp16", {{variantDownloadFiles}}
+                      "entry_path": "onnx/model_fp16.onnx"
+                    }
+                  ]
+                }
+              ]
+            }
+            """);
+
+        return (ClearedManifestRegistry.Load(manifestPath), storagePaths);
     }
 
     private sealed class IncompleteHashVerifier : IModelHashVerifier

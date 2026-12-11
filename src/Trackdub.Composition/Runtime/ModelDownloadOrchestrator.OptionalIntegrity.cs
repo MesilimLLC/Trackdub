@@ -44,6 +44,10 @@ public sealed partial class ModelDownloadOrchestrator
             ? [failedPath]
             : null;
 
+    private static bool IsVerifiedDefaultArtifactFailure(
+        BundledModelManifestEntry entry, HashVerificationResult result, string path) =>
+        result.WasVerified && IsDefaultArtifact(entry, path);
+
     private static bool IsDefaultArtifact(BundledModelManifestEntry entry, string path) =>
         ModelDownloadManifestFiles.ResolveRequiredFiles(entry).Contains(path, StringComparer.OrdinalIgnoreCase);
 

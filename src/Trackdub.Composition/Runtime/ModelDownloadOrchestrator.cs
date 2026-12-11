@@ -495,6 +495,9 @@ public sealed partial class ModelDownloadOrchestrator(
             await RequiredModelFileHashVerifier.VerifyAsync(candidates, hashVerifier, cancellationToken).ConfigureAwait(false);
         (RequiredModelFileHashVerifier.Candidate Candidate, HashVerificationResult Result)? firstFailure =
             results.Where(item => !item.Result.IsValid)
+                // A confirmed failure shared with the default variant must take precedence
+                // over an optional failure, regardless of the selected variant's file order.
+                .OrderByDescending(item => IsVerifiedDefaultArtifactFailure(entry, item.Result, item.Candidate.RelativePath))
                 .Select(item => ((RequiredModelFileHashVerifier.Candidate Candidate, HashVerificationResult Result)?)item)
                 .FirstOrDefault();
         if (firstFailure is { } failed)
