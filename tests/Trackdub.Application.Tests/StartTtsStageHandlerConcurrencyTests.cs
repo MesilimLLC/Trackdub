@@ -53,6 +53,47 @@ public sealed class StartTtsStageHandlerConcurrencyTests
     }
 
     [Fact]
+    public async Task HandleAsync_WorkspaceSettingChanged_AppliesToNextRun()
+    {
+        var engine = new ConcurrencyTrackingEngine(TimeSpan.FromMilliseconds(80));
+        var stageRunStore = new FakeProjectStageRunStore();
+        var context = new MutableWorkspaceContext
+        {
+            Settings = StudioSettings.Default with { TtsMaxConcurrency = 1 }
+        };
+        var artifactStore = new FakeArtifactStore();
+        var mediaRepository = new FakeMediaAssetRepository();
+        var takeRepository = new FakeTtsTakeRepository();
+        using var handler = new StartTtsStageHandler(
+            engine,
+            new FakeVoiceCatalog(),
+            artifactStore,
+            new FakeFileFingerprintService(new FileFingerprint("tts-hash", 42, DateTimeOffset.UtcNow)),
+            mediaRepository,
+            takeRepository,
+            stageRunStore,
+            logger: null,
+            commitBoundary: TestAtomicCommitBoundary.Create(null, takeRepository, artifactStore, mediaRepository),
+            executionOptions: new TtsExecutionOptions(8, 0),
+            workspaceContext: context);
+
+        await handler.HandleAsync(
+            CreateMultiSegmentRequest(segmentCount: 4, voiceId: "af_heart"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, engine.PeakConcurrency);
+
+        context.Settings = context.Settings with { TtsMaxConcurrency = 4 };
+        engine.Reset();
+
+        await handler.HandleAsync(
+            CreateMultiSegmentRequest(segmentCount: 8, voiceId: "af_heart"),
+            TestContext.Current.CancellationToken);
+        Assert.True(
+            engine.PeakConcurrency > 1,
+            $"Expected the updated cap to allow concurrency, got peak {engine.PeakConcurrency}.");
+    }
+
+    [Fact]
     public async Task HandleAsync_PartialFailureUnderCap_StillRecordsPartiallyCompleted()
     {
         // C8 coherence under the new cap: a failing engine under concurrency 1 still yields
@@ -200,6 +241,13 @@ public sealed class StartTtsStageHandlerConcurrencyTests
             PreferredModelAlias: preferredModelAlias);
     }
 
+    private sealed class MutableWorkspaceContext : ITranscriptWorkspaceContext
+    {
+        public string ProjectRootPath => "C:\\project";
+
+        public StudioSettings Settings { get; set; } = StudioSettings.Default;
+    }
+
     /// <summary>Engine that tracks the peak number of simultaneous synthesis calls.</summary>
     private sealed class ConcurrencyTrackingEngine(TimeSpan workDelay) : FakeTtsEngine
     {
@@ -211,6 +259,15 @@ public sealed class StartTtsStageHandlerConcurrencyTests
         public int PeakConcurrency => peakConcurrency;
 
         public int CompletedCount => completedCount;
+
+        public void Reset()
+        {
+            lock (gate)
+            {
+                peakConcurrency = 0;
+                completedCount = 0;
+            }
+        }
 
         public override async Task<TtsSynthesisResult> SynthesizeAsync(
             TtsSynthesisRequest request,

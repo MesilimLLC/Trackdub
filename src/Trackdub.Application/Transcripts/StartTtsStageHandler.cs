@@ -59,7 +59,8 @@ public sealed class StartTtsStageHandler(
     IRuntimePlanningPreferences? runtimePlanningPreferences = null,
     IAtomicRevisionCommitBoundary? commitBoundary = null,
     TtsExecutionOptions? executionOptions = null,
-    ITtsAcceleratorPlacementResolver? placementResolver = null)
+    ITtsAcceleratorPlacementResolver? placementResolver = null,
+    ITranscriptWorkspaceContext? workspaceContext = null)
     : IDisposable
 {
     private const string TtsAudioPostProcessVersion = "tts-audio-trim-v1";
@@ -307,12 +308,11 @@ public sealed class StartTtsStageHandler(
             !(request.RequirePreferredExecutionProvider &&
               request.PreferredExecutionProvider is ExecutionProviderKind.Cpu or ExecutionProviderKind.Dnnl);
         long? deviceVramMb = placement?.DeviceVramMb;
-        int effectiveMaxConcurrency = executionOptions.ResolveEffectiveConcurrency(
-            modelAlias,
-            acceleratorRouted,
-            deviceVramMb);
+        // Rebuild per run: the project can stay open while Settings changes.
+        TtsExecutionOptions currentExecutionOptions = TtsRunExecutionOptions.Rebuild(executionOptions, workspaceContext);
+        int effectiveMaxConcurrency = currentExecutionOptions.ResolveEffectiveConcurrency(modelAlias, acceleratorRouted, deviceVramMb);
         logger?.LogInformation(
-            $"TTS parallelism: {effectiveMaxConcurrency} (configured {executionOptions.ConfiguredMaxConcurrency?.ToString() ?? "default"}, device VRAM {deviceVramMb?.ToString(CultureInfo.InvariantCulture) ?? "unknown"} MB, host max VRAM {executionOptions.MaxAcceleratorVramMb} MB, accelerator {acceleratorRouted}, model '{modelAlias ?? "default stock"}').");
+            $"TTS parallelism: {effectiveMaxConcurrency} (configured {currentExecutionOptions.ConfiguredMaxConcurrency?.ToString() ?? "default"}, device VRAM {deviceVramMb?.ToString(CultureInfo.InvariantCulture) ?? "unknown"} MB, host max VRAM {currentExecutionOptions.MaxAcceleratorVramMb} MB, accelerator {acceleratorRouted}, model '{modelAlias ?? "default stock"}').");
         return effectiveMaxConcurrency;
     }
 

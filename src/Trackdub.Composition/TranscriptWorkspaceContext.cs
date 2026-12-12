@@ -56,6 +56,17 @@ public sealed class TranscriptWorkspaceContext : ITranscriptWorkspaceContext
         initialized = true;
     }
 
+    /// <summary>
+    /// Replaces the settings snapshot used by scoped workspace services. Services that read the
+    /// snapshot per operation, such as TTS concurrency, see the change on their next operation.
+    /// </summary>
+    public void UpdateSettings(StudioSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ThrowIfNotInitialized();
+        this.settings = settings;
+    }
+
     private void ThrowIfNotInitialized()
     {
         if (!initialized)
