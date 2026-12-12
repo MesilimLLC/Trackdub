@@ -6,6 +6,10 @@ namespace Trackdub.Application.Transcripts;
 /// Rebuilds the TTS execution options for one run from the current workspace settings, so a
 /// concurrency change applies to the next run in an open project without reopening it.
 /// </summary>
+/// <remarks>
+/// The workspace snapshot wins when the caller has one. The baseline is used only when there
+/// is no workspace context; a null workspace value means the default concurrency.
+/// </remarks>
 internal static class TtsRunExecutionOptions
 {
     public static TtsExecutionOptions Rebuild(
