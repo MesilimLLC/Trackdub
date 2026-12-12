@@ -150,6 +150,7 @@ public sealed class JsonStudioSettingsService(
             RecentProjects = recentProjects,
             TtsTiming = NormalizeTtsTiming(settings.TtsTiming),
             TtsMaxConcurrency = NormalizeTtsMaxConcurrency(settings.TtsMaxConcurrency),
+            CpuInferenceMaxConcurrency = NormalizeCpuInferenceMaxConcurrency(settings.CpuInferenceMaxConcurrency),
             TranscriptConfidenceThreshold = NormalizeConfidenceThreshold(settings.TranscriptConfidenceThreshold),
             AsrModelOverride = NormalizeAsrModelOverride(settings.AsrModelOverride),
             TranslationModelOverride = NormalizeTranslationModelOverride(settings.TranslationModelOverride),
@@ -327,6 +328,9 @@ public sealed class JsonStudioSettingsService(
 
     private static int? NormalizeTtsMaxConcurrency(int? configured) =>
         configured is int value && value > 0 ? Math.Min(value, 8) : null;
+
+    private static int? NormalizeCpuInferenceMaxConcurrency(int? configured) =>
+        configured is int value && value is >= 1 and <= 64 ? value : null;
 
     private static double NormalizeConfidenceThreshold(double threshold) =>
         double.IsFinite(threshold) && threshold is >= 0d and <= 1d
