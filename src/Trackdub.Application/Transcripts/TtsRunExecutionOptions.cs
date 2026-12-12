@@ -3,12 +3,11 @@ using Trackdub.Contracts;
 namespace Trackdub.Application.Transcripts;
 
 /// <summary>
-/// Rebuilds the TTS execution options for one run from the current workspace settings, so a
-/// concurrency change applies to the next run in an open project without reopening it.
+/// Returns the TTS execution options captured when the workspace opened.
 /// </summary>
 /// <remarks>
-/// The workspace snapshot wins when the caller has one. The baseline is used only when there
-/// is no workspace context; a null workspace value means the default concurrency.
+/// TTS concurrency stays at the captured value for the open project. A settings change applies
+/// only after the project is reopened, so live workspace settings do not replace the baseline.
 /// </remarks>
 internal static class TtsRunExecutionOptions
 {
@@ -16,17 +15,8 @@ internal static class TtsRunExecutionOptions
         TtsExecutionOptions baseline,
         ITranscriptWorkspaceContext? workspaceContext)
     {
-        if (workspaceContext is null)
-        {
-            return baseline;
-        }
-
-        int? configured = workspaceContext.Settings.TtsMaxConcurrency;
-        return baseline with
-        {
-            ConfiguredMaxConcurrency = configured is int value && value >= TtsExecutionOptions.MinConcurrency
-                ? Math.Min(value, TtsExecutionOptions.AbsoluteMaxConcurrency)
-                : null
-        };
+        // Keep the open-workspace snapshot. Do not rebuild from live settings during a run.
+        _ = workspaceContext;
+        return baseline;
     }
 }
