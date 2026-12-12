@@ -144,4 +144,13 @@ public static class TrackdubEnvironmentVariables
     /// <summary>Every classified variable name.</summary>
     public static IReadOnlySet<string> AllNames { get; } =
         All.Select(variable => variable.Name).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// True when a kill-switch variable holds "0" or "false". Shared by the engine auto-warm
+    /// and resident warm-up switches so both accept the same values.
+    /// </summary>
+    public static bool IsDisabledValue(string? value) =>
+        value is not null
+        && (value.Trim() == "0"
+            || value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase));
 }

@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.ModelManifest;
 
@@ -111,7 +112,8 @@ public sealed class EngineAutoWarmCoordinator : IEngineAutoWarmQueue, IDisposabl
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (IsDisabled(readEnvironment(DisableEnvironmentVariable)) || Volatile.Read(ref disposed) != 0)
+        if (TrackdubEnvironmentVariables.IsDisabledValue(readEnvironment(DisableEnvironmentVariable))
+            || Volatile.Read(ref disposed) != 0)
         {
             return;
         }
@@ -342,10 +344,6 @@ public sealed class EngineAutoWarmCoordinator : IEngineAutoWarmQueue, IDisposabl
         signal.SetResult();
         return signal;
     }
-
-    private static bool IsDisabled(string? value) =>
-        value is not null
-        && (value.Trim() == "0" || value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase));
 
     public void Dispose()
     {
