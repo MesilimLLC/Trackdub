@@ -57,8 +57,8 @@ public sealed class TranscriptWorkspaceContext : ITranscriptWorkspaceContext
     }
 
     /// <summary>
-    /// Replaces the settings snapshot used by scoped workspace services. Services that read the
-    /// snapshot per operation, such as TTS concurrency, see the change on their next operation.
+    /// Replaces the settings snapshot used by scoped workspace services. Services that resolve the
+    /// snapshot once keep the value they captured when they were created.
     /// </summary>
     public void UpdateSettings(StudioSettings settings)
     {

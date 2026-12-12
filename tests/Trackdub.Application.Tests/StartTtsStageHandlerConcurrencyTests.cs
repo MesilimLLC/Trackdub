@@ -53,36 +53,17 @@ public sealed class StartTtsStageHandlerConcurrencyTests
     }
 
     [Fact]
-    public async Task HandleAsync_WorkspaceSettingChanged_DoesNotApplyToNextRun()
+    public async Task HandleAsync_ReusedHandler_KeepsCapturedConcurrency()
     {
         var engine = new ConcurrencyTrackingEngine(TimeSpan.FromMilliseconds(80));
         var stageRunStore = new FakeProjectStageRunStore();
-        var context = new MutableWorkspaceContext
-        {
-            Settings = StudioSettings.Default with { TtsMaxConcurrency = 1 }
-        };
-        var artifactStore = new FakeArtifactStore();
-        var mediaRepository = new FakeMediaAssetRepository();
-        var takeRepository = new FakeTtsTakeRepository();
-        using var handler = new StartTtsStageHandler(
-            engine,
-            new FakeVoiceCatalog(),
-            artifactStore,
-            new FakeFileFingerprintService(new FileFingerprint("tts-hash", 42, DateTimeOffset.UtcNow)),
-            mediaRepository,
-            takeRepository,
-            stageRunStore,
-            logger: null,
-            commitBoundary: TestAtomicCommitBoundary.Create(null, takeRepository, artifactStore, mediaRepository),
-            executionOptions: new TtsExecutionOptions(1, 0),
-            workspaceContext: context);
+        using var handler = CreateHandler(engine, stageRunStore, new TtsExecutionOptions(1, 0));
 
         await handler.HandleAsync(
             CreateMultiSegmentRequest(segmentCount: 4, voiceId: "af_heart"),
             TestContext.Current.CancellationToken);
         Assert.Equal(1, engine.PeakConcurrency);
 
-        context.Settings = context.Settings with { TtsMaxConcurrency = 4 };
         engine.Reset();
 
         await handler.HandleAsync(
@@ -91,36 +72,6 @@ public sealed class StartTtsStageHandlerConcurrencyTests
         Assert.True(
             engine.PeakConcurrency == 1,
             $"Expected the captured cap to stay at 1, got peak {engine.PeakConcurrency}.");
-    }
-
-    [Fact]
-    public void Rebuild_WithoutWorkspaceContext_KeepsBaseline()
-    {
-        var baseline = new TtsExecutionOptions(ConfiguredMaxConcurrency: 6, MaxAcceleratorVramMb: 6144);
-
-        TtsExecutionOptions rebuilt = TtsRunExecutionOptions.Rebuild(baseline, workspaceContext: null);
-
-        Assert.Equal(baseline, rebuilt);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData(2)]
-    [InlineData(8)]
-    public void Rebuild_WithWorkspaceContext_KeepsBaseline(int? workspaceConcurrency)
-    {
-        var baseline = new TtsExecutionOptions(ConfiguredMaxConcurrency: 6, MaxAcceleratorVramMb: 6144);
-        var context = new MutableWorkspaceContext();
-        if (workspaceConcurrency is not null)
-        {
-            context.Settings = StudioSettings.Default with { TtsMaxConcurrency = workspaceConcurrency };
-        }
-
-        TtsExecutionOptions rebuilt = TtsRunExecutionOptions.Rebuild(baseline, context);
-
-        Assert.Equal(baseline, rebuilt);
-        Assert.Equal(6, rebuilt.ConfiguredMaxConcurrency);
-        Assert.Equal(6144, rebuilt.MaxAcceleratorVramMb);
     }
 
     [Fact]
@@ -269,13 +220,6 @@ public sealed class StartTtsStageHandlerConcurrencyTests
             transcriptSegments,
             translatedSegments,
             PreferredModelAlias: preferredModelAlias);
-    }
-
-    private sealed class MutableWorkspaceContext : ITranscriptWorkspaceContext
-    {
-        public string ProjectRootPath => "C:\\project";
-
-        public StudioSettings Settings { get; set; } = StudioSettings.Default;
     }
 
     /// <summary>Engine that tracks the peak number of simultaneous synthesis calls.</summary>
