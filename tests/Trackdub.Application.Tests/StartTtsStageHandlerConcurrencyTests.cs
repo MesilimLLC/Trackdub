@@ -94,6 +94,36 @@ public sealed class StartTtsStageHandlerConcurrencyTests
     }
 
     [Fact]
+    public void Rebuild_WithoutWorkspaceContext_KeepsBaseline()
+    {
+        var baseline = new TtsExecutionOptions(ConfiguredMaxConcurrency: 6, MaxAcceleratorVramMb: 6144);
+
+        TtsExecutionOptions rebuilt = TtsRunExecutionOptions.Rebuild(baseline, workspaceContext: null);
+
+        Assert.Equal(baseline, rebuilt);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(2, 2)]
+    public void Rebuild_WithWorkspaceContext_ReplacesTheConfiguredConcurrency(
+        int? workspaceConcurrency,
+        int? expectedConcurrency)
+    {
+        var baseline = new TtsExecutionOptions(ConfiguredMaxConcurrency: 6, MaxAcceleratorVramMb: 6144);
+        var context = new MutableWorkspaceContext();
+        if (workspaceConcurrency is not null)
+        {
+            context.Settings = StudioSettings.Default with { TtsMaxConcurrency = workspaceConcurrency };
+        }
+
+        TtsExecutionOptions rebuilt = TtsRunExecutionOptions.Rebuild(baseline, context);
+
+        Assert.Equal(expectedConcurrency, rebuilt.ConfiguredMaxConcurrency);
+        Assert.Equal(6144, rebuilt.MaxAcceleratorVramMb);
+    }
+
+    [Fact]
     public async Task HandleAsync_PartialFailureUnderCap_StillRecordsPartiallyCompleted()
     {
         // C8 coherence under the new cap: a failing engine under concurrency 1 still yields
