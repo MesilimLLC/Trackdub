@@ -386,7 +386,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection": "[11.0.1, )",
-          "Microsoft.Extensions.FileSystemGlobbing": "[11.0.0, )",
+          "Microsoft.Extensions.FileSystemGlobbing": "[11.0.1, )",
           "Trackdub.Application": "[1.0.0, )",
           "Trackdub.Composition": "[1.0.0, )",
           "Trackdub.Licensing": "[1.0.0, )"
@@ -472,9 +472,9 @@
       },
       "Microsoft.Extensions.FileSystemGlobbing": {
         "type": "CentralTransitive",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "Ycwu/y22NK/ZyJpaFRJc4FB88mjOnsttk2AVHaKgEeShq0vodXZ4FJErpMM2Jju3r3t/2VYWrcHuIxj3ZT/aow=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "7PcrseiFGDHt8LAGL1gq8CcGvHH/64/UByj8chrbg1UpI11nIg1vxG03UgbWtMZRA36OPbHd1tft/YaN5CXbWg=="
       },
       "Microsoft.Extensions.Hosting": {
         "type": "CentralTransitive",
@@ -973,7 +973,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection": "[11.0.1, )",
-          "Microsoft.Extensions.FileSystemGlobbing": "[11.0.0, )",
+          "Microsoft.Extensions.FileSystemGlobbing": "[11.0.1, )",
           "Trackdub.Application": "[1.0.0, )",
           "Trackdub.Composition": "[1.0.0, )",
           "Trackdub.Licensing": "[1.0.0, )"
@@ -1049,9 +1049,9 @@
       },
       "Microsoft.Extensions.FileSystemGlobbing": {
         "type": "CentralTransitive",
-        "requested": "[11.0.0, )",
-        "resolved": "11.0.0",
-        "contentHash": "Ycwu/y22NK/ZyJpaFRJc4FB88mjOnsttk2AVHaKgEeShq0vodXZ4FJErpMM2Jju3r3t/2VYWrcHuIxj3ZT/aow=="
+        "requested": "[11.0.1, )",
+        "resolved": "11.0.1",
+        "contentHash": "7PcrseiFGDHt8LAGL1gq8CcGvHH/64/UByj8chrbg1UpI11nIg1vxG03UgbWtMZRA36OPbHd1tft/YaN5CXbWg=="
       },
       "Microsoft.Extensions.Hosting": {
         "type": "CentralTransitive",
