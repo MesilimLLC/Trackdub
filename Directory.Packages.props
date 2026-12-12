@@ -36,7 +36,7 @@
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="11.0.0" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <!--
       SentencePieceTokenizer (used by MadladTokenizerDecoder and OpusTokenizerDecoder) was
       introduced in the 3.x preview line and is not available in the 2.0.0 stable release.
