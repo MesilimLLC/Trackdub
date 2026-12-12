@@ -53,7 +53,7 @@ public sealed class StartTtsStageHandlerConcurrencyTests
     }
 
     [Fact]
-    public async Task HandleAsync_WorkspaceSettingChanged_AppliesToNextRun()
+    public async Task HandleAsync_WorkspaceSettingChanged_DoesNotApplyToNextRun()
     {
         var engine = new ConcurrencyTrackingEngine(TimeSpan.FromMilliseconds(80));
         var stageRunStore = new FakeProjectStageRunStore();
@@ -74,7 +74,7 @@ public sealed class StartTtsStageHandlerConcurrencyTests
             stageRunStore,
             logger: null,
             commitBoundary: TestAtomicCommitBoundary.Create(null, takeRepository, artifactStore, mediaRepository),
-            executionOptions: new TtsExecutionOptions(8, 0),
+            executionOptions: new TtsExecutionOptions(1, 0),
             workspaceContext: context);
 
         await handler.HandleAsync(
@@ -89,8 +89,8 @@ public sealed class StartTtsStageHandlerConcurrencyTests
             CreateMultiSegmentRequest(segmentCount: 8, voiceId: "af_heart"),
             TestContext.Current.CancellationToken);
         Assert.True(
-            engine.PeakConcurrency > 1,
-            $"Expected the updated cap to allow concurrency, got peak {engine.PeakConcurrency}.");
+            engine.PeakConcurrency == 1,
+            $"Expected the captured cap to stay at 1, got peak {engine.PeakConcurrency}.");
     }
 
     [Fact]
@@ -104,11 +104,10 @@ public sealed class StartTtsStageHandlerConcurrencyTests
     }
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData(2, 2)]
-    public void Rebuild_WithWorkspaceContext_ReplacesTheConfiguredConcurrency(
-        int? workspaceConcurrency,
-        int? expectedConcurrency)
+    [InlineData(null)]
+    [InlineData(2)]
+    [InlineData(8)]
+    public void Rebuild_WithWorkspaceContext_KeepsBaseline(int? workspaceConcurrency)
     {
         var baseline = new TtsExecutionOptions(ConfiguredMaxConcurrency: 6, MaxAcceleratorVramMb: 6144);
         var context = new MutableWorkspaceContext();
@@ -119,7 +118,8 @@ public sealed class StartTtsStageHandlerConcurrencyTests
 
         TtsExecutionOptions rebuilt = TtsRunExecutionOptions.Rebuild(baseline, context);
 
-        Assert.Equal(expectedConcurrency, rebuilt.ConfiguredMaxConcurrency);
+        Assert.Equal(baseline, rebuilt);
+        Assert.Equal(6, rebuilt.ConfiguredMaxConcurrency);
         Assert.Equal(6144, rebuilt.MaxAcceleratorVramMb);
     }
 
