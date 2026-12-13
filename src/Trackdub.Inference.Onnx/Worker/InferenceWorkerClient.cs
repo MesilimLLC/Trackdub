@@ -415,14 +415,6 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                     }
 
                     KillQuietly(started);
-                    if (replaced is not null)
-                    {
-                        // Track the dead replacement so DisposeAsync releases its Process and pipe handles.
-                        lock (workerGate)
-                        {
-                            retired.Add(started);
-                        }
-                    }
                 }
             }
         }
