@@ -1,5 +1,6 @@
 using Xunit;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -26,7 +27,7 @@ public sealed class TokenFileCacheRoundTripTests : IDisposable
         const string base64UrlChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
         var segmentGen = Gen.Choose(1, 200)
-            .SelectMany(len => Gen.ArrayOf(len, Gen.Elements(base64UrlChars.ToCharArray())))
+            .SelectMany(len => Gen.Elements(base64UrlChars.ToCharArray()).ArrayOf(len))
             .Select(chars => new string(chars));
 
         var tokenGen = from header in segmentGen

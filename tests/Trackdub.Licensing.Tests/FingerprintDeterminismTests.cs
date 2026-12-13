@@ -2,6 +2,7 @@ using Xunit;
 using System.Security.Cryptography;
 using System.Text;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -14,7 +15,7 @@ public sealed class FingerprintDeterminismTests
 
     private Property Fingerprint_is_deterministic_for_any_input_Property()
     {
-        return Prop.ForAll(Arb.Default.NonEmptyString(), nes =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<NonEmptyString>(), nes =>
         {
             var input = nes.Get;
             var hash1 = ComputeFingerprint(input);

@@ -555,7 +555,7 @@
       },
       "FsCheck": {
         "type": "CentralTransitive",
-        "requested": "[2.16.6, )",
+        "requested": "[3.6.0, )",
         "resolved": "3.6.0",
         "contentHash": "XjZ5sWf/QKLqB9aMKG7FvrT/8Ak2fPo0ygRstindBWZWU8P3EcmvYJ5UkX0daIL4+bZeaiD9ThkftGlIx3ZewQ==",
         "dependencies": {
@@ -1315,7 +1315,7 @@
       },
       "FsCheck": {
         "type": "CentralTransitive",
-        "requested": "[2.16.6, )",
+        "requested": "[3.6.0, )",
         "resolved": "3.6.0",
         "contentHash": "XjZ5sWf/QKLqB9aMKG7FvrT/8Ak2fPo0ygRstindBWZWU8P3EcmvYJ5UkX0daIL4+bZeaiD9ThkftGlIx3ZewQ==",
         "dependencies": {

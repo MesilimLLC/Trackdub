@@ -2,6 +2,7 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Runtime;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Inference.Tests;
 
@@ -33,9 +34,9 @@ public sealed class DeviceEnumeratorClassificationPropertyTests
     [Fact]
     public void GpuClassification_Correctness() =>
         PropertyTestRunner.Run(200, Prop.ForAll(
-            Arb.Default.UInt32(),
+            ArbMap.Default.ArbFor<uint>(),
             adapterFlags => Prop.ForAll(
-                Arb.Default.PositiveInt(),
+                ArbMap.Default.ArbFor<PositiveInt>(),
                 vramRaw => GpuClassification_Correctness_Holds(adapterFlags, vramRaw))));
 
     private bool GpuClassification_Correctness_Holds(uint adapterFlags, PositiveInt vramRaw)
@@ -62,7 +63,7 @@ public sealed class DeviceEnumeratorClassificationPropertyTests
     [Fact]
     public void GpuClassification_BoundaryAt512_IsIntegrated() =>
         PropertyTestRunner.Run(100, Prop.ForAll(
-            Arb.Default.UInt32(),
+            ArbMap.Default.ArbFor<uint>(),
             adapterFlags => GpuClassification_BoundaryAt512_IsIntegrated_Holds(adapterFlags)));
 
     private bool GpuClassification_BoundaryAt512_IsIntegrated_Holds(uint adapterFlags)
@@ -79,7 +80,7 @@ public sealed class DeviceEnumeratorClassificationPropertyTests
     [Fact]
     public void GpuClassification_BoundaryAt513_IsDiscrete() =>
         PropertyTestRunner.Run(100, Prop.ForAll(
-            Arb.Default.UInt32(),
+            ArbMap.Default.ArbFor<uint>(),
             adapterFlags => GpuClassification_BoundaryAt513_IsDiscrete_Holds(adapterFlags)));
 
     private bool GpuClassification_BoundaryAt513_IsDiscrete_Holds(uint adapterFlags)

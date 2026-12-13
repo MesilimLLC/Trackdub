@@ -1,4 +1,5 @@
 using FsCheck;
+using FsCheck.Fluent;
 using Trackdub.Media.Muxing;
 
 namespace Trackdub.Media.Tests;
@@ -14,7 +15,7 @@ public sealed class WatermarkPresenceTests
     public void Watermark_drawtext_present_iff_requires_watermark()
     {
         var property = Prop.ForAll(
-            Arb.Default.Bool(),
+            ArbMap.Default.ArbFor<bool>(),
             OutputHeightArb,
             (requiresWatermark, outputHeight) =>
             {
@@ -34,7 +35,7 @@ public sealed class WatermarkPresenceTests
     public void Watermark_drawtext_present_with_subtitles_iff_requires_watermark()
     {
         var property = Prop.ForAll(
-            Arb.Default.Bool(),
+            ArbMap.Default.ArbFor<bool>(),
             OutputHeightArb,
             (requiresWatermark, outputHeight) =>
             {

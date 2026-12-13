@@ -5,6 +5,8 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
+    <!-- xUnit3003: SidecarWorkerFactAttribute does not forward caller source info (same as Inference.Tests). -->
+    <NoWarn>$(NoWarn);xUnit3003</NoWarn>
   </PropertyGroup>
   <!-- FakeWorker is a standalone console project published on demand by the tests;
        keep its sources out of the test compilation (top-level statements clash). -->
@@ -14,7 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
   <ItemGroup>
