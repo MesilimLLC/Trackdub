@@ -29,8 +29,12 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
             import time
             time.sleep(30)
             sys.exit(0)
+        if mode == "silent":
+            while sys.stdin.buffer.read(4096):
+                pass
+            sys.exit(0)
         with open(os.path.join(d, "stamp")) as f:
-            stamp = f.read() if mode == "ok" else "other-build"
+            stamp = f.read() if mode in ("ok", "hello-then-close") else "other-build"
         inp, out = sys.stdin.buffer, sys.stdout.buffer
         while True:
             header = inp.read(4)
@@ -48,6 +52,12 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
             body = json.dumps(reply).encode()
             out.write(struct.pack("<i", len(body)) + body)
             out.flush()
+            if mode == "hello-then-close":
+                import time
+                time.sleep(1)
+                os.close(1)
+                time.sleep(30)
+                sys.exit(0)
         """;
 
     private readonly string directory;
@@ -82,6 +92,7 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
         InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false });
 
         WorkerHelloResult? afterFailure = await client.TryGetHelloAsync(TestContext.Current.CancellationToken);
+        await client.WaitForRefreshAsync();
 
         Assert.NotNull(afterFailure);
         Assert.Equal(first.OnnxRuntimeVersion, afterFailure.OnnxRuntimeVersion);
@@ -100,6 +111,7 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
         for (int i = 0; i < 4; i++)
         {
             Assert.NotNull(await client.TryGetHelloAsync(TestContext.Current.CancellationToken));
+            await client.WaitForRefreshAsync();
         }
 
         Assert.Equal(2, client.ProcessesStarted);
@@ -108,6 +120,8 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
         // A different tuning snapshot is not covered by the failed one's delay.
         SetMode("ok");
         InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false, UseEcoQos = true });
+        await client.TryGetHelloAsync(TestContext.Current.CancellationToken);
+        await client.WaitForRefreshAsync();
         WorkerHelloResult? refreshed = await client.TryGetHelloAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(refreshed);
@@ -127,6 +141,7 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
         SetMode("mismatch");
         InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false });
         WorkerHelloResult? afterMismatch = await client.TryGetHelloAsync(TestContext.Current.CancellationToken);
+        await client.WaitForRefreshAsync();
 
         Assert.NotNull(afterMismatch);
         Assert.Equal(first.OnnxRuntimeVersion, afterMismatch.OnnxRuntimeVersion);
@@ -134,11 +149,60 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
 
         // With the right executable back, the next idle call refreshes the worker.
         SetMode("ok");
+        await client.TryGetHelloAsync(TestContext.Current.CancellationToken);
+        await client.WaitForRefreshAsync();
         WorkerHelloResult? refreshed = await client.TryGetHelloAsync(TestContext.Current.CancellationToken);
 
         Assert.NotNull(refreshed);
         Assert.Equal("start-3", refreshed.OnnxRuntimeVersion);
         Assert.Equal(0, client.RetiredCount);
+    }
+
+    [Fact]
+    public async Task Silent_refresh_candidate_does_not_delay_requests_to_the_healthy_worker()
+    {
+        await using InferenceWorkerClient client = CreateClient(TimeSpan.FromMinutes(10));
+        WorkerHelloResult first = await StartHealthyAsync(client);
+
+        SetMode("silent");
+        InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false });
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        for (int i = 0; i < 3; i++)
+        {
+            WorkerHelloResult? hello = await client.TryGetHelloAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(first.OnnxRuntimeVersion, hello?.OnnxRuntimeVersion);
+        }
+
+        // The candidate never answers hello (60 second handshake timeout); callers must not wait for it.
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(20), $"Requests took {stopwatch.Elapsed}.");
+
+        // The candidate is started off the request path; it appears shortly after the first call.
+        for (int i = 0; i < 100 && client.ProcessesStarted < 2; i++)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(2, client.ProcessesStarted);
+    }
+
+    [Fact]
+    public async Task Worker_whose_response_stream_closes_after_publication_is_restarted_by_the_next_call()
+    {
+        await using InferenceWorkerClient client = CreateClient(TimeSpan.Zero);
+        await StartHealthyAsync(client);
+
+        SetMode("hello-then-close");
+        InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false });
+        await client.TryGetHelloAsync(TestContext.Current.CancellationToken);
+        await client.WaitForRefreshAsync();
+
+        // The scripted candidate closes stdout one second after its hello.
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        SetMode("ok");
+        WorkerHelloResult? restarted = await client.TryGetHelloAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(restarted);
+        Assert.Equal("start-3", restarted.OnnxRuntimeVersion);
     }
 
     [Fact]
@@ -191,8 +255,33 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
 
     private void SetMode(string mode) => File.WriteAllText(Path.Join(directory, "mode"), mode);
 
-    private static bool HasPython3() =>
-        (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Any(entry => File.Exists(Path.Join(entry, "python3")));
+    private static bool HasPython3()
+    {
+        try
+        {
+            using var probe = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("python3", "--version")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            });
+            if (probe is null)
+            {
+                return false;
+            }
+
+            if (!probe.WaitForExit(TimeSpan.FromSeconds(10)))
+            {
+                probe.Kill(entireProcessTree: true);
+                return false;
+            }
+
+            return probe.ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
 }

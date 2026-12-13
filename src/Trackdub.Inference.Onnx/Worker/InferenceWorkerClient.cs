@@ -107,6 +107,15 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     private readonly object workerGate = new();
     private readonly HashSet<Process> draining = [];
 
+    // Workers whose response stream reached EOF or broke. Such a worker can still accept writes but
+    // can never answer, so it is neither published as a replacement nor selected for requests.
+    private readonly HashSet<Process> channelClosed = [];
+
+    // One tuning refresh at a time, off the request path; cancelled when the client is disposed.
+    private readonly CancellationTokenSource disposeCancellation = new();
+    private Task refreshTask = Task.CompletedTask;
+    private int refreshing;
+
     // A handshaken worker is published as one immutable snapshot so callers on the lock-free fast
     // path never pair a process with another process's handshake.
     private volatile RunningWorker? current;
@@ -289,7 +298,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             {
                 // A worker that is no longer current was replaced; selecting it again would write to a
                 // process already chosen for termination, so repeat the selection instead.
-                if (ReferenceEquals(current?.Process, running) && !draining.Contains(running))
+                if (ReferenceEquals(current?.Process, running) && !draining.Contains(running) && !channelClosed.Contains(running))
                 {
                     pending[id] = new PendingCall(running, completion);
                     break;
@@ -332,6 +341,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             {
                 draining.Remove(candidate);
                 retired.Remove(candidate);
+                channelClosed.Remove(candidate);
             }
         }
 
@@ -347,23 +357,24 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     private async Task<RunningWorker> EnsureStartedAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-        if (current is { } running && IsAlive(running.Process) && !NeedsTuningRefresh(running))
+        if (current is { } running && IsUsable(running.Process))
         {
+            // A stale tuning snapshot is refreshed in the background; this request keeps using the
+            // healthy worker instead of waiting for the replacement's hello.
+            if (NeedsTuningRefresh(running))
+            {
+                StartBackgroundRefresh();
+            }
+
             return running;
         }
 
         await startGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            bool refreshForTuning = false;
-            if (current is { } alreadyRunning && IsAlive(alreadyRunning.Process))
+            if (current is { } alreadyRunning && IsUsable(alreadyRunning.Process))
             {
-                if (!NeedsTuningRefresh(alreadyRunning))
-                {
-                    return alreadyRunning;
-                }
-
-                refreshForTuning = true;
+                return alreadyRunning;
             }
 
             // DisposeAsync may have run while this call waited for the gate.
@@ -380,9 +391,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                     $"The inference worker is not installed (expected {WorkerDirectoryName}/{WorkerExecutableName} next to the application, or {WorkerPathEnvironmentVariable}).");
             }
 
-            // A tuning refresh replaces an idle, healthy worker and is not a crash restart, so it
-            // does not spend the crash-restart budget.
-            if (!refreshForTuning && ++starts > MaxStarts)
+            if (++starts > MaxStarts)
             {
                 unusableReason = $"The inference worker stopped {MaxStarts} times; not restarting it again. Last output: {StderrSnapshot()}";
                 throw new InferenceWorkerException(unusableReason);
@@ -390,23 +399,6 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
 
             IReadOnlyDictionary<string, string> tuningEnvironment =
                 Trackdub.Contracts.Diagnostics.InferenceTuning.Current.ToWorkerEnvironment();
-            if (refreshForTuning)
-            {
-                RunningWorker healthy = current!;
-                try
-                {
-                    return await RefreshAsync(executablePath, healthy, tuningEnvironment, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException && IsAlive(healthy.Process))
-                {
-                    // The refresh is optional: the healthy worker keeps serving, and the same
-                    // tuning snapshot is not retried until the delay passes.
-                    failedRefreshEnvironment = tuningEnvironment;
-                    Volatile.Write(ref refreshRetryAfterTicks, Environment.TickCount64 + (long)RefreshRetryDelay.TotalMilliseconds);
-                    return healthy;
-                }
-            }
-
             Process started = Start(executablePath, tuningEnvironment);
 
             // Crash restart: the previous process is already gone.
@@ -444,6 +436,75 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         }
     }
 
+    private void StartBackgroundRefresh()
+    {
+        if (Interlocked.CompareExchange(ref refreshing, 1, 0) != 0)
+        {
+            return;
+        }
+
+        lock (workerGate)
+        {
+            refreshTask = Task.Run(RefreshInBackgroundAsync, CancellationToken.None);
+        }
+    }
+
+    /// <summary>Completes when the in-flight background refresh, if any, has finished; for tests.</summary>
+    internal Task WaitForRefreshAsync()
+    {
+        lock (workerGate)
+        {
+            return refreshTask;
+        }
+    }
+
+    private async Task RefreshInBackgroundAsync()
+    {
+        try
+        {
+            CancellationToken token = disposeCancellation.Token;
+            await startGate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                if (Volatile.Read(ref disposed) != 0 ||
+                    executablePath is null ||
+                    unusableReason is not null ||
+                    current is not { } healthy ||
+                    !IsUsable(healthy.Process) ||
+                    !NeedsTuningRefresh(healthy))
+                {
+                    return;
+                }
+
+                IReadOnlyDictionary<string, string> tuningEnvironment =
+                    Trackdub.Contracts.Diagnostics.InferenceTuning.Current.ToWorkerEnvironment();
+                try
+                {
+                    await RefreshAsync(executablePath, healthy, tuningEnvironment, token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    // The refresh is optional: the healthy worker keeps serving, and the same
+                    // tuning snapshot is not retried until the delay passes.
+                    failedRefreshEnvironment = tuningEnvironment;
+                    Volatile.Write(ref refreshRetryAfterTicks, Environment.TickCount64 + (long)RefreshRetryDelay.TotalMilliseconds);
+                }
+            }
+            finally
+            {
+                startGate.Release();
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The client was disposed while the refresh waited or ran.
+        }
+        finally
+        {
+            Volatile.Write(ref refreshing, 0);
+        }
+    }
+
     /// <summary>
     /// Starts a replacement for an idle, healthy worker whose tuning is stale. The healthy worker
     /// stays current until the replacement handshakes, so a cancelled or failed refresh leaves it
@@ -462,14 +523,22 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         {
             RunningWorker handshake = await HandshakeAsync(started, isRefresh: true, cancellationToken).ConfigureAwait(false);
             RunningWorker worker = handshake with { TuningEnvironment = tuningEnvironment };
-            handshaken = true;
             lock (workerGate)
             {
+                // A candidate whose response stream already closed can never answer a request.
+                if (channelClosed.Contains(started))
+                {
+                    throw new InferenceWorkerException(
+                        $"The replacement inference worker closed its response stream after the handshake. Output: {StderrSnapshot()}");
+                }
+
                 current = worker;
                 retired.Add(replaced);
                 process = started;
                 draining.Add(replaced);
             }
+
+            handshaken = true;
 
             failedRefreshEnvironment = null;
             KillIfDrained(replaced);
@@ -479,6 +548,11 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         {
             if (!handshaken)
             {
+                lock (workerGate)
+                {
+                    channelClosed.Remove(started);
+                }
+
                 KillQuietly(started);
                 started.Dispose();
             }
@@ -659,6 +733,11 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         }
 
         // The worker exited or its stream broke: every outstanding call fails with what it said.
+        lock (workerGate)
+        {
+            channelClosed.Add(owner);
+        }
+
         reason = $"{reason} Output: {StderrSnapshot()}";
         // Only this process's calls: a replacement worker's requests share the map.
         foreach (PendingCall call in pending.Values.Where(call => ReferenceEquals(call.Owner, owner)))
@@ -705,6 +784,19 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     }
 
     // A disposed handle (a drained replaced worker) reads as exited instead of throwing.
+    private bool IsUsable(Process target)
+    {
+        if (!IsAlive(target))
+        {
+            return false;
+        }
+
+        lock (workerGate)
+        {
+            return !channelClosed.Contains(target);
+        }
+    }
+
     private static bool IsAlive(Process target)
     {
         try
@@ -744,6 +836,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
 
         // Wait out any start in progress so the process it creates is the one killed below.
         // Callers queued behind it then see the disposed flag inside the gate.
+        await disposeCancellation.CancelAsync().ConfigureAwait(false);
         await startGate.WaitAsync().ConfigureAwait(false);
 
         if (process is { } running && IsAlive(running))
@@ -777,6 +870,14 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             old.Dispose();
         }
 
+        Task pendingRefresh;
+        lock (workerGate)
+        {
+            pendingRefresh = refreshTask;
+        }
+
+        await pendingRefresh.ConfigureAwait(false);
+        disposeCancellation.Dispose();
         writeGate.Dispose();
 
         // Not disposed: queued EnsureStartedAsync callers must wake and throw, not hang.
