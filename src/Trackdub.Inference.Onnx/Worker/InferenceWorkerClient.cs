@@ -77,6 +77,10 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     // HasExited, which throws on a disposed Process, so they are released only when the client is.
     private readonly List<Process> retired = [];
 
+    // Guards request registration against the kill of a replaced worker.
+    private readonly object workerGate = new();
+    private readonly HashSet<Process> draining = [];
+
     // A handshaken worker is published as one immutable snapshot so callers on the lock-free fast
     // path never pair a process with another process's handshake.
     private volatile RunningWorker? current;
@@ -247,10 +251,24 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
 
     private async Task<WorkerMessage> SendAsync(string kind, JsonElement payload, CancellationToken cancellationToken)
     {
-        Process running = (await EnsureStartedAsync(cancellationToken).ConfigureAwait(false)).Process;
         long id = Interlocked.Increment(ref nextId);
         var completion = new TaskCompletionSource<WorkerMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
-        pending[id] = new PendingCall(running, completion);
+        Process running;
+        while (true)
+        {
+            running = (await EnsureStartedAsync(cancellationToken).ConfigureAwait(false)).Process;
+            // Registration and the draining check share one lock with the refresh's kill decision,
+            // so a worker being replaced is never killed under a request that just chose it.
+            lock (workerGate)
+            {
+                if (!draining.Contains(running))
+                {
+                    pending[id] = new PendingCall(running, completion);
+                    break;
+                }
+            }
+        }
+
         try
         {
             await WriteAsync(running, new WorkerMessage(id, kind, payload), cancellationToken).ConfigureAwait(false);
@@ -271,6 +289,26 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         finally
         {
             pending.TryRemove(id, out _);
+            KillIfDrained(running);
+        }
+    }
+
+    // A replaced worker keeps serving calls it already owns; the last one to finish stops it.
+    private void KillIfDrained(Process candidate)
+    {
+        bool kill;
+        lock (workerGate)
+        {
+            kill = draining.Contains(candidate) && !pending.Values.Any(call => ReferenceEquals(call.Owner, candidate));
+            if (kill)
+            {
+                draining.Remove(candidate);
+            }
+        }
+
+        if (kill)
+        {
+            KillQuietly(candidate);
         }
     }
 
@@ -323,23 +361,41 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             Process started = Start(executablePath, tuningEnvironment);
             Process? replaced = refreshForTuning ? current?.Process : null;
 
-            current = null;
-            if (process is not null)
+            if (replaced is null)
             {
-                retired.Add(process);
+                // Crash restart: the previous process is already gone.
+                current = null;
+                if (process is not null)
+                {
+                    retired.Add(process);
+                }
+
+                process = started;
             }
 
-            process = started;
+            // A refresh keeps the healthy worker current until the replacement handshakes, so a
+            // cancelled or failed refresh leaves it tracked and usable.
             bool handshaken = false;
             try
             {
                 RunningWorker handshake = await HandshakeAsync(started, cancellationToken).ConfigureAwait(false);
                 RunningWorker worker = handshake with { TuningEnvironment = tuningEnvironment };
                 handshaken = true;
-                current = worker;
                 if (replaced is not null)
                 {
-                    KillQuietly(replaced);
+                    lock (workerGate)
+                    {
+                        current = worker;
+                        retired.Add(replaced);
+                        process = started;
+                        draining.Add(replaced);
+                    }
+
+                    KillIfDrained(replaced);
+                }
+                else
+                {
+                    current = worker;
                 }
 
                 return worker;
@@ -597,6 +653,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         process?.Dispose();
         foreach (Process old in retired)
         {
+            KillQuietly(old);
             old.Dispose();
         }
 

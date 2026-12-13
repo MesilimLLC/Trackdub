@@ -98,4 +98,60 @@ public sealed partial class OnnxExecutionProviderSmokeTesterTests
         Assert.Equal(!requirePreferredProvider, sidecar.AllowTrtInitFallback);
         Assert.Equal(explicitPreference, sidecar.HasExplicitProviderPreference);
     }
+
+    [Fact]
+    public void ResolveTtsPoolRequest_CarriesTheModelIdentityTheStagePinUses()
+    {
+        var plan = new StageRuntimePlan
+        {
+            Stage = RuntimeStage.Tts,
+            ExecutionProvider = ExecutionProviderKind.Cuda,
+            ModelId = Qwen3TtsSmoke.ModelId,
+            Variant = Qwen3TtsSmoke.Variant,
+        };
+        OnnxExecutionSessionFactory.PooledSessionRequest stagePin = PooledProviderRequest
+            .ForPlan(plan)
+            .ToSessionRequest("kokoro", CancellationToken.None);
+
+        OnnxExecutionProviderSmokeTester.TtsSmokePoolRequest smoke =
+            OnnxExecutionProviderSmokeTester.ResolveTtsPoolRequest(
+                Qwen3TtsSmoke with { ModelAlias = "kokoro", EngineFamily = "kokoro" });
+
+        Assert.Equal(stagePin.ModelId, smoke.ModelId);
+        Assert.Equal(stagePin.Variant, smoke.Variant);
+    }
+
+    [Fact]
+    public async Task ChatterboxSidecarPoolRequest_IsRetainedByTheUpcomingModelAndOtherModelsAreEvicted()
+    {
+        ExecutionProviderSmokeTestRequest request = Qwen3TtsSmoke with
+        {
+            ModelId = "ResembleAI/chatterbox",
+            ModelAlias = "chatterbox",
+            EngineFamily = "chatterbox",
+        };
+        OnnxExecutionSessionFactory.PooledSessionRequest sidecar =
+            OnnxExecutionProviderSmokeTester.ChatterboxSidecarPoolRequest(request, CancellationToken.None);
+
+        Assert.Equal(request.ModelId, sidecar.ModelId);
+        Assert.Equal(request.Variant, sidecar.Variant);
+
+        using var pool = new Trackdub.Inference.Onnx.Pool.InferenceSessionPool(maxSessions: 8);
+        var own = new Trackdub.Inference.Onnx.Pool.SessionPoolKey(
+            sidecar.EngineFamily, sidecar.ModelId, sidecar.Variant, sidecar.Provider, "own", 0, "speech_encoder");
+        var other = new Trackdub.Inference.Onnx.Pool.SessionPoolKey(
+            sidecar.EngineFamily, "other/chatterbox", sidecar.Variant, sidecar.Provider, "other", 0, "speech_encoder");
+        foreach (Trackdub.Inference.Onnx.Pool.SessionPoolKey key in new[] { own, other })
+        {
+            using (await pool.GetLeaseAsync(key, _ => Task.FromResult(CreateSession()), CancellationToken.None))
+            {
+            }
+        }
+
+        Assert.Equal(1, await pool.EvictIdleExceptAsync(new(
+            "chatterbox", request.ModelId, request.Variant, ExecutionProviderKind.Dnnl)));
+    }
+
+    private static Microsoft.ML.OnnxRuntime.InferenceSession CreateSession() =>
+        InferenceSessionPoolTests.CreateMinimalSession();
 }
