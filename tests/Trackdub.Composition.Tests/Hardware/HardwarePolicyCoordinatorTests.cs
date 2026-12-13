@@ -64,11 +64,19 @@ public sealed class HardwarePolicyCoordinatorTests
             return ExceptionToThrow is null ? Task.CompletedTask : Task.FromException(ExceptionToThrow);
         }
 
+        public Task EvictIdleExceptAsync(
+            StageModelResidency? retainedModel,
+            CancellationToken cancellationToken = default) => EvictAllIdleAsync(cancellationToken);
+
         public Task<int> TrimToVramBudgetAsync(long targetVramMb, CancellationToken cancellationToken = default)
             => ExceptionToThrow is null ? Task.FromResult(0) : Task.FromException<int>(ExceptionToThrow);
 
         public Task<int> EvictIdleExternalResidentsAsync(CancellationToken cancellationToken = default)
             => ExceptionToThrow is null ? Task.FromResult(0) : Task.FromException<int>(ExceptionToThrow);
+
+        public Task<int> EvictIdleExternalResidentsExceptAsync(
+            StageModelResidency? retainedModel,
+            CancellationToken cancellationToken = default) => EvictIdleExternalResidentsAsync(cancellationToken);
     }
 
     private sealed class TestApplicationLogger : IApplicationLogger

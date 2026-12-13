@@ -12,6 +12,16 @@ public sealed class CpuExecutionAdmissionTests
     public void Constructor_nonpositive_limit_throws(int limit) =>
         Assert.Throws<ArgumentOutOfRangeException>(() => new CpuExecutionAdmission(limit));
 
+    [Theory]
+    [InlineData(4, "2", 4)]
+    [InlineData(null, "2", 2)]
+    [InlineData(null, null, 1)]
+    [InlineData(null, "0", 1)]
+    [InlineData(0, "3", 3)]
+    [InlineData(2000, null, 1)]
+    public void ParseSharedLimit_saved_preference_beats_environment(int? preference, string? env, int expected) =>
+        Assert.Equal(expected, CpuExecutionAdmission.ParseSharedLimit(env, preference));
+
     [Fact]
     public async Task Cpu_limit1_second_waiter_blocks_until_first_releases()
     {

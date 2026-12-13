@@ -53,6 +53,28 @@ public sealed class StartTtsStageHandlerConcurrencyTests
     }
 
     [Fact]
+    public async Task HandleAsync_ReusedHandler_KeepsCapturedConcurrency()
+    {
+        var engine = new ConcurrencyTrackingEngine(TimeSpan.FromMilliseconds(80));
+        var stageRunStore = new FakeProjectStageRunStore();
+        using var handler = CreateHandler(engine, stageRunStore, new TtsExecutionOptions(1, 0));
+
+        await handler.HandleAsync(
+            CreateMultiSegmentRequest(segmentCount: 4, voiceId: "af_heart"),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, engine.PeakConcurrency);
+
+        engine.Reset();
+
+        await handler.HandleAsync(
+            CreateMultiSegmentRequest(segmentCount: 8, voiceId: "af_heart"),
+            TestContext.Current.CancellationToken);
+        Assert.True(
+            engine.PeakConcurrency == 1,
+            $"Expected the captured cap to stay at 1, got peak {engine.PeakConcurrency}.");
+    }
+
+    [Fact]
     public async Task HandleAsync_PartialFailureUnderCap_StillRecordsPartiallyCompleted()
     {
         // C8 coherence under the new cap: a failing engine under concurrency 1 still yields
@@ -211,6 +233,15 @@ public sealed class StartTtsStageHandlerConcurrencyTests
         public int PeakConcurrency => peakConcurrency;
 
         public int CompletedCount => completedCount;
+
+        public void Reset()
+        {
+            lock (gate)
+            {
+                peakConcurrency = 0;
+                completedCount = 0;
+            }
+        }
 
         public override async Task<TtsSynthesisResult> SynthesizeAsync(
             TtsSynthesisRequest request,

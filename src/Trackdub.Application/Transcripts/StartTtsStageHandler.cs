@@ -307,10 +307,9 @@ public sealed class StartTtsStageHandler(
             !(request.RequirePreferredExecutionProvider &&
               request.PreferredExecutionProvider is ExecutionProviderKind.Cpu or ExecutionProviderKind.Dnnl);
         long? deviceVramMb = placement?.DeviceVramMb;
-        int effectiveMaxConcurrency = executionOptions.ResolveEffectiveConcurrency(
-            modelAlias,
-            acceleratorRouted,
-            deviceVramMb);
+        // The options are captured when the handler is created, so this run uses the
+        // concurrency baseline for the open project even if Settings changes.
+        int effectiveMaxConcurrency = executionOptions.ResolveEffectiveConcurrency(modelAlias, acceleratorRouted, deviceVramMb);
         logger?.LogInformation(
             $"TTS parallelism: {effectiveMaxConcurrency} (configured {executionOptions.ConfiguredMaxConcurrency?.ToString() ?? "default"}, device VRAM {deviceVramMb?.ToString(CultureInfo.InvariantCulture) ?? "unknown"} MB, host max VRAM {executionOptions.MaxAcceleratorVramMb} MB, accelerator {acceleratorRouted}, model '{modelAlias ?? "default stock"}').");
         return effectiveMaxConcurrency;

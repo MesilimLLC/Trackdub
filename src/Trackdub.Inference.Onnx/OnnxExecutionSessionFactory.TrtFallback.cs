@@ -92,7 +92,7 @@ internal static partial class OnnxExecutionSessionFactory
     {
         Exception? lastFailure = null;
         foreach (SessionOptionsSelection fallbackSelection in EnumerateTrtInitFallbackProviders()
-                     .Select(provider => CreateSessionOptions(new SessionOptionsRequest(provider, request.DevicePolicy, LogId: request.LogId))))
+                     .Select(provider => CreateSessionOptions(new SessionOptionsRequest(provider, request.DevicePolicy, LogId: request.LogId, Tuning: request.Selection.Tuning))))
         {
             try
             {
@@ -126,7 +126,7 @@ internal static partial class OnnxExecutionSessionFactory
         TensorRtRtxTeardownGuard.MarkPoisonedIfCudaOutOfMemory(originalFailure);
         Exception lastFailure = originalFailure;
         foreach (SessionOptionsSelection fallbackSelection in EnumerateTrtInitFallbackProviders()
-                     .Select(provider => CreateSessionOptions(new SessionOptionsRequest(provider, request.DevicePolicy, LogId: request.LogId))))
+                     .Select(provider => CreateSessionOptions(new SessionOptionsRequest(provider, request.DevicePolicy, LogId: request.LogId, Tuning: request.Selection.Tuning))))
         {
             try
             {

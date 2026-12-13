@@ -3,6 +3,7 @@ using Trackdub.Infrastructure.Settings;
 
 namespace Trackdub.Infrastructure.Tests;
 
+[Collection(nameof(InferenceTuningStateCollection))]
 public sealed class JsonStudioModelCachePersistenceTests : IDisposable
 {
     private const string RootVariable = "TRACKDUB_TEST_MODEL_CACHE_ROOT";
