@@ -73,9 +73,35 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     private readonly Queue<string> stderrTail = new();
     private Process? process;
 
-    // Replaced workers' handles. Fast-path callers may still hold a snapshot of one and read
-    // HasExited, which throws on a disposed Process, so they are released only when the client is.
+    // Crash-restarted and still-draining replaced workers' handles. A replaced worker's handle is
+    // disposed (and removed) once its calls drain; liveness checks go through IsAlive, which
+    // treats a disposed handle as exited, so a stale fast-path snapshot never throws.
     private readonly List<Process> retired = [];
+
+    // A failed tuning refresh is not retried for the same tuning environment until this delay
+    // passes, so idle requests keep using the healthy worker instead of spawning a candidate each.
+    internal TimeSpan RefreshRetryDelay { get; init; } = TimeSpan.FromSeconds(30);
+    private volatile IReadOnlyDictionary<string, string>? failedRefreshEnvironment;
+    private long refreshRetryAfterTicks;
+
+    /// <summary>Number of worker processes this client started; observable by tests.</summary>
+    internal int ProcessesStarted => Volatile.Read(ref processesStarted);
+    private int processesStarted;
+
+    /// <summary>The client-wide failure reason, if any; observable by tests.</summary>
+    internal string? UnusableReason => unusableReason;
+
+    /// <summary>Retired handles still held; observable by tests.</summary>
+    internal int RetiredCount
+    {
+        get
+        {
+            lock (workerGate)
+            {
+                return retired.Count;
+            }
+        }
+    }
 
     // Guards request registration against the kill of a replaced worker.
     private readonly object workerGate = new();
@@ -305,19 +331,23 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             if (kill)
             {
                 draining.Remove(candidate);
+                retired.Remove(candidate);
             }
         }
 
         if (kill)
         {
+            // No call owns the replaced worker and it is no longer current, so nothing can select
+            // it again: its handle is released here instead of being held until DisposeAsync.
             KillQuietly(candidate);
+            candidate.Dispose();
         }
     }
 
     private async Task<RunningWorker> EnsureStartedAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-        if (current is { Process.HasExited: false } running && !NeedsTuningRefresh(running))
+        if (current is { } running && IsAlive(running.Process) && !NeedsTuningRefresh(running))
         {
             return running;
         }
@@ -326,7 +356,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         try
         {
             bool refreshForTuning = false;
-            if (current is { Process.HasExited: false } alreadyRunning)
+            if (current is { } alreadyRunning && IsAlive(alreadyRunning.Process))
             {
                 if (!NeedsTuningRefresh(alreadyRunning))
                 {
@@ -360,46 +390,43 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
 
             IReadOnlyDictionary<string, string> tuningEnvironment =
                 Trackdub.Contracts.Diagnostics.InferenceTuning.Current.ToWorkerEnvironment();
-            Process started = Start(executablePath, tuningEnvironment);
-            Process? replaced = refreshForTuning ? current?.Process : null;
-
-            if (replaced is null)
+            if (refreshForTuning)
             {
-                // Crash restart: the previous process is already gone.
-                current = null;
-                if (process is not null)
+                RunningWorker healthy = current!;
+                try
+                {
+                    return await RefreshAsync(executablePath, healthy, tuningEnvironment, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && IsAlive(healthy.Process))
+                {
+                    // The refresh is optional: the healthy worker keeps serving, and the same
+                    // tuning snapshot is not retried until the delay passes.
+                    failedRefreshEnvironment = tuningEnvironment;
+                    Volatile.Write(ref refreshRetryAfterTicks, Environment.TickCount64 + (long)RefreshRetryDelay.TotalMilliseconds);
+                    return healthy;
+                }
+            }
+
+            Process started = Start(executablePath, tuningEnvironment);
+
+            // Crash restart: the previous process is already gone.
+            current = null;
+            if (process is not null)
+            {
+                lock (workerGate)
                 {
                     retired.Add(process);
                 }
-
-                process = started;
             }
 
-            // A refresh keeps the healthy worker current until the replacement handshakes, so a
-            // cancelled or failed refresh leaves it tracked and usable.
+            process = started;
             bool handshaken = false;
             try
             {
-                RunningWorker handshake = await HandshakeAsync(started, cancellationToken).ConfigureAwait(false);
+                RunningWorker handshake = await HandshakeAsync(started, isRefresh: false, cancellationToken).ConfigureAwait(false);
                 RunningWorker worker = handshake with { TuningEnvironment = tuningEnvironment };
                 handshaken = true;
-                if (replaced is not null)
-                {
-                    lock (workerGate)
-                    {
-                        current = worker;
-                        retired.Add(replaced);
-                        process = started;
-                        draining.Add(replaced);
-                    }
-
-                    KillIfDrained(replaced);
-                }
-                else
-                {
-                    current = worker;
-                }
-
+                current = worker;
                 return worker;
             }
             finally
@@ -407,13 +434,6 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                 // A worker that never completed the handshake must not linger holding GPU memory.
                 if (!handshaken)
                 {
-                    if (replaced is not null)
-                    {
-                        // A failed refresh replacement never becomes the tracked process, so retire
-                        // it here to release its handle with the client.
-                        retired.Add(started);
-                    }
-
                     KillQuietly(started);
                 }
             }
@@ -424,7 +444,52 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         }
     }
 
-    private async Task<RunningWorker> HandshakeAsync(Process started, CancellationToken cancellationToken)
+    /// <summary>
+    /// Starts a replacement for an idle, healthy worker whose tuning is stale. The healthy worker
+    /// stays current until the replacement handshakes, so a cancelled or failed refresh leaves it
+    /// tracked and usable. A failed candidate was never published, so its handle is disposed here.
+    /// </summary>
+    private async Task<RunningWorker> RefreshAsync(
+        string path,
+        RunningWorker healthy,
+        IReadOnlyDictionary<string, string> tuningEnvironment,
+        CancellationToken cancellationToken)
+    {
+        Process started = Start(path, tuningEnvironment);
+        Process replaced = healthy.Process;
+        bool handshaken = false;
+        try
+        {
+            RunningWorker handshake = await HandshakeAsync(started, isRefresh: true, cancellationToken).ConfigureAwait(false);
+            RunningWorker worker = handshake with { TuningEnvironment = tuningEnvironment };
+            handshaken = true;
+            lock (workerGate)
+            {
+                current = worker;
+                retired.Add(replaced);
+                process = started;
+                draining.Add(replaced);
+            }
+
+            failedRefreshEnvironment = null;
+            KillIfDrained(replaced);
+            return worker;
+        }
+        finally
+        {
+            if (!handshaken)
+            {
+                KillQuietly(started);
+                started.Dispose();
+            }
+        }
+    }
+
+    /// <param name="isRefresh">
+    /// True when a healthy worker remains: a build mismatch then rejects only this candidate and
+    /// does not mark the whole client unusable.
+    /// </param>
+    private async Task<RunningWorker> HandshakeAsync(Process started, bool isRefresh, CancellationToken cancellationToken)
     {
         WorkerMessage response;
         long id = Interlocked.Increment(ref nextId);
@@ -453,10 +518,15 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         if (result.ProtocolVersion != InferenceWorkerProtocol.Version ||
             !string.Equals(result.BuildStamp, InferenceWorkerProtocol.BuildStamp, StringComparison.Ordinal))
         {
-            unusableReason =
+            string mismatch =
                 $"The inference worker at '{executablePath}' is from a different build (protocol {result.ProtocolVersion}, " +
                 $"build {result.BuildStamp}; expected protocol {InferenceWorkerProtocol.Version}, build {InferenceWorkerProtocol.BuildStamp}).";
-            throw new InferenceWorkerException(unusableReason);
+            if (!isRefresh)
+            {
+                unusableReason = mismatch;
+            }
+
+            throw new InferenceWorkerException(mismatch);
         }
 
         return new RunningWorker(started, result);
@@ -485,6 +555,13 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     {
         IReadOnlyDictionary<string, string> now =
             Trackdub.Contracts.Diagnostics.InferenceTuning.Current.ToWorkerEnvironment();
+        if (failedRefreshEnvironment is { } failed &&
+            !TuningEnvironmentChanged(failed, now) &&
+            Environment.TickCount64 < Volatile.Read(ref refreshRetryAfterTicks))
+        {
+            return false;
+        }
+
         return TuningEnvironmentChanged(running.TuningEnvironment, now) &&
             !pending.Values.Any(call => ReferenceEquals(call.Owner, running.Process));
     }
@@ -537,6 +614,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                 }
             }
         };
+        Interlocked.Increment(ref processesStarted);
         started.BeginErrorReadLine();
         _ = Task.Run(() => ReadLoopAsync(started));
         return started;
@@ -613,6 +691,19 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         }
     }
 
+    // A disposed handle (a drained replaced worker) reads as exited instead of throwing.
+    private static bool IsAlive(Process target)
+    {
+        try
+        {
+            return !target.HasExited;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
     private static void KillQuietly(Process target)
     {
         try
@@ -642,7 +733,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         // Callers queued behind it then see the disposed flag inside the gate.
         await startGate.WaitAsync().ConfigureAwait(false);
 
-        if (process is { HasExited: false } running)
+        if (process is { } running && IsAlive(running))
         {
             try
             {
@@ -660,7 +751,14 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         }
 
         process?.Dispose();
-        foreach (Process old in retired)
+        Process[] retiredSnapshot;
+        lock (workerGate)
+        {
+            retiredSnapshot = [.. retired];
+            retired.Clear();
+        }
+
+        foreach (Process old in retiredSnapshot)
         {
             KillQuietly(old);
             old.Dispose();
