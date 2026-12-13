@@ -1,4 +1,5 @@
 using Trackdub.Contracts;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
@@ -76,6 +77,72 @@ public sealed class InferenceSessionPoolTests
 
         await Assert.ThrowsAsync<ObjectDisposedException>(
             () => pool.EvictModelAsync("test-engine"));
+    }
+
+    [Fact]
+    public async Task EvictIdleExceptAsync_RetainsUpcomingStageModelAndEvictsOtherIdleModels()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 8);
+        var next = new SessionPoolKey(
+            "next-engine", "next-model", "fp16", ExecutionProviderKind.Cpu, "next-hash", 0, "encoder");
+        var old = new SessionPoolKey(
+            "old-engine", "old-model", "q8", ExecutionProviderKind.Cpu, "old-hash", 0, "default");
+        var unnamedGraph = new SessionPoolKey(
+            "next-engine", null, null, ExecutionProviderKind.Cpu, "next-graph-hash", 0, "decoder");
+        int nextFactoryCalls = 0;
+        int oldFactoryCalls = 0;
+        int unnamedGraphFactoryCalls = 0;
+
+        using (await pool.GetLeaseAsync(next, _ =>
+        {
+            nextFactoryCalls++;
+            return Task.FromResult(CreateMinimalSession());
+        }, CancellationToken.None))
+        {
+        }
+        using (await pool.GetLeaseAsync(old, _ =>
+        {
+            oldFactoryCalls++;
+            return Task.FromResult(CreateMinimalSession());
+        }, CancellationToken.None))
+        {
+        }
+        using (await pool.GetLeaseAsync(unnamedGraph, _ =>
+        {
+            unnamedGraphFactoryCalls++;
+            return Task.FromResult(CreateMinimalSession());
+        }, CancellationToken.None))
+        {
+        }
+
+        Assert.Equal(1, await pool.EvictIdleExceptAsync(new(
+            "next-engine", "next-model", "fp16", ExecutionProviderKind.Cpu)));
+
+        using (await pool.GetLeaseAsync(next, _ =>
+        {
+            nextFactoryCalls++;
+            return Task.FromResult(CreateMinimalSession());
+        }, CancellationToken.None))
+        {
+        }
+        using (await pool.GetLeaseAsync(old, _ =>
+        {
+            oldFactoryCalls++;
+            return Task.FromResult(CreateMinimalSession());
+        }, CancellationToken.None))
+        {
+        }
+        using (await pool.GetLeaseAsync(unnamedGraph, _ =>
+        {
+            unnamedGraphFactoryCalls++;
+            return Task.FromResult(CreateMinimalSession());
+        }, CancellationToken.None))
+        {
+        }
+
+        Assert.Equal(1, nextFactoryCalls);
+        Assert.Equal(2, oldFactoryCalls);
+        Assert.Equal(1, unnamedGraphFactoryCalls);
     }
 
     // ── Dispose idempotency ───────────────────────────────────────────────────

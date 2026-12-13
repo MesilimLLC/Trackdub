@@ -1,4 +1,5 @@
 using Trackdub.Contracts;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 
@@ -6,6 +7,41 @@ namespace Trackdub.Inference.Tests;
 
 public sealed class InferenceSessionPoolExternalEvictionTests
 {
+    [Fact]
+    public async Task EvictIdleExternalReservationsExcept_RetainsUpcomingStageResident()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 8, hostMemoryBudgetMb: 200);
+        using ExternalMemoryReservation retained = await pool.ReserveExternalAsync(
+            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "next-model", Variant: "fp16"),
+            CancellationToken.None);
+        ExternalMemoryReservation evicted = await pool.ReserveExternalAsync(
+            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "old-model", Variant: "fp16"),
+            CancellationToken.None);
+        int retainedCallbackCalls = 0;
+        int evictedCallbackCalls = 0;
+        Assert.True(await retained.TrySetIdleEvictionCallbackAsync(() =>
+        {
+            retainedCallbackCalls++;
+            retained.Dispose();
+            return true;
+        }));
+        Assert.True(await evicted.TrySetIdleEvictionCallbackAsync(() =>
+        {
+            evictedCallbackCalls++;
+            evicted.Dispose();
+            return true;
+        }));
+
+        int count = pool.EvictIdleExternalReservationsExcept(new(
+            "next-engine", "next-model", "fp16", ExecutionProviderKind.Cpu));
+
+        Assert.Equal(1, count);
+        Assert.Equal(0, retainedCallbackCalls);
+        Assert.Equal(1, evictedCallbackCalls);
+        Assert.True(await retained.TrySetIdleEvictionCallbackAsync(() => false));
+        Assert.False(await evicted.TrySetIdleEvictionCallbackAsync(() => false));
+    }
+
     [Fact]
     public async Task EvictIdleExternalReservations_ReleasesIdleResidentsOnly()
     {

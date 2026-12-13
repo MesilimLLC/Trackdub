@@ -51,7 +51,7 @@ public sealed partial class DubbingPipelineEngine
         Func<string, CancellationToken, Task<StageOutcome>> ExecuteStageAsync,
         Action<StageOutcome> RecordOutcome,
         IProgress<PipelineProgressEvent>? Progress,
-        Func<Task>? ReleaseIdleModelsAsync = null);
+        Func<StageModelResidency?, Task>? ReleaseIdleModelsAsync = null);
 
     /// <summary>
     /// Runs each requested stage in order, honoring cancellation, failed prerequisites,
@@ -84,19 +84,18 @@ public sealed partial class DubbingPipelineEngine
     }
 
     /// <summary>
-    /// Opt-in stage-end release: drops idle pooled ONNX sessions and idle external residents
-    /// (cached GenAI models) so the next stage starts from free accelerator memory. Null when
-    /// the run did not opt in or no evictor is registered. A failed release is logged and never
-    /// fails the stage.
+    /// Opt-in stage-end release: drops idle pooled ONNX sessions and external residents except
+    /// the model selected for the next stage. Null when the run did not opt in or no evictor is
+    /// registered. A failed release is logged and never fails the stage.
     /// </summary>
-    private Func<Task>? CreateIdleModelRelease(StageRunContext run) =>
+    private Func<StageModelResidency?, Task>? CreateIdleModelRelease(StageRunContext run) =>
         ResolveIdleModelRelease(run.Options, run.Session.Services);
 
     /// <summary>
     /// Resolves the opt-in release for a run's options and services; null when the run did not opt
     /// in or no evictor is registered.
     /// </summary>
-    internal static Func<Task>? ResolveIdleModelRelease(DubbingSessionOptions options, IServiceProvider? services) =>
+    internal static Func<StageModelResidency?, Task>? ResolveIdleModelRelease(DubbingSessionOptions options, IServiceProvider? services) =>
         BuildIdleModelRelease(
             options.EjectIdleModelsBetweenStages,
             services?.GetService<IInferenceSessionPoolEvictor>(),
@@ -107,7 +106,7 @@ public sealed partial class DubbingPipelineEngine
     /// registered. Every failure is logged and swallowed: the release runs with
     /// <see cref="CancellationToken.None"/>, so a cancellation it raises is an eviction failure.
     /// </summary>
-    internal static Func<Task>? BuildIdleModelRelease(
+    internal static Func<StageModelResidency?, Task>? BuildIdleModelRelease(
         bool enabled,
         IInferenceSessionPoolEvictor? evictor,
         IApplicationLogger? logger)
@@ -117,41 +116,148 @@ public sealed partial class DubbingPipelineEngine
             return null;
         }
 
-        return async () =>
+        return async retainedModel =>
         {
             // Each eviction has its own guard so a failing pool sweep cannot skip the external residents.
             try
             {
-                await evictor.EvictAllIdleAsync(CancellationToken.None).ConfigureAwait(false);
+                await evictor.EvictIdleExceptAsync(retainedModel, CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                logger?.LogWarning(
-                    "Releasing idle pooled sessions after a stage failed; the next stage starts with that memory still held.", ex);
+                logger?.LogWarning("Releasing idle pooled sessions at a stage boundary failed; memory remains held.", ex);
             }
 
             try
             {
-                await evictor.EvictIdleExternalResidentsAsync(CancellationToken.None).ConfigureAwait(false);
+                await evictor.EvictIdleExternalResidentsExceptAsync(retainedModel, CancellationToken.None)
+                    .ConfigureAwait(false);
             }
             catch (Exception ex)
             {
-                logger?.LogWarning(
-                    "Releasing idle external model residents after a stage failed; the next stage starts with that memory still held.", ex);
+                logger?.LogWarning("Releasing idle external model residents at a stage boundary failed; memory remains held.", ex);
             }
         };
     }
 
     /// <summary>
-    /// Releases idle models at a stage boundary, unless a warmup for the next stage is still
-    /// pending: that warmup's proving sessions are the work the next stage needs.
+    /// Releases idle models at a stage boundary while retaining the model selected for the
+    /// upcoming model stage. Unknown identity is handled conservatively by skipping the sweep.
     /// </summary>
-    private static async Task ReleaseAtBoundaryAsync(StageCallbacks callbacks, WarmupLookahead lookahead)
+    private static async Task ReleaseAtBoundaryAsync(
+        StageSchedule schedule,
+        IStageWarmupCoordinator? warmupCoordinator,
+        StageCallbacks callbacks,
+        WarmupLookahead lookahead,
+        int nextStageIndex,
+        CancellationToken cancellationToken,
+        bool nextStageBlocked)
     {
-        if (callbacks.ReleaseIdleModelsAsync is { } release && !lookahead.HasPendingWarmup)
+        if (cancellationToken.IsCancellationRequested ||
+            callbacks.ReleaseIdleModelsAsync is not { } release)
         {
-            await release().ConfigureAwait(false);
+            return;
         }
+
+        if (nextStageBlocked)
+        {
+            if (lookahead.HasPendingWarmup)
+            {
+                await lookahead.ObservePendingResultAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await release(null).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (lookahead.HasPendingWarmup)
+        {
+            StageWarmupResult? warmup = await lookahead
+                .ObservePendingResultAsync(cancellationToken).ConfigureAwait(false);
+            if (!cancellationToken.IsCancellationRequested && warmup?.ModelResidency is { } warmedModel)
+            {
+                await release(warmedModel).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        string? nextModelStage = FindNextModelStage(schedule, nextStageIndex);
+        if (nextModelStage is null)
+        {
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await release(null).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (warmupCoordinator is null ||
+            !TryCreateWarmupRequest(schedule, nextModelStage, out StageWarmupRequest request))
+        {
+            return;
+        }
+
+        StageModelResidency? retained;
+        try
+        {
+            retained = await warmupCoordinator
+                .ResolveModelResidencyAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception)
+        {
+            // A planning failure cannot justify evicting an unknown upcoming model.
+            return;
+        }
+
+        if (!cancellationToken.IsCancellationRequested && retained is not null)
+        {
+            await release(retained).ConfigureAwait(false);
+        }
+    }
+
+    private static string? FindNextModelStage(StageSchedule schedule, int startIndex)
+    {
+        for (int i = startIndex; i < schedule.StagesToRun.Length; i++)
+        {
+            string stageName = schedule.StagesToRun[i];
+            if (!schedule.DeclinedOptionalStages.Contains(stageName)
+                && MapStageNameToRuntimeStage(stageName) is not null)
+            {
+                return stageName;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryCreateWarmupRequest(
+        StageSchedule schedule,
+        string stageName,
+        out StageWarmupRequest request)
+    {
+        if (MapStageNameToRuntimeStage(stageName) is not { } stage)
+        {
+            request = null!;
+            return false;
+        }
+
+        request = new StageWarmupRequest(
+            stage,
+            schedule.RuntimeSelections,
+            schedule.Options.SourceLanguageCode,
+            schedule.Options.TargetLanguageCode,
+            UnattendedVoiceSelection.RequestsVoiceCloning(schedule.Options));
+        return true;
     }
 
     /// <summary>
@@ -160,11 +266,22 @@ public sealed partial class DubbingPipelineEngine
     /// </summary>
     private static Task ReleaseAtBoundaryUnlessCancelledAsync(
         StageStep step,
+        StageSchedule schedule,
+        IStageWarmupCoordinator? warmupCoordinator,
         StageCallbacks callbacks,
-        WarmupLookahead lookahead) =>
+        WarmupLookahead lookahead,
+        int nextStageIndex,
+        bool nextStageBlocked = false) =>
         step.CancellationToken.IsCancellationRequested
             ? Task.CompletedTask
-            : ReleaseAtBoundaryAsync(callbacks, lookahead);
+            : ReleaseAtBoundaryAsync(
+                schedule,
+                warmupCoordinator,
+                callbacks,
+                lookahead,
+                nextStageIndex,
+                step.CancellationToken,
+                nextStageBlocked);
 
     /// <summary>
     /// Stage sequence with next-stage warmup lookahead: the warmup for the next warmable
@@ -201,15 +318,18 @@ public sealed partial class DubbingPipelineEngine
                 StageOutcome? gateOutcome = await callbacks.GateStageAsync(step.StageName, step.CancellationToken).ConfigureAwait(false);
                 if (gateOutcome is not null)
                 {
-                    bool warmupDiscarded = await lookahead.DiscardIfTargetingAsync(step).ConfigureAwait(false);
+                    await lookahead.DiscardIfTargetingAsync(step).ConfigureAwait(false);
                     callbacks.RecordOutcome(gateOutcome);
 
-                    // Only a consumed warmup changes what is resident; a skipped stage with no warmup
-                    // in flight leaves memory alone, and a cancelled run releases nothing.
-                    if (warmupDiscarded)
-                    {
-                        await ReleaseAtBoundaryUnlessCancelledAsync(step, callbacks, lookahead).ConfigureAwait(false);
-                    }
+                    // The skipped model is no longer needed; preserve the following stage's
+                    // model instead. Cancelled runs still release nothing.
+                    await ReleaseAtBoundaryUnlessCancelledAsync(
+                        step,
+                        schedule,
+                        warmupCoordinator,
+                        callbacks,
+                        lookahead,
+                        i + 1).ConfigureAwait(false);
 
                     continue;
                 }
@@ -220,7 +340,13 @@ public sealed partial class DubbingPipelineEngine
                 if (warmupSkip is not null)
                 {
                     callbacks.RecordOutcome(warmupSkip);
-                    await ReleaseAtBoundaryUnlessCancelledAsync(step, callbacks, lookahead).ConfigureAwait(false);
+                    await ReleaseAtBoundaryUnlessCancelledAsync(
+                        step,
+                        schedule,
+                        warmupCoordinator,
+                        callbacks,
+                        lookahead,
+                        i + 1).ConfigureAwait(false);
                     continue;
                 }
 
@@ -228,7 +354,14 @@ public sealed partial class DubbingPipelineEngine
                 StageOutcome outcome = await callbacks.ExecuteStageAsync(step.StageName, step.CancellationToken).ConfigureAwait(false);
                 callbacks.RecordOutcome(outcome);
 
-                await ReleaseAtBoundaryUnlessCancelledAsync(step, callbacks, lookahead).ConfigureAwait(false);
+                await ReleaseAtBoundaryUnlessCancelledAsync(
+                    step,
+                    schedule,
+                    warmupCoordinator,
+                    callbacks,
+                    lookahead,
+                    i + 1,
+                    nextStageBlocked: IsBlockingPrerequisiteOutcome(outcome)).ConfigureAwait(false);
 
                 lookahead.StartIfIdle(new WarmupStart(i + 1, cancellationToken));
             }
@@ -440,6 +573,11 @@ public sealed partial class DubbingPipelineEngine
                 await ObserveWarmupAsync(_pending.Task, cancellationToken).ConfigureAwait(false);
             }
         }
+
+        public Task<StageWarmupResult?> ObservePendingResultAsync(CancellationToken cancellationToken) =>
+            _pending is null
+                ? Task.FromResult<StageWarmupResult?>(null)
+                : AwaitWarmupResultAsync(_pending.Task, cancellationToken);
 
         private PendingStageWarmup? TakePendingFor(StageStep step)
         {

@@ -25,13 +25,16 @@ public class IdleModelReleaseTests
     public async Task BuildIdleModelRelease_SweepsPooledThenExternalResidents()
     {
         var evictor = new FakeEvictor();
-        Func<Task>? release = DubbingPipelineEngine.BuildIdleModelRelease(enabled: true, evictor, logger: null);
+        StageModelResidency retainedModel = TestResidency();
+        Func<StageModelResidency?, Task>? release = DubbingPipelineEngine.BuildIdleModelRelease(
+            enabled: true, evictor, logger: null);
 
         Assert.NotNull(release);
-        await release!();
+        await release!(retainedModel);
 
-        Assert.Equal(1, evictor.EvictAllCalls);
-        Assert.Equal(1, evictor.ExternalCalls);
+        Assert.Equal(1, evictor.SelectivePoolCalls);
+        Assert.Equal(1, evictor.SelectiveExternalCalls);
+        Assert.Same(retainedModel, evictor.LastRetainedModel);
     }
 
     [Fact]
@@ -39,15 +42,15 @@ public class IdleModelReleaseTests
     {
         var logger = new FakeLogger();
         var evictor = new FakeEvictor { ExceptionToThrow = new InvalidOperationException("pool disposed") };
-        Func<Task>? release = DubbingPipelineEngine.BuildIdleModelRelease(enabled: true, evictor, logger);
+        Func<StageModelResidency?, Task>? release = DubbingPipelineEngine.BuildIdleModelRelease(enabled: true, evictor, logger);
         Assert.NotNull(release);
 
-        await release!();
+        await release!(TestResidency());
         Assert.Equal(2, logger.Warnings.Count);
         Assert.All(logger.Warnings, warning => Assert.IsType<InvalidOperationException>(warning));
 
         evictor.ExceptionToThrow = new OperationCanceledException();
-        await release();
+        await release(TestResidency());
         Assert.Equal(4, logger.Warnings.Count);
     }
 
@@ -56,13 +59,13 @@ public class IdleModelReleaseTests
     {
         var logger = new FakeLogger();
         var evictor = new FakeEvictor { PoolSweepException = new InvalidOperationException("dispose failed") };
-        Func<Task>? release = DubbingPipelineEngine.BuildIdleModelRelease(enabled: true, evictor, logger);
+        Func<StageModelResidency?, Task>? release = DubbingPipelineEngine.BuildIdleModelRelease(enabled: true, evictor, logger);
         Assert.NotNull(release);
 
-        await release!();
+        await release!(TestResidency());
 
-        Assert.Equal(1, evictor.EvictAllCalls);
-        Assert.Equal(1, evictor.ExternalCalls);
+        Assert.Equal(1, evictor.SelectivePoolCalls);
+        Assert.Equal(1, evictor.SelectiveExternalCalls);
         Assert.Single(logger.Warnings);
     }
 
@@ -95,7 +98,7 @@ public class IdleModelReleaseTests
             },
             _ => { },
             Progress: null,
-            ReleaseIdleModelsAsync: async () =>
+            ReleaseIdleModelsAsync: async _ =>
             {
                 events.Add("release:start");
                 await releaseGate.Task;
@@ -103,7 +106,7 @@ public class IdleModelReleaseTests
             });
 
         Task run = DubbingPipelineEngine.RunScheduledStagesAsync(
-            schedule, null, callbacks, TestContext.Current.CancellationToken);
+            schedule, new ResidencyWarmupCoordinator(), callbacks, TestContext.Current.CancellationToken);
         await Task.Delay(50, TestContext.Current.CancellationToken);
 
         // While the release is pending, the run must not reach the next stage.
@@ -138,6 +141,36 @@ public class IdleModelReleaseTests
     }
 
     [Fact]
+    public async Task RunScheduledStagesAsync_RetainsNextStageModelThenEvictsItWhenSkipped()
+    {
+        var retainedModels = new List<StageModelResidency?>();
+        var coordinator = new ResidencyWarmupCoordinator();
+        var callbacks = new DubbingPipelineEngine.StageCallbacks(
+            (stage, _) => Task.FromResult<StageOutcome?>(
+                stage == StageNames.Asr ? Succeeded(stage) : null),
+            (stage, _) => Task.FromResult(Succeeded(stage)),
+            _ => { },
+            Progress: null,
+            ReleaseIdleModelsAsync: model =>
+            {
+                retainedModels.Add(model);
+                return Task.CompletedTask;
+            });
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr, StageNames.Tts]),
+            coordinator,
+            callbacks,
+            TestContext.Current.CancellationToken);
+
+        Assert.Collection(
+            retainedModels,
+            model => Assert.Equal(ResidencyFor(RuntimeStage.Asr), model),
+            model => Assert.Equal(ResidencyFor(RuntimeStage.Tts), model),
+            model => Assert.Null(model));
+    }
+
+    [Fact]
     public async Task RunScheduledStagesAsync_FailedWarmupSkipReleasesBeforeNextExecutingStage()
     {
         var events = new List<string>();
@@ -158,7 +191,7 @@ public class IdleModelReleaseTests
     }
 
     [Fact]
-    public async Task RunScheduledStagesAsync_GateSkipWithoutPendingWarmupDoesNotRelease()
+    public async Task RunScheduledStagesAsync_GateSkippedFinalStageReleasesAllIdleModels()
     {
         var events = new List<string>();
 
@@ -168,7 +201,7 @@ public class IdleModelReleaseTests
             Callbacks(events, (stage, _) => Task.FromResult<StageOutcome?>(Succeeded(stage))),
             TestContext.Current.CancellationToken);
 
-        Assert.Empty(events);
+        Assert.Equal(new[] { "release" }, events);
     }
 
     [Fact]
@@ -199,13 +232,13 @@ public class IdleModelReleaseTests
         var evictor = new FakeEvictor();
         var services = new FakeServices(new Dictionary<Type, object> { [typeof(IInferenceSessionPoolEvictor)] = evictor });
 
-        Func<Task>? release = DubbingPipelineEngine.ResolveIdleModelRelease(
+        Func<StageModelResidency?, Task>? release = DubbingPipelineEngine.ResolveIdleModelRelease(
             Options() with { EjectIdleModelsBetweenStages = true }, services);
         Assert.NotNull(release);
-        await release!();
+        await release!(null);
 
-        Assert.Equal(1, evictor.EvictAllCalls);
-        Assert.Equal(1, evictor.ExternalCalls);
+        Assert.Equal(1, evictor.SelectivePoolCalls);
+        Assert.Equal(1, evictor.SelectiveExternalCalls);
     }
 
     [Fact]
@@ -237,6 +270,14 @@ public class IdleModelReleaseTests
         TargetLanguageCode = "es",
     };
 
+    private static StageModelResidency TestResidency() => ResidencyFor(RuntimeStage.Asr);
+
+    private static StageModelResidency ResidencyFor(RuntimeStage stage) => new(
+        stage.ToString(),
+        $"{stage}-model",
+        "fp16",
+        ExecutionProviderKind.Cpu);
+
     private static DubbingPipelineEngine.StageCallbacks Callbacks(
         List<string> events,
         Func<string, CancellationToken, Task<StageOutcome?>> gateStageAsync) =>
@@ -249,7 +290,7 @@ public class IdleModelReleaseTests
             },
             _ => { },
             Progress: null,
-            ReleaseIdleModelsAsync: () =>
+            ReleaseIdleModelsAsync: _ =>
             {
                 events.Add("release");
                 return Task.CompletedTask;
@@ -276,8 +317,28 @@ public class IdleModelReleaseTests
             CancellationToken cancellationToken = default)
         {
             onStart();
-            return Task.FromResult(result);
+            return Task.FromResult(result with { ModelResidency = TestResidency() });
         }
+
+        public Task<StageModelResidency?> ResolveModelResidencyAsync(
+            StageWarmupRequest request,
+            CancellationToken cancellationToken = default) => Task.FromResult<StageModelResidency?>(TestResidency());
+    }
+
+    private sealed class ResidencyWarmupCoordinator : IStageWarmupCoordinator
+    {
+        public Task<StageModelResidency?> ResolveModelResidencyAsync(
+            StageWarmupRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<StageModelResidency?>(ResidencyFor(request.Stage));
+
+        public Task<StageWarmupResult> WarmAsync(
+            StageWarmupRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new StageWarmupResult(true, true)
+            {
+                ModelResidency = ResidencyFor(request.Stage),
+            });
     }
 
     private sealed class FakeServices(Dictionary<Type, object> services) : IServiceProvider
@@ -314,7 +375,7 @@ public class IdleModelReleaseTests
             },
             _ => { },
             Progress: null,
-            ReleaseIdleModelsAsync: () =>
+            ReleaseIdleModelsAsync: _ =>
             {
                 releases++;
                 return Task.CompletedTask;
@@ -331,6 +392,12 @@ public class IdleModelReleaseTests
 
         public int ExternalCalls { get; private set; }
 
+        public int SelectivePoolCalls { get; private set; }
+
+        public int SelectiveExternalCalls { get; private set; }
+
+        public StageModelResidency? LastRetainedModel { get; private set; }
+
         public Exception? ExceptionToThrow { get; set; }
 
         public Exception? PoolSweepException { get; set; }
@@ -342,12 +409,31 @@ public class IdleModelReleaseTests
             return failure is null ? Task.CompletedTask : Task.FromException(failure);
         }
 
+        public Task EvictIdleExceptAsync(
+            StageModelResidency? retainedModel,
+            CancellationToken cancellationToken = default)
+        {
+            SelectivePoolCalls++;
+            LastRetainedModel = retainedModel;
+            Exception? failure = PoolSweepException ?? ExceptionToThrow;
+            return failure is null ? Task.CompletedTask : Task.FromException(failure);
+        }
+
         public Task<int> TrimToVramBudgetAsync(long targetVramMb, CancellationToken cancellationToken = default)
             => Task.FromResult(0);
 
         public Task<int> EvictIdleExternalResidentsAsync(CancellationToken cancellationToken = default)
         {
             ExternalCalls++;
+            return ExceptionToThrow is null ? Task.FromResult(0) : Task.FromException<int>(ExceptionToThrow);
+        }
+
+        public Task<int> EvictIdleExternalResidentsExceptAsync(
+            StageModelResidency? retainedModel,
+            CancellationToken cancellationToken = default)
+        {
+            SelectiveExternalCalls++;
+            LastRetainedModel = retainedModel;
             return ExceptionToThrow is null ? Task.FromResult(0) : Task.FromException<int>(ExceptionToThrow);
         }
     }

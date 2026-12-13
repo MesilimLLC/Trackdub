@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Composition;
@@ -77,6 +78,9 @@ public class RuntimeStageWarmupCoordinatorTests
 
         Assert.True(result.Attempted);
         Assert.True(result.Succeeded);
+        Assert.Equal(
+            new StageModelResidency("family-x", "model-x", "fp16", ExecutionProviderKind.DirectMl),
+            result.ModelResidency);
         Assert.NotNull(capturedPlan);
         Assert.Equal(RuntimeStage.Translation, capturedPlan!.Stage);
         Assert.Equal("opus-mt-en-es", capturedPlan.PreferredModelAlias);
@@ -105,6 +109,37 @@ public class RuntimeStageWarmupCoordinatorTests
         Assert.Equal(1L, counters["stageWarmupAttempt"]);
         Assert.Equal(1L, counters["stageWarmupSuccess"]);
         Assert.False(counters.ContainsKey("stageWarmupFailure"));
+    }
+
+    [Fact]
+    public async Task ResolveModelResidencyAsync_ReturnsRunnableIdentityWithoutRunningSmoke()
+    {
+        StageRuntimePlanningRequest? capturedPlan = null;
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = request =>
+            {
+                capturedPlan = request;
+                return RunnablePlan(request);
+            },
+        };
+        int smokeCalls = 0;
+        var smoke = new FakeExecutionProviderSmokeTester(_ =>
+        {
+            smokeCalls++;
+            return new ExecutionProviderSmokeTestResult(true);
+        });
+        var coordinator = new RuntimeStageWarmupCoordinator(planner, smoke);
+
+        StageModelResidency? residency = await coordinator.ResolveModelResidencyAsync(
+            new StageWarmupRequest(RuntimeStage.Asr, Selections()),
+            CancellationToken.None);
+
+        Assert.Equal(
+            new StageModelResidency("family-x", "model-x", "fp16", ExecutionProviderKind.DirectMl),
+            residency);
+        Assert.True(capturedPlan?.SkipProviderSmokeTest);
+        Assert.Equal(0, smokeCalls);
     }
 
     [Theory]
@@ -244,6 +279,9 @@ public class RuntimeStageWarmupCoordinatorTests
         Assert.True(requests[0].SkipProviderSmokeTest);
         Assert.False(requests[1].SkipProviderSmokeTest);
         Assert.Equal([ExecutionProviderKind.DirectMl, ExecutionProviderKind.Cpu], smokedProviders);
+        Assert.Equal(
+            new StageModelResidency("family-x", "model-x", "fp16", ExecutionProviderKind.Cpu),
+            result.ModelResidency);
     }
 
     [Fact]
