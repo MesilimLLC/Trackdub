@@ -1,7 +1,7 @@
 #if WINDOWS
 using System.Diagnostics;
 using System.Reflection;
-using System.Security.Cryptography;
+using Trackdub.Inference.Onnx.Runtime;
 
 namespace Trackdub.Composition.Tests;
 
@@ -11,36 +11,46 @@ namespace Trackdub.Composition.Tests;
 /// <c>Microsoft.ML.OnnxRuntime.dll</c>. The worker's project strips Windows ML's copies out of its
 /// own output with several MSBuild targets; nothing else notices when one of them stops working.
 /// Expected hashes come from the <c>Trackdub.NativePair</c> assembly metadata the build stamps
-/// from the restored packages, so no NuGet cache lookup is needed here.
+/// from the restored packages, so no NuGet cache lookup is needed here. Each output folder has its
+/// own compile of <c>Trackdub.Inference.Onnx</c>, and therefore its own stamp.
 /// </summary>
 public sealed class OrtOutputLayoutTests
 {
     private const string Rid = "win-x64";
-    private const string NativeSlot = "runtimes\\" + Rid + "\\native";
+    private const string NativeSlot = "runtimes\\" + Rid + "\\native\\";
+    private const string NativeOrt = "onnxruntime.dll";
+    private const string NativeGenAi = "onnxruntime-genai.dll";
+    private const string ManagedOrt = "Microsoft.ML.OnnxRuntime.dll";
     private static readonly string[] ProviderDlls =
         ["onnxruntime_providers_cuda.dll", "onnxruntime_providers_tensorrt.dll", "onnxruntime_providers_shared.dll"];
 
-    private static readonly string AppRoot = AppContext.BaseDirectory;
-    private static readonly string WorkerRoot = Path.Join(AppRoot, "inference-worker");
+    private static readonly OutputFolder App = new()
+    {
+        Root = AppContext.BaseDirectory,
+        OrtFlavor = "WindowsML",
+        GenAiFlavor = "WinML",
+        OrtSource = "Windows ML (CopyWinMlAssetsToOutput)",
+    };
 
-    private sealed record OrtBuild(string PackageVersion, string NativeVersion, string Sha256);
+    private static readonly OutputFolder Worker = new()
+    {
+        Root = Path.Join(AppContext.BaseDirectory, "inference-worker"),
+        OrtFlavor = "Stock",
+        GenAiFlavor = "Cuda",
+        OrtSource = "the stock GPU package (UseOrtGpuRuntimeAtRoot)",
+    };
 
     [Fact]
     public void Application_loads_only_the_Windows_ML_runtime()
     {
-        OrtBuild windowsMl = RequireBuild("WindowsML");
+        AssertOrtNatives(App);
 
-        foreach (string native in NativeCopies(AppRoot))
-        {
-            AssertNativeMatches(native, windowsMl, "Windows ML (CopyWinMlAssetsToOutput)");
-        }
-
-        Assert.True(File.Exists(Path.Join(AppRoot, "DirectML.dll")), "Windows ML's DirectML.dll is missing from the application root.");
-        Assert.True(File.Exists(Path.Join(AppRoot, "Microsoft.Windows.AI.MachineLearning.dll")),
+        Assert.True(File.Exists(App.At("DirectML.dll")), "Windows ML's DirectML.dll is missing from the application root.");
+        Assert.True(File.Exists(App.At("Microsoft.Windows.AI.MachineLearning.dll")),
             "Microsoft.Windows.AI.MachineLearning.dll is missing from the application root.");
 
-        string[] providers = Directory.EnumerateFiles(AppRoot, "onnxruntime_providers_*.dll", SearchOption.AllDirectories)
-            .Where(path => !IsUnder(WorkerRoot, path))
+        string[] providers = Directory.EnumerateFiles(App.Root, "onnxruntime_providers_*.dll", SearchOption.AllDirectories)
+            .Where(path => !path.StartsWith(Worker.Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         Assert.True(providers.Length == 0,
             $"Stock CUDA/TensorRT provider DLLs belong under inference-worker\\ only: {string.Join(", ", providers)}");
@@ -49,88 +59,117 @@ public sealed class OrtOutputLayoutTests
     [Fact]
     public void Worker_loads_only_the_stock_CUDA_runtime()
     {
-        OrtBuild stock = RequireBuild("Stock");
+        AssertOrtNatives(Worker);
 
-        Assert.True(File.Exists(Path.Join(WorkerRoot, "Trackdub.InferenceWorker.exe")),
-            $"Trackdub.InferenceWorker.exe was not shipped under {WorkerRoot} (AddInferenceWorkerToOutputItems).");
-
-        foreach (string native in NativeCopies(WorkerRoot))
-        {
-            AssertNativeMatches(native, stock, "the stock GPU package (UseOrtGpuRuntimeAtRoot)");
-        }
+        Assert.True(File.Exists(Worker.At("Trackdub.InferenceWorker.exe")),
+            $"Trackdub.InferenceWorker.exe was not shipped under {Worker.Root} (AddInferenceWorkerToOutputItems).");
 
         // ORT resolves provider DLLs relative to the runtime it loaded, so each copy needs its own.
-        foreach (string directory in new[] { WorkerRoot, Path.Join(WorkerRoot, NativeSlot) })
-        {
-            foreach (string provider in ProviderDlls)
-            {
-                Assert.True(File.Exists(Path.Join(directory, provider)), $"{provider} is missing beside the worker's onnxruntime.dll in {directory}.");
-            }
-        }
+        string[] missing = ProviderDlls.Concat(ProviderDlls.Select(provider => NativeSlot + provider))
+            .Where(relative => !File.Exists(Worker.At(relative)))
+            .ToArray();
+        Assert.True(missing.Length == 0, $"Provider DLLs missing beside the worker's onnxruntime.dll: {string.Join(", ", missing)}");
 
-        Version binding = ManagedOrtVersion(WorkerRoot);
-        Version expected = Version.Parse(stock.PackageVersion);
+        Version binding = Worker.ManagedOrtVersion;
+        Version expected = Version.Parse(RequireOrt(Worker).OrtPackageVersion);
         Assert.True(binding.Major == expected.Major && binding.Minor == expected.Minor && binding.Build == expected.Build,
-            $"The worker's Microsoft.ML.OnnxRuntime.dll is {binding}, expected the stock {expected} binding (Windows ML's is 0.0.0.0).");
+            $"The worker's {ManagedOrt} is {binding}, expected the stock {expected} binding (Windows ML's is 0.0.0.0).");
 
-        string[] windowsMlPayload = Directory.EnumerateFiles(WorkerRoot, "*.dll", SearchOption.AllDirectories)
+        string[] windowsMlPayload = Directory.EnumerateFiles(Worker.Root, "*.dll", SearchOption.AllDirectories)
             .Where(path => Path.GetFileName(path) is "DirectML.dll" or "Microsoft.Windows.AI.MachineLearning.dll")
             .ToArray();
         Assert.True(windowsMlPayload.Length == 0, $"The worker must not carry the Windows ML runtime: {string.Join(", ", windowsMlPayload)}");
     }
 
     [Fact]
+    public void Application_GenAI_pairs_with_the_Windows_ML_runtime()
+    {
+        AssertGenAiPair(App, Stamps(typeof(GenAiNativeRuntimeSelection).Assembly));
+    }
+
+    [Fact]
+    public void Worker_GenAI_pairs_with_the_stock_CUDA_runtime()
+    {
+        RequireOrt(Worker);
+
+        AssertGenAiPair(Worker, Stamps(Assembly.LoadFile(Worker.At("Trackdub.Inference.Onnx.dll"))));
+
+        // deps.json lists the runtimes slot for the CUDA package, so it must hold that build too.
+        string slot = Worker.At(NativeSlot + NativeGenAi);
+        Assert.True(File.Exists(slot) && GenAiNativeRuntimeSelection.HashFile(slot) == GenAiNativeRuntimeSelection.HashFile(Worker.At(NativeGenAi)),
+            $"{slot} is not the CUDA GenAI at the worker root. An incremental build can keep a stale Windows ML copy; delete it and rebuild.");
+        Assert.True(File.Exists(Worker.At("onnxruntime-genai-cuda.dll")),
+            "onnxruntime-genai-cuda.dll is missing beside the worker's onnxruntime-genai.dll.");
+    }
+
+    [Fact]
     public void Application_and_worker_do_not_share_ORT_files()
     {
-        RequireBuild("WindowsML");
-        string appManaged = Path.Join(AppRoot, "Microsoft.ML.OnnxRuntime.dll");
-        string workerManaged = Path.Join(WorkerRoot, "Microsoft.ML.OnnxRuntime.dll");
-        Assert.NotEqual(Sha256(appManaged), Sha256(workerManaged));
-        Assert.NotEqual(ManagedOrtVersion(AppRoot), ManagedOrtVersion(WorkerRoot));
+        RequireOrt(App);
 
-        Assert.NotEqual(Sha256(Path.Join(AppRoot, "onnxruntime.dll")), Sha256(Path.Join(WorkerRoot, "onnxruntime.dll")));
+        Assert.NotEqual(GenAiNativeRuntimeSelection.HashFile(App.At(ManagedOrt)), GenAiNativeRuntimeSelection.HashFile(Worker.At(ManagedOrt)));
+        Assert.NotEqual(App.ManagedOrtVersion, Worker.ManagedOrtVersion);
+        Assert.NotEqual(GenAiNativeRuntimeSelection.HashFile(App.At(NativeOrt)), GenAiNativeRuntimeSelection.HashFile(Worker.At(NativeOrt)));
     }
 
-    private static string[] NativeCopies(string root) =>
-        [Path.Join(root, "onnxruntime.dll"), Path.Join(root, NativeSlot, "onnxruntime.dll")];
-
-    private static void AssertNativeMatches(string path, OrtBuild expected, string source)
+    private static void AssertOrtNatives(OutputFolder folder)
     {
-        Assert.True(File.Exists(path), $"{path} is missing.");
-        Assert.True(string.Equals(Sha256(path), expected.Sha256, StringComparison.OrdinalIgnoreCase),
-            $"{path} is not the onnxruntime.dll from {source}.");
-        string? version = FileVersionInfo.GetVersionInfo(path).ProductVersion;
-        Assert.True(version?.StartsWith(expected.NativeVersion, StringComparison.Ordinal) == true,
-            $"{path} reports product version '{version}', expected {expected.NativeVersion}.");
+        NativePairManifest expected = RequireOrt(folder);
+
+        foreach (string path in new[] { folder.At(NativeOrt), folder.At(NativeSlot + NativeOrt) })
+        {
+            Assert.True(File.Exists(path), $"{path} is missing.");
+            Assert.True(string.Equals(GenAiNativeRuntimeSelection.HashFile(path), expected.OrtSha256, StringComparison.OrdinalIgnoreCase),
+                $"{path} is not the onnxruntime.dll from {folder.OrtSource}.");
+            string? version = FileVersionInfo.GetVersionInfo(path).ProductVersion;
+            Assert.True(version?.StartsWith(expected.OrtVersion, StringComparison.Ordinal) == true,
+                $"{path} reports product version '{version}', expected {expected.OrtVersion}.");
+        }
     }
 
-    private static Version ManagedOrtVersion(string root) =>
-        AssemblyName.GetAssemblyName(Path.Join(root, "Microsoft.ML.OnnxRuntime.dll")).Version!;
-
-    private static string Sha256(string path)
+    // Uses the runtime's own search order and pairing rule, so this fails when the process would.
+    private static void AssertGenAiPair(OutputFolder folder, NativePairManifest[] stamps)
     {
-        using FileStream stream = File.OpenRead(path);
-        return Convert.ToHexString(SHA256.HashData(stream));
+        RequireOrt(folder);
+
+        string? genAi = GenAiNativeRuntimeSelection.FindCandidate(folder.Root, folder.Root, Rid, NativeGenAi);
+        NativePairVerification result = GenAiNativeRuntimeSelection.Verify(folder.At(NativeOrt), genAi, Rid, stamps);
+
+        Assert.True(result.Status == NativePairStatus.Compatible,
+            $"{folder.Root}: GenAI native pair {result.Status}. {result.Detail} ORT='{result.OrtPath}', GenAI='{result.GenAiPath}'.");
+        Assert.Equal(folder.OrtFlavor, result.Pair!.OrtFlavor);
+        Assert.Equal(folder.GenAiFlavor, result.Pair.GenAiFlavor);
     }
 
-    private static bool IsUnder(string directory, string path) =>
-        path.StartsWith(directory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-
-    private static OrtBuild RequireBuild(string flavor)
-    {
-        OrtBuild[] builds = Assembly.Load("Trackdub.Inference.Onnx")
-            .GetCustomAttributes<AssemblyMetadataAttribute>()
+    private static NativePairManifest[] Stamps(Assembly assembly) =>
+        assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .Where(attribute => attribute.Key == "Trackdub.NativePair" && attribute.Value is not null)
             .Select(attribute => attribute.Value!.Split('|'))
-            .Where(parts => parts.Length == 8 && parts[0] == flavor && parts[5] == Rid)
-            .Select(parts => new OrtBuild(parts[1], parts[2], parts[6]))
-            .Distinct()
+            .Where(parts => parts.Length == 8)
+            .Select(parts => new NativePairManifest(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7]))
+            .ToArray();
+
+    private static NativePairManifest RequireOrt(OutputFolder folder)
+    {
+        NativePairManifest[] matches = Stamps(typeof(GenAiNativeRuntimeSelection).Assembly)
+            .Where(stamp => stamp.OrtFlavor == folder.OrtFlavor && stamp.Rid == Rid)
             .ToArray();
 
         // The DNNL flavor disables the stamp and ships no worker, so it has no layout to check.
-        Assert.SkipWhen(builds.Length == 0 && !Directory.Exists(WorkerRoot), "No native pair metadata and no inference worker: not a Windows ML + worker build.");
-        Assert.True(builds.Length == 1, $"Expected one {flavor} {Rid} Trackdub.NativePair entry in Trackdub.Inference.Onnx, found {builds.Length}.");
-        return builds[0];
+        Assert.SkipWhen(matches.Length == 0 && !Directory.Exists(Worker.Root), "No native pair metadata and no inference worker: not a Windows ML + worker build.");
+        Assert.True(matches.Length > 0, $"Trackdub.Inference.Onnx has no {folder.OrtFlavor} {Rid} Trackdub.NativePair stamp.");
+        return matches[0];
+    }
+
+    private sealed class OutputFolder
+    {
+        public required string Root { get; init; }
+        public required string OrtFlavor { get; init; }
+        public required string GenAiFlavor { get; init; }
+        public required string OrtSource { get; init; }
+        public Version ManagedOrtVersion => AssemblyName.GetAssemblyName(At(ManagedOrt)).Version!;
+
+        public string At(string relativePath) => Path.Join(Root, relativePath);
     }
 }
 #endif
