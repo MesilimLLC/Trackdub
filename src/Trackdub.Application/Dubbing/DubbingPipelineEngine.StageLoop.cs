@@ -622,13 +622,6 @@ public sealed partial class DubbingPipelineEngine
     }
 
     /// <summary>
-    /// A prerequisite outcome blocks downstream stages (and any deliverable) when it
-    /// failed outright or was skipped for a non-benign reason — e.g. a stage skipped
-    /// because its proving warmup failed (<see cref="StageSkipReasonCodes.WarmupFailed"/>)
-    /// produced nothing just like a failed stage. Benign skips (valid existing
-    /// artifacts, declined optional model, …) never block.
-    /// </summary>
-    /// <summary>
     /// A gate skip caused by an earlier failed prerequisite: every later stage is also
     /// skipped, so the boundary must not retain a model for it.
     /// </summary>
@@ -636,6 +629,13 @@ public sealed partial class DubbingPipelineEngine
         outcome.Status == StageStatus.Skipped
         && string.Equals(outcome.ReasonCode, StageSkipReasonCodes.PrerequisiteFailed, StringComparison.Ordinal);
 
+    /// <summary>
+    /// A prerequisite outcome blocks downstream stages (and any deliverable) when it
+    /// failed outright or was skipped for a non-benign reason — e.g. a stage skipped
+    /// because its proving warmup failed (<see cref="StageSkipReasonCodes.WarmupFailed"/>)
+    /// produced nothing just like a failed stage. Benign skips (valid existing
+    /// artifacts, declined optional model, …) never block.
+    /// </summary>
     internal static bool IsBlockingPrerequisiteOutcome(StageOutcome outcome) =>
         DubbingPipelineStages.PrerequisiteStages.Contains(outcome.StageName)
         && (outcome.Status == StageStatus.Failed
