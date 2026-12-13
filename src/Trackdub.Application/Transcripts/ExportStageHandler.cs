@@ -1015,7 +1015,16 @@ public sealed class ExportStageHandler(
             warnings,
             RenderedSegmentIndices: currentState.TranscriptSegments.Select(static segment => segment.SegmentIndex).ToArray(),
             Gating: BuildExportGating(request, mixPlan?.SourceAudioKind ?? ArtifactKind.NormalizedAudio),
-            HasTimelineMedia: TimelineMediaMixPreparer.GetPlacements(currentState).Count > 0));
+            HasTimelineMedia: TimelineMediaMixPreparer.GetPlacements(currentState).Count > 0,
+            MixedTakeIdBySegmentIndex: GetMixedTakeIdBySegmentIndex(mixPlan)));
+
+    // The manifest must name exactly the takes the mixer rendered. Silent-gap clips (including
+    // rejected-take gaps that still carry the rejected take's id) rendered no take.
+    private static Dictionary<int, Guid>? GetMixedTakeIdBySegmentIndex(MixPlan? mixPlan) =>
+        mixPlan?.SpeechClips
+            .Where(static clip => !clip.IsSilentGap && clip.TakeId is not null)
+            .GroupBy(static clip => clip.SegmentIndex)
+            .ToDictionary(static group => group.Key, static group => group.First().TakeId!.Value);
 
     // Persist the export-gating flag values for this run so StageArtifactResumeEvaluator can
     // compare them against a later run's snapshot. Produced by the same ExportResumeGating helper
@@ -1051,6 +1060,12 @@ public sealed class ExportStageHandler(
             Dictionary<Guid, TtsTake> takesById = currentState.TtsTakes.ToDictionary(static take => take.Id);
             foreach (MixSpeechClip clip in mixPlan.SpeechClips)
             {
+                // Rejected silent-gap clips keep the rejected take's id; that take did not render.
+                if (clip.IsSilentGap)
+                {
+                    continue;
+                }
+
                 if (clip.TakeId is Guid takeId && takesById.TryGetValue(takeId, out TtsTake? take))
                 {
                     AddStageRunId(take.StageRunId, contributingStageRunIds);
