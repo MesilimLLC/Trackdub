@@ -79,100 +79,53 @@ public static class TrackdubStoragePathResolver
         };
     }
 
-    public static void MigrateModelCacheIfChanged(
-        TrackdubStorageOptions roots,
-        CancellationToken cancellationToken = default)
-    {
-        using PendingModelCacheMigration pending = PrepareModelCacheMigration(roots, cancellationToken);
-        pending.Commit();
-    }
-
     /// <summary>
-    /// Copies cached records to the new model-cache directory (cancellable) while holding the
-    /// state lock, without moving the migration marker. <see cref="PendingModelCacheMigration.Commit"/>
-    /// moves the marker; disposing without committing leaves the marker untouched, and the copy
-    /// is repeatable.
+    /// Copies cached records to the new model-cache directory (cancellable) and then moves the
+    /// migration marker, all under the state lock. Cancellation is honoured until the copy
+    /// finishes; the marker move is not cancellable, and a cancelled or failed copy leaves the
+    /// marker untouched so the copy is repeatable.
     /// </summary>
-    public static PendingModelCacheMigration PrepareModelCacheMigration(
+    public static void MigrateModelCacheIfChanged(
         TrackdubStorageOptions roots,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(roots);
         string statePath = Path.Join(roots.UserDataRoot, "model-cache-directory.txt");
-        FileStream stateLock = LocalModelCacheRecordStore.AcquireFileLockAsync(
+        using FileStream stateLock = LocalModelCacheRecordStore.AcquireFileLockAsync(
             statePath + ".lock", cancellationToken).GetAwaiter().GetResult();
+        string defaultDirectory = Path.Join(roots.UserCacheRoot, "model-cache");
+        bool stateExists = File.Exists(statePath);
+        string previousDirectory = stateExists ? File.ReadAllText(statePath) : defaultDirectory;
+        string destinationDirectory = roots.ExplicitModelCacheDirectory ?? defaultDirectory;
+        bool invalidState = string.IsNullOrWhiteSpace(previousDirectory) || !Path.IsPathFullyQualified(previousDirectory);
+        if (invalidState)
+        {
+            previousDirectory = destinationDirectory;
+        }
+        if (!LocalModelCacheRecordStore.RootsEqual(previousDirectory, destinationDirectory))
+        {
+            var previousPaths = new TrackdubStoragePaths(roots with { ExplicitModelCacheDirectory = previousDirectory });
+            var store = new LocalModelCacheRecordStore(previousPaths);
+            store.CopyRecordsToDirectoryAsync(new DirectoryInfo(destinationDirectory), cancellationToken).GetAwaiter().GetResult();
+        }
+        else if (stateExists && !invalidState)
+        {
+            return;
+        }
+
+        string tempPath = statePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            string defaultDirectory = Path.Join(roots.UserCacheRoot, "model-cache");
-            bool stateExists = File.Exists(statePath);
-            string previousDirectory = stateExists ? File.ReadAllText(statePath) : defaultDirectory;
-            string destinationDirectory = roots.ExplicitModelCacheDirectory ?? defaultDirectory;
-            bool invalidState = string.IsNullOrWhiteSpace(previousDirectory) || !Path.IsPathFullyQualified(previousDirectory);
-            if (invalidState)
-            {
-                previousDirectory = destinationDirectory;
-            }
-            if (!LocalModelCacheRecordStore.RootsEqual(previousDirectory, destinationDirectory))
-            {
-                var previousPaths = new TrackdubStoragePaths(roots with { ExplicitModelCacheDirectory = previousDirectory });
-                var store = new LocalModelCacheRecordStore(previousPaths);
-                store.CopyRecordsToDirectoryAsync(new DirectoryInfo(destinationDirectory), cancellationToken).GetAwaiter().GetResult();
-            }
-            else if (stateExists && !invalidState)
-            {
-                stateLock.Dispose();
-                return PendingModelCacheMigration.None;
-            }
-
-            return new PendingModelCacheMigration(stateLock, statePath, destinationDirectory);
+            File.WriteAllText(tempPath, destinationDirectory);
+            File.Move(tempPath, statePath, overwrite: true);
         }
-        catch
+        finally
         {
-            stateLock.Dispose();
-            throw;
-        }
-    }
-
-    /// <summary>A model-cache migration whose records are copied but whose marker is not yet moved.</summary>
-    public sealed class PendingModelCacheMigration : IDisposable
-    {
-        internal static readonly PendingModelCacheMigration None = new(null, string.Empty, string.Empty);
-
-        private readonly FileStream? stateLock;
-        private readonly string statePath;
-        private readonly string destinationDirectory;
-
-        internal PendingModelCacheMigration(FileStream? stateLock, string statePath, string destinationDirectory)
-        {
-            this.stateLock = stateLock;
-            this.statePath = statePath;
-            this.destinationDirectory = destinationDirectory;
-        }
-
-        /// <summary>Moves the migration marker. Not cancellable.</summary>
-        public void Commit()
-        {
-            if (stateLock is null)
+            if (File.Exists(tempPath))
             {
-                return;
-            }
-
-            string tempPath = statePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllText(tempPath, destinationDirectory);
-                File.Move(tempPath, statePath, overwrite: true);
-            }
-            finally
-            {
-                if (File.Exists(tempPath))
-                {
-                    File.Delete(tempPath);
-                }
+                File.Delete(tempPath);
             }
         }
-
-        public void Dispose() => stateLock?.Dispose();
     }
 
     private static TrackdubStorageOptions ResolveRoots(TrackdubStoragePathResolutionContext context)

@@ -183,34 +183,59 @@ public sealed class TrackdubStorageModelCacheSettingsTests
     }
 
     [Fact]
-    public async Task Prepared_migration_copies_records_but_only_commit_moves_the_marker()
+    public async Task Migration_copies_records_and_moves_the_marker()
+    {
+        string root = CreateTestRoot();
+        var options = new TrackdubStorageOptions(Path.Join(root, "data"), Path.Join(root, "cache"), null, false);
+        TrackdubStoragePathResolver.MigrateModelCacheIfChanged(options);
+        string marker = Path.Join(options.UserDataRoot, "model-cache-directory.txt");
+        var source = new LocalModelCacheRecordStore(new TrackdubStoragePaths(options));
+        await source.MutateAsync(_ => [new LocalModelCacheRecord("model", root, "revision", new string('a', 64), DateTimeOffset.UnixEpoch)], TestContext.Current.CancellationToken);
+        string destination = Path.Join(root, "selected");
+        TrackdubStorageOptions target = options with { ExplicitModelCacheDirectory = destination };
+
+        TrackdubStoragePathResolver.MigrateModelCacheIfChanged(target, TestContext.Current.CancellationToken);
+
+        Assert.Equal(destination, File.ReadAllText(marker));
+        var migrated = new LocalModelCacheRecordStore(new TrackdubStoragePaths(target));
+        Assert.Single(await migrated.LoadAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void Cancelled_migration_leaves_the_marker_unchanged()
     {
         string root = CreateTestRoot();
         var options = new TrackdubStorageOptions(Path.Join(root, "data"), Path.Join(root, "cache"), null, false);
         TrackdubStoragePathResolver.MigrateModelCacheIfChanged(options);
         string marker = Path.Join(options.UserDataRoot, "model-cache-directory.txt");
         string original = File.ReadAllText(marker);
-        var source = new LocalModelCacheRecordStore(new TrackdubStoragePaths(options));
-        await source.MutateAsync(_ => [new LocalModelCacheRecord("model", root, "revision", new string('a', 64), DateTimeOffset.UnixEpoch)], TestContext.Current.CancellationToken);
-        string destination = Path.Join(root, "selected");
-        TrackdubStorageOptions target = options with { ExplicitModelCacheDirectory = destination };
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
 
-        using (TrackdubStoragePathResolver.PendingModelCacheMigration abandoned =
-            TrackdubStoragePathResolver.PrepareModelCacheMigration(target, TestContext.Current.CancellationToken))
-        {
-        }
+        Assert.ThrowsAny<OperationCanceledException>(() => TrackdubStoragePathResolver.MigrateModelCacheIfChanged(
+            options with { ExplicitModelCacheDirectory = Path.Join(root, "selected") }, cts.Token));
 
         Assert.Equal(original, File.ReadAllText(marker));
+    }
 
-        using (TrackdubStoragePathResolver.PendingModelCacheMigration pending =
-            TrackdubStoragePathResolver.PrepareModelCacheMigration(target, TestContext.Current.CancellationToken))
-        {
-            pending.Commit();
-        }
+    [Fact]
+    public async Task Cancelled_save_changes_neither_marker_nor_settings()
+    {
+        string root = CreateTestRoot();
+        var options = new TrackdubStorageOptions(Path.Join(root, "data"), Path.Join(root, "cache"), null, false);
+        var paths = new TrackdubStoragePaths(options);
+        TrackdubStoragePathResolver.MigrateModelCacheIfChanged(options);
+        string marker = Path.Join(options.UserDataRoot, "model-cache-directory.txt");
+        string original = File.ReadAllText(marker);
+        var settings = new JsonStudioSettingsService(paths);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
 
-        Assert.Equal(destination, File.ReadAllText(marker));
-        var migrated = new LocalModelCacheRecordStore(new TrackdubStoragePaths(target));
-        Assert.Single(await migrated.LoadAsync(TestContext.Current.CancellationToken));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => settings.SaveAsync(
+            Trackdub.Contracts.StudioSettings.Default with { DefaultModelCacheDirectory = Path.Join(root, "selected") }, cts.Token));
+
+        Assert.Equal(original, File.ReadAllText(marker));
+        Assert.False(File.Exists(paths.SettingsPath));
     }
 
     private static TrackdubStorageOptions ResolveAndMigrate(TrackdubStoragePathResolutionContext context)

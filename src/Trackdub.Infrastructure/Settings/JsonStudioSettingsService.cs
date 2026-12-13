@@ -94,26 +94,24 @@ public sealed class JsonStudioSettingsService(
                 await JsonSerializer.SerializeAsync(stream, normalized, JsonOptions, cancellationToken).ConfigureAwait(false);
             }
 
-            // Copy cached records before publishing settings.json so a failed migration does not
-            // leave settings that point at a cache directory the records were never moved to. The
-            // copy is slow and cancellable, so it runs outside the process-wide tuning gate; the
-            // marker is untouched until the gate is held.
-            using TrackdubStoragePathResolver.PendingModelCacheMigration migration =
-                TrackdubStoragePathResolver.PrepareModelCacheMigration(
-                    new TrackdubStorageOptions(
-                        storagePaths.UserDataRoot,
-                        storagePaths.UserCacheRoot,
-                        storagePaths.SharedAssetRoot,
-                        storagePaths.IsPortable,
-                        normalized.DefaultModelCacheDirectory),
-                    cancellationToken);
+            // Copy cached records and move the marker before publishing settings.json so a failed
+            // migration does not leave settings that point at a cache directory the records were
+            // never moved to. The copy is slow and cancellable, so it runs without the process-wide
+            // tuning gate held and LoadAsync is never stalled behind it.
+            TrackdubStoragePathResolver.MigrateModelCacheIfChanged(
+                new TrackdubStorageOptions(
+                    storagePaths.UserDataRoot,
+                    storagePaths.UserCacheRoot,
+                    storagePaths.SharedAssetRoot,
+                    storagePaths.IsPortable,
+                    normalized.DefaultModelCacheDirectory),
+                cancellationToken);
 
-            // Cancellation is honoured up to here. Once the marker moves nothing may be
-            // cancelled, or settings.json would stay behind the marker.
-            await TuningPublicationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            // The marker has moved: nothing below may be cancelled, or settings.json would stay
+            // behind the marker. The gate wait is therefore non-cancellable.
+            await TuningPublicationGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
-                migration.Commit();
                 File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
                 PublishInferenceTuning(normalized);
             }
