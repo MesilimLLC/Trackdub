@@ -2,6 +2,7 @@ using Xunit;
 using System.Security.Cryptography;
 using System.Text;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -19,7 +20,7 @@ public sealed class FingerprintCollisionResistanceTests
 
     private Property Distinct_inputs_produce_distinct_fingerprints_Property()
     {
-        return Prop.ForAll(Arb.Default.NonEmptyString(), Arb.Default.NonEmptyString(), (a, b) =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<NonEmptyString>(), ArbMap.Default.ArbFor<NonEmptyString>(), (a, b) =>
         {
             var inputA = a.Get;
             var inputB = b.Get;

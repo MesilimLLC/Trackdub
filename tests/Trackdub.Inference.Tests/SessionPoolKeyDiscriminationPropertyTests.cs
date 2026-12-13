@@ -3,6 +3,7 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Inference.Tests;
 

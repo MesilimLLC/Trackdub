@@ -1,5 +1,6 @@
 using Xunit;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Licensing.Tests;
 

@@ -1,5 +1,6 @@
 using Xunit;
 using FsCheck;
+using FsCheck.Fluent;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Trackdub.Licensing.Tests;
@@ -20,7 +21,7 @@ public sealed class GracefulDegradationTests : IDisposable
     public void InitializeAsync_never_throws_for_arbitrary_token_content() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_for_arbitrary_token_content_Property());
 
     private Property InitializeAsync_never_throws_for_arbitrary_token_content_Property() =>
-        Prop.ForAll(Arb.Default.String(), tokenContent =>
+        Prop.ForAll(ArbMap.Default.ArbFor<string>(), tokenContent =>
             DegradesToFree(InitializeTier(tokenContent, StaticFingerprint()), "arbitrary token content"));
 
     [Fact]
@@ -28,14 +29,14 @@ public sealed class GracefulDegradationTests : IDisposable
 
     private Property InitializeAsync_never_throws_when_fingerprint_provider_throws_Property()
     {
-        var tokenGen = from sub in Arb.Default.NonEmptyString().Generator.Select(s => s.Get)
+        var tokenGen = from sub in ArbMap.Default.ArbFor<NonEmptyString>().Generator.Select(s => s.Get)
                        from tier in Gen.Elements("free", "pro")
-                       from machines in Gen.ListOf(Gen.Elements("sha256:aabb", "sha256:ccdd"))
+                       from machines in Gen.Elements("sha256:aabb", "sha256:ccdd").ListOf()
                            .Select(ms => (IReadOnlyList<string>)ms.Distinct().ToList())
                        from iat in Gen.Choose(1_700_000_000, 1_900_000_000).Select(i => (long)i)
                        from exp in Gen.Frequency(
-                           Tuple.Create(2, Gen.Choose(2_000_000_000, 2_100_000_000).Select(i => (long?)i)),
-                           Tuple.Create(1, Gen.Constant((long?)null)))
+                           (2, Gen.Choose(2_000_000_000, 2_100_000_000).Select(i => (long?)i)),
+                           (1, Gen.Constant((long?)null)))
                        select TestTokenBuilder.BuildSignedToken(sub, tier, machines, iat, exp);
 
         return Prop.ForAll(tokenGen.ToArbitrary(), token =>
@@ -50,12 +51,12 @@ public sealed class GracefulDegradationTests : IDisposable
         // Generate strings with wrong dot counts: no dots, one dot, two dots (but garbage), four dots
         var invalidStructureGen = Gen.OneOf(
             // No dots at all
-            Arb.Default.NonEmptyString().Generator.Select(s => s.Get.Replace(".", "")),
+            ArbMap.Default.ArbFor<NonEmptyString>().Generator.Select(s => s.Get.Replace(".", "")),
             // One dot
-            Gen.Two(Arb.Default.NonEmptyString().Generator)
+            ArbMap.Default.ArbFor<NonEmptyString>().Generator.Two()
                 .Select(t => $"{t.Item1.Get.Replace(".", "")}.{t.Item2.Get.Replace(".", "")}"),
             // Four dots
-            Gen.ArrayOf(5, Arb.Default.NonEmptyString().Generator)
+            ArbMap.Default.ArbFor<NonEmptyString>().Generator.ArrayOf(5)
                 .Select(parts => string.Join(".", parts.Select(p => p.Get.Replace(".", "")))));
 
         return Prop.ForAll(invalidStructureGen.ToArbitrary(), invalidToken =>
@@ -66,7 +67,7 @@ public sealed class GracefulDegradationTests : IDisposable
     public void InitializeAsync_never_throws_for_random_byte_content() => PropertyTestRunner.Run(100, InitializeAsync_never_throws_for_random_byte_content_Property());
 
     private Property InitializeAsync_never_throws_for_random_byte_content_Property() =>
-        Prop.ForAll(Arb.Default.Byte().Generator.ArrayOf().ToArbitrary(), randomBytes =>
+        Prop.ForAll(ArbMap.Default.ArbFor<byte>().Generator.ArrayOf().ToArbitrary(), randomBytes =>
         {
             // Write raw bytes as a string — simulates corrupted file content
             string? content = randomBytes.Length > 0 ? Convert.ToBase64String(randomBytes) : null;
@@ -79,7 +80,7 @@ public sealed class GracefulDegradationTests : IDisposable
     private Property InitializeAsync_never_throws_for_valid_base64_but_invalid_json_Property()
     {
         // Three base64url-encoded segments that decode but aren't valid JSON or claims
-        var garbageBase64Gen = Gen.ArrayOf(3, Arb.Default.NonEmptyString().Generator)
+        var garbageBase64Gen = ArbMap.Default.ArbFor<NonEmptyString>().Generator.ArrayOf(3)
             .Select(parts =>
             {
                 var encoded = parts.Select(p => Base64UrlEncode(System.Text.Encoding.UTF8.GetBytes(p.Get)));

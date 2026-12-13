@@ -2,6 +2,7 @@
 using Trackdub.Domain;
 using Trackdub.TestDoubles;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Inference.Tests;
 
@@ -35,7 +36,7 @@ public sealed class DeviceEnumeratorPropertyTests
     [Fact]
     public void DeviceEnumeration_ProducesCorrectEntries_Property() =>
         PropertyTestRunner.Run(200, Prop.ForAll(
-            Arb.Default.PositiveInt(),
+            ArbMap.Default.ArbFor<PositiveInt>(),
             adapterCount => DeviceEnumeration_ProducesCorrectEntries(adapterCount)));
 
     private bool DeviceEnumeration_ProducesCorrectEntries(PositiveInt adapterCount)
@@ -65,9 +66,9 @@ public sealed class DeviceEnumeratorPropertyTests
     [Fact]
     public void CpuDevice_AlwaysPresent_Property() =>
         PropertyTestRunner.Run(200, Prop.ForAll(
-            Arb.Default.NonNegativeInt(),
+            ArbMap.Default.ArbFor<NonNegativeInt>(),
             gpuCount => Prop.ForAll(
-                Arb.Default.Bool(),
+                ArbMap.Default.ArbFor<bool>(),
                 includeNpu => CpuDevice_AlwaysPresent(gpuCount, includeNpu))));
 
     private bool CpuDevice_AlwaysPresent(NonNegativeInt gpuCount, bool includeNpu)
@@ -110,9 +111,9 @@ public sealed class DeviceEnumeratorPropertyTests
     [Fact]
     public void NpuConditionalPresence_Property() =>
         PropertyTestRunner.Run(200, Prop.ForAll(
-            Arb.Default.Bool(),
+            ArbMap.Default.ArbFor<bool>(),
             isIntelCpu => Prop.ForAll(
-                Arb.Default.Bool(),
+                ArbMap.Default.ArbFor<bool>(),
                 isOpenVinoInstalled => NpuConditionalPresence(isIntelCpu, isOpenVinoInstalled))));
 
     private bool NpuConditionalPresence(bool isIntelCpu, bool isOpenVinoInstalled)
@@ -149,7 +150,7 @@ public sealed class DeviceEnumeratorPropertyTests
     [Fact]
     public void DeviceListOrdering_Invariant_Property() =>
         PropertyTestRunner.Run(200, Prop.ForAll(
-            Arb.Default.PositiveInt(),
+            ArbMap.Default.ArbFor<PositiveInt>(),
             seed => DeviceListOrdering_Invariant(seed)));
 
     private bool DeviceListOrdering_Invariant(PositiveInt seed)

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -15,14 +16,14 @@ public sealed class TokenSignatureRoundTripTests
 
     private Property Signed_token_round_trips_claims_through_parse_and_validate_Property()
     {
-        var claimsGen = from sub in Arb.Default.NonEmptyString().Generator.Select(s => s.Get)
+        var claimsGen = from sub in ArbMap.Default.ArbFor<NonEmptyString>().Generator.Select(s => s.Get)
                         from tier in Gen.Elements("free", "pro")
-                        from machines in Gen.ListOf(Gen.Elements("sha256:aabb", "sha256:ccdd", "sha256:eeff", "sha256:1122"))
+                        from machines in Gen.Elements("sha256:aabb", "sha256:ccdd", "sha256:eeff", "sha256:1122").ListOf()
                             .Select(ms => (IReadOnlyList<string>)ms.Distinct().ToList())
                         from iat in Gen.Choose(1_700_000_000, 1_900_000_000).Select(i => (long)i)
                         from exp in Gen.Frequency(
-                            Tuple.Create(3, Gen.Choose(2_000_000_000, 2_100_000_000).Select(i => (long?)i)),
-                            Tuple.Create(1, Gen.Constant((long?)null)))
+                            (3, Gen.Choose(2_000_000_000, 2_100_000_000).Select(i => (long?)i)),
+                            (1, Gen.Constant((long?)null)))
                         select (sub, tier, machines, iat, exp);
 
         return Prop.ForAll(claimsGen.ToArbitrary(), input =>

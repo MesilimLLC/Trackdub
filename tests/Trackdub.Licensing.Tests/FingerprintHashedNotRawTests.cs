@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Licensing.Tests;
 
@@ -15,7 +16,7 @@ public sealed partial class FingerprintHashedNotRawTests
 
     private Property Fingerprint_is_64_char_lowercase_hex_and_differs_from_raw_Property()
     {
-        return Prop.ForAll(Arb.Default.NonEmptyString(), nes =>
+        return Prop.ForAll(ArbMap.Default.ArbFor<NonEmptyString>(), nes =>
         {
             var rawInput = nes.Get;
             var fingerprint = ComputeFingerprint(rawInput);
