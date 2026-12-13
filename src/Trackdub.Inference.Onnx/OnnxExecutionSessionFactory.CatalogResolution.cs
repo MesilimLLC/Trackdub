@@ -91,7 +91,10 @@ internal static partial class OnnxExecutionSessionFactory
         // DNNL can append successfully while ORT places unsupported graph nodes on CPU.
         if (optionsSelectedProvider is ExecutionProviderKind.Dnnl)
         {
-            return new EffectiveProviderResolution(ResolveDnnlEffectiveProviderFromSession(session), null);
+            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session);
+            return new(effective, effective == ExecutionProviderKind.Cpu
+                ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
+                : null);
         }
 
         // Native ORT CUDA / classic TensorRT are not WinML catalog EP names.
@@ -159,19 +162,53 @@ internal static partial class OnnxExecutionSessionFactory
             or ExecutionProviderKind.OpenVinoCatalog
             or ExecutionProviderKind.VitisAi;
 
-    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(InferenceSession session)
+    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(InferenceSession session) =>
+        ResolveDnnlPlacement(ReadDnnlInputDeviceEpNames(session), DnnlReadinessProbe.IsNodePlacementVerified);
+
+    /// <summary>
+    /// EP names ORT reports for the graph inputs. Null means this build exposes no usable input-device
+    /// metadata (the call failed or returned nothing; entries that are all null are treated the same by
+    /// <see cref="ResolveDnnlPlacement"/>). A graph with no inputs
+    /// returns an empty list: it has no per-graph placement evidence, so another graph's process-wide
+    /// smoke must not label it oneDNN.
+    /// </summary>
+    private static IReadOnlyList<string?>? ReadDnnlInputDeviceEpNames(InferenceSession session)
     {
         try
         {
+            if (session.InputMetadata.Count == 0)
+            {
+                return [];
+            }
+
             IReadOnlyList<OrtEpDevice> devices = session.GetEpDeviceForInputs();
-            return devices.Any(device => DnnlOrtProbe.IsDnnlExecutionProviderName(device.EpName))
-                ? ExecutionProviderKind.Dnnl
-                : ExecutionProviderKind.Cpu;
+            return devices.Count == 0 ? null : devices.Select(static device => device?.EpName).ToList();
         }
         catch (OnnxRuntimeException)
         {
-            return ExecutionProviderKind.Cpu;
+            return null;
         }
+    }
+
+    /// <summary>
+    /// Reported metadata is authoritative: a graph whose inputs are placed on non-oneDNN devices is
+    /// CPU. Legacy oneDNN builds report no input-device metadata at all, so absence is not evidence
+    /// of CPU placement; there the process-wide MatMul smoke (CPU fallback disabled) decides whether
+    /// the provider really executes nodes.
+    /// </summary>
+    internal static ExecutionProviderKind ResolveDnnlPlacement(
+        IReadOnlyList<string?>? inputDeviceEpNames,
+        Func<bool> isProviderNodePlacementVerified)
+    {
+        ArgumentNullException.ThrowIfNull(isProviderNodePlacementVerified);
+        if (inputDeviceEpNames is null || (inputDeviceEpNames.Count > 0 && inputDeviceEpNames.All(static name => name is null)))
+        {
+            return isProviderNodePlacementVerified() ? ExecutionProviderKind.Dnnl : ExecutionProviderKind.Cpu;
+        }
+
+        return inputDeviceEpNames.Any(DnnlOrtProbe.IsDnnlExecutionProviderName)
+            ? ExecutionProviderKind.Dnnl
+            : ExecutionProviderKind.Cpu;
     }
 
     private static string? BuildEpFallbackReason(ExecutionProviderKind requestedProvider, ExecutionProviderKind effectiveProvider) =>

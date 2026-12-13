@@ -1,5 +1,6 @@
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx.Dnnl;
 
 namespace Trackdub.Inference.Onnx.ExecutionProviders;
 
@@ -24,6 +25,11 @@ public sealed class PortableExecutionProviderBootstrapper : IExecutionProviderBo
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (provider is ExecutionProviderKind.Dnnl)
+        {
+            return await CheckDnnlAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         if (provider is ExecutionProviderKind.TensorRTRtx && CanBootstrapTensorRtRtx())
         {
             TensorRtRtxBootstrapResult bootstrap = await _tensorRtRtxBootstrap!
@@ -41,6 +47,11 @@ public sealed class PortableExecutionProviderBootstrapper : IExecutionProviderBo
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (provider is ExecutionProviderKind.Dnnl)
+        {
+            return await CheckDnnlAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         if (provider is ExecutionProviderKind.TensorRTRtx && CanBootstrapTensorRtRtx())
         {
             TensorRtRtxBootstrapResult bootstrap = await _tensorRtRtxBootstrap!
@@ -55,6 +66,16 @@ public sealed class PortableExecutionProviderBootstrapper : IExecutionProviderBo
     private bool CanBootstrapTensorRtRtx() =>
         _tensorRtRtxBootstrap is not null
         && (OperatingSystem.IsWindows() || OperatingSystem.IsLinux());
+
+    private static async Task<ExecutionProviderBootstrapResult> CheckDnnlAsync(CancellationToken cancellationToken)
+    {
+        DnnlReadinessReport report = await new DnnlReadinessProbe()
+            .ProbeAsync(allowProviderDownloads: false, cancellationToken).ConfigureAwait(false);
+        return report.IsReady
+            ? new(ExecutionProviderKind.Dnnl, ExecutionProviderKind.Dnnl, Succeeded: true, Detail: report.Detail)
+            : new(ExecutionProviderKind.Dnnl, ExecutionProviderKind.Cpu, Succeeded: false,
+                Detail: report.Detail, FailureReason: report.Detail);
+    }
 
     private static ExecutionProviderBootstrapResult CreateTensorRtRtxResult(
         ExecutionProviderKind provider,
@@ -73,7 +94,6 @@ public sealed class PortableExecutionProviderBootstrapper : IExecutionProviderBo
                     Detail: "CPU provider is available in the portable ONNX runtime build."),
 
             ExecutionProviderKind.DirectMl or
-            ExecutionProviderKind.Dnnl or
             ExecutionProviderKind.TensorRTRtx or
             ExecutionProviderKind.OpenVino or
             ExecutionProviderKind.OpenVinoCatalog or

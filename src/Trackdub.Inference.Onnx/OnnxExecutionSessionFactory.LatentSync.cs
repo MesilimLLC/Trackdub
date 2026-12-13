@@ -117,7 +117,8 @@ internal static partial class OnnxExecutionSessionFactory
     {
         WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
         string Fingerprint(SessionOptionsSelection selection) =>
-            BuildSessionOptionsFingerprint(selection.SelectedProvider, devicePolicy, additionalTrtOptions: null);
+            BuildSessionOptionsFingerprintForTuning(
+                selection.SelectedProvider, devicePolicy, additionalTrtOptions: null, tuning: selection.Tuning);
 
         const string poolEngineFamily = "latentsync-diffusion";
         LatentSyncSelections selections = create.Selections!;

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
+using Microsoft.ML.OnnxRuntime.Tensors;
 using Trackdub.Contracts.ApplicationContracts;
 
 namespace Trackdub.Inference.Onnx.Dnnl;
@@ -62,27 +63,45 @@ public sealed class DnnlReadinessProbe : IDnnlReadinessProbe
             Detail: smoke.Detail));
     }
 
+    private static readonly Lazy<bool> nodePlacementVerified = new(ComputeNodePlacementVerified);
+
+    /// <summary>
+    /// True when the loaded oneDNN provider executed a MatMul with CPU fallback disabled. Cached for
+    /// the process; used to confirm placement on legacy builds without input-device metadata.
+    /// </summary>
+    internal static bool IsNodePlacementVerified() => nodePlacementVerified.Value;
+
+    private static bool ComputeNodePlacementVerified()
+    {
+        try
+        {
+            using var options = new SessionOptions();
+            return DnnlSessionOptionsExtensions.TryAppendDnnlProvider(options, out _)
+                && RunSmokeSession(options).Succeeded;
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException
+            or DllNotFoundException
+            or EntryPointNotFoundException
+            or BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
     private static DnnlSmokeResult RunSmokeSession(SessionOptions options)
     {
         try
         {
+            // Legacy DNNL does not necessarily expose an OrtEpDevice. A successful
+            // run with CPU fallback disabled is stronger than input-device metadata.
+            options.AddSessionConfigEntry("session.disable_cpu_ep_fallback", "1");
             using var session = new InferenceSession(BuildMatMulOnnxModel(), options);
-            IReadOnlyList<OrtEpDevice> devices = session.GetEpDeviceForInputs();
-            if (devices.Any(device => DnnlOrtProbe.IsDnnlExecutionProviderName(device.EpName)))
-            {
-                return new DnnlSmokeResult(
-                    true,
-                    DnnlReadinessBlocker.None,
-                    "DnnlExecutionProvider appended and selected by MatMul-model smoke session.");
-            }
-
-            string listedProviders = devices.Count == 0
-                ? "none"
-                : string.Join(", ", devices.Select(device => device.EpName));
-            return new DnnlSmokeResult(
-                false,
-                DnnlReadinessBlocker.SmokeSessionProviderMismatch,
-                $"DNNL smoke session loaded but selected provider was not DNNL. Effective providers: {listedProviders}.");
+            using var outputs = session.Run(
+                [NamedOnnxValue.CreateFromTensor("x", new DenseTensor<float>(new float[] { 2, 3 }, [1, 2]))]);
+            float[] result = outputs.Single().AsTensor<float>().ToArray();
+            return result.AsSpan().SequenceEqual(new float[] { 2, 3 })
+                ? new(true, DnnlReadinessBlocker.None, "oneDNN executed MatMul and returned the expected result with CPU fallback disabled.")
+                : new(false, DnnlReadinessBlocker.SmokeSessionFailed, "oneDNN MatMul returned an unexpected result.");
         }
         catch (Exception ex) when (ex is OnnxRuntimeException
             or InvalidOperationException
@@ -116,16 +135,9 @@ public sealed class DnnlReadinessProbe : IDnnlReadinessProbe
         return false;
     }
 
-    private static byte[] BuildMatMulOnnxModel() =>
-    [
-        0x08, 0x07, 0x3A, 0x54, 0x0A, 0x11, 0x0A, 0x01, 0x78, 0x0A, 0x01, 0x77, 0x12, 0x01,
-        0x79, 0x22, 0x06, 0x4D, 0x61, 0x74, 0x4D, 0x75, 0x6C, 0x12, 0x04, 0x74, 0x65, 0x73,
-        0x74, 0x2A, 0x13, 0x08, 0x02, 0x08, 0x01, 0x10, 0x01, 0x42, 0x01, 0x77, 0x4A, 0x08,
-        0x00, 0x00, 0x80, 0x3F, 0x00, 0x00, 0x80, 0x3F, 0x5A, 0x11, 0x0A, 0x01, 0x78, 0x12,
-        0x0C, 0x08, 0x01, 0x12, 0x08, 0x0A, 0x02, 0x08, 0x01, 0x0A, 0x02, 0x08, 0x02, 0x62,
-        0x11, 0x0A, 0x01, 0x79, 0x12, 0x0C, 0x08, 0x01, 0x12, 0x08, 0x0A, 0x02, 0x08, 0x01,
-        0x0A, 0x02, 0x08, 0x01, 0x42, 0x04, 0x0A, 0x00, 0x10, 0x09,
-    ];
+    // Opset 13: float32 x[1,2] times a constant 2x2 identity matrix.
+    internal static byte[] BuildMatMulOnnxModel() => Convert.FromBase64String(
+        "CA06YAoRCgF4CgF3EgF5IgZNYXRNdWwSBHRlc3QqGwgCCAIQASIQAACAPwAAAAAAAAAAAACAP0IBd1oTCgF4Eg4KDAgBEggKAggBCgIIAmITCgF5Eg4KDAgBEggKAggBCgIIAkIECgAQDQ==");
 
     private sealed record DnnlSmokeResult(
         bool Succeeded,

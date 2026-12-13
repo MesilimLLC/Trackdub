@@ -10,12 +10,16 @@ namespace Trackdub.Inference.Onnx;
 internal readonly record struct PooledProviderRequest(
     ExecutionProviderKind Provider,
     bool AllowTrtInitFallback = true,
-    bool HasExplicitProviderPreference = false)
+    bool HasExplicitProviderPreference = false,
+    string? ModelId = null,
+    string? Variant = null)
 {
     public static PooledProviderRequest ForPlan(StageRuntimePlan plan) => new(
         plan.ExecutionProvider ?? ExecutionProviderKind.Cpu,
         !plan.RequirePreferredExecutionProvider,
-        plan.HasExplicitProviderPreference);
+        plan.HasExplicitProviderPreference,
+        plan.ModelId,
+        plan.Variant);
 
     public OnnxExecutionSessionFactory.PooledSessionRequest ToSessionRequest(
         string engineFamily,
@@ -27,5 +31,7 @@ internal readonly record struct PooledProviderRequest(
             CancellationToken = cancellationToken,
             AllowTrtInitFallback = AllowTrtInitFallback,
             HasExplicitProviderPreference = HasExplicitProviderPreference,
+            ModelId = ModelId,
+            Variant = Variant,
         };
 }

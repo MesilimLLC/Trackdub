@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
@@ -233,10 +234,12 @@ internal static partial class OnnxExecutionSessionFactory
     private static async Task<(SessionPoolKey EncoderKey, SessionPoolKey DecoderKey)> BuildDualPooledKeysAsync(
         DualPooledKeyRequest request)
     {
-        string encoderFingerprint = BuildSessionOptionsFingerprint(
-            request.Selections.Encoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtEncoderOptions, request.EnableEncoderCudaGraph);
-        string decoderFingerprint = BuildSessionOptionsFingerprint(
-            request.Selections.Decoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions);
+        string encoderFingerprint = BuildSessionOptionsFingerprintForTuning(
+            request.Selections.Encoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtEncoderOptions, request.EnableEncoderCudaGraph,
+            request.Selections.Encoder.Tuning);
+        string decoderFingerprint = BuildSessionOptionsFingerprintForTuning(
+            request.Selections.Decoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions,
+            tuning: request.Selections.Decoder.Tuning);
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
             [
                 new SessionPoolKey.PooledKeyRequest(
@@ -638,7 +641,8 @@ internal static partial class OnnxExecutionSessionFactory
     internal static ExecutionProviderKind AppendTensorRtRtxOrFallbackProvider(
         SessionOptions options,
         IReadOnlyDictionary<string, string>? additionalTrtOptions = null,
-        bool enableCudaGraph = DefaultEnableCudaGraph)
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        InferenceTuningValues? tuning = null)
     {
 #if WINDOWS
         WindowsMlOnnxRuntimeNativeResolver.EnsureInitialized();
@@ -647,7 +651,7 @@ internal static partial class OnnxExecutionSessionFactory
         var trtDevice = devices.FirstOrDefault(d => ProviderNames.IsTensorRtRtxDeviceCandidate(d.EpName, d.HardwareDevice.Type));
         if (trtDevice != null)
         {
-            IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtRtxOptions(additionalTrtOptions, enableCudaGraph);
+            IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning);
             options.AppendExecutionProvider(OrtEnv.Instance(), new[] { trtDevice }, trtOptions);
             AppendedTensorRtRtxOptions.AddOrUpdate(options, trtOptions);
             return ExecutionProviderKind.TensorRTRtx;

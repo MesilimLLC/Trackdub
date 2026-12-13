@@ -12,6 +12,11 @@ public sealed class JsonStudioSettingsService(
 {
     private const int RecentProjectLimit = 10;
     private readonly IApplicationLogger? logger = logger;
+
+    // InferenceTuning.Current is process-wide, so one gate orders every "read the file" plus
+    // "publish" (load) against every "replace the file" plus "publish" (save). Without it a load
+    // that read the old file could publish its stale values after a newer save published.
+    private static readonly SemaphoreSlim TuningPublicationGate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -28,9 +33,22 @@ public sealed class JsonStudioSettingsService(
 
     public async Task<StudioSettings> LoadAsync(CancellationToken cancellationToken)
     {
+        await TuningPublicationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await LoadAndPublishAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            TuningPublicationGate.Release();
+        }
+    }
+
+    private async Task<StudioSettings> LoadAndPublishAsync(CancellationToken cancellationToken)
+    {
         if (!File.Exists(storagePaths.SettingsPath))
         {
-            return StudioSettings.Default;
+            return PublishInferenceTuning(StudioSettings.Default);
         }
 
         try
@@ -40,13 +58,19 @@ public sealed class JsonStudioSettingsService(
                 stream,
                 JsonOptions,
                 cancellationToken).ConfigureAwait(false);
-            return Normalize(settings ?? StudioSettings.Default);
+            return PublishInferenceTuning(Normalize(settings ?? StudioSettings.Default));
         }
         catch (JsonException ex)
         {
             ArchiveCorruptSettingsFile(ex);
-            return Normalize(StudioSettings.Default);
+            return PublishInferenceTuning(Normalize(StudioSettings.Default));
         }
+    }
+
+    private static StudioSettings PublishInferenceTuning(StudioSettings settings)
+    {
+        Trackdub.Contracts.Diagnostics.InferenceTuning.Apply(settings);
+        return settings;
     }
 
     public async Task SaveAsync(StudioSettings settings, CancellationToken cancellationToken)
@@ -70,9 +94,13 @@ public sealed class JsonStudioSettingsService(
                 await JsonSerializer.SerializeAsync(stream, normalized, JsonOptions, cancellationToken).ConfigureAwait(false);
             }
 
-            // Migrate before publishing settings.json so a failed migration does not leave settings
-            // that point at a cache directory the records were never moved to.
-            TrackdubStoragePathResolver.MigrateModelCacheIfChanged(
+            // Copy cached records and move the marker before publishing settings.json so a failed
+            // migration does not leave settings that point at a cache directory the records were
+            // never moved to. The copy is slow and cancellable, so it runs without the process-wide
+            // tuning gate held and LoadAsync is never stalled behind it.
+            // The index locks stay held until settings.json is published: an install registering
+            // a model in that window queues behind them instead of writing the old index only.
+            using IDisposable indexLocks = TrackdubStoragePathResolver.BeginModelCacheMigration(
                 new TrackdubStorageOptions(
                     storagePaths.UserDataRoot,
                     storagePaths.UserCacheRoot,
@@ -80,7 +108,19 @@ public sealed class JsonStudioSettingsService(
                     storagePaths.IsPortable,
                     normalized.DefaultModelCacheDirectory),
                 cancellationToken);
-            File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
+
+            // The marker has moved: nothing below may be cancelled, or settings.json would stay
+            // behind the marker. The gate wait is therefore non-cancellable.
+            await TuningPublicationGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
+                PublishInferenceTuning(normalized);
+            }
+            finally
+            {
+                TuningPublicationGate.Release();
+            }
         }
         finally
         {
@@ -150,6 +190,7 @@ public sealed class JsonStudioSettingsService(
             RecentProjects = recentProjects,
             TtsTiming = NormalizeTtsTiming(settings.TtsTiming),
             TtsMaxConcurrency = NormalizeTtsMaxConcurrency(settings.TtsMaxConcurrency),
+            CpuInferenceMaxConcurrency = NormalizeCpuInferenceMaxConcurrency(settings.CpuInferenceMaxConcurrency),
             TranscriptConfidenceThreshold = NormalizeConfidenceThreshold(settings.TranscriptConfidenceThreshold),
             AsrModelOverride = NormalizeAsrModelOverride(settings.AsrModelOverride),
             TranslationModelOverride = NormalizeTranslationModelOverride(settings.TranslationModelOverride),
@@ -327,6 +368,9 @@ public sealed class JsonStudioSettingsService(
 
     private static int? NormalizeTtsMaxConcurrency(int? configured) =>
         configured is int value && value > 0 ? Math.Min(value, 8) : null;
+
+    private static int? NormalizeCpuInferenceMaxConcurrency(int? configured) =>
+        configured is int value && value is >= 1 and <= 1024 ? value : null;
 
     private static double NormalizeConfidenceThreshold(double threshold) =>
         double.IsFinite(threshold) && threshold is >= 0d and <= 1d

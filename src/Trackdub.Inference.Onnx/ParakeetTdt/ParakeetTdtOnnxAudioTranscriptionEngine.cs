@@ -115,7 +115,7 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
         // Pooled so repeated transcription calls do not rebuild the session every time.
         // Smoke warms this same key ("parakeet-tdt-preprocessor").
         using OnnxExecutionSessionFactory.SingleSessionLease preprocessor = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "parakeet-tdt-preprocessor", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, paths.PreprocessorPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "parakeet-tdt-preprocessor", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken, ModelId = plan.ModelId, Variant = plan.Variant }, paths.PreprocessorPath)
             .ConfigureAwait(false);
         using OnnxExecutionSessionFactory.NemotronAsrSessionLease sessions = await OnnxExecutionSessionFactory
             .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = EngineFamilyName, Provider = plan.ExecutionProvider.Value, HasExplicitProviderPreference = plan.HasExplicitProviderPreference, CancellationToken = cancellationToken, ModelId = plan.ModelId, Variant = plan.Variant, AdditionalTrtEncoderOptions = TrtEncoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = paths.EncoderPath, Decoder = paths.DecoderJointPath })

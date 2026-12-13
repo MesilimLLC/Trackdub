@@ -31,7 +31,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         string modelPath = ResolveTtsProbeModelPath(request);
         TtsSmokePoolRequest poolRequest = ResolveTtsPoolRequest(request);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolRequest.EngineFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = poolRequest.AllowTrtInitFallback }, modelPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolRequest.EngineFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = poolRequest.AllowTrtInitFallback, ModelId = poolRequest.ModelId, Variant = poolRequest.Variant }, modelPath)
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
 
@@ -50,7 +50,11 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     }
 
     /// <summary>Engine family and TRT init fallback setting the TTS smoke session is pooled under.</summary>
-    internal readonly record struct TtsSmokePoolRequest(string EngineFamily, bool AllowTrtInitFallback);
+    internal readonly record struct TtsSmokePoolRequest(
+        string EngineFamily,
+        bool AllowTrtInitFallback,
+        string? ModelId = null,
+        string? Variant = null);
 
     /// <summary>
     /// Every TTS engine pins its sessions under its own engine family with TRT init fallback
@@ -63,20 +67,20 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         bool allowTrtInitFallback = !request.RequirePreferredExecutionProvider;
         if (IsQwen3TtsModel(request))
         {
-            return new TtsSmokePoolRequest(Qwen3TtsEngine.EngineFamilyName, allowTrtInitFallback);
+            return new TtsSmokePoolRequest(Qwen3TtsEngine.EngineFamilyName, allowTrtInitFallback, request.ModelId, request.Variant);
         }
 
         if (IsChatterboxTtsModel(request))
         {
-            return new TtsSmokePoolRequest("chatterbox", allowTrtInitFallback);
+            return new TtsSmokePoolRequest("chatterbox", allowTrtInitFallback, request.ModelId, request.Variant);
         }
 
         if (IsCosyVoiceTtsModel(request))
         {
-            return new TtsSmokePoolRequest("cosyvoice", allowTrtInitFallback);
+            return new TtsSmokePoolRequest("cosyvoice", allowTrtInitFallback, request.ModelId, request.Variant);
         }
 
-        return new TtsSmokePoolRequest("kokoro", allowTrtInitFallback);
+        return new TtsSmokePoolRequest("kokoro", allowTrtInitFallback, request.ModelId, request.Variant);
     }
 
     private static bool IsQwen3TtsModel(ExecutionProviderSmokeTestRequest request) =>
@@ -118,7 +122,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             }
 
             using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-                .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "cosyvoice", Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = false }, graphPath)
+                .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "cosyvoice", Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = false, ModelId = request.ModelId, Variant = request.Variant }, graphPath)
                 .ConfigureAwait(false);
             EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
         }
@@ -162,6 +166,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             HasExplicitProviderPreference = request.HasExplicitProviderPreference,
             AllowTrtInitFallback = !request.RequirePreferredExecutionProvider,
             CancellationToken = cancellationToken,
+            ModelId = request.ModelId,
+            Variant = request.Variant,
         };
 
     private static string ResolveChatterboxGraphPath(string onnxDirectory, string graphName, string? variant)

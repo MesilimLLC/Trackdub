@@ -10,7 +10,10 @@ internal sealed class CpuExecutionAdmission
     private const string MaxConcurrencyEnvironmentVariable = "TRACKDUB_CPU_INFERENCE_MAX_CONCURRENCY";
 
     private static readonly Lazy<CpuExecutionAdmission> shared =
-        new(() => new CpuExecutionAdmission(ParseSharedLimit()));
+        new(() => new CpuExecutionAdmission(
+            ParseSharedLimit(
+                Environment.GetEnvironmentVariable(MaxConcurrencyEnvironmentVariable),
+                Trackdub.Contracts.Diagnostics.InferenceTuning.Current.CpuInferenceMaxConcurrency)));
 
     private readonly SemaphoreSlim gate;
     private readonly ConditionalWeakTable<InferenceSession, ProviderRegistration> registrations = new();
@@ -107,14 +110,20 @@ internal sealed class CpuExecutionAdmission
         return new Releaser(gate);
     }
 
-    private static int ParseSharedLimit() =>
-        int.TryParse(
-            Environment.GetEnvironmentVariable(MaxConcurrencyEnvironmentVariable),
-            System.Globalization.NumberStyles.None,
-            System.Globalization.CultureInfo.InvariantCulture,
-            out int parsed) && parsed is >= 1 and <= 1024
-            ? parsed
-            : 1;
+    /// <summary>
+    /// A saved preference in 1-1024 wins over the environment variable; an out-of-range or null
+    /// preference falls back to the environment value, then to 1.
+    /// </summary>
+    internal static int ParseSharedLimit(string? environmentValue, int? preference) =>
+        preference is >= 1 and <= 1024
+            ? preference.Value
+            : int.TryParse(
+                environmentValue,
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out int parsed) && parsed is >= 1 and <= 1024
+                ? parsed
+                : 1;
 
     private ExecutionProviderKind? ResolveProvider(InferenceSession session, ExecutionProviderKind? explicitProvider) =>
         registrations.TryGetValue(session, out ProviderRegistration? registration)

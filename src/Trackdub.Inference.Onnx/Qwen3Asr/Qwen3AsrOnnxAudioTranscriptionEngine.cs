@@ -359,6 +359,8 @@ public sealed class Qwen3AsrOnnxAudioTranscriptionEngine
                 Provider = plan.ExecutionProvider!.Value,
                 HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
                 CancellationToken = cancellationToken,
+                ModelId = plan.ModelId,
+                Variant = plan.Variant,
                 AdditionalTrtEncoderOptions = Qwen3AsrTrtProfiles.Encoder,
                 AdditionalTrtDecoderOptions = Qwen3AsrTrtProfiles.Decoder,
             },

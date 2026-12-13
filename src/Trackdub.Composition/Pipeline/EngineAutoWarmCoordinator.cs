@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.ModelManifest;
 
@@ -29,6 +30,7 @@ public sealed class EngineAutoWarmCoordinator : IEngineAutoWarmQueue, IDisposabl
     private readonly BundledModelManifestRegistry manifestRegistry;
     private readonly IApplicationLogger? logger;
     private readonly Func<string, string?> readEnvironment;
+    private readonly Func<InferenceTuningValues> readTuning;
     private readonly ConcurrentDictionary<string, byte> pending = new(StringComparer.OrdinalIgnoreCase);
     private readonly Channel<string> queue = Channel.CreateUnbounded<string>(
         new UnboundedChannelOptions { SingleReader = true });
@@ -45,12 +47,14 @@ public sealed class EngineAutoWarmCoordinator : IEngineAutoWarmQueue, IDisposabl
         IResidentWarmupService warmupService,
         BundledModelManifestRegistry manifestRegistry,
         IApplicationLogger? logger = null,
-        Func<string, string?>? readEnvironment = null)
+        Func<string, string?>? readEnvironment = null,
+        Func<InferenceTuningValues>? readTuning = null)
     {
         this.warmupService = warmupService ?? throw new ArgumentNullException(nameof(warmupService));
         this.manifestRegistry = manifestRegistry ?? throw new ArgumentNullException(nameof(manifestRegistry));
         this.logger = logger;
         this.readEnvironment = readEnvironment ?? Environment.GetEnvironmentVariable;
+        this.readTuning = readTuning ?? (static () => InferenceTuning.Current);
         worker = Task.Run(ProcessQueueAsync);
     }
 
@@ -106,12 +110,20 @@ public sealed class EngineAutoWarmCoordinator : IEngineAutoWarmQueue, IDisposabl
 
     public bool IsHostStarted => Volatile.Read(ref hostStarted) != 0;
 
+    /// <summary>
+    /// Saved <see cref="StudioSettings.WarmEnginesAfterModelInstall"/> wins; when it is null the
+    /// environment variable decides and the default is on.
+    /// </summary>
+    private bool IsWarmingEnabled() =>
+        readTuning().WarmEnginesAfterModelInstall
+        ?? !TrackdubEnvironmentVariables.IsDisabledValue(readEnvironment(DisableEnvironmentVariable));
+
     public void RequestWarmAfterInstall(string modelId, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (IsDisabled(readEnvironment(DisableEnvironmentVariable)) || Volatile.Read(ref disposed) != 0)
+        if (!IsWarmingEnabled() || Volatile.Read(ref disposed) != 0)
         {
             return;
         }
@@ -342,10 +354,6 @@ public sealed class EngineAutoWarmCoordinator : IEngineAutoWarmQueue, IDisposabl
         signal.SetResult();
         return signal;
     }
-
-    private static bool IsDisabled(string? value) =>
-        value is not null
-        && (value.Trim() == "0" || value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase));
 
     public void Dispose()
     {

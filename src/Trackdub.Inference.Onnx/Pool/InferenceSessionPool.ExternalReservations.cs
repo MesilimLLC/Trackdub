@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Linq;
 using Microsoft.ML.OnnxRuntime;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
@@ -18,7 +19,9 @@ internal readonly record struct ExternalReservationRequest(
     ExecutionProviderKind Provider,
     int? DeviceId,
     long EstimatedMemoryMb,
-    bool UseOpenVinoCpuProxy = false);
+    bool UseOpenVinoCpuProxy = false,
+    string? ModelId = null,
+    string? Variant = null);
 
 // External memory reservations: accounting for memory owned outside the pool
 // (e.g. GenAI model loads) so admission sees real residency.
@@ -34,10 +37,16 @@ internal sealed partial class InferenceSessionPool
     /// </summary>
     private sealed class ExternalReservationState(
         AdmissionBucket bucket,
-        long estimatedMemoryMb)
+        long estimatedMemoryMb,
+        ExecutionProviderKind provider,
+        string? modelId,
+        string? variant)
     {
         public AdmissionBucket Bucket { get; } = bucket;
         public long EstimatedMemoryMb { get; } = estimatedMemoryMb;
+        public ExecutionProviderKind Provider { get; } = provider;
+        public string? ModelId { get; } = modelId;
+        public string? Variant { get; } = variant;
         // volatile: the callback is registered after the state is already visible in the
         // dictionary, so readers must see the write without a lock.
         public volatile Func<bool>? TryEvictIdle;
@@ -126,7 +135,12 @@ internal sealed partial class InferenceSessionPool
             try
             {
                 ObjectDisposedException.ThrowIf(disposed, this);
-                externalReservations[id] = new ExternalReservationState(bucket, request.EstimatedMemoryMb);
+                externalReservations[id] = new ExternalReservationState(
+                    bucket,
+                    request.EstimatedMemoryMb,
+                    request.Provider,
+                    request.ModelId,
+                    request.Variant);
                 // Transfer pending -> live while holding creationLock so admission readers
                 // cannot observe the same reservation in both accounting buckets.
                 ReleaseReservation(bucket, request.EstimatedMemoryMb);
@@ -234,6 +248,12 @@ internal sealed partial class InferenceSessionPool
     /// </summary>
     /// <returns>The number of external reservations released.</returns>
     internal int EvictIdleExternalReservations(CancellationToken cancellationToken = default)
+        => EvictIdleExternalReservationsExcept(retainedModel: null, cancellationToken);
+
+    /// <summary>Evicts idle external reservations except one upcoming stage model.</summary>
+    internal int EvictIdleExternalReservationsExcept(
+        StageModelResidency? retainedModel,
+        CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -241,6 +261,11 @@ internal sealed partial class InferenceSessionPool
         foreach (KeyValuePair<Guid, ExternalReservationState> pair in externalReservations.ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            if (MatchesResidency(pair.Value, retainedModel))
+            {
+                continue;
+            }
 
             if (TryEvictClaimedExternal(pair))
             {
@@ -255,6 +280,14 @@ internal sealed partial class InferenceSessionPool
 
         return count;
     }
+
+    private static bool MatchesResidency(
+        ExternalReservationState reservation,
+        StageModelResidency? retainedModel) =>
+        retainedModel is not null
+        && reservation.Provider == retainedModel.ExecutionProvider
+        && string.Equals(reservation.ModelId, retainedModel.ModelId, StringComparison.OrdinalIgnoreCase)
+        && string.Equals(reservation.Variant, retainedModel.Variant, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Claims one external resident, offers it to its owner, and drops it when the owner released
