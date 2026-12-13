@@ -83,7 +83,7 @@ public sealed class SupervisedSidecarWorkerTests
             }
             catch (ArgumentException) { gone = true; break; }
             catch (InvalidOperationException) { gone = true; break; }
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
         }
         Assert.True(gone, $"poisoned worker pid {poisonedPid} still alive after poison");
 
@@ -150,7 +150,7 @@ public sealed class SupervisedSidecarWorkerTests
         {
             try { Process.GetProcessById(pid); }
             catch (ArgumentException) { gone = true; break; }
-            await Task.Delay(100);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
         }
         Assert.True(gone);
     }
