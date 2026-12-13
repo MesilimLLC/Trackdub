@@ -344,7 +344,7 @@ public sealed partial class DubbingPipelineEngine
                         callbacks,
                         lookahead,
                         i + 1,
-                        nextStageBlocked: IsBlockingPrerequisiteOutcome(gateOutcome)).ConfigureAwait(false);
+                        nextStageBlocked: IsBlockingPrerequisiteOutcome(gateOutcome) || IsPrerequisiteFailedSkip(gateOutcome)).ConfigureAwait(false);
 
                     continue;
                 }
@@ -628,6 +628,14 @@ public sealed partial class DubbingPipelineEngine
     /// produced nothing just like a failed stage. Benign skips (valid existing
     /// artifacts, declined optional model, …) never block.
     /// </summary>
+    /// <summary>
+    /// A gate skip caused by an earlier failed prerequisite: every later stage is also
+    /// skipped, so the boundary must not retain a model for it.
+    /// </summary>
+    private static bool IsPrerequisiteFailedSkip(StageOutcome outcome) =>
+        outcome.Status == StageStatus.Skipped
+        && string.Equals(outcome.ReasonCode, StageSkipReasonCodes.PrerequisiteFailed, StringComparison.Ordinal);
+
     internal static bool IsBlockingPrerequisiteOutcome(StageOutcome outcome) =>
         DubbingPipelineStages.PrerequisiteStages.Contains(outcome.StageName)
         && (outcome.Status == StageStatus.Failed

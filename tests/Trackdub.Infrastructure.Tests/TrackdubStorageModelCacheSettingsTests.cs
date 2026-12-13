@@ -182,6 +182,37 @@ public sealed class TrackdubStorageModelCacheSettingsTests
         Assert.Equal(destination, File.ReadAllText(Path.Join(options.UserDataRoot, "model-cache-directory.txt")));
     }
 
+    [Fact]
+    public async Task Prepared_migration_copies_records_but_only_commit_moves_the_marker()
+    {
+        string root = CreateTestRoot();
+        var options = new TrackdubStorageOptions(Path.Join(root, "data"), Path.Join(root, "cache"), null, false);
+        TrackdubStoragePathResolver.MigrateModelCacheIfChanged(options);
+        string marker = Path.Join(options.UserDataRoot, "model-cache-directory.txt");
+        string original = File.ReadAllText(marker);
+        var source = new LocalModelCacheRecordStore(new TrackdubStoragePaths(options));
+        await source.MutateAsync(_ => [new LocalModelCacheRecord("model", root, "revision", new string('a', 64), DateTimeOffset.UnixEpoch)], TestContext.Current.CancellationToken);
+        string destination = Path.Join(root, "selected");
+        TrackdubStorageOptions target = options with { ExplicitModelCacheDirectory = destination };
+
+        using (TrackdubStoragePathResolver.PendingModelCacheMigration abandoned =
+            TrackdubStoragePathResolver.PrepareModelCacheMigration(target, TestContext.Current.CancellationToken))
+        {
+        }
+
+        Assert.Equal(original, File.ReadAllText(marker));
+
+        using (TrackdubStoragePathResolver.PendingModelCacheMigration pending =
+            TrackdubStoragePathResolver.PrepareModelCacheMigration(target, TestContext.Current.CancellationToken))
+        {
+            pending.Commit();
+        }
+
+        Assert.Equal(destination, File.ReadAllText(marker));
+        var migrated = new LocalModelCacheRecordStore(new TrackdubStoragePaths(target));
+        Assert.Single(await migrated.LoadAsync(TestContext.Current.CancellationToken));
+    }
+
     private static TrackdubStorageOptions ResolveAndMigrate(TrackdubStoragePathResolutionContext context)
     {
         TrackdubStorageOptions options = TrackdubStoragePathResolver.Resolve(context);

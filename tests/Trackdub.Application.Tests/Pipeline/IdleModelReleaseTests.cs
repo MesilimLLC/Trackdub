@@ -198,6 +198,43 @@ public class IdleModelReleaseTests
     }
 
     [Fact]
+    public async Task RunScheduledStagesAsync_PrerequisiteFailedGateSkipDoesNotRetainBlockedStageModel()
+    {
+        var retainedModels = new List<StageModelResidency?>();
+        var callbacks = new DubbingPipelineEngine.StageCallbacks(
+            (stage, _) => Task.FromResult<StageOutcome?>(
+                stage == StageNames.Asr
+                    ? new StageOutcome
+                    {
+                        StageName = stage,
+                        Status = StageStatus.Skipped,
+                        ReasonCode = StageSkipReasonCodes.PrerequisiteFailed,
+                        StartTime = DateTimeOffset.UtcNow,
+                        EndTime = DateTimeOffset.UtcNow,
+                        ArtifactPaths = [],
+                    }
+                    : null),
+            (stage, _) => Task.FromResult(Succeeded(stage)),
+            _ => { },
+            Progress: null,
+            ReleaseIdleModelsAsync: model =>
+            {
+                retainedModels.Add(model);
+                return Task.CompletedTask;
+            });
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr, StageNames.Tts]),
+            new ResidencyWarmupCoordinator(),
+            callbacks,
+            TestContext.Current.CancellationToken);
+
+        // The prerequisite-failed ASR skip means TTS cannot run either: its model is not retained.
+        Assert.Equal(ResidencyFor(RuntimeStage.Asr), retainedModels[0]);
+        Assert.Null(retainedModels[1]);
+    }
+
+    [Fact]
     public async Task RunScheduledStagesAsync_FailedWarmupSkipReleasesBeforeNextExecutingStage()
     {
         var events = new List<string>();

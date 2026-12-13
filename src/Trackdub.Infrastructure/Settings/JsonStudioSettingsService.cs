@@ -86,22 +86,20 @@ public sealed class JsonStudioSettingsService(
             storagePaths.SettingsPath + ".lock", cancellationToken).ConfigureAwait(false);
         Directory.CreateDirectory(storagePaths.RootDirectory);
 
-        // Take the cancellable publication gate before migrating: once the migration marker moves,
-        // nothing after it may be cancelled, or settings.json would stay behind the marker.
-        await TuningPublicationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        string tempPath = $"{storagePaths.SettingsPath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            string tempPath = $"{storagePaths.SettingsPath}.{Guid.NewGuid():N}.tmp";
-            try
+            await using (FileStream stream = File.Create(tempPath))
             {
-                await using (FileStream stream = File.Create(tempPath))
-                {
-                    await JsonSerializer.SerializeAsync(stream, normalized, JsonOptions, cancellationToken).ConfigureAwait(false);
-                }
+                await JsonSerializer.SerializeAsync(stream, normalized, JsonOptions, cancellationToken).ConfigureAwait(false);
+            }
 
-                // Migrate before publishing settings.json so a failed migration does not leave settings
-                // that point at a cache directory the records were never moved to.
-                TrackdubStoragePathResolver.MigrateModelCacheIfChanged(
+            // Copy cached records before publishing settings.json so a failed migration does not
+            // leave settings that point at a cache directory the records were never moved to. The
+            // copy is slow and cancellable, so it runs outside the process-wide tuning gate; the
+            // marker is untouched until the gate is held.
+            using TrackdubStoragePathResolver.PendingModelCacheMigration migration =
+                TrackdubStoragePathResolver.PrepareModelCacheMigration(
                     new TrackdubStorageOptions(
                         storagePaths.UserDataRoot,
                         storagePaths.UserCacheRoot,
@@ -109,19 +107,26 @@ public sealed class JsonStudioSettingsService(
                         storagePaths.IsPortable,
                         normalized.DefaultModelCacheDirectory),
                     cancellationToken);
+
+            // Cancellation is honoured up to here. Once the marker moves nothing may be
+            // cancelled, or settings.json would stay behind the marker.
+            await TuningPublicationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                migration.Commit();
                 File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
                 PublishInferenceTuning(normalized);
             }
             finally
             {
-                // After a successful publish the temp path no longer exists, so this only removes
-                // the file left behind by a failed save.
-                File.Delete(tempPath);
+                TuningPublicationGate.Release();
             }
         }
         finally
         {
-            TuningPublicationGate.Release();
+            // After a successful publish the temp path no longer exists, so this only removes
+            // the file left behind by a failed save.
+            File.Delete(tempPath);
         }
     }
 

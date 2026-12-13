@@ -218,7 +218,6 @@ internal static partial class OnnxExecutionSessionFactory
         string selectedProvider = requestedProvider;
         string? bootstrapDetail = null;
         PooledSingleSessionPin? createdPin = null;
-        SessionPoolKey? pinnedKey = null;
 
         async Task<SingleSessionLease> AcquireAsync(CancellationToken ct)
         {
@@ -231,19 +230,11 @@ internal static partial class OnnxExecutionSessionFactory
                 selectedProvider = lease.SelectedProvider;
                 bootstrapDetail = lease.BootstrapDetail;
             }
-            else if (createdPin is { } livePin
-                && pinnedKey is { } heldKey
-                && lease.ResolvedPoolKey is { } leaseKey
-                && !leaseKey.Equals(heldKey)
-                && pool.TryPinExisting(leaseKey, out SessionResidency? moved)
-                && moved is not null)
+            else if (createdPin is { } livePin && lease.ResolvedPoolKey is { } leaseKey)
             {
-                // Tuning-dependent options changed the effective key: protect the session that is
-                // actually used and release the one the pin was created for.
-                if (livePin.TryReplaceResidency(moved))
-                {
-                    pinnedKey = leaseKey;
-                }
+                // Tuning-dependent options may have changed the effective key: protect the session
+                // that is actually used and release the one the pin was created for.
+                livePin.FollowKey(leaseKey, pool.TryPinExisting);
             }
 
             return lease;
@@ -266,8 +257,7 @@ internal static partial class OnnxExecutionSessionFactory
             cancellationToken.ThrowIfCancellationRequested();
             if (pool.TryPinExisting(resolvedKey, out SessionResidency? pinned) && pinned is not null)
             {
-                createdPin = new PooledSingleSessionPin(pinned, AcquireAsync, requestedProvider, selectedProvider, bootstrapDetail);
-                pinnedKey = resolvedKey;
+                createdPin = new PooledSingleSessionPin(pinned, AcquireAsync, requestedProvider, selectedProvider, bootstrapDetail, resolvedKey);
                 return createdPin;
             }
 
