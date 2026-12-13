@@ -195,22 +195,44 @@ public sealed class TrackdubStorageModelCacheSettingsTests
         string destination = Path.Join(root, "selected");
         TrackdubStorageOptions target = options with { ExplicitModelCacheDirectory = destination };
 
-        using (TrackdubStoragePathResolver.PendingModelCacheMigration abandoned =
-            TrackdubStoragePathResolver.PrepareModelCacheMigration(target, TestContext.Current.CancellationToken))
-        {
-        }
+        var migrated = new LocalModelCacheRecordStore(new TrackdubStoragePaths(target));
+        var destinationRecord = new LocalModelCacheRecord("destination", root, "revision", new string('b', 64), DateTimeOffset.UnixEpoch);
+        await migrated.MutateAsync(_ => [destinationRecord], TestContext.Current.CancellationToken);
 
+        TrackdubStoragePathResolver.PendingModelCacheMigration abandoned =
+            TrackdubStoragePathResolver.PrepareModelCacheMigration(target, TestContext.Current.CancellationToken);
+        abandoned.Dispose();
+
+        IReadOnlyList<LocalModelCacheRecord> staged = await migrated.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Contains(staged, record => record.ModelId == "model");
+        Assert.Contains(staged, record => record.ModelId == "destination");
+        Assert.Equal("model", Assert.Single(await source.LoadAsync(TestContext.Current.CancellationToken)).ModelId);
+        Assert.Throws<ObjectDisposedException>(abandoned.Commit);
         Assert.Equal(original, File.ReadAllText(marker));
 
+        var lastSourceRecord = destinationRecord with { ModelId = "last-source-write" };
+        await source.MutateAsync(records => [.. records, lastSourceRecord], TestContext.Current.CancellationToken);
+        Task queuedWrite;
         using (TrackdubStoragePathResolver.PendingModelCacheMigration pending =
             TrackdubStoragePathResolver.PrepareModelCacheMigration(target, TestContext.Current.CancellationToken))
         {
+            queuedWrite = source.MutateAsync(records =>
+            {
+                Assert.Equal(destination, File.ReadAllText(marker));
+                return records;
+            }, TestContext.Current.CancellationToken);
+            Assert.False(queuedWrite.IsCompleted);
             pending.Commit();
         }
 
+        await queuedWrite;
         Assert.Equal(destination, File.ReadAllText(marker));
-        var migrated = new LocalModelCacheRecordStore(new TrackdubStoragePaths(target));
-        Assert.Single(await migrated.LoadAsync(TestContext.Current.CancellationToken));
+        Assert.Contains(await migrated.LoadAsync(TestContext.Current.CancellationToken),
+            record => record.ModelId == lastSourceRecord.ModelId);
+
+        using var unchanged = TrackdubStoragePathResolver.PrepareModelCacheMigration(target, TestContext.Current.CancellationToken);
+        unchanged.Dispose();
+        unchanged.Commit();
     }
 
     private static TrackdubStorageOptions ResolveAndMigrate(TrackdubStoragePathResolutionContext context)

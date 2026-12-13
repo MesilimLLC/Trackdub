@@ -43,7 +43,6 @@ internal static partial class OnnxExecutionSessionFactory
         PooledSessionRequest request,
         string modelPath)
     {
-        ArgumentNullException.ThrowIfNull(request.EngineFamily);
         PooledSingleCreate create = await PreparePooledSingleAsync(request, modelPath).ConfigureAwait(false);
         return await AcquirePooledSingleLeaseAsync(create).ConfigureAwait(false);
     }
@@ -65,6 +64,7 @@ internal static partial class OnnxExecutionSessionFactory
         PooledSessionRequest request,
         string modelPath)
     {
+        ArgumentNullException.ThrowIfNull(request.EngineFamily);
         CancellationToken cancellationToken = request.CancellationToken;
         var bootstrapResult = await BootstrapTrackedAsync(request.Provider, allowDownloads: true, cancellationToken)
             .ConfigureAwait(false);
@@ -213,75 +213,63 @@ internal static partial class OnnxExecutionSessionFactory
         InferenceSessionPool pool = request.Pool ?? InferenceSessionPool.Shared;
         CancellationToken cancellationToken = request.CancellationToken;
 
-        SessionPoolKey? key = null;
-        string requestedProvider = ProviderNames.FormatProviderLabel(request.Provider);
-        string selectedProvider = requestedProvider;
-        string? bootstrapDetail = null;
+        request = request with { Pool = pool };
+        var acquisitionGate = new SemaphoreSlim(1, 1);
         PooledSingleSessionPin? createdPin = null;
 
         async Task<SingleSessionLease> AcquireAsync(CancellationToken ct)
         {
-            SingleSessionLease lease = await CreatePooledSingleAsync(
-                request with { CancellationToken = ct, Pool = pool },
-                modelPath).ConfigureAwait(false);
-            if (key is null)
+            // Serialize handoffs so another acquisition cannot restore the old pin while
+            // admission is waiting for its memory.
+            await acquisitionGate.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                key = lease.ResolvedPoolKey;
-                selectedProvider = lease.SelectedProvider;
-                bootstrapDetail = lease.BootstrapDetail;
-            }
-            else if (createdPin is { } livePin && lease.ResolvedPoolKey is { } leaseKey)
-            {
-                // Tuning-dependent options may have changed the effective key: protect the session
-                // that is actually used and release the one the pin was created for.
-                livePin.FollowKey(leaseKey, pool.TryPinExisting);
-            }
+                PooledSingleCreate create = await PreparePooledSingleAsync(
+                    request with { CancellationToken = ct }, modelPath).ConfigureAwait(false);
+                PooledSingleSessionPin pin = createdPin!;
+                pin.ReleaseObsoleteKey(create.Key);
+                SingleSessionLease lease = await AcquirePooledSingleLeaseAsync(create).ConfigureAwait(false);
+                if (lease.PoolLease is { IsEphemeral: false })
+                {
+                    pin.FollowKey(create.Key, pool.TryPinExisting);
+                }
 
-            return lease;
+                return lease;
+            }
+            finally
+            {
+                acquisitionGate.Release();
+            }
         }
 
-        // Establish the session and capture the pool key / provider metadata.
-        using (await AcquireAsync(cancellationToken).ConfigureAwait(false))
-        {
-        }
-
-        SessionPoolKey resolvedKey = key
-            ?? throw new InvalidOperationException("Pooled single session did not resolve a pool key.");
-
-        // Bound retries: when the pool is full of leased/pinned entries, GetLeaseAsync
-        // returns an ephemeral lease that never reaches `entries`, so TryPinExisting
-        // can never succeed — infinite session create/dispose churn.
+        // Bound retries: a full pool can return an ephemeral lease which cannot be pinned.
         const int maxPinAttempts = 5;
-        for (int attempt = 1; attempt <= maxPinAttempts; attempt++)
+        for (int attempt = 1; ; attempt++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (pool.TryPinExisting(resolvedKey, out SessionResidency? pinned) && pinned is not null)
+            using (SingleSessionLease lease = await CreatePooledSingleAsync(request, modelPath).ConfigureAwait(false))
             {
-                createdPin = new PooledSingleSessionPin(pinned, AcquireAsync, requestedProvider, selectedProvider, bootstrapDetail, resolvedKey);
-                return createdPin;
+                cancellationToken.ThrowIfCancellationRequested();
+                SessionPoolKey key = lease.ResolvedPoolKey
+                    ?? throw new InvalidOperationException("Pooled single session did not resolve a pool key.");
+                if (lease.PoolLease is { IsEphemeral: false } &&
+                    pool.TryPinExisting(key, out SessionResidency? pinned) && pinned is not null)
+                {
+                    return createdPin = new PooledSingleSessionPin(
+                        pinned, AcquireAsync, lease.RequestedProvider, lease.SelectedProvider, lease.BootstrapDetail, key);
+                }
+
+                if (attempt == maxPinAttempts)
+                {
+                    // Keep serving short leases and try for residency again on the next call.
+                    return createdPin = new PooledSingleSessionPin(
+                        new SessionResidency(static () => { }), AcquireAsync,
+                        lease.RequestedProvider, lease.SelectedProvider, lease.BootstrapDetail);
+                }
             }
 
-            if (attempt == maxPinAttempts)
-            {
-                break;
-            }
-
-            // Evicted before pin — recreate and retry with exponential backoff.
-            // Retry delays: 50ms, 100ms, 200ms, 400ms (maxPinAttempts=5).
-            int delayMs = 25 * (1 << attempt);
-            await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
-
-            using (await AcquireAsync(cancellationToken).ConfigureAwait(false))
-            {
-            }
+            // Retry delays: 50ms, 100ms, 200ms, 400ms.
+            await Task.Delay(25 * (1 << attempt), cancellationToken).ConfigureAwait(false);
         }
-
-        // Pool stayed at capacity (leased/pinned) across every retry: fall back to no
-        // residency instead of failing engine init. Each AcquireAsync call still creates a
-        // short, working (possibly ephemeral) lease — callers just lose the "stay resident
-        // between calls" guarantee until pool pressure eases.
-        return new PooledSingleSessionPin(
-            new SessionResidency(static () => { }), AcquireAsync, requestedProvider, selectedProvider, bootstrapDetail);
     }
 
     /// <summary>The encoder/decoder graph paths for a pooled dual-model family.</summary>

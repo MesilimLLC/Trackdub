@@ -133,6 +133,33 @@ public sealed class LocalModelCacheRecordStore(TrackdubStoragePaths storagePaths
         }
     }
 
+    // Stage the destination and transfer the index locks to the migration handle.
+    // Holding both until publication makes the staged merge the final pre-handoff snapshot.
+    internal async Task<IDisposable> StageDirectoryChangeAsync(
+        string destinationDirectory, CancellationToken cancellationToken)
+    {
+        string sourceIndex = storagePaths.ModelCacheIndexPath;
+        string destinationIndex = Path.Join(destinationDirectory, "model-cache-records.json");
+        IDisposable indexLocks = await AcquireIndexLocksAsync(
+            [sourceIndex, destinationIndex], cancellationToken).ConfigureAwait(false);
+        try
+        {
+            IReadOnlyList<LocalModelCacheRecord> combined =
+                NormalizeRecords([.. LoadIndex(sourceIndex), .. LoadIndex(destinationIndex)]);
+            if (combined.Count > 0)
+            {
+                await WriteIndexAsync(destinationIndex, combined, cancellationToken).ConfigureAwait(false);
+            }
+
+            return indexLocks;
+        }
+        catch
+        {
+            indexLocks.Dispose();
+            throw;
+        }
+    }
+
     /// <summary>
     /// Reads the cache index. Safe for concurrent readers; does not acquire the mutation lock.
     /// Callers that modify and persist must use <see cref="MutateAsync"/> instead.

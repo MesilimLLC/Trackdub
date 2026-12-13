@@ -49,22 +49,17 @@ public sealed class PooledPinTuningKeyTests : IDisposable
         SessionPoolKey k2 = Assert.IsType<SessionPoolKey>(pin.ResidencyKey);
         Assert.NotEqual(k1, k2);
 
-        // Touch K1 after K2 so K2 is the LRU entry. Only a pin on K2 keeps it from being the
-        // victim when a third model forces an eviction.
-        using (await pool.GetLeaseAsync(k1, _ => throw new InvalidOperationException("K1 must still be pooled"), TestContext.Current.CancellationToken))
-        {
-        }
-
-        using (await OnnxExecutionSessionFactory.CreatePooledSingleAsync(
-            request with { EngineFamily = "pin-tuning-other" },
-            "pin_tuning_other.onnx"))
-        {
-        }
-
-        Assert.Equal(3, createCount);
+        // Explicit eviction ignores residency pins. Fill both slots while holding the
+        // first filler lease to sweep every unpinned original entry regardless of LRU.
+        using var firstFiller = await OnnxExecutionSessionFactory.CreatePooledSingleAsync(
+            request with { EngineFamily = "first-filler" }, "first_filler.onnx");
+        using var secondFiller = await OnnxExecutionSessionFactory.CreatePooledSingleAsync(
+            request with { EngineFamily = "second-filler" }, "second_filler.onnx");
+        Assert.True(secondFiller.PoolLease!.IsEphemeral);
         Assert.False(pool.TryPinExisting(k1, out _));
-        Assert.True(pool.TryPinExisting(k2, out SessionResidency? held));
-        held!.Dispose();
+        using (await pool.GetLeaseAsync(k2, _ => throw new InvalidOperationException("K2 must still be pooled"), TestContext.Current.CancellationToken))
+        {
+        }
     }
 
     [Fact]
@@ -90,15 +85,8 @@ public sealed class PooledPinTuningKeyTests : IDisposable
         using var pin = await OnnxExecutionSessionFactory.PinPooledSingleAsync(request, "pin_tuning_full.onnx");
         SessionPoolKey k1 = Assert.IsType<SessionPoolKey>(pin.ResidencyKey);
 
-        // The only pool slot is pinned to K1, so the K2 session is ephemeral and cannot be pinned yet.
+        // Releasing K1 before admission lets the first K2 acquisition take its slot.
         InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false });
-        using (await pin.AcquireAsync(TestContext.Current.CancellationToken))
-        {
-        }
-
-        Assert.Null(pin.ResidencyKey);
-
-        // K1 is released, so the next acquisition publishes K2 in its place and pins it.
         using (await pin.AcquireAsync(TestContext.Current.CancellationToken))
         {
         }
@@ -111,6 +99,67 @@ public sealed class PooledPinTuningKeyTests : IDisposable
         }
 
         Assert.Equal(created, createCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Initial_ephemeral_acquisition_pins_the_latest_key_when_space_opens(bool openDuringRetry)
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 1, enableMemoryAdmission: false);
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        byte[] model = BuildIdentityOnnxModel();
+        var request = new OnnxExecutionSessionFactory.PooledSessionRequest
+        {
+            EngineFamily = "blocker",
+            Provider = ExecutionProviderKind.Cpu,
+            CancellationToken = ct,
+            Pool = pool,
+            SessionFactory = (_, _) => new InferenceSession(model),
+        };
+        InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = true });
+        using var blocker = await OnnxExecutionSessionFactory.PinPooledSingleAsync(request, "blocker.onnx");
+
+        int creates = 0;
+        using var pin = await OnnxExecutionSessionFactory.PinPooledSingleAsync(request with
+        {
+            EngineFamily = "retry",
+            SessionFactory = (_, _) =>
+            {
+                if (++creates == 1)
+                {
+                    InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false });
+                }
+                else if (creates == 2 && openDuringRetry)
+                {
+                    blocker.Dispose();
+                }
+
+                return new InferenceSession(model);
+            },
+        }, "retry.onnx");
+
+        if (openDuringRetry)
+        {
+            Assert.Equal(2, creates);
+            Assert.NotNull(pin.ResidencyKey);
+        }
+        else
+        {
+            Assert.Null(pin.ResidencyKey);
+            using (var ephemeral = await pin.AcquireAsync(ct))
+            {
+                Assert.True(ephemeral.PoolLease!.IsEphemeral);
+                Assert.Null(pin.ResidencyKey);
+            }
+
+            blocker.Dispose();
+        }
+
+        using var acquired = await pin.AcquireAsync(ct);
+        Assert.NotNull(pin.ResidencyKey);
+        Assert.Equal(acquired.ResolvedPoolKey, pin.ResidencyKey);
+        Assert.False(acquired.PoolLease!.IsEphemeral);
     }
 
     private static byte[] BuildIdentityOnnxModel() =>

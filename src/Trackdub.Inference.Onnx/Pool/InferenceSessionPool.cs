@@ -1132,7 +1132,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
 
     private SessionLease BuildLease(PoolEntry entry)
     {
-        return new SessionLease(entry.Session, () => ReleaseLeaseEntry(entry));
+        return new SessionLease(entry.Session, () => ReleaseLeaseEntry(entry), entry.Ephemeral);
     }
 
     private void ReleaseLeaseEntry(PoolEntry entry)

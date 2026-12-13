@@ -54,26 +54,29 @@ internal static partial class OnnxExecutionSessionFactory
             }
         }
 
-        /// <summary>
-        /// Moves the pin to the session selected by <paramref name="leaseKey"/> (a changed
-        /// tuning-dependent pool key). The key and residency change together under one lock, so
-        /// concurrent acquisitions cannot leave them disagreeing. The obsolete residency is
-        /// released before the new one is pinned: in a pool full of pinned/leased entries the old
-        /// pin is what keeps the replacement out of the pool. When the replacement is not pooled
-        /// yet the pin is left empty and the next acquisition retries.
-        /// </summary>
+        // Release the previous reservation before admission for a different key.
+        internal void ReleaseObsoleteKey(SessionPoolKey nextKey)
+        {
+            lock (residencyGate)
+            {
+                if (!disposed && residencyKey is { } held && !held.Equals(nextKey))
+                {
+                    residency.Dispose();
+                    residency = new SessionResidency(static () => { });
+                    residencyKey = null;
+                }
+            }
+        }
+
+        /// <summary>Pins the newly acquired pooled lease if residency is empty.</summary>
         internal void FollowKey(SessionPoolKey leaseKey, TryPinKey tryPin)
         {
             lock (residencyGate)
             {
-                if (disposed || (residencyKey is { } held && held.Equals(leaseKey)))
+                if (disposed || residencyKey is not null)
                 {
                     return;
                 }
-
-                residency.Dispose();
-                residency = new SessionResidency(static () => { });
-                residencyKey = null;
 
                 if (tryPin(leaseKey, out SessionResidency? moved) && moved is not null)
                 {

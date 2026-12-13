@@ -39,14 +39,17 @@ internal sealed class SessionLease : IDisposable
     private readonly Action release;
     private int disposed;
 
-    internal SessionLease(InferenceSession session, Action release)
+    internal SessionLease(InferenceSession session, Action release, bool isEphemeral = false)
     {
         Session = session;
         this.release = release;
+        IsEphemeral = isEphemeral;
     }
 
     /// <summary>The pooled session.  Valid only while the lease is held (before <see cref="Dispose"/>).</summary>
     public InferenceSession Session { get; }
+
+    internal bool IsEphemeral { get; }
 
     /// <summary>Releases the session back to the pool.  Safe to call more than once.</summary>
     public void Dispose()

@@ -89,9 +89,9 @@ public static class TrackdubStoragePathResolver
 
     /// <summary>
     /// Copies cached records to the new model-cache directory (cancellable) while holding the
-    /// state lock, without moving the migration marker. <see cref="PendingModelCacheMigration.Commit"/>
-    /// moves the marker; disposing without committing leaves the marker untouched, and the copy
-    /// is repeatable.
+    /// state and index locks, without changing the source index or migration marker.
+    /// <see cref="PendingModelCacheMigration.Commit"/> moves the marker; disposing releases
+    /// the locks and leaves the destination copy available.
     /// </summary>
     public static PendingModelCacheMigration PrepareModelCacheMigration(
         TrackdubStorageOptions roots,
@@ -112,11 +112,12 @@ public static class TrackdubStoragePathResolver
             {
                 previousDirectory = destinationDirectory;
             }
+            IDisposable? indexLocks = null;
             if (!LocalModelCacheRecordStore.RootsEqual(previousDirectory, destinationDirectory))
             {
                 var previousPaths = new TrackdubStoragePaths(roots with { ExplicitModelCacheDirectory = previousDirectory });
                 var store = new LocalModelCacheRecordStore(previousPaths);
-                store.CopyRecordsToDirectoryAsync(new DirectoryInfo(destinationDirectory), cancellationToken).GetAwaiter().GetResult();
+                indexLocks = store.StageDirectoryChangeAsync(destinationDirectory, cancellationToken).GetAwaiter().GetResult();
             }
             else if (stateExists && !invalidState)
             {
@@ -124,7 +125,7 @@ public static class TrackdubStoragePathResolver
                 return PendingModelCacheMigration.None;
             }
 
-            return new PendingModelCacheMigration(stateLock, statePath, destinationDirectory);
+            return new PendingModelCacheMigration(stateLock, statePath, destinationDirectory, indexLocks);
         }
         catch
         {
@@ -142,11 +143,17 @@ public static class TrackdubStoragePathResolver
         private readonly string statePath;
         private readonly string destinationDirectory;
 
-        internal PendingModelCacheMigration(FileStream? stateLock, string statePath, string destinationDirectory)
+        private readonly IDisposable? indexLocks;
+        private readonly object lifecycleGate = new();
+        private bool disposed;
+
+        internal PendingModelCacheMigration(
+            FileStream? stateLock, string statePath, string destinationDirectory, IDisposable? indexLocks = null)
         {
             this.stateLock = stateLock;
             this.statePath = statePath;
             this.destinationDirectory = destinationDirectory;
+            this.indexLocks = indexLocks;
         }
 
         /// <summary>Moves the migration marker. Not cancellable.</summary>
@@ -157,6 +164,15 @@ public static class TrackdubStoragePathResolver
                 return;
             }
 
+            lock (lifecycleGate)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                MoveMarker();
+            }
+        }
+
+        private void MoveMarker()
+        {
             string tempPath = statePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
@@ -172,7 +188,31 @@ public static class TrackdubStoragePathResolver
             }
         }
 
-        public void Dispose() => stateLock?.Dispose();
+        public void Dispose()
+        {
+            if (stateLock is null)
+            {
+                return;
+            }
+
+            lock (lifecycleGate)
+            {
+                if (disposed)
+                {
+                    return;
+                }
+
+                disposed = true;
+                try
+                {
+                    indexLocks?.Dispose();
+                }
+                finally
+                {
+                    stateLock.Dispose();
+                }
+            }
+        }
     }
 
     private static TrackdubStorageOptions ResolveRoots(TrackdubStoragePathResolutionContext context)

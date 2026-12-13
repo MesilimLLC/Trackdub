@@ -97,7 +97,8 @@ public sealed class JsonStudioSettingsService(
             // Copy cached records before publishing settings.json so a failed migration does not
             // leave settings that point at a cache directory the records were never moved to. The
             // copy is slow and cancellable, so it runs outside the process-wide tuning gate; the
-            // marker is untouched until the gate is held.
+            // marker is untouched until the gate is held. The migration holds both index
+            // locks through publication so a source write cannot slip past the copy.
             using TrackdubStoragePathResolver.PendingModelCacheMigration migration =
                 TrackdubStoragePathResolver.PrepareModelCacheMigration(
                     new TrackdubStorageOptions(
@@ -113,6 +114,7 @@ public sealed class JsonStudioSettingsService(
             await TuningPublicationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 migration.Commit();
                 File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
                 PublishInferenceTuning(normalized);
