@@ -12,6 +12,11 @@ public sealed class JsonStudioSettingsService(
 {
     private const int RecentProjectLimit = 10;
     private readonly IApplicationLogger? logger = logger;
+
+    // InferenceTuning.Current is process-wide, so one gate orders every "read the file" plus
+    // "publish" (load) against every "replace the file" plus "publish" (save). Without it a load
+    // that read the old file could publish its stale values after a newer save published.
+    private static readonly SemaphoreSlim TuningPublicationGate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -27,6 +32,19 @@ public sealed class JsonStudioSettingsService(
     };
 
     public async Task<StudioSettings> LoadAsync(CancellationToken cancellationToken)
+    {
+        await TuningPublicationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await LoadAndPublishAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            TuningPublicationGate.Release();
+        }
+    }
+
+    private async Task<StudioSettings> LoadAndPublishAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(storagePaths.SettingsPath))
         {
@@ -86,8 +104,16 @@ public sealed class JsonStudioSettingsService(
                     storagePaths.IsPortable,
                     normalized.DefaultModelCacheDirectory),
                 cancellationToken);
-            File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
-            PublishInferenceTuning(normalized);
+            await TuningPublicationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
+                PublishInferenceTuning(normalized);
+            }
+            finally
+            {
+                TuningPublicationGate.Release();
+            }
         }
         finally
         {

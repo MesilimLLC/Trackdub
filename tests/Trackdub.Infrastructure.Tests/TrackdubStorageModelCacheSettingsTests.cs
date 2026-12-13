@@ -5,6 +5,7 @@ using Trackdub.Domain;
 
 namespace Trackdub.Infrastructure.Tests;
 
+[Collection(nameof(InferenceTuningStateCollection))]
 public sealed class TrackdubStorageModelCacheSettingsTests
 {
     [Fact]

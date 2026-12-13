@@ -4,6 +4,7 @@ using Trackdub.Infrastructure.Settings;
 
 namespace Trackdub.Infrastructure.Tests;
 
+[Collection(nameof(InferenceTuningStateCollection))]
 public sealed class PreferredExecutionProviderSettingsTests
 {
     [Fact]
