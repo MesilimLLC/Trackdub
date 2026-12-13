@@ -103,6 +103,9 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
 
             await TryRegisterWindowsMlProvidersAsync(request.ProviderPreference, notes, cancellationToken).ConfigureAwait(false);
 
+            // Registration loads the saved tuning preference, so repeat the override check with it published.
+            BenchmarkRunGuards.ValidateCudaGraphOverride(request, settings);
+
             BenchmarkSessionPlan plan = CreateSessionPlan(
                 request, settings, fullReportPath, notes,
                 deviceBoundEligible: deviceBound && !isCompositeGraph);
