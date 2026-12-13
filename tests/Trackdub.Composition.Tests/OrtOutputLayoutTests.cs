@@ -92,7 +92,10 @@ public sealed class OrtOutputLayoutTests
     {
         RequireOrt(Worker);
 
-        AssertGenAiPair(Worker, Stamps(Assembly.LoadFile(Worker.At("Trackdub.Inference.Onnx.dll"))));
+        string inferenceAssembly = Worker.At("Trackdub.Inference.Onnx.dll");
+        Assert.True(File.Exists(inferenceAssembly),
+            $"Trackdub.Inference.Onnx.dll is missing from {Worker.Root}; the worker may not have been built.");
+        AssertGenAiPair(Worker, Stamps(Assembly.LoadFile(inferenceAssembly)));
 
         // deps.json lists the runtimes slot for the CUDA package, so it must hold that build too.
         string slot = Worker.At(NativeSlot + NativeGenAi);
