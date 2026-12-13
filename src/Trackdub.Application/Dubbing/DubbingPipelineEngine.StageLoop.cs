@@ -178,7 +178,9 @@ public sealed partial class DubbingPipelineEngine
         {
             StageWarmupResult? warmup = await lookahead
                 .ObservePendingResultAsync(cancellationToken).ConfigureAwait(false);
-            if (!cancellationToken.IsCancellationRequested && warmup?.ModelResidency is { } warmedModel)
+            // A failed warmup's stage is skipped, so its model must not be retained.
+            if (!cancellationToken.IsCancellationRequested
+                && warmup is { Succeeded: true, ModelResidency: { } warmedModel })
             {
                 await release(warmedModel).ConfigureAwait(false);
             }
@@ -197,8 +199,18 @@ public sealed partial class DubbingPipelineEngine
             return;
         }
 
-        if (warmupCoordinator is null ||
-            !TryCreateWarmupRequest(schedule, nextModelStage, out StageWarmupRequest request))
+        if (warmupCoordinator is null)
+        {
+            // No resolver can name the upcoming model, so keep the opt-in's full release.
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await release(null).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        if (!TryCreateWarmupRequest(schedule, nextModelStage, out StageWarmupRequest request))
         {
             return;
         }

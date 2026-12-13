@@ -80,6 +80,28 @@ public sealed class InferenceSessionPoolTests
     }
 
     [Fact]
+    public async Task EvictIdleExceptAsync_RetainsGraphFamiliesAndCpuSidecarsOfUpcomingModel()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 8);
+        var graph = new SessionPoolKey(
+            "spleeter-vocals", "spleeter", "fp16", ExecutionProviderKind.Cpu, "graph-hash", 0, "default");
+        var sidecar = new SessionPoolKey(
+            "spleeter", "spleeter", "fp16", ExecutionProviderKind.Cpu, "sidecar-hash", 0, "pre");
+        var unrelated = new SessionPoolKey(
+            "spleeter2", "other", "fp16", ExecutionProviderKind.Cpu, "unrelated-hash", 0, "default");
+
+        foreach (SessionPoolKey key in new[] { graph, sidecar, unrelated })
+        {
+            using (await pool.GetLeaseAsync(key, _ => Task.FromResult(CreateMinimalSession()), CancellationToken.None))
+            {
+            }
+        }
+
+        Assert.Equal(1, await pool.EvictIdleExceptAsync(new(
+            "spleeter", "spleeter", "fp16", ExecutionProviderKind.Dnnl)));
+    }
+
+    [Fact]
     public async Task EvictIdleExceptAsync_RetainsUpcomingStageModelAndEvictsOtherIdleModels()
     {
         using var pool = new InferenceSessionPool(maxSessions: 8);

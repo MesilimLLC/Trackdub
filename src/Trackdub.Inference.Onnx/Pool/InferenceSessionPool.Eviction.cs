@@ -70,13 +70,26 @@ internal sealed partial class InferenceSessionPool
 
     private static bool MatchesResidency(SessionPoolKey key, StageModelResidency? retainedModel) =>
         retainedModel is not null
-        && string.Equals(key.EngineFamily, retainedModel.EngineFamily, StringComparison.OrdinalIgnoreCase)
+        && MatchesFamily(key.EngineFamily, retainedModel.EngineFamily)
         // Some multi-graph factories intentionally omit model/variant metadata from every
         // graph key. For a matching family, missing discriminators must remain eligible
         // for retention because their path still identifies the concrete graph.
         && (key.ModelId is null || string.Equals(key.ModelId, retainedModel.ModelId, StringComparison.OrdinalIgnoreCase))
         && (key.Variant is null || string.Equals(key.Variant, retainedModel.Variant, StringComparison.OrdinalIgnoreCase))
-        && key.Provider == retainedModel.ExecutionProvider;
+        // A stage may run CPU sidecar graphs (for example a preprocessor or text encoder) next to
+        // an accelerator-backed primary graph; those belong to the retained model too.
+        && (key.Provider == retainedModel.ExecutionProvider || key.Provider == ExecutionProviderKind.Cpu);
+
+    /// <summary>
+    /// Planner families name a model; pooled graphs may use a "{family}-{graph}" family
+    /// (for example spleeter-vocals) so a graph family belongs to its planner family.
+    /// </summary>
+    private static bool MatchesFamily(string keyFamily, string retainedFamily) =>
+        string.Equals(keyFamily, retainedFamily, StringComparison.OrdinalIgnoreCase)
+        || (keyFamily.Length > retainedFamily.Length
+            && keyFamily.StartsWith(retainedFamily, StringComparison.OrdinalIgnoreCase)
+            && keyFamily[retainedFamily.Length] == '-');
+
     /// <summary>
     /// Evicts all idle pool entries whose <see cref="SessionPoolKey.EngineFamily"/> matches
     /// <paramref name="engineFamily"/> and, when specified, whose

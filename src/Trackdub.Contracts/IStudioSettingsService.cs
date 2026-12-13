@@ -87,7 +87,7 @@ public sealed partial record StudioSettings(
     /// <summary>
     /// Configured maximum TTS degree of parallelism (before the per-model VRAM-aware cap
     /// applied in <c>TtsExecutionOptions</c>). Null means the historical default (4).
-    /// The desktop Settings dialog edits it too; CLI/SDK and settings.json can set it.
+    /// Not exposed in Settings UI yet; CLI/SDK and settings.json can set it.
     /// </summary>
     int? TtsMaxConcurrency = null,
     /// <summary>

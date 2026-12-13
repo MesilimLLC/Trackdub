@@ -43,6 +43,40 @@ public sealed class StudioSettingsEnvironmentVariableCoverageTests
             + string.Join(", ", unclassified));
     }
 
+    /// <summary>
+    /// Variable names assembled at runtime are invisible to <see cref="QuotedVariable"/>. Each
+    /// known dynamic family must be listed here so a new one cannot bypass classification.
+    /// </summary>
+    private static readonly Regex InterpolatedVariable = new(
+        "\\$\"TRACKDUB_[A-Z0-9_]*\\{",
+        RegexOptions.Compiled);
+
+    private static readonly string[] KnownDynamicVariableFiles =
+    [
+        "EnvironmentCloudApiKeyProvider.cs",
+    ];
+
+    [Fact]
+    public void Dynamically_built_environment_variable_names_are_known_families()
+    {
+        string srcRoot = Path.Join(FindRepoRoot(), "src");
+        string[] unknown = Directory
+            .EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !IsBuildOutput(path))
+            .Where(path => InterpolatedVariable.IsMatch(File.ReadAllText(path)))
+            .Select(Path.GetFileName)
+            .Where(name => name is not null && !KnownDynamicVariableFiles.Contains(name, StringComparer.Ordinal))
+            .Select(name => name!)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.True(
+            unknown.Length == 0,
+            "These files build TRACKDUB_* names at runtime. Classify the family in "
+            + "TrackdubEnvironmentVariables and add the file to KnownDynamicVariableFiles: "
+            + string.Join(", ", unknown));
+    }
+
     [Fact]
     public void Every_settings_control_names_a_real_setting_property()
     {

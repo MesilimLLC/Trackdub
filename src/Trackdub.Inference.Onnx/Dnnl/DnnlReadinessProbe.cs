@@ -112,7 +112,7 @@ public sealed class DnnlReadinessProbe : IDnnlReadinessProbe
 
     // Opset 13: float32 x[1,2] times a constant 2x2 identity matrix.
     internal static byte[] BuildMatMulOnnxModel() => Convert.FromBase64String(
-        "CA46YAoRCgF4CgF3EgF5IgZNYXRNdWwSBHRlc3QqGwgCCAIQASIQAACAPwAAAAAAAAAAAACAP0IBd1oTCgF4Eg4KDAgBEggKAggBCgIIAmITCgF5Eg4KDAgBEggKAggBCgIIAkIECgAQDQ==");
+        "CA06YAoRCgF4CgF3EgF5IgZNYXRNdWwSBHRlc3QqGwgCCAIQASIQAACAPwAAAAAAAAAAAACAP0IBd1oTCgF4Eg4KDAgBEggKAggBCgIIAmITCgF5Eg4KDAgBEggKAggBCgIIAkIECgAQDQ==");
 
     private sealed record DnnlSmokeResult(
         bool Succeeded,

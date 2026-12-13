@@ -47,14 +47,16 @@ try {
     git fetch --tags --depth 1 origin $tag
     git checkout $tag
 
+    # The pinned ORT builds oneDNN 3.0.1 as a CMake ExternalProject.
+    # CMake 4 dropped compatibility with that project's old policy floor, on every platform.
+    $previousPolicy = $env:CMAKE_POLICY_VERSION_MINIMUM
+    $policyFloor = $null
+    if (-not [version]::TryParse("$previousPolicy", [ref]$policyFloor) -or $policyFloor -lt [version]"3.5") {
+        $env:CMAKE_POLICY_VERSION_MINIMUM = "3.5"
+    }
+
     if ($RuntimeIdentifier -eq "win-x64") {
-        # The pinned ORT builds oneDNN 3.0.1 as a CMake ExternalProject.
-        # CMake 4 dropped compatibility with that project's old policy floor.
-        $previousPolicy = $env:CMAKE_POLICY_VERSION_MINIMUM
         try {
-            if (-not $previousPolicy) {
-                $env:CMAKE_POLICY_VERSION_MINIMUM = "3.5"
-            }
             .\build.bat --config Release --build_shared_lib --parallel --use_dnnl --skip_tests --compile_no_warning_as_error
         } finally {
             $env:CMAKE_POLICY_VERSION_MINIMUM = $previousPolicy
@@ -63,7 +65,11 @@ try {
         $assetName = "onnxruntime.dll"
         $nativeNames = @($assetName, "onnxruntime_providers_shared.dll", "onnxruntime_providers_dnnl.dll", "dnnl.dll")
     } else {
-        ./build.sh --config Release --build_shared_lib --parallel --use_dnnl --skip_tests --compile_no_warning_as_error
+        try {
+            ./build.sh --config Release --build_shared_lib --parallel --use_dnnl --skip_tests --compile_no_warning_as_error
+        } finally {
+            $env:CMAKE_POLICY_VERSION_MINIMUM = $previousPolicy
+        }
         $buildNative = Join-Path $SourceRoot "build/Linux/Release"
         if ($RuntimeIdentifier -eq "osx-x64") {
             $buildNative = Join-Path $SourceRoot "build/MacOS/Release"
