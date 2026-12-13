@@ -85,5 +85,38 @@ public sealed class MadladSegmentRetryTests
         Assert.Null(outcome.Detail);
     }
 
+    [Fact]
+    public async Task Cpu_overflow_records_retained_source_reason()
+    {
+        MadladRetryOutcome outcome = await MadladSegmentRetry.RunAsync(ExecutionProviderKind.Cpu, OverflowAsync, null);
+
+        Assert.Empty(outcome.Text);
+        Assert.Equal("MADLAD decoder overflowed on CPU; the source text was retained.", outcome.Detail);
+    }
+
+    [Fact]
+    public async Task Required_accelerator_overflow_records_retained_source_reason()
+    {
+        MadladRetryOutcome outcome = await MadladSegmentRetry.RunAsync(ExecutionProviderKind.TensorRTRtx, OverflowAsync, null);
+
+        Assert.Empty(outcome.Text);
+        Assert.NotNull(outcome.Detail);
+        Assert.Contains(nameof(ExecutionProviderKind.TensorRTRtx), outcome.Detail);
+        Assert.Contains("CPU fallback is disabled", outcome.Detail);
+        Assert.Contains("source text was retained", outcome.Detail);
+    }
+
+    [Fact]
+    public async Task Double_overflow_records_retained_source_reason()
+    {
+        MadladRetryOutcome outcome = await MadladSegmentRetry.RunAsync(
+            ExecutionProviderKind.TensorRTRtx, OverflowAsync, _ => OverflowAsync());
+
+        Assert.Empty(outcome.Text);
+        Assert.Equal(
+            "MADLAD decoder overflowed on the accelerator and on the CPU retry; the source text was retained.",
+            outcome.Detail);
+    }
+
     private static Task<string> OverflowAsync() => Task.FromException<string>(new NonFiniteDecoderOutputException(2));
 }

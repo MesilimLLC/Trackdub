@@ -65,7 +65,19 @@ public sealed class MadladTrtProfilesTests
     [InlineData(513, 256)]
     [InlineData(32, 513)]
     public void Oversized_inputs_fail_before_native_execution(int source, int generated) =>
-        Assert.Throws<InvalidOperationException>(() => MadladTrtProfiles.ValidateLengths(source, generated));
+        Assert.Throws<MadladSegmentTooLongException>(() => MadladTrtProfiles.ValidateLengths(source, generated));
+
+    [Fact]
+    public void ValidateLengths_reports_lengths_in_typed_exception()
+    {
+        MadladSegmentTooLongException failure =
+            Assert.Throws<MadladSegmentTooLongException>(() => MadladTrtProfiles.ValidateLengths(600, 10));
+
+        Assert.Equal(600, failure.SourceLength);
+        Assert.Equal(10, failure.GenerationLength);
+        Assert.Equal(512, failure.Maximum);
+        Assert.Contains("got 600 source", failure.Message);
+    }
 
     [Fact]
     public void Unrelated_graphs_are_not_excluded_by_checkout_name() =>

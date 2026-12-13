@@ -35,9 +35,7 @@ internal static class MadladTrtProfiles
     {
         if (sourceLength > MaximumSequenceLength || generationLength > MaximumSequenceLength)
         {
-            throw new InvalidOperationException(
-                $"MADLAD TensorRT RTX supports at most {MaximumSequenceLength} source and generated tokens per segment. "
-                + "Split the segment or select a CPU-compatible MADLAD variant.");
+            throw new MadladSegmentTooLongException(sourceLength, generationLength, MaximumSequenceLength);
         }
     }
 

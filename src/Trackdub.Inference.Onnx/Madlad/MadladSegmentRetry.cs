@@ -47,9 +47,10 @@ internal static class MadladSegmentRetry
 
     internal static async Task<MadladSegmentExecution> CaptureCpuAttemptAsync(
         StageRuntimeExecutionSummary summary,
-        Func<Task<string>> decode)
+        Func<Task<string>> decode,
+        string? reason = null)
     {
-        string detail = $"MADLAD retried decoder overflow on {summary.SelectedProvider} ({summary.ModelVariant ?? "variant unknown"}).";
+        string detail = reason ?? $"MADLAD retried decoder overflow on {summary.SelectedProvider} ({summary.ModelVariant ?? "variant unknown"}).";
         detail = $"{detail} {summary.BootstrapDetail}".TrimEnd();
         try
         {
