@@ -28,7 +28,7 @@ jobs:
       pull-requests: write
       id-token: write
       actions: read
-    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-bot.yml@1add0c017a1d4590514b438189be6560e166ea63 # registers fireworks-ai/auto via direct Fireworks AI SDK
+    uses: tonythethompson/opencode-review-threads/.github/workflows/opencode-bot.yml@c93a002376e06076fa6370c37d63d84eb7420fee # registers fireworks-ai/auto via direct Fireworks AI SDK
     with:
       prompt: ${{ inputs.prompt }}
       models-review: fireworks-ai/auto
