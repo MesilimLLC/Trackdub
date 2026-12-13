@@ -405,6 +405,13 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                 // A worker that never completed the handshake must not linger holding GPU memory.
                 if (!handshaken)
                 {
+                    if (replaced is not null)
+                    {
+                        // A failed refresh replacement never becomes the tracked process, so retire
+                        // it here to release its handle with the client.
+                        retired.Add(started);
+                    }
+
                     KillQuietly(started);
                 }
             }
