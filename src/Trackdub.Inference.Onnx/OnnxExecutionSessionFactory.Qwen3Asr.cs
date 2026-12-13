@@ -144,10 +144,10 @@ internal static partial class OnnxExecutionSessionFactory
     {
         DualOptionsSelections selections = create.Selections!;
         WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
-        string encoderFingerprint = BuildSessionOptionsFingerprint(
+        string encoderFingerprint = BuildSessionOptionsFingerprintForTuning(
             selections.Encoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtEncoderOptions,
             tuning: selections.Encoder.Tuning);
-        string decoderFingerprint = BuildSessionOptionsFingerprint(
+        string decoderFingerprint = BuildSessionOptionsFingerprintForTuning(
             selections.Decoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtDecoderOptions,
             tuning: selections.Decoder.Tuning);
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(

@@ -234,10 +234,10 @@ internal static partial class OnnxExecutionSessionFactory
     private static async Task<(SessionPoolKey EncoderKey, SessionPoolKey DecoderKey)> BuildDualPooledKeysAsync(
         DualPooledKeyRequest request)
     {
-        string encoderFingerprint = BuildSessionOptionsFingerprint(
+        string encoderFingerprint = BuildSessionOptionsFingerprintForTuning(
             request.Selections.Encoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtEncoderOptions, request.EnableEncoderCudaGraph,
             request.Selections.Encoder.Tuning);
-        string decoderFingerprint = BuildSessionOptionsFingerprint(
+        string decoderFingerprint = BuildSessionOptionsFingerprintForTuning(
             request.Selections.Decoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions,
             tuning: request.Selections.Decoder.Tuning);
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
@@ -651,7 +651,7 @@ internal static partial class OnnxExecutionSessionFactory
         var trtDevice = devices.FirstOrDefault(d => ProviderNames.IsTensorRtRtxDeviceCandidate(d.EpName, d.HardwareDevice.Type));
         if (trtDevice != null)
         {
-            IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtRtxOptions(additionalTrtOptions, enableCudaGraph, tuning);
+            IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning);
             options.AppendExecutionProvider(OrtEnv.Instance(), new[] { trtDevice }, trtOptions);
             AppendedTensorRtRtxOptions.AddOrUpdate(options, trtOptions);
             return ExecutionProviderKind.TensorRTRtx;

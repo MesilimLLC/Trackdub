@@ -72,14 +72,19 @@ internal static partial class OnnxExecutionSessionFactory
     /// argument, so a caller-supplied profile value takes precedence, and the
     /// <c>TRACKDUB_TRT_RTX_CUDA_GRAPHS</c> override wins over both.
     /// </param>
-    /// <param name="tuning">
-    /// The saved tuning snapshot to read; null reads the current process-wide snapshot. Pooled
-    /// callers pass one captured snapshot so session creation and the pool key agree.
-    /// </param>
     internal static IReadOnlyDictionary<string, string> BuildTensorRtRtxOptions(
         IReadOnlyDictionary<string, string>? additionalTrtOptions,
-        bool enableCudaGraph = DefaultEnableCudaGraph,
-        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
+        bool enableCudaGraph = DefaultEnableCudaGraph) =>
+        BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning: null);
+
+    /// <summary>
+    /// Same as <see cref="BuildTensorRtRtxOptions"/> but reads one captured tuning snapshot (null reads
+    /// the current process-wide one). Pooled callers pass the snapshot so session creation and the pool key agree.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> BuildTensorRtRtxOptionsForTuning(
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning) =>
         BuildTensorRtRtxOptionsWithOverride(
             additionalTrtOptions,
             enableCudaGraph,

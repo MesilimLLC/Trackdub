@@ -145,7 +145,15 @@ internal static partial class OnnxExecutionSessionFactory
     /// saved arena change cannot reuse a resident session built with the old setting. Pass the
     /// snapshot the options were created from so the key describes the session that was built.
     /// </summary>
-    internal static string BuildSessionOptionsFingerprint(
+    private static string BuildSessionOptionsFingerprint(
+        ExecutionProviderKind selectedProviderKind,
+        WindowsMlExecutionDevicePolicy devicePolicy,
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph = DefaultEnableCudaGraph) =>
+        BuildProviderOptionsFingerprint(
+            selectedProviderKind, devicePolicy, additionalTrtOptions, enableCudaGraph, InferenceTuning.Current);
+
+    internal static string BuildSessionOptionsFingerprintForTuning(
         ExecutionProviderKind selectedProviderKind,
         WindowsMlExecutionDevicePolicy devicePolicy,
         IReadOnlyDictionary<string, string>? additionalTrtOptions,
@@ -167,7 +175,7 @@ internal static partial class OnnxExecutionSessionFactory
         if (selectedProviderKind is ExecutionProviderKind.TensorRTRtx)
         {
             var combinedOptions = new Dictionary<string, string>(
-                BuildTensorRtRtxOptions(additionalTrtOptions, enableCudaGraph, tuning), StringComparer.Ordinal);
+                BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning), StringComparer.Ordinal);
             return SessionPoolKey.HashOptions(combinedOptions);
         }
 
