@@ -4,30 +4,21 @@ namespace Trackdub.Licensing;
 
 /// <summary>
 /// Verifies ES256 (ECDSA P-256 + SHA-256) signatures on license tokens
-/// using the embedded public key. Never throws — returns false on any error.
+/// using a key resolved from an <see cref="ILicenseSignatureTrustStore"/>. The public core ships
+/// no trusted key. Never throws — returns false on any error.
 /// </summary>
 internal sealed class LicenseTokenValidator
 {
-    // Development public key (PEM). Matches services/activation-service/dev/dev-signing-key.pem.
-    // Before production deploy: generate a new key pair, set SIGNING_KEY on the Worker, and replace
-    // this PEM with the corresponding public key (see activation-service README).
-    private const string PublicKeyPem = """
-        -----BEGIN PUBLIC KEY-----
-        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEuuyxWzfg3/qj2KTYIw3tMJru1vzI
-        j6+mdO7zCqiMf61lJAtyeERf1G0dSxncz9k7OY4Pw8WXG/XCSkBcqb5JpQ==
-        -----END PUBLIC KEY-----
-        """;
-
     private readonly ECDsa? _ecdsa;
     private readonly ILicenseSignatureTrustStore? _trustStore;
 
     /// <summary>
-    /// Creates a validator using the embedded production public key.
+    /// Creates a validator with no trust anchor. Every signature is rejected.
+    /// The public core ships no trusted key. Products supply an
+    /// <see cref="ILicenseSignatureTrustStore"/>.
     /// </summary>
     public LicenseTokenValidator()
     {
-        _ecdsa = ECDsa.Create();
-        _ecdsa.ImportFromPem(PublicKeyPem);
     }
 
     /// <summary>
@@ -41,12 +32,17 @@ internal sealed class LicenseTokenValidator
 
     /// <summary>
     /// Creates a validator that resolves the trusted key per-token via
-    /// <paramref name="trustStore"/> instead of the embedded key.
+    /// <paramref name="trustStore"/>.
     /// </summary>
     internal LicenseTokenValidator(ILicenseSignatureTrustStore trustStore)
     {
         _trustStore = trustStore;
     }
+
+    /// <summary>
+    /// Gets a value indicating whether this validator has any key that can verify a signature.
+    /// </summary>
+    internal bool HasTrustAnchor => _trustStore is not null || _ecdsa is not null;
 
     /// <summary>
     /// Verifies the ES256 signature over the signing input bytes.
@@ -55,7 +51,8 @@ internal sealed class LicenseTokenValidator
     /// </summary>
     /// <param name="keyId">
     /// The unverified key id from the token's claims. Ignored when this validator
-    /// was constructed without a trust store; the embedded key is used in that case.
+    /// was constructed without a trust store; the single configured key is used in that case,
+    /// and every signature is rejected when no key was configured.
     /// </param>
     /// <param name="iss">
     /// The issuer claim from the token. Checked against the trust store when present.
@@ -90,9 +87,14 @@ internal sealed class LicenseTokenValidator
             }
         }
 
+        if (_ecdsa is null)
+        {
+            return false;
+        }
+
         try
         {
-            return _ecdsa!.VerifyData(signingInput, signature, HashAlgorithmName.SHA256);
+            return _ecdsa.VerifyData(signingInput, signature, HashAlgorithmName.SHA256);
         }
         catch
         {
