@@ -118,9 +118,12 @@ public sealed class LocalModelCacheRecordStore(TrackdubStoragePaths storagePaths
             IReadOnlyList<LocalModelCacheRecord> combined = NormalizeRecords([.. sourceRecords, .. destinationRecords]);
             if (combined.Count > 0)
             {
-                await WriteIndexAsync(storagePaths.ModelCacheIndexPath, combined, cancellationToken).ConfigureAwait(false);
-                Interlocked.Increment(ref revision);
+                // Destination first: a cancelled or failed copy then leaves the active (source)
+                // index untouched. Once the destination holds the merged set, the source write is
+                // not cancellable so the two indexes cannot be left disagreeing by cancellation.
                 await WriteIndexAsync(destinationIndexPath, combined, cancellationToken).ConfigureAwait(false);
+                await WriteIndexAsync(storagePaths.ModelCacheIndexPath, combined, CancellationToken.None).ConfigureAwait(false);
+                Interlocked.Increment(ref revision);
                 // Arm the mirror only after the destination copy succeeds so a failed write
                 // does not leave later SaveAsync calls targeting an unwritable directory.
                 secondaryIndexPath = destinationIndexPath;

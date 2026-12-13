@@ -238,6 +238,30 @@ public sealed class TrackdubStorageModelCacheSettingsTests
         Assert.False(File.Exists(paths.SettingsPath));
     }
 
+    [Fact]
+    public async Task Cancelled_save_leaves_the_active_index_unchanged()
+    {
+        string root = CreateTestRoot();
+        var options = new TrackdubStorageOptions(Path.Join(root, "data"), Path.Join(root, "cache"), null, false);
+        var paths = new TrackdubStoragePaths(options);
+        TrackdubStoragePathResolver.MigrateModelCacheIfChanged(options);
+        var active = new LocalModelCacheRecordStore(paths);
+        await active.MutateAsync(_ => [new LocalModelCacheRecord("active", root, "revision", new string('a', 64), DateTimeOffset.UnixEpoch)], TestContext.Current.CancellationToken);
+        string destination = Path.Join(root, "selected");
+        var unselected = new LocalModelCacheRecordStore(new TrackdubStoragePaths(options with { ExplicitModelCacheDirectory = destination }));
+        await unselected.MutateAsync(_ => [new LocalModelCacheRecord("older", root, "revision", new string('b', 64), DateTimeOffset.UnixEpoch)], TestContext.Current.CancellationToken);
+        string activeIndexBefore = File.ReadAllText(paths.ModelCacheIndexPath);
+        var settings = new JsonStudioSettingsService(paths);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => settings.SaveAsync(
+            Trackdub.Contracts.StudioSettings.Default with { DefaultModelCacheDirectory = destination }, cts.Token));
+
+        Assert.Equal(activeIndexBefore, File.ReadAllText(paths.ModelCacheIndexPath));
+        Assert.Single(await new LocalModelCacheRecordStore(paths).LoadAsync(TestContext.Current.CancellationToken));
+    }
+
     private static TrackdubStorageOptions ResolveAndMigrate(TrackdubStoragePathResolutionContext context)
     {
         TrackdubStorageOptions options = TrackdubStoragePathResolver.Resolve(context);
