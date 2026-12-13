@@ -191,6 +191,42 @@ public class IdleModelReleaseTests
     }
 
     [Fact]
+    public async Task RunScheduledStagesAsync_UnattemptedConcurrentWarmupStillSweepsIdleModelsRetainingKnownModel()
+    {
+        var events = new List<string>();
+        var retainedModels = new List<StageModelResidency?>();
+        var coordinator = new ScriptedWarmupCoordinator(
+            () => events.Add("warmup:start"),
+            new StageWarmupResult(Attempted: false, Succeeded: false, Detail: "memory pressure"),
+            allowsConcurrent: true);
+        var callbacks = new DubbingPipelineEngine.StageCallbacks(
+            (_, _) => Task.FromResult<StageOutcome?>(null),
+            (stage, _) =>
+            {
+                events.Add($"exec:{stage}");
+                return Task.FromResult(Succeeded(stage));
+            },
+            _ => { },
+            Progress: null,
+            ReleaseIdleModelsAsync: model =>
+            {
+                events.Add("release");
+                retainedModels.Add(model);
+                return Task.CompletedTask;
+            });
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr]),
+            coordinator,
+            callbacks,
+            TestContext.Current.CancellationToken);
+
+        Assert.Contains($"exec:{StageNames.Asr}", events);
+        Assert.Equal(TestResidency(), retainedModels[0]);
+        Assert.True(events.IndexOf("release") < events.IndexOf($"exec:{StageNames.Asr}"));
+    }
+
+    [Fact]
     public async Task RunScheduledStagesAsync_GateSkippedFinalStageReleasesAllIdleModels()
     {
         var events = new List<string>();

@@ -178,9 +178,11 @@ public sealed partial class DubbingPipelineEngine
         {
             StageWarmupResult? warmup = await lookahead
                 .ObservePendingResultAsync(cancellationToken).ConfigureAwait(false);
-            // A failed warmup's stage is skipped, so its model must not be retained.
+            // An attempted-and-failed warmup's stage is skipped, so its model must not be retained.
+            // An unattempted warmup (declined under memory pressure) still lets its stage run.
             if (!cancellationToken.IsCancellationRequested
-                && warmup is { Succeeded: true, ModelResidency: { } warmedModel })
+                && warmup is { ModelResidency: { } warmedModel }
+                && warmup is not { Attempted: true, Succeeded: false })
             {
                 await release(warmedModel).ConfigureAwait(false);
             }
