@@ -315,11 +315,22 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
         CancellationToken cancellationToken)
     {
         MadladSegmentExecution? cpuAttempt = null;
-        string translatedText = await MadladSegmentRetry.RunAsync(
+        MadladRetryOutcome outcome = await MadladSegmentRetry.RunAsync(
             sessionLease.SelectedProviderKind,
             () => TranslateSegmentAsync(sessionLease, tokenizer, targetLanguageTag, text, cancellationToken),
             CanFallBackToCpu(request, plan) ? RetryOnCpuAsync : null).ConfigureAwait(false);
-        return cpuAttempt ?? new MadladSegmentExecution(translatedText, CreateExecutionSummary(plan, sessionLease));
+        if (cpuAttempt is not null)
+        {
+            return cpuAttempt;
+        }
+
+        StageRuntimeExecutionSummary summary = CreateExecutionSummary(plan, sessionLease);
+        if (outcome.Detail is not null)
+        {
+            summary = summary with { BootstrapDetail = $"{outcome.Detail} {summary.BootstrapDetail}".Trim() };
+        }
+
+        return new MadladSegmentExecution(outcome.Text, summary);
 
         async Task<string> RetryOnCpuAsync(NonFiniteDecoderOutputException failure)
         {

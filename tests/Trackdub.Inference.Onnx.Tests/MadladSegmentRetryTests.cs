@@ -12,7 +12,7 @@ public sealed class MadladSegmentRetryTests
         var overflow = new NonFiniteDecoderOutputException(2);
         int calls = 0;
 
-        string text = await MadladSegmentRetry.RunAsync(
+        MadladRetryOutcome outcome = await MadladSegmentRetry.RunAsync(
             ExecutionProviderKind.TensorRTRtx, () => Task.FromException<string>(overflow), failure =>
             {
                 Assert.Same(overflow, failure);
@@ -20,26 +20,31 @@ public sealed class MadladSegmentRetryTests
                 return Task.FromResult("bonjour");
             });
 
-        Assert.Equal("bonjour", text);
+        Assert.Equal("bonjour", outcome.Text);
+        Assert.Null(outcome.Detail);
         Assert.Equal(1, calls);
     }
 
     [Fact]
     public async Task Cpu_overflow_does_not_retry_even_when_the_plan_allows_it()
     {
-        string text = await MadladSegmentRetry.RunAsync(
+        MadladRetryOutcome outcome = await MadladSegmentRetry.RunAsync(
             ExecutionProviderKind.Cpu, OverflowAsync,
             _ => throw new InvalidOperationException("CPU should not be retried"));
 
-        Assert.Empty(text);
+        Assert.Empty(outcome.Text);
+        Assert.NotNull(outcome.Detail);
+        Assert.Contains("source text was retained", outcome.Detail);
     }
 
     [Fact]
     public async Task Required_accelerator_overflow_does_not_retry()
     {
-        string text = await MadladSegmentRetry.RunAsync(ExecutionProviderKind.TensorRTRtx, OverflowAsync, null);
+        MadladRetryOutcome outcome = await MadladSegmentRetry.RunAsync(ExecutionProviderKind.TensorRTRtx, OverflowAsync, null);
 
-        Assert.Empty(text);
+        Assert.Empty(outcome.Text);
+        Assert.NotNull(outcome.Detail);
+        Assert.Contains("source text was retained", outcome.Detail);
     }
 
     [Fact]
@@ -47,13 +52,15 @@ public sealed class MadladSegmentRetryTests
     {
         int calls = 0;
 
-        string text = await MadladSegmentRetry.RunAsync(ExecutionProviderKind.TensorRTRtx, OverflowAsync, _ =>
+        MadladRetryOutcome outcome = await MadladSegmentRetry.RunAsync(ExecutionProviderKind.TensorRTRtx, OverflowAsync, _ =>
         {
             calls++;
             return OverflowAsync();
         });
 
-        Assert.Empty(text);
+        Assert.Empty(outcome.Text);
+        Assert.NotNull(outcome.Detail);
+        Assert.Contains("source text was retained", outcome.Detail);
         Assert.Equal(1, calls);
     }
 
@@ -70,11 +77,12 @@ public sealed class MadladSegmentRetryTests
     [Fact]
     public async Task Successful_first_decode_never_retries()
     {
-        string text = await MadladSegmentRetry.RunAsync(
+        MadladRetryOutcome outcome = await MadladSegmentRetry.RunAsync(
             ExecutionProviderKind.TensorRTRtx, () => Task.FromResult("bonjour"),
             _ => throw new InvalidOperationException("Successful decode should not be retried"));
 
-        Assert.Equal("bonjour", text);
+        Assert.Equal("bonjour", outcome.Text);
+        Assert.Null(outcome.Detail);
     }
 
     private static Task<string> OverflowAsync() => Task.FromException<string>(new NonFiniteDecoderOutputException(2));

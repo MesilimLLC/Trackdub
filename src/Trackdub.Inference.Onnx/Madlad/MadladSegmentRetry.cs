@@ -4,32 +4,43 @@ using Trackdub.Inference.Onnx.Translation;
 
 namespace Trackdub.Inference.Onnx.Madlad;
 
+/// <summary>Decoded text plus, when the source text was retained, the reason the stage summary should carry.</summary>
+internal sealed record MadladRetryOutcome(string Text, string? Detail);
+
 internal static class MadladSegmentRetry
 {
-    internal static async Task<string> RunAsync(
+    internal static async Task<MadladRetryOutcome> RunAsync(
         ExecutionProviderKind selectedProvider,
         Func<Task<string>> decode,
         Func<NonFiniteDecoderOutputException, Task<string>>? retryOnCpu)
     {
         try
         {
-            return await decode().ConfigureAwait(false);
+            return new MadladRetryOutcome(await decode().ConfigureAwait(false), null);
         }
         catch (NonFiniteDecoderOutputException failure)
         {
-            if (selectedProvider == ExecutionProviderKind.Cpu || retryOnCpu is null)
+            // Empty output lets the translation pipeline retain the source text; the detail says why.
+            if (selectedProvider == ExecutionProviderKind.Cpu)
             {
-                return string.Empty;
+                return new MadladRetryOutcome(string.Empty,
+                    "MADLAD decoder overflowed on CPU; the source text was retained.");
+            }
+
+            if (retryOnCpu is null)
+            {
+                return new MadladRetryOutcome(string.Empty,
+                    $"MADLAD decoder overflowed on {selectedProvider} and CPU fallback is disabled because that provider is required; the source text was retained.");
             }
 
             try
             {
-                return await retryOnCpu(failure).ConfigureAwait(false);
+                return new MadladRetryOutcome(await retryOnCpu(failure).ConfigureAwait(false), null);
             }
             catch (NonFiniteDecoderOutputException)
             {
-                // Empty output lets the translation pipeline retain the source text.
-                return string.Empty;
+                return new MadladRetryOutcome(string.Empty,
+                    "MADLAD decoder overflowed on the accelerator and on the CPU retry; the source text was retained.");
             }
         }
     }
