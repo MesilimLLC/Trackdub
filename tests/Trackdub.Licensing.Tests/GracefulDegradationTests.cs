@@ -117,7 +117,7 @@ public sealed class GracefulDegradationTests : IDisposable
         var service = new LicenseService(
             store,
             new LicenseTokenParser(),
-            new LicenseTokenValidator(),
+            TestTokenBuilder.CreateDefaultValidator(),
             fingerprint,
             NullLogger<LicenseService>.Instance);
 

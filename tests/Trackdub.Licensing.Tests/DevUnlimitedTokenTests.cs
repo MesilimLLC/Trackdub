@@ -25,7 +25,7 @@ public sealed class DevUnlimitedTokenTests
         {
             var fileStore = new LicenseFileStore(tempBase);
             var parser = new LicenseTokenParser();
-            var validator = new LicenseTokenValidator();
+            var validator = TestTokenBuilder.CreateDefaultValidator();
             var fingerprintProvider = new FakeHardwareFingerprintProvider("current_machine_fp");
             var service = new LicenseService(
                 fileStore, parser, validator, fingerprintProvider,
