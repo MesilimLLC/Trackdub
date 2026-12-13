@@ -202,29 +202,31 @@ public sealed class TrackdubStorageModelCacheSettingsTests
     }
 
     [Fact]
-    public async Task Index_write_started_after_the_copy_waits_until_the_migration_is_released()
+    public async Task Index_write_queued_during_migration_lands_in_the_selected_cache()
     {
         string root = CreateTestRoot();
         var options = new TrackdubStorageOptions(Path.Join(root, "data"), Path.Join(root, "cache"), null, false);
         TrackdubStoragePathResolver.MigrateModelCacheIfChanged(options);
         string marker = Path.Join(options.UserDataRoot, "model-cache-directory.txt");
         var running = new LocalModelCacheRecordStore(new TrackdubStoragePaths(options));
-        string destination = Path.Join(root, "selected");
+        var target = options with { ExplicitModelCacheDirectory = Path.Join(root, "selected") };
+        var targetPaths = new TrackdubStoragePaths(target);
+        var lateRecord = new LocalModelCacheRecord("late", root, "revision", new string('c', 64), DateTimeOffset.UnixEpoch);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
 
         // An install registering a model after the copy but before settings are published.
-        IDisposable held = TrackdubStoragePathResolver.BeginModelCacheMigration(
-            options with { ExplicitModelCacheDirectory = destination }, TestContext.Current.CancellationToken);
-        Task install = running.MutateAsync(
-            _ => [new LocalModelCacheRecord("late", root, "revision", new string('c', 64), DateTimeOffset.UnixEpoch)],
-            TestContext.Current.CancellationToken);
+        Task install;
+        using (TrackdubStoragePathResolver.BeginModelCacheMigration(target, cancellationToken))
+        {
+            install = running.MutateAsync(records => [.. records, lateRecord], cancellationToken);
+            Assert.False(install.IsCompleted);
+            Assert.Equal(targetPaths.ModelCacheDirectory, File.ReadAllText(marker));
+        }
 
-        await Task.Delay(300, TestContext.Current.CancellationToken);
-        Assert.False(install.IsCompleted);
-        Assert.Equal(destination, File.ReadAllText(marker));
-
-        held.Dispose();
-        await install.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
-        Assert.Single(await running.LoadAsync(TestContext.Current.CancellationToken));
+        await install.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+        Assert.True(File.Exists(targetPaths.ModelCacheIndexPath));
+        var migrated = new LocalModelCacheRecordStore(targetPaths);
+        Assert.Equal(lateRecord.ModelId, Assert.Single(await migrated.LoadAsync(cancellationToken)).ModelId);
     }
 
     [Fact]
@@ -275,7 +277,7 @@ public sealed class TrackdubStorageModelCacheSettingsTests
         await active.MutateAsync(_ => [new LocalModelCacheRecord("active", root, "revision", new string('a', 64), DateTimeOffset.UnixEpoch)], TestContext.Current.CancellationToken);
         string destination = Path.Join(root, "selected");
         var unselected = new LocalModelCacheRecordStore(new TrackdubStoragePaths(options with { ExplicitModelCacheDirectory = destination }));
-        await unselected.MutateAsync(_ => [new LocalModelCacheRecord("older", root, "revision", new string('b', 64), DateTimeOffset.UnixEpoch)], TestContext.Current.CancellationToken);
+        await unselected.SaveAsync([new LocalModelCacheRecord("older", root, "revision", new string('b', 64), DateTimeOffset.UnixEpoch)], TestContext.Current.CancellationToken);
         string activeIndexBefore = File.ReadAllText(paths.ModelCacheIndexPath);
         var settings = new JsonStudioSettingsService(paths);
         using var cts = new CancellationTokenSource();

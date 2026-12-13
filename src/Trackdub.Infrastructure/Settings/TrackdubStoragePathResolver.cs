@@ -103,12 +103,12 @@ public static class TrackdubStoragePathResolver
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(roots);
-        string statePath = Path.Join(roots.UserDataRoot, "model-cache-directory.txt");
+        FileInfo marker = GetModelCacheMarker(new DirectoryInfo(roots.UserDataRoot));
         using FileStream stateLock = LocalModelCacheRecordStore.AcquireFileLockAsync(
-            statePath + ".lock", cancellationToken).GetAwaiter().GetResult();
+            marker.FullName + ".lock", cancellationToken).GetAwaiter().GetResult();
         string defaultDirectory = Path.Join(roots.UserCacheRoot, "model-cache");
-        bool stateExists = File.Exists(statePath);
-        string previousDirectory = stateExists ? File.ReadAllText(statePath) : defaultDirectory;
+        string? savedDirectory = ReadModelCacheMarker(marker);
+        string previousDirectory = savedDirectory ?? defaultDirectory;
         string destinationDirectory = roots.ExplicitModelCacheDirectory ?? defaultDirectory;
         bool invalidState = string.IsNullOrWhiteSpace(previousDirectory) || !Path.IsPathFullyQualified(previousDirectory);
         if (invalidState)
@@ -124,16 +124,16 @@ public static class TrackdubStoragePathResolver
                 var store = new LocalModelCacheRecordStore(previousPaths);
                 retained = store.CopyRecordsRetainingLocksAsync(new DirectoryInfo(destinationDirectory), cancellationToken).GetAwaiter().GetResult();
             }
-            else if (stateExists && !invalidState)
+            else if (savedDirectory is not null && !invalidState)
             {
                 return retained;
             }
 
-            string tempPath = statePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string tempPath = marker.FullName + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(tempPath, destinationDirectory);
-                File.Move(tempPath, statePath, overwrite: true);
+                File.Move(tempPath, marker.FullName, overwrite: true);
             }
             finally
             {
@@ -149,6 +149,25 @@ public static class TrackdubStoragePathResolver
         {
             retained.Dispose();
             throw;
+        }
+    }
+
+    internal static FileInfo GetModelCacheMarker(DirectoryInfo userDataRoot) =>
+        new(Path.Join(userDataRoot.FullName, "model-cache-directory.txt"));
+
+    internal static string? ReadModelCacheMarker(FileInfo marker)
+    {
+        try
+        {
+            // Readers can keep using the old marker while migration atomically replaces it.
+            using var stream = new FileStream(marker.FullName, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
         }
     }
 
