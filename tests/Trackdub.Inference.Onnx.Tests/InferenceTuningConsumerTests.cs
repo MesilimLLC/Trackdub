@@ -53,7 +53,7 @@ public sealed class SessionOptionsFingerprintTuningTests : IDisposable
     public void Dispose() => InferenceTuning.Reset();
 
     private static string Fingerprint(InferenceTuningValues? tuning) =>
-        OnnxExecutionSessionFactory.BuildSessionOptionsFingerprint(
+        OnnxExecutionSessionFactory.BuildSessionOptionsFingerprintForTuning(
             Trackdub.Domain.ExecutionProviderKind.Cpu,
             Trackdub.Contracts.ApplicationContracts.WindowsMlExecutionDevicePolicy.Explicit,
             additionalTrtOptions: null,
@@ -92,6 +92,20 @@ public sealed class DnnlPlacementResolutionTests
     public void Missing_metadata_with_unverified_provider_reports_cpu() =>
         Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
             OnnxExecutionSessionFactory.ResolveDnnlPlacement(null, () => false));
+
+    [Fact]
+    public void All_null_device_entries_are_unavailable_metadata_not_cpu_evidence()
+    {
+        Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Dnnl,
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement([null], () => true));
+        Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement([null], () => false));
+    }
+
+    [Fact]
+    public void Empty_list_for_a_zero_input_graph_never_reports_dnnl_from_the_smoke() =>
+        Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement([], () => throw new InvalidOperationException()));
 
     [Fact]
     public void Reported_cpu_only_placement_is_not_overridden_by_provider_verification() =>

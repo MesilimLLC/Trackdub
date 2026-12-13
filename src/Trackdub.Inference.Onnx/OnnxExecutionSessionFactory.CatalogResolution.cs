@@ -165,11 +165,22 @@ internal static partial class OnnxExecutionSessionFactory
     private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(InferenceSession session) =>
         ResolveDnnlPlacement(ReadDnnlInputDeviceEpNames(session), DnnlReadinessProbe.IsNodePlacementVerified);
 
-    /// <summary>EP names ORT reports for the graph inputs, or null when this build exposes no input-device metadata.</summary>
+    /// <summary>
+    /// EP names ORT reports for the graph inputs. Null means this build exposes no usable input-device
+    /// metadata (the call failed or returned nothing; entries that are all null are treated the same by
+    /// <see cref="ResolveDnnlPlacement"/>). A graph with no inputs
+    /// returns an empty list: it has no per-graph placement evidence, so another graph's process-wide
+    /// smoke must not label it oneDNN.
+    /// </summary>
     private static IReadOnlyList<string?>? ReadDnnlInputDeviceEpNames(InferenceSession session)
     {
         try
         {
+            if (session.InputMetadata.Count == 0)
+            {
+                return [];
+            }
+
             IReadOnlyList<OrtEpDevice> devices = session.GetEpDeviceForInputs();
             return devices.Count == 0 ? null : devices.Select(static device => device?.EpName).ToList();
         }
@@ -190,7 +201,7 @@ internal static partial class OnnxExecutionSessionFactory
         Func<bool> isProviderNodePlacementVerified)
     {
         ArgumentNullException.ThrowIfNull(isProviderNodePlacementVerified);
-        if (inputDeviceEpNames is null)
+        if (inputDeviceEpNames is null || (inputDeviceEpNames.Count > 0 && inputDeviceEpNames.All(static name => name is null)))
         {
             return isProviderNodePlacementVerified() ? ExecutionProviderKind.Dnnl : ExecutionProviderKind.Cpu;
         }
