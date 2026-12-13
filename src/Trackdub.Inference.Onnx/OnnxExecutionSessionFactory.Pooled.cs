@@ -219,7 +219,26 @@ internal static partial class OnnxExecutionSessionFactory
         string? bootstrapDetail = null;
         PooledSingleSessionPin? createdPin = null;
 
+        // Serializes the whole prepare, release, admit, follow handoff: two concurrent acquisitions
+        // on one pin could otherwise interleave so that one pins a replacement key while the other
+        // is still admitting the key it prepared, leaving the slot pinned by the wrong session.
+        // The gate outlives this method (the pin keeps calling AcquireAsync), so it is not disposed.
+        var acquisitionGate = new SemaphoreSlim(1, 1);
+
         async Task<SingleSessionLease> AcquireAsync(CancellationToken ct)
+        {
+            await acquisitionGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                return await AcquireGatedAsync(ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                acquisitionGate.Release();
+            }
+        }
+
+        async Task<SingleSessionLease> AcquireGatedAsync(CancellationToken ct)
         {
             PooledSessionRequest callRequest = request with { CancellationToken = ct, Pool = pool };
             if (createdPin is not { } livePin)
@@ -262,11 +281,6 @@ internal static partial class OnnxExecutionSessionFactory
             return lease;
         }
 
-        // Establish the session and capture the pool key / provider metadata.
-        using (await AcquireAsync(cancellationToken).ConfigureAwait(false))
-        {
-        }
-
         // Bound retries: when the pool is full of leased/pinned entries, GetLeaseAsync
         // returns an ephemeral lease that never reaches `entries`, so TryPinExisting
         // can never succeed — infinite session create/dispose churn.
@@ -274,12 +288,19 @@ internal static partial class OnnxExecutionSessionFactory
         for (int attempt = 1; attempt <= maxPinAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            SessionPoolKey resolvedKey = key
-                ?? throw new InvalidOperationException("Pooled single session did not resolve a pool key.");
-            if (pool.TryPinExisting(resolvedKey, out SessionResidency? pinned) && pinned is not null)
+
+            // Establish the session and capture the pool key / provider metadata, then pin it
+            // while the lease is still held: once the lease is released the idle entry is
+            // evictable by a concurrent admission before the pin lands.
+            using (await AcquireAsync(cancellationToken).ConfigureAwait(false))
             {
-                createdPin = new PooledSingleSessionPin(pinned, AcquireAsync, requestedProvider, selectedProvider, bootstrapDetail, resolvedKey);
-                return createdPin;
+                SessionPoolKey resolvedKey = key
+                    ?? throw new InvalidOperationException("Pooled single session did not resolve a pool key.");
+                if (pool.TryPinExisting(resolvedKey, out SessionResidency? pinned) && pinned is not null)
+                {
+                    createdPin = new PooledSingleSessionPin(pinned, AcquireAsync, requestedProvider, selectedProvider, bootstrapDetail, resolvedKey);
+                    return createdPin;
+                }
             }
 
             if (attempt == maxPinAttempts)
@@ -287,14 +308,10 @@ internal static partial class OnnxExecutionSessionFactory
                 break;
             }
 
-            // Evicted before pin — recreate and retry with exponential backoff.
+            // Evicted before pin: recreate and retry with exponential backoff.
             // Retry delays: 50ms, 100ms, 200ms, 400ms (maxPinAttempts=5).
             int delayMs = 25 * (1 << attempt);
             await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
-
-            using (await AcquireAsync(cancellationToken).ConfigureAwait(false))
-            {
-            }
         }
 
         // Pool stayed at capacity (leased/pinned) across every retry: fall back to no

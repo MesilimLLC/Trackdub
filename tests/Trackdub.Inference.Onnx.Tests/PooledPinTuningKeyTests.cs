@@ -65,6 +65,40 @@ public sealed class PooledPinTuningKeyTests : IDisposable
     }
 
     [Fact]
+    public async Task Concurrent_acquisitions_after_a_tuning_change_leave_the_pin_on_the_current_key()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 1, enableMemoryAdmission: false);
+        byte[] model = BuildIdentityOnnxModel();
+        var request = new OnnxExecutionSessionFactory.PooledSessionRequest
+        {
+            EngineFamily = "pin-tuning-concurrent",
+            Provider = ExecutionProviderKind.Cpu,
+            CancellationToken = CancellationToken.None,
+            Pool = pool,
+            SessionFactory = (_, _) => new InferenceSession(model),
+        };
+
+        InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = true });
+        using var pin = await OnnxExecutionSessionFactory.PinPooledSingleAsync(request, "pin_concurrent.onnx");
+        SessionPoolKey k1 = Assert.IsType<SessionPoolKey>(pin.ResidencyKey);
+
+        InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false });
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
+        {
+            await Task.Yield();
+            using (await pin.AcquireAsync(timeout.Token))
+            {
+            }
+        }));
+
+        SessionPoolKey current = Assert.IsType<SessionPoolKey>(pin.ResidencyKey);
+        Assert.NotEqual(k1, current);
+        Assert.False(pool.TryPinExisting(k1, out _));
+    }
+
+    [Fact]
     public async Task Pin_releases_obsolete_residency_before_admitting_the_replacement()
     {
         // Each missing-file model reserves the 256 MB default, so a 384 MB host budget fits one

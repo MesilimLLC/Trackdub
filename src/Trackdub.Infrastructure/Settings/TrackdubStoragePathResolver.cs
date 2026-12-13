@@ -89,6 +89,19 @@ public static class TrackdubStoragePathResolver
         TrackdubStorageOptions roots,
         CancellationToken cancellationToken = default)
     {
+        using IDisposable retained = BeginModelCacheMigration(roots, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs the migration of <see cref="MigrateModelCacheIfChanged"/> and returns with the source
+    /// and destination index locks still held, so an install registering a model cannot write the
+    /// old index between the copy and whatever the caller publishes next. The caller disposes the
+    /// result once the new directory is published (settings.json written).
+    /// </summary>
+    internal static IDisposable BeginModelCacheMigration(
+        TrackdubStorageOptions roots,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(roots);
         string statePath = Path.Join(roots.UserDataRoot, "model-cache-directory.txt");
         using FileStream stateLock = LocalModelCacheRecordStore.AcquireFileLockAsync(
@@ -102,29 +115,47 @@ public static class TrackdubStoragePathResolver
         {
             previousDirectory = destinationDirectory;
         }
-        if (!LocalModelCacheRecordStore.RootsEqual(previousDirectory, destinationDirectory))
-        {
-            var previousPaths = new TrackdubStoragePaths(roots with { ExplicitModelCacheDirectory = previousDirectory });
-            var store = new LocalModelCacheRecordStore(previousPaths);
-            store.CopyRecordsToDirectoryAsync(new DirectoryInfo(destinationDirectory), cancellationToken).GetAwaiter().GetResult();
-        }
-        else if (stateExists && !invalidState)
-        {
-            return;
-        }
-
-        string tempPath = statePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        IDisposable retained = new NoopDisposable();
         try
         {
-            File.WriteAllText(tempPath, destinationDirectory);
-            File.Move(tempPath, statePath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(tempPath))
+            if (!LocalModelCacheRecordStore.RootsEqual(previousDirectory, destinationDirectory))
             {
-                File.Delete(tempPath);
+                var previousPaths = new TrackdubStoragePaths(roots with { ExplicitModelCacheDirectory = previousDirectory });
+                var store = new LocalModelCacheRecordStore(previousPaths);
+                retained = store.CopyRecordsRetainingLocksAsync(new DirectoryInfo(destinationDirectory), cancellationToken).GetAwaiter().GetResult();
             }
+            else if (stateExists && !invalidState)
+            {
+                return retained;
+            }
+
+            string tempPath = statePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tempPath, destinationDirectory);
+                File.Move(tempPath, statePath, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+
+            return retained;
+        }
+        catch
+        {
+            retained.Dispose();
+            throw;
+        }
+    }
+
+    private sealed class NoopDisposable : IDisposable
+    {
+        public void Dispose()
+        {
         }
     }
 

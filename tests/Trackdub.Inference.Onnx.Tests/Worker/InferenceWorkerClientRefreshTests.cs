@@ -24,6 +24,11 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
             mode = f.read().strip()
         if mode == "exit":
             sys.exit(1)
+        if mode == "close-stdout":
+            os.close(1)
+            import time
+            time.sleep(30)
+            sys.exit(0)
         with open(os.path.join(d, "stamp")) as f:
             stamp = f.read() if mode == "ok" else "other-build"
         inp, out = sys.stdin.buffer, sys.stdout.buffer
@@ -134,6 +139,19 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
         Assert.NotNull(refreshed);
         Assert.Equal("start-3", refreshed.OnnxRuntimeVersion);
         Assert.Equal(0, client.RetiredCount);
+    }
+
+    [Fact]
+    public async Task Worker_that_closes_stdout_immediately_fails_the_handshake_without_waiting_for_the_timeout()
+    {
+        await using InferenceWorkerClient client = CreateClient(TimeSpan.Zero);
+        SetMode("close-stdout");
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.Null(await client.TryGetHelloAsync(TestContext.Current.CancellationToken));
+
+        // The handshake timeout is 60 seconds; EOF must fail the registered hello call at once.
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(30), $"Handshake took {stopwatch.Elapsed}.");
     }
 
     [Fact]

@@ -495,6 +495,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         long id = Interlocked.Increment(ref nextId);
         var completion = new TaskCompletionSource<WorkerMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         pending[id] = new PendingCall(started, completion);
+        _ = Task.Run(() => ReadLoopAsync(started), CancellationToken.None);
         try
         {
             await WriteAsync(started, new WorkerMessage(id, InferenceWorkerProtocol.Hello), cancellationToken).ConfigureAwait(false);
@@ -598,25 +599,37 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
 
         Process started = Process.Start(startInfo)
             ?? throw new InferenceWorkerException($"The inference worker at '{path}' did not start.");
-        started.ErrorDataReceived += (_, e) =>
+        try
         {
-            if (e.Data is null)
+            started.ErrorDataReceived += (_, e) =>
             {
-                return;
-            }
-
-            lock (stderrTail)
-            {
-                stderrTail.Enqueue(e.Data);
-                while (stderrTail.Count > StderrTailLines)
+                if (e.Data is null)
                 {
-                    stderrTail.Dequeue();
+                    return;
                 }
-            }
-        };
-        Interlocked.Increment(ref processesStarted);
-        started.BeginErrorReadLine();
-        _ = Task.Run(() => ReadLoopAsync(started));
+
+                lock (stderrTail)
+                {
+                    stderrTail.Enqueue(e.Data);
+                    while (stderrTail.Count > StderrTailLines)
+                    {
+                        stderrTail.Dequeue();
+                    }
+                }
+            };
+            Interlocked.Increment(ref processesStarted);
+            started.BeginErrorReadLine();
+        }
+        catch
+        {
+            // The caller never receives the process, so nothing else would stop or release it.
+            KillQuietly(started);
+            started.Dispose();
+            throw;
+        }
+
+        // The read loop starts from HandshakeAsync once the hello call is registered, so a worker
+        // that closes stdout immediately still fails that call instead of timing out.
         return started;
     }
 

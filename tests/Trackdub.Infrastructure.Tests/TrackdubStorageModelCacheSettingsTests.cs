@@ -202,6 +202,32 @@ public sealed class TrackdubStorageModelCacheSettingsTests
     }
 
     [Fact]
+    public async Task Index_write_started_after_the_copy_waits_until_the_migration_is_released()
+    {
+        string root = CreateTestRoot();
+        var options = new TrackdubStorageOptions(Path.Join(root, "data"), Path.Join(root, "cache"), null, false);
+        TrackdubStoragePathResolver.MigrateModelCacheIfChanged(options);
+        string marker = Path.Join(options.UserDataRoot, "model-cache-directory.txt");
+        var running = new LocalModelCacheRecordStore(new TrackdubStoragePaths(options));
+        string destination = Path.Join(root, "selected");
+
+        // An install registering a model after the copy but before settings are published.
+        IDisposable held = TrackdubStoragePathResolver.BeginModelCacheMigration(
+            options with { ExplicitModelCacheDirectory = destination }, TestContext.Current.CancellationToken);
+        Task install = running.MutateAsync(
+            _ => [new LocalModelCacheRecord("late", root, "revision", new string('c', 64), DateTimeOffset.UnixEpoch)],
+            TestContext.Current.CancellationToken);
+
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.False(install.IsCompleted);
+        Assert.Equal(destination, File.ReadAllText(marker));
+
+        held.Dispose();
+        await install.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        Assert.Single(await running.LoadAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public void Cancelled_migration_leaves_the_marker_unchanged()
     {
         string root = CreateTestRoot();

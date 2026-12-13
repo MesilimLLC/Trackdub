@@ -98,7 +98,9 @@ public sealed class JsonStudioSettingsService(
             // migration does not leave settings that point at a cache directory the records were
             // never moved to. The copy is slow and cancellable, so it runs without the process-wide
             // tuning gate held and LoadAsync is never stalled behind it.
-            TrackdubStoragePathResolver.MigrateModelCacheIfChanged(
+            // The index locks stay held until settings.json is published: an install registering
+            // a model in that window queues behind them instead of writing the old index only.
+            using IDisposable indexLocks = TrackdubStoragePathResolver.BeginModelCacheMigration(
                 new TrackdubStorageOptions(
                     storagePaths.UserDataRoot,
                     storagePaths.UserCacheRoot,
