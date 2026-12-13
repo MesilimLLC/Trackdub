@@ -83,6 +83,26 @@ internal static partial class OnnxExecutionSessionFactory
             }
         }
 
+        /// <summary>
+        /// Releases the current residency when it protects a different key than the one about to
+        /// be admitted, so the obsolete pin cannot block the replacement's admission. Keeps the
+        /// pin when the key is unchanged or no residency is held.
+        /// </summary>
+        internal void ReleaseResidencyIfKeyDiffers(SessionPoolKey nextKey)
+        {
+            lock (residencyGate)
+            {
+                if (disposed || residencyKey is not { } held || held.Equals(nextKey))
+                {
+                    return;
+                }
+
+                residency.Dispose();
+                residency = new SessionResidency(static () => { });
+                residencyKey = null;
+            }
+        }
+
         internal delegate bool TryPinKey(SessionPoolKey key, out SessionResidency? residency);
 
         public void Dispose()
