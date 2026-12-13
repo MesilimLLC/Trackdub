@@ -21,6 +21,7 @@ public sealed class OrtOutputLayoutTests
     private const string NativeOrt = "onnxruntime.dll";
     private const string NativeGenAi = "onnxruntime-genai.dll";
     private const string ManagedOrt = "Microsoft.ML.OnnxRuntime.dll";
+    private static readonly string[] GenAiNatives = [NativeGenAi, "onnxruntime-genai-cuda.dll"];
     private static readonly string[] ProviderDlls =
         ["onnxruntime_providers_cuda.dll", "onnxruntime_providers_tensorrt.dll", "onnxruntime_providers_shared.dll"];
 
@@ -98,11 +99,16 @@ public sealed class OrtOutputLayoutTests
         AssertGenAiPair(Worker, Stamps(Assembly.LoadFile(inferenceAssembly)));
 
         // deps.json lists the runtimes slot for the CUDA package, so it must hold that build too.
-        string slot = Worker.At(NativeSlot + NativeGenAi);
-        Assert.True(File.Exists(slot) && GenAiNativeRuntimeSelection.HashFile(slot) == GenAiNativeRuntimeSelection.HashFile(Worker.At(NativeGenAi)),
-            $"{slot} is not the CUDA GenAI at the worker root. An incremental build can keep a stale Windows ML copy; delete it and rebuild.");
-        Assert.True(File.Exists(Worker.At("onnxruntime-genai-cuda.dll")),
-            "onnxruntime-genai-cuda.dll is missing beside the worker's onnxruntime-genai.dll.");
+        Array.ForEach(GenAiNatives, AssertWorkerSlotMatchesRoot);
+    }
+
+    private static void AssertWorkerSlotMatchesRoot(string native)
+    {
+        string root = Worker.At(native);
+        string slot = Worker.At(NativeSlot + native);
+        Assert.True(File.Exists(root), $"{root} is missing.");
+        Assert.True(File.Exists(slot) && GenAiNativeRuntimeSelection.HashFile(slot) == GenAiNativeRuntimeSelection.HashFile(root),
+            $"{slot} is not the CUDA build at the worker root. An incremental build can keep a stale Windows ML copy; delete it and rebuild.");
     }
 
     [Fact]
@@ -160,7 +166,9 @@ public sealed class OrtOutputLayoutTests
 
         // The DNNL flavor disables the stamp and ships no worker, so it has no layout to check.
         Assert.SkipWhen(matches.Length == 0 && !Directory.Exists(Worker.Root), "No native pair metadata and no inference worker: not a Windows ML + worker build.");
-        Assert.True(matches.Length > 0, $"Trackdub.Inference.Onnx has no {folder.OrtFlavor} {Rid} Trackdub.NativePair stamp.");
+        int builds = matches.Select(stamp => (stamp.OrtPackageVersion, stamp.OrtVersion, stamp.OrtSha256)).Distinct().Count();
+        Assert.True(builds == 1,
+            $"Trackdub.Inference.Onnx names {builds} {folder.OrtFlavor} {Rid} ONNX Runtime builds in Trackdub.NativePair; expected one.");
         return matches[0];
     }
 

@@ -121,8 +121,10 @@
     <!-- Composition copies this tree with PreserveNewest. The stock package file is older than
          Windows ML's, so stamp the written file or a previous WinML copy is kept. -->
     <Touch Files="$(TargetDir)Microsoft.ML.OnnxRuntime.dll" AlwaysCreate="false" />
-    <!-- Same for GenAI: the CUDA package is older than the WinML one. Root and runtimes slot both
-         ship, so both need the stamp. -->
+    <!-- Same for GenAI: the CUDA package is older than the WinML one. Write the CUDA build into the
+         runtimes slot as well as the root before stamping both, so a stamp never marks another build. -->
+    <Copy Condition="'@(_WorkerGenAiCudaNative)' != ''" SourceFiles="@(_WorkerGenAiCudaNative)"
+          DestinationFolder="$(TargetDir)runtimes\$(_OrtGpuRid)\native" OverwriteReadOnlyFiles="true" SkipUnchangedFiles="false" />
     <ItemGroup Condition="'@(_WorkerGenAiCudaNative)' != ''">
       <_WorkerGenAiStamp Include="$(TargetDir)onnxruntime-genai*.dll;$(TargetDir)runtimes\$(_OrtGpuRid)\native\onnxruntime-genai*.dll" />
     </ItemGroup>
