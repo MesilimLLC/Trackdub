@@ -6,9 +6,11 @@ namespace Trackdub.Contracts.Diagnostics;
 public enum EnvironmentVariableExposure
 {
     /// <summary>
-    /// The desktop Settings dialog exposes this value as a <see cref="StudioSettings"/> property.
-    /// A new user preference that only reads an environment variable must be added here and
-    /// backed by a setting, or the guard test fails.
+    /// A user preference persisted as a <see cref="StudioSettings"/> property in settings.json,
+    /// which the variable overrides. This library only guarantees the setting exists; whether a
+    /// desktop Settings control edits it is decided by the app that hosts this library. A new user
+    /// preference that only reads an environment variable must be added here and backed by a
+    /// setting, or the guard test fails.
     /// </summary>
     SettingsControl,
 
@@ -37,8 +39,8 @@ public sealed record TrackdubEnvironmentVariable(
 /// <remarks>
 /// <see cref="Trackdub.Composition.Tests.StudioSettingsEnvironmentVariableCoverageTests"/>
 /// scans the source for quoted TRACKDUB_* literals and fails when one is missing here. Add an
-/// entry before you add the read, and give it a setting and a Settings control when it is a
-/// user preference.
+/// entry before you add the read, and give it a setting when it is a
+/// user preference (a UI control for it lives in the host app, not in this repository).
 /// </remarks>
 public static class TrackdubEnvironmentVariables
 {

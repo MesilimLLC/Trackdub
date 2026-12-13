@@ -6,7 +6,7 @@ using Trackdub.Contracts.Diagnostics;
 namespace Trackdub.Composition.Tests;
 
 /// <summary>
-/// Keeps every TRACKDUB_* environment variable classified. The desktop Settings dialog can only
+/// Keeps every TRACKDUB_* environment variable classified. A desktop Settings UI can only
 /// toggle what <see cref="StudioSettings"/> persists, so an unclassified variable is either a
 /// missing setting or a knob that needs a deliberate "environment only" record.
 /// </summary>
@@ -38,7 +38,7 @@ public sealed class StudioSettingsEnvironmentVariableCoverageTests
         Assert.True(
             unclassified.Length == 0,
             "Classify these variables in TrackdubEnvironmentVariables.All. Add a StudioSettings "
-            + "property and a Settings control when the variable is a user preference, otherwise "
+            + "property (the host app owns any Settings control) when the variable is a user preference, otherwise "
             + "record it as EnvironmentOnly: "
             + string.Join(", ", unclassified));
     }
@@ -51,10 +51,12 @@ public sealed class StudioSettingsEnvironmentVariableCoverageTests
         "\\$\"TRACKDUB_[A-Z0-9_]*\\{",
         RegexOptions.Compiled);
 
-    private static readonly string[] KnownDynamicVariableFiles =
-    [
-        "EnvironmentCloudApiKeyProvider.cs",
-    ];
+    // File name -> number of interpolated TRACKDUB_* names it may contain. Counting occurrences
+    // (not just the file) means a second dynamic name added to an allowlisted file fails the test.
+    private static readonly Dictionary<string, int> KnownDynamicVariableCounts = new(StringComparer.Ordinal)
+    {
+        ["EnvironmentCloudApiKeyProvider.cs"] = 1,
+    };
 
     [Fact]
     public void Dynamically_built_environment_variable_names_are_known_families()
@@ -63,17 +65,17 @@ public sealed class StudioSettingsEnvironmentVariableCoverageTests
         string[] unknown = Directory
             .EnumerateFiles(srcRoot, "*.cs", SearchOption.AllDirectories)
             .Where(path => !IsBuildOutput(path))
-            .Where(path => InterpolatedVariable.IsMatch(File.ReadAllText(path)))
-            .Select(Path.GetFileName)
-            .Where(name => name is not null && !KnownDynamicVariableFiles.Contains(name, StringComparer.Ordinal))
-            .Select(name => name!)
+            .Select(path => (Name: Path.GetFileName(path), Count: InterpolatedVariable.Count(File.ReadAllText(path))))
+            .Where(file => file.Count > 0)
+            .Where(file => !KnownDynamicVariableCounts.TryGetValue(file.Name, out int allowed) || file.Count > allowed)
+            .Select(file => file.Name)
             .Order(StringComparer.Ordinal)
             .ToArray();
 
         Assert.True(
             unknown.Length == 0,
             "These files build TRACKDUB_* names at runtime. Classify the family in "
-            + "TrackdubEnvironmentVariables and add the file to KnownDynamicVariableFiles: "
+            + "TrackdubEnvironmentVariables and add the file and its occurrence count to KnownDynamicVariableCounts: "
             + string.Join(", ", unknown));
     }
 

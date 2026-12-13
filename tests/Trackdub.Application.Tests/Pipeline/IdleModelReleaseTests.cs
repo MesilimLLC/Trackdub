@@ -241,6 +241,22 @@ public class IdleModelReleaseTests
     }
 
     [Fact]
+    public async Task RunScheduledStagesAsync_WithoutCoordinatorReleasesAllIdleModelsBeforeNextModelStage()
+    {
+        var events = new List<string>();
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr]),
+            warmupCoordinator: null,
+            Callbacks(events, (_, _) => Task.FromResult<StageOutcome?>(null)),
+            TestContext.Current.CancellationToken);
+
+        int firstRelease = events.IndexOf("release");
+        Assert.True(firstRelease >= 0, "Expected a full idle-model sweep when no coordinator can name the next model.");
+        Assert.True(firstRelease < events.IndexOf($"exec:{StageNames.Asr}"));
+    }
+
+    [Fact]
     public void EjectIdleModelsBetweenStages_DefaultFollowsEnvironmentVariable()
     {
         const string variable = "TRACKDUB_EJECT_IDLE_MODELS_BETWEEN_STAGES";
