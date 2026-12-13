@@ -102,6 +102,28 @@ public sealed class InferenceSessionPoolTests
     }
 
     [Fact]
+    public async Task EvictIdleExceptAsync_EvictsCpuSidecarsOfOtherModelsInTheSameFamily()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 8);
+        var ownSidecar = new SessionPoolKey(
+            "chatterbox", "model-a", "fp16", ExecutionProviderKind.Cpu, "own-hash", 0, "pre");
+        var otherModelSidecar = new SessionPoolKey(
+            "chatterbox", "model-b", "fp16", ExecutionProviderKind.Cpu, "other-hash", 0, "pre");
+        var unnamedSidecar = new SessionPoolKey(
+            "chatterbox", null, null, ExecutionProviderKind.Cpu, "unnamed-hash", 0, "pre");
+
+        foreach (SessionPoolKey key in new[] { ownSidecar, otherModelSidecar, unnamedSidecar })
+        {
+            using (await pool.GetLeaseAsync(key, _ => Task.FromResult(CreateMinimalSession()), CancellationToken.None))
+            {
+            }
+        }
+
+        Assert.Equal(2, await pool.EvictIdleExceptAsync(new(
+            "chatterbox", "model-a", "fp16", ExecutionProviderKind.Dnnl)));
+    }
+
+    [Fact]
     public async Task EvictIdleExceptAsync_RetainsUpcomingStageModelAndEvictsOtherIdleModels()
     {
         using var pool = new InferenceSessionPool(maxSessions: 8);

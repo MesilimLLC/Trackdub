@@ -68,17 +68,36 @@ internal sealed partial class InferenceSessionPool
         return count;
     }
 
-    private static bool MatchesResidency(SessionPoolKey key, StageModelResidency? retainedModel) =>
-        retainedModel is not null
-        && MatchesFamily(key.EngineFamily, retainedModel.EngineFamily)
-        // Some multi-graph factories intentionally omit model/variant metadata from every
-        // graph key. For a matching family, missing discriminators must remain eligible
-        // for retention because their path still identifies the concrete graph.
-        && (key.ModelId is null || string.Equals(key.ModelId, retainedModel.ModelId, StringComparison.OrdinalIgnoreCase))
-        && (key.Variant is null || string.Equals(key.Variant, retainedModel.Variant, StringComparison.OrdinalIgnoreCase))
-        // A stage may run CPU sidecar graphs (for example a preprocessor or text encoder) next to
-        // an accelerator-backed primary graph; those belong to the retained model too.
-        && (key.Provider == retainedModel.ExecutionProvider || key.Provider == ExecutionProviderKind.Cpu);
+    private static bool MatchesResidency(SessionPoolKey key, StageModelResidency? retainedModel)
+    {
+        if (retainedModel is null || !MatchesFamily(key.EngineFamily, retainedModel.EngineFamily))
+        {
+            return false;
+        }
+
+        bool sameProvider = key.Provider == retainedModel.ExecutionProvider;
+
+        // A stage may run CPU sidecar graphs (for example a preprocessor or text encoder) next to an
+        // accelerator-backed primary graph. A sidecar belongs to the retained model only when its key
+        // names that model; an unnamed sidecar could belong to another model of the same family.
+        bool cpuSidecar = !sameProvider && key.Provider == ExecutionProviderKind.Cpu;
+        if (!sameProvider && !cpuSidecar)
+        {
+            return false;
+        }
+
+        // Some multi-graph factories intentionally omit model/variant metadata from every graph key.
+        // For a matching family and the retained provider, missing discriminators stay eligible for
+        // retention because their path still identifies the concrete graph.
+        bool requireNamed = cpuSidecar;
+        return DiscriminatorMatches(key.ModelId, retainedModel.ModelId, requireNamed)
+            && DiscriminatorMatches(key.Variant, retainedModel.Variant, requireNamed);
+    }
+
+    private static bool DiscriminatorMatches(string? keyValue, string? retainedValue, bool requireNamed) =>
+        keyValue is null
+            ? !requireNamed || retainedValue is null
+            : string.Equals(keyValue, retainedValue, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Planner families name a model; pooled graphs may use a "{family}-{graph}" family
