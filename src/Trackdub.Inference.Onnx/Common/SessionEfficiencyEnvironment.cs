@@ -26,7 +26,11 @@ internal static class SessionEfficiencyEnvironment
             : IsDisableCpuMemArenaEnabled(environmentValue);
 
     internal static bool DisableCpuMemArena =>
+        DisableCpuMemArenaFor(Trackdub.Contracts.Diagnostics.InferenceTuning.Current);
+
+    /// <summary>Resolves the arena flag from one captured tuning snapshot plus the environment.</summary>
+    internal static bool DisableCpuMemArenaFor(Trackdub.Contracts.Diagnostics.InferenceTuningValues tuning) =>
         ResolveDisableCpuMemArena(
-            Trackdub.Contracts.Diagnostics.InferenceTuning.Current.EnableCpuMemoryArena,
+            tuning.EnableCpuMemoryArena,
             Environment.GetEnvironmentVariable(DisableCpuMemArenaVariable));
 }

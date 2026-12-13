@@ -77,7 +77,7 @@ internal static partial class OnnxExecutionSessionFactory
             TrtModelPath: modelPath));
 
         string optionsFingerprint =
-            $"{BuildSessionOptionsFingerprint(optionsSelection.SelectedProvider, devicePolicy, request.AdditionalTrtOptions)}|trt-init-fallback:{request.AllowTrtInitFallback}";
+            $"{BuildSessionOptionsFingerprint(optionsSelection.SelectedProvider, devicePolicy, request.AdditionalTrtOptions, tuning: optionsSelection.Tuning)}|trt-init-fallback:{request.AllowTrtInitFallback}";
         SessionPoolKey key;
         try
         {

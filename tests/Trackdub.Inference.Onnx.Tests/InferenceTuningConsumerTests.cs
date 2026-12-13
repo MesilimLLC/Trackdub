@@ -1,3 +1,4 @@
+using Trackdub.Contracts;
 using Trackdub.Contracts.Diagnostics;
 
 namespace Trackdub.Inference.Onnx.Tests;
@@ -42,6 +43,42 @@ public sealed class InferenceTuningConsumerTests
     [Fact]
     public void Worker_environment_explicit_false_ecoqos_overrides_inherited_value() =>
         Assert.Equal("0", new InferenceTuningValues(UseEcoQos: false).ToWorkerEnvironment()["TRACKDUB_ECOQOS"]);
+}
+
+[Collection(nameof(InferenceTuningStateCollection))]
+public sealed class SessionOptionsFingerprintTuningTests : IDisposable
+{
+    public SessionOptionsFingerprintTuningTests() => InferenceTuning.Reset();
+
+    public void Dispose() => InferenceTuning.Reset();
+
+    private static string Fingerprint(InferenceTuningValues? tuning) =>
+        OnnxExecutionSessionFactory.BuildSessionOptionsFingerprint(
+            Trackdub.Domain.ExecutionProviderKind.Cpu,
+            Trackdub.Contracts.ApplicationContracts.WindowsMlExecutionDevicePolicy.Explicit,
+            additionalTrtOptions: null,
+            tuning: tuning);
+
+    [Fact]
+    public void Arena_preference_changes_the_pool_key_fingerprint()
+    {
+        string arenaOn = Fingerprint(new InferenceTuningValues(EnableCpuMemoryArena: true));
+        string arenaOff = Fingerprint(new InferenceTuningValues(EnableCpuMemoryArena: false));
+
+        Assert.NotEqual(arenaOn, arenaOff);
+    }
+
+    [Fact]
+    public void Captured_snapshot_wins_over_a_later_published_preference()
+    {
+        var captured = new InferenceTuningValues(EnableCpuMemoryArena: true);
+        string before = Fingerprint(captured);
+
+        InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false });
+
+        Assert.Equal(before, Fingerprint(captured));
+        Assert.NotEqual(before, Fingerprint(null));
+    }
 }
 
 public sealed class DnnlPlacementResolutionTests
