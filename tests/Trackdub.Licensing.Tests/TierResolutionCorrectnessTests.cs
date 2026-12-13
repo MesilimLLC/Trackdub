@@ -1,5 +1,6 @@
 using Xunit;
 using FsCheck;
+using FsCheck.Fluent;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Trackdub.Licensing.Tests;
@@ -17,8 +18,8 @@ public sealed class TierResolutionCorrectnessTests
         var scenarioGen = from tier in Gen.Elements("pro", "free")
                           from fingerprint in Gen.Elements(
                               "sha256:aabb", "sha256:ccdd", "sha256:eeff", "sha256:1122", "sha256:face")
-                          from shouldMatchFingerprint in Arb.Default.Bool().Generator
-                          from shouldHaveValidSignature in Arb.Default.Bool().Generator
+                          from shouldMatchFingerprint in ArbMap.Default.ArbFor<bool>().Generator
+                          from shouldHaveValidSignature in ArbMap.Default.ArbFor<bool>().Generator
                           select (tier, fingerprint, shouldMatchFingerprint, shouldHaveValidSignature);
 
         return Prop.ForAll(scenarioGen.ToArbitrary(), scenario =>

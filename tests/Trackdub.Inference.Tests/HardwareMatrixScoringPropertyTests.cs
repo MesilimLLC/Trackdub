@@ -5,6 +5,7 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Inference.Tests;
 
@@ -46,11 +47,11 @@ public sealed class HardwareMatrixScoringPropertyTests
                   from sharedMem in Gen.Choose(0, 8192)
                       // Ensure at least one allowed provider is in the supported list
                   from extraProviderCount in Gen.Choose(0, 2)
-                  from extraProviders in Gen.ArrayOf(extraProviderCount, Gen.Elements(
+                  from extraProviders in Gen.Elements(
                       ExecutionProviderKind.Cpu,
                       ExecutionProviderKind.DirectMl,
                       ExecutionProviderKind.TensorRTRtx,
-                      ExecutionProviderKind.OpenVino))
+                      ExecutionProviderKind.OpenVino).ArrayOf(extraProviderCount)
                   let supportedProviders = allowedProviders
                       .Take(1)
                       .Concat(extraProviders)
@@ -90,7 +91,7 @@ public sealed class HardwareMatrixScoringPropertyTests
         StageWorkloadProfile profile,
         IReadOnlyList<ExecutionProviderKind> allowedProviders)
     {
-        return Gen.Sequence(Enumerable.Range(0, count).Select(i =>
+        return Gen.CollectToList(Enumerable.Range(0, count).Select(i =>
             from kind in Gen.Elements(DeviceKind.DiscreteGpu, DeviceKind.IntegratedGpu, DeviceKind.Npu, DeviceKind.Cpu)
             from useUnknownVram in Gen.Elements(true, false)
             let minVram = (int)Math.Ceiling(profile.PeakMemoryMb / 0.8) + 1
@@ -99,11 +100,11 @@ public sealed class HardwareMatrixScoringPropertyTests
                 : Gen.Choose(minVram, 16384)
             from sharedMem in Gen.Choose(0, 8192)
             from extraProviderCount in Gen.Choose(0, 2)
-            from extraProviders in Gen.ArrayOf(extraProviderCount, Gen.Elements(
+            from extraProviders in Gen.Elements(
                 ExecutionProviderKind.Cpu,
                 ExecutionProviderKind.DirectMl,
                 ExecutionProviderKind.TensorRTRtx,
-                ExecutionProviderKind.OpenVino))
+                ExecutionProviderKind.OpenVino).ArrayOf(extraProviderCount)
             let supportedProviders = allowedProviders
                 .Take(1)
                 .Concat(extraProviders)
@@ -118,7 +119,7 @@ public sealed class HardwareMatrixScoringPropertyTests
                 vram,
                 sharedMem,
                 supportedProviders)
-        )).Select(devices => devices.ToList());
+        ));
     }
 
     private static IReadOnlyList<ExecutionProviderKind> GetAllowedProviders(RuntimeStage stage)

@@ -4,6 +4,7 @@ using Xunit;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Inference.Tests;
 
@@ -186,7 +187,7 @@ public sealed class OomExclusionLifecyclePropertyTests
                       allowedProviders.ToList())
                   // Generate 1-3 other devices that remain eligible
                   from otherCount in Gen.Choose(1, 3)
-                  from otherDevices in Gen.ListOf(otherCount, GenEligibleDevice(allowedProviders, exhaustedIndex, profile.PeakMemoryMb))
+                  from otherDevices in GenEligibleDevice(allowedProviders, exhaustedIndex, profile.PeakMemoryMb).ListOf(otherCount)
                   from insertAt in Gen.Choose(0, otherDevices.Count())
                   let devicesWithExhausted = otherDevices
                       .Take(insertAt)
@@ -235,7 +236,7 @@ public sealed class OomExclusionLifecyclePropertyTests
                       commonProviders)
                   // Generate other devices
                   from otherCount in Gen.Choose(1, 2)
-                  from otherDevices in Gen.ListOf(otherCount, GenEligibleDeviceForBothStages(commonProviders, exhaustedIndex, maxPeakMemory))
+                  from otherDevices in GenEligibleDeviceForBothStages(commonProviders, exhaustedIndex, maxPeakMemory).ListOf(otherCount)
                   from insertAt in Gen.Choose(0, otherDevices.Count())
                   let devicesWithExhausted = otherDevices
                       .Take(insertAt)

@@ -66,13 +66,12 @@
     <PackageVersion Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.96" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
-    <!-- xunit v2 kept for projects pending FsCheck 3.x API migration (App.Avalonia.Tests, Inference.Tests, Api.Billing.Tests).
-         FsCheck 3.x has hard C# API breaks (Gen static class renamed, Prop class removed, LINQ comprehension changed).
-         Remove once those projects are updated to FsCheck 3.x API. -->
+    <!-- xunit v2 kept only for tools/Trackdub.SidecarHost.Tests, which has not yet
+         migrated to xUnit v3 / Microsoft.Testing.Platform. All FsCheck consumers are
+         on FsCheck 3.x (FsCheck / FsCheck.Xunit.v3). Remove once the sidecar tests migrate. -->
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="FsCheck" Version="3.6.0" />
-    <PackageVersion Include="FsCheck.Xunit" Version="2.16.6" />
     <PackageVersion Include="NSubstitute" Version="5.3.0" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="Spectre.Console.Testing" Version="0.57.2" />

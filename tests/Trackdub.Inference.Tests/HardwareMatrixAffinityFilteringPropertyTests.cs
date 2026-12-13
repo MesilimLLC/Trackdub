@@ -6,6 +6,7 @@ using Xunit;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 using FsCheck;
+using FsCheck.Fluent;
 
 namespace Trackdub.Inference.Tests;
 
@@ -310,7 +311,7 @@ public sealed class HardwareMatrixAffinityFilteringPropertyTests
                       allowedProviders.ToList())
                   // Generate 2-4 other devices that also have allowed providers and sufficient VRAM
                   from otherCount in Gen.Choose(2, 4)
-                  from otherDevices in Gen.ListOf(otherCount, GenOtherDevice(allowedProviders, pinnedIndex, profile.PeakMemoryMb))
+                  from otherDevices in GenOtherDevice(allowedProviders, pinnedIndex, profile.PeakMemoryMb).ListOf(otherCount)
                   let allDevices = otherDevices.Prepend(pinnedDevice).ToList()
                   let affinityRule = new AffinityRule(stage, pinnedKind, pinnedIndex)
                   select new AffinityScenario(stage, allDevices, affinityRule);
@@ -355,7 +356,7 @@ public sealed class HardwareMatrixAffinityFilteringPropertyTests
                   let profile = StageWorkloadProfileCatalog.All[stage]
                   // Generate devices with random provider subsets (some allowed, some not)
                   from deviceCount in Gen.Choose(2, 6)
-                  from devices in Gen.ListOf(deviceCount, GenDeviceWithRandomProviders(allProviders, profile.PeakMemoryMb))
+                  from devices in GenDeviceWithRandomProviders(allProviders, profile.PeakMemoryMb).ListOf(deviceCount)
                   select new ProviderFilteringScenario(stage, devices.ToList());
 
         return Arb.From(gen);
