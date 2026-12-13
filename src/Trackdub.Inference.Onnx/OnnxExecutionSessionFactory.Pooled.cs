@@ -217,6 +217,8 @@ internal static partial class OnnxExecutionSessionFactory
         string requestedProvider = ProviderNames.FormatProviderLabel(request.Provider);
         string selectedProvider = requestedProvider;
         string? bootstrapDetail = null;
+        PooledSingleSessionPin? createdPin = null;
+        SessionPoolKey? pinnedKey = null;
 
         async Task<SingleSessionLease> AcquireAsync(CancellationToken ct)
         {
@@ -228,6 +230,20 @@ internal static partial class OnnxExecutionSessionFactory
                 key = lease.ResolvedPoolKey;
                 selectedProvider = lease.SelectedProvider;
                 bootstrapDetail = lease.BootstrapDetail;
+            }
+            else if (createdPin is { } livePin
+                && pinnedKey is { } heldKey
+                && lease.ResolvedPoolKey is { } leaseKey
+                && !leaseKey.Equals(heldKey)
+                && pool.TryPinExisting(leaseKey, out SessionResidency? moved)
+                && moved is not null)
+            {
+                // Tuning-dependent options changed the effective key: protect the session that is
+                // actually used and release the one the pin was created for.
+                if (livePin.TryReplaceResidency(moved))
+                {
+                    pinnedKey = leaseKey;
+                }
             }
 
             return lease;
@@ -250,7 +266,9 @@ internal static partial class OnnxExecutionSessionFactory
             cancellationToken.ThrowIfCancellationRequested();
             if (pool.TryPinExisting(resolvedKey, out SessionResidency? pinned) && pinned is not null)
             {
-                return new PooledSingleSessionPin(pinned, AcquireAsync, requestedProvider, selectedProvider, bootstrapDetail);
+                createdPin = new PooledSingleSessionPin(pinned, AcquireAsync, requestedProvider, selectedProvider, bootstrapDetail);
+                pinnedKey = resolvedKey;
+                return createdPin;
             }
 
             if (attempt == maxPinAttempts)

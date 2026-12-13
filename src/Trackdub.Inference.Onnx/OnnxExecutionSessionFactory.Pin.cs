@@ -10,7 +10,9 @@ internal static partial class OnnxExecutionSessionFactory
     /// </summary>
     internal sealed class PooledSingleSessionPin : IDisposable
     {
-        private readonly SessionResidency residency;
+        private readonly object residencyGate = new();
+        private SessionResidency residency;
+        private bool disposed;
         private readonly Func<CancellationToken, Task<SingleSessionLease>> acquire;
         private readonly string requestedProvider;
         private readonly string selectedProvider;
@@ -37,6 +39,45 @@ internal static partial class OnnxExecutionSessionFactory
         public Task<SingleSessionLease> AcquireAsync(CancellationToken cancellationToken) =>
             acquire(cancellationToken);
 
-        public void Dispose() => residency.Dispose();
+        /// <summary>
+        /// Moves the pin to a session selected by a changed pool key (tuning-dependent options)
+        /// and releases the previous pin. Returns false, disposing <paramref name="replacement"/>,
+        /// when this pin was already disposed.
+        /// </summary>
+        internal bool TryReplaceResidency(SessionResidency replacement)
+        {
+            SessionResidency previous;
+            lock (residencyGate)
+            {
+                if (disposed)
+                {
+                    replacement.Dispose();
+                    return false;
+                }
+
+                previous = residency;
+                residency = replacement;
+            }
+
+            previous.Dispose();
+            return true;
+        }
+
+        public void Dispose()
+        {
+            SessionResidency toRelease;
+            lock (residencyGate)
+            {
+                if (disposed)
+                {
+                    return;
+                }
+
+                disposed = true;
+                toRelease = residency;
+            }
+
+            toRelease.Dispose();
+        }
     }
 }

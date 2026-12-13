@@ -343,7 +343,8 @@ public sealed partial class DubbingPipelineEngine
                         warmupCoordinator,
                         callbacks,
                         lookahead,
-                        i + 1).ConfigureAwait(false);
+                        i + 1,
+                        nextStageBlocked: IsBlockingPrerequisiteOutcome(gateOutcome)).ConfigureAwait(false);
 
                     continue;
                 }
@@ -360,7 +361,8 @@ public sealed partial class DubbingPipelineEngine
                         warmupCoordinator,
                         callbacks,
                         lookahead,
-                        i + 1).ConfigureAwait(false);
+                        i + 1,
+                        nextStageBlocked: IsBlockingPrerequisiteOutcome(warmupSkip)).ConfigureAwait(false);
                     continue;
                 }
 

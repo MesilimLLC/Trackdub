@@ -171,6 +171,33 @@ public class IdleModelReleaseTests
     }
 
     [Fact]
+    public async Task RunScheduledStagesAsync_BlockingGateSkipReleasesAllIdleModelsInsteadOfRetainingBlockedStageModel()
+    {
+        var retainedModels = new List<StageModelResidency?>();
+        var callbacks = new DubbingPipelineEngine.StageCallbacks(
+            (stage, _) => Task.FromResult<StageOutcome?>(
+                stage == StageNames.Asr ? Failed(stage) : null),
+            (stage, _) => Task.FromResult(Succeeded(stage)),
+            _ => { },
+            Progress: null,
+            ReleaseIdleModelsAsync: model =>
+            {
+                retainedModels.Add(model);
+                return Task.CompletedTask;
+            });
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr, StageNames.Translation]),
+            new ResidencyWarmupCoordinator(),
+            callbacks,
+            TestContext.Current.CancellationToken);
+
+        // Boundary after Vad retains ASR; the failed ASR blocks Translation, so nothing is retained.
+        Assert.Equal(ResidencyFor(RuntimeStage.Asr), retainedModels[0]);
+        Assert.Null(retainedModels[1]);
+    }
+
+    [Fact]
     public async Task RunScheduledStagesAsync_FailedWarmupSkipReleasesBeforeNextExecutingStage()
     {
         var events = new List<string>();
@@ -352,6 +379,15 @@ public class IdleModelReleaseTests
     {
         StageName = stageName,
         Status = StageStatus.Succeeded,
+        StartTime = DateTimeOffset.UtcNow,
+        EndTime = DateTimeOffset.UtcNow,
+        ArtifactPaths = [],
+    };
+
+    private static StageOutcome Failed(string stageName) => new()
+    {
+        StageName = stageName,
+        Status = StageStatus.Failed,
         StartTime = DateTimeOffset.UtcNow,
         EndTime = DateTimeOffset.UtcNow,
         ArtifactPaths = [],

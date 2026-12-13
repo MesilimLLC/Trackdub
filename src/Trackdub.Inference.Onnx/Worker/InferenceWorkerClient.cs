@@ -261,7 +261,9 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             // so a worker being replaced is never killed under a request that just chose it.
             lock (workerGate)
             {
-                if (!draining.Contains(running))
+                // A worker that is no longer current was replaced; selecting it again would write to a
+                // process already chosen for termination, so repeat the selection instead.
+                if (ReferenceEquals(current?.Process, running) && !draining.Contains(running))
                 {
                     pending[id] = new PendingCall(running, completion);
                     break;
@@ -406,6 +408,14 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                 if (!handshaken)
                 {
                     KillQuietly(started);
+                    if (replaced is not null)
+                    {
+                        // Track the dead replacement so DisposeAsync releases its Process and pipe handles.
+                        lock (workerGate)
+                        {
+                            retired.Add(started);
+                        }
+                    }
                 }
             }
         }
