@@ -8,6 +8,34 @@ namespace Trackdub.Infrastructure.Tests;
 public sealed class JsonStudioSettingsServiceTests
 {
     [Fact]
+    public async Task Save_and_load_publish_inference_tuning_snapshot()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "Trackdub.Infrastructure.Tests", Guid.NewGuid().ToString("N"));
+        var service = new JsonStudioSettingsService(new TrackdubStoragePaths(tempRoot));
+        try
+        {
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Reset();
+            await service.SaveAsync(
+                StudioSettings.Default with { CpuInferenceMaxConcurrency = 4, WarmEnginesAfterModelInstall = false },
+                TestContext.Current.CancellationToken);
+            Assert.Equal(4, Trackdub.Contracts.Diagnostics.InferenceTuning.Current.CpuInferenceMaxConcurrency);
+            Assert.False(Trackdub.Contracts.Diagnostics.InferenceTuning.Current.WarmEnginesAfterModelInstall);
+
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Reset();
+            await service.LoadAsync(TestContext.Current.CancellationToken);
+            Assert.Equal(4, Trackdub.Contracts.Diagnostics.InferenceTuning.Current.CpuInferenceMaxConcurrency);
+        }
+        finally
+        {
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Reset();
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Save_and_load_round_trip_all_fields()
     {
         string tempRoot = Path.Join(Path.GetTempPath(), "Trackdub.Infrastructure.Tests", Guid.NewGuid().ToString("N"));

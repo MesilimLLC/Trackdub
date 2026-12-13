@@ -63,6 +63,31 @@ public sealed class DnnlReadinessProbe : IDnnlReadinessProbe
             Detail: smoke.Detail));
     }
 
+    private static readonly Lazy<bool> nodePlacementVerified = new(ComputeNodePlacementVerified);
+
+    /// <summary>
+    /// True when the loaded oneDNN provider executed a MatMul with CPU fallback disabled. Cached for
+    /// the process; used to confirm placement on legacy builds without input-device metadata.
+    /// </summary>
+    internal static bool IsNodePlacementVerified() => nodePlacementVerified.Value;
+
+    private static bool ComputeNodePlacementVerified()
+    {
+        try
+        {
+            using var options = new SessionOptions();
+            return DnnlSessionOptionsExtensions.TryAppendDnnlProvider(options, out _)
+                && RunSmokeSession(options).Succeeded;
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException
+            or DllNotFoundException
+            or EntryPointNotFoundException
+            or BadImageFormatException)
+        {
+            return false;
+        }
+    }
+
     private static DnnlSmokeResult RunSmokeSession(SessionOptions options)
     {
         try

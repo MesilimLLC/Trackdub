@@ -78,7 +78,16 @@ internal static partial class OnnxExecutionSessionFactory
         BuildTensorRtRtxOptionsWithOverride(
             additionalTrtOptions,
             enableCudaGraph,
-            Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable));
+            ResolveCudaGraphOverride(
+                Trackdub.Contracts.Diagnostics.InferenceTuning.Current.EnableTensorRtRtxCudaGraphs,
+                Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable)));
+
+    /// <summary>
+    /// A saved <c>EnableTensorRtRtxCudaGraphs</c> preference wins over the environment variable;
+    /// null passes the environment value through.
+    /// </summary>
+    internal static string? ResolveCudaGraphOverride(bool? preference, string? environmentValue) =>
+        preference is bool enabled ? (enabled ? "on" : "off") : environmentValue;
 
     /// <summary>
     /// Builds the options with an explicit <c>enable_cuda_graph</c> override value. The override is
@@ -136,7 +145,9 @@ internal static partial class OnnxExecutionSessionFactory
 
     /// <summary>True when <c>TRACKDUB_TRT_RTX_CUDA_GRAPHS</c> is set to a value that overrides capture.</summary>
     internal static bool IsCudaGraphOverrideSet() =>
-        ParseCudaGraphOverride(Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable)) is not null;
+        ParseCudaGraphOverride(ResolveCudaGraphOverride(
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Current.EnableTensorRtRtxCudaGraphs,
+            Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable))) is not null;
 
     private static void MergeAdditionalTensorRtRtxOptions(
         Dictionary<string, string> trtOptions,

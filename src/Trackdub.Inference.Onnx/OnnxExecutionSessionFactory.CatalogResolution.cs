@@ -93,7 +93,7 @@ internal static partial class OnnxExecutionSessionFactory
         {
             ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session);
             return new(effective, effective == ExecutionProviderKind.Cpu
-                ? "oneDNN placement was not confirmed by ORT input-device metadata; reporting CPU conservatively."
+                ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
                 : null);
         }
 
@@ -162,19 +162,42 @@ internal static partial class OnnxExecutionSessionFactory
             or ExecutionProviderKind.OpenVinoCatalog
             or ExecutionProviderKind.VitisAi;
 
-    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(InferenceSession session)
+    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(InferenceSession session) =>
+        ResolveDnnlPlacement(ReadDnnlInputDeviceEpNames(session), DnnlReadinessProbe.IsNodePlacementVerified);
+
+    /// <summary>EP names ORT reports for the graph inputs, or null when this build exposes no input-device metadata.</summary>
+    private static IReadOnlyList<string?>? ReadDnnlInputDeviceEpNames(InferenceSession session)
     {
         try
         {
             IReadOnlyList<OrtEpDevice> devices = session.GetEpDeviceForInputs();
-            return devices.Any(device => DnnlOrtProbe.IsDnnlExecutionProviderName(device?.EpName))
-                ? ExecutionProviderKind.Dnnl
-                : ExecutionProviderKind.Cpu;
+            return devices.Count == 0 ? null : devices.Select(static device => device?.EpName).ToList();
         }
         catch (OnnxRuntimeException)
         {
-            return ExecutionProviderKind.Cpu;
+            return null;
         }
+    }
+
+    /// <summary>
+    /// Reported metadata is authoritative: a graph whose inputs are placed on non-oneDNN devices is
+    /// CPU. Legacy oneDNN builds report no input-device metadata at all, so absence is not evidence
+    /// of CPU placement; there the process-wide MatMul smoke (CPU fallback disabled) decides whether
+    /// the provider really executes nodes.
+    /// </summary>
+    internal static ExecutionProviderKind ResolveDnnlPlacement(
+        IReadOnlyList<string?>? inputDeviceEpNames,
+        Func<bool> isProviderNodePlacementVerified)
+    {
+        ArgumentNullException.ThrowIfNull(isProviderNodePlacementVerified);
+        if (inputDeviceEpNames is null)
+        {
+            return isProviderNodePlacementVerified() ? ExecutionProviderKind.Dnnl : ExecutionProviderKind.Cpu;
+        }
+
+        return inputDeviceEpNames.Any(DnnlOrtProbe.IsDnnlExecutionProviderName)
+            ? ExecutionProviderKind.Dnnl
+            : ExecutionProviderKind.Cpu;
     }
 
     private static string? BuildEpFallbackReason(ExecutionProviderKind requestedProvider, ExecutionProviderKind effectiveProvider) =>

@@ -16,6 +16,17 @@ internal static class SessionEfficiencyEnvironment
 
     internal static bool IsDisableCpuMemArenaEnabled(string? value) => value == "1";
 
+    /// <summary>
+    /// A saved <c>EnableCpuMemoryArena</c> preference wins over the environment variable; null
+    /// keeps the environment behavior (arena on unless the variable is exactly <c>1</c>).
+    /// </summary>
+    internal static bool ResolveDisableCpuMemArena(bool? enableArenaPreference, string? environmentValue) =>
+        enableArenaPreference is bool enabled
+            ? !enabled
+            : IsDisableCpuMemArenaEnabled(environmentValue);
+
     internal static bool DisableCpuMemArena =>
-        IsDisableCpuMemArenaEnabled(Environment.GetEnvironmentVariable(DisableCpuMemArenaVariable));
+        ResolveDisableCpuMemArena(
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Current.EnableCpuMemoryArena,
+            Environment.GetEnvironmentVariable(DisableCpuMemArenaVariable));
 }

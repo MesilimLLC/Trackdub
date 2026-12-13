@@ -30,7 +30,7 @@ public sealed class JsonStudioSettingsService(
     {
         if (!File.Exists(storagePaths.SettingsPath))
         {
-            return StudioSettings.Default;
+            return PublishInferenceTuning(StudioSettings.Default);
         }
 
         try
@@ -40,13 +40,19 @@ public sealed class JsonStudioSettingsService(
                 stream,
                 JsonOptions,
                 cancellationToken).ConfigureAwait(false);
-            return Normalize(settings ?? StudioSettings.Default);
+            return PublishInferenceTuning(Normalize(settings ?? StudioSettings.Default));
         }
         catch (JsonException ex)
         {
             ArchiveCorruptSettingsFile(ex);
-            return Normalize(StudioSettings.Default);
+            return PublishInferenceTuning(Normalize(StudioSettings.Default));
         }
+    }
+
+    private static StudioSettings PublishInferenceTuning(StudioSettings settings)
+    {
+        Trackdub.Contracts.Diagnostics.InferenceTuning.Apply(settings);
+        return settings;
     }
 
     public async Task SaveAsync(StudioSettings settings, CancellationToken cancellationToken)
@@ -81,6 +87,7 @@ public sealed class JsonStudioSettingsService(
                     normalized.DefaultModelCacheDirectory),
                 cancellationToken);
             File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
+            PublishInferenceTuning(normalized);
         }
         finally
         {
