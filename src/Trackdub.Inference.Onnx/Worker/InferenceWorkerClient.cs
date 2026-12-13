@@ -333,8 +333,8 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             bool handshaken = false;
             try
             {
-                RunningWorker worker = (await HandshakeAsync(started, cancellationToken).ConfigureAwait(false))
-                    with { TuningEnvironment = tuningEnvironment };
+                RunningWorker handshake = await HandshakeAsync(started, cancellationToken).ConfigureAwait(false);
+                RunningWorker worker = handshake with { TuningEnvironment = tuningEnvironment };
                 handshaken = true;
                 current = worker;
                 if (replaced is not null)
