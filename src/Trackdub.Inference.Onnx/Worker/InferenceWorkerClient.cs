@@ -277,7 +277,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     private async Task<RunningWorker> EnsureStartedAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-        if (current is { Process.HasExited: false } running)
+        if (current is { Process.HasExited: false } running && !NeedsTuningRefresh(running))
         {
             return running;
         }
@@ -285,9 +285,15 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         await startGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            bool refreshForTuning = false;
             if (current is { Process.HasExited: false } alreadyRunning)
             {
-                return alreadyRunning;
+                if (!NeedsTuningRefresh(alreadyRunning))
+                {
+                    return alreadyRunning;
+                }
+
+                refreshForTuning = true;
             }
 
             // DisposeAsync may have run while this call waited for the gate.
@@ -304,13 +310,18 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                     $"The inference worker is not installed (expected {WorkerDirectoryName}/{WorkerExecutableName} next to the application, or {WorkerPathEnvironmentVariable}).");
             }
 
-            if (++starts > MaxStarts)
+            // A tuning refresh replaces an idle, healthy worker and is not a crash restart, so it
+            // does not spend the crash-restart budget.
+            if (!refreshForTuning && ++starts > MaxStarts)
             {
                 unusableReason = $"The inference worker stopped {MaxStarts} times; not restarting it again. Last output: {StderrSnapshot()}";
                 throw new InferenceWorkerException(unusableReason);
             }
 
-            Process started = Start(executablePath);
+            IReadOnlyDictionary<string, string> tuningEnvironment =
+                Trackdub.Contracts.Diagnostics.InferenceTuning.Current.ToWorkerEnvironment();
+            Process started = Start(executablePath, tuningEnvironment);
+            Process? replaced = refreshForTuning ? current?.Process : null;
 
             current = null;
             if (process is not null)
@@ -322,9 +333,15 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             bool handshaken = false;
             try
             {
-                RunningWorker worker = await HandshakeAsync(started, cancellationToken).ConfigureAwait(false);
+                RunningWorker worker = (await HandshakeAsync(started, cancellationToken).ConfigureAwait(false))
+                    with { TuningEnvironment = tuningEnvironment };
                 handshaken = true;
                 current = worker;
+                if (replaced is not null)
+                {
+                    KillQuietly(replaced);
+                }
+
                 return worker;
             }
             finally
@@ -394,7 +411,28 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         }
     }
 
-    private Process Start(string path)
+    /// <summary>
+    /// True when the saved tuning preferences changed since the worker started and no call is in
+    /// flight on it. The worker reads tuning only from its environment at startup, so an idle
+    /// worker is replaced; a busy one keeps serving its in-flight calls and is refreshed later.
+    /// </summary>
+    private bool NeedsTuningRefresh(RunningWorker running)
+    {
+        IReadOnlyDictionary<string, string> now =
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Current.ToWorkerEnvironment();
+        return TuningEnvironmentChanged(running.TuningEnvironment, now) &&
+            !pending.Values.Any(call => ReferenceEquals(call.Owner, running.Process));
+    }
+
+    /// <summary>True when the environment a worker started with differs from the current one.</summary>
+    internal static bool TuningEnvironmentChanged(
+        IReadOnlyDictionary<string, string>? startedWith,
+        IReadOnlyDictionary<string, string> now) =>
+        startedWith is not null &&
+        !(startedWith.Count == now.Count &&
+          startedWith.All(pair => now.TryGetValue(pair.Key, out string? value) && value == pair.Value));
+
+    private Process Start(string path, IReadOnlyDictionary<string, string> tuningEnvironment)
     {
         var startInfo = new ProcessStartInfo(path)
         {
@@ -406,7 +444,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             WorkingDirectory = Path.GetDirectoryName(path)!,
         };
         // The worker reads only environment variables, so saved tuning preferences reach it here.
-        foreach ((string name, string value) in Trackdub.Contracts.Diagnostics.InferenceTuning.Current.ToWorkerEnvironment())
+        foreach ((string name, string value) in tuningEnvironment)
         {
             startInfo.Environment[name] = value;
         }
@@ -568,7 +606,11 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         startGate.Release();
     }
 
-    private sealed record RunningWorker(Process Process, WorkerHelloResult Hello);
+    private sealed record RunningWorker(Process Process, WorkerHelloResult Hello)
+    {
+        /// <summary>The tuning environment the process was started with.</summary>
+        public IReadOnlyDictionary<string, string>? TuningEnvironment { get; init; }
+    }
 
     private sealed record PendingCall(Process Owner, TaskCompletionSource<WorkerMessage> Completion);
 }

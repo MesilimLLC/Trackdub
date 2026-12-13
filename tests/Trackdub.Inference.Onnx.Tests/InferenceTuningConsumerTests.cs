@@ -81,6 +81,27 @@ public sealed class SessionOptionsFingerprintTuningTests : IDisposable
     }
 }
 
+public sealed class WorkerTuningRefreshTests
+{
+    [Fact]
+    public void Unchanged_environment_does_not_restart_the_worker() =>
+        Assert.False(Trackdub.Inference.Onnx.Worker.InferenceWorkerClient.TuningEnvironmentChanged(
+            new InferenceTuningValues(UseEcoQos: false).ToWorkerEnvironment(),
+            new InferenceTuningValues(UseEcoQos: false).ToWorkerEnvironment()));
+
+    [Fact]
+    public void Changed_or_added_or_removed_preferences_restart_the_idle_worker()
+    {
+        var started = new InferenceTuningValues(UseEcoQos: false).ToWorkerEnvironment();
+        Assert.True(Trackdub.Inference.Onnx.Worker.InferenceWorkerClient.TuningEnvironmentChanged(
+            started, new InferenceTuningValues(UseEcoQos: true).ToWorkerEnvironment()));
+        Assert.True(Trackdub.Inference.Onnx.Worker.InferenceWorkerClient.TuningEnvironmentChanged(
+            started, new InferenceTuningValues(UseEcoQos: false, CpuInferenceMaxConcurrency: 2).ToWorkerEnvironment()));
+        Assert.True(Trackdub.Inference.Onnx.Worker.InferenceWorkerClient.TuningEnvironmentChanged(
+            started, new InferenceTuningValues().ToWorkerEnvironment()));
+    }
+}
+
 public sealed class DnnlPlacementResolutionTests
 {
     [Fact]
