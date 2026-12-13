@@ -85,18 +85,13 @@ public sealed class OrtOutputLayoutTests
     [Fact]
     public void Application_GenAI_pairs_with_the_Windows_ML_runtime()
     {
-        AssertGenAiPair(App, Stamps(typeof(GenAiNativeRuntimeSelection).Assembly));
+        AssertGenAiPair(App);
     }
 
     [Fact]
     public void Worker_GenAI_pairs_with_the_stock_CUDA_runtime()
     {
-        RequireOrt(Worker);
-
-        string inferenceAssembly = Worker.At("Trackdub.Inference.Onnx.dll");
-        Assert.True(File.Exists(inferenceAssembly),
-            $"Trackdub.Inference.Onnx.dll is missing from {Worker.Root}; the worker may not have been built.");
-        AssertGenAiPair(Worker, Stamps(Assembly.LoadFile(inferenceAssembly)));
+        AssertGenAiPair(Worker);
 
         // deps.json lists the runtimes slot for the CUDA package, so it must hold that build too.
         Array.ForEach(GenAiNatives, AssertWorkerSlotMatchesRoot);
@@ -137,12 +132,12 @@ public sealed class OrtOutputLayoutTests
     }
 
     // Uses the runtime's own search order and pairing rule, so this fails when the process would.
-    private static void AssertGenAiPair(OutputFolder folder, NativePairManifest[] stamps)
+    private static void AssertGenAiPair(OutputFolder folder)
     {
         RequireOrt(folder);
 
         string? genAi = GenAiNativeRuntimeSelection.FindCandidate(folder.Root, folder.Root, Rid, NativeGenAi);
-        NativePairVerification result = GenAiNativeRuntimeSelection.Verify(folder.At(NativeOrt), genAi, Rid, stamps);
+        NativePairVerification result = GenAiNativeRuntimeSelection.Verify(folder.At(NativeOrt), genAi, Rid, StampsFor(folder));
 
         Assert.True(result.Status == NativePairStatus.Compatible,
             $"{folder.Root}: GenAI native pair {result.Status}. {result.Detail} ORT='{result.OrtPath}', GenAI='{result.GenAiPath}'.");
@@ -158,14 +153,28 @@ public sealed class OrtOutputLayoutTests
             .Select(parts => new NativePairManifest(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5], parts[6], parts[7]))
             .ToArray();
 
+    // Each output folder has its own compile of Trackdub.Inference.Onnx, so read that folder's stamps.
+    private static NativePairManifest[] StampsFor(OutputFolder folder)
+    {
+        if (folder.Root == App.Root)
+        {
+            return Stamps(typeof(GenAiNativeRuntimeSelection).Assembly);
+        }
+
+        string assembly = folder.At("Trackdub.Inference.Onnx.dll");
+        return File.Exists(assembly) ? Stamps(Assembly.LoadFile(assembly)) : [];
+    }
+
     private static NativePairManifest RequireOrt(OutputFolder folder)
     {
-        NativePairManifest[] matches = Stamps(typeof(GenAiNativeRuntimeSelection).Assembly)
+        NativePairManifest[] matches = StampsFor(folder)
             .Where(stamp => stamp.OrtFlavor == folder.OrtFlavor && stamp.Rid == Rid)
             .ToArray();
 
         // The DNNL flavor disables the stamp and ships no worker, so it has no layout to check.
         Assert.SkipWhen(matches.Length == 0 && !Directory.Exists(Worker.Root), "No native pair metadata and no inference worker: not a Windows ML + worker build.");
+        Assert.True(folder.Root == App.Root || File.Exists(folder.At("Trackdub.Inference.Onnx.dll")),
+            $"Trackdub.Inference.Onnx.dll is missing from {folder.Root}; the worker may not have been built.");
         int builds = matches.Select(stamp => (stamp.OrtPackageVersion, stamp.OrtVersion, stamp.OrtSha256)).Distinct().Count();
         Assert.True(builds == 1,
             $"Trackdub.Inference.Onnx names {builds} {folder.OrtFlavor} {Rid} ONNX Runtime builds in Trackdub.NativePair; expected one.");
