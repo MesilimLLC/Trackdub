@@ -98,6 +98,37 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
         Assert.Equal(first.OnnxRuntimeVersion, afterFailure.OnnxRuntimeVersion);
         Assert.Equal(2, client.ProcessesStarted);
         Assert.Equal(0, client.RetiredCount);
+
+        // The rejected candidate's closure entry must not outlive its release.
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        Assert.Equal((1, 0, 0), client.TrackingCounts);
+    }
+
+    [Fact]
+    public async Task Request_that_triggers_a_refresh_does_not_abort_it_and_the_replaced_worker_is_stopped_when_it_finishes()
+    {
+        await using InferenceWorkerClient client = CreateClient(TimeSpan.Zero);
+        await StartHealthyAsync(client);
+        InferenceTuning.Apply(StudioSettings.Default with { EnableCpuMemoryArena = false });
+
+        // The scripted worker never answers this kind, so the request stays pending on the old worker.
+        using var cts = new CancellationTokenSource();
+        Task<WorkerMessage> request = client.SendRawAsync("never-answered", cts.Token);
+        await client.WaitForRefreshAsync();
+        for (int i = 0; i < 100 && client.ProcessesStarted < 2; i++)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(2, client.ProcessesStarted);
+        await client.WaitForRefreshAsync();
+        Assert.Equal(1, client.RetiredCount);
+
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+
+        Assert.Equal(0, client.RetiredCount);
+        Assert.Equal((1, 0, 0), client.TrackingCounts);
     }
 
     [Fact]
@@ -203,6 +234,10 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
 
         Assert.NotNull(restarted);
         Assert.Equal("start-3", restarted.OnnxRuntimeVersion);
+
+        // The closed worker was retired through the same path as a replaced one: stopped and untracked.
+        Assert.Equal(0, client.RetiredCount);
+        Assert.Equal((1, 0, 0), client.TrackingCounts);
     }
 
     [Fact]

@@ -111,6 +111,23 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     // can never answer, so it is neither published as a replacement nor selected for requests.
     private readonly HashSet<Process> channelClosed = [];
 
+    // Workers this client still manages, from handshake start until their single release in
+    // ReleaseTracking. ReadLoopAsync records closure only for tracked workers, so a worker released
+    // before its read loop exits does not re-add an entry nothing would ever remove.
+    private readonly HashSet<Process> tracked = [];
+
+    /// <summary>Workers still tracked for closure bookkeeping; observable by tests.</summary>
+    internal (int Tracked, int ChannelClosed, int Draining) TrackingCounts
+    {
+        get
+        {
+            lock (workerGate)
+            {
+                return (tracked.Count, channelClosed.Count, draining.Count);
+            }
+        }
+    }
+
     // One tuning refresh at a time, off the request path; cancelled when the client is disposed.
     private readonly CancellationTokenSource disposeCancellation = new();
     private Task refreshTask = Task.CompletedTask;
@@ -284,6 +301,10 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     /// <summary>Execution summary the worker reported for the most recent synthesis.</summary>
     public StageRuntimeExecutionSummary? LastTtsExecutionSummary { get; private set; }
 
+    /// <summary>Registers a request of an arbitrary kind and awaits its reply; for tests.</summary>
+    internal Task<WorkerMessage> SendRawAsync(string kind, CancellationToken cancellationToken) =>
+        SendAsync(kind, InferenceWorkerProtocol.ToPayload(0), cancellationToken);
+
     private async Task<WorkerMessage> SendAsync(string kind, JsonElement payload, CancellationToken cancellationToken)
     {
         long id = Interlocked.Increment(ref nextId);
@@ -339,9 +360,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             kill = draining.Contains(candidate) && !pending.Values.Any(call => ReferenceEquals(call.Owner, candidate));
             if (kill)
             {
-                draining.Remove(candidate);
-                retired.Remove(candidate);
-                channelClosed.Remove(candidate);
+                ReleaseTracking(candidate);
             }
         }
 
@@ -352,6 +371,15 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             KillQuietly(candidate);
             candidate.Dispose();
         }
+    }
+
+    // The one place a worker leaves every tracking set. Callers hold workerGate.
+    private void ReleaseTracking(Process target)
+    {
+        draining.Remove(target);
+        retired.Remove(target);
+        channelClosed.Remove(target);
+        tracked.Remove(target);
     }
 
     private async Task<RunningWorker> EnsureStartedAsync(CancellationToken cancellationToken)
@@ -403,12 +431,17 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
 
             // Crash restart: the previous process is already gone.
             current = null;
-            if (process is not null)
+            Process? crashed = process;
+            if (crashed is not null)
             {
                 lock (workerGate)
                 {
-                    retired.Add(process);
+                    retired.Add(crashed);
+                    draining.Add(crashed);
                 }
+
+                // Same lifecycle as a refresh-replaced worker: stopped now unless a call still owns it.
+                KillIfDrained(crashed);
             }
 
             process = started;
@@ -471,7 +504,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                     unusableReason is not null ||
                     current is not { } healthy ||
                     !IsUsable(healthy.Process) ||
-                    !NeedsTuningRefresh(healthy))
+                    !IsTuningStale(healthy))
                 {
                     return;
                 }
@@ -550,7 +583,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             {
                 lock (workerGate)
                 {
-                    channelClosed.Remove(started);
+                    ReleaseTracking(started);
                 }
 
                 KillQuietly(started);
@@ -569,6 +602,11 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         long id = Interlocked.Increment(ref nextId);
         var completion = new TaskCompletionSource<WorkerMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
         pending[id] = new PendingCall(started, completion);
+        lock (workerGate)
+        {
+            tracked.Add(started);
+        }
+
         _ = Task.Run(() => ReadLoopAsync(started), CancellationToken.None);
         try
         {
@@ -626,7 +664,12 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     /// flight on it. The worker reads tuning only from its environment at startup, so an idle
     /// worker is replaced; a busy one keeps serving its in-flight calls and is refreshed later.
     /// </summary>
-    private bool NeedsTuningRefresh(RunningWorker running)
+    private bool NeedsTuningRefresh(RunningWorker running) =>
+        IsTuningStale(running) && !pending.Values.Any(call => ReferenceEquals(call.Owner, running.Process));
+
+    // The refresh task re-checks only staleness: the request that triggered it is registered in
+    // pending, and a busy worker is replaced anyway (it drains its calls before being stopped).
+    private bool IsTuningStale(RunningWorker running)
     {
         IReadOnlyDictionary<string, string> now =
             Trackdub.Contracts.Diagnostics.InferenceTuning.Current.ToWorkerEnvironment();
@@ -637,8 +680,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             return false;
         }
 
-        return TuningEnvironmentChanged(running.TuningEnvironment, now) &&
-            !pending.Values.Any(call => ReferenceEquals(call.Owner, running.Process));
+        return TuningEnvironmentChanged(running.TuningEnvironment, now);
     }
 
     /// <summary>True when the environment a worker started with differs from the current one.</summary>
@@ -735,7 +777,10 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         // The worker exited or its stream broke: every outstanding call fails with what it said.
         lock (workerGate)
         {
-            channelClosed.Add(owner);
+            if (tracked.Contains(owner))
+            {
+                channelClosed.Add(owner);
+            }
         }
 
         reason = $"{reason} Output: {StderrSnapshot()}";
