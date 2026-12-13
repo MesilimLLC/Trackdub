@@ -8,6 +8,42 @@
   <PropertyGroup Condition="!$([MSBuild]::IsOSPlatform('Windows')) AND '$(TargetFrameworks)' != '' AND '$(MSBuildRestoreSessionId)' == '' AND '$(TrackdubRestoreAllTargetFrameworks)' != 'true'">
     <TargetFrameworks>$([System.Text.RegularExpressions.Regex]::Replace('$(TargetFrameworks)', ';?net11\.0-windows[^;]*', '').Trim(';'))</TargetFrameworks>
   </PropertyGroup>
+  <!-- The portable Windows executable must use the same native ORT for both
+       the CPU baseline and DNNL. Transitive NuGet copies can otherwise win. -->
+  <Target Name="ResolveWindowsDnnlNativeBundle"
+          Condition="'$(TrackdubOrtRuntimeFlavor)' == 'Dnnl' And '$(RuntimeIdentifier)' == 'win-x64'">
+    <Error Condition="'$(TargetFramework)' != 'net11.0'"
+           Text="The Windows Dnnl runtime is isolated from WinML. Build the portable net11.0 target with RID win-x64." />
+    <PropertyGroup>
+      <_DnnlPackageRoot Condition="'$(TrackdubDnnlNativePackageRoot)' == ''">$(MSBuildThisFileDirectory)src/Trackdub.OnnxRuntime.Dnnl.Native</_DnnlPackageRoot>
+      <_DnnlPackageRoot Condition="'$(TrackdubDnnlNativePackageRoot)' != ''">$(TrackdubDnnlNativePackageRoot)</_DnnlPackageRoot>
+      <_DnnlBundle>$(_DnnlPackageRoot)/runtimes/win-x64/native</_DnnlBundle>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DnnlNative Include="$(_DnnlBundle)/onnxruntime.dll;$(_DnnlBundle)/onnxruntime_providers_shared.dll;$(_DnnlBundle)/onnxruntime_providers_dnnl.dll;$(_DnnlBundle)/dnnl.dll" />
+    </ItemGroup>
+    <Error Condition="!Exists('%(_DnnlNative.Identity)')" Text="Missing oneDNN runtime asset: %(_DnnlNative.Identity)" />
+  </Target>
+  <Target Name="StageWindowsDnnlNativeBundle"
+          AfterTargets="CopyFilesToOutputDirectory"
+          DependsOnTargets="ResolveWindowsDnnlNativeBundle"
+          Condition="'$(TrackdubOrtRuntimeFlavor)' == 'Dnnl' And '$(RuntimeIdentifier)' == 'win-x64' And ('$(OutputType)' == 'Exe' Or '$(IsTestProject)' == 'true')">
+    <Copy SourceFiles="@(_DnnlNative)" DestinationFolder="$(TargetDir)" />
+  </Target>
+  <Target Name="PublishWindowsDnnlNativeBundle"
+          BeforeTargets="_HandleFileConflictsForPublish"
+          DependsOnTargets="ResolveWindowsDnnlNativeBundle"
+          Condition="'$(TrackdubOrtRuntimeFlavor)' == 'Dnnl' And '$(RuntimeIdentifier)' == 'win-x64' And '$(OutputType)' == 'Exe'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="'%(ResolvedFileToPublish.RelativePath)' == 'onnxruntime.dll' Or
+                     '%(ResolvedFileToPublish.RelativePath)' == 'onnxruntime_providers_shared.dll' Or
+                     '%(ResolvedFileToPublish.RelativePath)' == 'onnxruntime_providers_dnnl.dll' Or
+                     '%(ResolvedFileToPublish.RelativePath)' == 'dnnl.dll'" />
+      <ResolvedFileToPublish Include="@(_DnnlNative)" RelativePath="%(_DnnlNative.Filename)%(_DnnlNative.Extension)" CopyToPublishDirectory="Always" />
+    </ItemGroup>
+  </Target>
+
   <!-- Keep duplicate CPU ONNX Runtime assets out of publish output when the
        runtime package graph also contains DirectML/Windows ML assets. -->
   <Target Name="RemoveDuplicateCpuOnnxRuntimePublishAssets" BeforeTargets="_HandleFileConflictsForPublish">

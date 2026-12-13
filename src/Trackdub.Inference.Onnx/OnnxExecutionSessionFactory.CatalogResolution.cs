@@ -91,7 +91,10 @@ internal static partial class OnnxExecutionSessionFactory
         // DNNL can append successfully while ORT places unsupported graph nodes on CPU.
         if (optionsSelectedProvider is ExecutionProviderKind.Dnnl)
         {
-            return new EffectiveProviderResolution(ResolveDnnlEffectiveProviderFromSession(session), null);
+            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session);
+            return new(effective, effective == ExecutionProviderKind.Cpu
+                ? "oneDNN placement was not confirmed by ORT input-device metadata; reporting CPU conservatively."
+                : null);
         }
 
         // Native ORT CUDA / classic TensorRT are not WinML catalog EP names.
@@ -164,7 +167,7 @@ internal static partial class OnnxExecutionSessionFactory
         try
         {
             IReadOnlyList<OrtEpDevice> devices = session.GetEpDeviceForInputs();
-            return devices.Any(device => DnnlOrtProbe.IsDnnlExecutionProviderName(device.EpName))
+            return devices.Any(device => DnnlOrtProbe.IsDnnlExecutionProviderName(device?.EpName))
                 ? ExecutionProviderKind.Dnnl
                 : ExecutionProviderKind.Cpu;
         }

@@ -593,10 +593,22 @@ internal sealed class GenAiModelPool : IDisposable
 
             ExternalMemoryReservation? reservation = nonEvictingWarmup
                 ? await admissionPool
-                    .TryReserveExternalWithoutEvictionAsync(new(key.Provider, key.DeviceId, key.EstimatedMemoryMb, key.UseOpenVinoCpuProxy), cancellationToken)
+                    .TryReserveExternalWithoutEvictionAsync(new(
+                        key.Provider,
+                        key.DeviceId,
+                        key.EstimatedMemoryMb,
+                        key.UseOpenVinoCpuProxy,
+                        key.ModelId,
+                        key.Variant), cancellationToken)
                     .ConfigureAwait(false)
                 : await admissionPool
-                    .ReserveExternalAsync(new(key.Provider, key.DeviceId, key.EstimatedMemoryMb, key.UseOpenVinoCpuProxy), cancellationToken)
+                    .ReserveExternalAsync(new(
+                        key.Provider,
+                        key.DeviceId,
+                        key.EstimatedMemoryMb,
+                        key.UseOpenVinoCpuProxy,
+                        key.ModelId,
+                        key.Variant), cancellationToken)
                     .ConfigureAwait(false);
             if (reservation is null)
             {

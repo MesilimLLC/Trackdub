@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Linq;
 using Microsoft.ML.OnnxRuntime;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
@@ -21,6 +22,16 @@ internal sealed partial class InferenceSessionPool
     /// </summary>
     /// <returns>The number of idle entries that were evicted and disposed.</returns>
     public async Task<int> EvictAllIdleAsync(CancellationToken cancellationToken = default)
+        => await EvictIdleExceptAsync(retainedModel: null, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Evicts every idle pooled session except sessions matching the model needed by the
+    /// upcoming pipeline stage. Sessions currently leased out remain until released.
+    /// </summary>
+    /// <returns>The number of idle entries that were evicted and disposed.</returns>
+    public async Task<int> EvictIdleExceptAsync(
+        StageModelResidency? retainedModel,
+        CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -35,6 +46,11 @@ internal sealed partial class InferenceSessionPool
             foreach (SessionPoolKey key in entries.Keys.ToArray())
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                if (MatchesResidency(key, retainedModel))
+                {
+                    continue;
+                }
 
                 if (TryRemovePooledEntry(key, toDispose))
                 {
@@ -51,6 +67,16 @@ internal sealed partial class InferenceSessionPool
 
         return count;
     }
+
+    private static bool MatchesResidency(SessionPoolKey key, StageModelResidency? retainedModel) =>
+        retainedModel is not null
+        && string.Equals(key.EngineFamily, retainedModel.EngineFamily, StringComparison.OrdinalIgnoreCase)
+        // Some multi-graph factories intentionally omit model/variant metadata from every
+        // graph key. For a matching family, missing discriminators must remain eligible
+        // for retention because their path still identifies the concrete graph.
+        && (key.ModelId is null || string.Equals(key.ModelId, retainedModel.ModelId, StringComparison.OrdinalIgnoreCase))
+        && (key.Variant is null || string.Equals(key.Variant, retainedModel.Variant, StringComparison.OrdinalIgnoreCase))
+        && key.Provider == retainedModel.ExecutionProvider;
     /// <summary>
     /// Evicts all idle pool entries whose <see cref="SessionPoolKey.EngineFamily"/> matches
     /// <paramref name="engineFamily"/> and, when specified, whose
