@@ -3,6 +3,7 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 using FsCheck;
+using FsCheck.Fluent;
 using Microsoft.ML.OnnxRuntime;
 
 namespace Trackdub.Inference.Tests;
