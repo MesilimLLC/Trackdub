@@ -40,7 +40,11 @@ public sealed class GracefulDegradationTests : IDisposable
                        select TestTokenBuilder.BuildSignedToken(sub, tier, machines, iat, exp);
 
         return Prop.ForAll(tokenGen.ToArbitrary(), token =>
-            DegradesToFree(InitializeTier(token, new ThrowingFingerprintProvider()), "a token when the fingerprint provider throws"));
+            DegradesToFree(InitializeTier(
+                token,
+                new ThrowingFingerprintProvider(),
+                TestTokenBuilder.CreateDefaultValidator()),
+                "a token when the fingerprint provider throws"));
     }
 
     [Fact]
@@ -101,7 +105,10 @@ public sealed class GracefulDegradationTests : IDisposable
     /// Stores the token (or removes the stored token when null), runs a fresh
     /// <see cref="LicenseService"/> initialization, and returns the resolved tier.
     /// </summary>
-    private LicenseTier? InitializeTier(string? token, IHardwareFingerprintProvider fingerprint)
+    private LicenseTier? InitializeTier(
+        string? token,
+        IHardwareFingerprintProvider fingerprint,
+        LicenseTokenValidator? validator = null)
     {
         var store = new LicenseFileStore(_tempDir);
 
@@ -114,10 +121,11 @@ public sealed class GracefulDegradationTests : IDisposable
             store.DeleteToken();
         }
 
+        using var activeValidator = validator ?? new LicenseTokenValidator();
         var service = new LicenseService(
             store,
             new LicenseTokenParser(),
-            TestTokenBuilder.CreateDefaultValidator(),
+            activeValidator,
             fingerprint,
             NullLogger<LicenseService>.Instance);
 

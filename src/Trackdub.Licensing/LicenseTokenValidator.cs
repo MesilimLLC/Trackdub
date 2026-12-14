@@ -7,7 +7,7 @@ namespace Trackdub.Licensing;
 /// using a key resolved from an <see cref="ILicenseSignatureTrustStore"/>. The public core ships
 /// no trusted key. Never throws — returns false on any error.
 /// </summary>
-internal sealed class LicenseTokenValidator
+internal sealed class LicenseTokenValidator : IDisposable
 {
     private readonly ECDsa? _ecdsa;
     private readonly ILicenseSignatureTrustStore? _trustStore;
@@ -26,8 +26,17 @@ internal sealed class LicenseTokenValidator
     /// </summary>
     internal LicenseTokenValidator(string publicKeyPem)
     {
-        _ecdsa = ECDsa.Create();
-        _ecdsa.ImportFromPem(publicKeyPem);
+        var ecdsa = ECDsa.Create();
+        try
+        {
+            ecdsa.ImportFromPem(publicKeyPem);
+            _ecdsa = ecdsa;
+        }
+        catch
+        {
+            ecdsa.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
@@ -43,6 +52,8 @@ internal sealed class LicenseTokenValidator
     /// Gets a value indicating whether this validator has any key that can verify a signature.
     /// </summary>
     internal bool HasTrustAnchor => _trustStore is not null || _ecdsa is not null;
+
+    public void Dispose() => _ecdsa?.Dispose();
 
     /// <summary>
     /// Verifies the ES256 signature over the signing input bytes.

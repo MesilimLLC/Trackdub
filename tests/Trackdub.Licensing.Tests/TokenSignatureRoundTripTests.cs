@@ -35,7 +35,7 @@ public sealed class TokenSignatureRoundTripTests
 
             // Act: parse and validate
             var parser = new LicenseTokenParser();
-            var validator = TestTokenBuilder.CreateDefaultValidator();
+            using var validator = TestTokenBuilder.CreateDefaultValidator();
 
             var claims = parser.Parse(token);
             var sigParts = parser.GetSignatureParts(token);
