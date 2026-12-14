@@ -4,9 +4,9 @@ namespace Trackdub.Licensing;
 /// Resolves the trusted public key used to verify a license token's ES256 signature.
 /// </summary>
 /// <remarks>
-/// The public core verifies tokens against a single embedded development key by
-/// default (see the parameterless <see cref="LicenseService"/> constructor). A
-/// consuming product that needs multi-key rotation or revocation supplies its own
+/// The public core ships no trusted key. When no trust store is supplied (see the
+/// two-argument <see cref="LicenseService"/> constructor), no token can verify and
+/// every token resolves to Free. A consuming product that needs multi-key rotation or revocation supplies its own
 /// trust policy by implementing this interface and passing it to
 /// <see cref="LicenseService"/> — <see cref="Trackdub.Licensing"/> itself never
 /// implements or requires one.

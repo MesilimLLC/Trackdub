@@ -35,7 +35,7 @@ public sealed class TokenSignatureRoundTripTests
 
             // Act: parse and validate
             var parser = new LicenseTokenParser();
-            var validator = new LicenseTokenValidator();
+            using var validator = TestTokenBuilder.CreateDefaultValidator();
 
             var claims = parser.Parse(token);
             var sigParts = parser.GetSignatureParts(token);
@@ -63,27 +63,17 @@ public sealed class TokenSignatureRoundTripTests
 }
 
 /// <summary>
-/// Helper to build signed test tokens using the test ECC P-256 private key
-/// that matches the public key embedded in LicenseTokenValidator.
+/// Helper to build signed test tokens. The default signing key is an ECC P-256
+/// key generated at runtime for this test run; use <see cref="CreateDefaultValidator"/>
+/// to get a validator that trusts it.
 /// </summary>
 internal static class TestTokenBuilder
 {
-    private static readonly ECDsa Ecdsa = CreateKey();
+    internal static readonly ECDsa DefaultKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
 
-    private static ECDsa CreateKey()
-    {
-        // PKCS#8 format EC P-256 private key (matching the public key in LicenseTokenValidator)
-        const string pem =
-            "-----BEGIN PRIVATE KEY-----\n" +
-            "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg1uCjeDrK6xNeCFm2\n" +
-            "ZWQjGwD5RjUmd6ZIDmurpSLKi5ShRANCAAS67LFbN+Df+qPYpNgjDe0wmu7W/MiP\n" +
-            "r6Z07vMKqIx/rWUkC3J4RF/UbR1LGdzP2Ts5jg/DxZcb9cJKQFypvkml\n" +
-            "-----END PRIVATE KEY-----";
+    internal static string DefaultPublicKeyPem => DefaultKey.ExportSubjectPublicKeyInfoPem();
 
-        var ecdsa = ECDsa.Create();
-        ecdsa.ImportFromPem(pem);
-        return ecdsa;
-    }
+    internal static LicenseTokenValidator CreateDefaultValidator() => new(DefaultPublicKeyPem);
 
     public static string BuildSignedToken(
         string sub,
@@ -125,7 +115,7 @@ internal static class TestTokenBuilder
         var payload = Base64UrlEncode(JsonSerializer.SerializeToUtf8Bytes(payloadObj));
         var signingInput = $"{header}.{payload}";
 
-        var signatureBytes = (signingKey ?? Ecdsa).SignData(Encoding.UTF8.GetBytes(signingInput), HashAlgorithmName.SHA256);
+        var signatureBytes = (signingKey ?? DefaultKey).SignData(Encoding.UTF8.GetBytes(signingInput), HashAlgorithmName.SHA256);
         var signature = Base64UrlEncode(signatureBytes);
 
         return $"{header}.{payload}.{signature}";

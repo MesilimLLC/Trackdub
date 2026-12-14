@@ -65,7 +65,7 @@ public sealed class TierResolutionCorrectnessTests
             {
                 var fileStore = new LicenseFileStore(tempBase);
                 var parser = new LicenseTokenParser();
-                var validator = new LicenseTokenValidator();
+                using var validator = TestTokenBuilder.CreateDefaultValidator();
                 var fingerprintProvider = new FakeHardwareFingerprintProvider(currentFingerprint);
                 var service = new LicenseService(
                     fileStore, parser, validator, fingerprintProvider,
@@ -122,7 +122,7 @@ public sealed class TierResolutionCorrectnessTests
             {
                 var fileStore = new LicenseFileStore(tempBase);
                 var parser = new LicenseTokenParser();
-                var validator = new LicenseTokenValidator();
+                using var validator = TestTokenBuilder.CreateDefaultValidator();
                 var fingerprintProvider = new FakeHardwareFingerprintProvider(fingerprint);
                 var service = new LicenseService(
                     fileStore, parser, validator, fingerprintProvider,
