@@ -12,10 +12,10 @@ public sealed class InferenceSessionPoolExternalEvictionTests
     {
         using var pool = new InferenceSessionPool(maxSessions: 8, hostMemoryBudgetMb: 200);
         using ExternalMemoryReservation retained = await pool.ReserveExternalAsync(
-            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "next-model", Variant: "fp16"),
+            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "next-model", Variant: "fp16", EngineFamily: "next-engine"),
             CancellationToken.None);
         ExternalMemoryReservation evicted = await pool.ReserveExternalAsync(
-            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "old-model", Variant: "fp16"),
+            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "next-model", Variant: "fp16", EngineFamily: "other-engine"),
             CancellationToken.None);
         int retainedCallbackCalls = 0;
         int evictedCallbackCalls = 0;

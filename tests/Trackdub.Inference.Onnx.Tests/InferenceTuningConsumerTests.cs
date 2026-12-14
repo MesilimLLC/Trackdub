@@ -105,8 +105,13 @@ public sealed class WorkerTuningRefreshTests
 public sealed class DnnlPlacementResolutionTests
 {
     [Fact]
-    public void Missing_metadata_with_verified_provider_reports_dnnl() =>
+    public void Missing_metadata_with_verified_provider_and_cpu_fallback_disabled_reports_dnnl() =>
         Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Dnnl,
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement(null, () => true, cpuFallbackDisabled: true));
+
+    [Fact]
+    public void Missing_metadata_with_cpu_fallback_available_reports_cpu_even_if_smoke_passed() =>
+        Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
             OnnxExecutionSessionFactory.ResolveDnnlPlacement(null, () => true));
 
     [Fact]
@@ -118,6 +123,8 @@ public sealed class DnnlPlacementResolutionTests
     public void All_null_device_entries_are_unavailable_metadata_not_cpu_evidence()
     {
         Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Dnnl,
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement([null], () => true, cpuFallbackDisabled: true));
+        Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
             OnnxExecutionSessionFactory.ResolveDnnlPlacement([null], () => true));
         Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
             OnnxExecutionSessionFactory.ResolveDnnlPlacement([null], () => false));
