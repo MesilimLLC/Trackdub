@@ -125,7 +125,40 @@ internal static partial class OnnxExecutionSessionFactory
 
         TensorRtRtxDirectMlInterop.Apply(trtOptions, OperatingSystem.IsWindows());
         ApplyCudaGraphOverride(trtOptions, cudaGraphOverride);
+        ApplyPersistentContextMemoryOverride(
+            trtOptions,
+            Environment.GetEnvironmentVariable(Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxPersistentContextMemory));
+        ApplyMaxWorkspaceOverride(
+            trtOptions,
+            Environment.GetEnvironmentVariable(Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxMaxWorkspaceMb));
         return trtOptions;
+    }
+
+    internal static void ApplyPersistentContextMemoryOverride(
+        IDictionary<string, string> trtOptions,
+        string? overrideValue)
+    {
+        string? flag = ParseCudaGraphOverride(overrideValue);
+        if (flag is not null)
+        {
+            trtOptions["nv_persistent_context_memory"] = flag;
+        }
+    }
+
+    internal static void ApplyMaxWorkspaceOverride(
+        IDictionary<string, string> trtOptions,
+        string? overrideValueMb)
+    {
+        if (string.IsNullOrWhiteSpace(overrideValueMb))
+        {
+            return;
+        }
+
+        if (long.TryParse(overrideValueMb.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long megabytes)
+            && megabytes >= 0)
+        {
+            trtOptions["nv_max_workspace_size"] = (megabytes * 1024L * 1024L).ToString(CultureInfo.InvariantCulture);
+        }
     }
 
     /// <summary>

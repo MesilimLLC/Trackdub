@@ -49,6 +49,8 @@ public static class TrackdubEnvironmentVariables
     public const string CpuInferenceMaxConcurrency = "TRACKDUB_CPU_INFERENCE_MAX_CONCURRENCY";
     public const string DisableCpuMemoryArena = "TRACKDUB_DISABLE_CPU_MEM_ARENA";
     public const string TensorRtRtxCudaGraphs = "TRACKDUB_TRT_RTX_CUDA_GRAPHS";
+    public const string TensorRtRtxMaxWorkspaceMb = "TRACKDUB_TRT_RTX_MAX_WORKSPACE_MB";
+    public const string TensorRtRtxPersistentContextMemory = "TRACKDUB_TRT_RTX_PERSISTENT_CONTEXT_MEMORY";
 
     /// <summary>Every classified variable, in name order.</summary>
     public static IReadOnlyList<TrackdubEnvironmentVariable> All { get; } =
@@ -161,6 +163,8 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_TRT_RTX_CUDA_VARIANT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_TRT_RTX_EP_DIR", EnvironmentVariableExposure.SettingsControl,
             nameof(StudioSettings.TensorRtRtxPluginDirectory)),
+        new(TensorRtRtxMaxWorkspaceMb, EnvironmentVariableExposure.EnvironmentOnly),
+        new(TensorRtRtxPersistentContextMemory, EnvironmentVariableExposure.EnvironmentOnly),
     ];
 
     /// <summary>Every classified variable name.</summary>
