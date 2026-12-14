@@ -16,6 +16,24 @@ internal static class SessionEfficiencyEnvironment
 
     internal static bool IsDisableCpuMemArenaEnabled(string? value) => value == "1";
 
+    internal static bool ResolveDisableCpuMemArena(bool? enableArenaPreference, string? environmentValue) =>
+        enableArenaPreference is bool enabled
+            ? !enabled
+            : IsDisableCpuMemArenaEnabled(environmentValue);
+
     internal static bool DisableCpuMemArena =>
-        IsDisableCpuMemArenaEnabled(Environment.GetEnvironmentVariable(DisableCpuMemArenaVariable));
+        ResolveDisableCpuMemArena(
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Current.EnableCpuMemoryArena,
+            Environment.GetEnvironmentVariable(DisableCpuMemArenaVariable));
+
+    internal static bool DisableCpuMemArenaFor(Trackdub.Contracts.Diagnostics.InferenceTuningValues tuning) =>
+        ResolveDisableCpuMemArena(
+            tuning.EnableCpuMemoryArena,
+            Environment.GetEnvironmentVariable(DisableCpuMemArenaVariable));
+
+    internal static void ApplyCpuMemoryArenaPreference(Microsoft.ML.OnnxRuntime.SessionOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        options.EnableCpuMemArena = !DisableCpuMemArena;
+    }
 }

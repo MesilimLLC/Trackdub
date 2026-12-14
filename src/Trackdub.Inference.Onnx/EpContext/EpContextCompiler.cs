@@ -219,6 +219,7 @@ public sealed class EpContextCompiler
             // parser cannot import — same reasoning as CreateBaseSessionOptions(tensorRtRtx: true).
             GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_BASIC,
         };
+        Trackdub.Inference.Onnx.Common.SessionEfficiencyEnvironment.ApplyCpuMemoryArenaPreference(options);
         // Match production TRT RTX options (including the model's optimization profile) so the
         // compiled engines match the inference path.
         selectedProvider = OnnxExecutionSessionFactory.AppendTensorRtRtxOrFallbackProvider(

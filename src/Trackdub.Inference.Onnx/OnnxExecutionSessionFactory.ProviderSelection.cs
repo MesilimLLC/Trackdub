@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
 using Trackdub.Inference.Onnx.EpContext;
@@ -130,38 +131,44 @@ internal static partial class OnnxExecutionSessionFactory
     internal sealed record SessionOptionsSelection(
         SessionOptions Options,
         ExecutionProviderKind SelectedProvider,
-        string? FallbackReason = null);
-
-    private static string BuildSessionOptionsFingerprint(
-        ExecutionProviderKind selectedProviderKind,
-        WindowsMlExecutionDevicePolicy devicePolicy,
-        IReadOnlyDictionary<string, string>? additionalTrtOptions,
-        bool enableCudaGraph = DefaultEnableCudaGraph)
+        string? FallbackReason = null)
     {
+        public SessionOptionsRequest? Request { get; init; }
+    }
+
+    private static string BuildSessionOptionsFingerprint(SessionOptionsSelection selection)
+    {
+        SessionOptionsRequest request = selection.Request
+            ?? throw new InvalidOperationException("Session options selection is missing its request snapshot.");
+        ExecutionProviderKind selectedProviderKind = selection.SelectedProvider;
+        InferenceTuningValues snapshot = request.Tuning ?? InferenceTuning.Current;
         if (selectedProviderKind is ExecutionProviderKind.TensorRTRtx)
         {
             var combinedOptions = new Dictionary<string, string>(
-                BuildTensorRtRtxOptions(additionalTrtOptions, enableCudaGraph), StringComparer.Ordinal);
-            return SessionPoolKey.HashOptions(combinedOptions);
+                BuildTensorRtRtxOptions(request.AdditionalTrtOptions, request.EnableCudaGraph, snapshot), StringComparer.Ordinal);
+            return AddCpuArenaFingerprint(SessionPoolKey.HashOptions(combinedOptions), snapshot);
         }
 
         if (selectedProviderKind is ExecutionProviderKind.TensorRt)
         {
             var combinedOptions = new Dictionary<string, string>(
-                BuildTensorRtOptions(additionalTrtOptions), StringComparer.Ordinal);
-            return SessionPoolKey.HashOptions(combinedOptions);
+                BuildTensorRtOptions(request.AdditionalTrtOptions), StringComparer.Ordinal);
+            return AddCpuArenaFingerprint(SessionPoolKey.HashOptions(combinedOptions), snapshot);
         }
 
-        if (ShouldIncludePolicyInFingerprint(devicePolicy, selectedProviderKind))
+        if (ShouldIncludePolicyInFingerprint(request.DevicePolicy, selectedProviderKind))
         {
-            return SessionPoolKey.HashOptions(new Dictionary<string, string>(StringComparer.Ordinal)
+            return AddCpuArenaFingerprint(SessionPoolKey.HashOptions(new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["windows_ml_device_policy"] = WindowsMlExecutionDevicePolicySettings.ToKey(devicePolicy)
-            });
+                ["windows_ml_device_policy"] = WindowsMlExecutionDevicePolicySettings.ToKey(request.DevicePolicy)
+            }), snapshot);
         }
 
-        return SessionPoolKey.HashOptions(null);
+        return AddCpuArenaFingerprint(SessionPoolKey.HashOptions(null), snapshot);
     }
+
+    private static string AddCpuArenaFingerprint(string fingerprint, InferenceTuningValues tuning) =>
+        $"{fingerprint}|cpu-arena-disabled:{Common.SessionEfficiencyEnvironment.DisableCpuMemArenaFor(tuning)}";
 
     private static bool ShouldIncludePolicyInFingerprint(
         WindowsMlExecutionDevicePolicy devicePolicy,
@@ -195,17 +202,18 @@ internal static partial class OnnxExecutionSessionFactory
     private static SessionOptions CreateBaseSessionOptions(
         WindowsMlExecutionDevicePolicy devicePolicy,
         out bool devicePolicyApplied,
-        bool tensorRtRtx = false,
-        string? logId = null)
+        SessionOptionsRequest? request = null)
     {
+        bool tensorRtRtx = request?.Provider is ExecutionProviderKind.TensorRTRtx;
+        InferenceTuningValues tuning = request?.Tuning ?? InferenceTuning.Current;
         SessionOptions options = new()
         {
             GraphOptimizationLevel = tensorRtRtx
                 ? GraphOptimizationLevel.ORT_ENABLE_BASIC
                 : GraphOptimizationLevel.ORT_ENABLE_ALL,
             ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
-            LogId = logId ?? string.Empty,
-            EnableCpuMemArena = !Common.SessionEfficiencyEnvironment.DisableCpuMemArena
+            LogId = request?.LogId ?? string.Empty,
+            EnableCpuMemArena = !Common.SessionEfficiencyEnvironment.DisableCpuMemArenaFor(tuning)
         };
 
         devicePolicyApplied = false;
@@ -233,16 +241,24 @@ internal static partial class OnnxExecutionSessionFactory
         IReadOnlyDictionary<string, string>? AdditionalTrtOptions = null,
         bool EnableCudaGraph = DefaultEnableCudaGraph,
         string? LogId = null,
-        string? TrtModelPath = null);
+        string? TrtModelPath = null,
+        InferenceTuningValues? Tuning = null);
 
     private static SessionOptionsSelection CreateSessionOptions(SessionOptionsRequest request)
+    {
+        InferenceTuningValues tuning = request.Tuning ?? InferenceTuning.Current;
+        SessionOptionsRequest snapshotRequest = request with { Tuning = tuning };
+        return CreateSessionOptionsCore(snapshotRequest) with { Request = snapshotRequest };
+    }
+
+    private static SessionOptionsSelection CreateSessionOptionsCore(SessionOptionsRequest request)
     {
         ExecutionProviderKind provider = request.Provider;
         bool useCatalogDevicePolicy = ProviderNames.ShouldUseCatalogDevicePolicy(request.DevicePolicy, provider);
         SessionOptions options = CreateBaseSessionOptions(
             useCatalogDevicePolicy ? request.DevicePolicy : WindowsMlExecutionDevicePolicy.Explicit,
             out bool devicePolicyApplied,
-            tensorRtRtx: provider is ExecutionProviderKind.TensorRTRtx, logId: request.LogId);
+            request);
 
         if (provider is ExecutionProviderKind.Cpu)
         {
@@ -263,50 +279,38 @@ internal static partial class OnnxExecutionSessionFactory
         return selection with { FallbackReason = MergeFallbackReasons(selection.FallbackReason, policyReason) };
     }
 
+    private static readonly IReadOnlyDictionary<ExecutionProviderKind,
+        Func<SessionOptions, SessionOptionsRequest, SessionOptionsSelection?>> ProviderSelectionFactories =
+        new Dictionary<ExecutionProviderKind, Func<SessionOptions, SessionOptionsRequest, SessionOptionsSelection?>>
+        {
+            [ExecutionProviderKind.DirectMl] = static (options, _) => CreateDirectMlSelection(options),
+            [ExecutionProviderKind.Dnnl] = static (options, _) => CreateDnnlSelection(options),
+            [ExecutionProviderKind.TensorRTRtx] = static (options, request) => CreateTensorRtSelection(options, request),
+            [ExecutionProviderKind.TensorRt] = static (options, request) => OperatingSystem.IsMacOS()
+                ? null
+                : CreateTensorRtSelection(options, request),
+            [ExecutionProviderKind.Migraphx] = static (options, _) => CreateMigraphxSelection(options),
+            [ExecutionProviderKind.CoreMl] = static (options, _) => CreateCoreMlSelection(options),
+            [ExecutionProviderKind.OpenVinoCatalog] = static (options, _) => CreateOpenVinoCatalogSelection(options),
+            [ExecutionProviderKind.Qnn] = static (options, _) => CreateQnnSelection(options),
+            [ExecutionProviderKind.AmdGpu] = static (options, _) => CreateAmdGpuSelection(options),
+            [ExecutionProviderKind.VitisAi] = static (options, _) => CreateVitisAiSelection(options),
+            [ExecutionProviderKind.Cuda] = static (options, _) => OperatingSystem.IsMacOS()
+                ? null
+                : CreateCudaSelection(options),
+#if LINML
+            [ExecutionProviderKind.OpenVino] = static (options, _) => OperatingSystem.IsLinux()
+                ? CreateLinuxOpenVinoSelection(options)
+                : null,
+#endif
+        };
+
     private static SessionOptionsSelection? AppendProviderSpecificSelection(
         SessionOptions options,
         SessionOptionsRequest request) =>
-        AppendComputeProviderSelection(options, request)
-        ?? AppendCatalogProviderSelection(options, request)
-        ?? AppendPlatformProviderSelection(options, request);
-
-    private static SessionOptionsSelection? AppendComputeProviderSelection(
-        SessionOptions options,
-        SessionOptionsRequest request) =>
-        request.Provider switch
-        {
-            ExecutionProviderKind.DirectMl => CreateDirectMlSelection(options),
-            ExecutionProviderKind.Dnnl => CreateDnnlSelection(options),
-            ExecutionProviderKind.TensorRTRtx => CreateTensorRtRtxSelection(options, request.AdditionalTrtOptions, request.EnableCudaGraph),
-            ExecutionProviderKind.Migraphx => CreateMigraphxSelection(options),
-            _ => null,
-        };
-
-    private static SessionOptionsSelection? AppendCatalogProviderSelection(
-        SessionOptions options,
-        SessionOptionsRequest request) =>
-        request.Provider switch
-        {
-            ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options),
-            ExecutionProviderKind.OpenVinoCatalog => CreateOpenVinoCatalogSelection(options),
-            ExecutionProviderKind.Qnn => CreateQnnSelection(options),
-            ExecutionProviderKind.AmdGpu => CreateAmdGpuSelection(options),
-            ExecutionProviderKind.VitisAi => CreateVitisAiSelection(options),
-            _ => null,
-        };
-
-    private static SessionOptionsSelection? AppendPlatformProviderSelection(
-        SessionOptions options,
-        SessionOptionsRequest request) =>
-        request.Provider switch
-        {
-            ExecutionProviderKind.Cuda when !OperatingSystem.IsMacOS() => CreateCudaSelection(options),
-            ExecutionProviderKind.TensorRt when !OperatingSystem.IsMacOS() => CreateTensorRtSelection(options, request.AdditionalTrtOptions, request.TrtModelPath),
-#if LINML
-            ExecutionProviderKind.OpenVino when OperatingSystem.IsLinux() => CreateLinuxOpenVinoSelection(options),
-#endif
-            _ => null,
-        };
+        ProviderSelectionFactories.TryGetValue(request.Provider, out var factory)
+            ? factory(options, request)
+            : null;
 
     private static SessionOptionsSelection CreateDirectMlSelection(SessionOptions options)
     {
@@ -334,16 +338,6 @@ internal static partial class OnnxExecutionSessionFactory
                 options,
                 ExecutionProviderKind.Cpu,
                 $"Requested dnnl but AppendExecutionProvider_Dnnl failed: {failureReason ?? "unknown failure"}");
-    }
-
-    private static SessionOptionsSelection CreateTensorRtRtxSelection(
-        SessionOptions options,
-        IReadOnlyDictionary<string, string>? additionalTrtOptions,
-        bool enableCudaGraph = DefaultEnableCudaGraph)
-    {
-        ExecutionProviderKind selectedProvider =
-            AppendTensorRtRtxOrFallbackProvider(options, additionalTrtOptions, enableCudaGraph);
-        return BuildTensorRtFallbackSelection(options, ExecutionProviderKind.TensorRTRtx, selectedProvider);
     }
 
     internal static SessionOptionsSelection BuildTensorRtFallbackSelection(
@@ -391,11 +385,22 @@ internal static partial class OnnxExecutionSessionFactory
 
     private static SessionOptionsSelection CreateTensorRtSelection(
         SessionOptions options,
-        IReadOnlyDictionary<string, string>? additionalTrtOptions,
-        string? trtModelPath = null)
+        SessionOptionsRequest request)
     {
-        ExecutionProviderKind selectedProvider = AppendTensorRtOrFallbackProvider(options, additionalTrtOptions, trtModelPath);
-        return BuildTensorRtFallbackSelection(options, ExecutionProviderKind.TensorRt, selectedProvider);
+        ExecutionProviderKind selectedProvider = request.Provider switch
+        {
+            ExecutionProviderKind.TensorRTRtx => AppendTensorRtRtxOrFallbackProvider(
+                options,
+                request.AdditionalTrtOptions,
+                request.EnableCudaGraph,
+                request.Tuning),
+            ExecutionProviderKind.TensorRt => AppendTensorRtOrFallbackProvider(
+                options,
+                request.AdditionalTrtOptions,
+                request.TrtModelPath),
+            _ => throw new ArgumentOutOfRangeException(nameof(request), request.Provider, "Not a TensorRT provider."),
+        };
+        return BuildTensorRtFallbackSelection(options, request.Provider, selectedProvider);
     }
 
 #if LINML

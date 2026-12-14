@@ -12,6 +12,7 @@ public sealed class JsonStudioSettingsService(
 {
     private const int RecentProjectLimit = 10;
     private readonly IApplicationLogger? logger = logger;
+    private static readonly SemaphoreSlim TuningPublicationGate = new(1, 1);
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -28,9 +29,22 @@ public sealed class JsonStudioSettingsService(
 
     public async Task<StudioSettings> LoadAsync(CancellationToken cancellationToken)
     {
+        await TuningPublicationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await LoadAndPublishAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            TuningPublicationGate.Release();
+        }
+    }
+
+    private async Task<StudioSettings> LoadAndPublishAsync(CancellationToken cancellationToken)
+    {
         if (!File.Exists(storagePaths.SettingsPath))
         {
-            return StudioSettings.Default;
+            return PublishInferenceTuning(StudioSettings.Default);
         }
 
         try
@@ -40,13 +54,19 @@ public sealed class JsonStudioSettingsService(
                 stream,
                 JsonOptions,
                 cancellationToken).ConfigureAwait(false);
-            return Normalize(settings ?? StudioSettings.Default);
+            return PublishInferenceTuning(Normalize(settings ?? StudioSettings.Default));
         }
         catch (JsonException ex)
         {
             ArchiveCorruptSettingsFile(ex);
-            return Normalize(StudioSettings.Default);
+            return PublishInferenceTuning(Normalize(StudioSettings.Default));
         }
+    }
+
+    private static StudioSettings PublishInferenceTuning(StudioSettings settings)
+    {
+        Trackdub.Contracts.Diagnostics.InferenceTuning.Apply(settings);
+        return settings;
     }
 
     public async Task SaveAsync(StudioSettings settings, CancellationToken cancellationToken)
@@ -80,7 +100,16 @@ public sealed class JsonStudioSettingsService(
                     storagePaths.IsPortable,
                     normalized.DefaultModelCacheDirectory),
                 cancellationToken);
-            File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
+            await TuningPublicationGate.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+            try
+            {
+                File.Move(tempPath, storagePaths.SettingsPath, overwrite: true);
+                PublishInferenceTuning(normalized);
+            }
+            finally
+            {
+                TuningPublicationGate.Release();
+            }
         }
         finally
         {
@@ -330,7 +359,7 @@ public sealed class JsonStudioSettingsService(
         configured is int value && value > 0 ? Math.Min(value, 8) : null;
 
     private static int? NormalizeCpuInferenceMaxConcurrency(int? configured) =>
-        configured is int value && value is >= 1 and <= 64 ? value : null;
+        configured is int value && value is >= 1 and <= 1024 ? value : null;
 
     private static double NormalizeConfidenceThreshold(double threshold) =>
         double.IsFinite(threshold) && threshold is >= 0d and <= 1d

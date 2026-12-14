@@ -3,6 +3,7 @@ using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts;
 using Trackdub.Composition.Pipeline;
 using Trackdub.Contracts;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.TestDoubles;
@@ -116,6 +117,29 @@ public class EngineAutoWarmTests
         await coordinator.DrainAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(warmup.Requests);
+    }
+
+    [Theory]
+    [InlineData(true, "0", true)]
+    [InlineData(false, "1", false)]
+    [InlineData(null, "0", false)]
+    [InlineData(null, "1", true)]
+    [InlineData(null, null, true)]
+    public async Task Saved_warmup_preference_precedes_environment(
+        bool? preference,
+        string? environmentValue,
+        bool expectedToWarm)
+    {
+        var warmup = new RecordingWarmupService();
+        using var coordinator = CreateCoordinator(
+            warmup,
+            environment: _ => environmentValue,
+            tuning: new InferenceTuningValues { WarmEnginesAfterModelInstall = preference });
+
+        coordinator.RequestWarmAfterInstall("onnx-community/whisper-small");
+        await coordinator.DrainAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedToWarm, warmup.Requests.Count == 1);
     }
 
     [Fact]
@@ -266,7 +290,8 @@ public class EngineAutoWarmTests
 
     private static EngineAutoWarmCoordinator CreateCoordinator(
         RecordingWarmupService warmup,
-        Func<string, string?>? environment = null)
+        Func<string, string?>? environment = null,
+        InferenceTuningValues? tuning = null)
     {
         Assert.True(
             BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
@@ -275,7 +300,8 @@ public class EngineAutoWarmTests
             warmup,
             registry!,
             logger: null,
-            readEnvironment: environment ?? (_ => null));
+            readEnvironment: environment ?? (_ => null),
+            readTuning: () => tuning ?? new InferenceTuningValues());
     }
 
     private sealed record WarmCall(IReadOnlyList<RuntimeStage> Stages);

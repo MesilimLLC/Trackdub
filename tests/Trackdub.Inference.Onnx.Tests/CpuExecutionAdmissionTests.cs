@@ -7,6 +7,16 @@ namespace Trackdub.Inference.Onnx.Tests;
 public sealed class CpuExecutionAdmissionTests
 {
     [Theory]
+    [InlineData(4, "2", 4)]
+    [InlineData(null, "2", 2)]
+    [InlineData(null, null, 1)]
+    [InlineData(null, "0", 1)]
+    [InlineData(0, "3", 3)]
+    [InlineData(2000, null, 1)]
+    public void ParseSharedLimit_saved_preference_precedes_environment(int? preference, string? environmentValue, int expected) =>
+        Assert.Equal(expected, CpuExecutionAdmission.ParseSharedLimit(environmentValue, preference));
+
+    [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     public void Constructor_nonpositive_limit_throws(int limit) =>

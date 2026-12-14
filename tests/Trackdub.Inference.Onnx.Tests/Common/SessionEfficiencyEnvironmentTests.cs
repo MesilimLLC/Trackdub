@@ -13,4 +13,21 @@ public sealed class SessionEfficiencyEnvironmentTests
         Assert.Equal(expected, Trackdub.Inference.Onnx.Common.SessionEfficiencyEnvironment
             .IsDisableCpuMemArenaEnabled(value));
     }
+
+    [Theory]
+    [InlineData(true, "1", false)]
+    [InlineData(false, "0", true)]
+    [InlineData(null, "1", true)]
+    [InlineData(null, "0", false)]
+    [InlineData(null, null, false)]
+    public void Saved_cpu_arena_preference_precedes_environment(
+        bool? preference,
+        string? environmentValue,
+        bool expectedDisable)
+    {
+        Assert.Equal(
+            expectedDisable,
+            Trackdub.Inference.Onnx.Common.SessionEfficiencyEnvironment
+                .ResolveDisableCpuMemArena(preference, environmentValue));
+    }
 }

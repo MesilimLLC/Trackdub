@@ -1,5 +1,6 @@
 using Trackdub.Application.Cloud;
 using Trackdub.Contracts;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 
 namespace Trackdub.Composition.Headless;
@@ -62,6 +63,11 @@ public sealed class InMemoryStudioSettingsService : IStudioSettingsService
             // Preserve host/user timing prefs so CLI/SDK runs honor settings.json.
             TtsTiming = persisted.TtsTiming ?? StudioSettings.Default.TtsTiming,
             TtsMaxConcurrency = persisted.TtsMaxConcurrency,
+            WarmEnginesAfterModelInstall = persisted.WarmEnginesAfterModelInstall,
+            UseEcoQos = persisted.UseEcoQos,
+            CpuInferenceMaxConcurrency = persisted.CpuInferenceMaxConcurrency,
+            EnableCpuMemoryArena = persisted.EnableCpuMemoryArena,
+            EnableTensorRtRtxCudaGraphs = persisted.EnableTensorRtRtxCudaGraphs,
             // Preserve AFX preferences from desktop settings.json for headless CLI/SDK runs.
             EnableNvidiaAfx = persisted.EnableNvidiaAfx,
             NvidiaAfxProfile = persisted.NvidiaAfxProfile,
@@ -75,6 +81,7 @@ public sealed class InMemoryStudioSettingsService : IStudioSettingsService
                 persisted.CloudEgressConsents,
                 getEnvironmentVariable ?? Environment.GetEnvironmentVariable),
         };
+        InferenceTuning.Apply(_settings);
     }
 
     private static IReadOnlyDictionary<string, bool> MergeCloudEgressConsents(
@@ -127,6 +134,7 @@ public sealed class InMemoryStudioSettingsService : IStudioSettingsService
     {
         lock (_lock)
         {
+            InferenceTuning.Apply(_settings);
             return Task.FromResult(_settings);
         }
     }
@@ -136,6 +144,7 @@ public sealed class InMemoryStudioSettingsService : IStudioSettingsService
         lock (_lock)
         {
             _settings = settings;
+            InferenceTuning.Apply(_settings);
             return Task.CompletedTask;
         }
     }

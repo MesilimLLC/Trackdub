@@ -115,9 +115,8 @@ internal static partial class OnnxExecutionSessionFactory
     /// </summary>
     private static async Task<LatentSyncPoolKeys> BuildLatentSyncPoolKeysAsync(LatentSyncCreate create)
     {
-        WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
         string Fingerprint(SessionOptionsSelection selection) =>
-            BuildSessionOptionsFingerprint(selection.SelectedProvider, devicePolicy, additionalTrtOptions: null);
+            BuildSessionOptionsFingerprint(selection);
 
         const string poolEngineFamily = "latentsync-diffusion";
         LatentSyncSelections selections = create.Selections!;

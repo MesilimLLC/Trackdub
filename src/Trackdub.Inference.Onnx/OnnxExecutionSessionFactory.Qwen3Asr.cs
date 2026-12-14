@@ -143,11 +143,8 @@ internal static partial class OnnxExecutionSessionFactory
     private static async Task<QwenAsrPoolKeys> BuildQwenAsrPoolKeysAsync(QwenAsrCreate create)
     {
         DualOptionsSelections selections = create.Selections!;
-        WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
-        string encoderFingerprint = BuildSessionOptionsFingerprint(
-            selections.Encoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtEncoderOptions);
-        string decoderFingerprint = BuildSessionOptionsFingerprint(
-            selections.Decoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtDecoderOptions);
+        string encoderFingerprint = BuildSessionOptionsFingerprint(selections.Encoder);
+        string decoderFingerprint = BuildSessionOptionsFingerprint(selections.Decoder);
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
             [
                 new SessionPoolKey.PooledKeyRequest(

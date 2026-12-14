@@ -233,10 +233,8 @@ internal static partial class OnnxExecutionSessionFactory
     private static async Task<(SessionPoolKey EncoderKey, SessionPoolKey DecoderKey)> BuildDualPooledKeysAsync(
         DualPooledKeyRequest request)
     {
-        string encoderFingerprint = BuildSessionOptionsFingerprint(
-            request.Selections.Encoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtEncoderOptions, request.EnableEncoderCudaGraph);
-        string decoderFingerprint = BuildSessionOptionsFingerprint(
-            request.Selections.Decoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions);
+        string encoderFingerprint = BuildSessionOptionsFingerprint(request.Selections.Encoder);
+        string decoderFingerprint = BuildSessionOptionsFingerprint(request.Selections.Decoder);
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
             [
                 new SessionPoolKey.PooledKeyRequest(
@@ -638,7 +636,8 @@ internal static partial class OnnxExecutionSessionFactory
     internal static ExecutionProviderKind AppendTensorRtRtxOrFallbackProvider(
         SessionOptions options,
         IReadOnlyDictionary<string, string>? additionalTrtOptions = null,
-        bool enableCudaGraph = DefaultEnableCudaGraph)
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null)
     {
 #if WINDOWS
         WindowsMlOnnxRuntimeNativeResolver.EnsureInitialized();
@@ -647,7 +646,8 @@ internal static partial class OnnxExecutionSessionFactory
         var trtDevice = devices.FirstOrDefault(d => ProviderNames.IsTensorRtRtxDeviceCandidate(d.EpName, d.HardwareDevice.Type));
         if (trtDevice != null)
         {
-            IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtRtxOptions(additionalTrtOptions, enableCudaGraph);
+            IReadOnlyDictionary<string, string> trtOptions =
+                BuildTensorRtRtxOptions(additionalTrtOptions, enableCudaGraph, tuning);
             options.AppendExecutionProvider(OrtEnv.Instance(), new[] { trtDevice }, trtOptions);
             AppendedTensorRtRtxOptions.AddOrUpdate(options, trtOptions);
             return ExecutionProviderKind.TensorRTRtx;

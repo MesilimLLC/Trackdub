@@ -69,16 +69,27 @@ internal static partial class OnnxExecutionSessionFactory
     /// <param name="enableCudaGraph">
     /// Whether the session captures CUDA graphs. Defaults to <see cref="DefaultEnableCudaGraph"/>.
     /// An <c>enable_cuda_graph</c> key in <paramref name="additionalTrtOptions"/> overrides this
-    /// argument, so a caller-supplied profile value takes precedence, and the
-    /// <c>TRACKDUB_TRT_RTX_CUDA_GRAPHS</c> override wins over both.
+    /// argument. A saved setting overrides the environment; when no setting is saved,
+    /// <c>TRACKDUB_TRT_RTX_CUDA_GRAPHS</c> overrides both.
     /// </param>
     internal static IReadOnlyDictionary<string, string> BuildTensorRtRtxOptions(
         IReadOnlyDictionary<string, string>? additionalTrtOptions,
-        bool enableCudaGraph = DefaultEnableCudaGraph) =>
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
         BuildTensorRtRtxOptionsWithOverride(
             additionalTrtOptions,
             enableCudaGraph,
-            Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable));
+            ResolveCudaGraphOverride(
+                tuning,
+                Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable)));
+
+    internal static string? ResolveCudaGraphOverride(
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning,
+        string? environmentValue)
+    {
+        bool? preference = (tuning ?? Trackdub.Contracts.Diagnostics.InferenceTuning.Current).EnableTensorRtRtxCudaGraphs;
+        return preference is bool enabled ? (enabled ? "on" : "off") : environmentValue;
+    }
 
     /// <summary>
     /// Builds the options with an explicit <c>enable_cuda_graph</c> override value. The override is
@@ -112,9 +123,9 @@ internal static partial class OnnxExecutionSessionFactory
     /// <summary>
     /// Diagnostic and A/B override for <c>enable_cuda_graph</c>: <c>on</c>, <c>1</c> or <c>true</c>, and
     /// <c>off</c>, <c>0</c> or <c>false</c> (case-insensitive), win over the call site and any caller
-    /// profile; anything else leaves the call site's choice alone. The variable is read each time
-    /// options are built, including for pool-key fingerprints, so set it before the process starts
-    /// rather than changing it mid-run.
+    /// profile when no saved setting overrides the environment. Anything else leaves the call site's
+    /// choice alone. The environment is read each time options are built, including for pool-key
+    /// fingerprints, so set it before the process starts rather than changing it mid-run.
     /// </summary>
     internal static void ApplyCudaGraphOverride(IDictionary<string, string> trtOptions, string? overrideValue)
     {
@@ -134,9 +145,11 @@ internal static partial class OnnxExecutionSessionFactory
             _ => null,
         };
 
-    /// <summary>True when <c>TRACKDUB_TRT_RTX_CUDA_GRAPHS</c> is set to a value that overrides capture.</summary>
+    /// <summary>True when a saved setting or environment value overrides capture.</summary>
     internal static bool IsCudaGraphOverrideSet() =>
-        ParseCudaGraphOverride(Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable)) is not null;
+        ParseCudaGraphOverride(ResolveCudaGraphOverride(
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Current,
+            Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable))) is not null;
 
     private static void MergeAdditionalTensorRtRtxOptions(
         Dictionary<string, string> trtOptions,

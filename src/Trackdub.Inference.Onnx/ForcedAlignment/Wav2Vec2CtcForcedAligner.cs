@@ -635,6 +635,7 @@ public sealed class Wav2Vec2CtcForcedAligner : IForcedAlignerAdapter, IDisposabl
                 var vocab = new Wav2Vec2PhonemeVocab(_vocabPath);
                 using var opts = new SessionOptions();
                 opts.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+                Trackdub.Inference.Onnx.Common.SessionEfficiencyEnvironment.ApplyCpuMemoryArenaPreference(opts);
                 var session = new InferenceSession(onnxPath, opts);
 
                 _vocab = vocab;

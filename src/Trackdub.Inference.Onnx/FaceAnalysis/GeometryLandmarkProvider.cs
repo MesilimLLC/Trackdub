@@ -80,6 +80,7 @@ public sealed class GeometryLandmarkProvider(
                 GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
                 ExecutionMode = ExecutionMode.ORT_SEQUENTIAL
             };
+            Trackdub.Inference.Onnx.Common.SessionEfficiencyEnvironment.ApplyCpuMemoryArenaPreference(opts);
 
             using var session = new InferenceSession(modelPath, opts);
             string inputName = session.InputMetadata.Keys.First();

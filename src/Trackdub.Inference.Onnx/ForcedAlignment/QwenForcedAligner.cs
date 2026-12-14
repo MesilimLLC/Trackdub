@@ -251,6 +251,7 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
             {
                 string onnxPath = Path.Join(modelRootPath, OnnxRelativePath);
                 using var options = new SessionOptions();
+                Trackdub.Inference.Onnx.Common.SessionEfficiencyEnvironment.ApplyCpuMemoryArenaPreference(options);
                 session = new InferenceSession(onnxPath, options);
                 logger?.LogInformation("Qwen3-ForcedAligner ONNX session loaded from {Path}.", onnxPath);
             }

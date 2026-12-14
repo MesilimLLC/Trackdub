@@ -1,5 +1,6 @@
 using Trackdub.Composition.Headless;
 using Trackdub.Contracts;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Infrastructure.Settings;
 
 namespace Trackdub.Composition.Tests.Headless;
@@ -84,5 +85,40 @@ public sealed class HeadlessPersistedEpLicensesTests : IDisposable
         Assert.True(seeded.NvidiaRuntimeLicenseAccepted);
         Assert.False(seeded.NvidiaTensorRtRtxLicenseAccepted);
         Assert.False(reloaded.NvidiaTensorRtRtxLicenseAccepted);
+    }
+
+    [Fact]
+    public async Task Headless_settings_preserve_and_publish_saved_inference_tuning()
+    {
+        var persisted = StudioSettings.Default with
+        {
+            WarmEnginesAfterModelInstall = false,
+            UseEcoQos = true,
+            CpuInferenceMaxConcurrency = 4,
+            EnableCpuMemoryArena = false,
+            EnableTensorRtRtxCudaGraphs = true,
+        };
+        var options = new HeadlessTrackdubOptions
+        {
+            ModelDirectory = _root,
+            ModelCacheDirectory = _root,
+        };
+
+        try
+        {
+            var service = new InMemoryStudioSettingsService(options, persisted);
+            StudioSettings loaded = await service.LoadAsync(TestContext.Current.CancellationToken);
+
+            Assert.Equal(InferenceTuningValues.From(persisted), InferenceTuning.Current);
+            Assert.False(loaded.WarmEnginesAfterModelInstall);
+            Assert.True(loaded.UseEcoQos);
+            Assert.Equal(4, loaded.CpuInferenceMaxConcurrency);
+            Assert.False(loaded.EnableCpuMemoryArena);
+            Assert.True(loaded.EnableTensorRtRtxCudaGraphs);
+        }
+        finally
+        {
+            InferenceTuning.Reset();
+        }
     }
 }

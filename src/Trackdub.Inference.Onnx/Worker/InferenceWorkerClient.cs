@@ -405,6 +405,11 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             CreateNoWindow = true,
             WorkingDirectory = Path.GetDirectoryName(path)!,
         };
+        foreach ((string name, string value) in Trackdub.Contracts.Diagnostics.InferenceTuning.Current.ToWorkerEnvironment())
+        {
+            startInfo.Environment[name] = value;
+        }
+
         if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
         {
             startInfo.KillOnParentExit = true;
