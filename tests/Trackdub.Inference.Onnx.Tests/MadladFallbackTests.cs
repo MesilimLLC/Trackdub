@@ -41,20 +41,24 @@ public sealed class MadladFallbackTests
         Assert.True(planner.Request.RequirePreferredModelAlias);
     }
 
-    [Fact]
-    public async Task Missing_cpu_model_after_decode_overflow_names_the_actual_failure()
+    [Theory]
+    [InlineData(false, "decoding produced non-finite logits")]
+    [InlineData(true, "MADLAD segment exceeded the TensorRT RTX 512-token profile (600 source, 24 generation)")]
+    public async Task Missing_cpu_model_names_the_actual_accelerator_failure(bool overlong, string expectedReason)
     {
         var planner = new Planner(StageRuntimePlanStatus.DownloadRequired);
         var engine = new MadladTranslationEngine(planner, BenchmarkModelPathResolver.CreateDefault());
-        var overflow = new NonFiniteDecoderOutputException(2);
+        Exception acceleratorFailure = overlong
+            ? new MadladSegmentTooLongException(600, 24, 512)
+            : new NonFiniteDecoderOutputException(2);
         var request = new TranslationRequest("en", "fr", [], PreferredModelAlias: "madlad400");
 
         InvalidOperationException failure = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            engine.ReplanForCpuAsync(request, overflow, CancellationToken.None));
+            engine.ReplanForCpuAsync(request, acceleratorFailure, CancellationToken.None));
 
-        Assert.Contains("decoding produced non-finite logits", failure.Message);
+        Assert.Contains(expectedReason, failure.Message);
         Assert.DoesNotContain("initialization failed", failure.Message);
-        Assert.Same(overflow, failure.InnerException);
+        Assert.Same(acceleratorFailure, failure.InnerException);
     }
 
     [Fact]
