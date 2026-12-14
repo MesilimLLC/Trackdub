@@ -98,6 +98,7 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_DEVTOOLS_URI", EnvironmentVariableExposure.EnvironmentOnly),
         new(DisableCpuMemoryArena, EnvironmentVariableExposure.SettingsControl,
             nameof(StudioSettings.EnableCpuMemoryArena)),
+        new("TRACKDUB_DISABLE_TRT_RTX_BOUND_RUN", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_DISPATCH_ID", EnvironmentVariableExposure.EnvironmentOnly),
         new(EcoQos, EnvironmentVariableExposure.SettingsControl, nameof(StudioSettings.UseEcoQos)),
         new("TRACKDUB_EJECT_IDLE_MODELS_BETWEEN_STAGES", EnvironmentVariableExposure.EnvironmentOnly),
