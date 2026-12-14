@@ -43,6 +43,7 @@ internal sealed class RuntimePlanFactory
         IReadOnlyList<ExecutionProviderKind> orderedProviders = GetOrderedProviders(
             requirements,
             candidate.Entry,
+            hardwareProfile,
             preferredExecutionProvider,
             requirePreferredExecutionProvider,
             preferMigraphxOnAmdGpu);
@@ -202,6 +203,7 @@ internal sealed class RuntimePlanFactory
         IReadOnlyList<ExecutionProviderKind> orderedProviders = GetOrderedProviders(
             requirements,
             candidate.Entry,
+            hardwareProfile,
             preferredExecutionProvider,
             requirePreferredExecutionProvider,
             preferMigraphxOnAmdGpu);
@@ -538,6 +540,7 @@ internal sealed class RuntimePlanFactory
     private static IReadOnlyList<ExecutionProviderKind> GetOrderedProviders(
         StageRuntimeRequirements requirements,
         BundledModelManifestEntry entry,
+        HardwareProfile hardwareProfile,
         ExecutionProviderKind? preferredExecutionProvider,
         bool requirePreferredExecutionProvider,
         bool preferMigraphxOnAmdGpu)
@@ -563,7 +566,12 @@ internal sealed class RuntimePlanFactory
             .OrderByDescending(provider => provider == preferredExecutionProvider)
             .ToArray();
 
-        return MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu);
+        IReadOnlyList<ExecutionProviderKind> amdOrdered =
+            MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu);
+        return QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
+            amdOrdered,
+            QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(hardwareProfile),
+            preferredExecutionProvider);
     }
 
     private static IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(

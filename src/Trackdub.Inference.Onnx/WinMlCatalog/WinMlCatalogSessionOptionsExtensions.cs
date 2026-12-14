@@ -38,6 +38,23 @@ internal static class WinMlCatalogSessionOptionsExtensions
     public static ExecutionProviderKind AppendVitisAiOrFallback(SessionOptions options) =>
         TryAppendVitisAiProvider(options, out _) ? ExecutionProviderKind.VitisAi : ExecutionProviderKind.Cpu;
 
+    internal static IReadOnlyDictionary<string, string>? BuildDefaultProviderOptions(
+        string ortExecutionProviderName,
+        OrtHardwareDeviceType deviceType)
+    {
+        if (string.Equals(ortExecutionProviderName, QnnProviderConstants.OrtExecutionProviderName, StringComparison.OrdinalIgnoreCase) &&
+            deviceType == OrtHardwareDeviceType.NPU)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["htp_performance_mode"] = "burst",
+                ["htp_graph_finalization_optimization_mode"] = "3",
+            };
+        }
+
+        return null;
+    }
+
     private static bool TryAppendCatalogProvider(
         SessionOptions options,
         string ortExecutionProviderName,
@@ -61,7 +78,9 @@ internal static class WinMlCatalogSessionOptionsExtensions
 
                 if (device is not null)
                 {
-                    options.AppendExecutionProvider(OrtEnv.Instance(), [device], null);
+                    IReadOnlyDictionary<string, string>? providerOptions =
+                        BuildDefaultProviderOptions(ortExecutionProviderName, deviceType);
+                    options.AppendExecutionProvider(OrtEnv.Instance(), [device], providerOptions);
                     return true;
                 }
             }

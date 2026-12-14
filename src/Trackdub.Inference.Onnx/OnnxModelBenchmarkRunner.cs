@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
@@ -315,7 +316,7 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         string? probeDirectory = ActiveSessionPlan.Value?.RuntimeCacheDirectory;
         EngineCacheProbe.Snapshot cacheBefore = EngineCacheProbe.Capture(probeDirectory);
         var sessionInitStopwatch = Stopwatch.StartNew();
-        using var sessionLease = CreateSession(graph, preference, notes);
+        using var sessionLease = CreateSession(graph, preference, notes, settings);
         sessionInitStopwatch.Stop();
         ColdLoadAttribution attribution = AttributeColdLoad(
             sessionInitStopwatch.Elapsed.TotalMilliseconds, sessionLease.SelectedProvider, cacheBefore, probeDirectory, notes);
@@ -989,7 +990,8 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
     private static BenchmarkSessionLease CreateSession(
         BenchmarkGraphPlan graph,
         BenchmarkProviderPreference preference,
-        ICollection<string> notes) =>
+        ICollection<string> notes,
+        BenchmarkExecutionSettings? settings = null) =>
         preference switch
         {
             BenchmarkProviderPreference.Cpu => CreateCpuSession(graph, notes),
@@ -998,7 +1000,7 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
             BenchmarkProviderPreference.Migraphx => CreateMigraphxSession(graph, notes),
             BenchmarkProviderPreference.Cuda => CreateNativeCudaSession(graph, notes),
             BenchmarkProviderPreference.TensorRt => CreateNativeTensorRtSession(graph, notes),
-            BenchmarkProviderPreference.Qnn => CreateQnnSession(graph, notes),
+            BenchmarkProviderPreference.Qnn => CreateQnnSession(graph, notes, settings),
             BenchmarkProviderPreference.Auto => CreateAutoSession(graph, notes),
             _ => throw new ArgumentOutOfRangeException(nameof(preference), preference, "Unknown provider preference.")
         };
@@ -1070,41 +1072,33 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         return new InferenceSession(modelPath, options);
     }
 
-    private static BenchmarkSessionLease CreateQnnSession(BenchmarkGraphPlan graph, ICollection<string> notes)
+    private static BenchmarkSessionLease CreateQnnSession(
+        BenchmarkGraphPlan graph,
+        ICollection<string> notes,
+        BenchmarkExecutionSettings? settings = null)
     {
         notes.Add(GetCatalogGpuRouteNote(
             BenchmarkProviderPreference.Qnn,
             "explicit WinML catalog QNN execution provider."));
-        var session = CreateQnnInferenceSession(graph.LoadPath, notes);
-        string selectedProviderLabel = ResolveBenchmarkEffectiveProviderLabel(session, BenchmarkProviderPreference.Qnn);
-        return new BenchmarkSessionLease(session, "qnn", selectedProviderLabel, [graph]);
+        var session = CreateQnnInferenceSession(graph.LoadPath, notes, settings);
+        return new BenchmarkSessionLease(session, "qnn", "qnn", [graph]);
     }
 
-    private static InferenceSession CreateQnnInferenceSession(string modelPath, ICollection<string> notes)
+    private static InferenceSession CreateQnnInferenceSession(
+        string modelPath,
+        ICollection<string> notes,
+        BenchmarkExecutionSettings? settings = null)
     {
         const BenchmarkProviderPreference preference = BenchmarkProviderPreference.Qnn;
         using SessionOptions options = CreateSessionOptions(preference);
-        if (ShouldUseCatalogDevicePolicyForPreference(preference))
-        {
-            notes.Add("Selected provider: catalog device policy (ORT auto-selects among registered catalog EPs).");
-        }
-        else
-        {
-            ExecutionProviderKind selectedProvider = WinMlCatalog.WinMlCatalogSessionOptionsExtensions.AppendQnnOrFallback(options);
-            if (selectedProvider is not ExecutionProviderKind.Qnn)
-            {
-                throw new InvalidOperationException(
-                    "QNN execution provider is not visible to ONNX Runtime; refusing CPU fallback for explicit qnn benchmark.");
-            }
-
-            notes.Add($"Selected provider: {FormatExecutionProvider(selectedProvider)}.");
-        }
+        ConfigureQnnSessionOptions(options, preference, notes);
 
         var session = new InferenceSession(modelPath, options);
         try
         {
             string effectiveProviderLabel = ResolveBenchmarkEffectiveProviderLabel(session, preference);
-            if (!string.Equals(effectiveProviderLabel, "qnn", StringComparison.Ordinal))
+            if (!string.Equals(effectiveProviderLabel, "qnn", StringComparison.Ordinal) &&
+                !TryVerifyQnnNodeExecutionViaProfile(modelPath, session.InputMetadata, settings, notes))
             {
                 throw new InvalidOperationException(
                     $"Explicit qnn benchmark resolved to '{effectiveProviderLabel}'; refusing to report it as qnn.");
@@ -1116,6 +1110,173 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         {
             session.Dispose();
             throw;
+        }
+    }
+
+    private static void ConfigureQnnSessionOptions(
+        SessionOptions options,
+        BenchmarkProviderPreference preference,
+        ICollection<string>? notes)
+    {
+        if (ShouldUseCatalogDevicePolicyForPreference(preference))
+        {
+            notes?.Add("Selected provider: catalog device policy (ORT auto-selects among registered catalog EPs).");
+            return;
+        }
+
+        ExecutionProviderKind selectedProvider = WinMlCatalog.WinMlCatalogSessionOptionsExtensions.AppendQnnOrFallback(options);
+        if (selectedProvider is not ExecutionProviderKind.Qnn)
+        {
+            throw new InvalidOperationException(
+                "QNN execution provider is not visible to ONNX Runtime; refusing CPU fallback for explicit qnn benchmark.");
+        }
+
+        notes?.Add($"Selected provider: {FormatExecutionProvider(selectedProvider)}.");
+    }
+
+    private static bool TryVerifyQnnNodeExecutionViaProfile(
+        string modelPath,
+        IReadOnlyDictionary<string, NodeMetadata> inputMetadata,
+        BenchmarkExecutionSettings? settings,
+        ICollection<string> notes)
+    {
+        string profilePrefix = Path.Join(Path.GetTempPath(), $"trackdub-qnn-probe-{Guid.NewGuid():N}");
+        string? profilePath = null;
+        try
+        {
+            using SessionOptions probeOptions = CreateSessionOptions(BenchmarkProviderPreference.Qnn);
+            ConfigureQnnSessionOptions(probeOptions, BenchmarkProviderPreference.Qnn, notes: null);
+            probeOptions.EnableProfiling = true;
+            probeOptions.ProfileOutputPathPrefix = profilePrefix;
+
+            using var probeSession = new InferenceSession(modelPath, probeOptions);
+            BenchmarkInputSet inputSet = CreateInputs(
+                modelPath,
+                inputMetadata,
+                settings ?? new BenchmarkExecutionSettings(),
+                "single");
+            using (var _ = probeSession.Run(inputSet.Values))
+            {
+            }
+
+            profilePath = probeSession.EndProfiling();
+            if (string.IsNullOrWhiteSpace(profilePath) || !File.Exists(profilePath))
+            {
+                return false;
+            }
+
+            string profileJson = File.ReadAllText(profilePath);
+            ProfileExecutionProviderCoverage coverage = AnalyzeProfileExecutionProviderCoverage(
+                profileJson,
+                Trackdub.Inference.Runtime.WinMlCatalog.QnnProviderConstants.OrtExecutionProviderName);
+            if (coverage.TargetProviderNodeCount == 0)
+            {
+                return false;
+            }
+
+            double targetTimePercent = coverage.TotalNodeDurationUs > 0
+                ? coverage.TargetProviderDurationUs * 100.0 / coverage.TotalNodeDurationUs
+                : 0.0;
+            notes.Add(
+                $"ORT profile placement: QNNExecutionProvider executed {coverage.TargetProviderNodeCount} node(s) " +
+                $"({targetTimePercent:F1}% of node time); CPUExecutionProvider executed {coverage.CpuNodeCount} node(s).");
+            if (coverage.TotalNodeDurationUs > 0 && targetTimePercent < 10.0)
+            {
+                notes.Add(
+                    $"Warning: QNNExecutionProvider executed only {targetTimePercent:F1}% of profiled node time; " +
+                    "the graph is mostly falling back to CPU (often due to dynamic symbolic dimensions or unsupported ops).");
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (!string.IsNullOrWhiteSpace(profilePath) && File.Exists(profilePath))
+            {
+                try
+                {
+                    File.Delete(profilePath);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
+    internal readonly record struct ProfileExecutionProviderCoverage(
+        int TargetProviderNodeCount,
+        int CpuNodeCount,
+        long TargetProviderDurationUs,
+        long TotalNodeDurationUs);
+
+    internal static bool ProfileContainsExecutionProviderNode(string profileJson, string executionProviderName) =>
+        AnalyzeProfileExecutionProviderCoverage(profileJson, executionProviderName).TargetProviderNodeCount > 0;
+
+    internal static ProfileExecutionProviderCoverage AnalyzeProfileExecutionProviderCoverage(
+        string profileJson,
+        string executionProviderName)
+    {
+        if (string.IsNullOrWhiteSpace(profileJson) || string.IsNullOrWhiteSpace(executionProviderName))
+        {
+            return default;
+        }
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(profileJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return default;
+            }
+
+            int targetNodes = 0;
+            int cpuNodes = 0;
+            long targetDurationUs = 0;
+            long totalDurationUs = 0;
+
+            foreach (JsonElement item in document.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object ||
+                    !item.TryGetProperty("cat", out JsonElement category) ||
+                    !string.Equals(category.GetString(), "Node", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                long durationUs = item.TryGetProperty("dur", out JsonElement durEl) && durEl.TryGetInt64(out long parsedDur)
+                    ? Math.Max(0L, parsedDur)
+                    : 0L;
+                totalDurationUs += durationUs;
+
+                if (!item.TryGetProperty("args", out JsonElement args) ||
+                    args.ValueKind != JsonValueKind.Object ||
+                    !args.TryGetProperty("provider", out JsonElement providerEl))
+                {
+                    continue;
+                }
+
+                string? provider = providerEl.GetString();
+                if (string.Equals(provider, executionProviderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetNodes++;
+                    targetDurationUs += durationUs;
+                }
+                else if (string.Equals(provider, "CPUExecutionProvider", StringComparison.OrdinalIgnoreCase))
+                {
+                    cpuNodes++;
+                }
+            }
+
+            return new ProfileExecutionProviderCoverage(targetNodes, cpuNodes, targetDurationUs, totalDurationUs);
+        }
+        catch (JsonException)
+        {
+            return default;
         }
     }
 
@@ -1223,6 +1384,9 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         }
     }
 
+    internal static bool ShouldPreferCpuInAutoBenchmark(bool isWindows, Architecture architecture) =>
+        isWindows && architecture == Architecture.Arm64;
+
     private static BenchmarkSessionLease CreateAutoSession(BenchmarkGraphPlan graph, ICollection<string> notes)
     {
         const BenchmarkProviderPreference preference = BenchmarkProviderPreference.Auto;
@@ -1235,6 +1399,14 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
             var session = new InferenceSession(graph.LoadPath, options);
             string selectedProviderLabel = ResolveBenchmarkEffectiveProviderLabel(session, preference);
             return new BenchmarkSessionLease(session, "auto", selectedProviderLabel, [graph]);
+        }
+
+        if (ShouldPreferCpuInAutoBenchmark(OperatingSystem.IsWindows(), RuntimeInformation.ProcessArchitecture))
+        {
+            notes.Add("Auto route resolved to CPU on Windows ARM64 (DirectML is skipped by default on ARM64; pin --provider dml to benchmark DirectML).");
+            using SessionOptions cpuOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
+            var session = new InferenceSession(graph.LoadPath, cpuOptions);
+            return new BenchmarkSessionLease(session, "auto", "cpu", [graph]);
         }
 
         try

@@ -238,3 +238,30 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Cause confidence:** not applicable.
 - **Status:** current.
 - **Acted on in:** nothing (verification pass, not a code change).
+
+### O-17. QNN HTP options and static dimension overrides on Snapdragon X2 Elite
+
+- **Observed:** 2026-12-14, Antigravity session (verified live on QDC `sa1109938` and `sa1110251`).
+- **Setup:**
+  - OS and GPU/NPU: Windows 11 `10.0.28000` ARM64; Snapdragon X2 Elite `X2E88100`, Hexagon NPU driver `30.0.225.0`, Adreno X2-90 GPU driver `32.0.157.0`.
+  - Packages: Windows ML `Microsoft.WinML.Qualcomm.QNN.EP.Framework.2` `2.2510.57.0`, self-contained `win-arm64` `Trackdub.Benchmarks.DevHost.exe` and `QnnDiag` probe.
+  - Model or export: `2d106det_qdq_int8`, `scrfd_500m_qdq_int8`, `latentsync_vae_enc`, `cosyvoice_flow_fp32`, `kokoro`, `silero_vad`.
+  - How run: Live A/B benchmarks and ORT JSON profiling over SSH on QDC.
+- **Result:**
+  - Passing `"htp_performance_mode": "burst"` and `"htp_graph_finalization_optimization_mode": "3"` sped up `2d106det_qdq_int8` from `1.08 ms` to `0.143 ms` avg (`7.55x`) and `scrfd_500m_qdq_int8` from `1.43 ms` to `0.459 ms` avg (`3.11x`).
+  - Dynamic symbolic dimensions forced `latentsync_vae_enc` (`0.2%` QNN, `1656.25 ms`) and `cosyvoice_flow_fp32` (`11.9%` QNN, `18.58 ms`) onto CPU; pinning them via `AddFreeDimensionOverrideByName` flipped both to `100.0%` QNN (`87.43 ms` and `1.28 ms`).
+  - Adreno `DmlExecutionProvider` was slower than Oryon CPU on small vision/audio models (`scrfd_500m_qdq_int8` `31.25 ms` vs `5.92–8.11 ms`; `sepformer_osd` `64.83 ms` vs `2.91 ms`) and failed `ConvTranspose`/`AveragePool`/QDQ ops.
+- **Reproduced:** Yes, across Waves 1–3 and `QnnDiag` A/B runs on `sa1109938` and `sa1110251`.
+- **Cause confidence:** confirmed (corroborated by Tier-2 ORT `qnn_execution_provider.cc:422-440` and `winml-cli` `ep_device.py:377-389`).
+- **Status:** current.
+- **Acted on in:** `WinMlCatalogSessionOptionsExtensions.cs`, `QualcommAdrenoProviderOrdering.cs`, `RuntimePlanFactory.cs`, `OnnxModelBenchmarkRunner.cs`, and `docs/reference/qualcomm-qnn-arm64-findings.md`.
+
+### O-18. Input-boundary `QuantizeLinear` hides QNN execution from `GetEpDeviceForInputs()`
+
+- **Observed:** 2026-12-14, Antigravity session (verified live on QDC `sa1110251`).
+- **Setup:** Same as O-17; static INT8 QDQ `2d106det_qdq_int8.onnx` and `scrfd_500m_qdq_int8.onnx` under `QNNExecutionProvider`.
+- **Result:** `QnnModel::ComposeGraph` compiled and ran the entire QDQ body on Hexagon HTP (`93.7%` and `76.8%` of profiled node time), but ORT placed the single input `QuantizeLinear` node on `CPUExecutionProvider`, causing `session.GetEpDeviceForInputs()` to report `CPUExecutionProvider` and `Trackdub.Benchmarks.DevHost` to throw `"Explicit qnn benchmark resolved to 'cpu'; refusing to report it as qnn."`
+- **Reproduced:** Yes, on both QDQ face models on `sa1109938` and `sa1110251`.
+- **Cause confidence:** confirmed via ORT verbose `VerifyEachNodeIsAssignedToAnEp` logs and ORT JSON profiling.
+- **Status:** current.
+- **Acted on in:** `AnalyzeProfileExecutionProviderCoverage` in `OnnxModelBenchmarkRunner.cs`.
