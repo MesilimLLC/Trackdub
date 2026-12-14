@@ -1,7 +1,9 @@
 using Microsoft.ML.OnnxRuntime;
+using Trackdub.Inference.Onnx.DeepFilterNet;
 using Trackdub.Inference.Onnx.Whisper;
 using Trackdub.Inference.Onnx.Madlad;
 using Trackdub.Inference.Onnx.NemotronAsr;
+using Trackdub.Inference.Onnx.ParakeetTdt;
 using Trackdub.Inference.Onnx.Qwen3Asr;
 using Trackdub.Inference.Onnx.SortFormer;
 
@@ -30,7 +32,8 @@ internal static class EpContextTrtProfiles
         try
         {
             // Metadata only: a CPU session never touches the TRT plugin.
-            using InferenceSession session = new(sourceModelPath);
+            using var optionsForMetadata = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL };
+            using InferenceSession session = new(sourceModelPath, optionsForMetadata);
             inputNames = session.InputMetadata.Keys.ToArray();
             // No-past whisper decoder: the hidden width comes from the declared dims, so the
             // profile needs the opened session, not just names.
@@ -38,6 +41,15 @@ internal static class EpContextTrtProfiles
                 && session.InputMetadata.ContainsKey("encoder_hidden_states"))
             {
                 return WhisperOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(sourceModelPath);
+            }
+
+            if (session.InputMetadata.ContainsKey("encoder_outputs")
+                && session.InputMetadata.ContainsKey("targets")
+                && session.InputMetadata.ContainsKey("target_length")
+                && session.InputMetadata.ContainsKey("input_states_1")
+                && session.InputMetadata.ContainsKey("input_states_2"))
+            {
+                return ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(sourceModelPath);
             }
         }
         catch (OnnxRuntimeException)
@@ -59,6 +71,11 @@ internal static class EpContextTrtProfiles
         if (names.Contains("processed_signal") && names.Contains("cache_last_channel"))
         {
             return NemotronAsrEncoderTrtProfiles.BuildOptions(hasPromptInput: names.Contains("prompt_index"));
+        }
+
+        if (DeepFilterNetTrtProfiles.ForInputNames(names) is { } dfnProfile)
+        {
+            return dfnProfile;
         }
 
         return null;

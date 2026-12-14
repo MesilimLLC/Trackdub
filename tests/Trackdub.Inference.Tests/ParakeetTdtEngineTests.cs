@@ -76,6 +76,29 @@ public sealed class ParakeetTdtEngineTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => LoadVocabAsync(["<unk>", "▁a"]));
     }
 
+    [Fact]
+    public void BuildTrtDecoderOptions_CoversAllFiveDecoderInputs()
+    {
+        string? cachedDecoder = Directory.Exists(@"D:\Trackdub\model-cache")
+            ? Directory.EnumerateFiles(@"D:\Trackdub\model-cache", "decoder_joint-model.onnx", SearchOption.AllDirectories)
+                .FirstOrDefault(static p => p.Contains("parakeet", StringComparison.OrdinalIgnoreCase))
+            : null;
+        if (cachedDecoder is null)
+        {
+            return;
+        }
+
+        IReadOnlyDictionary<string, string> options = ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(cachedDecoder);
+        foreach (string key in new[] { "trt_profile_min_shapes", "trt_profile_opt_shapes", "trt_profile_max_shapes" })
+        {
+            Assert.Contains("encoder_outputs:1x1024x1", options[key], StringComparison.Ordinal);
+            Assert.Contains("targets:1x1", options[key], StringComparison.Ordinal);
+            Assert.Contains("target_length:1", options[key], StringComparison.Ordinal);
+            Assert.Contains("input_states_1:2x1x640", options[key], StringComparison.Ordinal);
+            Assert.Contains("input_states_2:2x1x640", options[key], StringComparison.Ordinal);
+        }
+    }
+
     private static RecognizedTranscriptWord Word(int index, double start, string text) =>
         new(index, start, start + 0.2, text);
 

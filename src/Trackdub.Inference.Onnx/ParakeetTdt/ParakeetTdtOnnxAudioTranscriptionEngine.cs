@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -44,6 +45,42 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
         ["trt_profile_opt_shapes"] = "audio_signal:1x128x500,length:1",
         ["trt_profile_max_shapes"] = "audio_signal:1x128x3000,length:1",
     };
+
+    private static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> DecoderTrtOptionsCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    internal static IReadOnlyDictionary<string, string> BuildTrtDecoderOptions(string decoderModelPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(decoderModelPath);
+        return DecoderTrtOptionsCache.GetOrAdd(Path.GetFullPath(decoderModelPath), static path =>
+        {
+            using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL };
+            using InferenceSession session = new(path, options);
+            IReadOnlyDictionary<string, NodeMetadata> meta = session.InputMetadata;
+            int encoderHidden = meta.TryGetValue("encoder_outputs", out NodeMetadata? encMeta)
+                && encMeta.Dimensions.Length >= 2 && encMeta.Dimensions[1] > 0
+                    ? encMeta.Dimensions[1]
+                    : 1024;
+            int[] stateDims = meta.TryGetValue("input_states_1", out NodeMetadata? stateMeta)
+                ? stateMeta.Dimensions
+                : [];
+            int stateLayers = stateDims.Length >= 1 && stateDims[0] > 0 ? stateDims[0] : 2;
+            int stateHidden = stateDims.Length >= 3 && stateDims[2] > 0 ? stateDims[2] : 640;
+
+            string shapes =
+                $"encoder_outputs:1x{encoderHidden}x1,"
+                + "targets:1x1,"
+                + "target_length:1,"
+                + $"input_states_1:{stateLayers}x1x{stateHidden},"
+                + $"input_states_2:{stateLayers}x1x{stateHidden}";
+            return new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["trt_profile_min_shapes"] = shapes,
+                ["trt_profile_opt_shapes"] = shapes,
+                ["trt_profile_max_shapes"] = shapes,
+            };
+        });
+    }
 
     private readonly IRuntimePlanner runtimePlanner = runtimePlanner ?? throw new ArgumentNullException(nameof(runtimePlanner));
     private readonly BenchmarkModelPathResolver modelPathResolver = modelPathResolver ?? throw new ArgumentNullException(nameof(modelPathResolver));
@@ -118,9 +155,25 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
             .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "parakeet-tdt-preprocessor", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken, ModelId = plan.ModelId, Variant = plan.Variant }, paths.PreprocessorPath)
             .ConfigureAwait(false);
         using OnnxExecutionSessionFactory.NemotronAsrSessionLease sessions = await OnnxExecutionSessionFactory
-            .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = EngineFamilyName, Provider = plan.ExecutionProvider.Value, HasExplicitProviderPreference = plan.HasExplicitProviderPreference, CancellationToken = cancellationToken, ModelId = plan.ModelId, Variant = plan.Variant, AdditionalTrtEncoderOptions = TrtEncoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = paths.EncoderPath, Decoder = paths.DecoderJointPath })
+            .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
+            {
+                EngineFamily = EngineFamilyName,
+                Provider = plan.ExecutionProvider.Value,
+                HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
+                CancellationToken = cancellationToken,
+                ModelId = plan.ModelId,
+                Variant = plan.Variant,
+                AdditionalTrtEncoderOptions = TrtEncoderOptions,
+                AdditionalTrtDecoderOptions = BuildTrtDecoderOptions(paths.DecoderJointPath),
+            }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = paths.EncoderPath, Decoder = paths.DecoderJointPath })
             .ConfigureAwait(false);
-        var decoder = new ParakeetTdtGreedyDecoder(sessions.DecoderJointSession, vocab, plan.ExecutionProvider);
+        ExecutionProviderKind? effectiveProvider = string.Equals(
+            sessions.SelectedProvider,
+            ProviderNames.FormatProviderLabel(ExecutionProviderKind.TensorRTRtx),
+            StringComparison.Ordinal)
+            ? ExecutionProviderKind.TensorRTRtx
+            : plan.ExecutionProvider;
+        using var decoder = new ParakeetTdtGreedyDecoder(sessions.DecoderJointSession, vocab, effectiveProvider);
 
         SpeechRegion[] ordered = regions
             .Where(static r => r.EndSeconds > r.StartSeconds)

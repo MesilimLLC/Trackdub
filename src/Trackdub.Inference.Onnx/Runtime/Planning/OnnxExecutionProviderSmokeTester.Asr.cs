@@ -126,8 +126,19 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequested(ExecutionProviderKind.Cpu, preprocessor.SelectedProvider);
 
+        string decoderJointPath = Path.Join(root, "decoder_joint-model.onnx");
         using OnnxExecutionSessionFactory.NemotronAsrSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = ParakeetTdtOnnxAudioTranscriptionEngine.EngineFamilyName, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, ModelId = request.ModelId, Variant = request.Variant, AdditionalTrtEncoderOptions = ParakeetTdtOnnxAudioTranscriptionEngine.TrtEncoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = Path.Join(root, "decoder_joint-model.onnx") })
+            .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
+            {
+                EngineFamily = ParakeetTdtOnnxAudioTranscriptionEngine.EngineFamilyName,
+                Provider = request.ExecutionProvider,
+                HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+                CancellationToken = cancellationToken,
+                ModelId = request.ModelId,
+                Variant = request.Variant,
+                AdditionalTrtEncoderOptions = ParakeetTdtOnnxAudioTranscriptionEngine.TrtEncoderOptions,
+                AdditionalTrtDecoderOptions = ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(decoderJointPath),
+            }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderJointPath })
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
 
