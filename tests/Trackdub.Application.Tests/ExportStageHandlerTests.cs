@@ -715,6 +715,38 @@ public sealed class ExportStageHandlerTests
     }
 
     [Fact]
+    public async Task ExportAsync_fails_when_a_segment_has_multiple_renderable_speech_clips()
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true);
+        TranscriptProjectState state = context.State with
+        {
+            TranscriptSegments = [.. context.State.TranscriptSegments, context.State.TranscriptSegments[0]]
+        };
+        var stageRunStore = new FakeProjectStageRunStore();
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer(),
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            new FakeMediaProbe { Snapshot = CreateProbeSnapshot(context.MediaAsset.DurationSeconds) },
+            new FakeMediaAssetRepository(),
+            stageRunStore);
+
+        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() =>
+            handler.ExportAsync(
+                state,
+                new ExportStageRequest(
+                    context.Project.Id,
+                    Path.Join(temp.Path, "delivery", "lesson-dub.mp4"),
+                    []),
+                TestContext.Current.CancellationToken));
+
+        Assert.Contains("multiple non-silent speech clips for segment index 0", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(StageRunStatus.Failed, Assert.Single(stageRunStore.All).Status);
+    }
+
+    [Fact]
     public async Task ExportAsync_records_stereo_export_audio_artifact_when_original_mix_is_stereo()
     {
         using var temp = new TempDirectory();

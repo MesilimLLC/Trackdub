@@ -1020,11 +1020,36 @@ public sealed class ExportStageHandler(
 
     // The manifest must name exactly the takes the mixer rendered. Silent-gap clips (including
     // rejected-take gaps that still carry the rejected take's id) rendered no take.
-    private static Dictionary<int, Guid>? GetMixedTakeIdBySegmentIndex(MixPlan? mixPlan) =>
-        mixPlan?.SpeechClips
-            .Where(static clip => !clip.IsSilentGap && clip.TakeId is not null)
-            .GroupBy(static clip => clip.SegmentIndex)
-            .ToDictionary(static group => group.Key, static group => group.First().TakeId!.Value);
+    private static Dictionary<int, Guid>? GetMixedTakeIdBySegmentIndex(MixPlan? mixPlan)
+    {
+        if (mixPlan is null)
+        {
+            return null;
+        }
+
+        var mixedTakeIdBySegmentIndex = new Dictionary<int, Guid>();
+        var renderableSegmentIndices = new HashSet<int>();
+        foreach (MixSpeechClip clip in mixPlan.SpeechClips)
+        {
+            if (clip.IsSilentGap)
+            {
+                continue;
+            }
+
+            if (!renderableSegmentIndices.Add(clip.SegmentIndex))
+            {
+                throw new InvalidOperationException(
+                    $"Mix plan contains multiple non-silent speech clips for segment index {clip.SegmentIndex}.");
+            }
+
+            if (clip.TakeId is Guid takeId)
+            {
+                mixedTakeIdBySegmentIndex.Add(clip.SegmentIndex, takeId);
+            }
+        }
+
+        return mixedTakeIdBySegmentIndex;
+    }
 
     // Persist the export-gating flag values for this run so StageArtifactResumeEvaluator can
     // compare them against a later run's snapshot. Produced by the same ExportResumeGating helper
