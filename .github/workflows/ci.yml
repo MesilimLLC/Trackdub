@@ -231,9 +231,12 @@ jobs:
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
+      # A stale packages.lock.json must fail on every OS before the gated desktop
+      # restore sees it. TrackdubRestoreAllTargetFrameworks keeps the Windows target
+      # in the graph so the locked restore checks the full multi-TFM lock files.
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1
+        run: dotnet restore Trackdub.slnx -m:1 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
 
       - name: Compile
         shell: bash
@@ -265,9 +268,12 @@ jobs:
       - name: Install FFmpeg
         run: brew install ffmpeg
 
+      # A stale packages.lock.json must fail on every OS before the gated desktop
+      # restore sees it. TrackdubRestoreAllTargetFrameworks keeps the Windows target
+      # in the graph so the locked restore checks the full multi-TFM lock files.
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1
+        run: dotnet restore Trackdub.slnx -m:1 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
 
       - name: Compile
         shell: bash
