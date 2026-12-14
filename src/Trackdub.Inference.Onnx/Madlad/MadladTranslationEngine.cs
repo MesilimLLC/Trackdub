@@ -261,9 +261,14 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
         StageRuntimePlan cpuPlan = await runtimePlanner.PlanAsync(cpuRequest, cancellationToken).ConfigureAwait(false);
         if (cpuPlan.Status == StageRuntimePlanStatus.DownloadRequired)
         {
-            string reason = acceleratorFailure is NonFiniteDecoderOutputException
-                ? "MADLAD accelerator decoding produced non-finite logits"
-                : "MADLAD accelerator initialization failed";
+            string reason = acceleratorFailure switch
+            {
+                NonFiniteDecoderOutputException => "MADLAD accelerator decoding produced non-finite logits",
+                MadladSegmentTooLongException tooLong =>
+                    $"MADLAD segment exceeded the TensorRT RTX {tooLong.Maximum}-token profile "
+                    + $"({tooLong.SourceLength} source, {tooLong.GenerationLength} generation)",
+                _ => "MADLAD accelerator initialization failed"
+            };
             throw new InvalidOperationException(
                 reason + " and CPU fallback requires a downloaded CPU-compatible model. "
                 + "Download the MADLAD quantized or int4-kv variant in Model Manager, then retry. "
@@ -314,36 +319,13 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
         string text,
         CancellationToken cancellationToken)
     {
-        MadladSegmentExecution? cpuAttempt = null;
-        MadladRetryOutcome outcome;
-        try
-        {
-            outcome = await MadladSegmentRetry.RunAsync(
-                sessionLease.SelectedProviderKind,
-                () => TranslateSegmentAsync(sessionLease, tokenizer, targetLanguageTag, text, cancellationToken),
-                CanFallBackToCpu(request, plan) ? RetryOnCpuAsync : null).ConfigureAwait(false);
-        }
-        catch (MadladSegmentTooLongException tooLong) when (CanFallBackToCpu(request, plan))
-        {
-            // One segment longer than the TensorRT RTX profiles must not discard the whole stage.
-            await RetryOnCpuAsync(tooLong).ConfigureAwait(false);
-            return cpuAttempt!;
-        }
+        return await MadladSegmentRetry.RunWithCpuRetryAsync(
+            sessionLease.SelectedProviderKind,
+            () => TranslateSegmentAsync(sessionLease, tokenizer, targetLanguageTag, text, cancellationToken),
+            CreateExecutionSummary(plan, sessionLease),
+            CanFallBackToCpu(request, plan) ? RetryOnCpuAsync : null).ConfigureAwait(false);
 
-        if (cpuAttempt is not null)
-        {
-            return cpuAttempt;
-        }
-
-        StageRuntimeExecutionSummary summary = CreateExecutionSummary(plan, sessionLease);
-        if (outcome.Detail is not null)
-        {
-            summary = summary with { BootstrapDetail = $"{outcome.Detail} {summary.BootstrapDetail}".Trim() };
-        }
-
-        return new MadladSegmentExecution(outcome.Text, summary);
-
-        async Task<string> RetryOnCpuAsync(Exception failure)
+        async Task<MadladSegmentExecution> RetryOnCpuAsync(Exception failure)
         {
             StageRuntimePlan cpuPlan = await ReplanForCpuAsync(
                 request with { PreferredModelAlias = plan.ModelAlias ?? request.PreferredModelAlias }, failure, cancellationToken)
@@ -356,13 +338,20 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                 .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "madlad", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
                 .ConfigureAwait(false);
             StageRuntimeExecutionSummary cpuSummary = CreateExecutionSummary(cpuPlan, cpuLease) with { RequestedProvider = sessionLease.RequestedProvider };
-            string? reason = failure is MadladSegmentTooLongException tooLong
-                ? $"MADLAD segment exceeded the TensorRT RTX {tooLong.Maximum}-token profile; translated on CPU."
-                : null;
-            cpuAttempt = await MadladSegmentRetry.CaptureCpuAttemptAsync(cpuSummary,
+            string? successDetail = null;
+            string? failureDetail = null;
+            if (failure is MadladSegmentTooLongException tooLong)
+            {
+                successDetail = $"MADLAD segment exceeded the TensorRT RTX {tooLong.Maximum}-token profile; translated on CPU.";
+                failureDetail = $"MADLAD segment exceeded the TensorRT RTX {tooLong.Maximum}-token profile; "
+                    + "CPU fallback did not produce text, so the source text was retained.";
+            }
+
+            return await MadladSegmentRetry.CaptureCpuAttemptAsync(
+                cpuSummary,
                 () => TranslateSegmentAsync(cpuLease, cpuTokenizer, targetLanguageTag, text, cancellationToken),
-                reason).ConfigureAwait(false);
-            return cpuAttempt.Text;
+                successDetail,
+                failureDetail).ConfigureAwait(false);
         }
     }
 
