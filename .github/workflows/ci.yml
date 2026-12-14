@@ -184,9 +184,12 @@ jobs:
       - name: Install FFmpeg
         run: choco install ffmpeg --no-progress -y
 
+      # The gated desktop restore runs this solution with --locked-mode. A stale
+      # packages.lock.json must fail here first; an unlocked restore in this job
+      # would rewrite the lock files and hide the problem.
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1
+        run: dotnet restore Trackdub.slnx -m:1 --locked-mode
 
       - name: Compile
         shell: bash
