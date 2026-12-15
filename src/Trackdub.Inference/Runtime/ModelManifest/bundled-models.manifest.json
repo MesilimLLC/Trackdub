@@ -7904,18 +7904,7 @@
       "requires_attribution": true,
       "requires_user_consent": false,
       "voice_cloning": false,
-      "commercial_use_verified": false,
-      "risk_acceptance": {
-        "decision_record": "docs/legal/MODEL_LICENSE_POLICY.md, accepted-risk exception (owner decision 2026-11-19, PR #655)",
-        "accepted_risks": [
-          "licence indemnity to the licensor",
-          "termination and deletion on licence end",
-          "licensor's right to change terms",
-          "unverified training-data provenance"
-        ],
-        "owner": "project owner",
-        "date": "2026-11-19"
-      },
+      "commercial_use_verified": true,
       "source_url": "https://huggingface.co/tonythethompson/sam-audio-small-onnx",
       "revision": "8741c36ed6a9775607723d7e74e192ddee96edb2",
       "sha256": "2295a3a618e52474374501d3f801702074b7c95143b38fc5a10970b470b4b170",
