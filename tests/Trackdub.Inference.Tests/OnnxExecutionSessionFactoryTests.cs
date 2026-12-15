@@ -1778,6 +1778,39 @@ public sealed class OnnxExecutionSessionFactoryTests
         Assert.False(fallbackKey.SupportsWeightStreaming);
         Assert.Null(fallbackKey.WeightStreamingBudget);
     }
+
+    [Fact]
+    public void BuildTensorRtRtxOptions_applies_persistent_context_and_workspace_overrides()
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        OnnxExecutionSessionFactory.ApplyPersistentContextMemoryOverride(options, "1");
+        OnnxExecutionSessionFactory.ApplyMaxWorkspaceOverride(options, "512");
+
+        Assert.Equal("1", options["nv_persistent_context_memory"]);
+        Assert.Equal((512L * 1024L * 1024L).ToString(System.Globalization.CultureInfo.InvariantCulture), options["nv_max_workspace_size"]);
+
+        OnnxExecutionSessionFactory.ApplyPersistentContextMemoryOverride(options, "off");
+        Assert.Equal("0", options["nv_persistent_context_memory"]);
+
+        // Classic TensorRT ignores nv_* keys so UpdateOptions never throws.
+        IReadOnlyDictionary<string, string> classic = OnnxExecutionSessionFactory.BuildTensorRtOptions(options);
+        Assert.False(classic.ContainsKey("nv_persistent_context_memory"));
+        Assert.False(classic.ContainsKey("nv_max_workspace_size"));
+    }
+
+    [Fact]
+    public void ApplyMaxWorkspaceOverride_ignores_zero_and_overflowing_values()
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["nv_max_workspace_size"] = "2147483648",
+        };
+
+        OnnxExecutionSessionFactory.ApplyMaxWorkspaceOverride(options, "0");
+        OnnxExecutionSessionFactory.ApplyMaxWorkspaceOverride(options, "8796093022208");
+
+        Assert.Equal("2147483648", options["nv_max_workspace_size"]);
+    }
 }
 
 /// <summary>

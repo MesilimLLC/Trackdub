@@ -128,6 +128,12 @@ internal static partial class OnnxExecutionSessionFactory
         ApplyWeightStreamingOverride(
             trtOptions,
             Environment.GetEnvironmentVariable(WeightStreamingOverrideEnvironmentVariable));
+        ApplyPersistentContextMemoryOverride(
+            trtOptions,
+            Environment.GetEnvironmentVariable(Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxPersistentContextMemory));
+        ApplyMaxWorkspaceOverride(
+            trtOptions,
+            Environment.GetEnvironmentVariable(Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxMaxWorkspaceMb));
         return trtOptions;
     }
 
@@ -204,6 +210,33 @@ internal static partial class OnnxExecutionSessionFactory
         Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
         GetWeightStreamingBudget(selectedProviderKind, additionalTrtOptions, enableCudaGraph, tuning) is not null;
 
+    internal static void ApplyPersistentContextMemoryOverride(
+        IDictionary<string, string> trtOptions,
+        string? overrideValue)
+    {
+        string? flag = ParseCudaGraphOverride(overrideValue);
+        if (flag is not null)
+        {
+            trtOptions["nv_persistent_context_memory"] = flag;
+        }
+    }
+
+    internal static void ApplyMaxWorkspaceOverride(
+        IDictionary<string, string> trtOptions,
+        string? overrideValueMb)
+    {
+        if (string.IsNullOrWhiteSpace(overrideValueMb))
+        {
+            return;
+        }
+
+        if (long.TryParse(overrideValueMb.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long megabytes)
+            && megabytes > 0
+            && megabytes <= long.MaxValue / (1024L * 1024L))
+        {
+            trtOptions["nv_max_workspace_size"] = (megabytes * 1024L * 1024L).ToString(CultureInfo.InvariantCulture);
+        }
+    }
     /// <summary>
     /// Diagnostic and A/B override for <c>enable_cuda_graph</c>: <c>on</c>, <c>1</c> or <c>true</c>, and
     /// <c>off</c>, <c>0</c> or <c>false</c> (case-insensitive), win over the call site and any caller

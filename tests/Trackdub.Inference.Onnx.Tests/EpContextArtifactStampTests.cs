@@ -127,6 +127,21 @@ public sealed class EpContextArtifactStampTests
             EpContextArtifact.BuildCompileOptionsIdentity(withCapture, embedEpContext: true));
     }
 
+    [Theory]
+    [InlineData("0")]
+    [InlineData("1")]
+    public void Compile_option_identity_ignores_persistent_context_memory_but_keeps_workspace(string persistentMode)
+    {
+        var baseOptions = new Dictionary<string, string> { ["nv_profile_min_shapes"] = "x:1" };
+        var withPersistent = new Dictionary<string, string>(baseOptions) { ["nv_persistent_context_memory"] = persistentMode };
+        var withWorkspace = new Dictionary<string, string>(baseOptions) { ["nv_max_workspace_size"] = "536870912" };
+
+        string baseIdentity = EpContextArtifact.BuildCompileOptionsIdentity(baseOptions, embedEpContext: true);
+        Assert.Equal(baseIdentity, EpContextArtifact.BuildCompileOptionsIdentity(withPersistent, embedEpContext: true));
+        Assert.NotEqual(baseIdentity, EpContextArtifact.BuildCompileOptionsIdentity(withWorkspace, embedEpContext: true));
+        Assert.Contains("nv_max_workspace_size=536870912", EpContextArtifact.BuildCompileOptionsIdentity(withWorkspace, embedEpContext: true), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Compile_option_identity_mismatch_is_a_cache_miss()
     {

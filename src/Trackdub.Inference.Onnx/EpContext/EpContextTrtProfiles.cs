@@ -1,4 +1,5 @@
 using Microsoft.ML.OnnxRuntime;
+using Trackdub.Inference.Onnx.DeepFilterNet;
 using Trackdub.Inference.Onnx.Whisper;
 using Trackdub.Inference.Onnx.Madlad;
 using Trackdub.Inference.Onnx.NemotronAsr;
@@ -46,6 +47,11 @@ internal static class EpContextTrtProfiles
                 return WhisperOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(sourceModelPath);
             }
 
+            if (IsParakeetDecoderJoint(sourceModelPath, session.InputMetadata.Keys))
+            {
+                return ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(sourceModelPath);
+            }
+
             if (session.InputMetadata.Count == 1
                 && session.InputMetadata.TryGetValue("input_features", out NodeMetadata? featuresMeta))
             {
@@ -53,12 +59,39 @@ internal static class EpContextTrtProfiles
                 return WhisperOnnxAudioTranscriptionEngine.BuildTrtEncoderOptions(melBins);
             }
         }
-        catch (OnnxRuntimeException)
+        catch (Exception)
         {
+            // Warm/benchmark profile lookup must never abort on one unreadable model:
+            // BuildTrtDecoderOptions and InferenceSession can surface non-ORT failures
+            // (missing file, native load, IO) in addition to OnnxRuntimeException.
             return null;
         }
 
         return Resolve(inputNames);
+    }
+
+    /// <summary>
+    /// Parakeet-TDT and Nemotron decoder_joint share the same five input names, so names alone
+    /// cannot distinguish them. Production file names can: Parakeet ships
+    /// <c>decoder_joint-model.onnx</c>, Nemotron ships <c>decoder_joint.onnx</c> (whose production
+    /// decoder TRT options are empty). Only the Parakeet file gets Parakeet profile stamps.
+    /// </summary>
+    internal static bool IsParakeetDecoderJoint(string sourceModelPath, IEnumerable<string> inputNames)
+    {
+        if (!string.Equals(
+                Path.GetFileName(sourceModelPath),
+                "decoder_joint-model.onnx",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var names = new HashSet<string>(inputNames, StringComparer.Ordinal);
+        return names.Contains("encoder_outputs")
+            && names.Contains("targets")
+            && names.Contains("target_length")
+            && names.Contains("input_states_1")
+            && names.Contains("input_states_2");
     }
 
     private static int ResolveWhisperMelBins(string sourceModelPath, NodeMetadata featuresMeta)
@@ -96,6 +129,11 @@ internal static class EpContextTrtProfiles
         if (names.Count == 2 && names.Contains("audio_signal") && names.Contains("length"))
         {
             return ParakeetTdtOnnxAudioTranscriptionEngine.TrtEncoderOptions;
+        }
+
+        if (DeepFilterNetTrtProfiles.ForInputNames(names) is { } dfnProfile)
+        {
+            return dfnProfile;
         }
 
         return null;
