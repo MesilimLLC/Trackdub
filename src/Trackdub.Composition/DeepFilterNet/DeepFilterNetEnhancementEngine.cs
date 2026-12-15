@@ -16,14 +16,27 @@ public sealed class DeepFilterNetEnhancementEngine : ISpeechAudioEnhancementServ
 
     private readonly DeepFilterNetModelPaths modelPaths;
     private readonly double attenuationLimitDb;
+    private readonly ExecutionProviderKind provider;
+    private readonly bool requirePreferredProvider;
+    private readonly bool hasExplicitProviderPreference;
 
     public DeepFilterNetEnhancementEngine(
         DeepFilterNetModelPaths modelPaths,
-        double attenuationLimitDb = DefaultAttenuationLimitDb)
+        double attenuationLimitDb = DefaultAttenuationLimitDb,
+        ExecutionProviderKind provider = ExecutionProviderKind.Cpu,
+        bool requirePreferredProvider = false,
+        bool hasExplicitProviderPreference = false)
     {
         this.modelPaths = modelPaths ?? throw new ArgumentNullException(nameof(modelPaths));
         ArgumentOutOfRangeException.ThrowIfNegative(attenuationLimitDb);
+        if (!Enum.IsDefined(provider))
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider), provider, "Unknown execution provider kind.");
+        }
         this.attenuationLimitDb = attenuationLimitDb;
+        this.provider = provider;
+        this.requirePreferredProvider = requirePreferredProvider;
+        this.hasExplicitProviderPreference = hasExplicitProviderPreference;
     }
 
     public async Task<SpeechAudioEnhancementResult> EnhanceAsync(
@@ -62,7 +75,12 @@ public sealed class DeepFilterNetEnhancementEngine : ISpeechAudioEnhancementServ
             audio, DeepFilterNetSignalProcessor.SampleRate);
 
         using DeepFilterNetModelSessions sessions = await DeepFilterNetModelSessions
-            .CreateAsync(modelPaths, ExecutionProviderKind.Cpu, cancellationToken)
+            .CreateAsync(
+                modelPaths,
+                provider,
+                cancellationToken,
+                hasExplicitProviderPreference,
+                allowTrtInitFallback: !requirePreferredProvider)
             .ConfigureAwait(false);
 
         string partialPath = fullDestinationPath + ".partial";
@@ -106,9 +124,22 @@ public sealed class DeepFilterNetEnhancementEngine : ISpeechAudioEnhancementServ
             ChannelCount: 1,
             SampleFrames: sampleFrames,
             Backend: SpeechAudioEnhancementBackend.DeepFilterNet,
-            BackendProfile: attenuationLimitDb > 0
-                ? FormattableString.Invariant($"atten-lim-{attenuationLimitDb:0.#}db")
-                : "unlimited");
+            BackendProfile: BuildBackendProfile(
+                attenuationLimitDb,
+                provider == ExecutionProviderKind.Cpu ? null : sessions.Enc.SelectedProvider));
+    }
+
+    // CPU runs keep the historical profile byte-identical; GPU runs append the
+    // encoder lease's effective provider label so provenance/resume can tell
+    // which provider actually produced the enhanced audio (including fallbacks).
+    internal static string BuildBackendProfile(double attenuationLimitDb, string? selectedProviderTag)
+    {
+        string profile = attenuationLimitDb > 0
+            ? FormattableString.Invariant($"atten-lim-{attenuationLimitDb:0.#}db")
+            : "unlimited";
+        return string.IsNullOrWhiteSpace(selectedProviderTag)
+            ? profile
+            : $"{profile}/{selectedProviderTag}";
     }
 
     internal static float ToLinearLimit(double attenuationLimitDb) =>

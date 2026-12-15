@@ -68,6 +68,30 @@ public sealed class InMemoryStudioSettingsServiceTests
     }
 
     [Fact]
+    public async Task LoadAsync_preserves_allow_native_cuda_tensorrt_on_windows_from_persisted_settings()
+    {
+        var service = new InMemoryStudioSettingsService(
+            new HeadlessTrackdubOptions(),
+            StudioSettings.Default with { AllowNativeCudaTensorRtOnWindows = true });
+
+        StudioSettings settings = await service.LoadAsync(CancellationToken.None);
+
+        Assert.True(settings.AllowNativeCudaTensorRtOnWindows);
+    }
+
+    [Fact]
+    public async Task LoadAsync_preserves_preferred_execution_provider_from_persisted_settings()
+    {
+        var service = new InMemoryStudioSettingsService(
+            new HeadlessTrackdubOptions(),
+            StudioSettings.Default with { PreferredExecutionProvider = ExecutionProviderKind.TensorRTRtx });
+
+        StudioSettings settings = await service.LoadAsync(CancellationToken.None);
+
+        Assert.Equal(ExecutionProviderKind.TensorRTRtx, settings.PreferredExecutionProvider);
+    }
+
+    [Fact]
     public async Task LoadAsync_preserves_nvidia_afx_settings_from_persisted_settings()
     {
         var service = new InMemoryStudioSettingsService(

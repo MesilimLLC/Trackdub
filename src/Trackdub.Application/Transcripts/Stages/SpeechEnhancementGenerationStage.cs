@@ -44,7 +44,9 @@ public sealed class SpeechEnhancementGenerationStage(
             context.Project.Id,
             context.MediaAsset,
             sourceArtifact,
-            existingArtifacts);
+            existingArtifacts,
+            PreferredExecutionProvider: context.ModelPreferences.GetPreferredExecutionProvider(RuntimeStage.SpeechEnhancement),
+            RequirePreferredExecutionProvider: context.ModelPreferences.RequiresPreferredExecutionProvider(RuntimeStage.SpeechEnhancement));
 
         SpeechAudioEnhancementStageResult result = await enhancementHandler
             .HandleAsync(request, cancellationToken)

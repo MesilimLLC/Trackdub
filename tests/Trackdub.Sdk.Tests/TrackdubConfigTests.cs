@@ -110,6 +110,12 @@ public sealed class TrackdubConfigTests
               "defaultSourceLanguage": "en",
               "defaultTargetLanguage": "es",
               "modelTierPreference": "balanced",
+              "asrModelOverride": "genai",
+              "translationModelOverride": "madlad",
+              "ttsModelOverride": "chatterbox",
+              "separationModelOverride": "spleeter",
+              "allowNativeCudaTensorRtOnWindows": true,
+              "windowsMlExecutionDevicePolicy": "max-performance",
               "windowLayout": { "width": 1280, "height": 720, "isMaximized": false },
               "recentProjects": [
                 {

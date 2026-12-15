@@ -82,12 +82,77 @@ public sealed class SpeechAudioEnhancementOptionsPlumbingTests
         Assert.Equal(SpeechAudioEnhancementOptions.Default, enhancementService.LastRequest!.Options);
     }
 
+    [Fact]
+    public async Task StageHandler_PassesPerStageHardwareOverrideProvider_FromSettings()
+    {
+        var settingsService = new FixedStudioSettingsService(
+            StudioSettings.Default with
+            {
+                HardwareOverrides = new Dictionary<string, ExecutionProviderKind>
+                {
+                    ["SpeechEnhancement"] = ExecutionProviderKind.TensorRTRtx
+                },
+                RequirePreferredExecutionProviders = true
+            });
+        var enhancementService = new FakeSpeechAudioEnhancementService();
+        (SpeechAudioEnhancementStageHandler handler, SpeechAudioEnhancementStageRequest request) =
+            CreateHandler(enhancementService, settingsService);
+
+        await handler.HandleAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExecutionProviderKind.TensorRTRtx, enhancementService.LastRequest!.Options!.PreferredExecutionProvider);
+        Assert.True(enhancementService.LastRequest.Options.RequirePreferredExecutionProvider);
+    }
+
+    [Fact]
+    public async Task StageHandler_PassesGlobalPreferredProvider_FromSettings()
+    {
+        var settingsService = new FixedStudioSettingsService(
+            StudioSettings.Default with { PreferredExecutionProvider = ExecutionProviderKind.TensorRt });
+        var enhancementService = new FakeSpeechAudioEnhancementService();
+        (SpeechAudioEnhancementStageHandler handler, SpeechAudioEnhancementStageRequest request) =
+            CreateHandler(enhancementService, settingsService);
+
+        await handler.HandleAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExecutionProviderKind.TensorRt, enhancementService.LastRequest!.Options!.PreferredExecutionProvider);
+        Assert.False(enhancementService.LastRequest.Options.RequirePreferredExecutionProvider);
+    }
+
+    [Fact]
+    public async Task StageHandler_StageRequestProviderOverridesSettings()
+    {
+        var settingsService = new FixedStudioSettingsService(
+            StudioSettings.Default with
+            {
+                HardwareOverrides = new Dictionary<string, ExecutionProviderKind>
+                {
+                    ["SpeechEnhancement"] = ExecutionProviderKind.TensorRTRtx
+                },
+                RequirePreferredExecutionProviders = true
+            });
+        var enhancementService = new FakeSpeechAudioEnhancementService();
+        (SpeechAudioEnhancementStageHandler handler, SpeechAudioEnhancementStageRequest request) =
+            CreateHandler(
+                enhancementService,
+                settingsService,
+                preferredExecutionProvider: ExecutionProviderKind.Cuda,
+                requirePreferredExecutionProvider: true);
+
+        await handler.HandleAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExecutionProviderKind.Cuda, enhancementService.LastRequest!.Options!.PreferredExecutionProvider);
+        Assert.True(enhancementService.LastRequest.Options.RequirePreferredExecutionProvider);
+    }
+
     private static (
         SpeechAudioEnhancementStageHandler Handler,
         SpeechAudioEnhancementStageRequest Request) CreateHandler(
         FakeSpeechAudioEnhancementService enhancementService,
         IStudioSettingsService? settingsService,
-        string? farEndPath = null)
+        string? farEndPath = null,
+        ExecutionProviderKind? preferredExecutionProvider = null,
+        bool requirePreferredExecutionProvider = false)
     {
         Guid projectId = Guid.NewGuid();
         Guid mediaAssetId = Guid.NewGuid();
@@ -132,7 +197,9 @@ public sealed class SpeechAudioEnhancementOptionsPlumbingTests
             sourceAudioArtifact,
             [],
             Options: null,
-            FarEndReferenceAudioPath: farEndPath);
+            FarEndReferenceAudioPath: farEndPath,
+            PreferredExecutionProvider: preferredExecutionProvider,
+            RequirePreferredExecutionProvider: requirePreferredExecutionProvider);
         return (handler, request);
     }
 

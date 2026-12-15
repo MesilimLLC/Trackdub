@@ -41,19 +41,38 @@ internal sealed class DeepFilterNetModelSessions(
     public static async Task<DeepFilterNetModelSessions> CreateAsync(
         DeepFilterNetModelPaths paths,
         ExecutionProviderKind provider,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool hasExplicitProviderPreference = false,
+        bool allowTrtInitFallback = true)
     {
         OnnxExecutionSessionFactory.SingleSessionLease? enc = null;
         OnnxExecutionSessionFactory.SingleSessionLease? erbDec = null;
         OnnxExecutionSessionFactory.SingleSessionLease? dfDec = null;
         try
         {
+            // TensorRT-family builders reject both decoder graphs' dynamic profiles:
+            // their first convs have spatial output dimensions (+S-2) in erb_dec and
+            // (+S-4) in df_dec, negative at any profile minimum that admits the
+            // single-frame decoder runs the streaming enhancer produces (and padded
+            // runs would advance GRU state over fabricated frames). The encoder —
+            // the large graph, whose feed always carries 2 lookback rows — carries
+            // the GPU execution under TensorRT providers (see BuildTrtProfileOptions);
+            // both decoders stay on CPU there. Other providers (CUDA, DirectML, ...)
+            // have no shape-profile constraint and run all three graphs as requested.
+            bool isTensorRtFamily = provider is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt;
+            ExecutionProviderKind erbProvider = isTensorRtFamily ? ExecutionProviderKind.Cpu : provider;
+            ExecutionProviderKind dfProvider = isTensorRtFamily ? ExecutionProviderKind.Cpu : provider;
+            bool erbHasExplicitPreference = erbProvider == provider && hasExplicitProviderPreference;
+            bool erbAllowTrtInitFallback = erbProvider == provider ? allowTrtInitFallback : true;
+            bool dfHasExplicitPreference = dfProvider == provider && hasExplicitProviderPreference;
+            bool dfAllowTrtInitFallback = dfProvider == provider ? allowTrtInitFallback : true;
+
             (enc, IReadOnlyList<string> encIn, IReadOnlyList<string> encOut) = await CreateTransformedAsync(
-                "deepfilternet3-enc", paths.EncPath, "enc", provider, cancellationToken).ConfigureAwait(false);
+                "deepfilternet3-enc", paths.EncPath, "enc", provider, hasExplicitProviderPreference, allowTrtInitFallback, cancellationToken).ConfigureAwait(false);
             (erbDec, IReadOnlyList<string> erbIn, IReadOnlyList<string> erbOut) = await CreateTransformedAsync(
-                "deepfilternet3-erb-dec", paths.ErbDecPath, "erb", provider, cancellationToken).ConfigureAwait(false);
+                "deepfilternet3-erb-dec", paths.ErbDecPath, "erb", erbProvider, erbHasExplicitPreference, erbAllowTrtInitFallback, cancellationToken).ConfigureAwait(false);
             (dfDec, IReadOnlyList<string> dfIn, IReadOnlyList<string> dfOut) = await CreateTransformedAsync(
-                "deepfilternet3-df-dec", paths.DfDecPath, "df", provider, cancellationToken).ConfigureAwait(false);
+                "deepfilternet3-df-dec", paths.DfDecPath, "df", dfProvider, dfHasExplicitPreference, dfAllowTrtInitFallback, cancellationToken).ConfigureAwait(false);
 
             return new DeepFilterNetModelSessions(
                 enc, erbDec, dfDec, encIn, encOut, erbIn, erbOut, dfIn, dfOut);
@@ -73,6 +92,8 @@ internal sealed class DeepFilterNetModelSessions(
             string modelPath,
             string prefix,
             ExecutionProviderKind provider,
+            bool hasExplicitProviderPreference,
+            bool allowTrtInitFallback,
             CancellationToken cancellationToken)
     {
         byte[] original = await File.ReadAllBytesAsync(modelPath, cancellationToken).ConfigureAwait(false);
@@ -103,9 +124,48 @@ internal sealed class DeepFilterNetModelSessions(
         }
 
         OnnxExecutionSessionFactory.SingleSessionLease lease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = engineFamily, Provider = provider, CancellationToken = cancellationToken }, cachePath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = engineFamily, Provider = provider, CancellationToken = cancellationToken, HasExplicitProviderPreference = hasExplicitProviderPreference, AllowTrtInitFallback = allowTrtInitFallback, AdditionalTrtOptions = BuildTrtProfileOptions(provider, prefix, stateInputs) }, cachePath)
             .ConfigureAwait(false);
         return (lease, stateInputs, stateOutputs);
+    }
+
+    // The transform removes the encoder's internal causal pads, so its first conv has
+    // spatial output dimension (+T-2) over the feed rows T. TensorRT-family builders
+    // reject the default dynamic profile (min T=1 makes that dimension negative).
+    // Production encoder feeds always carry the 2 lookback rows plus at least 1 window
+    // row (T>=3, enforced by RunEncoderWindow), so a profile starting at T=3 is both
+    // buildable and runtime-safe. Classic trt_profile_* keys are used because the
+    // TensorRT-RTX builder aliases them to nv_profile_* while the classic builder
+    // passes them through (and ignores nv_* keys).
+    private static IReadOnlyDictionary<string, string>? BuildTrtProfileOptions(
+        ExecutionProviderKind provider,
+        string prefix,
+        IReadOnlyList<string> stateInputs)
+    {
+        if (!string.Equals(prefix, "enc", StringComparison.Ordinal)
+            || provider is not (ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt)
+            || stateInputs.Count == 0)
+        {
+            return null;
+        }
+
+        const int minFeedFrames = DeepFilterNetOnnxInference.EncoderLookbackRows + 1;
+        const int optFeedFrames = DeepFilterNetStreamingEnhancer.DefaultWindowFrames + DeepFilterNetOnnxInference.EncoderLookbackRows;
+        const int maxFeedFrames = 8192;
+        string stateShape = $"1x1x{DeepFilterNetOnnxGraphTransform.GruHiddenSize}";
+
+        static string FeedShape(int frames, int channels, int bands) => $"1x{channels}x{frames}x{bands}";
+        string Shapes(int frames) =>
+            $"feat_erb:{FeedShape(frames, 1, DeepFilterNetSignalProcessor.ErbBands)},"
+            + $"feat_spec:{FeedShape(frames, 2, DeepFilterNetSignalProcessor.NbDf)},"
+            + $"{stateInputs[0]}:{stateShape}";
+
+        return new Dictionary<string, string>
+        {
+            ["trt_profile_min_shapes"] = Shapes(minFeedFrames),
+            ["trt_profile_opt_shapes"] = Shapes(optFeedFrames),
+            ["trt_profile_max_shapes"] = Shapes(maxFeedFrames),
+        };
     }
 
     private static string GetDerivedCacheDirectory(string modelPath, byte[] original)
