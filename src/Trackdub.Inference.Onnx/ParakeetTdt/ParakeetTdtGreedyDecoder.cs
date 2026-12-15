@@ -38,17 +38,22 @@ internal sealed class ParakeetTdtGreedyDecoder : IDisposable
         IReadOnlyDictionary<string, NodeMetadata> meta = decoderJointSession.InputMetadata;
         targetsElementType = meta["targets"].ElementDataType;
         targetLengthElementType = meta["target_length"].ElementDataType;
-        stateShape = ResolveStateShape(meta);
+        stateShape = ResolveStateShape(meta["input_states_1"].Dimensions);
 
-        if (ShouldUseDeviceBoundRuns(provider) && TryGetSharedDeviceAllocator(decoderJointSession, out OrtAllocator? allocator))
+        // Only Int32/Int64 integer inputs can be bound faithfully; anything else stays on the
+        // managed path, which throws NotSupportedException naming the offending input.
+        if (ShouldUseDeviceBoundRuns(provider)
+            && IsSupportedIntegerType(targetsElementType)
+            && IsSupportedIntegerType(targetLengthElementType)
+            && TryGetSharedDeviceAllocator(decoderJointSession, out OrtAllocator? allocator))
         {
             boundRun = new DecoderRun(
                 decoderJointSession,
                 allocator!,
                 HiddenDim,
                 stateShape,
-                targetsElementType is TensorElementType.Int32,
-                targetLengthElementType is TensorElementType.Int32);
+                targetsElementType,
+                targetLengthElementType);
         }
     }
 
@@ -191,6 +196,20 @@ internal sealed class ParakeetTdtGreedyDecoder : IDisposable
         && !TrtRtxBoundRunDisabled
         && !string.Equals(Environment.GetEnvironmentVariable("TRACKDUB_DISABLE_TRT_RTX_BOUND_RUN"), "1", StringComparison.Ordinal);
 
+    internal static bool IsSupportedIntegerType(TensorElementType elementType) =>
+        elementType is TensorElementType.Int32 or TensorElementType.Int64;
+
+    // SelectedProvider is the lease's effective (post-fallback) provider label. Only TensorRT-RTX
+    // changes bound-run/retry behaviour; every other label maps to null (the retry policy's
+    // permissive default) instead of guessing from the requested provider.
+    internal static ExecutionProviderKind? ResolveProviderHint(string selectedProviderLabel) =>
+        string.Equals(
+            selectedProviderLabel,
+            ProviderNames.FormatProviderLabel(ExecutionProviderKind.TensorRTRtx),
+            StringComparison.Ordinal)
+            ? ExecutionProviderKind.TensorRTRtx
+            : null;
+
     private static bool TryGetSharedDeviceAllocator(InferenceSession session, out OrtAllocator? allocator)
     {
         allocator = null;
@@ -239,11 +258,13 @@ internal sealed class ParakeetTdtGreedyDecoder : IDisposable
             TensorElementType other => throw new NotSupportedException($"Parakeet decoder input '{name}' has unsupported type {other}."),
         };
 
-    private static int[] ResolveStateShape(IReadOnlyDictionary<string, NodeMetadata> meta)
+    internal static int[] ResolveStateShape(int[] dims)
     {
-        int[] dims = meta["input_states_1"].Dimensions;
-        // [layers, batch, hidden]; batch is dynamic in the export.
-        return [dims[0] > 0 ? dims[0] : 2, 1, dims[2] > 0 ? dims[2] : 640];
+        // [layers, batch, hidden]; batch is dynamic in the export. Short/empty declared
+        // shapes fall back per-dimension instead of indexing past the end.
+        int layers = dims.Length >= 1 && dims[0] > 0 ? dims[0] : 2;
+        int hidden = dims.Length >= 3 && dims[2] > 0 ? dims[2] : 640;
+        return [layers, 1, hidden];
     }
 
     private static DenseTensor<float> SliceFrame(Tensor<float> encoded, int frame)
@@ -318,65 +339,79 @@ internal sealed class ParakeetTdtGreedyDecoder : IDisposable
             OrtAllocator allocator,
             int encoderHiddenDim,
             int[] stateShape,
-            bool int32Targets,
-            bool int32TargetLength)
+            TensorElementType targetsElementType,
+            TensorElementType targetLengthElementType)
         {
-            Binding = session.CreateIoBinding();
-            RunOptions = new RunOptions();
-            encoderOutputs = new DeviceBoundTensor<float>(allocator, [1, encoderHiddenDim, 1]);
-            long[] longStateShape = Array.ConvertAll(stateShape, static d => (long)d);
-            state1In = new DeviceBoundTensor<float>(allocator, longStateShape);
-            state2In = new DeviceBoundTensor<float>(allocator, longStateShape);
-
-            if (int32Targets)
+            try
             {
-                targets32 = new DeviceBoundTensor<int>(allocator, [1, 1]);
+                Binding = session.CreateIoBinding();
+                RunOptions = new RunOptions();
+                encoderOutputs = new DeviceBoundTensor<float>(allocator, [1, encoderHiddenDim, 1]);
+                long[] longStateShape = Array.ConvertAll(stateShape, static d => (long)d);
+                state1In = new DeviceBoundTensor<float>(allocator, longStateShape);
+                state2In = new DeviceBoundTensor<float>(allocator, longStateShape);
+
+                // Never silently coerce an unsupported integer type to Int64.
+                (targets32, targets64) = targetsElementType switch
+                {
+                    TensorElementType.Int32 => (new DeviceBoundTensor<int>(allocator, [1, 1]), (DeviceBoundTensor<long>?)null),
+                    TensorElementType.Int64 => ((DeviceBoundTensor<int>?)null, new DeviceBoundTensor<long>(allocator, [1, 1])),
+                    TensorElementType other => throw new NotSupportedException(
+                        $"Parakeet decoder input 'targets' has unsupported type {other}."),
+                };
+                (targetLength32, targetLength64) = targetLengthElementType switch
+                {
+                    TensorElementType.Int32 => (new DeviceBoundTensor<int>(allocator, [1]), (DeviceBoundTensor<long>?)null),
+                    TensorElementType.Int64 => ((DeviceBoundTensor<int>?)null, new DeviceBoundTensor<long>(allocator, [1])),
+                    TensorElementType other => throw new NotSupportedException(
+                        $"Parakeet decoder input 'target_length' has unsupported type {other}."),
+                };
+                if (targetLength32 is not null)
+                {
+                    targetLength32.Backing[0] = 1;
+                }
+                else
+                {
+                    targetLength64!.Backing[0] = 1;
+                }
+
+                OrtValue targetsDevice = targets64?.Device ?? targets32!.Device;
+                OrtValue targetLengthDevice = targetLength64?.Device ?? targetLength32!.Device;
+                OrtValue targetsHost = targets64?.Host ?? targets32!.Host;
+                OrtValue targetLengthHost = targetLength64?.Host ?? targetLength32!.Host;
+
+                Binding.BindInput("encoder_outputs", encoderOutputs.Device);
+                Binding.BindInput("targets", targetsDevice);
+                Binding.BindInput("target_length", targetLengthDevice);
+                Binding.BindInput("input_states_1", state1In.Device);
+                Binding.BindInput("input_states_2", state2In.Device);
+
+                // Output-bind order must match BoundOutputNames. Host-bound BindOutput targets stay
+                // zeroed on TRT-RTX, so every output is device-bound and fetched.
+                var outputNames = new List<string>(4) { "outputs" };
+                Binding.BindOutputToDevice("outputs", OrtMemoryInfo.DefaultInstance);
+                if (session.OutputMetadata.ContainsKey("prednet_lengths"))
+                {
+                    outputNames.Add("prednet_lengths");
+                    Binding.BindOutputToDevice("prednet_lengths", OrtMemoryInfo.DefaultInstance);
+                }
+
+                outputNames.Add("output_states_1");
+                Binding.BindOutputToDevice("output_states_1", OrtMemoryInfo.DefaultInstance);
+                outputNames.Add("output_states_2");
+                Binding.BindOutputToDevice("output_states_2", OrtMemoryInfo.DefaultInstance);
+                BoundOutputNames = [.. outputNames];
+
+                hostInputs = [encoderOutputs.Host, targetsHost, targetLengthHost, state1In.Host, state2In.Host];
+                deviceInputs = [encoderOutputs.Device, targetsDevice, targetLengthDevice, state1In.Device, state2In.Device];
             }
-            else
+            catch
             {
-                targets64 = new DeviceBoundTensor<long>(allocator, [1, 1]);
+                // A mid-construction allocation/bind failure must not leak the binding,
+                // run options, or any device tensors allocated so far.
+                Dispose();
+                throw;
             }
-
-            if (int32TargetLength)
-            {
-                targetLength32 = new DeviceBoundTensor<int>(allocator, [1]);
-                targetLength32.Backing[0] = 1;
-            }
-            else
-            {
-                targetLength64 = new DeviceBoundTensor<long>(allocator, [1]);
-                targetLength64.Backing[0] = 1;
-            }
-
-            OrtValue targetsDevice = targets64?.Device ?? targets32!.Device;
-            OrtValue targetLengthDevice = targetLength64?.Device ?? targetLength32!.Device;
-            OrtValue targetsHost = targets64?.Host ?? targets32!.Host;
-            OrtValue targetLengthHost = targetLength64?.Host ?? targetLength32!.Host;
-
-            Binding.BindInput("encoder_outputs", encoderOutputs.Device);
-            Binding.BindInput("targets", targetsDevice);
-            Binding.BindInput("target_length", targetLengthDevice);
-            Binding.BindInput("input_states_1", state1In.Device);
-            Binding.BindInput("input_states_2", state2In.Device);
-
-            // Output-bind order must match BoundOutputNames. Host-bound BindOutput targets stay
-            // zeroed on TRT-RTX, so every output is device-bound and fetched.
-            var outputNames = new List<string>(4) { "outputs" };
-            Binding.BindOutputToDevice("outputs", OrtMemoryInfo.DefaultInstance);
-            if (session.OutputMetadata.ContainsKey("prednet_lengths"))
-            {
-                outputNames.Add("prednet_lengths");
-                Binding.BindOutputToDevice("prednet_lengths", OrtMemoryInfo.DefaultInstance);
-            }
-
-            outputNames.Add("output_states_1");
-            Binding.BindOutputToDevice("output_states_1", OrtMemoryInfo.DefaultInstance);
-            outputNames.Add("output_states_2");
-            Binding.BindOutputToDevice("output_states_2", OrtMemoryInfo.DefaultInstance);
-            BoundOutputNames = [.. outputNames];
-
-            hostInputs = [encoderOutputs.Host, targetsHost, targetLengthHost, state1In.Host, state2In.Host];
-            deviceInputs = [encoderOutputs.Device, targetsDevice, targetLengthDevice, state1In.Device, state2In.Device];
         }
 
         internal OrtIoBinding Binding { get; }
@@ -419,6 +454,15 @@ internal sealed class ParakeetTdtGreedyDecoder : IDisposable
 
         private static void CopyTensor(Tensor<float> source, float[] destination)
         {
+            // A larger output would throw mid-copy and a smaller one would leave stale tail
+            // values in the predictor state; both mean the export no longer matches the
+            // declared state shape, so fail before either can happen.
+            if (source.Length != destination.Length)
+            {
+                throw new InvalidOperationException(
+                    $"Parakeet decoder output state has {source.Length} elements; expected {destination.Length}.");
+            }
+
             if (source is DenseTensor<float> dense)
             {
                 dense.Buffer.Span.CopyTo(destination);
@@ -434,15 +478,16 @@ internal sealed class ParakeetTdtGreedyDecoder : IDisposable
 
         public void Dispose()
         {
-            Binding.Dispose();
-            RunOptions.Dispose();
-            encoderOutputs.Dispose();
+            // Null-tolerant: also used to clean up a partially constructed instance.
+            Binding?.Dispose();
+            RunOptions?.Dispose();
+            encoderOutputs?.Dispose();
             targets64?.Dispose();
             targets32?.Dispose();
             targetLength64?.Dispose();
             targetLength32?.Dispose();
-            state1In.Dispose();
-            state2In.Dispose();
+            state1In?.Dispose();
+            state2In?.Dispose();
         }
     }
 }

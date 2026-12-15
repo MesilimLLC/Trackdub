@@ -137,7 +137,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
                 ModelId = request.ModelId,
                 Variant = request.Variant,
                 AdditionalTrtEncoderOptions = ParakeetTdtOnnxAudioTranscriptionEngine.TrtEncoderOptions,
-                AdditionalTrtDecoderOptions = ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(decoderJointPath),
+                AdditionalTrtDecoderOptions = ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptionsForProvider(request.ExecutionProvider, decoderJointPath),
             }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderJointPath })
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);

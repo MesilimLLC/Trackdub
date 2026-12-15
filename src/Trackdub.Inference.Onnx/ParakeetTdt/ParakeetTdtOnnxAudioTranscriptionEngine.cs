@@ -52,35 +52,54 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
     internal static IReadOnlyDictionary<string, string> BuildTrtDecoderOptions(string decoderModelPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(decoderModelPath);
-        return DecoderTrtOptionsCache.GetOrAdd(Path.GetFullPath(decoderModelPath), static path =>
-        {
-            using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL };
-            using InferenceSession session = new(path, options);
-            IReadOnlyDictionary<string, NodeMetadata> meta = session.InputMetadata;
-            int encoderHidden = meta.TryGetValue("encoder_outputs", out NodeMetadata? encMeta)
-                && encMeta.Dimensions.Length >= 2 && encMeta.Dimensions[1] > 0
-                    ? encMeta.Dimensions[1]
-                    : 1024;
-            int[] stateDims = meta.TryGetValue("input_states_1", out NodeMetadata? stateMeta)
-                ? stateMeta.Dimensions
-                : [];
-            int stateLayers = stateDims.Length >= 1 && stateDims[0] > 0 ? stateDims[0] : 2;
-            int stateHidden = stateDims.Length >= 3 && stateDims[2] > 0 ? stateDims[2] : 640;
-
-            string shapes =
-                $"encoder_outputs:1x{encoderHidden}x1,"
-                + "targets:1x1,"
-                + "target_length:1,"
-                + $"input_states_1:{stateLayers}x1x{stateHidden},"
-                + $"input_states_2:{stateLayers}x1x{stateHidden}";
-            return new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["trt_profile_min_shapes"] = shapes,
-                ["trt_profile_opt_shapes"] = shapes,
-                ["trt_profile_max_shapes"] = shapes,
-            };
-        });
+        string fullPath = Path.GetFullPath(decoderModelPath);
+        // Include the content digest so a model repaired or replaced at the same path gets a
+        // fresh profile instead of reusing the previous export's hidden/state dimensions.
+        string cacheKey = string.Concat(fullPath, "\n", SessionPoolKey.HashModelContent(fullPath) ?? "path-identity");
+        return DecoderTrtOptionsCache.GetOrAdd(cacheKey, _ => ReadTrtDecoderOptions(fullPath));
     }
+
+    private static IReadOnlyDictionary<string, string> ReadTrtDecoderOptions(string path)
+    {
+        using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL };
+        using InferenceSession session = new(path, options);
+        IReadOnlyDictionary<string, NodeMetadata> meta = session.InputMetadata;
+        int[] encoderDims = meta.TryGetValue("encoder_outputs", out NodeMetadata? encMeta)
+            ? encMeta.Dimensions
+            : [];
+        int[] stateDims = meta.TryGetValue("input_states_1", out NodeMetadata? stateMeta)
+            ? stateMeta.Dimensions
+            : [];
+        return BuildTrtDecoderOptions(encoderDims, stateDims);
+    }
+
+    internal static IReadOnlyDictionary<string, string> BuildTrtDecoderOptions(int[] encoderDims, int[] stateDims)
+    {
+        int encoderHidden = encoderDims.Length >= 2 && encoderDims[1] > 0 ? encoderDims[1] : 1024;
+        int stateLayers = stateDims.Length >= 1 && stateDims[0] > 0 ? stateDims[0] : 2;
+        int stateHidden = stateDims.Length >= 3 && stateDims[2] > 0 ? stateDims[2] : 640;
+
+        string shapes =
+            $"encoder_outputs:1x{encoderHidden}x1,"
+            + "targets:1x1,"
+            + "target_length:1,"
+            + $"input_states_1:{stateLayers}x1x{stateHidden},"
+            + $"input_states_2:{stateLayers}x1x{stateHidden}";
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["trt_profile_min_shapes"] = shapes,
+            ["trt_profile_opt_shapes"] = shapes,
+            ["trt_profile_max_shapes"] = shapes,
+        };
+    }
+
+    /// <summary>TRT profiles are only consumed by TensorRT providers; building them for CPU/CUDA
+    /// would open the decoder model for no benefit and could fail an otherwise valid run.</summary>
+    internal static IReadOnlyDictionary<string, string>? BuildTrtDecoderOptionsForProvider(
+        ExecutionProviderKind provider, string decoderModelPath) =>
+        provider is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt
+            ? BuildTrtDecoderOptions(decoderModelPath)
+            : null;
 
     private readonly IRuntimePlanner runtimePlanner = runtimePlanner ?? throw new ArgumentNullException(nameof(runtimePlanner));
     private readonly BenchmarkModelPathResolver modelPathResolver = modelPathResolver ?? throw new ArgumentNullException(nameof(modelPathResolver));
@@ -164,15 +183,13 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
                 ModelId = plan.ModelId,
                 Variant = plan.Variant,
                 AdditionalTrtEncoderOptions = TrtEncoderOptions,
-                AdditionalTrtDecoderOptions = BuildTrtDecoderOptions(paths.DecoderJointPath),
+                AdditionalTrtDecoderOptions = BuildTrtDecoderOptionsForProvider(plan.ExecutionProvider.Value, paths.DecoderJointPath),
             }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = paths.EncoderPath, Decoder = paths.DecoderJointPath })
             .ConfigureAwait(false);
-        ExecutionProviderKind? effectiveProvider = string.Equals(
-            sessions.SelectedProvider,
-            ProviderNames.FormatProviderLabel(ExecutionProviderKind.TensorRTRtx),
-            StringComparison.Ordinal)
-            ? ExecutionProviderKind.TensorRTRtx
-            : plan.ExecutionProvider;
+        // SelectedProvider is the effective (post-fallback) provider; never substitute the
+        // requested plan provider, or a TRT-RTX request that fell back would be mislabelled
+        // and the decoder would attempt device-bound runs on a non-TRT session.
+        ExecutionProviderKind? effectiveProvider = ParakeetTdtGreedyDecoder.ResolveProviderHint(sessions.SelectedProvider);
         using var decoder = new ParakeetTdtGreedyDecoder(sessions.DecoderJointSession, vocab, effectiveProvider);
 
         SpeechRegion[] ordered = regions

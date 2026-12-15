@@ -108,7 +108,6 @@ internal sealed class DeepFilterNetModelSessions(
                 EngineFamily = engineFamily,
                 Provider = provider,
                 CancellationToken = cancellationToken,
-                AdditionalTrtOptions = DeepFilterNetTrtProfiles.ForPrefix(prefix),
             }, cachePath)
             .ConfigureAwait(false);
         return (lease, stateInputs, stateOutputs);

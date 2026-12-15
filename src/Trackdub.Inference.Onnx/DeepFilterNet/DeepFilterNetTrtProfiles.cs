@@ -16,15 +16,6 @@ internal static class DeepFilterNetTrtProfiles
     internal static readonly IReadOnlyDictionary<string, string> ErbDec = BuildErbDec();
     internal static readonly IReadOnlyDictionary<string, string> DfDec = BuildDfDec();
 
-    internal static IReadOnlyDictionary<string, string>? ForPrefix(string prefix) =>
-        prefix switch
-        {
-            "enc" => Enc,
-            "erb" => ErbDec,
-            "df" => DfDec,
-            _ => null,
-        };
-
     internal static IReadOnlyDictionary<string, string>? ForInputNames(IReadOnlySet<string> inputNames)
     {
         if (inputNames.Contains("feat_erb") && inputNames.Contains("feat_spec") && inputNames.Contains("state_in_enc_0"))
