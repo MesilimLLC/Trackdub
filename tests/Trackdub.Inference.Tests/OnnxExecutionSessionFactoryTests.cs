@@ -1218,7 +1218,7 @@ public sealed class OnnxExecutionSessionFactoryTests
 
         object? raw = method.Invoke(
             null,
-            [session, ExecutionProviderKind.Cpu, false]);
+            [session, ExecutionProviderKind.Cpu, false, false]);
         Assert.Equal(ExecutionProviderKind.Cpu, Assert.IsType<ExecutionProviderKind>(raw));
     }
 
@@ -1232,7 +1232,7 @@ public sealed class OnnxExecutionSessionFactoryTests
 
         object? raw = method.Invoke(
             null,
-            [session, ExecutionProviderKind.TensorRTRtx, false]);
+            [session, ExecutionProviderKind.TensorRTRtx, false, false]);
         Assert.Equal(ExecutionProviderKind.Cpu, Assert.IsType<ExecutionProviderKind>(raw));
     }
 
@@ -1397,7 +1397,7 @@ public sealed class OnnxExecutionSessionFactoryTests
 
         object? raw = method.Invoke(
             null,
-            [session, ExecutionProviderKind.Cuda, false]);
+            [session, ExecutionProviderKind.Cuda, false, false]);
         Assert.Equal(ExecutionProviderKind.Cuda, Assert.IsType<ExecutionProviderKind>(raw));
     }
 
@@ -1411,7 +1411,7 @@ public sealed class OnnxExecutionSessionFactoryTests
 
         object? raw = method.Invoke(
             null,
-            [session, ExecutionProviderKind.Dnnl, false]);
+            [session, ExecutionProviderKind.Dnnl, false, false]);
         Assert.Equal(ExecutionProviderKind.Cpu, Assert.IsType<ExecutionProviderKind>(raw));
     }
 

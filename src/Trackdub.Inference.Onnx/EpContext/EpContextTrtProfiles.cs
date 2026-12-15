@@ -2,6 +2,7 @@ using Microsoft.ML.OnnxRuntime;
 using Trackdub.Inference.Onnx.Whisper;
 using Trackdub.Inference.Onnx.Madlad;
 using Trackdub.Inference.Onnx.NemotronAsr;
+using Trackdub.Inference.Onnx.ParakeetTdt;
 using Trackdub.Inference.Onnx.Qwen3Asr;
 using Trackdub.Inference.Onnx.SortFormer;
 
@@ -29,8 +30,13 @@ internal static class EpContextTrtProfiles
         IReadOnlyCollection<string> inputNames;
         try
         {
-            // Metadata only: a CPU session never touches the TRT plugin.
-            using InferenceSession session = new(sourceModelPath);
+            // Metadata only: a CPU session never touches the TRT plugin. Disable graph rewrites
+            // so FP16 exports don't fail Windows ML CPU session initialization.
+            using var optionsForMetadata = new SessionOptions
+            {
+                GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL,
+            };
+            using InferenceSession session = new(sourceModelPath, optionsForMetadata);
             inputNames = session.InputMetadata.Keys.ToArray();
             // No-past whisper decoder: the hidden width comes from the declared dims, so the
             // profile needs the opened session, not just names.
@@ -39,6 +45,13 @@ internal static class EpContextTrtProfiles
             {
                 return WhisperOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(sourceModelPath);
             }
+
+            if (session.InputMetadata.Count == 1
+                && session.InputMetadata.TryGetValue("input_features", out NodeMetadata? featuresMeta))
+            {
+                int melBins = ResolveWhisperMelBins(sourceModelPath, featuresMeta);
+                return WhisperOnnxAudioTranscriptionEngine.BuildTrtEncoderOptions(melBins);
+            }
         }
         catch (OnnxRuntimeException)
         {
@@ -46,6 +59,25 @@ internal static class EpContextTrtProfiles
         }
 
         return Resolve(inputNames);
+    }
+
+    private static int ResolveWhisperMelBins(string sourceModelPath, NodeMetadata featuresMeta)
+    {
+        if (featuresMeta.Dimensions.Length >= 2 && featuresMeta.Dimensions[1] > 0)
+        {
+            return featuresMeta.Dimensions[1];
+        }
+
+        string? modelDir = Path.GetDirectoryName(Path.GetFullPath(sourceModelPath));
+        if (string.IsNullOrEmpty(modelDir))
+        {
+            return 80;
+        }
+
+        string candidateRoot = string.Equals(Path.GetFileName(modelDir), "onnx", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(modelDir) ?? modelDir
+            : modelDir;
+        return WhisperOnnxAudioTranscriptionEngine.ReadMelBins(candidateRoot);
     }
 
     internal static IReadOnlyDictionary<string, string>? Resolve(IReadOnlyCollection<string> inputNames)
@@ -59,6 +91,11 @@ internal static class EpContextTrtProfiles
         if (names.Contains("processed_signal") && names.Contains("cache_last_channel"))
         {
             return NemotronAsrEncoderTrtProfiles.BuildOptions(hasPromptInput: names.Contains("prompt_index"));
+        }
+
+        if (names.Count == 2 && names.Contains("audio_signal") && names.Contains("length"))
+        {
+            return ParakeetTdtOnnxAudioTranscriptionEngine.TrtEncoderOptions;
         }
 
         return null;

@@ -160,7 +160,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         {
             GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
                 modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
-                plan.ModelRevisionHash, cancellationToken).ConfigureAwait(false);
+                plan.ModelRevisionHash, cancellationToken, engineFamily: EngineFamilyName).ConfigureAwait(false);
             using GenAiModelLease modelLease = await GenAiModelPool.Shared
                 .GetLeaseAsync(modelKey, cancellationToken).ConfigureAwait(false);
             using IDisposable? executionAdmission = await CpuExecutionAdmission.Shared

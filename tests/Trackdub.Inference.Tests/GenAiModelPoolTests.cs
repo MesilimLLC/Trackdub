@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.ML.OnnxRuntimeGenAI;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx;
@@ -27,8 +28,9 @@ public class GenAiModelPoolTests
         string? modelId = "m1",
         string? variant = "v1",
         int? deviceId = null,
-        string root = "/models/root") =>
-        new(identity, modelId, variant, provider, deviceId, estimatedMb, root);
+        string root = "/models/root",
+        string? engineFamily = null) =>
+        new(identity, modelId, variant, provider, deviceId, estimatedMb, root, engineFamily: engineFamily);
 
     private static TaskCompletionSource StartSignal(
         ConcurrentDictionary<string, TaskCompletionSource> starts,
@@ -503,6 +505,40 @@ public class GenAiModelPoolTests
     }
 
     [Fact]
+    public async Task StageEndEviction_RetainsGenAiResidentByEngineFamily()
+    {
+        using var admission = NewAdmissionPool(hostBudgetMb: 200);
+        var resources = new Dictionary<string, FakeGenAiModelResource>(StringComparer.Ordinal);
+        using var pool = new GenAiModelPool(
+            admission,
+            (key, _) =>
+            {
+                var resource = new FakeGenAiModelResource();
+                resources.Add(key.ModelRootIdentity, resource);
+                return Task.FromResult<IGenAiModelResource>(resource);
+            },
+            maxEntries: 2);
+        GenAiModelKey retainedKey = Key(
+            "retained", estimatedMb: 40, modelId: "shared", variant: "fp16", engineFamily: "next-engine");
+        GenAiModelKey otherFamilyKey = Key(
+            "other", estimatedMb: 40, modelId: "shared", variant: "fp16", engineFamily: "other-engine");
+        Assert.Equal("next-engine", retainedKey.EngineFamily);
+        Assert.Equal("other-engine", otherFamilyKey.EngineFamily);
+
+        using (await pool.GetLeaseAsync(retainedKey, CancellationToken.None)) { }
+        using (await pool.GetLeaseAsync(otherFamilyKey, CancellationToken.None)) { }
+
+        Assert.Equal(1, admission.EvictIdleExternalReservationsExcept(
+            new StageModelResidency("next-engine", "shared", "fp16", ExecutionProviderKind.Cpu)));
+        Assert.Equal(0, resources[retainedKey.ModelRootIdentity].DisposeCount);
+        Assert.Equal(1, resources[otherFamilyKey.ModelRootIdentity].DisposeCount);
+
+        using GenAiModelLease retainedAgain = await pool.GetLeaseAsync(retainedKey, CancellationToken.None);
+        Assert.Same(resources[retainedKey.ModelRootIdentity], retainedAgain.Resource);
+        Assert.Equal(2, resources.Count);
+    }
+
+    [Fact]
     public async Task OnnxAdmission_CannotEvictBusyGenAi_UntilLeaseReleased()
     {
         using var admission = NewAdmissionPool(hostBudgetMb: 100);
@@ -568,12 +604,15 @@ public class GenAiModelPoolTests
             var c = GenAiModelKey.Create(temp, ExecutionProviderKind.DirectMl, "qwen", "bf16");
             var d = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "other", "bf16");
             var e = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "qwen", "int8");
+            var f = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "qwen", "bf16", engineFamily: "phi-genai");
+            var g = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "qwen", "bf16", engineFamily: "qwen-genai");
 
             Assert.Equal(a, b);   // id/variant casing normalized
             Assert.Equal(a.GetHashCode(), b.GetHashCode());
             Assert.NotEqual(a, c); // provider discriminates
             Assert.NotEqual(a, d); // model id discriminates
             Assert.NotEqual(a, e); // variant discriminates
+            Assert.NotEqual(f, g); // engine family discriminates external-resident retention
 
             var otherRoot = GenAiModelKey.Create(
                 Path.Join(temp, "sub"), ExecutionProviderKind.Cpu, "qwen", "bf16");

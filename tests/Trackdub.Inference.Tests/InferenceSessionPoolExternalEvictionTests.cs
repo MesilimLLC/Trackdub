@@ -12,10 +12,10 @@ public sealed class InferenceSessionPoolExternalEvictionTests
     {
         using var pool = new InferenceSessionPool(maxSessions: 8, hostMemoryBudgetMb: 200);
         using ExternalMemoryReservation retained = await pool.ReserveExternalAsync(
-            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "next-model", Variant: "fp16"),
+            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "next-model", Variant: "fp16", EngineFamily: "next-engine"),
             CancellationToken.None);
         ExternalMemoryReservation evicted = await pool.ReserveExternalAsync(
-            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "old-model", Variant: "fp16"),
+            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "next-model", Variant: "fp16", EngineFamily: "other-engine"),
             CancellationToken.None);
         int retainedCallbackCalls = 0;
         int evictedCallbackCalls = 0;
@@ -40,6 +40,29 @@ public sealed class InferenceSessionPoolExternalEvictionTests
         Assert.Equal(1, evictedCallbackCalls);
         Assert.True(await retained.TrySetIdleEvictionCallbackAsync(() => false));
         Assert.False(await evicted.TrySetIdleEvictionCallbackAsync(() => false));
+    }
+
+    [Fact]
+    public async Task EvictIdleExternalReservationsExcept_EvictsReservationWithUnknownEngineFamily()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 8, hostMemoryBudgetMb: 100);
+        using ExternalMemoryReservation unclassified = await pool.ReserveExternalAsync(
+            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "next-model", Variant: "fp16"),
+            CancellationToken.None);
+        int callbackCalls = 0;
+        Assert.True(await unclassified.TrySetIdleEvictionCallbackAsync(() =>
+        {
+            callbackCalls++;
+            unclassified.Dispose();
+            return true;
+        }));
+
+        int evicted = pool.EvictIdleExternalReservationsExcept(new(
+            "next-engine", "next-model", "fp16", ExecutionProviderKind.Cpu));
+
+        Assert.Equal(1, evicted);
+        Assert.Equal(1, callbackCalls);
+        Assert.False(await unclassified.TrySetIdleEvictionCallbackAsync(() => false));
     }
 
     [Fact]

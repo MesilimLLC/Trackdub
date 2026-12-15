@@ -105,22 +105,46 @@ public sealed class WorkerTuningRefreshTests
 public sealed class DnnlPlacementResolutionTests
 {
     [Fact]
-    public void Missing_metadata_with_verified_provider_reports_dnnl() =>
+    public void Pooled_selection_with_missing_metadata_uses_its_cpu_fallback_disabled_state()
+    {
+        using var options = new Microsoft.ML.OnnxRuntime.SessionOptions();
+        var selection = new OnnxExecutionSessionFactory.SessionOptionsSelection(
+            options,
+            Trackdub.Domain.ExecutionProviderKind.Dnnl)
+        {
+            CpuFallbackDisabled = true,
+        };
+
         Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Dnnl,
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement(null, () => true, selection));
+        Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement(null, () => false, selection));
+    }
+
+    [Fact]
+    public void Missing_metadata_with_verified_provider_and_cpu_fallback_disabled_reports_dnnl() =>
+        Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Dnnl,
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement(null, () => true, cpuFallbackDisabled: true));
+
+    [Fact]
+    public void Missing_metadata_with_cpu_fallback_available_reports_cpu_even_if_smoke_passed() =>
+        Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
             OnnxExecutionSessionFactory.ResolveDnnlPlacement(null, () => true));
 
     [Fact]
     public void Missing_metadata_with_unverified_provider_reports_cpu() =>
         Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
-            OnnxExecutionSessionFactory.ResolveDnnlPlacement(null, () => false));
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement(null, () => false, cpuFallbackDisabled: true));
 
     [Fact]
     public void All_null_device_entries_are_unavailable_metadata_not_cpu_evidence()
     {
         Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Dnnl,
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement([null], () => true, cpuFallbackDisabled: true));
+        Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
             OnnxExecutionSessionFactory.ResolveDnnlPlacement([null], () => true));
         Assert.Equal(Trackdub.Domain.ExecutionProviderKind.Cpu,
-            OnnxExecutionSessionFactory.ResolveDnnlPlacement([null], () => false));
+            OnnxExecutionSessionFactory.ResolveDnnlPlacement([null], () => false, cpuFallbackDisabled: true));
     }
 
     [Fact]
