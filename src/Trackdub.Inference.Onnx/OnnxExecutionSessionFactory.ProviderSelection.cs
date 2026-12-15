@@ -138,6 +138,9 @@ internal static partial class OnnxExecutionSessionFactory
         /// produced by <see cref="CreateSessionOptions"/>. Pool keys derive from this snapshot.
         /// </summary>
         public InferenceTuningValues? Tuning { get; init; }
+
+        /// <summary>True when this session's options disable CPU EP fallback.</summary>
+        public bool CpuFallbackDisabled { get; init; }
     }
 
     /// <summary>
@@ -372,12 +375,19 @@ internal static partial class OnnxExecutionSessionFactory
         ExecutionProviderKind selectedProvider = DnnlSessionOptionsExtensions.AppendDnnlOrFallback(
             options,
             out string? failureReason);
-        return selectedProvider is ExecutionProviderKind.Dnnl
-            ? new SessionOptionsSelection(options, selectedProvider)
-            : new SessionOptionsSelection(
+        if (selectedProvider is not ExecutionProviderKind.Dnnl)
+        {
+            return new SessionOptionsSelection(
                 options,
                 ExecutionProviderKind.Cpu,
                 $"Requested dnnl but AppendExecutionProvider_Dnnl failed: {failureReason ?? "unknown failure"}");
+        }
+
+        // Legacy ORT builds do not expose per-session input-device metadata. Disabling CPU
+        // fallback makes a successfully-created oneDNN session evidence that unsupported
+        // nodes were not silently placed on CPU.
+        options.AddSessionConfigEntry("session.disable_cpu_ep_fallback", "1");
+        return new SessionOptionsSelection(options, selectedProvider) { CpuFallbackDisabled = true };
     }
 
     private static SessionOptionsSelection CreateTensorRtRtxSelection(

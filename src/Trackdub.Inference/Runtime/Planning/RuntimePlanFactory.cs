@@ -43,9 +43,11 @@ internal sealed class RuntimePlanFactory
         IReadOnlyList<ExecutionProviderKind> orderedProviders = GetOrderedProviders(
             requirements,
             candidate.Entry,
+            hardwareProfile,
             preferredExecutionProvider,
             requirePreferredExecutionProvider,
-            preferMigraphxOnAmdGpu);
+            preferMigraphxOnAmdGpu,
+            devices);
         StageRuntimePlan? earlyExit = TryGetBlockedEarlyExit(stage, orderedProviders, candidate, preferredExecutionProvider, requirePreferredExecutionProvider);
         if (earlyExit is not null) return earlyExit;
 
@@ -202,9 +204,11 @@ internal sealed class RuntimePlanFactory
         IReadOnlyList<ExecutionProviderKind> orderedProviders = GetOrderedProviders(
             requirements,
             candidate.Entry,
+            hardwareProfile,
             preferredExecutionProvider,
             requirePreferredExecutionProvider,
-            preferMigraphxOnAmdGpu);
+            preferMigraphxOnAmdGpu,
+            devices);
         StageRuntimePlan? earlyExit = TryGetBlockedEarlyExit(stage, orderedProviders, candidate, preferredExecutionProvider, requirePreferredExecutionProvider);
         if (earlyExit is not null) return earlyExit;
 
@@ -362,7 +366,11 @@ internal sealed class RuntimePlanFactory
             };
         }
 
-        if (provider is not ExecutionProviderKind.Cpu && !availability.IsAvailable)
+        // CPU is normally reported available unconditionally, so an unavailable CPU entry means
+        // every CPU device was excluded for this run. Skip it like any other unavailable provider
+        // so the replan can continue to the next eligible provider (for example DirectML) instead
+        // of returning a CPU plan with no device index that the fallback loop cannot retry.
+        if (!availability.IsAvailable)
         {
             if (requirePreferredExecutionProvider)
             {
@@ -538,9 +546,11 @@ internal sealed class RuntimePlanFactory
     private static IReadOnlyList<ExecutionProviderKind> GetOrderedProviders(
         StageRuntimeRequirements requirements,
         BundledModelManifestEntry entry,
+        HardwareProfile hardwareProfile,
         ExecutionProviderKind? preferredExecutionProvider,
         bool requirePreferredExecutionProvider,
-        bool preferMigraphxOnAmdGpu)
+        bool preferMigraphxOnAmdGpu,
+        IReadOnlyList<DeviceEntry>? devices)
     {
         IReadOnlyList<ExecutionProviderKind> allowedProviders = ResolveAllowedProviders(requirements, entry);
         if (requirePreferredExecutionProvider && preferredExecutionProvider is ExecutionProviderKind requiredProvider)
@@ -563,7 +573,12 @@ internal sealed class RuntimePlanFactory
             .OrderByDescending(provider => provider == preferredExecutionProvider)
             .ToArray();
 
-        return MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu);
+        IReadOnlyList<ExecutionProviderKind> amdOrdered =
+            MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu);
+        return QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
+            amdOrdered,
+            QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(hardwareProfile, devices),
+            preferredExecutionProvider);
     }
 
     private static IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(

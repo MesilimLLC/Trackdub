@@ -514,8 +514,15 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
 
         foreach (ExecutionProviderAvailability availability in availabilities)
         {
+            // CPU-only providers must land on the CPU entry (ResolvePlanDevice skips accelerator
+            // entries that also advertise Cpu, as Linux AMD GPUs do), so an unexcluded GPU that
+            // advertises Cpu cannot keep the CPU route eligible after the real CPU device is
+            // excluded.
             bool hasEligibleDevice = devicesByProvider.TryGetValue(availability.Provider, out var providerDevices)
-                && providerDevices.Any(device => !excludedIndices.Contains(device.DeviceIndex));
+                && providerDevices.Any(device =>
+                    !excludedIndices.Contains(device.DeviceIndex) &&
+                    (availability.Provider is not (ExecutionProviderKind.Cpu or ExecutionProviderKind.Dnnl) ||
+                     device.Kind == DeviceKind.Cpu));
 
             // The Linux OpenVINO catalog append chooses a device by type (NPU, GPU, CPU), not by
             // the planner's device index, so it could still land on an excluded device. Suppress

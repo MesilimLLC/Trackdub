@@ -78,3 +78,4 @@ This writes `champion_record.json` (model, component, champion path and SHA-256,
 
 - Never flip `qnn`, `openvino`, or `vitisai` into `bundled-models.manifest.json` `supported_providers` or `recipe_bindings` from static `winml analyze` alone.
 - Only commit manifest NPU entries after live execution/accuracy/latency verification on target hardware (Snapdragon X for `qnn`, Intel Core Ultra for `openvino`, AMD Ryzen AI for `vitisai`).
+- See [qualcomm-qnn-arm64-findings.md](qualcomm-qnn-arm64-findings.md) for live Snapdragon X2 Elite (`X2E88100`) QNN HTP, Adreno DirectML, and Oryon ARM64 CPU measurements, HTP option tuning, and symbolic-dimension findings.

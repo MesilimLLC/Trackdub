@@ -134,7 +134,6 @@ internal static partial class OnnxExecutionSessionFactory
         using var optionsHolder = new SessionOptionsDisposeHolder(optionsSelection.Options);
         SessionOptionsSelection leaseSelection = optionsSelection;
         bool useCatalogDevicePolicy = ProviderNames.ShouldUseCatalogDevicePolicy(devicePolicy, optionsSelection.SelectedProvider);
-        ExecutionProviderKind optionsSelectedProvider = optionsSelection.SelectedProvider;
 
         SessionLease? poolLease = null;
         try
@@ -160,7 +159,6 @@ internal static partial class OnnxExecutionSessionFactory
                                 },
                                 ct);
                         leaseSelection = selection;
-                        optionsSelectedProvider = selection.SelectedProvider;
                         useCatalogDevicePolicy = ProviderNames.ShouldUseCatalogDevicePolicy(devicePolicy, selection.SelectedProvider);
                         if (!ReferenceEquals(selection.Options, optionsHolder.Current))
                         {
@@ -169,20 +167,20 @@ internal static partial class OnnxExecutionSessionFactory
 
                         // Report where ORT actually placed the graph: a device EP that initialised
                         // but left every node on the CPU must be charged to host RAM.
-                        ExecutionProviderKind placed = ResolveEffectiveProviderKindFromSession(
+                        ExecutionProviderKind placed = ResolveEffectiveProviderSelectionFromSession(
                             session,
-                            selection.SelectedProvider,
-                            useCatalogDevicePolicy);
+                            selection,
+                            useCatalogDevicePolicy).Provider;
                         TensorRtRtxTeardownGuard.ReconcileTracking(session, placed);
                         return Task.FromResult(new CreatedPoolSession(session, placed));
                     },
                     request.CancellationToken)
                 .ConfigureAwait(false);
 
-            ExecutionProviderKind effectiveProvider = ResolveEffectiveProviderKindFromSession(
+            ExecutionProviderKind effectiveProvider = ResolveEffectiveProviderSelectionFromSession(
                 poolLease.Session,
-                optionsSelectedProvider,
-                useCatalogDevicePolicy);
+                leaseSelection,
+                useCatalogDevicePolicy).Provider;
             string selectedProvider = ProviderNames.FormatProviderLabel(effectiveProvider);
             string? epFallbackReason = BuildSessionOptionsFallbackReason(request.Provider, effectiveProvider, leaseSelection);
             string? bootstrapDetail = FormatBootstrapDetail(create.BootstrapResult.Detail, epFallbackReason);

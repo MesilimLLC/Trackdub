@@ -72,26 +72,52 @@ internal static partial class OnnxExecutionSessionFactory
         InferenceSession session,
         SessionOptionsSelection selection,
         WindowsMlExecutionDevicePolicy devicePolicy) =>
-        ResolveEffectiveProviderKindFromSession(
+        ResolveEffectiveProviderSelectionFromSession(
+            session,
+            selection,
+            ProviderNames.ShouldUseCatalogDevicePolicy(devicePolicy, selection.SelectedProvider)).Provider;
+
+    internal static EffectiveProviderResolution ResolveEffectiveProviderSelectionFromSession(
+        InferenceSession session,
+        SessionOptionsSelection selection,
+        bool usedCatalogDevicePolicy)
+    {
+        if (selection.SelectedProvider is ExecutionProviderKind.Dnnl)
+        {
+            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session, selection);
+            return new(effective, effective == ExecutionProviderKind.Cpu
+                ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
+                : null);
+        }
+
+        return ResolveEffectiveProviderSelectionFromSession(
             session,
             selection.SelectedProvider,
-            ProviderNames.ShouldUseCatalogDevicePolicy(devicePolicy, selection.SelectedProvider));
+            usedCatalogDevicePolicy,
+            selection.CpuFallbackDisabled);
+    }
 
     internal static ExecutionProviderKind ResolveEffectiveProviderKindFromSession(
         InferenceSession session,
         ExecutionProviderKind optionsSelectedProvider,
-        bool usedCatalogDevicePolicy) =>
-        ResolveEffectiveProviderSelectionFromSession(session, optionsSelectedProvider, usedCatalogDevicePolicy).Provider;
+        bool usedCatalogDevicePolicy,
+        bool cpuFallbackDisabled = false) =>
+        ResolveEffectiveProviderSelectionFromSession(
+            session,
+            optionsSelectedProvider,
+            usedCatalogDevicePolicy,
+            cpuFallbackDisabled).Provider;
 
     internal static EffectiveProviderResolution ResolveEffectiveProviderSelectionFromSession(
         InferenceSession session,
         ExecutionProviderKind optionsSelectedProvider,
-        bool usedCatalogDevicePolicy)
+        bool usedCatalogDevicePolicy,
+        bool cpuFallbackDisabled = false)
     {
         // DNNL can append successfully while ORT places unsupported graph nodes on CPU.
         if (optionsSelectedProvider is ExecutionProviderKind.Dnnl)
         {
-            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session);
+            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session, cpuFallbackDisabled);
             return new(effective, effective == ExecutionProviderKind.Cpu
                 ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
                 : null);
@@ -162,8 +188,21 @@ internal static partial class OnnxExecutionSessionFactory
             or ExecutionProviderKind.OpenVinoCatalog
             or ExecutionProviderKind.VitisAi;
 
-    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(InferenceSession session) =>
-        ResolveDnnlPlacement(ReadDnnlInputDeviceEpNames(session), DnnlReadinessProbe.IsNodePlacementVerified);
+    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(
+        InferenceSession session,
+        bool cpuFallbackDisabled) =>
+        ResolveDnnlPlacement(
+            ReadDnnlInputDeviceEpNames(session),
+            DnnlReadinessProbe.IsNodePlacementVerified,
+            cpuFallbackDisabled);
+
+    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(
+        InferenceSession session,
+        SessionOptionsSelection selection) =>
+        ResolveDnnlPlacement(
+            ReadDnnlInputDeviceEpNames(session),
+            DnnlReadinessProbe.IsNodePlacementVerified,
+            selection);
 
     /// <summary>
     /// EP names ORT reports for the graph inputs. Null means this build exposes no usable input-device
@@ -193,23 +232,32 @@ internal static partial class OnnxExecutionSessionFactory
     /// <summary>
     /// Reported metadata is authoritative: a graph whose inputs are placed on non-oneDNN devices is
     /// CPU. Legacy oneDNN builds report no input-device metadata at all, so absence is not evidence
-    /// of CPU placement; there the process-wide MatMul smoke (CPU fallback disabled) decides whether
-    /// the provider really executes nodes.
+    /// of CPU placement; a session with CPU fallback disabled can use the process-wide MatMul smoke
+    /// to confirm that oneDNN itself executes nodes before it reports that provider.
     /// </summary>
     internal static ExecutionProviderKind ResolveDnnlPlacement(
         IReadOnlyList<string?>? inputDeviceEpNames,
-        Func<bool> isProviderNodePlacementVerified)
+        Func<bool> isProviderNodePlacementVerified,
+        bool cpuFallbackDisabled = false)
     {
         ArgumentNullException.ThrowIfNull(isProviderNodePlacementVerified);
         if (inputDeviceEpNames is null || (inputDeviceEpNames.Count > 0 && inputDeviceEpNames.All(static name => name is null)))
         {
-            return isProviderNodePlacementVerified() ? ExecutionProviderKind.Dnnl : ExecutionProviderKind.Cpu;
+            return cpuFallbackDisabled && isProviderNodePlacementVerified()
+                ? ExecutionProviderKind.Dnnl
+                : ExecutionProviderKind.Cpu;
         }
 
         return inputDeviceEpNames.Any(DnnlOrtProbe.IsDnnlExecutionProviderName)
             ? ExecutionProviderKind.Dnnl
             : ExecutionProviderKind.Cpu;
     }
+
+    internal static ExecutionProviderKind ResolveDnnlPlacement(
+        IReadOnlyList<string?>? inputDeviceEpNames,
+        Func<bool> isProviderNodePlacementVerified,
+        SessionOptionsSelection selection) =>
+        ResolveDnnlPlacement(inputDeviceEpNames, isProviderNodePlacementVerified, selection.CpuFallbackDisabled);
 
     private static string? BuildEpFallbackReason(ExecutionProviderKind requestedProvider, ExecutionProviderKind effectiveProvider) =>
         effectiveProvider != requestedProvider

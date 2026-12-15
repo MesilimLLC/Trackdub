@@ -291,7 +291,8 @@ public static class EpContextArtifact
             foreach ((string key, string value) in providerOptions)
             {
                 if (key.EndsWith("_path", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(key, "enable_cuda_graph", StringComparison.OrdinalIgnoreCase))
+                    string.Equals(key, "enable_cuda_graph", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(key, "nv_persistent_context_memory", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
