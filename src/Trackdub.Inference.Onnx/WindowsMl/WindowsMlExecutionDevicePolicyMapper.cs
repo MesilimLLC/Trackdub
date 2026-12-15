@@ -30,18 +30,7 @@ internal static class WindowsMlExecutionDevicePolicyMapper
     /// </returns>
     internal static bool ApplyIfNeeded(SessionOptions options, WindowsMlExecutionDevicePolicy policy)
     {
-        if (policy == WindowsMlExecutionDevicePolicy.Explicit)
-        {
-            return false;
-        }
-
-        // Extended policies need their own DEFAULT_RENDER / MIN_POWER enum member on the managed
-        // ORT surface; when absent, preserve Explicit-style semantics (no SetEpSelectionPolicy call)
-        // and report that the policy was NOT applied so callers can surface a truthful fallback
-        // reason instead of silently claiming the extended policy took effect. Probes are split
-        // per-policy so a missing DEFAULT_RENDER does not block MinPower and vice versa.
-        if ((policy is WindowsMlExecutionDevicePolicy.DefaultRender && !OrtHasDefaultRender.Value) ||
-            (policy is WindowsMlExecutionDevicePolicy.MinPower && !OrtHasMinPower.Value))
+        if (!CanApply(policy))
         {
             return false;
         }
@@ -49,6 +38,17 @@ internal static class WindowsMlExecutionDevicePolicyMapper
         options.SetEpSelectionPolicy(Map(policy));
         return true;
     }
+
+    /// <summary>
+    /// True when the policy can be represented by this build's managed ORT enum surface and is not
+    /// <see cref="WindowsMlExecutionDevicePolicy.Explicit"/>.
+    /// </summary>
+    // Extended policies need their own DEFAULT_RENDER / MIN_POWER enum member. Probes are split
+    // per-policy so a missing DEFAULT_RENDER does not block MinPower and vice versa.
+    internal static bool CanApply(WindowsMlExecutionDevicePolicy policy) =>
+        policy != WindowsMlExecutionDevicePolicy.Explicit &&
+        !(policy is WindowsMlExecutionDevicePolicy.DefaultRender && !OrtHasDefaultRender.Value) &&
+        !(policy is WindowsMlExecutionDevicePolicy.MinPower && !OrtHasMinPower.Value);
 
     /// <summary>
     /// Single owner: <see cref="ApplyIfNeeded"/> is the entry point used on the public path. Map is
