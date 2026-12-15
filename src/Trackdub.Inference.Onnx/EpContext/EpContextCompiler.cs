@@ -24,6 +24,9 @@ public sealed class EpContextCompiler
         _tensorRtRtxBootstrap = tensorRtRtxBootstrap ?? CreateDefaultBootstrap();
     }
 
+    internal Task<TensorRtRtxBootstrapResult> EnsureRegisteredAsync(CancellationToken cancellationToken = default) =>
+        _tensorRtRtxBootstrap.EnsureRegisteredAsync(allowProviderDownloads: false, cancellationToken);
+
     /// <summary>
     /// Same wiring shape as <c>WindowsExecutionProviderBootstrapper</c>'s default: resolve the
     /// installed bundle under the user-data root. A bare <c>TensorRtRtxPluginService.Shared</c>

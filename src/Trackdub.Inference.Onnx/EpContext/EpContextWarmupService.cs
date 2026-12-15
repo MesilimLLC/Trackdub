@@ -74,6 +74,16 @@ public sealed class EpContextWarmupService : IEpContextWarmupService
         {
             Directory.CreateDirectory(engineCacheDirectory);
         }
+        else
+        {
+#if WINDOWS
+            WindowsMlOnnxRuntimeNativeResolver.EnsureInitialized();
+#endif
+            // Register the TRT-RTX EP plugin before the first TryResolveLoadPath check so
+            // OrtEnv.GetEpDevices() sees NvTensorRTRTXExecutionProvider and existing .epc.onnx
+            // artifacts can be reused instead of recompiling from scratch.
+            _ = await _compiler.EnsureRegisteredAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         var items = new List<EpContextWarmItem>(sources.Count);
         int compiled = 0, reused = 0, skipped = 0, failed = 0;
