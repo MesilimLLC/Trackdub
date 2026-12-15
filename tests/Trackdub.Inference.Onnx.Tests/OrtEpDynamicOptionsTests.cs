@@ -1,11 +1,8 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 
-namespace Trackdub.Inference.Onnx.Tests.WindowsMl;
+namespace Trackdub.Inference.Onnx.Tests;
 
-// Windows TFM only: the WindowsMl folder is compiled out of the net11.0 leg, and the
-// interop targets the Windows ML ORT binding.
-#if WINDOWS
 public sealed class OrtEpDynamicOptionsTests
 {
     // Minimal identity ONNX model (ir_version=7, opset 9, Identity op) — the same bytes as
@@ -19,9 +16,9 @@ public sealed class OrtEpDynamicOptionsTests
     [Fact]
     public void Reflection_surface_is_available_on_the_pinned_binding()
     {
-        // Guards against silent breakage when the WinML package pin moves: a bump that drops
+        // Guards against silent breakage when the ORT/WinML package pin moves: a bump that drops
         // or renames NativeMethods.api_ / OrtApi.SetEpDynamicOptions must fail loudly here.
-        Assert.True(Trackdub.Inference.Onnx.WindowsMl.OrtEpDynamicOptions.IsAvailable);
+        Assert.True(OrtEpDynamicOptions.IsAvailable);
     }
 
     [Fact]
@@ -29,14 +26,34 @@ public sealed class OrtEpDynamicOptionsTests
     {
         using InferenceSession session = CreateIdentitySession();
 
-        bool applied = Trackdub.Inference.Onnx.WindowsMl.OrtEpDynamicOptions.TrySetWorkloadType(
-            session, Trackdub.Inference.Onnx.WindowsMl.OrtEpDynamicOptions.EfficientWorkload,
-            out string? error);
+        bool applied = OrtEpDynamicOptions.TrySetWorkloadType(
+            session, OrtEpDynamicOptions.EfficientWorkload, out string? error);
 
         Assert.True(applied);
         Assert.Null(error);
 
         // The session must still run inference after the dynamic-option call.
+        string inputName = session.InputMetadata.Keys.Single();
+        var tensor = new DenseTensor<float>(new[] { 1 }, false);
+        using var results = session.Run(
+            [NamedOnnxValue.CreateFromTensor(inputName, tensor)]);
+        Assert.Single(results);
+    }
+
+    [Theory]
+    [InlineData("100%")]
+    [InlineData("1")]
+    [InlineData("512M")]
+    public void TrySetWeightStreamingBudget_succeeds_and_session_stays_healthy(string budget)
+    {
+        using InferenceSession session = CreateIdentitySession();
+
+        bool applied = OrtEpDynamicOptions.TrySetWeightStreamingBudget(
+            session, budget, out string? error);
+
+        Assert.True(applied);
+        Assert.Null(error);
+
         string inputName = session.InputMetadata.Keys.Single();
         var tensor = new DenseTensor<float>(new[] { 1 }, false);
         using var results = session.Run(
@@ -51,11 +68,23 @@ public sealed class OrtEpDynamicOptionsTests
 
         // Disposed session cannot be a false positive source here: the handle read is guarded.
         session.Dispose();
-        bool applied = Trackdub.Inference.Onnx.WindowsMl.OrtEpDynamicOptions.TrySetWorkloadType(
+        bool applied = OrtEpDynamicOptions.TrySetWorkloadType(
             session, "Efficient", out string? error);
 
         Assert.False(applied);
         Assert.NotNull(error);
     }
+
+    [Fact]
+    public void TrySetWeightStreamingBudget_disposed_session_returns_false_without_throwing()
+    {
+        using InferenceSession session = CreateIdentitySession();
+        session.Dispose();
+
+        bool applied = OrtEpDynamicOptions.TrySetWeightStreamingBudget(
+            session, "1", out string? error);
+
+        Assert.False(applied);
+        Assert.NotNull(error);
+    }
 }
-#endif

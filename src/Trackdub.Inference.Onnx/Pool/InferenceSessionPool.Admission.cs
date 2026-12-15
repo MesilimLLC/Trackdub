@@ -61,7 +61,7 @@ internal sealed partial class InferenceSessionPool
         long pooled = 0;
         foreach (KeyValuePair<SessionPoolKey, PoolEntry> pair in entries.Where(pair => pair.Value.Bucket == bucket))
         {
-            pooled += ResolveReservationMb(pair.Key);
+            pooled += pair.Value.GetReservationMb(ResolveReservationMb(pair.Key));
         }
 
         long external = 0;
@@ -232,6 +232,11 @@ internal sealed partial class InferenceSessionPool
         // Other buckets have their own budgets (host RAM vs each accelerator).
         while (CurrentReservedMb(bucket) + needMb > BudgetFor(bucket))
         {
+            if (TryShrinkLruIdle(onlyBucket: bucket))
+            {
+                continue;
+            }
+
             PoolEntry? evictedForBudget = TryEvictLruIdle(onlyBucket: bucket);
             if (evictedForBudget is null)
             {
@@ -334,6 +339,7 @@ internal sealed partial class InferenceSessionPool
         public List<KeyValuePair<Guid, ExternalReservationState>>? IdleExternals;
         public bool ReservationBlocked;
         public bool ObservedBlocked;
+        public bool ShrankIdle;
 
         /// <summary>A reservation already held for a resident session is part of the bucket's
         /// current total; only a not-yet-reserved needMb is an additional charge.</summary>
@@ -346,6 +352,7 @@ internal sealed partial class InferenceSessionPool
             IdleExternals = null;
             ReservationBlocked = false;
             ObservedBlocked = false;
+            ShrankIdle = false;
         }
     }
 
@@ -465,6 +472,12 @@ internal sealed partial class InferenceSessionPool
     {
         while (CurrentReservedMb(pass.Bucket) + pass.ChargeMb > BudgetFor(pass.Bucket))
         {
+            if (TryShrinkLruIdle(onlyBucket: pass.Bucket))
+            {
+                pass.ShrankIdle = true;
+                continue;
+            }
+
             PoolEntry? evicted = TryEvictLruIdle(onlyBucket: pass.Bucket);
             if (evicted is null)
             {
@@ -485,6 +498,13 @@ internal sealed partial class InferenceSessionPool
     {
         if (pass.ObservedBlocked)
         {
+            // Try shrinking one unshrunk weight-streaming idle session before evicting anything.
+            if (TryShrinkLruIdle(onlyBucket: pass.Bucket))
+            {
+                pass.ShrankIdle = true;
+                return;
+            }
+
             // Reservations now fit (the loop above may have evicted to get here):
             // evict at most one idle entry per pass. Its real allocation sits inside
             // the observation, so the next pass re-observes lower once that memory
@@ -615,7 +635,7 @@ internal sealed partial class InferenceSessionPool
         // Live-but-unevictable entries (held leases, pins, live externals) get the
         // longer busy bound since their turnover can still unblock the wait; an
         // empty bucket fails on the shorter bound.
-        bool progressed = pass.ToDispose is { Count: > 0 };
+        bool progressed = pass.ToDispose is { Count: > 0 } || pass.ShrankIdle;
         // Turnover that happens outside this loop — a live external released by its
         // owner, or the last live entry going idle without being evicted here — is
         // progress too: the busy bound existed to wait for it, so a live-to-empty

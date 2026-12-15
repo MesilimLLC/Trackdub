@@ -1710,6 +1710,40 @@ public sealed class OnnxExecutionSessionFactoryTests
             Assert.IsType<Trackdub.Inference.Onnx.ExecutionProviders.PortableExecutionProviderBootstrapper>(bootstrapper);
         }
     }
+
+    [Theory]
+    [InlineData("1", "100%")]
+    [InlineData("true", "100%")]
+    [InlineData("on", "100%")]
+    [InlineData("0", "0")]
+    [InlineData("false", "0")]
+    [InlineData("off", "0")]
+    [InlineData("50%", "50%")]
+    [InlineData("512M", "512M")]
+    [InlineData(null, null)]
+    [InlineData("  ", null)]
+    public void ParseWeightStreamingOverride_maps_expected_values(string? input, string? expected)
+    {
+        Assert.Equal(expected, OnnxExecutionSessionFactory.ParseWeightStreamingOverride(input));
+    }
+
+    [Fact]
+    public void IsWeightStreamingEnabled_detects_nonzero_budget()
+    {
+        Assert.False(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(null));
+        Assert.False(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(
+            new Dictionary<string, string>(StringComparer.Ordinal)));
+        Assert.False(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [OrtEpDynamicOptions.WeightStreamingBudgetKey] = "0"
+            }));
+        Assert.True(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [OrtEpDynamicOptions.WeightStreamingBudgetKey] = "100%"
+            }));
+    }
 }
 
 /// <summary>

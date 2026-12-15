@@ -147,6 +147,13 @@ internal sealed record SessionPoolKey
     public bool UseOpenVinoCpuProxy { get; init; }
 
     /// <summary>
+    /// True when the session was built with TensorRT-RTX dynamic weight streaming enabled
+    /// (nonzero <c>nv_weight_streaming_budget</c>), allowing the pool to shrink resident
+    /// weights when idle instead of evicting the session. Not part of key equality.
+    /// </summary>
+    public bool SupportsWeightStreaming { get; init; }
+
+    /// <summary>
     /// Estimated VRAM footprint of this session in MB. Used for VRAM-budget eviction; not part
     /// of key equality.
     /// </summary>

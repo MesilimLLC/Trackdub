@@ -125,8 +125,50 @@ internal static partial class OnnxExecutionSessionFactory
 
         TensorRtRtxDirectMlInterop.Apply(trtOptions, OperatingSystem.IsWindows());
         ApplyCudaGraphOverride(trtOptions, cudaGraphOverride);
+        ApplyWeightStreamingOverride(
+            trtOptions,
+            Environment.GetEnvironmentVariable(WeightStreamingOverrideEnvironmentVariable));
         return trtOptions;
     }
+
+    internal static void ApplyWeightStreamingOverride(IDictionary<string, string> trtOptions, string? overrideValue)
+    {
+        string? budget = ParseWeightStreamingOverride(overrideValue);
+        if (budget is not null)
+        {
+            trtOptions[OrtEpDynamicOptions.WeightStreamingBudgetKey] = budget;
+        }
+    }
+
+    internal static string? ParseWeightStreamingOverride(string? overrideValue)
+    {
+        if (string.IsNullOrWhiteSpace(overrideValue))
+        {
+            return null;
+        }
+
+        string trimmed = overrideValue.Trim();
+        return trimmed.ToLowerInvariant() switch
+        {
+            "1" or "true" or "on" => "100%",
+            "0" or "false" or "off" => "0",
+            _ => trimmed,
+        };
+    }
+
+    internal static bool IsWeightStreamingEnabled(IReadOnlyDictionary<string, string>? trtOptions) =>
+        trtOptions is not null
+        && trtOptions.TryGetValue(OrtEpDynamicOptions.WeightStreamingBudgetKey, out string? budget)
+        && !string.IsNullOrWhiteSpace(budget)
+        && !string.Equals(budget.Trim(), "0", StringComparison.Ordinal);
+
+    internal static bool IsWeightStreamingEnabled(
+        ExecutionProviderKind selectedProviderKind,
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
+        selectedProviderKind is ExecutionProviderKind.TensorRTRtx
+        && IsWeightStreamingEnabled(BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning));
 
     /// <summary>
     /// Diagnostic and A/B override for <c>enable_cuda_graph</c>: <c>on</c>, <c>1</c> or <c>true</c>, and

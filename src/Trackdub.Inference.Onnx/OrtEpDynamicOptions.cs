@@ -1,10 +1,9 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Text;
 using Microsoft.ML.OnnxRuntime;
 
-namespace Trackdub.Inference.Onnx.WindowsMl;
+namespace Trackdub.Inference.Onnx;
 
 /// <summary>
 /// Calls the native ONNX Runtime <c>SetEpDynamicOptions</c> on a live <see cref="InferenceSession"/>.
@@ -23,7 +22,6 @@ namespace Trackdub.Inference.Onnx.WindowsMl;
 /// package bump that reshapes the private surface fails loudly instead of silently no-opping.
 /// </para>
 /// </remarks>
-[SupportedOSPlatform("windows10.0.19041.0")]
 internal static class OrtEpDynamicOptions
 {
     /// <summary>ORT dynamic-option key for the session's workload type (see kOrtEpDynamicOptionsWorkloadType).</summary>
@@ -31,6 +29,13 @@ internal static class OrtEpDynamicOptions
 
     /// <summary>Efficiency-oriented workload signal; only NPU execution providers act on it today.</summary>
     public const string EfficientWorkload = "Efficient";
+
+    /// <summary>
+    /// TensorRT-RTX dynamic weight-streaming budget option (EP ABI 0.5.0+): accepts <c>0</c>,
+    /// <c>-1</c> (auto), <c>1</c> (minimum VRAM), byte/size strings (e.g. <c>512M</c>), or
+    /// <c>0%–100%</c> of streamable weights resident.
+    /// </summary>
+    public const string WeightStreamingBudgetKey = "nv_weight_streaming_budget";
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate IntPtr DSetEpDynamicOptions(IntPtr session, IntPtr keys, IntPtr values, UIntPtr kvLen);
@@ -72,12 +77,32 @@ internal static class OrtEpDynamicOptions
     /// <summary>
     /// Sets <paramref name="value"/> for <see cref="WorkloadTypeKey"/> on <paramref name="session"/>.
     /// Returns false with a reason instead of throwing whenever the call cannot be made or fails;
-    /// a null ORT status (success) returns true. Note: the pinned ORT 1.27.1 native build does not
-    /// validate the value string at call time — acceptance does not prove the EP honored it.
+    /// a null ORT status (success) returns true.
     /// </summary>
-    public static bool TrySetWorkloadType(InferenceSession session, string value, out string? error)
+    public static bool TrySetWorkloadType(InferenceSession session, string value, out string? error) =>
+        TrySetOption(session, WorkloadTypeKey, value, out error);
+
+    /// <summary>
+    /// Sets <see cref="WeightStreamingBudgetKey"/> (<paramref name="budget"/>) on a live
+    /// TensorRT-RTX <paramref name="session"/> without rebuilding the engine.
+    /// </summary>
+    public static bool TrySetWeightStreamingBudget(InferenceSession session, string budget, out string? error) =>
+        TrySetOption(session, WeightStreamingBudgetKey, budget, out error);
+
+    /// <summary>
+    /// Calls native <c>OrtApi.SetEpDynamicOptions</c> with a single <paramref name="key"/> /
+    /// <paramref name="value"/> pair on <paramref name="session"/>. Returns false with a reason
+    /// instead of throwing whenever the call cannot be made or fails.
+    /// </summary>
+    public static bool TrySetOption(
+        InferenceSession session,
+        string key,
+        string value,
+        out string? error)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentException.ThrowIfNullOrEmpty(key);
+        ArgumentNullException.ThrowIfNull(value);
 
         error = null;
         if (!IsAvailable)
@@ -109,7 +134,7 @@ internal static class OrtEpDynamicOptions
         }
 
         // Two UTF-8 NUL-terminated strings plus two arrays of pointers, per the C API.
-        byte[] keyBytes = [.. "ep.dynamic.workload_type"u8.ToArray(), 0];
+        byte[] keyBytes = [.. Encoding.UTF8.GetBytes(key), 0];
         byte[] valueBytes = [.. Encoding.UTF8.GetBytes(value), 0];
         IntPtr keyPtr = IntPtr.Zero, valuePtr = IntPtr.Zero, keysArray = IntPtr.Zero, valuesArray = IntPtr.Zero;
         try

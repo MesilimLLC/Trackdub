@@ -30,6 +30,8 @@ internal static partial class OnnxExecutionSessionFactory
 {
     private const string EngineCacheRootEnvironmentVariable = "TRACKDUB_ENGINE_CACHE_ROOT";
     internal const string CudaGraphsOverrideEnvironmentVariable = "TRACKDUB_TRT_RTX_CUDA_GRAPHS";
+    internal const string WeightStreamingOverrideEnvironmentVariable =
+        Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxWeightStreaming;
 
     private static ILogger? _logger;
     private static readonly object TensorRtIdentityLibraryLoadLock = new();
@@ -250,7 +252,19 @@ internal static partial class OnnxExecutionSessionFactory
                     request.DecoderModelPath, null, "decoder", decoderFingerprint),
             ],
             request.CancellationToken).ConfigureAwait(false);
-        return (WithOpenVinoResidency(keys[0]), WithOpenVinoResidency(keys[1]));
+        bool encoderWeightStreaming = IsWeightStreamingEnabled(
+            request.Selections.Encoder.SelectedProvider,
+            request.AdditionalTrtEncoderOptions,
+            request.EnableEncoderCudaGraph,
+            request.Selections.Encoder.Tuning);
+        bool decoderWeightStreaming = IsWeightStreamingEnabled(
+            request.Selections.Decoder.SelectedProvider,
+            request.AdditionalTrtDecoderOptions,
+            DefaultEnableCudaGraph,
+            request.Selections.Decoder.Tuning);
+        return (
+            WithOpenVinoResidency(keys[0]) with { SupportsWeightStreaming = encoderWeightStreaming },
+            WithOpenVinoResidency(keys[1]) with { SupportsWeightStreaming = decoderWeightStreaming });
     }
 
     private static async Task<DualPooledLeasePair> AcquireDualPooledSessionsAsync(

@@ -96,9 +96,18 @@ internal sealed partial class InferenceSessionPool : IDisposable
     // + translation encoder/decoder + multi-graph TTS) so LRU does not thrash mid-pipeline.
     public const int DefaultMaxSessions = 12;
 
-    private sealed class PoolEntry(InferenceSession session, bool ephemeral, AdmissionBucket bucket) : IDisposable
+    internal const string WeightStreamingShrunkBudget = "1";
+    internal const string WeightStreamingFullBudget = "100%";
+    private const long MaximumShrunkReservationMb = 128L;
+
+    private sealed class PoolEntry(
+        InferenceSession session,
+        bool ephemeral,
+        AdmissionBucket bucket,
+        bool supportsWeightStreaming = false) : IDisposable
     {
         private long lastReleasedTicks = Environment.TickCount64;
+        private long shrunkReservationMb = -1;
         private volatile bool evicted;
         private int disposeState; // 0 = live, 1 = disposed; guarded by Interlocked for idempotency
         private int pinCount;
@@ -110,6 +119,24 @@ internal sealed partial class InferenceSessionPool : IDisposable
         /// was created with, which is not always the bucket of its key's provider.
         /// </summary>
         public AdmissionBucket Bucket { get; } = bucket;
+
+        public bool SupportsWeightStreaming { get; } = supportsWeightStreaming;
+
+        public bool IsWeightShrunk => Volatile.Read(ref shrunkReservationMb) >= 0;
+
+        public bool CanShrinkWeightStreaming =>
+            SupportsWeightStreaming && !evicted && disposeState == 0 && !IsWeightShrunk;
+
+        public long GetReservationMb(long fullReservationMb)
+        {
+            long shrunk = Volatile.Read(ref shrunkReservationMb);
+            return shrunk >= 0 ? Math.Min(fullReservationMb, shrunk) : fullReservationMb;
+        }
+
+        public void MarkWeightShrunk(long shrunkMb) =>
+            Volatile.Write(ref shrunkReservationMb, Math.Max(1L, shrunkMb));
+
+        public void ClearWeightShrunk() => Volatile.Write(ref shrunkReservationMb, -1);
 
         /// <summary>Per-entry gate that serialises access (one user at a time).</summary>
         public SemaphoreSlim Gate { get; } = new(0, 1); // Starts unavailable because the creator immediately owns the first lease.
@@ -220,6 +247,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
     private readonly bool enableMemoryAdmission;
     private readonly long memoryBudgetMb;
     private readonly long hostMemoryBudgetMb;
+    private readonly Func<InferenceSession, string, bool> setWeightStreamingBudget;
     private volatile bool disposed;
     private int pooledCount;
     private int disposeOnce; // 0 = not yet, 1 = disposed; Interlocked guard for single-winner teardown
@@ -229,7 +257,8 @@ internal sealed partial class InferenceSessionPool : IDisposable
         bool enableMemoryAdmission = true,
         long? memoryBudgetMb = null,
         long? hostMemoryBudgetMb = null,
-        Func<IProcessGpuMemoryReader?>? processGpuMemoryReader = null)
+        Func<IProcessGpuMemoryReader?>? processGpuMemoryReader = null,
+        Func<InferenceSession, string, bool>? setWeightStreamingBudget = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxSessions, 1);
         long resolvedMemoryBudgetMb = memoryBudgetMb ?? DefaultMemoryBudgetMb;
@@ -241,13 +270,19 @@ internal sealed partial class InferenceSessionPool : IDisposable
         this.memoryBudgetMb = resolvedMemoryBudgetMb;
         this.hostMemoryBudgetMb = resolvedHostBudgetMb;
         this.processGpuMemoryReader = processGpuMemoryReader;
+        this.setWeightStreamingBudget = setWeightStreamingBudget ?? DefaultSetWeightStreamingBudget;
     }
+
+    private static bool DefaultSetWeightStreamingBudget(InferenceSession session, string budget) =>
+        OrtEpDynamicOptions.TrySetWeightStreamingBudget(session, budget, out _);
 
     /// <summary>Per-device accelerator admission budget backing this pool, in MiB.</summary>
     internal long MemoryBudgetMb => memoryBudgetMb;
 
     /// <summary>Shared host-RAM admission budget backing this pool, in MiB.</summary>
     internal long HostMemoryBudgetMb => hostMemoryBudgetMb;
+
+    internal int ResidentCount => entries.Count;
 
     /// <summary>
     /// Returns an appropriate default max-session count for the current hardware.
@@ -825,7 +860,10 @@ internal sealed partial class InferenceSessionPool : IDisposable
         LeaseAttempt attempt,
         CancellationToken cancellationToken)
     {
-        attempt.FreshEntry = new PoolEntry(attempt.Session!, ephemeral: false, attempt.Bucket);
+        bool supportsWeightStreaming =
+            attempt.Key.SupportsWeightStreaming
+            && attempt.CreatedProvider is ExecutionProviderKind.TensorRTRtx;
+        attempt.FreshEntry = new PoolEntry(attempt.Session!, ephemeral: false, attempt.Bucket, supportsWeightStreaming);
 
         if (attempt.FreshEntry.Ephemeral)
         {
@@ -1132,7 +1170,21 @@ internal sealed partial class InferenceSessionPool : IDisposable
 
     private SessionLease BuildLease(PoolEntry entry)
     {
+        RestoreWeightStreamingIfShrunk(entry);
         return new SessionLease(entry.Session, () => ReleaseLeaseEntry(entry));
+    }
+
+    private void RestoreWeightStreamingIfShrunk(PoolEntry entry)
+    {
+        if (!entry.IsWeightShrunk)
+        {
+            return;
+        }
+
+        if (setWeightStreamingBudget(entry.Session, WeightStreamingFullBudget))
+        {
+            entry.ClearWeightShrunk();
+        }
     }
 
     private void ReleaseLeaseEntry(PoolEntry entry)

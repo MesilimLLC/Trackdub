@@ -91,6 +91,16 @@ internal static partial class OnnxExecutionSessionFactory
                 graphRole: "default",
                 optionsFingerprint,
                 cancellationToken).ConfigureAwait(false));
+            bool supportsWeightStreaming = IsWeightStreamingEnabled(
+                optionsSelection.SelectedProvider,
+                request.AdditionalTrtOptions,
+                DefaultEnableCudaGraph,
+                optionsSelection.Tuning);
+            if (supportsWeightStreaming)
+            {
+                key = key with { SupportsWeightStreaming = true };
+            }
+
             if (request.AllowTrtInitFallback && optionsSelection.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
             {
                 // TRT RTX init can still fall back to DirectML/CPU inside the pool factory, after this

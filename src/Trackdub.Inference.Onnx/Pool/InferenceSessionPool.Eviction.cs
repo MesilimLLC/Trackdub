@@ -229,7 +229,8 @@ internal sealed partial class InferenceSessionPool
             ObjectDisposedException.ThrowIf(disposed, this);
 
             // Compute current total estimated VRAM of idle sessions
-            long currentVram = entries.Sum(kvp => kvp.Value.IsIdle ? kvp.Key.EstimatedVramMb : 0);
+            long currentVram = entries.Sum(kvp =>
+                kvp.Value.IsIdle ? kvp.Value.GetReservationMb(kvp.Key.EstimatedVramMb) : 0);
             if (currentVram <= targetVramMb)
                 return 0;
 
@@ -242,12 +243,13 @@ internal sealed partial class InferenceSessionPool
 
                 cancellationToken.ThrowIfCancellationRequested();
 
+                long entryVram = entry.GetReservationMb(key.EstimatedVramMb);
                 if (!TryRemoveGatedEntry(key, entry, toDispose))
                 {
                     continue;
                 }
 
-                currentVram -= key.EstimatedVramMb;
+                currentVram -= entryVram;
                 count++;
             }
         }
@@ -338,14 +340,67 @@ internal sealed partial class InferenceSessionPool
 
         return null;
     }
-    private (SessionPoolKey? Key, PoolEntry? Entry) FindOldestIdle(AdmissionBucket? onlyBucket, long? recentCutoff)
+    private bool TryShrinkLruIdle(AdmissionBucket? onlyBucket = null)
+    {
+        long now = Environment.TickCount64;
+        long recentCutoff = now - RecentReleaseWindowMs;
+
+        static bool Filter(PoolEntry entry) => entry.CanShrinkWeightStreaming;
+
+        (SessionPoolKey? candidateKey, PoolEntry? candidateEntry) =
+            FindOldestIdle(onlyBucket, recentCutoff, Filter);
+        if (candidateEntry is null)
+        {
+            (candidateKey, candidateEntry) = FindOldestIdle(onlyBucket, recentCutoff: null, Filter);
+        }
+
+        if (candidateEntry is null || candidateKey is null)
+        {
+            return false;
+        }
+
+        if (!entries.TryGetValue(candidateKey, out PoolEntry? entry) || !TryAcquireGate(entry))
+        {
+            return false;
+        }
+
+        try
+        {
+            if (entry.IsEvicted || disposed || !entry.CanShrinkWeightStreaming)
+            {
+                return false;
+            }
+
+            if (!setWeightStreamingBudget(entry.Session, WeightStreamingShrunkBudget))
+            {
+                return false;
+            }
+
+            long fullMb = ResolveReservationMb(candidateKey);
+            entry.MarkWeightShrunk(ComputeShrunkReservationMb(fullMb));
+            return true;
+        }
+        finally
+        {
+            entry.ReleaseGateWithoutTouchingLru();
+        }
+    }
+
+    private static long ComputeShrunkReservationMb(long fullReservationMb) =>
+        Math.Max(1L, Math.Min(MaximumShrunkReservationMb, fullReservationMb / 4));
+
+    private (SessionPoolKey? Key, PoolEntry? Entry) FindOldestIdle(
+        AdmissionBucket? onlyBucket,
+        long? recentCutoff,
+        Func<PoolEntry, bool>? extraFilter = null)
     {
         SessionPoolKey? candidateKey = null;
         PoolEntry? candidateEntry = null;
         long candidateLastReleasedTicks = long.MaxValue;
         foreach (KeyValuePair<SessionPoolKey, PoolEntry> pair in entries)
         {
-            if (!IsIdleCandidate(pair.Value, onlyBucket, recentCutoff))
+            if (!IsIdleCandidate(pair.Value, onlyBucket, recentCutoff)
+                || (extraFilter is not null && !extraFilter(pair.Value)))
             {
                 continue;
             }
