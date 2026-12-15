@@ -155,7 +155,8 @@ internal static partial class OnnxExecutionSessionFactory
         }
 
         if (long.TryParse(overrideValueMb.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long megabytes)
-            && megabytes >= 0)
+            && megabytes > 0
+            && megabytes <= long.MaxValue / (1024L * 1024L))
         {
             trtOptions["nv_max_workspace_size"] = (megabytes * 1024L * 1024L).ToString(CultureInfo.InvariantCulture);
         }

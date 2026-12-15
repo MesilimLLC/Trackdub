@@ -1729,6 +1729,20 @@ public sealed class OnnxExecutionSessionFactoryTests
         Assert.False(classic.ContainsKey("nv_persistent_context_memory"));
         Assert.False(classic.ContainsKey("nv_max_workspace_size"));
     }
+
+    [Fact]
+    public void ApplyMaxWorkspaceOverride_ignores_zero_and_overflowing_values()
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["nv_max_workspace_size"] = "2147483648",
+        };
+
+        OnnxExecutionSessionFactory.ApplyMaxWorkspaceOverride(options, "0");
+        OnnxExecutionSessionFactory.ApplyMaxWorkspaceOverride(options, "8796093022208");
+
+        Assert.Equal("2147483648", options["nv_max_workspace_size"]);
+    }
 }
 
 /// <summary>
