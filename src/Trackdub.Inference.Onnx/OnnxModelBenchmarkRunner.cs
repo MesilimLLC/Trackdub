@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
@@ -317,10 +318,19 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         var sessionInitStopwatch = Stopwatch.StartNew();
         using var sessionLease = CreateSession(graph, preference, notes);
         sessionInitStopwatch.Stop();
-        ColdLoadAttribution attribution = AttributeColdLoad(
-            sessionInitStopwatch.Elapsed.TotalMilliseconds, sessionLease.SelectedProvider, cacheBefore, probeDirectory, notes);
-
         var inputSet = CreateInputs(modelPath, sessionLease.Session.InputMetadata, settings, "single");
+        string selectedProvider = sessionLease.SelectedProvider;
+        if (preference is BenchmarkProviderPreference.Qnn)
+        {
+            selectedProvider = VerifyQnnSessionOrThrow(
+                graph.LoadPath,
+                selectedProvider,
+                inputSet.Values,
+                notes);
+        }
+
+        ColdLoadAttribution attribution = AttributeColdLoad(
+            sessionInitStopwatch.Elapsed.TotalMilliseconds, selectedProvider, cacheBefore, probeDirectory, notes);
 
         var deviceBoundLimitations = new List<string>();
         using DeviceBoundIoBinding? deviceBinding = settings.IoMode is BenchmarkIoMode.DeviceBound
@@ -366,7 +376,7 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         return new BenchmarkExecution(
             Scenario: "onnx-model",
             RequestedProvider: sessionLease.RequestedProvider,
-            SelectedProvider: sessionLease.SelectedProvider,
+            SelectedProvider: selectedProvider,
             ModelSizeBytes: new FileInfo(modelPath).Length,
             SessionInitializationMilliseconds: sessionInitStopwatch.Elapsed.TotalMilliseconds,
             Attribution: attribution,
@@ -611,12 +621,17 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         ICollection<string> notes)
     {
         BenchmarkSessionPlan plan = ActiveSessionPlan.Value ?? BenchmarkSessionPlan.Default;
-        if (preference is not BenchmarkProviderPreference.TensorRtRtx
-            || ShouldUseCatalogDevicePolicyForPreference(preference))
+        bool useCatalogDevicePolicy = ShouldUseCatalogDevicePolicyForPreference(preference);
+        if (preference is not BenchmarkProviderPreference.TensorRtRtx || useCatalogDevicePolicy)
         {
+            IReadOnlyDictionary<string, string> effectiveProviderOptions =
+                preference is BenchmarkProviderPreference.Qnn && !useCatalogDevicePolicy
+                    ? WinMlCatalog.WinMlCatalogSessionOptionsExtensions.GetDefaultQnnProviderOptionsForSelectedDevice()
+                      ?? new Dictionary<string, string>(StringComparer.Ordinal)
+                    : new Dictionary<string, string>(StringComparer.Ordinal);
             return new BenchmarkGraphPlan(
                 sourceModelPath, sourceModelPath, "source", role, null,
-                new Dictionary<string, string>(StringComparer.Ordinal), null, null);
+                effectiveProviderOptions, null, null);
         }
 
         IReadOnlyDictionary<string, string> additional = BuildBenchmarkTrtAdditionalOptions(sourceModelPath, plan);
@@ -846,11 +861,40 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         var sessionInitStopwatch = Stopwatch.StartNew();
         using var whisperLease = CreateWhisperSessionLease(encoderGraph, decoderGraph, preference, notes);
         sessionInitStopwatch.Stop();
-        ColdLoadAttribution attribution = AttributeColdLoad(
-            sessionInitStopwatch.Elapsed.TotalMilliseconds, whisperLease.SelectedProvider, cacheBefore, probeDirectory, notes);
-
         var encoderInputSet = CreateInputs(encoderModelPath, whisperLease.EncoderSession.InputMetadata, settings, "encoder");
         var decoderStartTokenId = ResolveWhisperDecoderStartTokenId(fullConfigPath);
+        string selectedProvider = whisperLease.SelectedProvider;
+        if (preference is BenchmarkProviderPreference.Qnn)
+        {
+            string encoderSelectedProvider = VerifyQnnSessionOrThrow(
+                encoderGraph.LoadPath,
+                whisperLease.EncoderEffectiveProvider ?? selectedProvider,
+                encoderInputSet.Values,
+                notes);
+            string decoderSelectedProvider = whisperLease.DecoderEffectiveProvider ?? selectedProvider;
+            if (!string.Equals(decoderSelectedProvider, "qnn", StringComparison.Ordinal))
+            {
+                using var probeEncoderSession = CreateQnnInferenceSession(encoderGraph.LoadPath, notes);
+                using var encoderResults = probeEncoderSession.Run(encoderInputSet.Values);
+                using var decoderInputs = CreateWhisperDecoderInputs(
+                    whisperLease.DecoderSession.InputMetadata,
+                    encoderResults,
+                    decoderStartTokenId);
+                decoderSelectedProvider = VerifyQnnSessionOrThrow(
+                    decoderGraph.LoadPath,
+                    decoderSelectedProvider,
+                    decoderInputs.Values,
+                    notes);
+            }
+
+            selectedProvider = ResolvePairSelectedProvider(
+                encoderSelectedProvider,
+                decoderSelectedProvider,
+                notes);
+        }
+
+        ColdLoadAttribution attribution = AttributeColdLoad(
+            sessionInitStopwatch.Elapsed.TotalMilliseconds, selectedProvider, cacheBefore, probeDirectory, notes);
 
         var phaseSnapshots = new List<(BenchmarkSamplingPhase, EngineCacheProbe.Snapshot)>();
         BenchmarkSamplingResult sampling = BenchmarkSamplingLoop.Run(
@@ -878,7 +922,7 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         return new BenchmarkExecution(
             Scenario: "whisper-encoder-decoder",
             RequestedProvider: whisperLease.RequestedProvider,
-            SelectedProvider: whisperLease.SelectedProvider,
+            SelectedProvider: selectedProvider,
             ModelSizeBytes: new FileInfo(encoderModelPath).Length + new FileInfo(decoderModelPath).Length,
             SessionInitializationMilliseconds: sessionInitStopwatch.Elapsed.TotalMilliseconds,
             Attribution: attribution,
@@ -913,11 +957,50 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         var sessionInitStopwatch = Stopwatch.StartNew();
         using var opusLease = CreateOpusSessionLease(encoderGraph, decoderGraph, preference, notes);
         sessionInitStopwatch.Stop();
-        ColdLoadAttribution attribution = AttributeColdLoad(
-            sessionInitStopwatch.Elapsed.TotalMilliseconds, opusLease.SelectedProvider, cacheBefore, probeDirectory, notes);
-
         var encoderInputSet = CreateInputs(encoderModelPath, opusLease.EncoderSession.InputMetadata, settings, "encoder");
         var decoderStartTokenId = ResolveOpusDecoderStartTokenId(fullConfigPath);
+        string selectedProvider = opusLease.SelectedProvider;
+        if (preference is BenchmarkProviderPreference.Qnn)
+        {
+            string encoderSelectedProvider = VerifyQnnSessionOrThrow(
+                encoderGraph.LoadPath,
+                opusLease.EncoderEffectiveProvider ?? selectedProvider,
+                encoderInputSet.Values,
+                notes);
+            string decoderSelectedProvider = opusLease.DecoderEffectiveProvider ?? selectedProvider;
+            if (!string.Equals(decoderSelectedProvider, "qnn", StringComparison.Ordinal))
+            {
+                using var probeEncoderSession = CreateQnnInferenceSession(encoderGraph.LoadPath, notes);
+                using var encoderResults = probeEncoderSession.Run(encoderInputSet.Values);
+                DisposableNamedOnnxValue encoderHidden = encoderResults.FirstOrDefault()
+                    ?? throw new InvalidOperationException("Opus encoder produced no outputs.");
+                Tensor<float>? encoderHiddenStates = encoderHidden.AsTensor<float>();
+                if (encoderHiddenStates is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Opus encoder output '{encoderHidden.Name}' is not a float tensor.");
+                }
+
+                using var decoderInputs = CreateOpusDecoderInputs(
+                    opusLease.DecoderSession.InputMetadata,
+                    encoderHiddenStates,
+                    decoderStartTokenId,
+                    encoderInputSet.Values);
+                decoderSelectedProvider = VerifyQnnSessionOrThrow(
+                    decoderGraph.LoadPath,
+                    decoderSelectedProvider,
+                    decoderInputs.Values,
+                    notes);
+            }
+
+            selectedProvider = ResolvePairSelectedProvider(
+                encoderSelectedProvider,
+                decoderSelectedProvider,
+                notes);
+        }
+
+        ColdLoadAttribution attribution = AttributeColdLoad(
+            sessionInitStopwatch.Elapsed.TotalMilliseconds, selectedProvider, cacheBefore, probeDirectory, notes);
 
         var phaseSnapshots = new List<(BenchmarkSamplingPhase, EngineCacheProbe.Snapshot)>();
         BenchmarkSamplingResult sampling = BenchmarkSamplingLoop.Run(
@@ -945,7 +1028,7 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         return new BenchmarkExecution(
             Scenario: "opus-mt-encoder-decoder",
             RequestedProvider: opusLease.RequestedProvider,
-            SelectedProvider: opusLease.SelectedProvider,
+            SelectedProvider: selectedProvider,
             ModelSizeBytes: new FileInfo(encoderModelPath).Length + new FileInfo(decoderModelPath).Length,
             SessionInitializationMilliseconds: sessionInitStopwatch.Elapsed.TotalMilliseconds,
             Attribution: attribution,
@@ -960,9 +1043,20 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
     private static bool ShouldUseCatalogDevicePolicyForPreference(BenchmarkProviderPreference preference)
     {
 #if WINDOWS
+        if (preference is BenchmarkProviderPreference.Auto)
+        {
+            return ShouldUseCatalogDevicePolicyForAutoBenchmark(
+                isWindows: true,
+                ActiveWindowsMlDevicePolicy);
+        }
+
+        // A policy this build's ORT enum cannot represent is treated exactly like Explicit so the
+        // explicit provider route is appended instead of building a session with no policy and no
+        // execution provider.
         return ProviderNames.ShouldUseCatalogDevicePolicy(
-            ActiveWindowsMlDevicePolicy,
-            MapPreferenceToExecutionProvider(preference));
+                   ActiveWindowsMlDevicePolicy,
+                   MapPreferenceToExecutionProvider(preference)) &&
+               WindowsMlExecutionDevicePolicyMapper.CanApply(ActiveWindowsMlDevicePolicy);
 #else
         return false;
 #endif
@@ -1070,52 +1164,231 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         return new InferenceSession(modelPath, options);
     }
 
-    private static BenchmarkSessionLease CreateQnnSession(BenchmarkGraphPlan graph, ICollection<string> notes)
+    private static BenchmarkSessionLease CreateQnnSession(
+        BenchmarkGraphPlan graph,
+        ICollection<string> notes)
     {
         notes.Add(GetCatalogGpuRouteNote(
             BenchmarkProviderPreference.Qnn,
             "explicit WinML catalog QNN execution provider."));
         var session = CreateQnnInferenceSession(graph.LoadPath, notes);
-        string selectedProviderLabel = ResolveBenchmarkEffectiveProviderLabel(session, BenchmarkProviderPreference.Qnn);
+        string selectedProviderLabel = ResolveBenchmarkEffectiveProviderLabel(
+            session,
+            BenchmarkProviderPreference.Qnn);
         return new BenchmarkSessionLease(session, "qnn", selectedProviderLabel, [graph]);
     }
 
-    private static InferenceSession CreateQnnInferenceSession(string modelPath, ICollection<string> notes)
+    private static InferenceSession CreateQnnInferenceSession(
+        string modelPath,
+        ICollection<string> notes)
     {
         const BenchmarkProviderPreference preference = BenchmarkProviderPreference.Qnn;
         using SessionOptions options = CreateSessionOptions(preference);
+        ConfigureQnnSessionOptions(options, preference, notes);
+        return new InferenceSession(modelPath, options);
+    }
+
+    private static void ConfigureQnnSessionOptions(
+        SessionOptions options,
+        BenchmarkProviderPreference preference,
+        ICollection<string>? notes)
+    {
         if (ShouldUseCatalogDevicePolicyForPreference(preference))
         {
-            notes.Add("Selected provider: catalog device policy (ORT auto-selects among registered catalog EPs).");
+            notes?.Add("Selected provider: catalog device policy (ORT auto-selects among registered catalog EPs).");
+            return;
         }
-        else
+
+        ExecutionProviderKind selectedProvider = WinMlCatalog.WinMlCatalogSessionOptionsExtensions.AppendQnnOrFallback(options);
+        if (selectedProvider is not ExecutionProviderKind.Qnn)
         {
-            ExecutionProviderKind selectedProvider = WinMlCatalog.WinMlCatalogSessionOptionsExtensions.AppendQnnOrFallback(options);
-            if (selectedProvider is not ExecutionProviderKind.Qnn)
-            {
-                throw new InvalidOperationException(
-                    "QNN execution provider is not visible to ONNX Runtime; refusing CPU fallback for explicit qnn benchmark.");
-            }
-
-            notes.Add($"Selected provider: {FormatExecutionProvider(selectedProvider)}.");
+            throw new InvalidOperationException(
+                "QNN execution provider is not visible to ONNX Runtime; refusing CPU fallback for explicit qnn benchmark.");
         }
 
-        var session = new InferenceSession(modelPath, options);
+        notes?.Add($"Selected provider: {FormatExecutionProvider(selectedProvider)}.");
+    }
+
+    private static string VerifyQnnSessionOrThrow(
+        string modelPath,
+        string effectiveProviderLabel,
+        IReadOnlyList<NamedOnnxValue> inputs,
+        ICollection<string> notes) =>
+        ResolveVerifiedQnnProviderLabel(
+            effectiveProviderLabel,
+            () => TryVerifyQnnNodeExecutionViaProfile(modelPath, inputs, notes));
+
+    /// <summary>
+    /// The acceptance decision for an explicit QNN benchmark: a session that already resolved to
+    /// QNN is accepted as-is; any other label is accepted only when the placement probe proves a
+    /// QNN node actually executed (CPU input-boundary nodes are allowed). The probe is lazy so an
+    /// already-QNN session never pays for a second session and inference pass.
+    /// </summary>
+    internal static string ResolveVerifiedQnnProviderLabel(
+        string effectiveProviderLabel,
+        Func<bool> profileProvesQnnExecution)
+    {
+        if (string.Equals(effectiveProviderLabel, "qnn", StringComparison.Ordinal))
+        {
+            return effectiveProviderLabel;
+        }
+
+        if (profileProvesQnnExecution())
+        {
+            return "qnn";
+        }
+
+        throw new InvalidOperationException(
+            $"Explicit qnn benchmark resolved to '{effectiveProviderLabel}'; refusing to report it as qnn.");
+    }
+
+    private static bool TryVerifyQnnNodeExecutionViaProfile(
+        string modelPath,
+        IReadOnlyList<NamedOnnxValue> inputs,
+        ICollection<string> notes)
+    {
+        // ORT opens the profile file when profiling starts, so a failed Run can leave a partial
+        // profile behind even though EndProfiling never ran. Own a dedicated directory per probe
+        // and delete it wholesale instead of relying on the path EndProfiling reports.
+        string profileDirectory = Path.Join(Path.GetTempPath(), $"trackdub-qnn-probe-{Guid.NewGuid():N}");
+        string profilePrefix = Path.Join(profileDirectory, "profile");
+        string? profilePath = null;
         try
         {
-            string effectiveProviderLabel = ResolveBenchmarkEffectiveProviderLabel(session, preference);
-            if (!string.Equals(effectiveProviderLabel, "qnn", StringComparison.Ordinal))
+            Directory.CreateDirectory(profileDirectory);
+            using SessionOptions probeOptions = CreateSessionOptions(BenchmarkProviderPreference.Qnn);
+            ConfigureQnnSessionOptions(probeOptions, BenchmarkProviderPreference.Qnn, notes: null);
+            probeOptions.EnableProfiling = true;
+            probeOptions.ProfileOutputPathPrefix = profilePrefix;
+
+            using var probeSession = new InferenceSession(modelPath, probeOptions);
+            using (var _ = probeSession.Run(inputs))
             {
-                throw new InvalidOperationException(
-                    $"Explicit qnn benchmark resolved to '{effectiveProviderLabel}'; refusing to report it as qnn.");
             }
 
-            return session;
+            profilePath = probeSession.EndProfiling();
+            if (string.IsNullOrWhiteSpace(profilePath) || !File.Exists(profilePath))
+            {
+                return false;
+            }
+
+            string profileJson = File.ReadAllText(profilePath);
+            ProfileExecutionProviderCoverage coverage = AnalyzeProfileExecutionProviderCoverage(
+                profileJson,
+                Trackdub.Inference.Runtime.WinMlCatalog.QnnProviderConstants.OrtExecutionProviderName);
+            if (coverage.TargetProviderNodeCount == 0)
+            {
+                return false;
+            }
+
+            double targetTimePercent = coverage.TotalNodeDurationUs > 0
+                ? coverage.TargetProviderDurationUs * 100.0 / coverage.TotalNodeDurationUs
+                : 0.0;
+            notes.Add(
+                $"ORT profile placement: QNNExecutionProvider executed {coverage.TargetProviderNodeCount} node(s) " +
+                $"({targetTimePercent:F1}% of node time); CPUExecutionProvider executed {coverage.CpuNodeCount} node(s).");
+            if (coverage.TotalNodeDurationUs > 0 && targetTimePercent < 10.0)
+            {
+                notes.Add(
+                    $"Warning: QNNExecutionProvider executed only {targetTimePercent:F1}% of profiled node time; " +
+                    "the graph is mostly falling back to CPU (often due to dynamic symbolic dimensions or unsupported ops).");
+            }
+
+            return true;
         }
-        catch
+        catch (Exception ex) when (ex is OnnxRuntimeException or IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or ArgumentException)
         {
-            session.Dispose();
-            throw;
+            return false;
+        }
+        finally
+        {
+            TryDeleteDirectory(profileDirectory);
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    internal readonly record struct ProfileExecutionProviderCoverage(
+        int TargetProviderNodeCount,
+        int CpuNodeCount,
+        long TargetProviderDurationUs,
+        long TotalNodeDurationUs);
+
+    internal static bool ProfileContainsExecutionProviderNode(string profileJson, string executionProviderName) =>
+        AnalyzeProfileExecutionProviderCoverage(profileJson, executionProviderName).TargetProviderNodeCount > 0;
+
+    internal static ProfileExecutionProviderCoverage AnalyzeProfileExecutionProviderCoverage(
+        string profileJson,
+        string executionProviderName)
+    {
+        if (string.IsNullOrWhiteSpace(profileJson) || string.IsNullOrWhiteSpace(executionProviderName))
+        {
+            return default;
+        }
+
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(profileJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return default;
+            }
+
+            int targetNodes = 0;
+            int cpuNodes = 0;
+            long targetDurationUs = 0;
+            long totalDurationUs = 0;
+
+            foreach (JsonElement item in document.RootElement.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object ||
+                    !item.TryGetProperty("cat", out JsonElement category) ||
+                    !string.Equals(category.GetString(), "Node", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                long durationUs = item.TryGetProperty("dur", out JsonElement durEl) && durEl.TryGetInt64(out long parsedDur)
+                    ? Math.Max(0L, parsedDur)
+                    : 0L;
+                totalDurationUs += durationUs;
+
+                if (!item.TryGetProperty("args", out JsonElement args) ||
+                    args.ValueKind != JsonValueKind.Object ||
+                    !args.TryGetProperty("provider", out JsonElement providerEl))
+                {
+                    continue;
+                }
+
+                string? provider = providerEl.GetString();
+                if (string.Equals(provider, executionProviderName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetNodes++;
+                    targetDurationUs += durationUs;
+                }
+                else if (string.Equals(provider, "CPUExecutionProvider", StringComparison.OrdinalIgnoreCase))
+                {
+                    cpuNodes++;
+                }
+            }
+
+            return new ProfileExecutionProviderCoverage(targetNodes, cpuNodes, targetDurationUs, totalDurationUs);
+        }
+        catch (JsonException)
+        {
+            return default;
         }
     }
 
@@ -1223,6 +1496,27 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         }
     }
 
+    internal static bool ShouldPreferCpuInAutoBenchmark(bool isWindows, Architecture architecture) =>
+        isWindows && architecture == Architecture.Arm64;
+
+    internal static bool ShouldUseCatalogDevicePolicyForAutoBenchmark(
+        bool isWindows,
+        WindowsMlExecutionDevicePolicy devicePolicy)
+    {
+#if WINDOWS
+        return isWindows && WindowsMlExecutionDevicePolicyMapper.CanApply(devicePolicy);
+#else
+        return false;
+#endif
+    }
+
+    internal static bool ShouldUseCpuForAutoBenchmark(
+        bool isWindows,
+        Architecture architecture,
+        WindowsMlExecutionDevicePolicy devicePolicy) =>
+        !ShouldUseCatalogDevicePolicyForAutoBenchmark(isWindows, devicePolicy) &&
+        ShouldPreferCpuInAutoBenchmark(isWindows, architecture);
+
     private static BenchmarkSessionLease CreateAutoSession(BenchmarkGraphPlan graph, ICollection<string> notes)
     {
         const BenchmarkProviderPreference preference = BenchmarkProviderPreference.Auto;
@@ -1235,6 +1529,14 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
             var session = new InferenceSession(graph.LoadPath, options);
             string selectedProviderLabel = ResolveBenchmarkEffectiveProviderLabel(session, preference);
             return new BenchmarkSessionLease(session, "auto", selectedProviderLabel, [graph]);
+        }
+
+        if (ShouldPreferCpuInAutoBenchmark(OperatingSystem.IsWindows(), RuntimeInformation.ProcessArchitecture))
+        {
+            notes.Add("Auto route resolved to CPU on Windows ARM64 (DirectML is skipped by default on ARM64; pin --provider dml to benchmark DirectML).");
+            using SessionOptions cpuOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
+            var session = new InferenceSession(graph.LoadPath, cpuOptions);
+            return new BenchmarkSessionLease(session, "auto", "cpu", [graph]);
         }
 
         try
@@ -1262,9 +1564,7 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
             ExecutionMode = ExecutionMode.ORT_SEQUENTIAL
         };
 #if WINDOWS
-        if (ProviderNames.ShouldUseCatalogDevicePolicy(
-                ActiveWindowsMlDevicePolicy,
-                MapPreferenceToExecutionProvider(preference)))
+        if (ShouldUseCatalogDevicePolicyForPreference(preference))
         {
             WindowsMlExecutionDevicePolicyMapper.ApplyIfNeeded(options, ActiveWindowsMlDevicePolicy);
         }
@@ -2115,12 +2415,33 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         ICollection<string> notes)
     {
         notes.Add("Provider route: explicit WinML catalog QNN execution provider.");
-        return new WhisperSessionLease(
-            CreateQnnInferenceSession(encoderGraph.LoadPath, notes),
-            CreateQnnInferenceSession(decoderGraph.LoadPath, notes),
-            "qnn",
-            "qnn",
-            [encoderGraph, decoderGraph]);
+        var (encoderSession, decoderSession) = CreateSessionPair(
+            encoderGraph,
+            decoderGraph,
+            graph => CreateQnnInferenceSession(graph.LoadPath, notes));
+        try
+        {
+            string encoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                encoderSession,
+                BenchmarkProviderPreference.Qnn);
+            string decoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                decoderSession,
+                BenchmarkProviderPreference.Qnn);
+            return new WhisperSessionLease(
+                encoderSession,
+                decoderSession,
+                "qnn",
+                CombinePairSelectedProviderLabels(encoderSelectedProvider, decoderSelectedProvider),
+                [encoderGraph, decoderGraph],
+                encoderSelectedProvider,
+                decoderSelectedProvider);
+        }
+        catch
+        {
+            decoderSession.Dispose();
+            encoderSession.Dispose();
+            throw;
+        }
     }
 
     private static WhisperSessionLease CreateAutoWhisperSessionLease(
@@ -2130,24 +2451,113 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
     {
         notes.Add("Provider route: auto selected.");
 
+        if (ShouldUseCatalogDevicePolicyForPreference(BenchmarkProviderPreference.Auto))
+        {
+            WhisperSessionLease? catalogLease = TryCreateAutoCatalogWhisperSessionLease(encoderGraph, decoderGraph, notes);
+            if (catalogLease is not null)
+            {
+                return catalogLease;
+            }
+        }
+
+        // A catalog-policy failure must keep the same ARM64 CPU / DirectML-then-CPU fallbacks as a
+        // non-catalog auto run instead of escaping the benchmark.
+        if (ShouldPreferCpuInAutoBenchmark(OperatingSystem.IsWindows(), RuntimeInformation.ProcessArchitecture))
+        {
+            notes.Add("Auto route resolved to CPU on Windows ARM64 (DirectML is skipped by default on ARM64; pin --provider dml to benchmark DirectML).");
+            using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
+            using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            return new WhisperSessionLease(encoderSession, decoderSession, "auto", "cpu", [encoderGraph, decoderGraph]);
+        }
+
+        InferenceSession? directMlEncoderSession = null;
+        InferenceSession? directMlDecoderSession = null;
         try
         {
-            var encoderSession = CreateDirectMlSession(encoderGraph);
-            var decoderSession = CreateDirectMlSession(decoderGraph);
+            var pair = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                CreateDirectMlSession);
+            directMlEncoderSession = pair.Encoder;
+            directMlDecoderSession = pair.Decoder;
             notes.Add("Auto route resolved to DirectML.");
-            return new WhisperSessionLease(encoderSession, decoderSession, "auto", "dml", [encoderGraph, decoderGraph]);
+            return new WhisperSessionLease(
+                pair.Encoder,
+                pair.Decoder,
+                "auto",
+                "dml",
+                [encoderGraph, decoderGraph]);
         }
         catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or EntryPointNotFoundException or DllNotFoundException)
         {
+            directMlDecoderSession?.Dispose();
+            directMlEncoderSession?.Dispose();
             notes.Add($"Auto route fell back to CPU because DirectML was unavailable: {ex.Message}");
             using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
             using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
-            return new WhisperSessionLease(
-                new InferenceSession(encoderGraph.LoadPath, encoderOptions),
-                new InferenceSession(decoderGraph.LoadPath, decoderOptions),
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            return new WhisperSessionLease(encoderSession, decoderSession, "auto", "cpu", [encoderGraph, decoderGraph]);
+        }
+    }
+
+    private static WhisperSessionLease? TryCreateAutoCatalogWhisperSessionLease(
+        BenchmarkGraphPlan encoderGraph,
+        BenchmarkGraphPlan decoderGraph,
+        ICollection<string> notes)
+    {
+        notes.Add("Auto route: catalog device policy (ORT auto-selects among registered catalog EPs).");
+        InferenceSession? encoderSession = null;
+        InferenceSession? decoderSession = null;
+        try
+        {
+            using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Auto);
+            using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Auto);
+            var pair = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            encoderSession = pair.Encoder;
+            decoderSession = pair.Decoder;
+            string encoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                encoderSession,
+                BenchmarkProviderPreference.Auto);
+            string decoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                decoderSession,
+                BenchmarkProviderPreference.Auto);
+            var lease = new WhisperSessionLease(
+                encoderSession,
+                decoderSession,
                 "auto",
-                "cpu",
-                [encoderGraph, decoderGraph]);
+                ResolvePairSelectedProvider(encoderSelectedProvider, decoderSelectedProvider, notes),
+                [encoderGraph, decoderGraph],
+                encoderSelectedProvider,
+                decoderSelectedProvider);
+            encoderSession = null;
+            decoderSession = null;
+            return lease;
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or EntryPointNotFoundException or DllNotFoundException)
+        {
+            notes.Add($"Auto route catalog device policy session failed; falling back to the standard auto route: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            decoderSession?.Dispose();
+            encoderSession?.Dispose();
         }
     }
 
@@ -2219,12 +2629,33 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         ICollection<string> notes)
     {
         notes.Add("Provider route: explicit WinML catalog QNN execution provider.");
-        return new OpusSessionLease(
-            CreateQnnInferenceSession(encoderGraph.LoadPath, notes),
-            CreateQnnInferenceSession(decoderGraph.LoadPath, notes),
-            "qnn",
-            "qnn",
-            [encoderGraph, decoderGraph]);
+        var (encoderSession, decoderSession) = CreateSessionPair(
+            encoderGraph,
+            decoderGraph,
+            graph => CreateQnnInferenceSession(graph.LoadPath, notes));
+        try
+        {
+            string encoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                encoderSession,
+                BenchmarkProviderPreference.Qnn);
+            string decoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                decoderSession,
+                BenchmarkProviderPreference.Qnn);
+            return new OpusSessionLease(
+                encoderSession,
+                decoderSession,
+                "qnn",
+                CombinePairSelectedProviderLabels(encoderSelectedProvider, decoderSelectedProvider),
+                [encoderGraph, decoderGraph],
+                encoderSelectedProvider,
+                decoderSelectedProvider);
+        }
+        catch
+        {
+            decoderSession.Dispose();
+            encoderSession.Dispose();
+            throw;
+        }
     }
 
     private static OpusSessionLease CreateNativeCudaOpusSessionLease(
@@ -2262,24 +2693,113 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
     {
         notes.Add("Provider route: auto selected.");
 
+        if (ShouldUseCatalogDevicePolicyForPreference(BenchmarkProviderPreference.Auto))
+        {
+            OpusSessionLease? catalogLease = TryCreateAutoCatalogOpusSessionLease(encoderGraph, decoderGraph, notes);
+            if (catalogLease is not null)
+            {
+                return catalogLease;
+            }
+        }
+
+        // A catalog-policy failure must keep the same ARM64 CPU / DirectML-then-CPU fallbacks as a
+        // non-catalog auto run instead of escaping the benchmark.
+        if (ShouldPreferCpuInAutoBenchmark(OperatingSystem.IsWindows(), RuntimeInformation.ProcessArchitecture))
+        {
+            notes.Add("Auto route resolved to CPU on Windows ARM64 (DirectML is skipped by default on ARM64; pin --provider dml to benchmark DirectML).");
+            using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
+            using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            return new OpusSessionLease(encoderSession, decoderSession, "auto", "cpu", [encoderGraph, decoderGraph]);
+        }
+
+        InferenceSession? directMlEncoderSession = null;
+        InferenceSession? directMlDecoderSession = null;
         try
         {
-            var encoderSession = CreateDirectMlSession(encoderGraph);
-            var decoderSession = CreateDirectMlSession(decoderGraph);
+            var pair = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                CreateDirectMlSession);
+            directMlEncoderSession = pair.Encoder;
+            directMlDecoderSession = pair.Decoder;
             notes.Add("Auto route resolved to DirectML.");
-            return new OpusSessionLease(encoderSession, decoderSession, "auto", "dml", [encoderGraph, decoderGraph]);
+            return new OpusSessionLease(
+                pair.Encoder,
+                pair.Decoder,
+                "auto",
+                "dml",
+                [encoderGraph, decoderGraph]);
         }
         catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or EntryPointNotFoundException or DllNotFoundException)
         {
+            directMlDecoderSession?.Dispose();
+            directMlEncoderSession?.Dispose();
             notes.Add($"Auto route fell back to CPU because DirectML was unavailable: {ex.Message}");
             using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
             using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
-            return new OpusSessionLease(
-                new InferenceSession(encoderGraph.LoadPath, encoderOptions),
-                new InferenceSession(decoderGraph.LoadPath, decoderOptions),
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            return new OpusSessionLease(encoderSession, decoderSession, "auto", "cpu", [encoderGraph, decoderGraph]);
+        }
+    }
+
+    private static OpusSessionLease? TryCreateAutoCatalogOpusSessionLease(
+        BenchmarkGraphPlan encoderGraph,
+        BenchmarkGraphPlan decoderGraph,
+        ICollection<string> notes)
+    {
+        notes.Add("Auto route: catalog device policy (ORT auto-selects among registered catalog EPs).");
+        InferenceSession? encoderSession = null;
+        InferenceSession? decoderSession = null;
+        try
+        {
+            using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Auto);
+            using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Auto);
+            var pair = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            encoderSession = pair.Encoder;
+            decoderSession = pair.Decoder;
+            string encoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                encoderSession,
+                BenchmarkProviderPreference.Auto);
+            string decoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                decoderSession,
+                BenchmarkProviderPreference.Auto);
+            var lease = new OpusSessionLease(
+                encoderSession,
+                decoderSession,
                 "auto",
-                "cpu",
-                [encoderGraph, decoderGraph]);
+                ResolvePairSelectedProvider(encoderSelectedProvider, decoderSelectedProvider, notes),
+                [encoderGraph, decoderGraph],
+                encoderSelectedProvider,
+                decoderSelectedProvider);
+            encoderSession = null;
+            decoderSession = null;
+            return lease;
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or EntryPointNotFoundException or DllNotFoundException)
+        {
+            notes.Add($"Auto route catalog device policy session failed; falling back to the standard auto route: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            decoderSession?.Dispose();
+            encoderSession?.Dispose();
         }
     }
 
@@ -2295,19 +2815,45 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         return new InferenceSession(graph.LoadPath, options);
     }
 
+    private static (InferenceSession Encoder, InferenceSession Decoder) CreateSessionPair(
+        BenchmarkGraphPlan encoderGraph,
+        BenchmarkGraphPlan decoderGraph,
+        Func<BenchmarkGraphPlan, InferenceSession> createSession)
+    {
+        InferenceSession encoderSession = createSession(encoderGraph);
+        try
+        {
+            return (encoderSession, createSession(decoderGraph));
+        }
+        catch
+        {
+            encoderSession.Dispose();
+            throw;
+        }
+    }
+
     private static string ResolvePairSelectedProvider(
         string firstSelectedProvider,
         string secondSelectedProvider,
         ICollection<string> notes)
     {
-        if (firstSelectedProvider.Equals(secondSelectedProvider, StringComparison.Ordinal))
+        if (string.Equals(firstSelectedProvider, secondSelectedProvider, StringComparison.Ordinal))
         {
             return firstSelectedProvider;
         }
 
-        notes.Add($"Paired model sessions resolved to mixed providers ({firstSelectedProvider}, {secondSelectedProvider}); reporting cpu.");
-        return "cpu";
+        // A pair that did not run entirely on one provider is not a CPU run; the per-graph labels
+        // stay in the lease metadata and the report says so instead of understating the workload.
+        notes.Add($"Paired model sessions resolved to mixed providers ({firstSelectedProvider}, {secondSelectedProvider}); reporting mixed.");
+        return "mixed";
     }
+
+    private static string CombinePairSelectedProviderLabels(
+        string firstSelectedProvider,
+        string secondSelectedProvider) =>
+        string.Equals(firstSelectedProvider, secondSelectedProvider, StringComparison.Ordinal)
+            ? firstSelectedProvider
+            : "mixed";
 
     private static void FillOpusEncoderTensor(string inputName, long[] data)
     {
@@ -2404,7 +2950,9 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         InferenceSession DecoderSession,
         string RequestedProvider,
         string SelectedProvider,
-        IReadOnlyList<BenchmarkGraphPlan> Graphs) : IDisposable
+        IReadOnlyList<BenchmarkGraphPlan> Graphs,
+        string? EncoderEffectiveProvider = null,
+        string? DecoderEffectiveProvider = null) : IDisposable
     {
         public void Dispose()
         {
@@ -2418,7 +2966,9 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         InferenceSession DecoderSession,
         string RequestedProvider,
         string SelectedProvider,
-        IReadOnlyList<BenchmarkGraphPlan> Graphs) : IDisposable
+        IReadOnlyList<BenchmarkGraphPlan> Graphs,
+        string? EncoderEffectiveProvider = null,
+        string? DecoderEffectiveProvider = null) : IDisposable
     {
         public void Dispose()
         {
