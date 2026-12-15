@@ -5,6 +5,9 @@ using DubBench.Services;
 using DubBench.ViewModels;
 using DubBench.Views;
 using Trackdub.Contracts.Persistence;
+#if DEBUG
+using AvaloniaUI.DiagnosticsSupport;
+#endif
 
 namespace DubBench;
 
