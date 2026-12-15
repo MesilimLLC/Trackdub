@@ -191,7 +191,8 @@ internal sealed partial class InferenceSessionPool
         try
         {
             ObjectDisposedException.ThrowIf(disposed, this);
-            if (AdmissionUsageMb(bucket, observation) + request.EstimatedMemoryMb > BudgetFor(bucket))
+            if (!IsCurrentProcessGpuObservation(observation)
+                || AdmissionUsageMb(bucket, observation) + request.EstimatedMemoryMb > BudgetFor(bucket))
             {
                 return false;
             }

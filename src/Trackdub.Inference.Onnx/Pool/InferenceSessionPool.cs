@@ -111,6 +111,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
     {
         private long lastReleasedTicks = Environment.TickCount64;
         private long shrunkReservationMb = -1;
+        private long weightStreamingRestoreDeltaMb;
         private int weightStreamingRestorePending;
         private volatile bool evicted;
         private int disposeState; // 0 = live, 1 = disposed; guarded by Interlocked for idempotency
@@ -135,6 +136,8 @@ internal sealed partial class InferenceSessionPool : IDisposable
 
         public bool NeedsWeightStreamingRestore => Volatile.Read(ref weightStreamingRestorePending) != 0;
 
+        public long WeightStreamingRestoreDeltaMb => Volatile.Read(ref weightStreamingRestoreDeltaMb);
+
         public bool CanShrinkWeightStreaming =>
             SupportsWeightStreaming && !evicted && disposeState == 0 && !IsWeightShrunk;
 
@@ -148,13 +151,19 @@ internal sealed partial class InferenceSessionPool : IDisposable
 
         public void MarkWeightShrunk(long shrunkMb)
         {
-            Volatile.Write(ref shrunkReservationMb, Math.Max(1L, shrunkMb));
+            long effectiveShrunkMb = Math.Min(FullReservationMb, Math.Max(1L, shrunkMb));
+            Volatile.Write(ref weightStreamingRestoreDeltaMb, FullReservationMb - effectiveShrunkMb);
+            Volatile.Write(ref shrunkReservationMb, effectiveShrunkMb);
             Volatile.Write(ref weightStreamingRestorePending, 1);
         }
 
         public void ClearWeightShrunk() => Volatile.Write(ref shrunkReservationMb, -1);
 
-        public void ClearWeightStreamingRestorePending() => Volatile.Write(ref weightStreamingRestorePending, 0);
+        public void ClearWeightStreamingRestorePending()
+        {
+            Volatile.Write(ref weightStreamingRestorePending, 0);
+            Volatile.Write(ref weightStreamingRestoreDeltaMb, 0);
+        }
 
         /// <summary>Per-entry gate that serialises access (one user at a time).</summary>
         public SemaphoreSlim Gate { get; } = new(0, 1); // Starts unavailable because the creator immediately owns the first lease.
@@ -1242,28 +1251,33 @@ internal sealed partial class InferenceSessionPool : IDisposable
         }
 
         bool reservationHeld = false;
-        ProcessGpuObservation? observation = entry.Bucket.IsHost ? null : ReadObservedProcessGpu();
-        long restorationDeltaMb = Math.Max(
-            0L,
-            entry.FullReservationMb - entry.GetReservationMb(
-                entry.FullReservationMb,
-                allowShrunkReservation: true));
+        long restorationDeltaMb = entry.WeightStreamingRestoreDeltaMb;
         if (enableMemoryAdmission && restorationDeltaMb > 0)
         {
-            await creationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
+            bool observationCurrent;
+            do
             {
-                ObjectDisposedException.ThrowIf(disposed, this);
-                reservationHeld = TryReserveWeightStreamingRestoration(
-                    entry.Bucket, restorationDeltaMb, observation);
+                ProcessGpuObservation? observation = entry.Bucket.IsHost ? null : ReadObservedProcessGpu();
+                await creationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    ObjectDisposedException.ThrowIf(disposed, this);
+                    observationCurrent = IsCurrentProcessGpuObservation(observation);
+                    if (observationCurrent)
+                    {
+                        reservationHeld = TryReserveWeightStreamingRestoration(
+                            entry, restorationDeltaMb, observation);
+                    }
+                }
+                finally
+                {
+                    creationLock.Release();
+                }
             }
-            finally
-            {
-                creationLock.Release();
-            }
+            while (!observationCurrent);
 
-            // The session remains usable at its reduced streaming budget. If existing leased
-            // work or observed device usage leaves no room for the delta, do not expand it.
+            // If existing leased work or observed device usage leaves no room for the delta,
+            // proceed without updating the native budget and leave restoration eligible for retry.
             if (!reservationHeld)
             {
                 return;
@@ -1308,6 +1322,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
                         entry.ClearWeightStreamingRestorePending();
                     }
 
+                    Interlocked.Increment(ref weightStreamingResidencyVersion);
                     if (reservationHeld)
                     {
                         ReleaseReservation(entry.Bucket, restorationDeltaMb);

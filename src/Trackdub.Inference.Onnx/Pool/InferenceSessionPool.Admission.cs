@@ -21,6 +21,7 @@ internal sealed partial class InferenceSessionPool
     private readonly Func<IProcessGpuMemoryReader?>? processGpuMemoryReader;
     /// <summary>Pending create reservations per admission bucket (host RAM vs accelerator device).</summary>
     private readonly ConcurrentDictionary<AdmissionBucket, long> pendingCreateMbByBucket = new();
+    private long weightStreamingResidencyVersion;
     private int admissionWaiters;
     /// <summary>
     /// Admission accounting bucket: CPU/DNNL and OpenVINO CPU-proxy sessions share host RAM;
@@ -87,7 +88,15 @@ internal sealed partial class InferenceSessionPool
     /// it (a GPU-idle process publishes no counter instance at all), or the probe failed. A
     /// null observation leaves reservation accounting exactly as it was.
     /// </summary>
-    private sealed record ProcessGpuObservation(long TotalMb, IReadOnlyDictionary<long, long>? ByAdapterLuidMb);
+    private sealed record ProcessGpuObservation(
+        long TotalMb,
+        IReadOnlyDictionary<long, long>? ByAdapterLuidMb,
+        long ResidencyVersion);
+
+    private bool IsCurrentProcessGpuObservation(ProcessGpuObservation? observation) =>
+        observation is null
+        || observation.ResidencyVersion == Volatile.Read(ref weightStreamingResidencyVersion);
+
     private ProcessGpuObservation? ReadObservedProcessGpu()
     {
         if (!SharedPoolOptions.EnableProcessGpuAdmission)
@@ -95,6 +104,7 @@ internal sealed partial class InferenceSessionPool
             return null;
         }
 
+        long residencyVersion = Volatile.Read(ref weightStreamingResidencyVersion);
         try
         {
             IProcessGpuMemoryReader? reader = processGpuMemoryReader?.Invoke();
@@ -124,7 +134,7 @@ internal sealed partial class InferenceSessionPool
             }
 
             BenchmarkPhaseCapture.ObserveMaximum("observedProcessGpuMb", totalMb);
-            return new ProcessGpuObservation(totalMb, byLuidMb);
+            return new ProcessGpuObservation(totalMb, byLuidMb, residencyVersion);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -231,10 +241,15 @@ internal sealed partial class InferenceSessionPool
     /// <returns><see langword="true"/> when the reservation was taken.</returns>
     private bool TryReserveAdmissionBudget(AdmissionBucket bucket, long needMb, ProcessGpuObservation? observation)
     {
+        if (!IsCurrentProcessGpuObservation(observation))
+        {
+            return false;
+        }
+
         // Other buckets have their own budgets (host RAM vs each accelerator).
         while (CurrentReservedMb(bucket, allowShrunkReservations: observation is not null) + needMb > BudgetFor(bucket))
         {
-            if (observation is not null && TryShrinkLruIdle(onlyBucket: bucket))
+            if (observation is not null && TryShrinkLruIdle(onlyBucket: bucket) is not null)
             {
                 continue;
             }
@@ -260,14 +275,38 @@ internal sealed partial class InferenceSessionPool
     /// <summary>
     /// Opportunistically reserves an already-resident session's restoration delta without
     /// evicting other entries. Unlike create admission, restoration has a safe fallback: if the
-    /// observed usage or current reservations leave no room, the entry keeps its reduced budget.
+    /// observed usage or current reservations leave no room, the lease proceeds without a retry.
     /// </summary>
     private bool TryReserveWeightStreamingRestoration(
-        AdmissionBucket bucket,
+        PoolEntry entry,
         long needMb,
         ProcessGpuObservation? observation)
     {
-        if (AdmissionUsageMb(bucket, observation) + needMb > BudgetFor(bucket))
+        AdmissionBucket bucket = entry.Bucket;
+        long usageMb;
+        if (observation is null)
+        {
+            // Without an observation, reservation accounting already charges this entry at
+            // its full estimate. Check that total, then keep the delta pending for concurrent
+            // decisions that can account the entry at its reduced reservation.
+            usageMb = AdmissionUsageMb(bucket, observation);
+        }
+        else if (entry.IsWeightShrunk)
+        {
+            usageMb = AdmissionUsageMb(bucket, observation) + needMb;
+        }
+        else
+        {
+            // A failed restore keeps the full estimate charged, but the observed device floor
+            // can still reveal that the native session remained shrunk. Check the possible
+            // growth against that floor without charging it twice against the full estimate.
+            pendingCreateMbByBucket.TryGetValue(bucket, out long pendingMb);
+            usageMb = Math.Max(
+                CurrentReservedMb(bucket, allowShrunkReservations: true),
+                ObservedProcessGpuUsageMb(bucket, observation) + pendingMb + needMb);
+        }
+
+        if (usageMb > BudgetFor(bucket))
         {
             return false;
         }
@@ -361,6 +400,8 @@ internal sealed partial class InferenceSessionPool
         public bool ReservationBlocked;
         public bool ObservedBlocked;
         public bool ShrankIdle;
+        public bool ObservationStale;
+        public HashSet<PoolEntry> ShrunkEntriesDuringWait { get; } = [];
 
         /// <summary>A reservation already held for a resident session is part of the bucket's
         /// current total; only a not-yet-reserved needMb is an additional charge.</summary>
@@ -374,6 +415,7 @@ internal sealed partial class InferenceSessionPool
             ReservationBlocked = false;
             ObservedBlocked = false;
             ShrankIdle = false;
+            ObservationStale = false;
         }
     }
 
@@ -424,6 +466,13 @@ internal sealed partial class InferenceSessionPool
                 pass.Reset();
 
                 await EvictAndProbeBudgetAsync(pass, cancellationToken).ConfigureAwait(false);
+                if (pass.ObservationStale)
+                {
+                    // A restoration committed after this sample. Re-observe before deciding
+                    // whether the process-GPU floor still blocks admission.
+                    continue;
+                }
+
                 DisposeEvictedEntries(pass);
                 if (pass.Acquired)
                 {
@@ -466,6 +515,11 @@ internal sealed partial class InferenceSessionPool
         try
         {
             ObjectDisposedException.ThrowIf(disposed, this);
+            if (!IsCurrentProcessGpuObservation(pass.Observation))
+            {
+                pass.ObservationStale = true;
+                return;
+            }
 
             EvictIdleTowardReservation(pass);
 
@@ -497,9 +551,13 @@ internal sealed partial class InferenceSessionPool
                    pass.Bucket,
                    allowShrunkReservations: pass.Observation is not null) + pass.ChargeMb > BudgetFor(pass.Bucket))
         {
-            if (pass.Observation is not null && TryShrinkLruIdle(onlyBucket: pass.Bucket))
+            PoolEntry? shrunk = pass.Observation is not null
+                ? TryShrinkLruIdle(pass.Bucket, pass.ShrunkEntriesDuringWait)
+                : null;
+            if (shrunk is not null)
             {
                 pass.ShrankIdle = true;
+                pass.ShrunkEntriesDuringWait.Add(shrunk);
                 continue;
             }
 
@@ -531,9 +589,13 @@ internal sealed partial class InferenceSessionPool
             }
 
             // Try shrinking one unshrunk weight-streaming idle session before evicting anything.
-            if (pass.Observation is not null && TryShrinkLruIdle(onlyBucket: pass.Bucket))
+            PoolEntry? shrunk = pass.Observation is not null
+                ? TryShrinkLruIdle(pass.Bucket, pass.ShrunkEntriesDuringWait)
+                : null;
+            if (shrunk is not null)
             {
                 pass.ShrankIdle = true;
+                pass.ShrunkEntriesDuringWait.Add(shrunk);
                 return;
             }
 

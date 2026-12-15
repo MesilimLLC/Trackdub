@@ -351,12 +351,17 @@ internal sealed partial class InferenceSessionPool
 
         return null;
     }
-    private bool TryShrinkLruIdle(AdmissionBucket? onlyBucket = null)
+    private PoolEntry? TryShrinkLruIdle(
+        AdmissionBucket? onlyBucket = null,
+        IReadOnlySet<PoolEntry>? excludedEntries = null)
     {
         long now = Environment.TickCount64;
         long recentCutoff = now - RecentReleaseWindowMs;
 
-        static bool Filter(PoolEntry entry) => entry.CanShrinkWeightStreaming;
+        bool Filter(PoolEntry entry) =>
+            entry.CanShrinkWeightStreaming
+            && (excludedEntries is null || !excludedEntries.Contains(entry))
+            && ComputeShrunkReservationMb(entry.FullReservationMb) < entry.FullReservationMb;
 
         (SessionPoolKey? candidateKey, PoolEntry? candidateEntry) =
             FindOldestIdle(onlyBucket, recentCutoff, Filter);
@@ -367,26 +372,26 @@ internal sealed partial class InferenceSessionPool
 
         if (candidateEntry is null || candidateKey is null)
         {
-            return false;
+            return null;
         }
 
         if (!entries.TryGetValue(candidateKey, out PoolEntry? entry) || !TryAcquireGate(entry))
         {
-            return false;
+            return null;
         }
 
         try
         {
             if (entry.IsEvicted || disposed || !entry.CanShrinkWeightStreaming)
             {
-                return false;
+                return null;
             }
 
             long fullMb = ResolveReservationMb(candidateKey);
             long shrunkMb = ComputeShrunkReservationMb(fullMb);
             if (shrunkMb >= fullMb)
             {
-                return false;
+                return null;
             }
 
             bool shrinkSucceeded;
@@ -398,19 +403,19 @@ internal sealed partial class InferenceSessionPool
             {
                 System.Diagnostics.Trace.TraceWarning(
                     $"Shrinking TensorRT-RTX weight streaming failed: {ex.Message}");
-                return false;
+                return null;
             }
 
             if (!shrinkSucceeded)
             {
-                return false;
+                return null;
             }
 
             // Keep the fixed runtime/activation allowance plus the minimum streaming budget.
             // Reservation-only admission still uses the full estimate; only a fresh process
             // GPU observation permits this reduced estimate to be used.
             entry.MarkWeightShrunk(shrunkMb);
-            return true;
+            return entry;
         }
         finally
         {
