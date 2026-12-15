@@ -72,11 +72,30 @@ internal static partial class OnnxExecutionSessionFactory
         InferenceSession session,
         SessionOptionsSelection selection,
         WindowsMlExecutionDevicePolicy devicePolicy) =>
-        ResolveEffectiveProviderKindFromSession(
+        ResolveEffectiveProviderSelectionFromSession(
+            session,
+            selection,
+            ProviderNames.ShouldUseCatalogDevicePolicy(devicePolicy, selection.SelectedProvider)).Provider;
+
+    internal static EffectiveProviderResolution ResolveEffectiveProviderSelectionFromSession(
+        InferenceSession session,
+        SessionOptionsSelection selection,
+        bool usedCatalogDevicePolicy)
+    {
+        if (selection.SelectedProvider is ExecutionProviderKind.Dnnl)
+        {
+            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session, selection);
+            return new(effective, effective == ExecutionProviderKind.Cpu
+                ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
+                : null);
+        }
+
+        return ResolveEffectiveProviderSelectionFromSession(
             session,
             selection.SelectedProvider,
-            ProviderNames.ShouldUseCatalogDevicePolicy(devicePolicy, selection.SelectedProvider),
+            usedCatalogDevicePolicy,
             selection.CpuFallbackDisabled);
+    }
 
     internal static ExecutionProviderKind ResolveEffectiveProviderKindFromSession(
         InferenceSession session,
@@ -177,6 +196,14 @@ internal static partial class OnnxExecutionSessionFactory
             DnnlReadinessProbe.IsNodePlacementVerified,
             cpuFallbackDisabled);
 
+    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(
+        InferenceSession session,
+        SessionOptionsSelection selection) =>
+        ResolveDnnlPlacement(
+            ReadDnnlInputDeviceEpNames(session),
+            DnnlReadinessProbe.IsNodePlacementVerified,
+            selection);
+
     /// <summary>
     /// EP names ORT reports for the graph inputs. Null means this build exposes no usable input-device
     /// metadata (the call failed or returned nothing; entries that are all null are treated the same by
@@ -225,6 +252,12 @@ internal static partial class OnnxExecutionSessionFactory
             ? ExecutionProviderKind.Dnnl
             : ExecutionProviderKind.Cpu;
     }
+
+    internal static ExecutionProviderKind ResolveDnnlPlacement(
+        IReadOnlyList<string?>? inputDeviceEpNames,
+        Func<bool> isProviderNodePlacementVerified,
+        SessionOptionsSelection selection) =>
+        ResolveDnnlPlacement(inputDeviceEpNames, isProviderNodePlacementVerified, selection.CpuFallbackDisabled);
 
     private static string? BuildEpFallbackReason(ExecutionProviderKind requestedProvider, ExecutionProviderKind effectiveProvider) =>
         effectiveProvider != requestedProvider

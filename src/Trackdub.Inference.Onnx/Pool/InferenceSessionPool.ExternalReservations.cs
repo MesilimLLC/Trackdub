@@ -14,7 +14,9 @@ namespace Trackdub.Inference.Onnx.Pool;
 /// device, and estimated footprint. CPU/DNNL/OpenVINO share the host RAM budget when
 /// <paramref name="UseOpenVinoCpuProxy"/> is set; otherwise OpenVINO and every other
 /// accelerator provider use their device budget. Model and engine identity lets stage-end
-/// eviction retain the external resident required by the upcoming stage.
+/// eviction retain the external resident required by the upcoming stage. Reservations with
+/// no engine family have unknown ownership and remain eligible for stage-end eviction, even
+/// when their provider, model id, and variant match.
 /// </summary>
 internal readonly record struct ExternalReservationRequest(
     ExecutionProviderKind Provider,

@@ -43,6 +43,29 @@ public sealed class InferenceSessionPoolExternalEvictionTests
     }
 
     [Fact]
+    public async Task EvictIdleExternalReservationsExcept_EvictsReservationWithUnknownEngineFamily()
+    {
+        using var pool = new InferenceSessionPool(maxSessions: 8, hostMemoryBudgetMb: 100);
+        using ExternalMemoryReservation unclassified = await pool.ReserveExternalAsync(
+            new(ExecutionProviderKind.Cpu, null, 40, ModelId: "next-model", Variant: "fp16"),
+            CancellationToken.None);
+        int callbackCalls = 0;
+        Assert.True(await unclassified.TrySetIdleEvictionCallbackAsync(() =>
+        {
+            callbackCalls++;
+            unclassified.Dispose();
+            return true;
+        }));
+
+        int evicted = pool.EvictIdleExternalReservationsExcept(new(
+            "next-engine", "next-model", "fp16", ExecutionProviderKind.Cpu));
+
+        Assert.Equal(1, evicted);
+        Assert.Equal(1, callbackCalls);
+        Assert.False(await unclassified.TrySetIdleEvictionCallbackAsync(() => false));
+    }
+
+    [Fact]
     public async Task EvictIdleExternalReservations_ReleasesIdleResidentsOnly()
     {
         using var pool = new InferenceSessionPool(
