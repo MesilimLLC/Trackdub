@@ -88,6 +88,12 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
             // Measured on RTX 5070 (bounded decoder_joint): -15.1% p50, -40.5% p95, +78.5% throughput.
+            // Process-isolated dedicated GPU memory (PDH "GPU Process Memory\Dedicated Usage")
+            // peaked at 288.9 MiB and held 275.5 MiB steady with and without this option, so the
+            // persistent context adds no measurable peak VRAM here (delta within 0.5 MiB). The
+            // existing per-graph allowance therefore covers this option's contribution; process-GPU
+            // observation still charges the baseline estimate's shortfall when available. Re-measure
+            // if a future export/profile grows the context materially.
             // Classic TRT builder strips nv_* keys via ApplyCallerClassicTensorRtOptions.
             ["nv_persistent_context_memory"] = "1",
             ["trt_profile_min_shapes"] = shapes,
