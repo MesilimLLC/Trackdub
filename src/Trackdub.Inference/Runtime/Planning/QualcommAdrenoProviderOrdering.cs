@@ -45,6 +45,18 @@ public static class QualcommAdrenoProviderOrdering
             .Where(static provider => provider != ExecutionProviderKind.Cpu)
             .ToList();
         int targetIndex = reordered.IndexOf(ExecutionProviderKind.DirectMl);
+
+        // QNN (the NPU route) outranks both CPU and DirectML. When a stage override puts DirectML
+        // ahead of QNN, promoting CPU into DirectML's slot would demote QNN below the CPU fallback,
+        // so lift QNN ahead of the insertion point first.
+        int qnnIndex = reordered.IndexOf(ExecutionProviderKind.Qnn);
+        if (qnnIndex > targetIndex)
+        {
+            reordered.RemoveAt(qnnIndex);
+            reordered.Insert(targetIndex, ExecutionProviderKind.Qnn);
+            targetIndex++;
+        }
+
         reordered.Insert(targetIndex, ExecutionProviderKind.Cpu);
         return reordered;
     }

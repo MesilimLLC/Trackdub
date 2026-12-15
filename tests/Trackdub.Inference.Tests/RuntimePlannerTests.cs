@@ -666,6 +666,43 @@ public sealed partial class RuntimePlannerTests
     }
 
     [Fact]
+    public async Task PlanAsync_SkipsCpu_WhenItsDeviceIsExcluded_AndPlansDirectMl()
+    {
+        // On Qualcomm Windows ARM64 the reorder puts CPU ahead of DirectML, so a CPU device that
+        // failed session creation must not be planned again; the replan has to reach DirectML.
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = workspace.WriteManifest(
+            CreateVadSpec("silero-vad", commercialAllowed: true, license: "MIT"));
+        string cacheRoot = workspace.CreateCacheRoot("onnx-community/silero-vad");
+        workspace.WriteCacheFile(cacheRoot, "onnx/model_fp16.onnx");
+
+        var exclusions = new DeviceExclusionSet();
+        exclusions.MarkMemoryExhausted(1);
+        var enumerator = new RecordingDeviceEnumerator(
+            [
+                new DeviceEntry(
+                    DeviceKind.IntegratedGpu, 0, "Qualcomm Adreno X2-90 GPU", "Qualcomm", 0, 0, [ExecutionProviderKind.DirectMl]),
+                new DeviceEntry(DeviceKind.Cpu, 1, "CPU", "Qualcomm", 0, 0, [ExecutionProviderKind.Cpu])
+            ]);
+
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [new("onnx-community/silero-vad", cacheRoot, "main", ValidSha256, DateTimeOffset.UtcNow)],
+            [new(ExecutionProviderKind.DirectMl, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            deviceExclusionProvider: new FixedExclusionProvider(exclusions),
+            deviceEnumerator: enumerator,
+            hardwareProvider: new FixedHardwareProfileProvider(
+                new HardwareProfile("windows", "arm64", HasGpu: true, GpuDescription: "Qualcomm(R) Adreno(TM) X2-90 GPU")));
+
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+
+        Assert.Equal(StageRuntimePlanStatus.Ready, plan.Status);
+        Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
+        Assert.Equal(0, plan.DeviceIndex);
+    }
+
+    [Fact]
     public async Task PlanAsync_UsesDnnl_WhenCpuDeviceAdvertisesIt()
     {
         using var workspace = new RuntimePlannerTestWorkspace();
@@ -2563,11 +2600,12 @@ public sealed partial class RuntimePlannerTests
         IPipelineDeviceExclusionProvider? deviceExclusionProvider = null,
         IDeviceEnumerator? deviceEnumerator = null,
         ISmokeVerdictStore? smokeVerdictStore = null,
-        IReadOnlyDictionary<RuntimeStage, StageRuntimeRequirements>? stageRequirements = null)
+        IReadOnlyDictionary<RuntimeStage, StageRuntimeRequirements>? stageRequirements = null,
+        IHardwareProfileProvider? hardwareProvider = null)
     {
         return new RuntimePlanner(
             registry,
-            new FakeHardwareProfileProvider(),
+            hardwareProvider ?? new FakeHardwareProfileProvider(),
             new FakeExecutionProviderDiscovery(availabilities),
             new FakeExecutionProviderSmokeTester(smokeHandler),
             new InMemoryModelCacheInventory(cacheRecords),
@@ -3470,6 +3508,12 @@ public sealed partial class RuntimePlannerTests
     {
         public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "Test GPU"));
+    }
+
+    private sealed class FixedHardwareProfileProvider(HardwareProfile profile) : IHardwareProfileProvider
+    {
+        public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(profile);
     }
 
     private sealed class FakeExecutionProviderDiscovery(IReadOnlyList<ExecutionProviderAvailability> availabilities)

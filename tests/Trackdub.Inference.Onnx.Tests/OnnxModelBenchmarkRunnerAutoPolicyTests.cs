@@ -66,6 +66,50 @@ public sealed class OnnxModelBenchmarkRunnerAutoPolicyTests
     }
 
     [Fact]
+    public void ResolveVerifiedQnnProviderLabel_RejectsCpuOnlyProfile()
+    {
+        const string cpuOnlyProfile = """
+            [
+              {"cat":"Node","dur":1000,"name":"Conv_0","args":{"provider":"CPUExecutionProvider"}}
+            ]
+            """;
+
+        bool provesQnnExecution = OnnxModelBenchmarkRunner.ProfileContainsExecutionProviderNode(
+            cpuOnlyProfile,
+            "QNNExecutionProvider");
+
+        Assert.Throws<InvalidOperationException>(
+            () => OnnxModelBenchmarkRunner.ResolveVerifiedQnnProviderLabel("cpu", provesQnnExecution));
+    }
+
+    [Fact]
+    public void ResolveVerifiedQnnProviderLabel_AcceptsQnnExecutionBehindCpuInputBoundary()
+    {
+        const string qnnBehindCpuBoundaryProfile = """
+            [
+              {"cat":"Node","dur":100,"name":"input.1_QuantizeLinear","args":{"provider":"CPUExecutionProvider"}},
+              {"cat":"Node","dur":900,"name":"QNNExecutionProvider_subgraph_0","args":{"provider":"QNNExecutionProvider"}}
+            ]
+            """;
+
+        bool provesQnnExecution = OnnxModelBenchmarkRunner.ProfileContainsExecutionProviderNode(
+            qnnBehindCpuBoundaryProfile,
+            "QNNExecutionProvider");
+
+        Assert.Equal(
+            "qnn",
+            OnnxModelBenchmarkRunner.ResolveVerifiedQnnProviderLabel("cpu", provesQnnExecution));
+    }
+
+    [Fact]
+    public void ResolveVerifiedQnnProviderLabel_KeepsQnnLabelWithoutProbe()
+    {
+        Assert.Equal(
+            "qnn",
+            OnnxModelBenchmarkRunner.ResolveVerifiedQnnProviderLabel("qnn", profileProvesQnnExecution: false));
+    }
+
+    [Fact]
     public void ProfileContainsExecutionProviderNode_ReturnsTrue_WhenQnnNodeExistsAlongsideCpuBoundary()
     {
         const string json = """

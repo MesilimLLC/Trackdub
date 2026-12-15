@@ -366,7 +366,11 @@ internal sealed class RuntimePlanFactory
             };
         }
 
-        if (provider is not ExecutionProviderKind.Cpu && !availability.IsAvailable)
+        // CPU is normally reported available unconditionally, so an unavailable CPU entry means
+        // every CPU device was excluded for this run. Skip it like any other unavailable provider
+        // so the replan can continue to the next eligible provider (for example DirectML) instead
+        // of returning a CPU plan with no device index that the fallback loop cannot retry.
+        if (!availability.IsAvailable)
         {
             if (requirePreferredExecutionProvider)
             {

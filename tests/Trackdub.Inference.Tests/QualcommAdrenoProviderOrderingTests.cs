@@ -54,6 +54,33 @@ public sealed class QualcommAdrenoProviderOrderingTests
     }
 
     [Fact]
+    public void ApplyCpuBeforeDirectMl_KeepsQnnAheadOfCpu_WhenDirectMlOverridePutsQnnSecond()
+    {
+        // qwen3-asr pins DirectML first, leaving [DirectMl, Qnn, Cpu]. Promoting CPU into
+        // DirectML's slot must not push the eligible NPU route behind the CPU fallback.
+        ExecutionProviderKind[] ordered =
+        [
+            ExecutionProviderKind.DirectMl,
+            ExecutionProviderKind.Qnn,
+            ExecutionProviderKind.Cpu
+        ];
+
+        IReadOnlyList<ExecutionProviderKind> result =
+            QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
+                ordered,
+                preferCpuOverDirectMl: true,
+                preferredExecutionProvider: null);
+
+        Assert.Equal(
+            [
+                ExecutionProviderKind.Qnn,
+                ExecutionProviderKind.Cpu,
+                ExecutionProviderKind.DirectMl
+            ],
+            result);
+    }
+
+    [Fact]
     public void ApplyCpuBeforeDirectMl_PreservesDirectMlFirst_WhenDirectMlExplicitlyPreferred()
     {
         ExecutionProviderKind[] ordered =
