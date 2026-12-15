@@ -127,16 +127,16 @@ internal static partial class OnnxExecutionSessionFactory
             [
                 new SessionPoolKey.PooledKeyRequest(
                     poolEngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.Unet.SelectedProvider, paths.UnetModelPath, null, "unet", Fingerprint(selections.Unet)),
+                    selections.Unet.SelectedProvider, paths.UnetModelPath, null, "unet", Fingerprint(selections.Unet), create.Request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
                     poolEngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.VaeEncoder.SelectedProvider, paths.VaeEncoderModelPath, null, "vae-encoder", Fingerprint(selections.VaeEncoder)),
+                    selections.VaeEncoder.SelectedProvider, paths.VaeEncoderModelPath, null, "vae-encoder", Fingerprint(selections.VaeEncoder), create.Request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
                     poolEngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.VaeDecoder.SelectedProvider, paths.VaeDecoderModelPath, null, "vae-decoder", Fingerprint(selections.VaeDecoder)),
+                    selections.VaeDecoder.SelectedProvider, paths.VaeDecoderModelPath, null, "vae-decoder", Fingerprint(selections.VaeDecoder), create.Request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
                     poolEngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.WhisperEncoder.SelectedProvider, paths.WhisperEncoderModelPath, null, "whisper-encoder", Fingerprint(selections.WhisperEncoder)),
+                    selections.WhisperEncoder.SelectedProvider, paths.WhisperEncoderModelPath, null, "whisper-encoder", Fingerprint(selections.WhisperEncoder), create.Request.HardwareBindingKey),
             ],
             create.Request.CancellationToken).ConfigureAwait(false);
         return new LatentSyncPoolKeys(

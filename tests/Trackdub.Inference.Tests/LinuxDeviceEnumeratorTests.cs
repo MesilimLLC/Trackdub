@@ -78,6 +78,24 @@ public sealed class LinuxDeviceEnumeratorTests
         Assert.Contains(ExecutionProviderKind.TensorRt, gpu.SupportedProviders);
         Assert.Equal("NVIDIA", gpu.VendorName);
         Assert.Equal(8192, gpu.DedicatedVramMb);
+        Assert.Equal(0x10deu, gpu.HardwareVendorId);
+        Assert.Equal(0x2684u, gpu.HardwareDeviceId);
+    }
+
+    [Fact]
+    public async Task Gpu_binding_hashes_pci_identity_and_keeps_raw_location_out_of_description()
+    {
+        var sysfs = new FakeSysfsReader().AddNvidiaGpu("0000:01:00.0");
+        var identity = new RecordingBindingIdentityProvider();
+        var enumerator = Make(sysfs, openVinoAvailable: false, bindingIdentityProvider: identity);
+
+        DeviceEntry gpu = Assert.Single(
+            await enumerator.GetDevicesAsync(),
+            device => device.Kind == DeviceKind.DiscreteGpu);
+
+        Assert.Equal("opaque-binding", gpu.HardwareBindingKey);
+        Assert.DoesNotContain("0000:01:00.0", gpu.AdapterDescription, StringComparison.Ordinal);
+        Assert.Contains(identity.Identities, value => value.Contains("linux:pci:0000:01:00.0", StringComparison.Ordinal));
     }
 
     // ── AMD GPU detection ────────────────────────────────────────────────────
@@ -94,6 +112,7 @@ public sealed class LinuxDeviceEnumeratorTests
         DeviceEntry gpu = Assert.Single(devices, d => d.Kind == DeviceKind.DiscreteGpu);
         Assert.Equal([ExecutionProviderKind.Cpu], gpu.SupportedProviders);
         Assert.Equal("AMD", gpu.VendorName);
+        Assert.Equal(0x1002u, gpu.HardwareVendorId);
     }
 
     // ── Intel GPU detection ──────────────────────────────────────────────────
@@ -110,6 +129,7 @@ public sealed class LinuxDeviceEnumeratorTests
         DeviceEntry gpu = Assert.Single(devices, d => d.Kind == DeviceKind.IntegratedGpu);
         Assert.Contains(ExecutionProviderKind.OpenVino, gpu.SupportedProviders);
         Assert.Equal("Intel", gpu.VendorName);
+        Assert.Equal(0x8086u, gpu.HardwareVendorId);
     }
 
     // ── Intel NPU detection ──────────────────────────────────────────────────
@@ -119,12 +139,33 @@ public sealed class LinuxDeviceEnumeratorTests
     {
         var sysfs = new FakeSysfsReader()
             .AddIntelNpu("0000:00:0b.0");
-        var enumerator = Make(sysfs, openVinoAvailable: false);
+        var identity = new RecordingBindingIdentityProvider();
+        var enumerator = Make(sysfs, openVinoAvailable: false, bindingIdentityProvider: identity);
 
         IReadOnlyList<DeviceEntry> devices = await enumerator.GetDevicesAsync();
 
         DeviceEntry npu = Assert.Single(devices, d => d.Kind == DeviceKind.Npu);
         Assert.Contains(ExecutionProviderKind.OpenVino, npu.SupportedProviders);
+        Assert.Contains("linux:pci-npu:0000:00:0b.0", identity.Identities);
+        Assert.Equal("opaque-binding", npu.HardwareBindingKey);
+        Assert.Equal(0x8086u, npu.HardwareVendorId);
+        Assert.Equal(0x7d1du, npu.HardwareDeviceId);
+    }
+
+    [Fact]
+    public async Task Aggregate_intel_npu_entry_does_not_claim_one_of_multiple_physical_devices()
+    {
+        var sysfs = new FakeSysfsReader()
+            .AddIntelNpu("0000:00:0b.0")
+            .AddIntelNpu("0000:00:0c.0");
+        var identity = new RecordingBindingIdentityProvider();
+        var enumerator = Make(sysfs, openVinoAvailable: false, bindingIdentityProvider: identity);
+
+        IReadOnlyList<DeviceEntry> devices = await enumerator.GetDevicesAsync();
+
+        DeviceEntry npu = Assert.Single(devices, d => d.Kind == DeviceKind.Npu);
+        Assert.Null(npu.HardwareBindingKey);
+        Assert.DoesNotContain(identity.Identities, value => value.StartsWith("linux:pci-npu:", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -185,10 +226,25 @@ public sealed class LinuxDeviceEnumeratorTests
     private static LinuxDeviceEnumerator Make(
         FakeSysfsReader sysfs,
         bool openVinoAvailable,
-        bool useOpenVinoCpuProxy = false) =>
+        bool useOpenVinoCpuProxy = false,
+        IHardwareBindingIdentityProvider? bindingIdentityProvider = null) =>
         new(new StubOpenVinoProvider(openVinoAvailable, useOpenVinoCpuProxy),
             sysfs,
-            NullLogger<LinuxDeviceEnumerator>.Instance);
+            NullLogger<LinuxDeviceEnumerator>.Instance,
+            bindingIdentityProvider);
+
+    private sealed class RecordingBindingIdentityProvider : IHardwareBindingIdentityProvider
+    {
+        public string? LastIdentity { get; private set; }
+        public List<string> Identities { get; } = [];
+
+        public string? CreateBindingKey(string platformIdentity)
+        {
+            LastIdentity = platformIdentity;
+            Identities.Add(platformIdentity);
+            return "opaque-binding";
+        }
+    }
 
     private sealed class StubOpenVinoProvider : IOpenVinoAvailabilityProvider
     {
@@ -221,6 +277,7 @@ public sealed class LinuxDeviceEnumeratorTests
             _pciDeviceDirs.Add(dir);
             _files[$"{dir}/class"] = "0x030000";
             _files[$"{dir}/vendor"] = "0x10de";
+            _files[$"{dir}/device"] = "0x2684";
             _files[$"/proc/driver/nvidia/gpus/{address}/information"] =
                 $"Model: NVIDIA GPU\nVideo Memory: {vramMb} MB\n";
             return this;
@@ -232,6 +289,7 @@ public sealed class LinuxDeviceEnumeratorTests
             _pciDeviceDirs.Add(dir);
             _files[$"{dir}/class"] = "0x030200";
             _files[$"{dir}/vendor"] = "0x1002";
+            _files[$"{dir}/device"] = "0x744c";
             return this;
         }
 
@@ -241,12 +299,16 @@ public sealed class LinuxDeviceEnumeratorTests
             _pciDeviceDirs.Add(dir);
             _files[$"{dir}/class"] = "0x030000";
             _files[$"{dir}/vendor"] = "0x8086";
+            _files[$"{dir}/device"] = "0x9a49";
             return this;
         }
 
         public FakeSysfsReader AddIntelNpu(string address)
         {
             _npuSymlinks.Add($"{NpuDriverBase}/{address}");
+            string devicePath = $"{PciBase}/{address}";
+            _files[$"{devicePath}/vendor"] = "0x8086";
+            _files[$"{devicePath}/device"] = "0x7d1d";
             return this;
         }
 

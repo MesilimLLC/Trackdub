@@ -42,6 +42,7 @@
 
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
     <Compile Remove="DeviceEnumeratorClassificationPropertyTests.cs" />
+    <Compile Remove="WindowsDeviceBindingIdentityTests.cs" />
     <Compile Remove="WindowsMlProviderRegistrationPolicyTests.cs" />
   </ItemGroup>
 

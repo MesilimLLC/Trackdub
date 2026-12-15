@@ -27,8 +27,25 @@ public class GenAiModelPoolTests
         string? modelId = "m1",
         string? variant = "v1",
         int? deviceId = null,
-        string root = "/models/root") =>
-        new(identity, modelId, variant, provider, deviceId, estimatedMb, root);
+        DeviceKind? plannedDeviceKind = null,
+        uint? hardwareVendorId = null,
+        uint? hardwareDeviceId = null,
+        string root = "/models/root",
+        string? hardwareBindingKey = null,
+        bool requirePreferredExecutionProvider = false) =>
+        new(
+            identity,
+            modelId,
+            variant,
+            provider,
+            deviceId,
+            plannedDeviceKind,
+            hardwareVendorId,
+            hardwareDeviceId,
+            estimatedMb,
+            root,
+            hardwareBindingKey: hardwareBindingKey,
+            requirePreferredExecutionProvider: requirePreferredExecutionProvider);
 
     private static TaskCompletionSource StartSignal(
         ConcurrentDictionary<string, TaskCompletionSource> starts,
@@ -568,12 +585,24 @@ public class GenAiModelPoolTests
             var c = GenAiModelKey.Create(temp, ExecutionProviderKind.DirectMl, "qwen", "bf16");
             var d = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "other", "bf16");
             var e = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "qwen", "int8");
+            var gpuA = GenAiModelKey.Create(
+                temp, ExecutionProviderKind.DirectMl, "qwen", "bf16", deviceId: 1,
+                plannedDeviceKind: DeviceKind.DiscreteGpu, hardwareVendorId: 0x10DE, hardwareDeviceId: 0x2684);
+            var gpuB = GenAiModelKey.Create(
+                temp, ExecutionProviderKind.DirectMl, "qwen", "bf16", deviceId: 1,
+                plannedDeviceKind: DeviceKind.DiscreteGpu, hardwareVendorId: 0x10DE, hardwareDeviceId: 0x2704);
+            var sameModelOtherBinding = GenAiModelKey.Create(
+                temp, ExecutionProviderKind.DirectMl, "qwen", "bf16", deviceId: 1,
+                plannedDeviceKind: DeviceKind.DiscreteGpu, hardwareVendorId: 0x10DE, hardwareDeviceId: 0x2684,
+                hardwareBindingKey: "hmac-sha256-v1:other-adapter");
 
             Assert.Equal(a, b);   // id/variant casing normalized
             Assert.Equal(a.GetHashCode(), b.GetHashCode());
             Assert.NotEqual(a, c); // provider discriminates
             Assert.NotEqual(a, d); // model id discriminates
             Assert.NotEqual(a, e); // variant discriminates
+            Assert.NotEqual(gpuA, gpuB); // planned physical adapter discriminates
+            Assert.NotEqual(gpuA, sameModelOtherBinding); // opaque physical identity also discriminates
 
             var otherRoot = GenAiModelKey.Create(
                 Path.Join(temp, "sub"), ExecutionProviderKind.Cpu, "qwen", "bf16");

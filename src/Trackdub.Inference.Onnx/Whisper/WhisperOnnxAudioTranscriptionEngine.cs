@@ -235,7 +235,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         }
 
         OnnxExecutionSessionFactory.WhisperSessionLease lease = await OnnxExecutionSessionFactory
-            .CreatePooledWhisperAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "whisper-onnx", Provider = provider, HasExplicitProviderPreference = plan.HasExplicitProviderPreference, CancellationToken = cancellationToken, AdditionalTrtEncoderOptions = encoderOptions, AdditionalTrtDecoderOptions = decoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
+            .CreatePooledWhisperAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "whisper-onnx", Provider = provider, DeviceIndex = plan.DeviceIndex, AdapterLuid = plan.AdapterLuid, PlannedDeviceKind = plan.PlannedDeviceKind, HardwareVendorId = plan.HardwareVendorId, HardwareDeviceId = plan.HardwareDeviceId, HardwareBindingKey = plan.HardwareBindingKey, RequirePreferredExecutionProvider = plan.RequirePreferredExecutionProvider, HasExplicitProviderPreference = plan.HasExplicitProviderPreference, CancellationToken = cancellationToken, AdditionalTrtEncoderOptions = encoderOptions, AdditionalTrtDecoderOptions = decoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
             .ConfigureAwait(false);
         return new WhisperSessionBundle(lease, encoderModelPath, decoderModelPath, modelRootPath);
     }

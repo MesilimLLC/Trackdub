@@ -12,14 +12,28 @@ internal readonly record struct PooledProviderRequest(
     bool AllowTrtInitFallback = true,
     bool HasExplicitProviderPreference = false,
     string? ModelId = null,
-    string? Variant = null)
+    string? Variant = null,
+    int? DeviceIndex = null,
+    DeviceKind? PlannedDeviceKind = null,
+    uint? HardwareVendorId = null,
+    uint? HardwareDeviceId = null,
+    string? HardwareBindingKey = null,
+    long? AdapterLuid = null,
+    bool RequirePreferredExecutionProvider = false)
 {
     public static PooledProviderRequest ForPlan(StageRuntimePlan plan) => new(
         plan.ExecutionProvider ?? ExecutionProviderKind.Cpu,
         !plan.RequirePreferredExecutionProvider,
         plan.HasExplicitProviderPreference,
         plan.ModelId,
-        plan.Variant);
+        plan.Variant,
+        plan.DeviceIndex,
+        plan.PlannedDeviceKind,
+        plan.HardwareVendorId,
+        plan.HardwareDeviceId,
+        plan.HardwareBindingKey,
+        plan.AdapterLuid,
+        plan.RequirePreferredExecutionProvider);
 
     public OnnxExecutionSessionFactory.PooledSessionRequest ToSessionRequest(
         string engineFamily,
@@ -33,5 +47,12 @@ internal readonly record struct PooledProviderRequest(
             HasExplicitProviderPreference = HasExplicitProviderPreference,
             ModelId = ModelId,
             Variant = Variant,
+            DeviceIndex = DeviceIndex,
+            PlannedDeviceKind = PlannedDeviceKind,
+            HardwareVendorId = HardwareVendorId,
+            HardwareDeviceId = HardwareDeviceId,
+            HardwareBindingKey = HardwareBindingKey,
+            AdapterLuid = AdapterLuid,
+            RequirePreferredExecutionProvider = RequirePreferredExecutionProvider,
         };
 }

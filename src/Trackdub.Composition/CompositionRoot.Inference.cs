@@ -32,6 +32,7 @@ using Trackdub.Composition.Tts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.Migraphx;
 using Trackdub.Contracts.Diagnostics;
+using Trackdub.Contracts.Hardware;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.StarterPacks;
 using Trackdub.Infrastructure.Components;
@@ -107,6 +108,7 @@ using Trackdub.Media.Tts;
 using Trackdub.Media.Waveforms;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using System.Net;
 using System.Runtime.Versioning;
@@ -139,6 +141,10 @@ public static partial class CompositionRoot
                 sp.GetRequiredService<LocalModelCacheInventory>(),
                 sp.GetRequiredService<BundledManifestModelCacheInventory>()));
         services.TryAddSingleton<IHardwareProfileProvider, MachineHardwareProfileProvider>();
+        services.TryAddSingleton<IHardwareRuntimeResourceSnapshotProvider, OnnxHardwareRuntimeResourceSnapshotProvider>();
+        services.TryAddSingleton<HardwareTelemetryState>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IHostedService, HardwareTelemetrySampler>());
+        services.TryAddSingleton<IHardwareSnapshotProvider, HardwareSnapshotProvider>();
         services.TryAddSingleton<IAcceleratorBudgetInfoService, AcceleratorBudgetInfoService>();
         services.TryAddSingleton<IHardwareInfoService, HardwareInfoService>();
         services.TryAddSingleton<IMediaGpuHintProvider, MediaGpuHintProvider>();

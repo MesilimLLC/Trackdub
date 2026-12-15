@@ -31,7 +31,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         string runnableModelPath = request.EntryPath;
         string poolFamily = ResolveSeparationPoolFamily(request.EngineFamily, request.ModelId, runnableModelPath);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true, ModelId = request.ModelId, Variant = request.Variant }, runnableModelPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolFamily, Provider = request.ExecutionProvider, DeviceIndex = request.DeviceIndex, PlannedDeviceKind = request.PlannedDeviceKind, HardwareVendorId = request.HardwareVendorId, HardwareDeviceId = request.HardwareDeviceId, HardwareBindingKey = request.HardwareBindingKey, AdapterLuid = request.AdapterLuid, RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true, ModelId = request.ModelId, Variant = request.Variant }, runnableModelPath)
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
 

@@ -21,7 +21,8 @@ internal readonly record struct ExternalReservationRequest(
     long EstimatedMemoryMb,
     bool UseOpenVinoCpuProxy = false,
     string? ModelId = null,
-    string? Variant = null);
+    string? Variant = null,
+    string? HardwareBindingKey = null);
 
 // External memory reservations: accounting for memory owned outside the pool
 // (e.g. GenAI model loads) so admission sees real residency.
@@ -95,7 +96,11 @@ internal sealed partial class InferenceSessionPool
         ArgumentOutOfRangeException.ThrowIfLessThan(request.EstimatedMemoryMb, 1);
         ObjectDisposedException.ThrowIf(disposed, this);
 
-        AdmissionBucket bucket = BucketOf(request.Provider, request.DeviceId, request.UseOpenVinoCpuProxy);
+        AdmissionBucket bucket = BucketOf(
+            request.Provider,
+            request.DeviceId,
+            request.UseOpenVinoCpuProxy,
+            request.HardwareBindingKey);
         long budgetMb = BudgetFor(bucket);
         if (request.EstimatedMemoryMb > budgetMb)
         {

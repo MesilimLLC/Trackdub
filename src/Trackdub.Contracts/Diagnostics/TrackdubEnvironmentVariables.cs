@@ -49,6 +49,8 @@ public static class TrackdubEnvironmentVariables
     public const string CpuInferenceMaxConcurrency = "TRACKDUB_CPU_INFERENCE_MAX_CONCURRENCY";
     public const string DisableCpuMemoryArena = "TRACKDUB_DISABLE_CPU_MEM_ARENA";
     public const string TensorRtRtxCudaGraphs = "TRACKDUB_TRT_RTX_CUDA_GRAPHS";
+    /// <summary>Internal rollout selector for hardware scheduling diagnostics and policy.</summary>
+    public const string HardwareScheduler = "TRACKDUB_HARDWARE_SCHEDULER";
 
     /// <summary>Every classified variable, in name order.</summary>
     public static IReadOnlyList<TrackdubEnvironmentVariable> All { get; } =
@@ -117,6 +119,7 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_GENAI_POOL_MAX_ENTRIES", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_GOOGLE_API_KEY", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_GPU_PROFILE", EnvironmentVariableExposure.EnvironmentOnly),
+        new(HardwareScheduler, EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_HF_CHUNK_SIZE_MB", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_HF_CLI_TRANSFER", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_HF_DISABLE_XET", EnvironmentVariableExposure.EnvironmentOnly),

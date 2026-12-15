@@ -22,20 +22,30 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
         string? variant,
         ExecutionProviderKind provider,
         int? deviceId,
+        DeviceKind? plannedDeviceKind,
+        uint? hardwareVendorId,
+        uint? hardwareDeviceId,
         long estimatedMemoryMb,
         string modelRootPath,
         string? modelRevisionHash = null,
-        bool useOpenVinoCpuProxy = false)
+        bool useOpenVinoCpuProxy = false,
+        string? hardwareBindingKey = null,
+        bool requirePreferredExecutionProvider = false)
     {
         ModelRootIdentity = modelRootIdentity;
         ModelId = modelId;
         Variant = variant;
         Provider = provider;
         DeviceId = deviceId;
+        PlannedDeviceKind = plannedDeviceKind;
+        HardwareVendorId = hardwareVendorId;
+        HardwareDeviceId = hardwareDeviceId;
         EstimatedMemoryMb = estimatedMemoryMb;
         ModelRootPath = modelRootPath;
         ModelRevisionHash = modelRevisionHash;
         UseOpenVinoCpuProxy = useOpenVinoCpuProxy;
+        HardwareBindingKey = hardwareBindingKey;
+        RequirePreferredExecutionProvider = requirePreferredExecutionProvider;
     }
 
     public string ModelRootIdentity { get; }
@@ -43,12 +53,17 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
     public string? Variant { get; }
     public ExecutionProviderKind Provider { get; }
     public int? DeviceId { get; }
+    public DeviceKind? PlannedDeviceKind { get; }
+    public uint? HardwareVendorId { get; }
+    public uint? HardwareDeviceId { get; }
     public long EstimatedMemoryMb { get; }
 
     /// <summary>Planner-resolved model revision/content digest; part of identity.</summary>
     public string? ModelRevisionHash { get; }
 
     public bool UseOpenVinoCpuProxy { get; }
+    public string? HardwareBindingKey { get; }
+    public bool RequirePreferredExecutionProvider { get; }
 
     /// <summary>Normalized full model-root path; used only for native construction.</summary>
     internal string ModelRootPath { get; }
@@ -60,7 +75,12 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
         string? variant = null,
         int? deviceId = null,
         string? modelRevisionHash = null,
-        string? modelArtifactsHash = null)
+        string? modelArtifactsHash = null,
+        DeviceKind? plannedDeviceKind = null,
+        uint? hardwareVendorId = null,
+        uint? hardwareDeviceId = null,
+        string? hardwareBindingKey = null,
+        bool requirePreferredExecutionProvider = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelRootPath);
 
@@ -82,10 +102,15 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
             NormalizeToken(variant),
             provider,
             deviceId,
+            plannedDeviceKind,
+            hardwareVendorId,
+            hardwareDeviceId,
             EstimateMemoryMb(normalized),
             normalized,
             revision,
-            provider is ExecutionProviderKind.OpenVino && OnnxExecutionSessionFactory.UseOpenVinoCpuProxy);
+            provider is ExecutionProviderKind.OpenVino && OnnxExecutionSessionFactory.UseOpenVinoCpuProxy,
+            hardwareBindingKey,
+            requirePreferredExecutionProvider);
     }
 
     public static async Task<GenAiModelKey> CreateAsync(
@@ -95,7 +120,12 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
         string? variant = null,
         int? deviceId = null,
         string? modelRevisionHash = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        DeviceKind? plannedDeviceKind = null,
+        uint? hardwareVendorId = null,
+        uint? hardwareDeviceId = null,
+        string? hardwareBindingKey = null,
+        bool requirePreferredExecutionProvider = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelRootPath);
         string normalizedRoot = Path.GetFullPath(modelRootPath.Trim());
@@ -108,7 +138,12 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
             variant,
             deviceId,
             modelRevisionHash,
-            artifactHash);
+            artifactHash,
+            plannedDeviceKind,
+            hardwareVendorId,
+            hardwareDeviceId,
+            hardwareBindingKey,
+            requirePreferredExecutionProvider);
     }
 
     private static async Task<string> HashModelArtifactsAsync(
@@ -219,14 +254,33 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
         && Variant == other.Variant
         && Provider == other.Provider
         && DeviceId == other.DeviceId
+        && PlannedDeviceKind == other.PlannedDeviceKind
+        && HardwareVendorId == other.HardwareVendorId
+        && HardwareDeviceId == other.HardwareDeviceId
+        && HardwareBindingKey == other.HardwareBindingKey
+        && RequirePreferredExecutionProvider == other.RequirePreferredExecutionProvider
         && ModelRevisionHash == other.ModelRevisionHash
         && UseOpenVinoCpuProxy == other.UseOpenVinoCpuProxy;
 
     public override bool Equals(object? obj) => Equals(obj as GenAiModelKey);
 
-    public override int GetHashCode() =>
-        HashCode.Combine(
-            ModelRootIdentity, ModelId, Variant, Provider, DeviceId, ModelRevisionHash, UseOpenVinoCpuProxy);
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(ModelRootIdentity);
+        hash.Add(ModelId);
+        hash.Add(Variant);
+        hash.Add(Provider);
+        hash.Add(DeviceId);
+        hash.Add(PlannedDeviceKind);
+        hash.Add(HardwareVendorId);
+        hash.Add(HardwareDeviceId);
+        hash.Add(HardwareBindingKey);
+        hash.Add(RequirePreferredExecutionProvider);
+        hash.Add(ModelRevisionHash);
+        hash.Add(UseOpenVinoCpuProxy);
+        return hash.ToHashCode();
+    }
 
     public override string ToString() =>
         $"{Provider}/{DeviceId?.ToString() ?? "-"}/{ModelId ?? "-"}/{Variant ?? "-"}/" +
@@ -599,7 +653,8 @@ internal sealed class GenAiModelPool : IDisposable
                         key.EstimatedMemoryMb,
                         key.UseOpenVinoCpuProxy,
                         key.ModelId,
-                        key.Variant), cancellationToken)
+                        key.Variant,
+                        key.HardwareBindingKey), cancellationToken)
                     .ConfigureAwait(false)
                 : await admissionPool
                     .ReserveExternalAsync(new(
@@ -608,7 +663,8 @@ internal sealed class GenAiModelPool : IDisposable
                         key.EstimatedMemoryMb,
                         key.UseOpenVinoCpuProxy,
                         key.ModelId,
-                        key.Variant), cancellationToken)
+                        key.Variant,
+                        key.HardwareBindingKey), cancellationToken)
                     .ConfigureAwait(false);
             if (reservation is null)
             {
@@ -876,9 +932,29 @@ internal sealed class GenAiModelPool : IDisposable
             return new NativeGenAiModelResource(new Model(key.ModelRootPath));
         }
 
+        if (key.RequirePreferredExecutionProvider &&
+            (!key.HardwareVendorId.HasValue || !key.HardwareDeviceId.HasValue))
+        {
+            throw new InvalidOperationException(
+                $"Required provider '{key.Provider}' cannot be bound because the planned hardware identity is incomplete.");
+        }
+
         using var config = new Config(key.ModelRootPath);
         config.ClearProviders();
-        config.AppendProvider(GenAiExecutionProviderNames.Resolve(key.Provider));
+        string providerName = GenAiExecutionProviderNames.Resolve(key.Provider);
+        config.AppendProvider(providerName);
+        if (key.HardwareVendorId is uint vendorId && key.HardwareDeviceId is uint hardwareDeviceId)
+        {
+            string deviceType = key.PlannedDeviceKind switch
+            {
+                DeviceKind.Npu => "NPU",
+                DeviceKind.Cpu => "CPU",
+                _ => "GPU",
+            };
+            config.SetDecoderProviderOptionsHardwareDeviceType(providerName, deviceType);
+            config.SetDecoderProviderOptionsHardwareVendorId(providerName, vendorId);
+            config.SetDecoderProviderOptionsHardwareDeviceId(providerName, hardwareDeviceId);
+        }
         return new NativeGenAiModelResource(new Model(config));
     }
 

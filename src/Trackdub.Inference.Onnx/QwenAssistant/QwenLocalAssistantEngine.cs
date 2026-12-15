@@ -107,7 +107,9 @@ public sealed class QwenLocalAssistantEngine(
 
         GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
             modelRootPath, plan.ExecutionProvider.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
-            plan.ModelRevisionHash, cancellationToken).ConfigureAwait(false);
+            plan.ModelRevisionHash, cancellationToken, plan.PlannedDeviceKind, plan.HardwareVendorId, plan.HardwareDeviceId,
+            hardwareBindingKey: plan.HardwareBindingKey,
+            requirePreferredExecutionProvider: plan.RequirePreferredExecutionProvider).ConfigureAwait(false);
         using GenAiModelLease modelLease = await GenAiModelPool.Shared
             .GetLeaseAsync(modelKey, cancellationToken).ConfigureAwait(false);
         using IDisposable? executionAdmission = await CpuExecutionAdmission.Shared

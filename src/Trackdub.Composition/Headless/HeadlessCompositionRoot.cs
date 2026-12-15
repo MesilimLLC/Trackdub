@@ -275,7 +275,7 @@ public static class HeadlessCompositionRoot
             foreach (DeviceEntry device in devices)
             {
                 if (device.Kind is DeviceKind.DiscreteGpu or DeviceKind.IntegratedGpu
-                    && device.AdapterLuid is long luid)
+                    && HardwareRuntimeBindingTokens.TryGetDxgiAdapterLuid(device.RuntimeBindingToken, out long luid))
                 {
                     map[device.DeviceIndex] = luid;
                 }

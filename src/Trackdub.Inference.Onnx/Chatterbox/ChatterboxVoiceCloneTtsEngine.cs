@@ -776,7 +776,7 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
                 .PinPooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "chatterbox", Provider = languageModelProvider, CancellationToken = cancellationToken, AllowTrtInitFallback = allowTrtInitFallback, HasExplicitProviderPreference = hasExplicitProviderPreference, ModelId = plan.ModelId, Variant = plan.Variant }, modelFiles.LanguageModelPath)
                 .ConfigureAwait(false);
             conditionalDecoder = await OnnxExecutionSessionFactory
-                .PinPooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "chatterbox", Provider = conditionalDecoderProvider, CancellationToken = cancellationToken, AllowTrtInitFallback = allowTrtInitFallback, HasExplicitProviderPreference = hasExplicitProviderPreference, ModelId = plan.ModelId, Variant = plan.Variant }, modelFiles.ConditionalDecoderPath)
+                .PinPooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "chatterbox", Provider = conditionalDecoderProvider, DeviceIndex = conditionalDecoderProvider == provider ? plan.DeviceIndex : null, AdapterLuid = conditionalDecoderProvider == provider ? plan.AdapterLuid : null, PlannedDeviceKind = conditionalDecoderProvider == provider ? plan.PlannedDeviceKind : null, HardwareVendorId = conditionalDecoderProvider == provider ? plan.HardwareVendorId : null, HardwareDeviceId = conditionalDecoderProvider == provider ? plan.HardwareDeviceId : null, HardwareBindingKey = conditionalDecoderProvider == provider ? plan.HardwareBindingKey : null, RequirePreferredExecutionProvider = conditionalDecoderProvider == provider && plan.RequirePreferredExecutionProvider, CancellationToken = cancellationToken, AllowTrtInitFallback = allowTrtInitFallback, HasExplicitProviderPreference = hasExplicitProviderPreference, ModelId = plan.ModelId, Variant = plan.Variant }, modelFiles.ConditionalDecoderPath)
                 .ConfigureAwait(false);
         }
         catch
@@ -809,6 +809,12 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
             modelFiles.LanguageModelPath,
             modelFiles.ConditionalDecoderPath,
             provider,
+            plan.DeviceIndex,
+            plan.PlannedDeviceKind,
+            plan.HardwareVendorId,
+            plan.HardwareDeviceId,
+            plan.HardwareBindingKey,
+            plan.RequirePreferredExecutionProvider,
             allowTrtInitFallback,
             hasExplicitProviderPreference,
             speechEncoder,
@@ -839,6 +845,12 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
         string languageModelPath,
         string conditionalDecoderPath,
         ExecutionProviderKind provider,
+        int? deviceIndex,
+        DeviceKind? plannedDeviceKind,
+        uint? hardwareVendorId,
+        uint? hardwareDeviceId,
+        string? hardwareBindingKey,
+        bool requirePreferredExecutionProvider,
         bool allowTrtInitFallback,
         bool hasExplicitProviderPreference,
         OnnxExecutionSessionFactory.PooledSingleSessionPin speechEncoder,
@@ -854,6 +866,12 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
         public string LanguageModelPath { get; } = languageModelPath;
         public string ConditionalDecoderPath { get; } = conditionalDecoderPath;
         public ExecutionProviderKind Provider { get; } = provider;
+        public int? DeviceIndex { get; } = deviceIndex;
+        public DeviceKind? PlannedDeviceKind { get; } = plannedDeviceKind;
+        public uint? HardwareVendorId { get; } = hardwareVendorId;
+        public uint? HardwareDeviceId { get; } = hardwareDeviceId;
+        public string? HardwareBindingKey { get; } = hardwareBindingKey;
+        public bool RequirePreferredExecutionProvider { get; } = requirePreferredExecutionProvider;
         public bool AllowTrtInitFallback { get; } = allowTrtInitFallback;
         public bool HasExplicitProviderPreference { get; } = hasExplicitProviderPreference;
         private OnnxExecutionSessionFactory.PooledSingleSessionPin SpeechEncoderPin { get; } = speechEncoder;
@@ -869,6 +887,12 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
             string.Equals(LanguageModelPath, modelFiles.LanguageModelPath, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(ConditionalDecoderPath, modelFiles.ConditionalDecoderPath, StringComparison.OrdinalIgnoreCase) &&
             Provider == plan.ExecutionProvider &&
+            DeviceIndex == plan.DeviceIndex &&
+            PlannedDeviceKind == plan.PlannedDeviceKind &&
+            HardwareVendorId == plan.HardwareVendorId &&
+            HardwareDeviceId == plan.HardwareDeviceId &&
+            HardwareBindingKey == plan.HardwareBindingKey &&
+            RequirePreferredExecutionProvider == plan.RequirePreferredExecutionProvider &&
             AllowTrtInitFallback == !plan.RequirePreferredExecutionProvider &&
             HasExplicitProviderPreference == plan.HasExplicitProviderPreference;
 

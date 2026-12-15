@@ -1,9 +1,12 @@
 using Trackdub.Contracts;
 using Trackdub.Contracts.Benchmarking;
+using Trackdub.Contracts.Diagnostics;
+using Trackdub.Contracts.Hardware;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Migraphx;
 using Trackdub.Inference.Runtime.ModelManifest;
 using System.Collections.Concurrent;
+using System.Globalization;
 
 namespace Trackdub.Inference.Runtime.Planning;
 
@@ -17,6 +20,9 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
     private readonly IReadOnlyDictionary<RuntimeStage, StageRuntimeRequirements> stageRequirements;
     private readonly IPipelineDeviceExclusionProvider? deviceExclusionProvider;
     private readonly IDeviceEnumerator? deviceEnumerator;
+    private readonly IHardwareSnapshotProvider? hardwareSnapshotProvider;
+    private readonly IHardwareMatrix hardwareMatrix;
+    private readonly BalancedHardwareMatrix balancedHardwareMatrix = new();
 
     // --- Hardware / provider cache (process-lifetime; no TTL) ---
     private HardwareProfile? _cachedHardwareProfile;
@@ -25,6 +31,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
 
     // --- Plan result cache ---
     private readonly ConcurrentDictionary<PlanCacheKey, StageRuntimePlan> _planCache = new();
+    private static int unsupportedHardwareSchedulerModeLogged;
 
     public RuntimePlanner(
         BundledModelManifestRegistry manifestRegistry,
@@ -35,7 +42,9 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         IReadOnlyDictionary<RuntimeStage, StageRuntimeRequirements>? stageRequirements = null,
         IPipelineDeviceExclusionProvider? deviceExclusionProvider = null,
         IDeviceEnumerator? deviceEnumerator = null,
-        ISmokeVerdictStore? smokeVerdictStore = null)
+        ISmokeVerdictStore? smokeVerdictStore = null,
+        IHardwareMatrix? hardwareMatrix = null,
+        IHardwareSnapshotProvider? hardwareSnapshotProvider = null)
     {
         ArgumentNullException.ThrowIfNull(manifestRegistry);
         this.hardwareProfileProvider = hardwareProfileProvider ?? throw new ArgumentNullException(nameof(hardwareProfileProvider));
@@ -44,10 +53,12 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         ArgumentNullException.ThrowIfNull(modelCacheInventory);
         rankingStrategy = new RuntimePlannerRankingStrategy(manifestRegistry);
         cacheIndexBuilder = new RuntimePlannerCacheIndexBuilder(modelCacheInventory);
-        planFactory = new RuntimePlanFactory(executionProviderSmokeTester, smokeVerdictStore);
+        this.hardwareMatrix = hardwareMatrix ?? new HardwareMatrix();
+        planFactory = new RuntimePlanFactory(executionProviderSmokeTester, smokeVerdictStore, this.hardwareMatrix);
         this.stageRequirements = stageRequirements ?? StageRuntimeRequirementsCatalog.All;
         this.deviceExclusionProvider = deviceExclusionProvider;
         this.deviceEnumerator = deviceEnumerator;
+        this.hardwareSnapshotProvider = hardwareSnapshotProvider;
     }
 
     public async Task<StageRuntimePlan> PlanAsync(
@@ -56,7 +67,9 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
     {
         ArgumentNullException.ThrowIfNull(request);
         StageRuntimePlan plan = await PlanCoreAsync(request, cancellationToken).ConfigureAwait(false);
-        return plan with { HasExplicitProviderPreference = request.PreferredExecutionProvider.HasValue };
+        plan = plan with { HasExplicitProviderPreference = request.PreferredExecutionProvider.HasValue };
+        await RecordHardwareShadowDecisionAsync(request, plan, cancellationToken).ConfigureAwait(false);
+        return plan;
     }
 
     private async Task<StageRuntimePlan> PlanCoreAsync(
@@ -165,6 +178,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
 
         // Build the exclusion snapshot for use in the plan cache key.
         string exclusionSnapshot = BuildExclusionSnapshot(effectiveExclusions, devices);
+        string deviceInventorySnapshot = BuildDeviceInventorySnapshot(devices);
 
         PlanCacheKey cacheKey = new(
             Stage: request.Stage,
@@ -177,9 +191,117 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             ModelTier: request.PreferredModelTier,
             PreferredEngineFamily: request.PreferredEngineFamily,
             ExclusionSetSnapshot: exclusionSnapshot,
+            DeviceInventorySnapshot: deviceInventorySnapshot,
             NvidiaGpuArchitecture: hardwareProfile.NvidiaGpuArchitecture,
             SkipProviderSmokeTest: request.SkipProviderSmokeTest);
         return new PlanningSnapshot(hardwareProfile, providerAvailabilities, devices, effectiveExclusions, cacheKey);
+    }
+
+    private async Task RecordHardwareShadowDecisionAsync(
+        StageRuntimePlanningRequest request,
+        StageRuntimePlan plannedRoute,
+        CancellationToken cancellationToken)
+    {
+        string? configuredMode = Environment.GetEnvironmentVariable(TrackdubEnvironmentVariables.HardwareScheduler);
+        if (string.IsNullOrWhiteSpace(configuredMode) || string.Equals(configuredMode, "legacy", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        if (!string.Equals(configuredMode, "shadow", StringComparison.OrdinalIgnoreCase))
+        {
+            if (Interlocked.Exchange(ref unsupportedHardwareSchedulerModeLogged, 1) == 0)
+            {
+                string supportedMode = string.Equals(configuredMode, "balanced", StringComparison.OrdinalIgnoreCase)
+                    ? "Balanced execution is unavailable until scheduler admission and release qualification are implemented."
+                    : $"Unknown hardware scheduler mode '{configuredMode}'.";
+                string message = $"{supportedMode} Continuing with legacy routing.";
+                ColdStartCapture.Current?.Logger?.LogWarning(message);
+                if (ColdStartCapture.Current?.Logger is null)
+                {
+                    System.Diagnostics.Trace.TraceWarning(message);
+                }
+            }
+
+            return;
+        }
+
+        if (hardwareSnapshotProvider is null)
+        {
+            return;
+        }
+
+        try
+        {
+            HardwareSnapshot snapshot = await hardwareSnapshotProvider.CaptureAsync(cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<ScoredDevice> legacy = hardwareMatrix.RankDevices(
+                request.Stage,
+                snapshot.Devices,
+                exclusions: request.DeviceExclusions ?? deviceExclusionProvider?.CurrentExclusions);
+            IReadOnlyList<ScoredDevice> balanced = balancedHardwareMatrix.Rank(
+                request.Stage,
+                legacy,
+                snapshot,
+                DateTimeOffset.UtcNow);
+            DeviceEntry? balancedDevice = balanced.Count > 0 ? balanced[0].Device : null;
+            DeviceEntry? plannedDevice = plannedRoute.HardwareBindingKey is string plannedBindingKey
+                ? snapshot.Devices.FirstOrDefault(device => string.Equals(
+                    device.HardwareBindingKey,
+                    plannedBindingKey,
+                    StringComparison.Ordinal))
+                : plannedRoute.DeviceIndex is int deviceIndex
+                    ? snapshot.Devices.FirstOrDefault(device =>
+                        device.DeviceIndex == deviceIndex
+                        && (plannedRoute.PlannedDeviceKind is null || device.Kind == plannedRoute.PlannedDeviceKind))
+                    : null;
+            bool hasComparablePlannedDevice = plannedRoute.ExecutionProvider is not null
+                && (plannedRoute.DeviceIndex is not null || plannedRoute.HardwareBindingKey is not null);
+            bool diverged = balancedDevice is not null
+                && hasComparablePlannedDevice
+                && !IsSamePhysicalDevice(plannedRoute, plannedDevice, balancedDevice);
+            bool providerMismatch = balancedDevice is not null
+                && plannedRoute.ExecutionProvider is ExecutionProviderKind provider
+                && !balancedDevice.SupportedProviders.Contains(provider);
+            string plannedRouteDescription = plannedRoute.ExecutionProvider is ExecutionProviderKind plannedProvider
+                ? $"{plannedProvider}/{plannedDevice?.Kind.ToString() ?? "unknown"}:{plannedRoute.DeviceIndex?.ToString(CultureInfo.InvariantCulture) ?? "none"}"
+                : $"none/{plannedRoute.Status}";
+            string balancedRouteDescription = balancedDevice is null
+                ? "none"
+                : $"{balancedDevice.Kind}:{balancedDevice.DeviceIndex.ToString(CultureInfo.InvariantCulture)}";
+            string message =
+                $"Hardware routing shadow: stage={request.Stage}, plannedRoute={plannedRouteDescription}, "
+                + $"balancedCandidate={balancedRouteDescription}, diverged={diverged}, "
+                + $"providerMismatchAtMatrixBoundary={providerMismatch}, inventoryGeneration={snapshot.InventoryGeneration}, "
+                + $"snapshotAgeMs={(DateTimeOffset.UtcNow - snapshot.CapturedAtUtc).TotalMilliseconds:F0}. "
+                + "The legacy route remains authoritative in shadow mode.";
+            ColdStartCapture.Current?.Logger?.LogInformation(message);
+            if (ColdStartCapture.Current?.Logger is null)
+            {
+                System.Diagnostics.Trace.TraceInformation(message);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            ColdStartCapture.Current?.Logger?.LogWarning(
+                "Hardware routing shadow snapshot failed; legacy planning continues.",
+                exception);
+        }
+    }
+
+    private static bool IsSamePhysicalDevice(
+        StageRuntimePlan plannedRoute,
+        DeviceEntry? plannedDevice,
+        DeviceEntry balancedDevice)
+    {
+        if (plannedRoute.HardwareBindingKey is string plannedBinding
+            && balancedDevice.HardwareBindingKey is string balancedBinding)
+        {
+            return string.Equals(plannedBinding, balancedBinding, StringComparison.Ordinal);
+        }
+
+        return plannedDevice is not null
+            && plannedDevice.DeviceIndex == balancedDevice.DeviceIndex
+            && plannedDevice.Kind == balancedDevice.Kind;
     }
 
     /// <summary>
@@ -353,6 +475,29 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
 
         excludedIndices.Sort();
         return string.Join(',', excludedIndices);
+    }
+
+    private static string BuildDeviceInventorySnapshot(IReadOnlyList<DeviceEntry>? devices)
+    {
+        if (devices is null || devices.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        return string.Join(
+            ';',
+            devices.OrderBy(static device => device.DeviceIndex).Select(static device =>
+                string.Join(
+                    ',',
+                    device.DeviceIndex.ToString(CultureInfo.InvariantCulture),
+                    ((int)device.Kind).ToString(CultureInfo.InvariantCulture),
+                    device.HardwareVendorId?.ToString("X4", CultureInfo.InvariantCulture) ?? "-",
+                    device.HardwareDeviceId?.ToString("X4", CultureInfo.InvariantCulture) ?? "-",
+                    device.HardwareBindingKey ?? "-",
+                    device.RuntimeBindingToken ?? "-",
+                    device.DedicatedVramMb.ToString(CultureInfo.InvariantCulture),
+                    device.SharedMemoryMb.ToString(CultureInfo.InvariantCulture),
+                    string.Join('+', device.SupportedProviders.OrderBy(static provider => provider)))));
     }
 
     /// <summary>
@@ -550,15 +695,13 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
 /// <summary>
 /// Immutable cache key for <see cref="StageRuntimePlan"/> results.
 /// <para>
-/// The <see cref="ExclusionSetSnapshot"/> encodes the active device exclusion state as
-/// a sorted comma-separated string of excluded <see cref="DeviceEntry.DeviceIndex"/> values.
-/// This is stable within a single process lifetime because device indices are assigned
-/// by <see cref="IDeviceEnumerator"/> and do not change during a run.
+/// The <see cref="ExclusionSetSnapshot"/> encodes the active device exclusion state.
+/// <see cref="DeviceInventorySnapshot"/> ensures a plan is not reused after the enumerated
+/// inventory or its provider capabilities change.
 /// </para>
 /// <para>
-/// If the hardware topology changes (GPU hotplug, driver reinstall, enumeration reordering),
-/// <see cref="InvalidatePlanCache"/> must be called to prevent stale cache hits from matching
-/// entries computed under a different device ordering or GPU architecture.
+/// Call <see cref="InvalidatePlanCache"/> after hardware or driver changes that the inventory
+/// snapshot does not represent, such as a GPU architecture or provider runtime change.
 /// </para>
 /// </summary>
 // RequireModelAlias is part of the key: a soft-alias request may fall through to a different
@@ -575,5 +718,6 @@ internal sealed record PlanCacheKey(
     string? ModelTier,
     string? PreferredEngineFamily,
     string ExclusionSetSnapshot,
+    string DeviceInventorySnapshot,
     NvidiaGpuArchitectureBucket NvidiaGpuArchitecture,
     bool SkipProviderSmokeTest);

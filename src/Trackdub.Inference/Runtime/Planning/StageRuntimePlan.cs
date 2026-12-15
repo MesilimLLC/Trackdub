@@ -59,14 +59,33 @@ public sealed record StageRuntimePlan
     public string? ModelRevisionHash { get; init; }
 
     /// <summary>
-    /// Planner-ranked device for this plan's execution provider: the lowest-index
-    /// non-excluded device advertising the provider (CPU plans always name the CPU
-    /// entry). Drives device-fallback exclusion routing, not session placement —
-    /// pooled session creation keys on <c>deviceId: null</c> and binds provider device 0
-    /// (CUDA/DirectML), so on same-provider multi-GPU hosts a fallback replan can still
-    /// bind the failed physical device. Null when planning ran without a device list.
+    /// Planner-selected device index for this plan's execution provider. CPU plans always
+    /// name the CPU entry. This value identifies the current inventory entry and is not a
+    /// stable identity across inventory refreshes. Null when planning ran without devices.
     /// </summary>
     public int? DeviceIndex { get; init; }
+
+    /// <summary>
+    /// Windows DXGI adapter token captured with the plan. It validates the inventory index at
+    /// session creation and is not a persistent hardware identity.
+    /// </summary>
+    [JsonIgnore]
+    public long? AdapterLuid { get; init; }
+
+    /// <summary>Portable device category selected for this stage, when an inventory is available.</summary>
+    public DeviceKind? PlannedDeviceKind { get; init; }
+
+    /// <summary>Provider-independent PCI vendor identifier for the planned device, when known.</summary>
+    public uint? HardwareVendorId { get; init; }
+
+    /// <summary>Provider-independent PCI device identifier for the planned device, when known.</summary>
+    public uint? HardwareDeviceId { get; init; }
+
+    /// <summary>
+    /// Opaque installation-keyed physical-device binding. Platform identifiers are interpreted
+    /// only by the runtime layer and are never stored in this value.
+    /// </summary>
+    public string? HardwareBindingKey { get; init; }
 
     /// <summary>
     /// Human-readable adapter for <see cref="DeviceIndex"/>; used in degradation reports.
@@ -120,6 +139,25 @@ public sealed record ExecutionProviderSmokeTestRequest(
     string EntryPath,
     string? ModelRevisionHash = null)
 {
+    /// <summary>The inventory index selected by the planner for this smoke run.</summary>
+    public int? DeviceIndex { get; init; }
+
+    /// <summary>Windows DXGI token used only to validate the selected inventory index.</summary>
+    [JsonIgnore]
+    public long? AdapterLuid { get; init; }
+
+    /// <summary>Portable device category selected by the planner for this smoke run.</summary>
+    public DeviceKind? PlannedDeviceKind { get; init; }
+
+    /// <summary>Provider-independent hardware vendor identifier, when known.</summary>
+    public uint? HardwareVendorId { get; init; }
+
+    /// <summary>Provider-independent hardware device identifier, when known.</summary>
+    public uint? HardwareDeviceId { get; init; }
+
+    /// <summary>Opaque installation-keyed device binding used for runtime identity and cache separation.</summary>
+    public string? HardwareBindingKey { get; init; }
+
     /// <summary>Use explicit catalog selection when the stage has a provider override.</summary>
     public bool HasExplicitProviderPreference { get; init; }
 

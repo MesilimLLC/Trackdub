@@ -357,6 +357,13 @@ public sealed class Qwen3AsrOnnxAudioTranscriptionEngine
             {
                 EngineFamily = EngineFamilyName,
                 Provider = plan.ExecutionProvider!.Value,
+                DeviceIndex = plan.DeviceIndex,
+                AdapterLuid = plan.AdapterLuid,
+                PlannedDeviceKind = plan.PlannedDeviceKind,
+                HardwareVendorId = plan.HardwareVendorId,
+                HardwareDeviceId = plan.HardwareDeviceId,
+                HardwareBindingKey = plan.HardwareBindingKey,
+                RequirePreferredExecutionProvider = plan.RequirePreferredExecutionProvider,
                 HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
                 CancellationToken = cancellationToken,
                 ModelId = plan.ModelId,

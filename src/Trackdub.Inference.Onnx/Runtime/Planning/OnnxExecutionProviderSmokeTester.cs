@@ -75,6 +75,11 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             ModelEntryPath = request.EntryPath,
             ModelRootPath = request.ModelRootPath,
             ModelRevisionHash = request.ModelRevisionHash,
+            DeviceIndex = request.DeviceIndex,
+            PlannedDeviceKind = request.PlannedDeviceKind,
+            HardwareVendorId = request.HardwareVendorId,
+            HardwareDeviceId = request.HardwareDeviceId,
+            HardwareBindingKey = request.HardwareBindingKey, AdapterLuid = request.AdapterLuid,
         };
         try
         {
@@ -302,7 +307,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         try
         {
             using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-                .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = SileroVadPoolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
+                .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = SileroVadPoolFamily, Provider = request.ExecutionProvider, DeviceIndex = request.DeviceIndex, PlannedDeviceKind = request.PlannedDeviceKind, HardwareVendorId = request.HardwareVendorId, HardwareDeviceId = request.HardwareDeviceId, HardwareBindingKey = request.HardwareBindingKey, AdapterLuid = request.AdapterLuid, RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
                 .ConfigureAwait(false);
             try
             {
@@ -334,7 +339,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     {
         string poolFamily = ResolveGenericPoolFamily(request);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolFamily, Provider = request.ExecutionProvider, DeviceIndex = request.DeviceIndex, PlannedDeviceKind = request.PlannedDeviceKind, HardwareVendorId = request.HardwareVendorId, HardwareDeviceId = request.HardwareDeviceId, HardwareBindingKey = request.HardwareBindingKey, AdapterLuid = request.AdapterLuid, RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
 

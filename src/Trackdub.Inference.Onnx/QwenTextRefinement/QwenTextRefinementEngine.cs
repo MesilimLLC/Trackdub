@@ -70,7 +70,9 @@ public sealed class QwenTextRefinementEngine(
 
         GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
             modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
-            plan.ModelRevisionHash, cancellationToken).ConfigureAwait(false);
+            plan.ModelRevisionHash, cancellationToken, plan.PlannedDeviceKind, plan.HardwareVendorId, plan.HardwareDeviceId,
+            hardwareBindingKey: plan.HardwareBindingKey,
+            requirePreferredExecutionProvider: plan.RequirePreferredExecutionProvider).ConfigureAwait(false);
         IReadOnlyList<RefinedTextSegment> refinedSegments = await RefineWithLeaseAsync(
             request,
             modelKey.Provider,

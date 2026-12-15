@@ -88,7 +88,9 @@ public enum RuntimePlanWarningCode
     /// Preferred execution provider was skipped because the selected engine family does not allow it
     /// (for example Kokoro TTS is CPU-only).
     /// </summary>
-    PreferredExecutionProviderNotAllowedForEngine = 9
+    PreferredExecutionProviderNotAllowedForEngine = 9,
+    /// <summary>The selected accelerator has no reliable physical-device binding key.</summary>
+    HardwareBindingUnavailable = 10
 }
 
 public enum RuntimeModelIntegrityStatus

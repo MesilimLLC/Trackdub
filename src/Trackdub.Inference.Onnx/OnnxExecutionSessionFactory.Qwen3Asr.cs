@@ -87,6 +87,14 @@ internal static partial class OnnxExecutionSessionFactory
             request.Provider, [paths.Encoder], out string? encoderGraphReason);
         ExecutionProviderKind decoderProvider = DowngradeTrtRtxForUnsupportedGraphs(
             request.Provider, [paths.DecoderInit, paths.DecoderStep], out string? decoderGraphReason);
+        if (request.RequirePreferredExecutionProvider &&
+            (encoderProvider != request.Provider || decoderProvider != request.Provider))
+        {
+            throw new InvalidOperationException(
+                $"Required execution provider '{request.Provider}' cannot run every Qwen3-ASR graph. " +
+                MergeFallbackReasons(encoderGraphReason, decoderGraphReason));
+        }
+
         return new QwenAsrCreate
         {
             Request = request,
@@ -114,12 +122,35 @@ internal static partial class OnnxExecutionSessionFactory
             ResolveQwenRoleOptionsProvider(create.EncoderProvider, bootstrapProvider, bootstrapResult),
             devicePolicy,
             create.Request.AdditionalTrtEncoderOptions,
-            TrtModelPath: create.Paths.Encoder));
+            TrtModelPath: create.Paths.Encoder,
+            DeviceIndex: create.Request.DeviceIndex,
+            AdapterLuid: create.Request.AdapterLuid,
+            PlannedDeviceKind: create.Request.PlannedDeviceKind,
+            HardwareVendorId: create.Request.HardwareVendorId,
+            HardwareDeviceId: create.Request.HardwareDeviceId,
+            HardwareBindingKey: create.Request.HardwareBindingKey));
         SessionOptionsSelection decoderSelection = CreateSessionOptions(new SessionOptionsRequest(
             ResolveQwenRoleOptionsProvider(create.DecoderProvider, bootstrapProvider, bootstrapResult),
             devicePolicy,
             create.Request.AdditionalTrtDecoderOptions,
-            TrtModelPath: create.Paths.DecoderInit));
+            TrtModelPath: create.Paths.DecoderInit,
+            DeviceIndex: create.Request.DeviceIndex,
+            AdapterLuid: create.Request.AdapterLuid,
+            PlannedDeviceKind: create.Request.PlannedDeviceKind,
+            HardwareVendorId: create.Request.HardwareVendorId,
+            HardwareDeviceId: create.Request.HardwareDeviceId,
+            HardwareBindingKey: create.Request.HardwareBindingKey));
+        try
+        {
+            EnsureRequiredProviderSelection(create.Request.Provider, create.Request.RequirePreferredExecutionProvider, encoderSelection);
+            EnsureRequiredProviderSelection(create.Request.Provider, create.Request.RequirePreferredExecutionProvider, decoderSelection);
+        }
+        catch
+        {
+            encoderSelection.Options.Dispose();
+            decoderSelection.Options.Dispose();
+            throw;
+        }
         return create with
         {
             Bootstrap = new BootstrapContext(
@@ -144,23 +175,33 @@ internal static partial class OnnxExecutionSessionFactory
     {
         DualOptionsSelections selections = create.Selections!;
         WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
-        string encoderFingerprint = BuildSessionOptionsFingerprintForTuning(
-            selections.Encoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtEncoderOptions,
-            tuning: selections.Encoder.Tuning);
-        string decoderFingerprint = BuildSessionOptionsFingerprintForTuning(
-            selections.Decoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtDecoderOptions,
-            tuning: selections.Decoder.Tuning);
+        string encoderFingerprint = BuildDeviceFingerprint(
+            BuildSessionOptionsFingerprintForTuning(
+                selections.Encoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtEncoderOptions,
+                tuning: selections.Encoder.Tuning),
+            create.Request.PlannedDeviceKind,
+            create.Request.HardwareVendorId,
+            create.Request.HardwareDeviceId,
+            create.Request.HardwareBindingKey);
+        string decoderFingerprint = BuildDeviceFingerprint(
+            BuildSessionOptionsFingerprintForTuning(
+                selections.Decoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtDecoderOptions,
+                tuning: selections.Decoder.Tuning),
+            create.Request.PlannedDeviceKind,
+            create.Request.HardwareVendorId,
+            create.Request.HardwareDeviceId,
+            create.Request.HardwareBindingKey);
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
             [
                 new SessionPoolKey.PooledKeyRequest(
                     create.Request.EngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.Encoder.SelectedProvider, create.Paths.Encoder, null, "encoder", encoderFingerprint),
+                    selections.Encoder.SelectedProvider, create.Paths.Encoder, create.Request.DeviceIndex, "encoder", encoderFingerprint, create.Request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
                     create.Request.EngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.Decoder.SelectedProvider, create.Paths.DecoderInit, null, "decoder-init", decoderFingerprint),
+                    selections.Decoder.SelectedProvider, create.Paths.DecoderInit, create.Request.DeviceIndex, "decoder-init", decoderFingerprint, create.Request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
                     create.Request.EngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.Decoder.SelectedProvider, create.Paths.DecoderStep, null, "decoder-step", decoderFingerprint),
+                    selections.Decoder.SelectedProvider, create.Paths.DecoderStep, create.Request.DeviceIndex, "decoder-step", decoderFingerprint, create.Request.HardwareBindingKey),
             ],
             create.Request.CancellationToken).ConfigureAwait(false);
         return new QwenAsrPoolKeys(

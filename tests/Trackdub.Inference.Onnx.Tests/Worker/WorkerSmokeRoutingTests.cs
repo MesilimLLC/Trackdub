@@ -8,6 +8,32 @@ namespace Trackdub.Inference.Onnx.Tests.Worker;
 
 public sealed class WorkerSmokeRoutingTests
 {
+    [Fact]
+    public void WorkerPlan_RoundTripsPlannedHardwareBinding()
+    {
+        var plan = new StageRuntimePlan
+        {
+            Stage = RuntimeStage.Translation,
+            Status = StageRuntimePlanStatus.Ready,
+            ExecutionProvider = ExecutionProviderKind.Cuda,
+            DeviceIndex = 2,
+            PlannedDeviceKind = DeviceKind.DiscreteGpu,
+            HardwareVendorId = 0x10DE,
+            HardwareDeviceId = 0x2704,
+            HardwareBindingKey = "hmac-sha256-v1:test-device",
+            AdapterLuid = 0x12345678,
+        };
+
+        StageRuntimePlan roundTripped = WorkerPlan.From(plan).ToStageRuntimePlan();
+
+        Assert.Equal(plan.DeviceIndex, roundTripped.DeviceIndex);
+        Assert.Equal(plan.PlannedDeviceKind, roundTripped.PlannedDeviceKind);
+        Assert.Equal(plan.HardwareVendorId, roundTripped.HardwareVendorId);
+        Assert.Equal(plan.HardwareDeviceId, roundTripped.HardwareDeviceId);
+        Assert.Equal(plan.HardwareBindingKey, roundTripped.HardwareBindingKey);
+        Assert.Equal(plan.AdapterLuid, roundTripped.AdapterLuid);
+    }
+
     // The worker is a Windows executable; the Linux server image registers a client with nothing to launch.
     // Production Qwen CUDA translation on Windows throws without it, so only that smoke test still asks for it.
     [Theory]
