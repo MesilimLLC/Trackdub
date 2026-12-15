@@ -29,7 +29,8 @@ public static class QualcommAdrenoProviderOrdering
             {
                 cpuIndex = i;
             }
-            else if (directMlIndex < 0 && orderedProviders[i] == ExecutionProviderKind.DirectMl)
+
+            if (directMlIndex < 0 && orderedProviders[i] == ExecutionProviderKind.DirectMl)
             {
                 directMlIndex = i;
             }
@@ -48,16 +49,26 @@ public static class QualcommAdrenoProviderOrdering
         return reordered;
     }
 
-    public static bool ShouldPreferCpuOverDirectMl(HardwareProfile hardwareProfile)
+    public static bool ShouldPreferCpuOverDirectMl(
+        HardwareProfile hardwareProfile,
+        IReadOnlyList<DeviceEntry>? devices = null)
     {
+        if (!string.Equals(hardwareProfile.OperatingSystem, "windows", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(hardwareProfile.Architecture, "arm64", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         if (LooksLikeQualcommAdrenoGpu(hardwareProfile.GpuDescription))
         {
             return true;
         }
 
-        return hardwareProfile.Devices?.Any(static device =>
-            LooksLikeQualcommAdrenoGpu(device.VendorName) ||
-            LooksLikeQualcommAdrenoGpu(device.AdapterDescription)) == true;
+        IReadOnlyList<DeviceEntry>? candidateDevices = devices ?? hardwareProfile.Devices;
+        return candidateDevices?.Any(static device =>
+            (device.Kind is DeviceKind.DiscreteGpu or DeviceKind.IntegratedGpu) &&
+            (LooksLikeQualcommAdrenoGpu(device.VendorName) ||
+             LooksLikeQualcommAdrenoGpu(device.AdapterDescription))) == true;
     }
 
     internal static bool LooksLikeQualcommAdrenoGpu(string? description) =>

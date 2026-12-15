@@ -46,7 +46,8 @@ internal sealed class RuntimePlanFactory
             hardwareProfile,
             preferredExecutionProvider,
             requirePreferredExecutionProvider,
-            preferMigraphxOnAmdGpu);
+            preferMigraphxOnAmdGpu,
+            devices);
         StageRuntimePlan? earlyExit = TryGetBlockedEarlyExit(stage, orderedProviders, candidate, preferredExecutionProvider, requirePreferredExecutionProvider);
         if (earlyExit is not null) return earlyExit;
 
@@ -206,7 +207,8 @@ internal sealed class RuntimePlanFactory
             hardwareProfile,
             preferredExecutionProvider,
             requirePreferredExecutionProvider,
-            preferMigraphxOnAmdGpu);
+            preferMigraphxOnAmdGpu,
+            devices);
         StageRuntimePlan? earlyExit = TryGetBlockedEarlyExit(stage, orderedProviders, candidate, preferredExecutionProvider, requirePreferredExecutionProvider);
         if (earlyExit is not null) return earlyExit;
 
@@ -543,7 +545,8 @@ internal sealed class RuntimePlanFactory
         HardwareProfile hardwareProfile,
         ExecutionProviderKind? preferredExecutionProvider,
         bool requirePreferredExecutionProvider,
-        bool preferMigraphxOnAmdGpu)
+        bool preferMigraphxOnAmdGpu,
+        IReadOnlyList<DeviceEntry>? devices)
     {
         IReadOnlyList<ExecutionProviderKind> allowedProviders = ResolveAllowedProviders(requirements, entry);
         if (requirePreferredExecutionProvider && preferredExecutionProvider is ExecutionProviderKind requiredProvider)
@@ -570,7 +573,7 @@ internal sealed class RuntimePlanFactory
             MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu);
         return QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
             amdOrdered,
-            QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(hardwareProfile),
+            QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(hardwareProfile, devices),
             preferredExecutionProvider);
     }
 

@@ -55,6 +55,27 @@ internal static class WinMlCatalogSessionOptionsExtensions
         return null;
     }
 
+    internal static IReadOnlyDictionary<string, string>? GetDefaultQnnProviderOptionsForSelectedDevice()
+    {
+        try
+        {
+            IReadOnlyList<OrtEpDevice> devices = OrtEnv.Instance().GetEpDevices();
+            OrtEpDevice? selectedDevice = FindPreferredCatalogDevice(
+                devices,
+                QnnProviderConstants.OrtExecutionProviderName,
+                [OrtHardwareDeviceType.NPU, OrtHardwareDeviceType.GPU]);
+            return selectedDevice is null
+                ? null
+                : BuildDefaultProviderOptions(
+                    QnnProviderConstants.OrtExecutionProviderName,
+                    selectedDevice.HardwareDevice.Type);
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
     private static bool TryAppendCatalogProvider(
         SessionOptions options,
         string ortExecutionProviderName,
@@ -70,19 +91,16 @@ internal static class WinMlCatalogSessionOptionsExtensions
         try
         {
             IReadOnlyList<OrtEpDevice> devices = OrtEnv.Instance().GetEpDevices();
-            foreach (OrtHardwareDeviceType deviceType in preferredDeviceTypes)
+            OrtEpDevice? selectedDevice = FindPreferredCatalogDevice(
+                devices,
+                ortExecutionProviderName,
+                preferredDeviceTypes);
+            if (selectedDevice is not null)
             {
-                OrtEpDevice? device = devices.FirstOrDefault(candidate =>
-                    string.Equals(candidate.EpName, ortExecutionProviderName, StringComparison.OrdinalIgnoreCase) &&
-                    candidate.HardwareDevice.Type == deviceType);
-
-                if (device is not null)
-                {
-                    IReadOnlyDictionary<string, string>? providerOptions =
-                        BuildDefaultProviderOptions(ortExecutionProviderName, deviceType);
-                    options.AppendExecutionProvider(OrtEnv.Instance(), [device], providerOptions);
-                    return true;
-                }
+                IReadOnlyDictionary<string, string>? providerOptions =
+                    BuildDefaultProviderOptions(ortExecutionProviderName, selectedDevice.HardwareDevice.Type);
+                options.AppendExecutionProvider(OrtEnv.Instance(), [selectedDevice], providerOptions);
+                return true;
             }
 
             if (devices.Any(candidate =>
@@ -100,5 +118,24 @@ internal static class WinMlCatalogSessionOptionsExtensions
             failureReason = ex.Message;
             return false;
         }
+    }
+
+    private static OrtEpDevice? FindPreferredCatalogDevice(
+        IReadOnlyList<OrtEpDevice> devices,
+        string ortExecutionProviderName,
+        IReadOnlyList<OrtHardwareDeviceType> preferredDeviceTypes)
+    {
+        foreach (OrtHardwareDeviceType deviceType in preferredDeviceTypes)
+        {
+            OrtEpDevice? device = devices.FirstOrDefault(candidate =>
+                string.Equals(candidate.EpName, ortExecutionProviderName, StringComparison.OrdinalIgnoreCase) &&
+                candidate.HardwareDevice.Type == deviceType);
+            if (device is not null)
+            {
+                return device;
+            }
+        }
+
+        return null;
     }
 }

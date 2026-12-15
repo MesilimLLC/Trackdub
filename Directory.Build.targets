@@ -185,10 +185,6 @@
                              Condition="('$(RuntimeIdentifier)' == '' Or '$(RuntimeIdentifier)' == 'win-arm64') And Exists('$(PkgMicrosoft_ML_OnnxRuntimeGenAI_Cuda)\runtimes\win-arm64\native\onnxruntime-genai-cuda.dll')"
                              Rid="win-arm64" />
     </ItemGroup>
-    <RemoveDir Directories="$(TargetDir)runtimes\win-x64;$(TargetDir)$(TargetName)\runtimes\win-x64"
-               Condition="'$(RuntimeIdentifier)' == 'win-arm64'" />
-    <RemoveDir Directories="$(TargetDir)runtimes\win-arm64;$(TargetDir)$(TargetName)\runtimes\win-arm64"
-               Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
     <Copy SourceFiles="@(_GenAiCudaSidecarCopy)"
           DestinationFiles="@(_GenAiCudaSidecarCopy->'$(TargetDir)runtimes\%(Rid)\native\onnxruntime-genai-cuda.dll')"
           OverwriteReadOnlyFiles="true"
@@ -213,5 +209,14 @@
           OverwriteReadOnlyFiles="true"
           SkipUnchangedFiles="true"
           Condition="'@(_GenAiCudaSidecarRoot)' != ''" />
+  </Target>
+
+  <Target Name="RemoveStaleWindowsRuntimeRidFoldersFromOutput"
+          AfterTargets="CopyFilesToOutputDirectory"
+          Condition="'$(OS)' == 'Windows_NT' And '$(TargetFramework)' == 'net11.0-windows10.0.19041.0' And ('$(RuntimeIdentifier)' == 'win-arm64' Or '$(RuntimeIdentifier)' == 'win-x64')">
+    <RemoveDir Directories="$(TargetDir)runtimes\win-x64;$(TargetDir)$(TargetName)\runtimes\win-x64"
+               Condition="'$(RuntimeIdentifier)' == 'win-arm64'" />
+    <RemoveDir Directories="$(TargetDir)runtimes\win-arm64;$(TargetDir)$(TargetName)\runtimes\win-arm64"
+               Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
   </Target>
 </Project>

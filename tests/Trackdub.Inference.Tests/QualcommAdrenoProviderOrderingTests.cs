@@ -31,6 +31,29 @@ public sealed class QualcommAdrenoProviderOrderingTests
     }
 
     [Fact]
+    public void ApplyCpuBeforeDirectMl_MovesCpuBeforeDirectMl_WhenDirectMlIsFirst()
+    {
+        ExecutionProviderKind[] ordered =
+        [
+            ExecutionProviderKind.DirectMl,
+            ExecutionProviderKind.Cpu
+        ];
+
+        IReadOnlyList<ExecutionProviderKind> result =
+            QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
+                ordered,
+                preferCpuOverDirectMl: true,
+                preferredExecutionProvider: null);
+
+        Assert.Equal(
+            [
+                ExecutionProviderKind.Cpu,
+                ExecutionProviderKind.DirectMl
+            ],
+            result);
+    }
+
+    [Fact]
     public void ApplyCpuBeforeDirectMl_PreservesDirectMlFirst_WhenDirectMlExplicitlyPreferred()
     {
         ExecutionProviderKind[] ordered =
@@ -102,6 +125,45 @@ public sealed class QualcommAdrenoProviderOrderingTests
 
         Assert.True(QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(qualcommProfile));
         Assert.True(QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(adrenoOnlyProfile));
+    }
+
+    [Theory]
+    [InlineData("linux", "arm64")]
+    [InlineData("windows", "x64")]
+    public void ShouldPreferCpuOverDirectMl_RequiresWindowsArm64(string operatingSystem, string architecture)
+    {
+        var profile = new HardwareProfile(
+            operatingSystem,
+            architecture,
+            HasGpu: true,
+            GpuDescription: "Qualcomm Adreno X2-90 GPU");
+
+        Assert.False(QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(profile));
+    }
+
+    [Fact]
+    public void ShouldPreferCpuOverDirectMl_UsesPlannerGpuDevices_AndIgnoresNpu()
+    {
+        var profile = new HardwareProfile("windows", "arm64", HasGpu: false);
+        DeviceEntry npu = new(
+            DeviceKind.Npu,
+            0,
+            "Qualcomm Snapdragon NPU",
+            "Qualcomm",
+            0,
+            0,
+            []);
+        DeviceEntry gpu = new(
+            DeviceKind.IntegratedGpu,
+            0,
+            "Qualcomm Adreno X2-90 GPU",
+            "Qualcomm",
+            0,
+            0,
+            []);
+
+        Assert.False(QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(profile, [npu]));
+        Assert.True(QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(profile, [gpu]));
     }
 
     [Fact]
