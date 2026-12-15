@@ -79,7 +79,7 @@ public sealed class OnnxModelBenchmarkRunnerAutoPolicyTests
             "QNNExecutionProvider");
 
         Assert.Throws<InvalidOperationException>(
-            () => OnnxModelBenchmarkRunner.ResolveVerifiedQnnProviderLabel("cpu", provesQnnExecution));
+            () => OnnxModelBenchmarkRunner.ResolveVerifiedQnnProviderLabel("cpu", () => provesQnnExecution));
     }
 
     [Fact]
@@ -98,15 +98,22 @@ public sealed class OnnxModelBenchmarkRunnerAutoPolicyTests
 
         Assert.Equal(
             "qnn",
-            OnnxModelBenchmarkRunner.ResolveVerifiedQnnProviderLabel("cpu", provesQnnExecution));
+            OnnxModelBenchmarkRunner.ResolveVerifiedQnnProviderLabel("cpu", () => provesQnnExecution));
     }
 
     [Fact]
-    public void ResolveVerifiedQnnProviderLabel_KeepsQnnLabelWithoutProbe()
+    public void ResolveVerifiedQnnProviderLabel_KeepsQnnLabelWithoutRunningTheProbe()
     {
+        bool probeRan = false;
+
         Assert.Equal(
             "qnn",
-            OnnxModelBenchmarkRunner.ResolveVerifiedQnnProviderLabel("qnn", profileProvesQnnExecution: false));
+            OnnxModelBenchmarkRunner.ResolveVerifiedQnnProviderLabel("qnn", () =>
+            {
+                probeRan = true;
+                return true;
+            }));
+        Assert.False(probeRan);
     }
 
     [Fact]

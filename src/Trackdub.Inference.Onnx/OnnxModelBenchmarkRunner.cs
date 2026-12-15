@@ -1216,23 +1216,24 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         ICollection<string> notes) =>
         ResolveVerifiedQnnProviderLabel(
             effectiveProviderLabel,
-            TryVerifyQnnNodeExecutionViaProfile(modelPath, inputs, notes));
+            () => TryVerifyQnnNodeExecutionViaProfile(modelPath, inputs, notes));
 
     /// <summary>
     /// The acceptance decision for an explicit QNN benchmark: a session that already resolved to
     /// QNN is accepted as-is; any other label is accepted only when the placement probe proves a
-    /// QNN node actually executed (CPU input-boundary nodes are allowed).
+    /// QNN node actually executed (CPU input-boundary nodes are allowed). The probe is lazy so an
+    /// already-QNN session never pays for a second session and inference pass.
     /// </summary>
     internal static string ResolveVerifiedQnnProviderLabel(
         string effectiveProviderLabel,
-        bool profileProvesQnnExecution)
+        Func<bool> profileProvesQnnExecution)
     {
         if (string.Equals(effectiveProviderLabel, "qnn", StringComparison.Ordinal))
         {
             return effectiveProviderLabel;
         }
 
-        if (profileProvesQnnExecution)
+        if (profileProvesQnnExecution())
         {
             return "qnn";
         }

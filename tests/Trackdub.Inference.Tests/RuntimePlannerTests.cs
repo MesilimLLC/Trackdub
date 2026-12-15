@@ -666,6 +666,30 @@ public sealed partial class RuntimePlannerTests
     }
 
     [Fact]
+    public void ApplyDeviceExclusions_marks_cpu_unavailable_when_only_the_excluded_gpu_advertises_cpu()
+    {
+        // Linux AMD GPUs advertise Cpu at index 0. Excluding the real CPU device must not leave
+        // the CPU route "available" through that GPU entry: ResolvePlanDevice would skip it and
+        // return no device index, so device fallback could not retry.
+        var exclusions = new DeviceExclusionSet();
+        exclusions.MarkMemoryExhausted(1);
+        DeviceEntry[] devices =
+        [
+            new(DeviceKind.DiscreteGpu, 0, "AMD Radeon", "AMD", 0, 0,
+                [ExecutionProviderKind.Cpu, ExecutionProviderKind.DirectMl]),
+            new(DeviceKind.Cpu, 1, "CPU", "AMD", 0, 0, [ExecutionProviderKind.Cpu]),
+        ];
+
+        IReadOnlyList<ExecutionProviderAvailability> filtered = RuntimePlanner.ApplyDeviceExclusions(
+            [new(ExecutionProviderKind.DirectMl, true), new(ExecutionProviderKind.Cpu, true)],
+            devices,
+            exclusions);
+
+        Assert.True(filtered.Single(a => a.Provider == ExecutionProviderKind.DirectMl).IsAvailable);
+        Assert.False(filtered.Single(a => a.Provider == ExecutionProviderKind.Cpu).IsAvailable);
+    }
+
+    [Fact]
     public async Task PlanAsync_SkipsCpu_WhenItsDeviceIsExcluded_AndPlansDirectMl()
     {
         // On Qualcomm Windows ARM64 the reorder puts CPU ahead of DirectML, so a CPU device that
@@ -677,7 +701,6 @@ public sealed partial class RuntimePlannerTests
         workspace.WriteCacheFile(cacheRoot, "onnx/model_fp16.onnx");
 
         var exclusions = new DeviceExclusionSet();
-        exclusions.MarkMemoryExhausted(1);
         var enumerator = new RecordingDeviceEnumerator(
             [
                 new DeviceEntry(
@@ -695,11 +718,18 @@ public sealed partial class RuntimePlannerTests
             hardwareProvider: new FixedHardwareProfileProvider(
                 new HardwareProfile("windows", "arm64", HasGpu: true, GpuDescription: "Qualcomm(R) Adreno(TM) X2-90 GPU")));
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        // The Adreno reorder has to put CPU ahead of DirectML before the exclusion proves anything.
+        StageRuntimePlan initialPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        Assert.Equal(StageRuntimePlanStatus.Ready, initialPlan.Status);
+        Assert.Equal(ExecutionProviderKind.Cpu, initialPlan.ExecutionProvider);
+        Assert.Equal(1, initialPlan.DeviceIndex);
 
-        Assert.Equal(StageRuntimePlanStatus.Ready, plan.Status);
-        Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
-        Assert.Equal(0, plan.DeviceIndex);
+        exclusions.MarkMemoryExhausted(1);
+        StageRuntimePlan replanned = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+
+        Assert.Equal(StageRuntimePlanStatus.Ready, replanned.Status);
+        Assert.Equal(ExecutionProviderKind.DirectMl, replanned.ExecutionProvider);
+        Assert.Equal(0, replanned.DeviceIndex);
     }
 
     [Fact]

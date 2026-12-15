@@ -79,8 +79,15 @@ public sealed class WindowsRidOutputTargetsTests
                 $"'$(RuntimeIdentifier)' == '{buildingRid}'", StringComparison.Ordinal) == true);
         string directories = (string?)removeDir.Attribute("Directories") ?? string.Empty;
 
-        Assert.Contains($@"runtimes\{staleRid}", directories);
-        Assert.Contains($@"inference-worker\runtimes\{staleRid}", directories);
+        string[] entries = directories.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(
+            [
+                $@"$(TargetDir)runtimes\{staleRid}",
+                $@"$(TargetDir)$(TargetName)\runtimes\{staleRid}",
+                $@"$(TargetDir)inference-worker\runtimes\{staleRid}",
+                $@"$(TargetDir)$(TargetName)\inference-worker\runtimes\{staleRid}"
+            ],
+            entries);
         Assert.DoesNotContain($@"runtimes\{buildingRid}", directories);
     }
 
