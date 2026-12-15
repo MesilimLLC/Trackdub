@@ -234,9 +234,7 @@ internal sealed partial class InferenceSessionPool
         // Other buckets have their own budgets (host RAM vs each accelerator).
         while (CurrentReservedMb(bucket, allowShrunkReservations: observation is not null) + needMb > BudgetFor(bucket))
         {
-            if (TryShrinkLruIdle(
-                    onlyBucket: bucket,
-                    allowReservationReduction: observation is not null))
+            if (observation is not null && TryShrinkLruIdle(onlyBucket: bucket))
             {
                 continue;
             }
@@ -499,9 +497,7 @@ internal sealed partial class InferenceSessionPool
                    pass.Bucket,
                    allowShrunkReservations: pass.Observation is not null) + pass.ChargeMb > BudgetFor(pass.Bucket))
         {
-            if (TryShrinkLruIdle(
-                    onlyBucket: pass.Bucket,
-                    allowReservationReduction: pass.Observation is not null))
+            if (pass.Observation is not null && TryShrinkLruIdle(onlyBucket: pass.Bucket))
             {
                 pass.ShrankIdle = true;
                 continue;
@@ -535,9 +531,7 @@ internal sealed partial class InferenceSessionPool
             }
 
             // Try shrinking one unshrunk weight-streaming idle session before evicting anything.
-            if (TryShrinkLruIdle(
-                    onlyBucket: pass.Bucket,
-                    allowReservationReduction: pass.Observation is not null))
+            if (pass.Observation is not null && TryShrinkLruIdle(onlyBucket: pass.Bucket))
             {
                 pass.ShrankIdle = true;
                 return;

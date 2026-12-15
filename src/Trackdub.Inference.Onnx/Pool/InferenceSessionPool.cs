@@ -111,6 +111,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
     {
         private long lastReleasedTicks = Environment.TickCount64;
         private long shrunkReservationMb = -1;
+        private int weightStreamingRestorePending;
         private volatile bool evicted;
         private int disposeState; // 0 = live, 1 = disposed; guarded by Interlocked for idempotency
         private int pinCount;
@@ -132,6 +133,8 @@ internal sealed partial class InferenceSessionPool : IDisposable
 
         public bool IsWeightShrunk => Volatile.Read(ref shrunkReservationMb) >= 0;
 
+        public bool NeedsWeightStreamingRestore => Volatile.Read(ref weightStreamingRestorePending) != 0;
+
         public bool CanShrinkWeightStreaming =>
             SupportsWeightStreaming && !evicted && disposeState == 0 && !IsWeightShrunk;
 
@@ -143,10 +146,15 @@ internal sealed partial class InferenceSessionPool : IDisposable
                 : fullReservationMb;
         }
 
-        public void MarkWeightShrunk(long shrunkMb) =>
+        public void MarkWeightShrunk(long shrunkMb)
+        {
             Volatile.Write(ref shrunkReservationMb, Math.Max(1L, shrunkMb));
+            Volatile.Write(ref weightStreamingRestorePending, 1);
+        }
 
         public void ClearWeightShrunk() => Volatile.Write(ref shrunkReservationMb, -1);
+
+        public void ClearWeightStreamingRestorePending() => Volatile.Write(ref weightStreamingRestorePending, 0);
 
         /// <summary>Per-entry gate that serialises access (one user at a time).</summary>
         public SemaphoreSlim Gate { get; } = new(0, 1); // Starts unavailable because the creator immediately owns the first lease.
@@ -1220,15 +1228,15 @@ internal sealed partial class InferenceSessionPool : IDisposable
 
     private async Task<SessionLease> BuildLeaseAsync(PoolEntry entry, CancellationToken cancellationToken)
     {
-        await RestoreWeightStreamingIfShrunkAsync(entry, cancellationToken).ConfigureAwait(false);
+        await RestoreWeightStreamingIfPendingAsync(entry, cancellationToken).ConfigureAwait(false);
         return new SessionLease(entry.Session, () => ReleaseLeaseEntry(entry));
     }
 
-    private async Task RestoreWeightStreamingIfShrunkAsync(
+    private async Task RestoreWeightStreamingIfPendingAsync(
         PoolEntry entry,
         CancellationToken cancellationToken)
     {
-        if (!entry.IsWeightShrunk)
+        if (!entry.NeedsWeightStreamingRestore)
         {
             return;
         }
@@ -1239,7 +1247,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
             0L,
             entry.FullReservationMb - entry.GetReservationMb(
                 entry.FullReservationMb,
-                allowShrunkReservation: observation is not null));
+                allowShrunkReservation: true));
         if (enableMemoryAdmission && restorationDeltaMb > 0)
         {
             await creationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -1263,13 +1271,19 @@ internal sealed partial class InferenceSessionPool : IDisposable
         }
 
         bool budgetUpdateAttempted = false;
+        bool restoreSucceeded = false;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             budgetUpdateAttempted = true;
             try
             {
-                _ = setWeightStreamingBudget(entry.Session, entry.WeightStreamingBudget);
+                restoreSucceeded = setWeightStreamingBudget(entry.Session, entry.WeightStreamingBudget);
+                if (!restoreSucceeded)
+                {
+                    System.Diagnostics.Trace.TraceWarning(
+                        "Restoring TensorRT-RTX weight streaming returned false.");
+                }
             }
             catch (Exception ex)
             {
@@ -1283,13 +1297,17 @@ internal sealed partial class InferenceSessionPool : IDisposable
         {
             if (budgetUpdateAttempted)
             {
-                // A failed native update leaves residency uncertain; clearing the marker is
-                // deliberately conservative. Transfer the temporary delta into the entry's
-                // full reservation atomically so concurrent admissions never see a gap.
+                // A failed native update leaves residency uncertain, so charge the full
+                // reservation. Keep the separate retry flag until a later native update succeeds.
                 await creationLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
                 try
                 {
                     entry.ClearWeightShrunk();
+                    if (restoreSucceeded)
+                    {
+                        entry.ClearWeightStreamingRestorePending();
+                    }
+
                     if (reservationHeld)
                     {
                         ReleaseReservation(entry.Bucket, restorationDeltaMb);

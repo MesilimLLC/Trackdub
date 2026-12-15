@@ -669,7 +669,7 @@ internal sealed partial class InferenceSessionPool
 
             if (entry.IsEvicted)
             {
-                entry.ReleaseGateWithoutTouchingLru();
+                ReleaseBundleGate(entry);
                 allAcquired = false;
                 break;
             }
@@ -685,7 +685,7 @@ internal sealed partial class InferenceSessionPool
 
         foreach ((SessionPoolKey _, PoolEntry entry) in held)
         {
-            entry.ReleaseGateWithoutTouchingLru();
+            ReleaseBundleGate(entry);
         }
 
         return null;
@@ -733,13 +733,28 @@ internal sealed partial class InferenceSessionPool
             {
                 if (!leasedEntries.Contains(entry))
                 {
-                    entry.ReleaseGateWithoutTouchingLru();
+                    ReleaseBundleGate(entry);
                 }
             }
 
             throw;
         }
     }
+
+    private void ReleaseBundleGate(PoolEntry entry)
+    {
+        entry.ReleaseGateWithoutTouchingLru();
+        if (entry.IsEvicted || disposed)
+        {
+            // Match ReleaseLeaseEntry: after the release, claim the gate before disposing so
+            // neither a waiting lease nor an eviction path can race session teardown.
+            if (TryAcquireGate(entry))
+            {
+                entry.Dispose();
+            }
+        }
+    }
+
     private static SessionLeaseRequest[] ValidateBundleRequests(IReadOnlyList<SessionLeaseRequest> requests)
     {
         ArgumentNullException.ThrowIfNull(requests);

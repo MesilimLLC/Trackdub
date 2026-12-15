@@ -13,7 +13,7 @@
 - Moved `OrtEpDynamicOptions` from `WindowsMl/` to `src/Trackdub.Inference.Onnx/OrtEpDynamicOptions.cs` (namespace `Trackdub.Inference.Onnx`), removed the Windows-only platform restriction, refactored `TrySetOption(...)`, and added `TrySetWeightStreamingBudget(InferenceSession, string budget, out string? error)`. Verified `OrtEpDynamicOptionsTests` passes on **both** `net11.0` and `net11.0-windows10.0.19041.0` (14/14 passed).
 - Added `TRACKDUB_TRT_RTX_WEIGHT_STREAMING` in `TrackdubEnvironmentVariables` and `OnnxExecutionSessionFactory.TensorRtOptions.cs` (`1`/`true`/`on` → `"100%"`, `0`/`false`/`off` → `"0"`, explicit size/percentage passthrough).
 - Added `nv_weight_streaming_budget = "100%"` to `MadladTrtProfiles` (`Encoder` / `Decoder`; omitted from Classic TRT profiles).
-- Wired `SessionPoolKey.SupportsWeightStreaming` and `InferenceSessionPool` shrink-before-evict (`TryShrinkLruIdle` calls `setWeightStreamingBudget(session, "1")` and reduces pool reservation before evicting) + restore-on-lease (`BuildLease` calls `setWeightStreamingBudget(session, "100%")`), with eviction retained as the fallback when shrinking fails or is insufficient.
+- Wired `SessionPoolKey.SupportsWeightStreaming` and `InferenceSessionPool` shrink-before-evict (`TryShrinkLruIdle` calls `setWeightStreamingBudget(session, "1")` and reduces pool reservation before evicting) + restore-on-lease to the configured weight-streaming budget. Restoration reserves the additional admission delta first; if admission cannot fit it, the session remains usable at its reduced budget. Eviction remains the fallback when shrinking fails or is insufficient.
 
 ### Live RTX 5070 Gate Measurements (`whisper-medium\onnx\decoder_model.onnx`, 1743.0 MB)
 
@@ -55,8 +55,8 @@ Since only CPU `DynamicQuantizeLinear`/`MatMulInteger` ONNX artifacts (`madlad40
 #### Quantization Takeaways for MADLAD-400
 1. **Existing `DynamicQuantizeLinear` (`_quantized.onnx`)** cannot run on TensorRT-RTX 0.5.0.
 2. **ModelOpt opset-21 INT4 WoQ (`rtn_dq`)** fails Myelin/cuDNN compilation on TRT-RTX 0.5.0 + Blackwell SM 12.0.
-3. **`com.microsoft::MatMulNBits`** compiles with 3.88x smaller disk size (`98.7 MB` vs `382.5 MB`), but expands weights/memory in runtime (`515 MiB` vs `544 MiB` FP16) and **regresses step latency by +34%** (`1.42 ms` vs `1.06 ms`).
-4. **FP8 Q/DQ (`Float8E4M3FN`)** is the **only viable quantized format on TRT-RTX 0.5.0** today: **-39.5% VRAM (`329 MiB` vs `544 MiB`)**, `0.9949` logit cosine parity, and slightly faster decode latency (`1.00 ms` vs `1.06 ms`), at ~2x longer cold compile (`11.6 s` vs `5.9 s`, mitigated by `.epc` caching). Note: to realize disk savings alongside VRAM savings on a full 3B export, externalized FP8 weight initializers must avoid keeping unquantized FP16 shadow constants (`lm_head` / norms).
+3. **`com.microsoft::MatMulNBits`** compiles with 3.88x smaller disk size (`98.7 MB` vs `382.5 MB`), keeps runtime VRAM close to FP16 (`515 MiB` vs `544 MiB`), and **regresses step latency by +34%** (`1.42 ms` vs `1.06 ms`).
+4. **On the tested four-layer decoder slice**, FP8 Q/DQ (`Float8E4M3FN`) reduced VRAM by **39.5% (`329 MiB` vs `544 MiB`)** and met the `0.99` cosine target for the measured `S=1` run (`0.9949`), with slightly faster decode latency (`1.00 ms` vs `1.06 ms`) at ~2x longer cold compile (`11.6 s` vs `5.9 s`, mitigated by `.epc` caching). `MatMulNBits` also runs, but was slower and kept runtime VRAM close to FP16 in this slice. This does not establish full-model viability: the later `S=256` FP8 result had `0.959175` cosine, below the `0.99` target. To realize disk savings alongside VRAM savings on a full 3B export, externalized FP8 weight initializers must avoid keeping unquantized FP16 shadow constants (`lm_head` / norms).
 
 ### 2. Static-Shape Fixed-Capacity `[1, 16, 512, 128]` KV-Cache vs Uncached Recompute (`DevHost`, 50 runs, FP16)
 | Variant | Cold Load (ms) | p50 (ms) | p95 (ms) | Throughput (passes/s) |

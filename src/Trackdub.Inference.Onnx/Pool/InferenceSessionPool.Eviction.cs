@@ -351,9 +351,7 @@ internal sealed partial class InferenceSessionPool
 
         return null;
     }
-    private bool TryShrinkLruIdle(
-        AdmissionBucket? onlyBucket = null,
-        bool allowReservationReduction = false)
+    private bool TryShrinkLruIdle(AdmissionBucket? onlyBucket = null)
     {
         long now = Environment.TickCount64;
         long recentCutoff = now - RecentReleaseWindowMs;
@@ -386,12 +384,24 @@ internal sealed partial class InferenceSessionPool
 
             long fullMb = ResolveReservationMb(candidateKey);
             long shrunkMb = ComputeShrunkReservationMb(fullMb);
-            if (!allowReservationReduction || shrunkMb >= fullMb)
+            if (shrunkMb >= fullMb)
             {
                 return false;
             }
 
-            if (!setWeightStreamingBudget(entry.Session, WeightStreamingShrunkBudget))
+            bool shrinkSucceeded;
+            try
+            {
+                shrinkSucceeded = setWeightStreamingBudget(entry.Session, WeightStreamingShrunkBudget);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"Shrinking TensorRT-RTX weight streaming failed: {ex.Message}");
+                return false;
+            }
+
+            if (!shrinkSucceeded)
             {
                 return false;
             }
