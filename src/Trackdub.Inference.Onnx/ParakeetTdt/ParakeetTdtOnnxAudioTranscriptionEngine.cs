@@ -87,6 +87,9 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
             + $"input_states_2:{stateLayers}x1x{stateHidden}";
         return new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            // Measured on RTX 5070 (bounded decoder_joint): -15.1% p50, -40.5% p95, +78.5% throughput.
+            // Classic TRT builder strips nv_* keys via ApplyCallerClassicTensorRtOptions.
+            ["nv_persistent_context_memory"] = "1",
             ["trt_profile_min_shapes"] = shapes,
             ["trt_profile_opt_shapes"] = shapes,
             ["trt_profile_max_shapes"] = shapes,

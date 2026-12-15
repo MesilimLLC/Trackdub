@@ -90,6 +90,11 @@ public sealed class ParakeetTdtEngineTests
             Assert.Contains("input_states_1:2x1x640", options[key], StringComparison.Ordinal);
             Assert.Contains("input_states_2:2x1x640", options[key], StringComparison.Ordinal);
         }
+
+        Assert.Equal("1", options["nv_persistent_context_memory"]);
+        IReadOnlyDictionary<string, string> classicOptions =
+            Trackdub.Inference.Onnx.OnnxExecutionSessionFactory.BuildTensorRtOptions(options);
+        Assert.False(classicOptions.ContainsKey("nv_persistent_context_memory"));
     }
 
     [Fact]
