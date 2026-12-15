@@ -214,9 +214,9 @@
   <Target Name="RemoveStaleWindowsRuntimeRidFoldersFromOutput"
           AfterTargets="CopyFilesToOutputDirectory"
           Condition="'$(OS)' == 'Windows_NT' And '$(TargetFramework)' == 'net11.0-windows10.0.19041.0' And ('$(RuntimeIdentifier)' == 'win-arm64' Or '$(RuntimeIdentifier)' == 'win-x64')">
-    <RemoveDir Directories="$(TargetDir)runtimes\win-x64;$(TargetDir)$(TargetName)\runtimes\win-x64"
+    <RemoveDir Directories="$(TargetDir)runtimes\win-x64;$(TargetDir)$(TargetName)\runtimes\win-x64;$(TargetDir)inference-worker\runtimes\win-x64;$(TargetDir)$(TargetName)\inference-worker\runtimes\win-x64"
                Condition="'$(RuntimeIdentifier)' == 'win-arm64'" />
-    <RemoveDir Directories="$(TargetDir)runtimes\win-arm64;$(TargetDir)$(TargetName)\runtimes\win-arm64"
+    <RemoveDir Directories="$(TargetDir)runtimes\win-arm64;$(TargetDir)$(TargetName)\runtimes\win-arm64;$(TargetDir)inference-worker\runtimes\win-arm64;$(TargetDir)$(TargetName)\inference-worker\runtimes\win-arm64"
                Condition="'$(RuntimeIdentifier)' == 'win-x64'" />
   </Target>
 </Project>

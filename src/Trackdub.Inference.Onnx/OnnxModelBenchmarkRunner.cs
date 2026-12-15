@@ -874,7 +874,8 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
             string decoderSelectedProvider = whisperLease.DecoderEffectiveProvider ?? selectedProvider;
             if (!string.Equals(decoderSelectedProvider, "qnn", StringComparison.Ordinal))
             {
-                using var encoderResults = whisperLease.EncoderSession.Run(encoderInputSet.Values);
+                using var probeEncoderSession = CreateQnnInferenceSession(encoderGraph.LoadPath, notes);
+                using var encoderResults = probeEncoderSession.Run(encoderInputSet.Values);
                 using var decoderInputs = CreateWhisperDecoderInputs(
                     whisperLease.DecoderSession.InputMetadata,
                     encoderResults,
@@ -969,7 +970,8 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
             string decoderSelectedProvider = opusLease.DecoderEffectiveProvider ?? selectedProvider;
             if (!string.Equals(decoderSelectedProvider, "qnn", StringComparison.Ordinal))
             {
-                using var encoderResults = opusLease.EncoderSession.Run(encoderInputSet.Values);
+                using var probeEncoderSession = CreateQnnInferenceSession(encoderGraph.LoadPath, notes);
+                using var encoderResults = probeEncoderSession.Run(encoderInputSet.Values);
                 DisposableNamedOnnxValue encoderHidden = encoderResults.FirstOrDefault()
                     ?? throw new InvalidOperationException("Opus encoder produced no outputs.");
                 Tensor<float>? encoderHiddenStates = encoderHidden.AsTensor<float>();
@@ -1041,6 +1043,13 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
     private static bool ShouldUseCatalogDevicePolicyForPreference(BenchmarkProviderPreference preference)
     {
 #if WINDOWS
+        if (preference is BenchmarkProviderPreference.Auto)
+        {
+            return ShouldUseCatalogDevicePolicyForAutoBenchmark(
+                isWindows: true,
+                ActiveWindowsMlDevicePolicy);
+        }
+
         return ProviderNames.ShouldUseCatalogDevicePolicy(
             ActiveWindowsMlDevicePolicy,
             MapPreferenceToExecutionProvider(preference));
@@ -1463,11 +1472,17 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
     internal static bool ShouldPreferCpuInAutoBenchmark(bool isWindows, Architecture architecture) =>
         isWindows && architecture == Architecture.Arm64;
 
+    internal static bool ShouldUseCatalogDevicePolicyForAutoBenchmark(
+        bool isWindows,
+        WindowsMlExecutionDevicePolicy devicePolicy) =>
+        isWindows && devicePolicy != WindowsMlExecutionDevicePolicy.Explicit;
+
     internal static bool ShouldUseCpuForAutoBenchmark(
         bool isWindows,
         Architecture architecture,
-        bool catalogDevicePolicyActive) =>
-        !catalogDevicePolicyActive && ShouldPreferCpuInAutoBenchmark(isWindows, architecture);
+        WindowsMlExecutionDevicePolicy devicePolicy) =>
+        !ShouldUseCatalogDevicePolicyForAutoBenchmark(isWindows, devicePolicy) &&
+        ShouldPreferCpuInAutoBenchmark(isWindows, architecture);
 
     private static BenchmarkSessionLease CreateAutoSession(BenchmarkGraphPlan graph, ICollection<string> notes)
     {
@@ -1516,9 +1531,7 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
             ExecutionMode = ExecutionMode.ORT_SEQUENTIAL
         };
 #if WINDOWS
-        if (ProviderNames.ShouldUseCatalogDevicePolicy(
-                ActiveWindowsMlDevicePolicy,
-                MapPreferenceToExecutionProvider(preference)))
+        if (ShouldUseCatalogDevicePolicyForPreference(preference))
         {
             WindowsMlExecutionDevicePolicyMapper.ApplyIfNeeded(options, ActiveWindowsMlDevicePolicy);
         }
@@ -2369,10 +2382,12 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         ICollection<string> notes)
     {
         notes.Add("Provider route: explicit WinML catalog QNN execution provider.");
-        InferenceSession encoderSession = CreateQnnInferenceSession(encoderGraph.LoadPath, notes);
+        var (encoderSession, decoderSession) = CreateSessionPair(
+            encoderGraph,
+            decoderGraph,
+            graph => CreateQnnInferenceSession(graph.LoadPath, notes));
         try
         {
-            InferenceSession decoderSession = CreateQnnInferenceSession(decoderGraph.LoadPath, notes);
             string encoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
                 encoderSession,
                 BenchmarkProviderPreference.Qnn);
@@ -2390,6 +2405,7 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         }
         catch
         {
+            decoderSession.Dispose();
             encoderSession.Dispose();
             throw;
         }
@@ -2402,40 +2418,91 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
     {
         notes.Add("Provider route: auto selected.");
 
+        if (ShouldUseCatalogDevicePolicyForPreference(BenchmarkProviderPreference.Auto))
+        {
+            notes.Add("Auto route: catalog device policy (ORT auto-selects among registered catalog EPs).");
+            using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Auto);
+            using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Auto);
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            try
+            {
+                string encoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                    encoderSession,
+                    BenchmarkProviderPreference.Auto);
+                string decoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                    decoderSession,
+                    BenchmarkProviderPreference.Auto);
+                return new WhisperSessionLease(
+                    encoderSession,
+                    decoderSession,
+                    "auto",
+                    ResolvePairSelectedProvider(encoderSelectedProvider, decoderSelectedProvider, notes),
+                    [encoderGraph, decoderGraph],
+                    encoderSelectedProvider,
+                    decoderSelectedProvider);
+            }
+            catch
+            {
+                decoderSession.Dispose();
+                encoderSession.Dispose();
+                throw;
+            }
+        }
+
         if (ShouldUseCpuForAutoBenchmark(
                 OperatingSystem.IsWindows(),
                 RuntimeInformation.ProcessArchitecture,
-                ShouldUseCatalogDevicePolicyForPreference(BenchmarkProviderPreference.Auto)))
+                ActiveWindowsMlDevicePolicy))
         {
             notes.Add("Auto route resolved to CPU on Windows ARM64 (DirectML is skipped by default on ARM64; pin --provider dml to benchmark DirectML).");
             using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
             using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
-            return new WhisperSessionLease(
-                new InferenceSession(encoderGraph.LoadPath, encoderOptions),
-                new InferenceSession(decoderGraph.LoadPath, decoderOptions),
-                "auto",
-                "cpu",
-                [encoderGraph, decoderGraph]);
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            return new WhisperSessionLease(encoderSession, decoderSession, "auto", "cpu", [encoderGraph, decoderGraph]);
         }
 
+        InferenceSession? directMlEncoderSession = null;
+        InferenceSession? directMlDecoderSession = null;
         try
         {
-            var encoderSession = CreateDirectMlSession(encoderGraph);
-            var decoderSession = CreateDirectMlSession(decoderGraph);
+            var pair = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                CreateDirectMlSession);
+            directMlEncoderSession = pair.Encoder;
+            directMlDecoderSession = pair.Decoder;
             notes.Add("Auto route resolved to DirectML.");
-            return new WhisperSessionLease(encoderSession, decoderSession, "auto", "dml", [encoderGraph, decoderGraph]);
+            return new WhisperSessionLease(
+                pair.Encoder,
+                pair.Decoder,
+                "auto",
+                "dml",
+                [encoderGraph, decoderGraph]);
         }
         catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or EntryPointNotFoundException or DllNotFoundException)
         {
+            directMlDecoderSession?.Dispose();
+            directMlEncoderSession?.Dispose();
             notes.Add($"Auto route fell back to CPU because DirectML was unavailable: {ex.Message}");
             using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
             using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
-            return new WhisperSessionLease(
-                new InferenceSession(encoderGraph.LoadPath, encoderOptions),
-                new InferenceSession(decoderGraph.LoadPath, decoderOptions),
-                "auto",
-                "cpu",
-                [encoderGraph, decoderGraph]);
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            return new WhisperSessionLease(encoderSession, decoderSession, "auto", "cpu", [encoderGraph, decoderGraph]);
         }
     }
 
@@ -2507,10 +2574,12 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         ICollection<string> notes)
     {
         notes.Add("Provider route: explicit WinML catalog QNN execution provider.");
-        InferenceSession encoderSession = CreateQnnInferenceSession(encoderGraph.LoadPath, notes);
+        var (encoderSession, decoderSession) = CreateSessionPair(
+            encoderGraph,
+            decoderGraph,
+            graph => CreateQnnInferenceSession(graph.LoadPath, notes));
         try
         {
-            InferenceSession decoderSession = CreateQnnInferenceSession(decoderGraph.LoadPath, notes);
             string encoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
                 encoderSession,
                 BenchmarkProviderPreference.Qnn);
@@ -2528,6 +2597,7 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         }
         catch
         {
+            decoderSession.Dispose();
             encoderSession.Dispose();
             throw;
         }
@@ -2568,40 +2638,91 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
     {
         notes.Add("Provider route: auto selected.");
 
+        if (ShouldUseCatalogDevicePolicyForPreference(BenchmarkProviderPreference.Auto))
+        {
+            notes.Add("Auto route: catalog device policy (ORT auto-selects among registered catalog EPs).");
+            using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Auto);
+            using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Auto);
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            try
+            {
+                string encoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                    encoderSession,
+                    BenchmarkProviderPreference.Auto);
+                string decoderSelectedProvider = ResolveBenchmarkEffectiveProviderLabel(
+                    decoderSession,
+                    BenchmarkProviderPreference.Auto);
+                return new OpusSessionLease(
+                    encoderSession,
+                    decoderSession,
+                    "auto",
+                    ResolvePairSelectedProvider(encoderSelectedProvider, decoderSelectedProvider, notes),
+                    [encoderGraph, decoderGraph],
+                    encoderSelectedProvider,
+                    decoderSelectedProvider);
+            }
+            catch
+            {
+                decoderSession.Dispose();
+                encoderSession.Dispose();
+                throw;
+            }
+        }
+
         if (ShouldUseCpuForAutoBenchmark(
                 OperatingSystem.IsWindows(),
                 RuntimeInformation.ProcessArchitecture,
-                ShouldUseCatalogDevicePolicyForPreference(BenchmarkProviderPreference.Auto)))
+                ActiveWindowsMlDevicePolicy))
         {
             notes.Add("Auto route resolved to CPU on Windows ARM64 (DirectML is skipped by default on ARM64; pin --provider dml to benchmark DirectML).");
             using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
             using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
-            return new OpusSessionLease(
-                new InferenceSession(encoderGraph.LoadPath, encoderOptions),
-                new InferenceSession(decoderGraph.LoadPath, decoderOptions),
-                "auto",
-                "cpu",
-                [encoderGraph, decoderGraph]);
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            return new OpusSessionLease(encoderSession, decoderSession, "auto", "cpu", [encoderGraph, decoderGraph]);
         }
 
+        InferenceSession? directMlEncoderSession = null;
+        InferenceSession? directMlDecoderSession = null;
         try
         {
-            var encoderSession = CreateDirectMlSession(encoderGraph);
-            var decoderSession = CreateDirectMlSession(decoderGraph);
+            var pair = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                CreateDirectMlSession);
+            directMlEncoderSession = pair.Encoder;
+            directMlDecoderSession = pair.Decoder;
             notes.Add("Auto route resolved to DirectML.");
-            return new OpusSessionLease(encoderSession, decoderSession, "auto", "dml", [encoderGraph, decoderGraph]);
+            return new OpusSessionLease(
+                pair.Encoder,
+                pair.Decoder,
+                "auto",
+                "dml",
+                [encoderGraph, decoderGraph]);
         }
         catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or EntryPointNotFoundException or DllNotFoundException)
         {
+            directMlDecoderSession?.Dispose();
+            directMlEncoderSession?.Dispose();
             notes.Add($"Auto route fell back to CPU because DirectML was unavailable: {ex.Message}");
             using SessionOptions encoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
             using SessionOptions decoderOptions = CreateSessionOptions(BenchmarkProviderPreference.Cpu);
-            return new OpusSessionLease(
-                new InferenceSession(encoderGraph.LoadPath, encoderOptions),
-                new InferenceSession(decoderGraph.LoadPath, decoderOptions),
-                "auto",
-                "cpu",
-                [encoderGraph, decoderGraph]);
+            var (encoderSession, decoderSession) = CreateSessionPair(
+                encoderGraph,
+                decoderGraph,
+                graph => new InferenceSession(
+                    graph.LoadPath,
+                    ReferenceEquals(graph, encoderGraph) ? encoderOptions : decoderOptions));
+            return new OpusSessionLease(encoderSession, decoderSession, "auto", "cpu", [encoderGraph, decoderGraph]);
         }
     }
 
@@ -2615,6 +2736,23 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
         }
 
         return new InferenceSession(graph.LoadPath, options);
+    }
+
+    private static (InferenceSession Encoder, InferenceSession Decoder) CreateSessionPair(
+        BenchmarkGraphPlan encoderGraph,
+        BenchmarkGraphPlan decoderGraph,
+        Func<BenchmarkGraphPlan, InferenceSession> createSession)
+    {
+        InferenceSession encoderSession = createSession(encoderGraph);
+        try
+        {
+            return (encoderSession, createSession(decoderGraph));
+        }
+        catch
+        {
+            encoderSession.Dispose();
+            throw;
+        }
     }
 
     private static string ResolvePairSelectedProvider(

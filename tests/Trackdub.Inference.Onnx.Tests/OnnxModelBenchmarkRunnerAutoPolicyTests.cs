@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx;
 
 namespace Trackdub.Inference.Onnx.Tests;
@@ -19,14 +20,14 @@ public sealed class OnnxModelBenchmarkRunnerAutoPolicyTests
     }
 
     [Theory]
-    [InlineData(true, Architecture.Arm64, false, true)]
-    [InlineData(true, Architecture.Arm64, true, false)]
-    [InlineData(true, Architecture.X64, false, false)]
-    [InlineData(false, Architecture.Arm64, false, false)]
+    [InlineData(true, Architecture.Arm64, WindowsMlExecutionDevicePolicy.Explicit, true)]
+    [InlineData(true, Architecture.Arm64, WindowsMlExecutionDevicePolicy.PreferNpu, false)]
+    [InlineData(true, Architecture.X64, WindowsMlExecutionDevicePolicy.Explicit, false)]
+    [InlineData(false, Architecture.Arm64, WindowsMlExecutionDevicePolicy.Explicit, false)]
     public void ShouldUseCpuForAutoBenchmark_PreservesCatalogPolicyPrecedence(
         bool isWindows,
         Architecture architecture,
-        bool catalogDevicePolicyActive,
+        WindowsMlExecutionDevicePolicy devicePolicy,
         bool expected)
     {
         Assert.Equal(
@@ -34,7 +35,22 @@ public sealed class OnnxModelBenchmarkRunnerAutoPolicyTests
             OnnxModelBenchmarkRunner.ShouldUseCpuForAutoBenchmark(
                 isWindows,
                 architecture,
-                catalogDevicePolicyActive));
+                devicePolicy));
+    }
+
+    [Theory]
+    [InlineData(true, WindowsMlExecutionDevicePolicy.Explicit, false)]
+    [InlineData(true, WindowsMlExecutionDevicePolicy.MaxPerformance, true)]
+    [InlineData(true, WindowsMlExecutionDevicePolicy.PreferNpu, true)]
+    [InlineData(false, WindowsMlExecutionDevicePolicy.MaxPerformance, false)]
+    public void ShouldUseCatalogDevicePolicyForAutoBenchmark_UsesActualPolicyState(
+        bool isWindows,
+        WindowsMlExecutionDevicePolicy devicePolicy,
+        bool expected)
+    {
+        Assert.Equal(
+            expected,
+            OnnxModelBenchmarkRunner.ShouldUseCatalogDevicePolicyForAutoBenchmark(isWindows, devicePolicy));
     }
 
     [Fact]

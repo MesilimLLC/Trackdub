@@ -171,12 +171,12 @@ public sealed class QualcommAdrenoProviderOrderingTests
     {
         var nvidiaProfile = new HardwareProfile(
             "windows",
-            "x64",
+            "arm64",
             HasGpu: true,
             GpuDescription: "NVIDIA GeForce RTX 4090");
         var amdProfile = new HardwareProfile(
             "windows",
-            "x64",
+            "arm64",
             HasGpu: true,
             GpuDescription: "AMD Radeon RX 7900 XTX");
 
