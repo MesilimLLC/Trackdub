@@ -234,7 +234,9 @@ internal sealed partial class InferenceSessionPool
         // Other buckets have their own budgets (host RAM vs each accelerator).
         while (CurrentReservedMb(bucket, allowShrunkReservations: observation is not null) + needMb > BudgetFor(bucket))
         {
-            if (TryShrinkLruIdle(onlyBucket: bucket))
+            if (TryShrinkLruIdle(
+                    onlyBucket: bucket,
+                    allowReservationReduction: observation is not null))
             {
                 continue;
             }
@@ -255,6 +257,25 @@ internal sealed partial class InferenceSessionPool
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Opportunistically reserves an already-resident session's restoration delta without
+    /// evicting other entries. Unlike create admission, restoration has a safe fallback: if the
+    /// observed usage or current reservations leave no room, the entry keeps its reduced budget.
+    /// </summary>
+    private bool TryReserveWeightStreamingRestoration(
+        AdmissionBucket bucket,
+        long needMb,
+        ProcessGpuObservation? observation)
+    {
+        if (AdmissionUsageMb(bucket, observation) + needMb > BudgetFor(bucket))
+        {
+            return false;
+        }
+
+        AddPendingReservation(bucket, needMb);
+        return true;
     }
     /// <summary>
     /// One graph a caller holds at the same time as its siblings, such as the three graphs a
@@ -478,7 +499,9 @@ internal sealed partial class InferenceSessionPool
                    pass.Bucket,
                    allowShrunkReservations: pass.Observation is not null) + pass.ChargeMb > BudgetFor(pass.Bucket))
         {
-            if (TryShrinkLruIdle(onlyBucket: pass.Bucket))
+            if (TryShrinkLruIdle(
+                    onlyBucket: pass.Bucket,
+                    allowReservationReduction: pass.Observation is not null))
             {
                 pass.ShrankIdle = true;
                 continue;
@@ -512,7 +535,9 @@ internal sealed partial class InferenceSessionPool
             }
 
             // Try shrinking one unshrunk weight-streaming idle session before evicting anything.
-            if (TryShrinkLruIdle(onlyBucket: pass.Bucket))
+            if (TryShrinkLruIdle(
+                    onlyBucket: pass.Bucket,
+                    allowReservationReduction: pass.Observation is not null))
             {
                 pass.ShrankIdle = true;
                 return;

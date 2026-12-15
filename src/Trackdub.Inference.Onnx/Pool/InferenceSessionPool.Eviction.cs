@@ -351,7 +351,9 @@ internal sealed partial class InferenceSessionPool
 
         return null;
     }
-    private bool TryShrinkLruIdle(AdmissionBucket? onlyBucket = null)
+    private bool TryShrinkLruIdle(
+        AdmissionBucket? onlyBucket = null,
+        bool allowReservationReduction = false)
     {
         long now = Environment.TickCount64;
         long recentCutoff = now - RecentReleaseWindowMs;
@@ -382,16 +384,22 @@ internal sealed partial class InferenceSessionPool
                 return false;
             }
 
+            long fullMb = ResolveReservationMb(candidateKey);
+            long shrunkMb = ComputeShrunkReservationMb(fullMb);
+            if (!allowReservationReduction || shrunkMb >= fullMb)
+            {
+                return false;
+            }
+
             if (!setWeightStreamingBudget(entry.Session, WeightStreamingShrunkBudget))
             {
                 return false;
             }
 
-            long fullMb = ResolveReservationMb(candidateKey);
             // Keep the fixed runtime/activation allowance plus the minimum streaming budget.
             // Reservation-only admission still uses the full estimate; only a fresh process
             // GPU observation permits this reduced estimate to be used.
-            entry.MarkWeightShrunk(ComputeShrunkReservationMb(fullMb));
+            entry.MarkWeightShrunk(shrunkMb);
             return true;
         }
         finally

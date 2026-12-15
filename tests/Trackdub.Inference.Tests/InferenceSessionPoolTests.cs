@@ -3560,10 +3560,24 @@ public sealed class InferenceSessionPoolTests
         Assert.Equal(2, pool.ResidentCount);
         Assert.Equal([(sessionA!, InferenceSessionPool.WeightStreamingShrunkBudget)], budgetCalls);
 
-        // Once B is idle, admission can evict it and restore A to its configured budget.
+        // With B idle but still represented by the observation, restoration must not evict B
+        // using the stale reading and then skip the restore.
         leaseB.Dispose();
+        using (SessionLease leaseA3 = await pool.GetLeaseAsync(
+                   keyA,
+                   _ => Task.FromResult(CreateMinimalSession()),
+                   CancellationToken.None))
+        {
+            Assert.Same(sessionA, leaseA3.Session);
+        }
+
+        Assert.Equal(2, pool.ResidentCount);
+        Assert.Equal([(sessionA!, InferenceSessionPool.WeightStreamingShrunkBudget)], budgetCalls);
+
+        // Model the device reading only after B has actually been evicted.
+        Assert.Equal(1, await pool.EvictModelAsync("parakeet"));
         reader.Set(130L * 1024 * 1024);
-        using (SessionLease leaseA2 = await pool.GetLeaseAsync(
+        using (SessionLease leaseA4 = await pool.GetLeaseAsync(
                    keyA,
                    _ =>
                    {
@@ -3572,7 +3586,7 @@ public sealed class InferenceSessionPoolTests
                    },
                    CancellationToken.None))
         {
-            Assert.Same(sessionA, leaseA2.Session);
+            Assert.Same(sessionA, leaseA4.Session);
         }
 
         Assert.Equal(1, createdA);
@@ -3588,11 +3602,18 @@ public sealed class InferenceSessionPoolTests
     public async Task WeightStreaming_falls_back_to_eviction_when_shrink_fails_or_is_insufficient()
     {
         // Case 1: shrink callback returns false -> falls back directly to LRU eviction.
+        var failingShrinkReader = new StubProcessGpuMemoryReader(1024L * 1024L);
+        int failingShrinkCalls = 0;
         using (var failingShrinkPool = new InferenceSessionPool(
                    maxSessions: 8,
                    enableMemoryAdmission: true,
                    memoryBudgetMb: 500,
-                   setWeightStreamingBudget: static (_, _) => false))
+                   processGpuMemoryReader: () => failingShrinkReader,
+                   setWeightStreamingBudget: (_, _) =>
+                   {
+                       failingShrinkCalls++;
+                       return false;
+                   }))
         {
             var keyA = SessionPoolKey.ForEncoder(
                     "madlad", @"C:\models\a.onnx", ExecutionProviderKind.TensorRTRtx)
@@ -3613,17 +3634,25 @@ public sealed class InferenceSessionPoolTests
             using (await failingShrinkPool.GetLeaseAsync(keyB, _ => Task.FromResult(CreateMinimalSession()), CancellationToken.None)) { }
 
             Assert.Equal(1, failingShrinkPool.ResidentCount);
+            Assert.Equal(1, failingShrinkCalls);
         }
 
-        // Case 2: shrink succeeds (400 -> 100 MB) but remaining 100 + 450 = 550 > 500 -> evicts shrunk entry.
+        // Case 2: shrink succeeds (400 -> 130 MB) but remaining 130 + 450 = 580 > 500 -> evicts shrunk entry.
         var budgets = new List<string>();
+        var insufficientShrinkReader = new MutableProcessGpuMemoryReader(1024L * 1024L);
         using (var insufficientShrinkPool = new InferenceSessionPool(
                    maxSessions: 8,
                    enableMemoryAdmission: true,
                    memoryBudgetMb: 500,
+                   processGpuMemoryReader: () => insufficientShrinkReader,
                    setWeightStreamingBudget: (_, budget) =>
                    {
                        budgets.Add(budget);
+                       if (budget == InferenceSessionPool.WeightStreamingShrunkBudget)
+                       {
+                           insufficientShrinkReader.Set(null);
+                       }
+
                        return true;
                    }))
         {
@@ -3647,6 +3676,48 @@ public sealed class InferenceSessionPoolTests
 
             Assert.Equal([InferenceSessionPool.WeightStreamingShrunkBudget], budgets);
             Assert.Equal(1, insufficientShrinkPool.ResidentCount);
+        }
+
+        // Case 3: a reservation no larger than the retained runtime allowance cannot shrink
+        // further, so eviction proceeds without issuing a redundant native budget update.
+        var smallBudgets = new List<string>();
+        using (var smallSessionPool = new InferenceSessionPool(
+                   maxSessions: 8,
+                   enableMemoryAdmission: true,
+                   memoryBudgetMb: 200,
+                   processGpuMemoryReader: () => new StubProcessGpuMemoryReader(1024L * 1024L),
+                   setWeightStreamingBudget: (_, budget) =>
+                   {
+                       smallBudgets.Add(budget);
+                       return true;
+                   }))
+        {
+            var smallKey = SessionPoolKey.ForEncoder(
+                    "small", @"C:\models\small.onnx", ExecutionProviderKind.TensorRTRtx)
+                with
+            {
+                EstimatedVramMb = 130,
+                SupportsWeightStreaming = true,
+            };
+            var nextKey = SessionPoolKey.ForEncoder(
+                    "next", @"C:\models\next.onnx", ExecutionProviderKind.TensorRTRtx)
+                with
+            {
+                EstimatedVramMb = 100,
+            };
+
+            using (await smallSessionPool.GetLeaseAsync(
+                       smallKey, _ => Task.FromResult(CreateMinimalSession()), CancellationToken.None))
+            {
+            }
+
+            using (await smallSessionPool.GetLeaseAsync(
+                       nextKey, _ => Task.FromResult(CreateMinimalSession()), CancellationToken.None))
+            {
+            }
+
+            Assert.Empty(smallBudgets);
+            Assert.Equal(1, smallSessionPool.ResidentCount);
         }
     }
 
@@ -3732,11 +3803,23 @@ public sealed class InferenceSessionPoolTests
 
         // Even though the native update returned false, residency is uncertain. A subsequent
         // create must not use the stale reduced reservation while GPU observation is unavailable.
-        await Assert.ThrowsAsync<InvalidOperationException>(
-            async () => await pool.GetLeaseAsync(
-                keyC,
-                _ => Task.FromResult(CreateMinimalSession()),
-                CancellationToken.None));
+        int previousFailFastBound = InferenceSessionPool.ObservedBlockFailFastPasses;
+        int previousBusyFailFastBound = InferenceSessionPool.ObservedBlockBusyFailFastPasses;
+        InferenceSessionPool.ObservedBlockFailFastPasses = 3;
+        InferenceSessionPool.ObservedBlockBusyFailFastPasses = 3;
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                async () => await pool.GetLeaseAsync(
+                    keyC,
+                    _ => Task.FromResult(CreateMinimalSession()),
+                    CancellationToken.None));
+        }
+        finally
+        {
+            InferenceSessionPool.ObservedBlockFailFastPasses = previousFailFastBound;
+            InferenceSessionPool.ObservedBlockBusyFailFastPasses = previousBusyFailFastBound;
+        }
     }
 
     // ── Helper: build a minimal real InferenceSession from the ONNX operator ──

@@ -1246,7 +1246,8 @@ internal sealed partial class InferenceSessionPool : IDisposable
             try
             {
                 ObjectDisposedException.ThrowIf(disposed, this);
-                reservationHeld = TryReserveAdmissionBudget(entry.Bucket, restorationDeltaMb, observation);
+                reservationHeld = TryReserveWeightStreamingRestoration(
+                    entry.Bucket, restorationDeltaMb, observation);
             }
             finally
             {
