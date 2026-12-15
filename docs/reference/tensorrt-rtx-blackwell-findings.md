@@ -2,6 +2,11 @@
 
 Observed and verified **2026-12-14** on local Windows x64 hardware with TensorRT-RTX EP ABI `0.5.0` (`cu13`).
 
+> **Implementation status:** Measurements below come from local harnesses (`DevHost`, a custom ORT
+> dynamic-options harness, and Python `IoBinding`) and are not automatically shipped runtime
+> behavior. Where a finding describes runtime configuration or controls, it labels whether that
+> path is implemented in this revision or is an experimental/PR-branch result.
+
 ## Hardware & Runtime Environment (Tier 3)
 
 - **GPU:** NVIDIA GeForce RTX 5070 (`12227 MiB` VRAM, Blackwell compute capability `SM 12.0`)
@@ -21,12 +26,12 @@ Observed and verified **2026-12-14** on local Windows x64 hardware with TensorRT
 - **Tier 2 (`Trackdub` PRs & Audits):**
   - [PR #774](https://github.com/MesilimLLC/Trackdub/pull/774): EP-context TRT profile alignment & `cache warm` reuse.
   - [PR #775](https://github.com/MesilimLLC/Trackdub/pull/775): `DeviceBoundTensor` + `OrtIoBinding` in `ParakeetTdtGreedyDecoder` and bounded `nv_profile_*` profiles.
-  - [PR #776](https://github.com/MesilimLLC/Trackdub/pull/776) & [trt-rtx-persistent-context-workspace-ab-2026-12-14.md](../audits/trt-rtx-persistent-context-workspace-ab-2026-12-14.md): `nv_persistent_context_memory` & `nv_max_workspace_size` A/B + bounded re-benchmark.
-  - [PR #777](https://github.com/MesilimLLC/Trackdub/pull/777) & [madlad-trt-rtx-quantization-kvcache-eval-2026-12-14.md](../audits/madlad-trt-rtx-quantization-kvcache-eval-2026-12-14.md): dynamic `nv_weight_streaming_budget` (`SetEpDynamicOptions`) + MADLAD quantization & static KV-cache evaluation.
+  - [PR #776](https://github.com/MesilimLLC/Trackdub/pull/776): `nv_persistent_context_memory` & `nv_max_workspace_size` A/B + bounded re-benchmark; audit `trt-rtx-persistent-context-workspace-ab-2026-12-14.md` lands with that PR.
+  - [PR #777](https://github.com/MesilimLLC/Trackdub/pull/777): dynamic `nv_weight_streaming_budget` (`SetEpDynamicOptions`) + MADLAD quantization & static KV-cache evaluation; audit `madlad-trt-rtx-quantization-kvcache-eval-2026-12-14.md` lands with that PR.
 
 ## Key Findings
 
-### 1. Bounded `nv_profile_*` Shapes Eliminate `512 MiB` Workspace OOMs & Unlock `nv_persistent_context_memory=1`
+### 1. Bounded `nv_profile_*` Shapes Eliminate `512 MiB` Workspace OOMs & Unlock `nv_persistent_context_memory=1` (Experimental A/B)
 
 Without explicit `nv_profile_*` bounds, TensorRT-RTX assumes an implicit `[0, 1, 32767]` dynamic range, requesting `609,384,984 B` workspace on `parakeet\decoder_joint-model.onnx` and `538,805,248 B` on `DeepFilterNet3\enc.onnx` (failing with `OutOfMemory` under `nv_max_workspace_size=512 MiB`) while regressing `DeepFilterNet3` under `nv_persistent_context_memory=1` (+6.6% to +77.3% p50).
 
@@ -40,12 +45,12 @@ Re-benchmarking the exact same models with bounded `nv_profile_min/opt/max_shape
 | `DeepFilterNet3\erb_dec.onnx` | `persistent=1` / `ws=512 MiB` | +6.6% p50 / Failed (`OOM`) | **`4.005 ms` (-30.3%)** / **`4.101 ms` (-28.7%, `226.5/s`)** |
 | `DeepFilterNet3\df_dec.onnx` | `persistent=1` / `ws=512 MiB` | +77.3% p50 / Failed (`OOM`) | **`3.045 ms` (-17.0%)** / **`3.035 ms` (-17.3%)** |
 
-- **Output parity & shipping decision:** On bounded `decoder_joint-model.onnx`, `nv_persistent_context_memory=1` vs `0` produced **0 bit diffs (`max_abs_diff = 0`)** across all 4 output tensors and is enabled on Parakeet's bounded decoder profile in [ParakeetTdtOnnxAudioTranscriptionEngine.cs](../../src/Trackdub.Inference.Onnx/ParakeetTdt/ParakeetTdtOnnxAudioTranscriptionEngine.cs) (stripped on Classic TRT via `ApplyCallerClassicTensorRtOptions`). `DeviceBoundTensor` + `OrtIoBinding` in `ParakeetTdtGreedyDecoder` additionally cut managed `decoder_joint` `p50` by **-43%** (`0.79 -> 0.45 ms`) with `WORDS MATCH: True`.
-- `TRACKDUB_TRT_RTX_MAX_WORKSPACE_MB` and `TRACKDUB_TRT_RTX_PERSISTENT_CONTEXT_MEMORY` remain opt-in globally so unprofiled graphs never fail with OOM.
+- **Output parity (experimental):** On a harness-bounded `decoder_joint-model.onnx` profile, `nv_persistent_context_memory=1` vs `0` produced **0 bit diffs (`max_abs_diff = 0`)** across all 4 output tensors. This is not the shipped Parakeet path in this revision: [ParakeetTdtOnnxAudioTranscriptionEngine.cs](../../src/Trackdub.Inference.Onnx/ParakeetTdt/ParakeetTdtOnnxAudioTranscriptionEngine.cs) bounds only the encoder (`TrtEncoderOptions`) and sets no `nv_persistent_context_memory`, and [ParakeetTdtGreedyDecoder.cs](../../src/Trackdub.Inference.Onnx/ParakeetTdt/ParakeetTdtGreedyDecoder.cs) still uses `RunWithRetry`. The `DeviceBoundTensor` + `OrtIoBinding` result — managed `decoder_joint` `p50` **-43%** (`0.79 -> 0.45 ms`, `WORDS MATCH: True`) — is a PR-branch finding from #775 and is not enabled here.
+- `TRACKDUB_TRT_RTX_MAX_WORKSPACE_MB` and `TRACKDUB_TRT_RTX_PERSISTENT_CONTEXT_MEMORY` are **proposed** opt-in overrides from #776; this revision has no readers for either variable.
 
-### 2. Dynamic Weight Streaming (`nv_weight_streaming_budget`) Frees `1.95 GB` Idle VRAM Without Eviction
+### 2. Dynamic Weight Streaming (`nv_weight_streaming_budget`) Frees `1.95 GB` Idle VRAM Without Eviction (Experimental Harness)
 
-Using `SetEpDynamicOptions` ([OrtEpDynamicOptions.cs](../../src/Trackdub.Inference.Onnx/OrtEpDynamicOptions.cs), verified on both `net11.0` and `net11.0-windows10.0.19041.0`) on `whisper-medium\onnx\decoder_model.onnx` (`1743.0 MB`):
+Measured with a custom ORT dynamic-options harness on `whisper-medium\onnx\decoder_model.onnx` (`1743.0 MB`) on the repo's TFMs `net11.0` and `net11.0-windows10.0.19041.0` ([Directory.Build.props](../../Directory.Build.props)):
 
 | Phase / Setting | Latency | Adapter VRAM (`nvidia-smi`) | Output vs Baseline |
 |---|---:|---:|---|
@@ -56,7 +61,7 @@ Using `SetEpDynamicOptions` ([OrtEpDynamicOptions.cs](../../src/Trackdub.Inferen
 | Idle shrink via `TrySetWeightStreamingBudget("1")` | `333.35 ms` | **`2908 MiB` (-1,947 MiB)** | identical |
 | Restored via `TrySetWeightStreamingBudget("100%")` (pass #1 → #2) | `265.97 ms` → **`25.82 ms`** | `5264 MiB` | **0 / 51,865 bit diffs (`max_abs_diff = 0`)** |
 
-Because active inference at low budgets incurs PCIe streaming overhead (`87.25 ms`), [InferenceSessionPool.cs](../../src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.cs) shrinks idle streamable sessions (`"1"`) only under VRAM pressure before falling back to LRU eviction, and restores `"100%"` on lease (`BuildLease`). `MadladTrtProfiles` enables `"100%"` by default for TRT-RTX.
+The repo's interop owner, [OrtEpDynamicOptions.cs](../../src/Trackdub.Inference.Onnx/WindowsMl/OrtEpDynamicOptions.cs), exposes only `TrySetWorkloadType` in this revision; `TrySetWeightStreamingBudget` and `nv_weight_streaming_budget` are not implemented here. Because active inference at low budgets incurs PCIe streaming overhead (`87.25 ms`), PR #777 proposes a pool policy that shrinks idle streamable sessions (`"1"`) under VRAM pressure before falling back to LRU eviction and restores `"100%"` on lease (`BuildLease`). That policy is **not** active in this revision: [InferenceSessionPool.Admission.cs](../../src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.Admission.cs) evicts and disposes idle sessions directly, `BuildLease` only constructs a lease, and [MadladTrtProfiles.cs](../../src/Trackdub.Inference.Onnx/Madlad/MadladTrtProfiles.cs) sets only CUDA-graph and shape-profile options.
 
 ### 3. Blackwell SM 12.0 Quantization Matrix (4-Layer MADLAD T5 Decoder Slice + Live `madlad400-3b-mt`)
 
@@ -67,10 +72,10 @@ Evaluated on a 4-layer T5 decoder slice (`d_model=1024, d_ff=8192, num_heads=16,
 | Cached `decoder_model_quantized.onnx` | `DynamicQuantizeLinear` + `MatMulInteger` | 1782.4 | n/a | 13.4s–33.2s | n/a | n/a | n/a | **Rejected by TRT-RTX parser** |
 | FP16 baseline (`S=1`) | Native FP16 | 382.5–401.1 | 544 | 5,911.9 | 1.06 | 907.1 | 1.000000 | Baseline |
 | FP8 Q/DQ (`dq_only=False`, `S=1`) | `modelopt 0.46.1` (`fp8`) | 383.6 | **329 (-39.5%)** | 11,597.3 | 1.00 | 934.9 | **0.994886** | Unfolded constants on disk |
-| **FP8 `dq_only=True` + FP32 RMSNorm (`S=1`)** | `modelopt 0.46.1` (`fp8`, `dq_only=True`) | **201.7 (-49.7%)** | — | 12,314.8 | **0.659 (-37.9%)** | **1099.7 (+29.1%)** | **0.994376** | **Best overall (disk + speed)** |
-| **FP8 `dq_only=True` + FP32 RMSNorm (`S=256`)** | `modelopt 0.46.1` (`fp8`, `dq_only=True`) | **201.7 (-49.7%)** | — | 13,350.6 | **1.061 (-31.5% vs FP16 1.550 ms)** | **904.7 (+39.9%)** | 0.959175 *(1-sample calib)* | Needs multi-sample calib |
+| **FP8 `dq_only=True` + FP32 RMSNorm (`S=1`)** | `modelopt 0.46.1` (`fp8`, `dq_only=True`) | **201.7 (-49.7%)** | — | 12,314.8 | **0.659 (-37.9%)** | **1099.7 (+21.2% vs FP16 907.1/s)** | **0.994376** | **Best overall (disk + speed)** |
+| **FP8 `dq_only=True` + FP32 RMSNorm (`S=256`)** | `modelopt 0.46.1` (`fp8`, `dq_only=True`) | **201.7 (-49.7%)** | — | 13,350.6 | **1.061 (-31.5% vs FP16 1.550 ms)** | **904.7 (+39.9% vs S=256 FP16 646.6/s)** | 0.959175 *(1-sample calib)* | Needs multi-sample calib |
 | INT4 WoQ (`DQ -> MatMul`, `S=1`) | `modelopt 0.46.1` (`int4`, `rtn_dq`, opset 21) | 101.7 | n/a | n/a | n/a | n/a | n/a | **Failed (`MyelinCheckException: cudnn_graph_utils.h:441`)** |
-| INT4 `MatMulNBits` (`S=1`) | ORT `MatMulNBitsQuantizer` | **98.7 (-74.2%)** | 515 | 9,928.3 | 1.42 (+34.0%) | 625.1 | 0.987792 | Expands runtime memory & slower |
+| INT4 `MatMulNBits` (`S=1`) | ORT `MatMulNBitsQuantizer` | **98.7 (-74.2%)** | 515 | 9,928.3 | 1.42 (+34.0%) | 625.1 | 0.987792 | Dequantizes to 515 MiB runtime (vs 544 MiB FP16); 34% slower |
 | NVFP4 | `modelopt 0.46.1` (`quantize_mode="nvfp4"`) | n/a | n/a | n/a | n/a | n/a | n/a | **Unsupported (`Invalid quantization mode choice`)** |
 
 ### 4. Static `[1, 16, 512, 128]` KV-Cache vs Uncached Recompute
