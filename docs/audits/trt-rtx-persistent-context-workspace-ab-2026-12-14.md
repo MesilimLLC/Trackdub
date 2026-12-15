@@ -44,3 +44,30 @@ Per the gating rule (adopt as default only where a >= 5% latency win is measured
 
 - Keep `TRACKDUB_TRT_RTX_PERSISTENT_CONTEXT_MEMORY` and `TRACKDUB_TRT_RTX_MAX_WORKSPACE_MB` as opt-in runtime controls.
 - Once per-model `decoder_joint` TRT options are merged (PR #775), `nv_persistent_context_memory=1` is a strong candidate specifically for Parakeet `decoder_joint-model.onnx` after end-to-end ASR parity validation.
+
+
+## Re-benchmark With Bounded `nv_profile_*` Shapes (Device-Bound `IoBinding`, 100 Runs)
+
+Per `nvidia-cuda-docs` (`cuDNN graph.get_workspace_size()` and CUDA Graph memory-pool remapping behavior), the `ws=512 MiB` `OutOfMemory` failures and `DeepFilterNet3` regressions above occurred because unbounded dynamic shapes (`[0, 1, 32767]`) forced TensorRT-RTX to allocate `>512 MiB` workspace (`609 MB` / `539 MB`). Re-benchmarking the exact same models with explicit bounded `nv_profile_min/opt/max_shapes` (matching PR #775) + CUDA `IoBinding` + `enable_cuda_graph=1` eliminated **all** OOMs:
+
+| Model (Bounded Profile) | Config | Cold Load (ms) | p50 (ms) | p95 (ms) | Throughput (passes/s) | Outcome |
+|---|---|---:|---:|---:|---:|---|
+| `parakeet\decoder_joint-model.onnx` | Baseline | 10,902.9 | 0.372 | 2.084 | 1187.4 | Baseline |
+| `parakeet\decoder_joint-model.onnx` | `persistent=1` | 5,494.1 | **0.316 (-15.1%)** | **1.240 (-40.5%)** | **2119.8 (+78.5%)** | **Win** |
+| `parakeet\decoder_joint-model.onnx` | `ws=512 MiB` | **2,737.1** | **0.260 (-30.1%)** | **0.742 (-64.4%)** | **2630.7 (+121.5%)** | **Win (no OOM)** |
+| `parakeet\decoder_joint-model.onnx` | `persistent=1, ws=512 MiB` | 2,789.4 | 0.312 (-16.1%) | 1.409 | 1956.5 (+64.8%) | Win |
+| `DeepFilterNet3\enc.onnx` | Baseline | 11,569.3 | 2.570 | 5.903 | 315.4 | Baseline |
+| `DeepFilterNet3\enc.onnx` | `persistent=1` | 3,711.5 | 2.668 (+3.8%) | 6.818 | 301.9 | Neutral |
+| `DeepFilterNet3\enc.onnx` | `ws=512 MiB` | **2,051.2** | 2.869 (+11.6%) | 6.419 | 276.1 | Slight regression (no OOM) |
+| `DeepFilterNet3\enc.onnx` | `persistent=1, ws=512 MiB` | 2,671.8 | **2.500 (-2.7%)** | **5.881** | **339.7 (+7.7%)** | Slight win |
+| `DeepFilterNet3\erb_dec.onnx` | Baseline | 7,164.6 | 5.749 | 12.558 | 150.1 | Baseline |
+| `DeepFilterNet3\erb_dec.onnx` | `persistent=1` | 5,188.8 | **4.005 (-30.3%)** | 12.106 | 183.1 (+22.0%) | **Win** |
+| `DeepFilterNet3\erb_dec.onnx` | `ws=512 MiB` | **2,131.1** | 4.101 (-28.7%) | **7.825 (-37.7%)** | **226.5 (+50.9%)** | **Win (no OOM)** |
+| `DeepFilterNet3\erb_dec.onnx` | `persistent=1, ws=512 MiB` | 3,166.5 | 3.680 (-36.0%) | 21.257 | 171.8 | Mixed tail |
+| `DeepFilterNet3\df_dec.onnx` | Baseline | 4,541.2 | 3.669 | 9.518 | 220.6 | Baseline |
+| `DeepFilterNet3\df_dec.onnx` | `persistent=1` | 4,159.3 | **3.045 (-17.0%)** | **6.068 (-36.2%)** | **297.8 (+35.0%)** | **Win** |
+| `DeepFilterNet3\df_dec.onnx` | `ws=512 MiB` | 2,516.7 | 3.035 (-17.3%) | 8.428 | 267.4 (+21.2%) | **Win (no OOM)** |
+| `DeepFilterNet3\df_dec.onnx` | `persistent=1, ws=512 MiB` | **2,010.1** | 3.450 (-6.0%) | 9.293 | 234.9 (+6.5%) | Slight win |
+
+- Bounded profiles completely resolve the `512 MiB` OOM and confirm `nv_persistent_context_memory=1` is safe and strongly beneficial on bounded `parakeet\decoder_joint-model.onnx` (`-15.1%` p50, `-40.5%` p95, `+78.5%` throughput).
+- `TRACKDUB_TRT_RTX_MAX_WORKSPACE_MB` still remains opt-in globally because unbounded third-party/unprofiled graphs can exceed `512 MiB` workspace during build.
