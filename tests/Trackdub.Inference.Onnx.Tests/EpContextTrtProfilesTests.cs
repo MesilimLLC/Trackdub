@@ -1,3 +1,4 @@
+using Trackdub.Inference.Onnx.DeepFilterNet;
 using Trackdub.Inference.Onnx.EpContext;
 using Trackdub.Inference.Onnx.ParakeetTdt;
 using Trackdub.Inference.Onnx.SortFormer;
@@ -119,6 +120,47 @@ public sealed class EpContextTrtProfilesTests
         Assert.NotNull(withoutPrompt);
         Assert.Contains("prompt_index:1", withPrompt["trt_profile_min_shapes"], StringComparison.Ordinal);
         Assert.DoesNotContain("prompt_index", withoutPrompt["trt_profile_min_shapes"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DeepFilterNet3_stateful_graphs_resolve_matching_profiles()
+    {
+        IReadOnlyDictionary<string, string>? enc = EpContextTrtProfiles.Resolve(["feat_erb", "feat_spec", "state_in_enc_0"]);
+        IReadOnlyDictionary<string, string>? erb = EpContextTrtProfiles.Resolve(["emb", "e3", "e2", "e1", "e0", "state_in_erb_0", "state_in_erb_1"]);
+        IReadOnlyDictionary<string, string>? df = EpContextTrtProfiles.Resolve(["emb", "c0", "state_in_df_0", "state_in_df_1"]);
+
+        Assert.Same(DeepFilterNetTrtProfiles.Enc, enc);
+        Assert.Same(DeepFilterNetTrtProfiles.ErbDec, erb);
+        Assert.Same(DeepFilterNetTrtProfiles.DfDec, df);
+
+        Assert.Contains("feat_erb:1x1x602x32", enc!["trt_profile_opt_shapes"], StringComparison.Ordinal);
+        Assert.Contains("emb:1x600x512", erb!["trt_profile_opt_shapes"], StringComparison.Ordinal);
+        Assert.Contains("c0:1x64x604x96", df!["trt_profile_opt_shapes"], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Parakeet_predicate_requires_the_parakeet_file_name_not_just_the_shared_input_names()
+    {
+        string[] sharedDecoderInputs =
+            ["encoder_outputs", "targets", "target_length", "input_states_1", "input_states_2"];
+
+        // Nemotron's decoder_joint.onnx has the identical five inputs but empty production
+        // decoder TRT options, so it must not receive Parakeet profile stamps.
+        Assert.False(EpContextTrtProfiles.IsParakeetDecoderJoint(
+            Path.Join("models", "nemotron", "decoder_joint.onnx"), sharedDecoderInputs));
+        Assert.True(EpContextTrtProfiles.IsParakeetDecoderJoint(
+            Path.Join("models", "parakeet", "decoder_joint-model.onnx"), sharedDecoderInputs));
+        Assert.False(EpContextTrtProfiles.IsParakeetDecoderJoint(
+            Path.Join("models", "parakeet", "decoder_joint-model.onnx"), ["encoder_outputs", "targets"]));
+    }
+
+    [Fact]
+    public void Resolve_returns_null_for_an_unreadable_model_instead_of_throwing()
+    {
+        string missing = Path.Join(
+            Path.GetTempPath(), $"trackdub-missing-{Guid.NewGuid():N}", "decoder_joint-model.onnx");
+
+        Assert.Null(EpContextTrtProfiles.Resolve(missing));
     }
 
     [Fact]

@@ -103,7 +103,12 @@ internal sealed class DeepFilterNetModelSessions(
         }
 
         OnnxExecutionSessionFactory.SingleSessionLease lease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = engineFamily, Provider = provider, CancellationToken = cancellationToken }, cachePath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
+            {
+                EngineFamily = engineFamily,
+                Provider = provider,
+                CancellationToken = cancellationToken,
+            }, cachePath)
             .ConfigureAwait(false);
         return (lease, stateInputs, stateOutputs);
     }

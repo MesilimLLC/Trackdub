@@ -1,3 +1,4 @@
+using Microsoft.ML.OnnxRuntime.Tensors;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.ParakeetTdt;
@@ -74,6 +75,65 @@ public sealed class ParakeetTdtEngineTests
     public async Task Vocab_RejectsFileWithoutTrailingBlank()
     {
         await Assert.ThrowsAsync<InvalidOperationException>(() => LoadVocabAsync(["<unk>", "▁a"]));
+    }
+
+    [Fact]
+    public void BuildTrtDecoderOptions_CoversAllFiveDecoderInputs()
+    {
+        IReadOnlyDictionary<string, string> options =
+            ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions([1, 1024, -1], [2, 1, 640]);
+        foreach (string key in new[] { "trt_profile_min_shapes", "trt_profile_opt_shapes", "trt_profile_max_shapes" })
+        {
+            Assert.Contains("encoder_outputs:1x1024x1", options[key], StringComparison.Ordinal);
+            Assert.Contains("targets:1x1", options[key], StringComparison.Ordinal);
+            Assert.Contains("target_length:1", options[key], StringComparison.Ordinal);
+            Assert.Contains("input_states_1:2x1x640", options[key], StringComparison.Ordinal);
+            Assert.Contains("input_states_2:2x1x640", options[key], StringComparison.Ordinal);
+        }
+
+        Assert.Equal("1", options["nv_persistent_context_memory"]);
+        IReadOnlyDictionary<string, string> classicOptions =
+            Trackdub.Inference.Onnx.OnnxExecutionSessionFactory.BuildTensorRtOptions(options);
+        Assert.False(classicOptions.ContainsKey("nv_persistent_context_memory"));
+    }
+
+    [Fact]
+    public void BuildTrtDecoderOptionsForProvider_SkipsNonTensorRtProvidersWithoutTouchingTheFile()
+    {
+        // A nonexistent path proves the CPU path never opens the decoder model.
+        Assert.Null(ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptionsForProvider(
+            ExecutionProviderKind.Cpu, "does-not-exist.onnx"));
+        Assert.Null(ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptionsForProvider(
+            ExecutionProviderKind.Cuda, "does-not-exist.onnx"));
+    }
+
+    [Fact]
+    public void ResolveStateShape_FallsBackPerDimensionForShortShapes()
+    {
+        Assert.Equal([2, 1, 640], ParakeetTdtGreedyDecoder.ResolveStateShape([]));
+        Assert.Equal([3, 1, 640], ParakeetTdtGreedyDecoder.ResolveStateShape([3]));
+        Assert.Equal([3, 1, 640], ParakeetTdtGreedyDecoder.ResolveStateShape([3, 1]));
+        Assert.Equal([2, 1, 512], ParakeetTdtGreedyDecoder.ResolveStateShape([-1, 1, 512]));
+    }
+
+    [Fact]
+    public void ResolveProviderHint_OnlyTensorRtRtxMapsFromTheEffectiveLabel()
+    {
+        Assert.Equal(
+            ExecutionProviderKind.TensorRTRtx,
+            ParakeetTdtGreedyDecoder.ResolveProviderHint("tensorrt-rtx"));
+        // A requested TRT-RTX run that fell back must not be mislabelled as TRT-RTX.
+        Assert.Null(ParakeetTdtGreedyDecoder.ResolveProviderHint("cuda"));
+        Assert.Null(ParakeetTdtGreedyDecoder.ResolveProviderHint("cpu"));
+    }
+
+    [Fact]
+    public void IsSupportedIntegerType_RejectsNonInt32Int64()
+    {
+        Assert.True(ParakeetTdtGreedyDecoder.IsSupportedIntegerType(TensorElementType.Int32));
+        Assert.True(ParakeetTdtGreedyDecoder.IsSupportedIntegerType(TensorElementType.Int64));
+        Assert.False(ParakeetTdtGreedyDecoder.IsSupportedIntegerType(TensorElementType.Int16));
+        Assert.False(ParakeetTdtGreedyDecoder.IsSupportedIntegerType(TensorElementType.Float));
     }
 
     private static RecognizedTranscriptWord Word(int index, double start, string text) =>
