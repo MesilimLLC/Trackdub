@@ -7904,7 +7904,7 @@
       "requires_attribution": true,
       "requires_user_consent": false,
       "voice_cloning": false,
-      "commercial_use_verified": true,
+      "commercial_use_verified": false,
       "risk_acceptance": {
         "decision_record": "docs/legal/MODEL_LICENSE_POLICY.md, accepted-risk exception (owner decision 2026-11-19, PR #655)",
         "accepted_risks": [
