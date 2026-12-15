@@ -72,3 +72,25 @@ Since only CPU `DynamicQuantizeLinear`/`MatMulInteger` ONNX artifacts (`madlad40
   1. **Device-bound ping-pong buffer reuse** (`DeviceBoundTensor` + `OrtIoBinding` across all decode steps with zero host copy/reallocation),
   2. **In-place index slice / `ScatterND` update** instead of full-512-slot elementwise blending, and
   3. **Separated one-shot cross-attention K/V precomputation** per segment (moving the `enc_len` linear projections out of the per-token loop).
+
+
+---
+
+## Re-benchmark After Fixes (RTX 5070, GPU `IoBinding`, 100 Runs)
+
+Based on our initial benchmark and `nvidia-cuda-docs` MCP verification:
+- **Fix A (`dq_only=True` FP8 + FP32-safe RMSNorm):** Computing RMSNorm variance/rsqrt in `FP32` eliminates TRT-RTX FP16 `LayerNorm`/`Reduce` overflow warnings, and `modelopt.onnx.quantization.quantize(..., quantize_mode="fp8", dq_only=True, high_precision_dtype="fp16")` folds weights into 1-byte `FLOAT8E4M3FN` initializers (`235` in `s1`, `299` in `s256`).
+- **Fix B (`torch.scatter` + Precomputed Cross-Attn K/V + Ping-Pong GPU `IoBinding`):** Moves cross-attention `ck`/`cv` out of the decode loop, replaces the `[1, 16, 512, 128]` elementwise mask blend with single-slot `scatter`, and binds two alternating GPU `OrtValue` KV buffer sets (`A <-> B`) with zero PCIe KV copies per step.
+- **Why INT4 WoQ (`rtn_dq`) failed (`nvidia-cuda-docs` SM 12.0 matrix):** cuDNN Graph on SM `12.0` supports `FP32`, `BF16`, `FP16`, `INT8`, `E4M3` (`FP8`), and block-scaled `E2M1` (`FP4`), not standard ONNX blocked `INT4` (`DequantizeLinear -> MatMul`).
+
+| Variant (After Fix) | Disk (MB) | Cold Load (ms) | p50 (ms) | p95 (ms) | Throughput (passes/s) | Parity vs FP16 |
+|---|---:|---:|---:|---:|---:|---|
+| Uncached `S=1` FP16 (`rms_fp32`) | 401.1 | 10,300.3 | 1.061 | 1.544 | 851.6 | Reference |
+| **Uncached `S=1` FP8 (`dq_only=True`)** | **201.7 (-49.7%)** | 12,314.8 | **0.659 (-37.9%)** | 1.716 | **1099.7 (+29.1%)** | `cos = 0.994376` |
+| Uncached `S=128` FP16 (`rms_fp32`) | 401.1 | 18,918.6 | 1.191 | 2.066 | 722.7 | Reference |
+| Uncached `S=256` FP16 (`rms_fp32`) | 401.1 | 10,955.3 | 1.550 | 1.908 | 646.6 | Reference |
+| **Uncached `S=256` FP8 (`dq_only=True`)** | **201.7 (-49.7%)** | 13,350.6 | **1.061 (-31.5%)** | **1.403 (-26.5%)** | **904.7 (+39.9%)** | `cos = 0.959175` (1-sample calib) |
+| **Fixed Static KV-Cache FP16 (Ping-Pong `IoBinding`)** | 367.6 | **8,840.1** | **1.966 (-27.2% vs naive 2.70 ms)** | 3.915 | **432.1 (+18.7% vs naive)** | — |
+
+- `dq_only=True` FP8 cuts disk size by **2.0x** (`401.1 MB -> 201.7 MB`) and improves decode speed by **-37.9% p50** (`1.061 ms -> 0.659 ms` at `S=1`) and **-31.5% p50** at `S=256`. (Longer sequences need multi-sample calibration data to hold `cos >= 0.99`.)
+- Ping-pong GPU `IoBinding` + `scatter` + precomputed cross-attention K/V cut static KV-cache latency by **-27.2%** (`2.70 ms -> 1.966 ms`), though uncached `FP8 dq_only` (`0.659–1.061 ms`) still leads on `<= 256`-token segments because `[1, 16, 512, 128]` self-attention still scans all 512 padded slots.
