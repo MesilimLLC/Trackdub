@@ -88,5 +88,4 @@ public sealed class OnnxModelBenchmarkRunnerAutoPolicyTests
         Assert.Equal(900, coverage.TargetProviderDurationUs);
         Assert.Equal(1000, coverage.TotalNodeDurationUs);
     }
-
 }
