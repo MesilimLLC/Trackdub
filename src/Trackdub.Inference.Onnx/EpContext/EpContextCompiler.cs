@@ -100,7 +100,14 @@ public sealed class EpContextCompiler
 #if WINDOWS
             WindowsMlOnnxRuntimeNativeResolver.EnsureInitialized();
 #endif
-            IReadOnlyDictionary<string, string>? modelTrtOptions = EpContextTrtProfiles.Resolve(sourceModelPath);
+            IReadOnlyDictionary<string, string>? modelTrtOptions =
+                EpContextTrtProfiles.Resolve(sourceModelPath, out string? profileFailure);
+            if (profileFailure is not null)
+            {
+                stopwatch.Stop();
+                return new CompileResult(false, null, stopwatch.Elapsed.TotalMilliseconds, profileFailure);
+            }
+
             using SessionOptions sessionOptions = CreateCompileSessionOptions(
                 modelTrtOptions,
                 out ExecutionProviderKind selectedProvider);

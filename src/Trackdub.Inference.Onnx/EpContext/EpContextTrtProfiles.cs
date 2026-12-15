@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.ML.OnnxRuntime;
 using Trackdub.Inference.Onnx.Whisper;
 using Trackdub.Inference.Onnx.Madlad;
@@ -15,8 +16,22 @@ namespace Trackdub.Inference.Onnx.EpContext;
 /// </summary>
 internal static class EpContextTrtProfiles
 {
-    public static IReadOnlyDictionary<string, string>? Resolve(string sourceModelPath)
+    private const string MelBinsSidecarName = "preprocessor_config.json";
+
+    public static IReadOnlyDictionary<string, string>? Resolve(string sourceModelPath) =>
+        Resolve(sourceModelPath, out _);
+
+    /// <summary>
+    /// Resolves the production profile for <paramref name="sourceModelPath"/>. A non-null
+    /// <paramref name="failureReason"/> means the graph is a Whisper encoder whose mel-bin
+    /// sidecar could not be read; callers must surface that as a failed item instead of
+    /// treating the null profile as "this graph has no profile".
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string>? Resolve(
+        string sourceModelPath,
+        out string? failureReason)
     {
+        failureReason = null;
         if (MadladTrtProfiles.Resolve(sourceModelPath) is { } madladProfile)
         {
             return madladProfile;
@@ -46,38 +61,82 @@ internal static class EpContextTrtProfiles
                 return WhisperOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(sourceModelPath);
             }
 
-            if (session.InputMetadata.Count == 1
+            // Match only the production Whisper encoder layout. LatentSync exports a unary
+            // whisper_encoder.onnx directly under its bundle root, and production creates that
+            // session without caller TRT options, so stamping it here would invalidate reuse.
+            if (IsWhisperEncoderLayout(sourceModelPath)
+                && session.InputMetadata.Count == 1
                 && session.InputMetadata.TryGetValue("input_features", out NodeMetadata? featuresMeta))
             {
-                int melBins = ResolveWhisperMelBins(sourceModelPath, featuresMeta);
+                if (!TryResolveWhisperMelBins(sourceModelPath, featuresMeta, out int melBins, out failureReason))
+                {
+                    return null;
+                }
+
                 return WhisperOnnxAudioTranscriptionEngine.BuildTrtEncoderOptions(melBins);
             }
         }
-        catch (OnnxRuntimeException)
+        catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
+            // Metadata-only session creation is best-effort: no profile is better than a wrong one.
             return null;
         }
 
         return Resolve(inputNames);
     }
 
-    private static int ResolveWhisperMelBins(string sourceModelPath, NodeMetadata featuresMeta)
+    private static bool IsWhisperEncoderLayout(string sourceModelPath)
     {
+        string modelDirectory = Path.GetDirectoryName(Path.GetFullPath(sourceModelPath)) ?? string.Empty;
+        if (!string.Equals(Path.GetFileName(modelDirectory), "onnx", StringComparison.OrdinalIgnoreCase)
+            || !Path.GetFileName(sourceModelPath).Contains("encoder_model", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // LatentSync's Whisper encoder sits beside unet.onnx in its bundle root and production
+        // creates it without caller TRT options, so it must keep the default dynamic profile.
+        string? bundleRoot = Path.GetDirectoryName(modelDirectory);
+        return bundleRoot is null || !File.Exists(Path.Join(bundleRoot, "unet.onnx"));
+    }
+
+    private static bool TryResolveWhisperMelBins(
+        string sourceModelPath,
+        NodeMetadata featuresMeta,
+        out int melBins,
+        out string? failureReason)
+    {
+        failureReason = null;
         if (featuresMeta.Dimensions.Length >= 2 && featuresMeta.Dimensions[1] > 0)
         {
-            return featuresMeta.Dimensions[1];
+            melBins = featuresMeta.Dimensions[1];
+            return true;
         }
 
         string? modelDir = Path.GetDirectoryName(Path.GetFullPath(sourceModelPath));
         if (string.IsNullOrEmpty(modelDir))
         {
-            return 80;
+            melBins = 0;
+            failureReason =
+                $"Cannot resolve the Whisper model root for '{sourceModelPath}', so '{MelBinsSidecarName}' cannot be read.";
+            return false;
         }
 
         string candidateRoot = string.Equals(Path.GetFileName(modelDir), "onnx", StringComparison.OrdinalIgnoreCase)
             ? Path.GetDirectoryName(modelDir) ?? modelDir
             : modelDir;
-        return WhisperOnnxAudioTranscriptionEngine.ReadMelBins(candidateRoot);
+        string configPath = Path.Join(candidateRoot, MelBinsSidecarName);
+        try
+        {
+            melBins = WhisperOnnxAudioTranscriptionEngine.ReadMelBins(candidateRoot);
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            melBins = 0;
+            failureReason = $"Cannot read Whisper mel-bin sidecar '{configPath}': {ex.Message}";
+            return false;
+        }
     }
 
     internal static IReadOnlyDictionary<string, string>? Resolve(IReadOnlyCollection<string> inputNames)

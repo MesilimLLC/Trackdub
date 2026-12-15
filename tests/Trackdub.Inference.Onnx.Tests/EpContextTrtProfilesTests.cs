@@ -46,7 +46,7 @@ public sealed class EpContextTrtProfilesTests
         string modelPath = Path.Join(onnxDir, "encoder_model.onnx");
         try
         {
-            File.WriteAllBytes(modelPath, BuildMinimalUnaryModel("input_features", "last_hidden_state", [1, melBins, 3000]));
+            File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, melBins, 3000]));
             IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath);
             Assert.NotNull(resolved);
 
@@ -76,11 +76,57 @@ public sealed class EpContextTrtProfilesTests
         try
         {
             File.WriteAllText(Path.Join(tempRoot, "preprocessor_config.json"), """{"feature_size": 128}""");
-            File.WriteAllBytes(modelPath, BuildMinimalUnaryModel("input_features", "last_hidden_state", [1, -1, 3000]));
+            File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, -1, 3000]));
 
             IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath);
             Assert.NotNull(resolved);
             Assert.Equal("input_features:1x128x3000", resolved["trt_profile_opt_shapes"]);
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void LatentSync_whisper_encoder_keeps_the_default_dynamic_profile()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "trackdub-epc-latentsync-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        string modelPath = Path.Join(tempRoot, "whisper_encoder.onnx");
+        try
+        {
+            File.WriteAllText(Path.Join(tempRoot, "preprocessor_config.json"), """{"feature_size": 80}""");
+            File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, -1, 3000]));
+
+            IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath, out string? failureReason);
+
+            Assert.Null(resolved);
+            Assert.Null(failureReason);
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Whisper_encoder_with_malformed_preprocessor_config_reports_the_sidecar_failure()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "trackdub-epc-whisper-bad-" + Guid.NewGuid().ToString("N"));
+        string onnxDir = Path.Join(tempRoot, "onnx");
+        Directory.CreateDirectory(onnxDir);
+        string modelPath = Path.Join(onnxDir, "encoder_model.onnx");
+        try
+        {
+            File.WriteAllText(Path.Join(tempRoot, "preprocessor_config.json"), "{ not json");
+            File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, -1, 3000]));
+
+            IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath, out string? failureReason);
+
+            Assert.Null(resolved);
+            Assert.NotNull(failureReason);
+            Assert.Contains("preprocessor_config.json", failureReason, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {
@@ -134,74 +180,4 @@ public sealed class EpContextTrtProfilesTests
                 static parts => parts[0],
                 static parts => parts[1].Split('x').Select(int.Parse).ToArray());
 
-    private static byte[] BuildMinimalUnaryModel(string inputName, string outputName, long[] dims)
-    {
-        byte[] node = Concat(
-            FieldString(1, inputName),
-            FieldString(2, outputName),
-            FieldString(3, "Identity0"),
-            FieldString(4, "Identity"));
-        byte[] input = BuildValueInfo(inputName, dims);
-        byte[] output = BuildValueInfo(outputName, dims);
-        byte[] graph = Concat(
-            FieldBytes(1, node),
-            FieldString(2, "test_graph"),
-            FieldBytes(11, input),
-            FieldBytes(12, output));
-        byte[] opset = Concat(FieldVarint(2, 13));
-        return Concat(
-            FieldVarint(1, 8),
-            FieldBytes(7, graph),
-            FieldBytes(8, opset));
-    }
-
-    private static byte[] BuildValueInfo(string name, long[] dims)
-    {
-        var dimBytes = new List<byte[]>(dims.Length);
-        foreach (long d in dims)
-        {
-            byte[] dimMsg = d >= 0 ? FieldVarint(1, (ulong)d) : FieldString(2, "sym");
-            dimBytes.Add(FieldBytes(1, dimMsg));
-        }
-
-        byte[] shape = Concat(dimBytes.ToArray());
-        byte[] tensor = Concat(FieldVarint(1, 1), FieldBytes(2, shape)); // FLOAT = 1
-        byte[] type = FieldBytes(1, tensor);
-        return Concat(FieldString(1, name), FieldBytes(2, type));
-    }
-
-    private static byte[] FieldVarint(int field, ulong value) =>
-        [.. EncodeVarint((ulong)(field << 3)), .. EncodeVarint(value)];
-
-    private static byte[] FieldString(int field, string value) =>
-        FieldBytes(field, System.Text.Encoding.UTF8.GetBytes(value));
-
-    private static byte[] FieldBytes(int field, byte[] payload) =>
-        [.. EncodeVarint((ulong)((field << 3) | 2)), .. EncodeVarint((ulong)payload.Length), .. payload];
-
-    private static byte[] EncodeVarint(ulong value)
-    {
-        var bytes = new List<byte>(10);
-        do
-        {
-            byte b = (byte)(value & 0x7F);
-            value >>= 7;
-            if (value != 0) b |= 0x80;
-            bytes.Add(b);
-        } while (value != 0);
-        return bytes.ToArray();
-    }
-
-    private static byte[] Concat(params byte[][] parts)
-    {
-        int total = parts.Sum(static p => p.Length);
-        var result = new byte[total];
-        int offset = 0;
-        foreach (byte[] p in parts)
-        {
-            p.CopyTo(result, offset);
-            offset += p.Length;
-        }
-        return result;
-    }
 }
