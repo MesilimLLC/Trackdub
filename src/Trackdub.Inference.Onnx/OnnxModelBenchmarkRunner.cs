@@ -1474,8 +1474,14 @@ public sealed class OnnxModelBenchmarkRunner : IModelBenchmarkRunner
 
     internal static bool ShouldUseCatalogDevicePolicyForAutoBenchmark(
         bool isWindows,
-        WindowsMlExecutionDevicePolicy devicePolicy) =>
-        isWindows && devicePolicy != WindowsMlExecutionDevicePolicy.Explicit;
+        WindowsMlExecutionDevicePolicy devicePolicy)
+    {
+#if WINDOWS
+        return isWindows && WindowsMlExecutionDevicePolicyMapper.CanApply(devicePolicy);
+#else
+        return false;
+#endif
+    }
 
     internal static bool ShouldUseCpuForAutoBenchmark(
         bool isWindows,

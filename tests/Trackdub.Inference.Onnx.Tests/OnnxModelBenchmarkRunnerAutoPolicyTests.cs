@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx;
+using Trackdub.Inference.Onnx.WindowsMl;
 
 namespace Trackdub.Inference.Onnx.Tests;
 
@@ -51,6 +52,17 @@ public sealed class OnnxModelBenchmarkRunnerAutoPolicyTests
         Assert.Equal(
             expected,
             OnnxModelBenchmarkRunner.ShouldUseCatalogDevicePolicyForAutoBenchmark(isWindows, devicePolicy));
+    }
+
+    [Theory]
+    [InlineData(WindowsMlExecutionDevicePolicy.DefaultRender)]
+    [InlineData(WindowsMlExecutionDevicePolicy.MinPower)]
+    public void ShouldUseCatalogDevicePolicyForAutoBenchmark_RequiresMapperSupport(
+        WindowsMlExecutionDevicePolicy devicePolicy)
+    {
+        Assert.Equal(
+            WindowsMlExecutionDevicePolicyMapper.CanApply(devicePolicy),
+            OnnxModelBenchmarkRunner.ShouldUseCatalogDevicePolicyForAutoBenchmark(true, devicePolicy));
     }
 
     [Fact]
