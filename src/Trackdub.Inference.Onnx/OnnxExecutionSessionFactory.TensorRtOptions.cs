@@ -156,19 +156,53 @@ internal static partial class OnnxExecutionSessionFactory
         };
     }
 
+    internal static string? GetWeightStreamingBudget(IReadOnlyDictionary<string, string>? trtOptions)
+    {
+        if (trtOptions is null
+            || !trtOptions.TryGetValue(OrtEpDynamicOptions.WeightStreamingBudgetKey, out string? budget)
+            || string.IsNullOrWhiteSpace(budget))
+        {
+            return null;
+        }
+
+        string trimmed = budget.Trim();
+        return string.Equals(trimmed, "0", StringComparison.Ordinal) ? null : trimmed;
+    }
+
     internal static bool IsWeightStreamingEnabled(IReadOnlyDictionary<string, string>? trtOptions) =>
-        trtOptions is not null
-        && trtOptions.TryGetValue(OrtEpDynamicOptions.WeightStreamingBudgetKey, out string? budget)
-        && !string.IsNullOrWhiteSpace(budget)
-        && !string.Equals(budget.Trim(), "0", StringComparison.Ordinal);
+        GetWeightStreamingBudget(trtOptions) is not null;
+
+    internal static string? GetWeightStreamingBudget(
+        ExecutionProviderKind selectedProviderKind,
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
+        selectedProviderKind is ExecutionProviderKind.TensorRTRtx
+            ? GetWeightStreamingBudget(BuildTensorRtRtxOptionsForTuning(
+                additionalTrtOptions, enableCudaGraph, tuning))
+            : null;
+
+    internal static SessionPoolKey WithWeightStreamingBudget(
+        SessionPoolKey key,
+        ExecutionProviderKind actualProvider,
+        string? budget)
+    {
+        bool supportsWeightStreaming =
+            actualProvider is ExecutionProviderKind.TensorRTRtx
+            && !string.IsNullOrWhiteSpace(budget);
+        return key with
+        {
+            SupportsWeightStreaming = supportsWeightStreaming,
+            WeightStreamingBudget = supportsWeightStreaming ? budget : null,
+        };
+    }
 
     internal static bool IsWeightStreamingEnabled(
         ExecutionProviderKind selectedProviderKind,
         IReadOnlyDictionary<string, string>? additionalTrtOptions,
         bool enableCudaGraph = DefaultEnableCudaGraph,
         Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
-        selectedProviderKind is ExecutionProviderKind.TensorRTRtx
-        && IsWeightStreamingEnabled(BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning));
+        GetWeightStreamingBudget(selectedProviderKind, additionalTrtOptions, enableCudaGraph, tuning) is not null;
 
     /// <summary>
     /// Diagnostic and A/B override for <c>enable_cuda_graph</c>: <c>on</c>, <c>1</c> or <c>true</c>, and

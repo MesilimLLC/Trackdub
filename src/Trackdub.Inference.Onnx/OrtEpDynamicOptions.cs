@@ -154,8 +154,15 @@ internal static class OrtEpDynamicOptions
                 return true;
             }
 
-            error = Marshal.PtrToStringUTF8(getErrorMessage(status)) ?? "<null status message>";
-            releaseStatus(status);
+            try
+            {
+                error = Marshal.PtrToStringUTF8(getErrorMessage(status)) ?? "<null status message>";
+            }
+            finally
+            {
+                releaseStatus(status);
+            }
+
             return false;
         }
         catch (Exception ex)

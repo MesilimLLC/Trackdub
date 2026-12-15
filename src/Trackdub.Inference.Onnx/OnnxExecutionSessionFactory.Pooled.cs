@@ -91,15 +91,12 @@ internal static partial class OnnxExecutionSessionFactory
                 graphRole: "default",
                 optionsFingerprint,
                 cancellationToken).ConfigureAwait(false));
-            bool supportsWeightStreaming = IsWeightStreamingEnabled(
+            string? weightStreamingBudget = GetWeightStreamingBudget(
                 optionsSelection.SelectedProvider,
                 request.AdditionalTrtOptions,
                 DefaultEnableCudaGraph,
                 optionsSelection.Tuning);
-            if (supportsWeightStreaming)
-            {
-                key = key with { SupportsWeightStreaming = true };
-            }
+            key = WithWeightStreamingBudget(key, optionsSelection.SelectedProvider, weightStreamingBudget);
 
             if (request.AllowTrtInitFallback && optionsSelection.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
             {
@@ -199,7 +196,10 @@ internal static partial class OnnxExecutionSessionFactory
             return new SingleSessionLease(poolLease.Session, create.RequestedProvider, selectedProvider, bootstrapDetail)
             {
                 PoolLease = poolLease,
-                ResolvedPoolKey = create.Key,
+                ResolvedPoolKey = WithWeightStreamingBudget(
+                    create.Key,
+                    effectiveProvider,
+                    create.Key.WeightStreamingBudget),
             };
         }
         catch

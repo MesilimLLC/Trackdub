@@ -228,13 +228,22 @@ internal sealed partial class InferenceSessionPool
         {
             ObjectDisposedException.ThrowIf(disposed, this);
 
-            // Compute current total estimated VRAM of idle sessions
-            long currentVram = entries.Sum(kvp =>
-                kvp.Value.IsIdle ? kvp.Value.GetReservationMb(kvp.Key.EstimatedVramMb) : 0);
+            // Capture one stable reservation per entry. Weight restoration and shrinking are
+            // serialized by creationLock, so the same value is used for the total and its
+            // later subtraction even if a lease races the idle snapshot.
+            var idleSnapshot = IdleEntriesOldestFirst()
+                .Select(pair => (
+                    pair.Key,
+                    pair.Value,
+                    ReservationMb: pair.Value.GetReservationMb(
+                        ResolveReservationMb(pair.Key),
+                        allowShrunkReservation: false)))
+                .ToList();
+            long currentVram = idleSnapshot.Sum(item => item.ReservationMb);
             if (currentVram <= targetVramMb)
                 return 0;
 
-            foreach (var (key, entry) in IdleEntriesOldestFirst())
+            foreach ((SessionPoolKey key, PoolEntry entry, long reservationMb) in idleSnapshot)
             {
                 if (currentVram <= targetVramMb)
                 {
@@ -243,13 +252,15 @@ internal sealed partial class InferenceSessionPool
 
                 cancellationToken.ThrowIfCancellationRequested();
 
-                long entryVram = entry.GetReservationMb(key.EstimatedVramMb);
                 if (!TryRemoveGatedEntry(key, entry, toDispose))
                 {
+                    // It stopped being idle (or was removed) since the snapshot. Keep the
+                    // remaining target relative to the current idle set.
+                    currentVram -= reservationMb;
                     continue;
                 }
 
-                currentVram -= entryVram;
+                currentVram -= reservationMb;
                 count++;
             }
         }
@@ -377,6 +388,9 @@ internal sealed partial class InferenceSessionPool
             }
 
             long fullMb = ResolveReservationMb(candidateKey);
+            // Keep the fixed runtime/activation allowance plus the minimum streaming budget.
+            // Reservation-only admission still uses the full estimate; only a fresh process
+            // GPU observation permits this reduced estimate to be used.
             entry.MarkWeightShrunk(ComputeShrunkReservationMb(fullMb));
             return true;
         }
@@ -387,7 +401,9 @@ internal sealed partial class InferenceSessionPool
     }
 
     private static long ComputeShrunkReservationMb(long fullReservationMb) =>
-        Math.Max(1L, Math.Min(MaximumShrunkReservationMb, fullReservationMb / 4));
+        Math.Min(
+            Math.Max(1L, fullReservationMb),
+            WeightStreamingRuntimeAllowanceMb + WeightStreamingMinimumBudgetAllowanceMb);
 
     private (SessionPoolKey? Key, PoolEntry? Entry) FindOldestIdle(
         AdmissionBucket? onlyBucket,

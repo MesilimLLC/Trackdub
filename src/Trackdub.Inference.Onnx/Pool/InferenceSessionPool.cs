@@ -98,13 +98,16 @@ internal sealed partial class InferenceSessionPool : IDisposable
 
     internal const string WeightStreamingShrunkBudget = "1";
     internal const string WeightStreamingFullBudget = "100%";
-    private const long MaximumShrunkReservationMb = 128L;
+    private const long WeightStreamingRuntimeAllowanceMb = 128L;
+    private const long WeightStreamingMinimumBudgetAllowanceMb = 2L;
 
     private sealed class PoolEntry(
         InferenceSession session,
         bool ephemeral,
         AdmissionBucket bucket,
-        bool supportsWeightStreaming = false) : IDisposable
+        long fullReservationMb,
+        bool supportsWeightStreaming = false,
+        string? weightStreamingBudget = null) : IDisposable
     {
         private long lastReleasedTicks = Environment.TickCount64;
         private long shrunkReservationMb = -1;
@@ -120,17 +123,24 @@ internal sealed partial class InferenceSessionPool : IDisposable
         /// </summary>
         public AdmissionBucket Bucket { get; } = bucket;
 
+        public long FullReservationMb { get; } = Math.Max(1L, fullReservationMb);
+
         public bool SupportsWeightStreaming { get; } = supportsWeightStreaming;
+
+        public string WeightStreamingBudget { get; } =
+            string.IsNullOrWhiteSpace(weightStreamingBudget) ? WeightStreamingFullBudget : weightStreamingBudget;
 
         public bool IsWeightShrunk => Volatile.Read(ref shrunkReservationMb) >= 0;
 
         public bool CanShrinkWeightStreaming =>
             SupportsWeightStreaming && !evicted && disposeState == 0 && !IsWeightShrunk;
 
-        public long GetReservationMb(long fullReservationMb)
+        public long GetReservationMb(long fullReservationMb, bool allowShrunkReservation)
         {
             long shrunk = Volatile.Read(ref shrunkReservationMb);
-            return shrunk >= 0 ? Math.Min(fullReservationMb, shrunk) : fullReservationMb;
+            return allowShrunkReservation && shrunk >= 0
+                ? Math.Min(fullReservationMb, shrunk)
+                : fullReservationMb;
         }
 
         public void MarkWeightShrunk(long shrunkMb) =>
@@ -577,13 +587,16 @@ internal sealed partial class InferenceSessionPool : IDisposable
             ReleaseReservation(BucketOf(attempt.Key), relinquishedMb);
         }
 
+        bool gateAcquired = false;
         try
         {
             using (BenchmarkPhaseCapture.Start("pool-wait"))
                 await existing.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            gateAcquired = true;
             if (disposed)
             {
                 ReleaseLeaseEntry(existing);
+                gateAcquired = false;
                 ObjectDisposedException.ThrowIf(disposed, this);
             }
 
@@ -594,14 +607,28 @@ internal sealed partial class InferenceSessionPool : IDisposable
                 BenchmarkPhaseCapture.Increment("poolHit");
             }
 
-            return (BuildLease(existing), LeaseFlow.Leased);
+            return (await BuildLeaseAsync(existing, cancellationToken).ConfigureAwait(false), LeaseFlow.Leased);
         }
         catch (ObjectDisposedException)
         {
+            if (gateAcquired)
+            {
+                ReleaseLeaseEntry(existing);
+            }
+
             // The entry was evicted and its SemaphoreSlim disposed between the dictionary
             // lookup and WaitAsync. Retry from the top so we can observe the current pool
             // state (including full-pool disposal) before deciding whether to create.
             return (null, LeaseFlow.Retry);
+        }
+        catch
+        {
+            if (gateAcquired)
+            {
+                ReleaseLeaseEntry(existing);
+            }
+
+            throw;
         }
     }
 
@@ -863,12 +890,18 @@ internal sealed partial class InferenceSessionPool : IDisposable
         bool supportsWeightStreaming =
             attempt.Key.SupportsWeightStreaming
             && attempt.CreatedProvider is ExecutionProviderKind.TensorRTRtx;
-        attempt.FreshEntry = new PoolEntry(attempt.Session!, ephemeral: false, attempt.Bucket, supportsWeightStreaming);
+        attempt.FreshEntry = new PoolEntry(
+            attempt.Session!,
+            ephemeral: false,
+            attempt.Bucket,
+            ResolveReservationMb(attempt.Key),
+            supportsWeightStreaming,
+            supportsWeightStreaming ? attempt.Key.WeightStreamingBudget : null);
 
         if (attempt.FreshEntry.Ephemeral)
         {
             ReleaseIfReserved(attempt);
-            return (BuildLease(attempt.FreshEntry), false);
+            return (await BuildLeaseAsync(attempt.FreshEntry, cancellationToken).ConfigureAwait(false), false);
         }
 
         PublishOutcome outcome = await TryPublishFreshEntryAsync(attempt, cancellationToken).ConfigureAwait(false);
@@ -970,13 +1003,13 @@ internal sealed partial class InferenceSessionPool : IDisposable
             // Estimate now lives on the pooled entry (CurrentReservedMb sums entries);
             // drop the pending reservation so it is not double-counted.
             ReleaseIfReserved(attempt);
-            return (BuildLease(freshEntry), false);
+            return (await BuildLeaseAsync(freshEntry, cancellationToken).ConfigureAwait(false), false);
         }
 
         if (freshEntry.Ephemeral)
         {
             ReleaseIfReserved(attempt);
-            return (BuildLease(freshEntry), false);
+            return (await BuildLeaseAsync(freshEntry, cancellationToken).ConfigureAwait(false), false);
         }
 
         // Lost the race: another thread concurrently published an entry for this key.
@@ -989,20 +1022,37 @@ internal sealed partial class InferenceSessionPool : IDisposable
             return (null, true);
         }
 
+        bool gateAcquired = false;
         try
         {
             await outcome.Competitor.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            gateAcquired = true;
             if (disposed)
             {
                 ReleaseLeaseEntry(outcome.Competitor);
+                gateAcquired = false;
                 ObjectDisposedException.ThrowIf(disposed, this);
             }
 
-            return (BuildLease(outcome.Competitor), false);
+            return (await BuildLeaseAsync(outcome.Competitor, cancellationToken).ConfigureAwait(false), false);
         }
         catch (ObjectDisposedException)
         {
+            if (gateAcquired)
+            {
+                ReleaseLeaseEntry(outcome.Competitor);
+            }
+
             return (null, true);
+        }
+        catch
+        {
+            if (gateAcquired)
+            {
+                ReleaseLeaseEntry(outcome.Competitor);
+            }
+
+            throw;
         }
     }
 
@@ -1168,22 +1218,93 @@ internal sealed partial class InferenceSessionPool : IDisposable
 
     // ── Private helpers ───────────────────────────────────────────────────────
 
-    private SessionLease BuildLease(PoolEntry entry)
+    private async Task<SessionLease> BuildLeaseAsync(PoolEntry entry, CancellationToken cancellationToken)
     {
-        RestoreWeightStreamingIfShrunk(entry);
+        await RestoreWeightStreamingIfShrunkAsync(entry, cancellationToken).ConfigureAwait(false);
         return new SessionLease(entry.Session, () => ReleaseLeaseEntry(entry));
     }
 
-    private void RestoreWeightStreamingIfShrunk(PoolEntry entry)
+    private async Task RestoreWeightStreamingIfShrunkAsync(
+        PoolEntry entry,
+        CancellationToken cancellationToken)
     {
         if (!entry.IsWeightShrunk)
         {
             return;
         }
 
-        if (setWeightStreamingBudget(entry.Session, WeightStreamingFullBudget))
+        bool reservationHeld = false;
+        ProcessGpuObservation? observation = entry.Bucket.IsHost ? null : ReadObservedProcessGpu();
+        long restorationDeltaMb = Math.Max(
+            0L,
+            entry.FullReservationMb - entry.GetReservationMb(
+                entry.FullReservationMb,
+                allowShrunkReservation: observation is not null));
+        if (enableMemoryAdmission && restorationDeltaMb > 0)
         {
-            entry.ClearWeightShrunk();
+            await creationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                reservationHeld = TryReserveAdmissionBudget(entry.Bucket, restorationDeltaMb, observation);
+            }
+            finally
+            {
+                creationLock.Release();
+            }
+
+            // The session remains usable at its reduced streaming budget. If existing leased
+            // work or observed device usage leaves no room for the delta, do not expand it.
+            if (!reservationHeld)
+            {
+                return;
+            }
+        }
+
+        bool budgetUpdateAttempted = false;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            budgetUpdateAttempted = true;
+            try
+            {
+                _ = setWeightStreamingBudget(entry.Session, entry.WeightStreamingBudget);
+            }
+            catch (Exception ex)
+            {
+                // The native call can fail after partially changing residency. Account the
+                // entry at its full reservation below rather than trusting the old shrink.
+                System.Diagnostics.Trace.TraceWarning(
+                    $"Restoring TensorRT-RTX weight streaming failed: {ex.Message}");
+            }
+        }
+        finally
+        {
+            if (budgetUpdateAttempted)
+            {
+                // A failed native update leaves residency uncertain; clearing the marker is
+                // deliberately conservative. Transfer the temporary delta into the entry's
+                // full reservation atomically so concurrent admissions never see a gap.
+                await creationLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    entry.ClearWeightShrunk();
+                    if (reservationHeld)
+                    {
+                        ReleaseReservation(entry.Bucket, restorationDeltaMb);
+                        reservationHeld = false;
+                    }
+                }
+                finally
+                {
+                    creationLock.Release();
+                }
+            }
+
+            if (reservationHeld)
+            {
+                ReleaseReservation(entry.Bucket, restorationDeltaMb);
+            }
         }
     }
 

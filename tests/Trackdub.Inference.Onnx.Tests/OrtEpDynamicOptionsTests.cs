@@ -40,11 +40,13 @@ public sealed class OrtEpDynamicOptionsTests
         Assert.Single(results);
     }
 
+    // CPU identity session: this only verifies P/Invoke marshalling and session health.
+    // Recognition/residency behavior requires a TensorRT-RTX-gated integration environment.
     [Theory]
     [InlineData("100%")]
     [InlineData("1")]
     [InlineData("512M")]
-    public void TrySetWeightStreamingBudget_succeeds_and_session_stays_healthy(string budget)
+    public void TrySetWeightStreamingBudget_marshals_options_and_session_stays_healthy(string budget)
     {
         using InferenceSession session = CreateIdentitySession();
 

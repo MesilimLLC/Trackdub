@@ -329,6 +329,8 @@ public sealed class PooledSingleTrtFallbackAdmissionTests : IDisposable
         }, model);
 
         Assert.Equal(ExecutionProviderKind.TensorRTRtx, lease.ResolvedPoolKey!.Provider);
+        Assert.False(lease.ResolvedPoolKey.SupportsWeightStreaming);
+        Assert.Null(lease.ResolvedPoolKey.WeightStreamingBudget);
         Assert.Equal("cpu", lease.SelectedProvider);
         Assert.Contains("TensorRT RTX session init failed", lease.BootstrapDetail, StringComparison.Ordinal);
 

@@ -3476,22 +3476,37 @@ public sealed class InferenceSessionPoolTests
     public async Task WeightStreaming_shrinks_idle_trt_rtx_session_before_evicting_and_restores_on_lease()
     {
         var budgetCalls = new List<(InferenceSession Session, string Budget)>();
+        var reader = new MutableProcessGpuMemoryReader(0);
         using var pool = new InferenceSessionPool(
             maxSessions: 8,
             enableMemoryAdmission: true,
             memoryBudgetMb: 500,
+            processGpuMemoryReader: () => reader,
             setWeightStreamingBudget: (session, budget) =>
             {
                 budgetCalls.Add((session, budget));
+                if (budget == InferenceSessionPool.WeightStreamingShrunkBudget)
+                {
+                    reader.Set(130L * 1024 * 1024);
+                }
+
                 return true;
             });
 
         var keyA = SessionPoolKey.ForEncoder(
                 "madlad", @"C:\models\a.onnx", ExecutionProviderKind.TensorRTRtx)
-            with { EstimatedVramMb = 400, SupportsWeightStreaming = true };
+            with
+        {
+            EstimatedVramMb = 400,
+            SupportsWeightStreaming = true,
+        };
         var keyB = SessionPoolKey.ForEncoder(
                 "parakeet", @"C:\models\b.onnx", ExecutionProviderKind.TensorRTRtx)
-            with { EstimatedVramMb = 400, SupportsWeightStreaming = false };
+            with
+        {
+            EstimatedVramMb = 350,
+            SupportsWeightStreaming = false,
+        };
 
         int createdA = 0;
         InferenceSession? sessionA = null;
@@ -3500,34 +3515,54 @@ public sealed class InferenceSessionPoolTests
                    _ =>
                    {
                        createdA++;
+                       reader.Set(400L * 1024 * 1024);
                        sessionA = CreateMinimalSession();
-                       return Task.FromResult(sessionA);
+                       return Task.FromResult(sessionA!);
                    },
                    CancellationToken.None))
         {
             Assert.NotNull(leaseA.Session);
         }
 
-        // KeyB needs 400 MB; KeyA shrinks 400 -> 100 MB so both fit in 500 MB without evicting KeyA.
+        // The wait loop first observes the old footprint, shrinks A, then re-observes
+        // before deciding whether the remaining process-GPU usage requires eviction.
         int createdB = 0;
-        using (SessionLease leaseB = await pool.GetLeaseAsync(
-                   keyB,
-                   _ =>
-                   {
-                       createdB++;
-                       return Task.FromResult(CreateMinimalSession());
-                   },
-                   CancellationToken.None))
-        {
-            Assert.NotNull(leaseB.Session);
-        }
+        using SessionLease leaseB = await pool.GetLeaseAsync(
+            keyB,
+            _ =>
+            {
+                createdB++;
+                reader.Set(480L * 1024 * 1024);
+                return Task.FromResult(CreateMinimalSession());
+            },
+            CancellationToken.None);
+        Assert.NotNull(leaseB.Session);
 
         Assert.Equal(1, createdA);
         Assert.Equal(1, createdB);
         Assert.Equal(2, pool.ResidentCount);
         Assert.Equal([(sessionA!, InferenceSessionPool.WeightStreamingShrunkBudget)], budgetCalls);
 
-        // Re-acquiring KeyA hits the resident entry (no recreate) and restores its budget to 100%.
+        // B is leased, so the restoration delta cannot be admitted. A stays usable at the
+        // reduced budget rather than exceeding the pool budget.
+        using (SessionLease leaseA2 = await pool.GetLeaseAsync(
+                   keyA,
+                   _ =>
+                   {
+                       createdA++;
+                       return Task.FromResult(CreateMinimalSession());
+                   },
+                   CancellationToken.None))
+        {
+            Assert.Same(sessionA, leaseA2.Session);
+        }
+
+        Assert.Equal(2, pool.ResidentCount);
+        Assert.Equal([(sessionA!, InferenceSessionPool.WeightStreamingShrunkBudget)], budgetCalls);
+
+        // Once B is idle, admission can evict it and restore A to its configured budget.
+        leaseB.Dispose();
+        reader.Set(130L * 1024 * 1024);
         using (SessionLease leaseA2 = await pool.GetLeaseAsync(
                    keyA,
                    _ =>
@@ -3561,10 +3596,18 @@ public sealed class InferenceSessionPoolTests
         {
             var keyA = SessionPoolKey.ForEncoder(
                     "madlad", @"C:\models\a.onnx", ExecutionProviderKind.TensorRTRtx)
-                with { EstimatedVramMb = 400, SupportsWeightStreaming = true };
+                with
+            {
+                EstimatedVramMb = 400,
+                SupportsWeightStreaming = true,
+            };
             var keyB = SessionPoolKey.ForEncoder(
                     "parakeet", @"C:\models\b.onnx", ExecutionProviderKind.TensorRTRtx)
-                with { EstimatedVramMb = 400, SupportsWeightStreaming = false };
+                with
+            {
+                EstimatedVramMb = 400,
+                SupportsWeightStreaming = false,
+            };
 
             using (await failingShrinkPool.GetLeaseAsync(keyA, _ => Task.FromResult(CreateMinimalSession()), CancellationToken.None)) { }
             using (await failingShrinkPool.GetLeaseAsync(keyB, _ => Task.FromResult(CreateMinimalSession()), CancellationToken.None)) { }
@@ -3586,10 +3629,18 @@ public sealed class InferenceSessionPoolTests
         {
             var keyA = SessionPoolKey.ForEncoder(
                     "madlad", @"C:\models\a.onnx", ExecutionProviderKind.TensorRTRtx)
-                with { EstimatedVramMb = 400, SupportsWeightStreaming = true };
+                with
+            {
+                EstimatedVramMb = 400,
+                SupportsWeightStreaming = true,
+            };
             var keyC = SessionPoolKey.ForEncoder(
                     "huge", @"C:\models\c.onnx", ExecutionProviderKind.TensorRTRtx)
-                with { EstimatedVramMb = 450, SupportsWeightStreaming = false };
+                with
+            {
+                EstimatedVramMb = 450,
+                SupportsWeightStreaming = false,
+            };
 
             using (await insufficientShrinkPool.GetLeaseAsync(keyA, _ => Task.FromResult(CreateMinimalSession()), CancellationToken.None)) { }
             using (await insufficientShrinkPool.GetLeaseAsync(keyC, _ => Task.FromResult(CreateMinimalSession()), CancellationToken.None)) { }
@@ -3597,6 +3648,95 @@ public sealed class InferenceSessionPoolTests
             Assert.Equal([InferenceSessionPool.WeightStreamingShrunkBudget], budgets);
             Assert.Equal(1, insufficientShrinkPool.ResidentCount);
         }
+    }
+
+    [Fact]
+    public async Task WeightStreaming_failed_restore_uses_full_reservation_for_later_admission()
+    {
+        var reader = new MutableProcessGpuMemoryReader(0);
+        var budgets = new List<string>();
+        InferenceSession? sessionA = null;
+        using var pool = new InferenceSessionPool(
+            maxSessions: 8,
+            enableMemoryAdmission: true,
+            memoryBudgetMb: 500,
+            processGpuMemoryReader: () => reader,
+            setWeightStreamingBudget: (_, budget) =>
+            {
+                budgets.Add(budget);
+                if (budget == InferenceSessionPool.WeightStreamingShrunkBudget)
+                {
+                    reader.Set(130L * 1024 * 1024);
+                    return true;
+                }
+
+                reader.Set(null);
+                return false;
+            });
+
+        var keyA = SessionPoolKey.ForEncoder(
+                "madlad", @"C:\models\a.onnx", ExecutionProviderKind.TensorRTRtx)
+            with
+        {
+            EstimatedVramMb = 400,
+            SupportsWeightStreaming = true,
+            WeightStreamingBudget = "50%",
+        };
+        var keyB = SessionPoolKey.ForEncoder(
+                "parakeet", @"C:\models\b.onnx", ExecutionProviderKind.TensorRTRtx)
+            with
+        {
+            EstimatedVramMb = 350,
+        };
+        var keyC = SessionPoolKey.ForEncoder(
+                "opus", @"C:\models\c.onnx", ExecutionProviderKind.TensorRTRtx)
+            with
+        {
+            EstimatedVramMb = 200,
+        };
+
+        using (await pool.GetLeaseAsync(
+                   keyA,
+                   _ =>
+                   {
+                       reader.Set(400L * 1024 * 1024);
+                       sessionA = CreateMinimalSession();
+                       return Task.FromResult(sessionA);
+                   },
+                   CancellationToken.None))
+        {
+        }
+
+        using (await pool.GetLeaseAsync(
+                   keyB,
+                   _ =>
+                   {
+                       reader.Set(480L * 1024 * 1024);
+                       return Task.FromResult(CreateMinimalSession());
+                   },
+                   CancellationToken.None))
+        {
+        }
+
+        Assert.Equal(1, await pool.EvictModelAsync("parakeet"));
+        reader.Set(130L * 1024 * 1024);
+
+        using SessionLease restoredLease = await pool.GetLeaseAsync(
+            keyA,
+            _ => Task.FromResult(CreateMinimalSession()),
+            CancellationToken.None);
+        Assert.Same(sessionA, restoredLease.Session);
+        Assert.Equal(
+            [InferenceSessionPool.WeightStreamingShrunkBudget, "50%"],
+            budgets);
+
+        // Even though the native update returned false, residency is uncertain. A subsequent
+        // create must not use the stale reduced reservation while GPU observation is unavailable.
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            async () => await pool.GetLeaseAsync(
+                keyC,
+                _ => Task.FromResult(CreateMinimalSession()),
+                CancellationToken.None));
     }
 
     // ── Helper: build a minimal real InferenceSession from the ONNX operator ──

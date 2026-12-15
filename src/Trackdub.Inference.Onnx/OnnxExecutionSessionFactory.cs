@@ -254,19 +254,25 @@ internal static partial class OnnxExecutionSessionFactory
                     request.DecoderModelPath, null, "decoder", decoderFingerprint),
             ],
             request.CancellationToken).ConfigureAwait(false);
-        bool encoderWeightStreaming = IsWeightStreamingEnabled(
+        string? encoderWeightStreamingBudget = GetWeightStreamingBudget(
             request.Selections.Encoder.SelectedProvider,
             request.AdditionalTrtEncoderOptions,
             request.EnableEncoderCudaGraph,
             request.Selections.Encoder.Tuning);
-        bool decoderWeightStreaming = IsWeightStreamingEnabled(
+        string? decoderWeightStreamingBudget = GetWeightStreamingBudget(
             request.Selections.Decoder.SelectedProvider,
             request.AdditionalTrtDecoderOptions,
             DefaultEnableCudaGraph,
             request.Selections.Decoder.Tuning);
         return (
-            WithOpenVinoResidency(keys[0]) with { SupportsWeightStreaming = encoderWeightStreaming },
-            WithOpenVinoResidency(keys[1]) with { SupportsWeightStreaming = decoderWeightStreaming });
+            WithWeightStreamingBudget(
+                WithOpenVinoResidency(keys[0]),
+                request.Selections.Encoder.SelectedProvider,
+                encoderWeightStreamingBudget),
+            WithWeightStreamingBudget(
+                WithOpenVinoResidency(keys[1]),
+                request.Selections.Decoder.SelectedProvider,
+                decoderWeightStreamingBudget));
     }
 
     private static async Task<DualPooledLeasePair> AcquireDualPooledSessionsAsync(

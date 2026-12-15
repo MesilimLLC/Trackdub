@@ -154,6 +154,12 @@ internal sealed record SessionPoolKey
     public bool SupportsWeightStreaming { get; init; }
 
     /// <summary>
+    /// Effective TensorRT-RTX dynamic weight-streaming budget used at creation. Null when
+    /// streaming is disabled; not part of key equality.
+    /// </summary>
+    public string? WeightStreamingBudget { get; init; }
+
+    /// <summary>
     /// Estimated VRAM footprint of this session in MB. Used for VRAM-budget eviction; not part
     /// of key equality.
     /// </summary>

@@ -56,12 +56,14 @@ internal sealed partial class InferenceSessionPool
             : bucket.AcceleratorProvider is ExecutionProviderKind.OpenVino
                 ? $"OpenVINO NPU device {bucket.DeviceId}"
                 : $"accelerator device {bucket.DeviceId}";
-    private long CurrentReservedMb(AdmissionBucket bucket)
+    private long CurrentReservedMb(AdmissionBucket bucket, bool allowShrunkReservations = false)
     {
         long pooled = 0;
         foreach (KeyValuePair<SessionPoolKey, PoolEntry> pair in entries.Where(pair => pair.Value.Bucket == bucket))
         {
-            pooled += pair.Value.GetReservationMb(ResolveReservationMb(pair.Key));
+            pooled += pair.Value.GetReservationMb(
+                ResolveReservationMb(pair.Key),
+                allowShrunkReservation: allowShrunkReservations);
         }
 
         long external = 0;
@@ -186,7 +188,7 @@ internal sealed partial class InferenceSessionPool
         // observation is the binding term, and concurrent admissions overshoot the budget.
         pendingCreateMbByBucket.TryGetValue(bucket, out long pendingMb);
         return Math.Max(
-            CurrentReservedMb(bucket),
+            CurrentReservedMb(bucket, allowShrunkReservations: observation is not null),
             ObservedProcessGpuUsageMb(bucket, observation) + pendingMb);
     }
     private void AddPendingReservation(AdmissionBucket bucket, long mb)
@@ -230,7 +232,7 @@ internal sealed partial class InferenceSessionPool
     private bool TryReserveAdmissionBudget(AdmissionBucket bucket, long needMb, ProcessGpuObservation? observation)
     {
         // Other buckets have their own budgets (host RAM vs each accelerator).
-        while (CurrentReservedMb(bucket) + needMb > BudgetFor(bucket))
+        while (CurrentReservedMb(bucket, allowShrunkReservations: observation is not null) + needMb > BudgetFor(bucket))
         {
             if (TryShrinkLruIdle(onlyBucket: bucket))
             {
@@ -448,7 +450,9 @@ internal sealed partial class InferenceSessionPool
 
             EvictIdleTowardReservation(pass);
 
-            pass.ReservationBlocked = CurrentReservedMb(pass.Bucket) + pass.ChargeMb > BudgetFor(pass.Bucket);
+            pass.ReservationBlocked = CurrentReservedMb(
+                pass.Bucket,
+                allowShrunkReservations: pass.Observation is not null) + pass.ChargeMb > BudgetFor(pass.Bucket);
             pass.ObservedBlocked = !pass.ReservationBlocked
                 && AdmissionUsageMb(pass.Bucket, pass.Observation) + pass.ChargeMb > BudgetFor(pass.Bucket);
 
@@ -470,7 +474,9 @@ internal sealed partial class InferenceSessionPool
     /// </summary>
     private void EvictIdleTowardReservation(AdmissionWaitPass pass)
     {
-        while (CurrentReservedMb(pass.Bucket) + pass.ChargeMb > BudgetFor(pass.Bucket))
+        while (CurrentReservedMb(
+                   pass.Bucket,
+                   allowShrunkReservations: pass.Observation is not null) + pass.ChargeMb > BudgetFor(pass.Bucket))
         {
             if (TryShrinkLruIdle(onlyBucket: pass.Bucket))
             {
@@ -498,6 +504,13 @@ internal sealed partial class InferenceSessionPool
     {
         if (pass.ObservedBlocked)
         {
+            // The observation is from before EvictIdleTowardReservation changed residency.
+            // Re-measure on the next loop before considering an observation-driven eviction.
+            if (pass.ShrankIdle)
+            {
+                return;
+            }
+
             // Try shrinking one unshrunk weight-streaming idle session before evicting anything.
             if (TryShrinkLruIdle(onlyBucket: pass.Bucket))
             {
@@ -672,7 +685,7 @@ internal sealed partial class InferenceSessionPool
         bucket.IsHost ? SharedPoolOptions.HostBudgetMbVariable : SharedPoolOptions.BudgetMbVariable;
 
     private string DescribeReservationStall(AdmissionWaitPass pass) =>
-        $"Accelerator admission for '{DescribeBucket(pass.Bucket)}' needs ~{pass.NeedMb} MB, but ~{CurrentReservedMb(pass.Bucket)} MB "
+        $"Accelerator admission for '{DescribeBucket(pass.Bucket)}' needs ~{pass.NeedMb} MB, but ~{CurrentReservedMb(pass.Bucket, pass.Observation is not null)} MB "
         + "is already reserved in this bucket against its admission budget of "
         + $"{BudgetFor(pass.Bucket)} MB, with no idle sessions or external reservations left to free. "
         + "The reserved sessions are held or pinned and do not release while this wait blocks. "
@@ -699,7 +712,7 @@ internal sealed partial class InferenceSessionPool
             $"Session pool admission wait on {DescribeBucket(pass.Bucket)}: needs ~{pass.NeedMb} MB against a "
             + $"{BudgetFor(pass.Bucket)} MB budget (observed process GPU floor "
             + $"~{ObservedProcessGpuUsageMb(pass.Bucket, pass.Observation)} MB, reserved "
-            + $"~{CurrentReservedMb(pass.Bucket)} MB incl. ~{pendingMb} MB pending, "
+            + $"~{CurrentReservedMb(pass.Bucket, pass.Observation is not null)} MB incl. ~{pendingMb} MB pending, "
             + $"waited {pass.WaitStopwatch.Elapsed.TotalSeconds:F1}s); waiting for memory "
             + "to drain or sessions to be released.";
         // The CLI has no cold-start scope, so fall back to the process diagnostics logger

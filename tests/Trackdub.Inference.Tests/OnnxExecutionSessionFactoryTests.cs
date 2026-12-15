@@ -1744,6 +1744,40 @@ public sealed class OnnxExecutionSessionFactoryTests
                 [OrtEpDynamicOptions.WeightStreamingBudgetKey] = "100%"
             }));
     }
+
+    [Theory]
+    [InlineData("50%", "50%")]
+    [InlineData("512M", "512M")]
+    [InlineData("0", null)]
+    public void GetWeightStreamingBudget_preserves_the_effective_trt_rtx_cap(
+        string budget,
+        string? expected)
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [OrtEpDynamicOptions.WeightStreamingBudgetKey] = budget,
+        };
+
+        Assert.Equal(expected, OnnxExecutionSessionFactory.GetWeightStreamingBudget(options));
+        Assert.Equal(
+            expected,
+            OnnxExecutionSessionFactory.GetWeightStreamingBudget(
+                ExecutionProviderKind.TensorRTRtx, options));
+        Assert.Null(OnnxExecutionSessionFactory.GetWeightStreamingBudget(
+            ExecutionProviderKind.Cpu, options));
+
+        var key = SessionPoolKey.ForEncoder(
+            "streaming-test", @"C:\models\encoder.onnx", ExecutionProviderKind.TensorRTRtx);
+        SessionPoolKey trtKey = OnnxExecutionSessionFactory.WithWeightStreamingBudget(
+            key, ExecutionProviderKind.TensorRTRtx, expected);
+        Assert.Equal(expected is not null, trtKey.SupportsWeightStreaming);
+        Assert.Equal(expected, trtKey.WeightStreamingBudget);
+
+        SessionPoolKey fallbackKey = OnnxExecutionSessionFactory.WithWeightStreamingBudget(
+            trtKey, ExecutionProviderKind.Cpu, expected);
+        Assert.False(fallbackKey.SupportsWeightStreaming);
+        Assert.Null(fallbackKey.WeightStreamingBudget);
+    }
 }
 
 /// <summary>
