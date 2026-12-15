@@ -199,11 +199,13 @@ internal static partial class OnnxExecutionSessionFactory
         EffectiveProviderResolution encoderResolution = ResolveEffectiveProviderSelectionFromSession(
             pair.EncoderSession,
             pair.Selections.Encoder.SelectedProvider,
-            ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Encoder.SelectedProvider));
+            ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Encoder.SelectedProvider),
+            pair.Selections.Encoder.CpuFallbackDisabled);
         EffectiveProviderResolution decoderResolution = ResolveEffectiveProviderSelectionFromSession(
             pair.DecoderSession,
             pair.Selections.Decoder.SelectedProvider,
-            ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Decoder.SelectedProvider));
+            ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Decoder.SelectedProvider),
+            pair.Selections.Decoder.CpuFallbackDisabled);
         ExecutionProviderKind encoderEffective = encoderResolution.Provider;
         ExecutionProviderKind decoderEffective = decoderResolution.Provider;
         ExecutionProviderKind resolvedSelectedProvider = ResolveSharedSelectedProvider(
@@ -349,7 +351,8 @@ internal static partial class OnnxExecutionSessionFactory
             EffectiveProviderResolution providerResolution = ResolveEffectiveProviderSelectionFromSession(
                 session,
                 sessionOptionsSelection.SelectedProvider,
-                useCatalogDevicePolicy);
+                useCatalogDevicePolicy,
+                sessionOptionsSelection.CpuFallbackDisabled);
             ExecutionProviderKind effectiveProvider = providerResolution.Provider;
             string selectedProvider = ProviderNames.FormatProviderLabel(effectiveProvider);
             string? bootstrapDetail = FormatBootstrapDetail(
