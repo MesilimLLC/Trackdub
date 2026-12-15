@@ -234,7 +234,12 @@ public sealed record WorkerPlan(
     string? ModelRootPath,
     string? ModelEntryRelativePath,
     string? ModelRevisionHash,
-    int? DeviceIndex)
+    int? DeviceIndex,
+    DeviceKind? PlannedDeviceKind = null,
+    uint? HardwareVendorId = null,
+    uint? HardwareDeviceId = null,
+    string? HardwareBindingKey = null,
+    long? AdapterLuid = null)
 {
     public static WorkerPlan From(StageRuntimePlan plan) =>
         new(
@@ -249,7 +254,12 @@ public sealed record WorkerPlan(
             plan.ModelRootPath,
             plan.ModelEntryRelativePath,
             plan.ModelRevisionHash,
-            plan.DeviceIndex);
+            plan.DeviceIndex,
+            plan.PlannedDeviceKind,
+            plan.HardwareVendorId,
+            plan.HardwareDeviceId,
+            plan.HardwareBindingKey,
+            plan.AdapterLuid);
 
     public StageRuntimePlan ToStageRuntimePlan() =>
         new()
@@ -267,6 +277,11 @@ public sealed record WorkerPlan(
             ModelEntryRelativePath = ModelEntryRelativePath,
             ModelRevisionHash = ModelRevisionHash,
             DeviceIndex = DeviceIndex,
+            PlannedDeviceKind = PlannedDeviceKind,
+            HardwareVendorId = HardwareVendorId,
+            HardwareDeviceId = HardwareDeviceId,
+            HardwareBindingKey = HardwareBindingKey,
+            AdapterLuid = AdapterLuid,
         };
 }
 

@@ -17,6 +17,7 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
 {
     private readonly IOpenVinoAvailabilityProvider _openVinoAvailability;
     private readonly Func<bool> _hasIntelNpuPciDevice;
+    private readonly IHardwareBindingIdentityProvider? _bindingIdentityProvider;
     private readonly ILogger<WindowsDeviceEnumerator> _logger;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private volatile IReadOnlyList<DeviceEntry>? _cachedDevices;
@@ -35,11 +36,13 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
     public WindowsDeviceEnumerator(
         IOpenVinoAvailabilityProvider openVinoAvailability,
         ILogger<WindowsDeviceEnumerator> logger,
-        Func<bool>? hasIntelNpuPciDevice = null)
+        Func<bool>? hasIntelNpuPciDevice = null,
+        IHardwareBindingIdentityProvider? bindingIdentityProvider = null)
     {
         _openVinoAvailability = openVinoAvailability ?? throw new ArgumentNullException(nameof(openVinoAvailability));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _hasIntelNpuPciDevice = hasIntelNpuPciDevice ?? HasIntelNpuPciDevice;
+        _bindingIdentityProvider = bindingIdentityProvider;
     }
 
     public async Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default)
@@ -144,7 +147,10 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
                 VendorName: "Intel",
                 DedicatedVramMb: DefaultNpuMemoryMb,
                 SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.OpenVino]));
+                SupportedProviders: [ExecutionProviderKind.OpenVino],
+                // The current detector only reports presence; it does not resolve the NPU's
+                // PnP instance and location. Do not mint a cross-machine key from a provider name.
+                HardwareBindingKey: null));
         }
 
         if (hasQualcommNpu)
@@ -156,7 +162,9 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
                 VendorName: "Qualcomm",
                 DedicatedVramMb: DefaultNpuMemoryMb,
                 SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.Qnn]));
+                SupportedProviders: [ExecutionProviderKind.Qnn],
+                // Detection is presence-only until a unique PnP identity is available.
+                HardwareBindingKey: null));
         }
 
         if (hasAmdRyzenAiNpu)
@@ -168,7 +176,9 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
                 VendorName: "AMD",
                 DedicatedVramMb: DefaultNpuMemoryMb,
                 SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.VitisAi]));
+                SupportedProviders: [ExecutionProviderKind.VitisAi],
+                // Detection is presence-only until a unique PnP identity is available.
+                HardwareBindingKey: null));
         }
 
         int cpuDeviceIndex = nextDeviceIndex;
@@ -193,7 +203,8 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
             VendorName: "System",
             DedicatedVramMb: 0,
             SharedMemoryMb: 0,
-            SupportedProviders: cpuSupportedProviders.AsReadOnly()));
+            SupportedProviders: cpuSupportedProviders.AsReadOnly(),
+            HardwareBindingKey: CreateBindingKey("windows:cpu")));
 
         // Sort by kind priority (lower enum value = higher priority), then by device index ascending
         devices.Sort((a, b) =>
@@ -286,6 +297,7 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
         }
 
         DeviceKind kind = ClassifyDeviceKind(desc.Flags, dedicatedVramMb);
+        string? stableIdentity = ResolveStablePciIdentity(desc);
 
         var supportedProviders = new List<ExecutionProviderKind> { ExecutionProviderKind.DirectMl };
         if (desc.VendorId == 0x1002)
@@ -308,8 +320,79 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
             DedicatedVramMb: dedicatedVramMb,
             SharedMemoryMb: sharedMemoryMb,
             SupportedProviders: supportedProviders.AsReadOnly(),
-            AdapterLuid: desc.AdapterLuid);
+            HardwareVendorId: desc.VendorId,
+            HardwareDeviceId: desc.DeviceId,
+            HardwareBindingKey: stableIdentity is null ? null : CreateBindingKey(stableIdentity),
+            RuntimeBindingToken: HardwareRuntimeBindingTokens.CreateDxgiAdapterLuid(desc.AdapterLuid));
     }
+
+    private static string? ResolveStablePciIdentity(DxgiAdapterDesc1 desc)
+    {
+        try
+        {
+            using var pciRoot = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\PCI");
+            if (pciRoot is null)
+            {
+                return null;
+            }
+
+            string vendorDevice = $"VEN_{desc.VendorId:X4}&DEV_{desc.DeviceId:X4}";
+            string subsystem = $"SUBSYS_{desc.SubSysId:X8}";
+            string revision = $"REV_{desc.Revision:X2}";
+            var candidates = new List<string>();
+
+            foreach (string deviceId in pciRoot.GetSubKeyNames())
+            {
+                if (!deviceId.Contains(vendorDevice, StringComparison.OrdinalIgnoreCase) ||
+                    (desc.SubSysId != 0 && !deviceId.Contains(subsystem, StringComparison.OrdinalIgnoreCase)) ||
+                    (desc.Revision != 0 && !deviceId.Contains(revision, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                using Microsoft.Win32.RegistryKey? deviceKey = pciRoot.OpenSubKey(deviceId);
+                if (deviceKey is null)
+                {
+                    continue;
+                }
+
+                foreach (string instanceId in deviceKey.GetSubKeyNames())
+                {
+                    using Microsoft.Win32.RegistryKey? instanceKey = deviceKey.OpenSubKey(instanceId);
+                    string? locationPath = instanceKey?.GetValue("LocationPaths") switch
+                    {
+                        string[] { Length: > 0 } paths => paths[0],
+                        string path when !string.IsNullOrWhiteSpace(path) => path,
+                        _ => null
+                    };
+                    if (locationPath is not null)
+                    {
+                        candidates.Add($"windows:pci:{deviceId}:{instanceId}:{locationPath}");
+                    }
+                }
+            }
+
+            return SelectUniqueStablePciIdentity(candidates);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return null;
+        }
+    }
+
+    internal static string? SelectUniqueStablePciIdentity(IEnumerable<string> candidates)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        string[] uniqueCandidates = candidates
+            .Where(static candidate => !string.IsNullOrWhiteSpace(candidate))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(2)
+            .ToArray();
+        return uniqueCandidates.Length == 1 ? uniqueCandidates[0] : null;
+    }
+
+    private string? CreateBindingKey(string platformIdentity) =>
+        _bindingIdentityProvider?.CreateBindingKey(platformIdentity);
 
     /// <summary>
     /// Queries live available VRAM (Budget - CurrentUsage) for the adapter at <paramref name="adapterLuid"/>.
@@ -412,6 +495,64 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
                         return deviceIndex;
 
                     deviceIndex++;
+                }
+                finally
+                {
+                    Marshal.Release(adapterPtr);
+                }
+            }
+        }
+        finally
+        {
+            Marshal.Release(factoryPtr);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Returns the current DXGI LUID for an adapter at the usable inventory index assigned by
+    /// this enumerator. The value is process/boot scoped and is used only to detect a stale plan.
+    /// </summary>
+    public static long? QueryAdapterLuidByIndex(int deviceIndex)
+    {
+        if (deviceIndex < 0)
+        {
+            return null;
+        }
+
+        int hr = NativeMethods.CreateDXGIFactory1(ref NativeMethods.IID_IDXGIFactory1, out nint factoryPtr);
+        if (hr < 0 || factoryPtr == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            int currentDeviceIndex = 0;
+            for (uint adapterIndex = 0; ; adapterIndex++)
+            {
+                hr = NativeMethods.IDXGIFactory1_EnumAdapters1(factoryPtr, adapterIndex, out nint adapterPtr);
+                if (hr < 0)
+                {
+                    break;
+                }
+
+                try
+                {
+                    var desc = new DxgiAdapterDesc1();
+                    if (NativeMethods.IDXGIAdapter1_GetDesc1(adapterPtr, ref desc) < 0 ||
+                        (desc.Flags & NativeMethods.DXGI_ADAPTER_FLAG_SOFTWARE) != 0)
+                    {
+                        continue;
+                    }
+
+                    if (currentDeviceIndex == deviceIndex)
+                    {
+                        return desc.AdapterLuid;
+                    }
+
+                    currentDeviceIndex++;
                 }
                 finally
                 {

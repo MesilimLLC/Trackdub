@@ -22,7 +22,8 @@ public static class DeviceEnumeratorFactory
 {
     public static IDeviceEnumerator Create(
         IOpenVinoAvailabilityProvider? openVinoAvailability = null,
-        ILoggerFactory? loggerFactory = null)
+        ILoggerFactory? loggerFactory = null,
+        IHardwareBindingIdentityProvider? bindingIdentityProvider = null)
     {
         openVinoAvailability ??= new NullOpenVinoAvailabilityProvider();
         loggerFactory ??= NullLoggerFactory.Instance;
@@ -30,16 +31,19 @@ public static class DeviceEnumeratorFactory
 #if WINDOWS
         return new WindowsDeviceEnumerator(
             openVinoAvailability,
-            loggerFactory.CreateLogger<WindowsDeviceEnumerator>());
+            loggerFactory.CreateLogger<WindowsDeviceEnumerator>(),
+            bindingIdentityProvider: bindingIdentityProvider);
 #else
         if (OperatingSystem.IsMacOSVersionAtLeast(10, 15))
         {
-            return new MacDeviceEnumerator(loggerFactory.CreateLogger<MacDeviceEnumerator>());
+            return new MacDeviceEnumerator(
+                loggerFactory.CreateLogger<MacDeviceEnumerator>(),
+                bindingIdentityProvider);
         }
 
         if (OperatingSystem.IsLinux())
         {
-            return CreateLinux(openVinoAvailability, loggerFactory, new PhysicalSysfsReader());
+            return CreateLinux(openVinoAvailability, loggerFactory, new PhysicalSysfsReader(), bindingIdentityProvider);
         }
 
         // Any other OS: mirror the composition root's CPU-only fallback so callers see the same
@@ -56,9 +60,11 @@ public static class DeviceEnumeratorFactory
     internal static IDeviceEnumerator CreateLinux(
         IOpenVinoAvailabilityProvider openVinoAvailability,
         ILoggerFactory loggerFactory,
-        ISysfsReader sysfsReader) =>
+        ISysfsReader sysfsReader,
+        IHardwareBindingIdentityProvider? bindingIdentityProvider = null) =>
         new LinuxDeviceEnumerator(
             openVinoAvailability,
             sysfsReader,
-            loggerFactory.CreateLogger<LinuxDeviceEnumerator>());
+            loggerFactory.CreateLogger<LinuxDeviceEnumerator>(),
+            bindingIdentityProvider);
 }

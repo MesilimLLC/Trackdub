@@ -43,6 +43,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Trackdub.Composition.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="nvidiaafx-runtime.manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\runtime\trt-rtx-ep.manifest.json" Link="trt-rtx-ep.manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="StarterPacks\*.json" CopyToOutputDirectory="PreserveNewest" />

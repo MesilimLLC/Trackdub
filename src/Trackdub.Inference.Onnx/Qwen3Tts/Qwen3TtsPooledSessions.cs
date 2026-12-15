@@ -76,9 +76,10 @@ internal sealed class Qwen3TtsPooledSessions : IDisposable
             graphs
                 .Select(graph => new InferenceSessionPool.ConcurrentLeaseGraph(
                     graph.Provider,
-                    null,
+                    providerRequest.DeviceIndex,
                     SessionPoolKey.EstimateVramMb(Path.Join(modelDir, graph.FileName), graph.Provider, graph.MayFallBack),
-                    openVinoCpuProxy))
+                    openVinoCpuProxy,
+                    providerRequest.HardwareBindingKey))
                 .ToArray());
     }
 

@@ -53,6 +53,8 @@ public static class TrackdubEnvironmentVariables
     public const string TensorRtRtxPersistentContextMemory = "TRACKDUB_TRT_RTX_PERSISTENT_CONTEXT_MEMORY";
     public const string TensorRtRtxWeightStreaming = "TRACKDUB_TRT_RTX_WEIGHT_STREAMING";
     public const string MadladSegmentLog = "TRACKDUB_MADLAD_SEGMENT_LOG";
+    /// <summary>Internal rollout selector for hardware scheduling diagnostics and policy.</summary>
+    public const string HardwareScheduler = "TRACKDUB_HARDWARE_SCHEDULER";
 
     /// <summary>Every classified variable, in name order.</summary>
     public static IReadOnlyList<TrackdubEnvironmentVariable> All { get; } =
@@ -129,6 +131,7 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_GENAI_POOL_MAX_ENTRIES", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_GOOGLE_API_KEY", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_GPU_PROFILE", EnvironmentVariableExposure.EnvironmentOnly),
+        new(HardwareScheduler, EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_HF_CHUNK_SIZE_MB", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_HF_CLI_TRANSFER", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_HF_DISABLE_XET", EnvironmentVariableExposure.EnvironmentOnly),

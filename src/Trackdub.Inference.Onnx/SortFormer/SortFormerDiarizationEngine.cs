@@ -139,12 +139,8 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
             ? null
             : await SortFormerRtxSplit.AcquirePreEncoderAsync(split.PreEncoderPath, cancellationToken).ConfigureAwait(false);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
+            .CreatePooledSingleAsync(PooledProviderRequest.ForPlan(plan).ToSessionRequest(EngineFamilyName, cancellationToken) with
             {
-                EngineFamily = EngineFamilyName,
-                Provider = provider,
-                HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
-                CancellationToken = cancellationToken,
                 AdditionalTrtOptions = split is null ? TrtOptions : SplitTailTrtOptions,
                 AllowTrtInitFallback = !plan.RequirePreferredExecutionProvider,
             }, split?.TailPath ?? modelPath)
