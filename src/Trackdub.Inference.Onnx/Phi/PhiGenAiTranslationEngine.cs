@@ -157,7 +157,7 @@ public sealed class PhiGenAiTranslationEngine(
 
         GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
             modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
-            plan.ModelRevisionHash, cancellationToken).ConfigureAwait(false);
+            plan.ModelRevisionHash, cancellationToken, engineFamily: engineFamily).ConfigureAwait(false);
         using GenAiModelLease modelLease = await AcquireModelLeaseAsync(modelKey, cancellationToken).ConfigureAwait(false);
         using IDisposable? executionAdmission = await CpuExecutionAdmission.Shared
             .AcquireAsync(modelKey.Provider, cancellationToken).ConfigureAwait(false);
@@ -230,7 +230,7 @@ public sealed class PhiGenAiTranslationEngine(
 
         GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
             modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
-            plan.ModelRevisionHash, cancellationToken).ConfigureAwait(false);
+            plan.ModelRevisionHash, cancellationToken, engineFamily: engineFamily).ConfigureAwait(false);
         long sequence = 0;
 
         foreach (TranslationInputSegment segment in request.Segments.OrderBy(static s => s.Index))

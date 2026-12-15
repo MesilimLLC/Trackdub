@@ -13,7 +13,10 @@ namespace Trackdub.Inference.Onnx.Pool;
 /// Parameters for one external memory reservation: the provider's admission bucket,
 /// device, and estimated footprint. CPU/DNNL/OpenVINO share the host RAM budget when
 /// <paramref name="UseOpenVinoCpuProxy"/> is set; otherwise OpenVINO and every other
-/// accelerator provider use their device budget.
+/// accelerator provider use their device budget. Model and engine identity lets stage-end
+/// eviction retain the external resident required by the upcoming stage. Reservations with
+/// no engine family have unknown ownership and remain eligible for stage-end eviction, even
+/// when their provider, model id, and variant match.
 /// </summary>
 internal readonly record struct ExternalReservationRequest(
     ExecutionProviderKind Provider,
@@ -21,7 +24,8 @@ internal readonly record struct ExternalReservationRequest(
     long EstimatedMemoryMb,
     bool UseOpenVinoCpuProxy = false,
     string? ModelId = null,
-    string? Variant = null);
+    string? Variant = null,
+    string? EngineFamily = null);
 
 // External memory reservations: accounting for memory owned outside the pool
 // (e.g. GenAI model loads) so admission sees real residency.
@@ -40,13 +44,15 @@ internal sealed partial class InferenceSessionPool
         long estimatedMemoryMb,
         ExecutionProviderKind provider,
         string? modelId,
-        string? variant)
+        string? variant,
+        string? engineFamily)
     {
         public AdmissionBucket Bucket { get; } = bucket;
         public long EstimatedMemoryMb { get; } = estimatedMemoryMb;
         public ExecutionProviderKind Provider { get; } = provider;
         public string? ModelId { get; } = modelId;
         public string? Variant { get; } = variant;
+        public string? EngineFamily { get; } = engineFamily;
         // volatile: the callback is registered after the state is already visible in the
         // dictionary, so readers must see the write without a lock.
         public volatile Func<bool>? TryEvictIdle;
@@ -140,7 +146,8 @@ internal sealed partial class InferenceSessionPool
                     request.EstimatedMemoryMb,
                     request.Provider,
                     request.ModelId,
-                    request.Variant);
+                    request.Variant,
+                    request.EngineFamily);
                 // Transfer pending -> live while holding creationLock so admission readers
                 // cannot observe the same reservation in both accounting buckets.
                 ReleaseReservation(bucket, request.EstimatedMemoryMb);
@@ -286,6 +293,8 @@ internal sealed partial class InferenceSessionPool
         StageModelResidency? retainedModel) =>
         retainedModel is not null
         && reservation.Provider == retainedModel.ExecutionProvider
+        && reservation.EngineFamily is { } engineFamily
+        && MatchesFamily(engineFamily, retainedModel.EngineFamily)
         && string.Equals(reservation.ModelId, retainedModel.ModelId, StringComparison.OrdinalIgnoreCase)
         && string.Equals(reservation.Variant, retainedModel.Variant, StringComparison.OrdinalIgnoreCase);
 

@@ -31,8 +31,12 @@ internal static class EpContextTrtProfiles
         IReadOnlyCollection<string> inputNames;
         try
         {
-            // Metadata only: a CPU session never touches the TRT plugin.
-            using var optionsForMetadata = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL };
+            // Metadata only: a CPU session never touches the TRT plugin. Disable graph rewrites
+            // so FP16 exports don't fail Windows ML CPU session initialization.
+            using var optionsForMetadata = new SessionOptions
+            {
+                GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL,
+            };
             using InferenceSession session = new(sourceModelPath, optionsForMetadata);
             inputNames = session.InputMetadata.Keys.ToArray();
             // No-past whisper decoder: the hidden width comes from the declared dims, so the
@@ -46,6 +50,13 @@ internal static class EpContextTrtProfiles
             if (IsParakeetDecoderJoint(sourceModelPath, session.InputMetadata.Keys))
             {
                 return ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(sourceModelPath);
+            }
+
+            if (session.InputMetadata.Count == 1
+                && session.InputMetadata.TryGetValue("input_features", out NodeMetadata? featuresMeta))
+            {
+                int melBins = ResolveWhisperMelBins(sourceModelPath, featuresMeta);
+                return WhisperOnnxAudioTranscriptionEngine.BuildTrtEncoderOptions(melBins);
             }
         }
         catch (Exception)
@@ -83,6 +94,25 @@ internal static class EpContextTrtProfiles
             && names.Contains("input_states_2");
     }
 
+    private static int ResolveWhisperMelBins(string sourceModelPath, NodeMetadata featuresMeta)
+    {
+        if (featuresMeta.Dimensions.Length >= 2 && featuresMeta.Dimensions[1] > 0)
+        {
+            return featuresMeta.Dimensions[1];
+        }
+
+        string? modelDir = Path.GetDirectoryName(Path.GetFullPath(sourceModelPath));
+        if (string.IsNullOrEmpty(modelDir))
+        {
+            return 80;
+        }
+
+        string candidateRoot = string.Equals(Path.GetFileName(modelDir), "onnx", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(modelDir) ?? modelDir
+            : modelDir;
+        return WhisperOnnxAudioTranscriptionEngine.ReadMelBins(candidateRoot);
+    }
+
     internal static IReadOnlyDictionary<string, string>? Resolve(IReadOnlyCollection<string> inputNames)
     {
         var names = new HashSet<string>(inputNames, StringComparer.Ordinal);
@@ -94,6 +124,11 @@ internal static class EpContextTrtProfiles
         if (names.Contains("processed_signal") && names.Contains("cache_last_channel"))
         {
             return NemotronAsrEncoderTrtProfiles.BuildOptions(hasPromptInput: names.Contains("prompt_index"));
+        }
+
+        if (names.Count == 2 && names.Contains("audio_signal") && names.Contains("length"))
+        {
+            return ParakeetTdtOnnxAudioTranscriptionEngine.TrtEncoderOptions;
         }
 
         if (DeepFilterNetTrtProfiles.ForInputNames(names) is { } dfnProfile)
