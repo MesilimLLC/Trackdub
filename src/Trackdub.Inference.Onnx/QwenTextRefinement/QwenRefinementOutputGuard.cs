@@ -36,24 +36,26 @@ public static partial class QwenRefinementOutputGuard
         "<|user|>"
     ];
 
-    public static QwenRefinementGuardResult Evaluate(string originalText, string modelOutput) =>
-        EvaluateCore(originalText, modelOutput, GuardPolicy.Polish);
+    public static QwenRefinementGuardResult Evaluate(string originalText, string modelOutput, string? targetLanguage = null) =>
+        EvaluateCore(originalText, modelOutput, GuardPolicy.Polish, targetLanguage);
 
     /// <summary>
     /// Pass-2 condensation guard: keeps the format, length and name/number checks but replaces the
     /// polish edit-distance limit with a lexical-drift check, because aggressive shortening is the
     /// requested operation and must not be rejected for changing most of the draft's wording.
     /// </summary>
-    public static QwenRefinementGuardResult EvaluateForCondensation(string draftText, string modelOutput) =>
-        EvaluateCore(draftText, modelOutput, GuardPolicy.Condensation);
+    public static QwenRefinementGuardResult EvaluateForCondensation(string draftText, string modelOutput, string? targetLanguage = null) =>
+        EvaluateCore(draftText, modelOutput, GuardPolicy.Condensation, targetLanguage);
 
     /// <summary>
     /// Source-referenced translation repair guard: the source line can legitimately require wording
     /// that differs sharply from the draft (a wrong draft is the thing being repaired), so the
-    /// polish edit-distance limit does not apply. Name/number checks still anchor on the draft.
+    /// polish edit-distance limit does not apply. Name/number checks still anchor on the draft,
+    /// and the drift check verifies the output lands in the target language rather than comparing
+    /// it to the draft, which may itself be in the wrong language.
     /// </summary>
-    public static QwenRefinementGuardResult EvaluateForTranslationRepair(string draftText, string modelOutput) =>
-        EvaluateCore(draftText, modelOutput, GuardPolicy.TranslationRepair);
+    public static QwenRefinementGuardResult EvaluateForTranslationRepair(string draftText, string modelOutput, string? targetLanguage = null) =>
+        EvaluateCore(draftText, modelOutput, GuardPolicy.TranslationRepair, targetLanguage);
 
     private enum GuardPolicy
     {
@@ -62,11 +64,12 @@ public static partial class QwenRefinementOutputGuard
         TranslationRepair
     }
 
-    private static QwenRefinementGuardResult EvaluateCore(string originalText, string modelOutput, GuardPolicy policy)
+    private static QwenRefinementGuardResult EvaluateCore(string originalText, string modelOutput, GuardPolicy policy, string? targetLanguage)
     {
         ArgumentNullException.ThrowIfNull(originalText);
         ArgumentNullException.ThrowIfNull(modelOutput);
 
+        int languageProfile = FunctionWordProfileIndex(targetLanguage);
         var corrections = new List<string>();
         string cleaned = CleanModelOutput(modelOutput, corrections);
         if (string.IsNullOrWhiteSpace(cleaned))
@@ -99,18 +102,17 @@ public static partial class QwenRefinementOutputGuard
             return Fallback(originalText, TextRefinementCorrectionCodes.LengthGuardTriggered);
         }
 
-        if (TriggersNameNumberGuard(originalText, cleaned))
+        if (TriggersNameNumberGuard(originalText, cleaned, languageProfile))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.NameNumberGuardTriggered);
         }
 
-        if (policy == GuardPolicy.Condensation && TriggersLexicalDriftGuard(originalText, cleaned))
+        if (policy == GuardPolicy.Condensation && TriggersLexicalDriftGuard(originalText, cleaned, languageProfile))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.LexicalDriftGuardTriggered);
         }
 
-        if (policy == GuardPolicy.TranslationRepair
-            && (TriggersScriptDrift(originalText, cleaned) || TriggersFunctionLanguageDrift(originalText, cleaned)))
+        if (policy == GuardPolicy.TranslationRepair && TriggersTargetLanguageDrift(cleaned, targetLanguage))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.LexicalDriftGuardTriggered);
         }
@@ -226,7 +228,7 @@ public static partial class QwenRefinementOutputGuard
     private static string NormalizeForEditDistance(string text) =>
         string.Join(" ", WordTokenRegex().Matches(text).Select(match => match.Value)).ToLowerInvariant();
 
-    private static bool TriggersNameNumberGuard(string originalText, string cleaned)
+    private static bool TriggersNameNumberGuard(string originalText, string cleaned, int languageProfile)
     {
         IReadOnlyList<string> originalNumbers = ExtractNumericTokens(originalText);
         IReadOnlyList<string> cleanedNumbers = ExtractNumericTokens(cleaned);
@@ -238,8 +240,8 @@ public static partial class QwenRefinementOutputGuard
         // Capitalization is a requested correction, not evidence of a new name.
         // Protect name-like words from either text by comparing their occurrences
         // against all words in the other text, independent of capitalization.
-        HashSet<string> protectedNames = ExtractNameLikeTokens(originalText)
-            .Concat(ExtractNameLikeTokens(cleaned))
+        HashSet<string> protectedNames = ExtractNameLikeTokens(originalText, languageProfile)
+            .Concat(ExtractNameLikeTokens(cleaned, languageProfile))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> originalNames = WordTokenRegex().Matches(originalText)
             .Select(match => match.Value).Where(protectedNames.Contains);
@@ -285,14 +287,15 @@ public static partial class QwenRefinementOutputGuard
             .Replace(" ", string.Empty, StringComparison.Ordinal)
             .TrimEnd('.', ';', ':');
 
-    private static IReadOnlyList<string> ExtractNameLikeTokens(string text)
+    private static IReadOnlyList<string> ExtractNameLikeTokens(string text, int languageProfile)
     {
         MatchCollection matches = NameLikeTokenRegex().Matches(text);
+        HashSet<string> stopwords = NameGuardStopwordsFor(languageProfile);
         var tokens = new List<string>(matches.Count);
         foreach (Match match in matches)
         {
             string normalized = NormalizeNameToken(match.Value);
-            if (!NameGuardStopwords.Contains(normalized))
+            if (!stopwords.Contains(normalized))
             {
                 tokens.Add(normalized);
             }
@@ -379,17 +382,52 @@ public static partial class QwenRefinementOutputGuard
         "dabei", "davon", "dafür", "dagegen", "daneben", "darunter", "darüber", "davor", "dahinter"
     };
 
-    private static readonly HashSet<string> NameGuardStopwords = new(
+    // Stopword sets are per target language: unioning all four would strip valid content words
+    // and names from unrelated languages ("car" is French for "because", "hat"/"man" are German,
+    // "Les"/"Son" are names in English). The union remains only as the fallback for targets
+    // outside the four profiled languages.
+    private static readonly HashSet<string>[] NameGuardStopwordsByProfile =
+    [
+        EnglishFunctionWords,
+        SpanishFunctionWords,
+        FrenchFunctionWords,
+        GermanFunctionWords
+    ];
+
+    private static readonly HashSet<string> NameGuardStopwordsAll = new(
         EnglishFunctionWords
             .Concat(SpanishFunctionWords)
             .Concat(FrenchFunctionWords)
             .Concat(GermanFunctionWords),
         StringComparer.Ordinal);
 
-    // Content words for the condensation drift check: the name-guard function words plus modal
-    // verbs (safe here because this set never feeds name detection) and a few low-information
-    // adverbs. Everything else counts as content.
-    private static readonly HashSet<string> ContentStopwords = new(NameGuardStopwords, StringComparer.Ordinal)
+    private static HashSet<string> NameGuardStopwordsFor(int languageProfile) =>
+        languageProfile >= 0 ? NameGuardStopwordsByProfile[languageProfile] : NameGuardStopwordsAll;
+
+    // Negation words are stored folded (diacritic-stripped, lowercase) because HasNegation
+    // folds tokens before lookup. They are function words, so they also join every profile's
+    // content stopwords: a dropped negator must not count as lost content.
+    private static readonly HashSet<string> NegationWords = new(StringComparer.Ordinal)
+    {
+        // English
+        "no", "not", "never", "none", "nobody", "nothing", "neither", "nor", "without",
+        "cannot", "can't", "don't", "doesn't", "didn't", "won't", "wouldn't", "shouldn't",
+        "couldn't", "isn't", "aren't", "wasn't", "weren't", "haven't", "hasn't", "hadn't",
+        "mustn't", "needn't", "ain't", "hardly", "scarcely", "barely", "seldom", "rarely",
+        // Spanish
+        "nunca", "jamas", "ni", "tampoco", "sin", "ningun", "ninguna", "ninguno", "ningunos",
+        "ningunas", "nada", "nadie",
+        // French
+        "ne", "pas", "non", "jamais", "rien", "personne", "aucun", "aucune", "guere",
+        // German
+        "nicht", "kein", "keine", "keinen", "keiner", "keinem", "keines", "nie", "niemals",
+        "ohne", "weder", "kaum", "selten"
+    };
+
+    // Content words for the condensation drift check: modal verbs (safe here because this set
+    // never feeds name detection), low-information adverbs, greetings and fillers. Everything
+    // else counts as content. Applied on top of each language's function-word profile.
+    private static readonly HashSet<string> ContentStopwordsExtras = new(StringComparer.Ordinal)
     {
         "will", "would", "can", "could", "shall", "should", "may", "might", "must",
         "very", "really", "quite", "rather", "pretty", "fairly", "simply", "merely",
@@ -406,7 +444,33 @@ public static partial class QwenRefinementOutputGuard
 
     // ContentWords folds diacritics before lookup, so the stopword sets need folded copies or
     // accented entries (además, für, très) would count as content.
-    private static readonly HashSet<string> ContentStopwordsFolded = FoldStopwords(ContentStopwords);
+    private static readonly HashSet<string>[] ContentStopwordsByProfile = BuildContentStopwordsByProfile();
+
+    private static readonly HashSet<string> ContentStopwordsAll = new(
+        ContentStopwordsByProfile.SelectMany(static set => set),
+        StringComparer.Ordinal);
+
+    private static HashSet<string>[] BuildContentStopwordsByProfile()
+    {
+        HashSet<string>[] profiles =
+        [
+            FoldStopwords(EnglishFunctionWords),
+            FoldStopwords(SpanishFunctionWords),
+            FoldStopwords(FrenchFunctionWords),
+            FoldStopwords(GermanFunctionWords)
+        ];
+        HashSet<string> extras = FoldStopwords(ContentStopwordsExtras);
+        extras.UnionWith(NegationWords);
+        for (int index = 0; index < profiles.Length; index++)
+        {
+            profiles[index].UnionWith(extras);
+        }
+
+        return profiles;
+    }
+
+    private static HashSet<string> ContentStopwordsFor(int languageProfile) =>
+        languageProfile >= 0 ? ContentStopwordsByProfile[languageProfile] : ContentStopwordsAll;
 
     // Words shared across profiles (no, si, es, la, en) carry no language signal, so each
     // profile keeps only its exclusive words before voting.
@@ -454,16 +518,19 @@ public static partial class QwenRefinementOutputGuard
     // Condensation must not silently change language or message: reject output whose script
     // profile differs from the draft in either direction (en -> zh, zh -> en), whose dominant
     // function-word language differs (es -> en even when cognates survive), or that shares
-    // almost no content words with the draft.
-    private static bool TriggersLexicalDriftGuard(string draftText, string cleaned)
+    // almost no content words with the draft. A negation flip is only unambiguous when every
+    // draft content word survives: if the negated clause itself was condensed away, the
+    // missing negator is expected rather than drift.
+    private static bool TriggersLexicalDriftGuard(string draftText, string cleaned, int languageProfile)
     {
-        if (TriggersScriptDrift(draftText, cleaned) || TriggersFunctionLanguageDrift(draftText, cleaned))
+        if (TriggersScriptDrift(draftText, cleaned)
+            || TriggersFunctionLanguageDrift(draftText, cleaned))
         {
             return true;
         }
 
-        HashSet<string> draftWords = ContentWords(draftText);
-        HashSet<string> outputWords = ContentWords(cleaned);
+        HashSet<string> draftWords = ContentWords(draftText, languageProfile);
+        HashSet<string> outputWords = ContentWords(cleaned, languageProfile);
         if (draftWords.Count == 0 && outputWords.Count == 0)
         {
             return false;
@@ -472,11 +539,21 @@ public static partial class QwenRefinementOutputGuard
         int shared = draftWords.Count(word => outputWords.Contains(word));
         if (draftWords.Count < 3)
         {
-            return shared == 0;
+            if (shared == 0)
+            {
+                return true;
+            }
+        }
+        else
+        {
+            int required = Math.Max(2, (int)Math.Ceiling(draftWords.Count * MinimumContentWordOverlap));
+            if (shared < required)
+            {
+                return true;
+            }
         }
 
-        int required = Math.Max(2, (int)Math.Ceiling(draftWords.Count * MinimumContentWordOverlap));
-        return shared < required;
+        return shared == draftWords.Count && TriggersNegationFlip(draftText, cleaned);
     }
 
     private static bool TriggersScriptDrift(string draftText, string cleaned) =>
@@ -527,6 +604,88 @@ public static partial class QwenRefinementOutputGuard
         return tied ? -1 : best;
     }
 
+    // Repair output must land in the TARGET language, not merely differ from the draft: a
+    // wrong-language draft is exactly what repair exists to fix, so comparing draft to output
+    // would reject the correct answer. The function-word vote covers en/es/fr/de; the script
+    // mask covers the other tracked languages; unmapped targets abstain entirely.
+    private static bool TriggersTargetLanguageDrift(string cleaned, string? targetLanguage)
+    {
+        int profile = FunctionWordProfileIndex(targetLanguage);
+        if (profile >= 0)
+        {
+            int outputLanguage = DominantFunctionWordIndex(cleaned);
+            if (outputLanguage >= 0 && outputLanguage != profile)
+            {
+                return true;
+            }
+        }
+
+        int expectedMask = ExpectedScriptMaskFor(targetLanguage);
+        return expectedMask != 0 && (ScriptMask(cleaned) & expectedMask) == 0;
+    }
+
+    private static int FunctionWordProfileIndex(string? targetLanguage)
+    {
+        string? language = NormalizeLanguageTag(targetLanguage);
+        return language switch
+        {
+            "en" => 0,
+            "es" => 1,
+            "fr" => 2,
+            "de" => 3,
+            _ => -1
+        };
+    }
+
+    private static int ExpectedScriptMaskFor(string? targetLanguage)
+    {
+        string? language = NormalizeLanguageTag(targetLanguage);
+        return language switch
+        {
+            "zh" => CjkScript,
+            "ja" => CjkScript | KanaScript,
+            "ko" => HangulScript,
+            "ru" or "uk" or "bg" or "mk" or "sr" => CyrillicScript,
+            "ar" or "fa" or "ur" => ArabicScript,
+            "hi" or "mr" or "ne" => DevanagariScript,
+            "th" => ThaiScript,
+            _ => 0
+        };
+    }
+
+    private static string? NormalizeLanguageTag(string? targetLanguage)
+    {
+        if (string.IsNullOrWhiteSpace(targetLanguage))
+        {
+            return null;
+        }
+
+        string language = targetLanguage.Trim().ToLowerInvariant();
+        int separator = language.IndexOf('-');
+        if (separator < 0)
+        {
+            separator = language.IndexOf('_');
+        }
+
+        return separator >= 0 ? language[..separator] : language;
+    }
+
+    private static bool TriggersNegationFlip(string draftText, string cleaned) =>
+        HasNegation(draftText) != HasNegation(cleaned);
+
+    private static bool HasNegation(string text)
+    {
+        foreach (Match match in WordTokenRegex().Matches(text))
+        {
+            if (NegationWords.Contains(StripDiacritics(match.Value).ToLowerInvariant()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static int ScriptMask(string text)
     {
         int mask = 0;
@@ -569,20 +728,72 @@ public static partial class QwenRefinementOutputGuard
         return mask;
     }
 
-    private static HashSet<string> ContentWords(string text)
+    private static HashSet<string> ContentWords(string text, int languageProfile)
     {
+        HashSet<string> stopwords = ContentStopwordsFor(languageProfile);
         var words = new HashSet<string>(StringComparer.Ordinal);
         foreach (Match match in WordTokenRegex().Matches(text))
         {
-            string word = StripDiacritics(match.Value).ToLowerInvariant();
-            if (word.Length > 1 && !ContentStopwordsFolded.Contains(word))
-            {
-                words.Add(word);
-            }
+            AddContentWords(match.Value, stopwords, words);
         }
 
         return words;
     }
+
+    private static void AddContentWords(string token, HashSet<string> stopwords, HashSet<string> words)
+    {
+        if (!ContainsWideScriptChar(token))
+        {
+            AddContentWord(token, stopwords, words);
+            return;
+        }
+
+        // Unspaced scripts tokenize as a single run, so overlap would be all-or-nothing.
+        // Count each ideograph/kana as its own unit; Latin/digit fragments stay whole words.
+        var buffer = new StringBuilder();
+        foreach (Rune rune in token.EnumerateRunes())
+        {
+            if (IsWideScriptChar(rune.Value))
+            {
+                FlushContentBuffer(buffer, stopwords, words);
+                words.Add(rune.ToString());
+            }
+            else
+            {
+                buffer.Append(rune);
+            }
+        }
+
+        FlushContentBuffer(buffer, stopwords, words);
+    }
+
+    private static void FlushContentBuffer(StringBuilder buffer, HashSet<string> stopwords, HashSet<string> words)
+    {
+        if (buffer.Length == 0)
+        {
+            return;
+        }
+
+        AddContentWord(buffer.ToString(), stopwords, words);
+        buffer.Clear();
+    }
+
+    private static void AddContentWord(string word, HashSet<string> stopwords, HashSet<string> words)
+    {
+        string folded = StripDiacritics(word).ToLowerInvariant();
+        if (folded.Length > 1 && !stopwords.Contains(folded))
+        {
+            words.Add(folded);
+        }
+    }
+
+    private static bool ContainsWideScriptChar(string token) => token.Any(static c => IsWideScriptChar(c));
+
+    // CJK ideographs and kana carry no word spacing; Hangul is excluded because Korean text is
+    // already space-separated into word-like tokens.
+    private static bool IsWideScriptChar(int code) =>
+        code is >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF
+            or >= 0x3040 and <= 0x30FF or >= 0x31F0 and <= 0x31FF;
 
     private static string StripDiacritics(string text)
     {

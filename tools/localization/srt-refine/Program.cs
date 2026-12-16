@@ -287,11 +287,12 @@ internal static class Program
                 int timingIndex = timingLines[cueIndex];
                 int textEnd = cueIndex + 1 < timingLines.Length ? timingLines[cueIndex + 1] : block.Count;
                 // In a merged block the next cue's index line sits immediately before its timing
-                // line; keep it out of this cue's text.
+                // line; keep it out of this cue's text. Only strip when the line matches the
+                // expected sequential cue number -- a missing index must not eat real text.
                 if (cueIndex + 1 < timingLines.Length
                     && textEnd > timingIndex + 1
-                    && block[textEnd - 1].Length > 0
-                    && block[textEnd - 1].All(char.IsDigit))
+                    && int.TryParse(block[textEnd - 1], out int nextCueIndex)
+                    && nextCueIndex == cues.Count + 2)
                 {
                     textEnd--;
                 }

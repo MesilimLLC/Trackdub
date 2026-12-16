@@ -235,6 +235,53 @@ public sealed class QwenRefinementOutputGuardTests
     }
 
     [Fact]
+    public void EvaluateForCondensation_rejects_a_negation_flip_on_a_short_draft()
+    {
+        // "no"/"yes" are both stopwords, so content overlap sees only the shared name;
+        // the polarity flip must be caught explicitly.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation("no Maria", "yes Maria");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_accepts_cjk_rewording_with_shared_characters()
+    {
+        // Unspaced CJK tokenizes as one run; per-character overlap still finds the
+        // shared characters instead of comparing a single all-or-nothing token.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "会议在中午举行", "中午开会", "zh");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("中午开会", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_scopes_stopwords_to_the_target_language()
+    {
+        // "car" is a French function word (because) but English content; unioning the
+        // profiles would strip it and reject a valid condensation.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "the car is in the shop", "the car is in the store", "en");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("the car is in the store", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_protects_names_from_other_language_stopwords()
+    {
+        // "Les" is a French function word but a plausible name in English text; the
+        // unioned stopword set would strip it and let its deletion pass.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "Les arrived early today", "arrived early today", "en");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.NameNumberGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
     public void EvaluateForCondensation_keeps_a_short_draft_anchor_word()
     {
         QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation("big dog", "dog");
@@ -252,14 +299,60 @@ public sealed class QwenRefinementOutputGuardTests
     }
 
     [Fact]
-    public void EvaluateForTranslationRepair_rejects_output_in_another_language()
+    public void EvaluateForTranslationRepair_rejects_output_outside_the_target_language()
     {
+        // The draft is Spanish but the target is Spanish: an English rewrite is drift.
         QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
-            "el costo total es alto", "the total cost is high");
+            "el costo total es alto", "the total cost is high", "es");
 
         Assert.False(result.Accepted);
         Assert.Equal("el costo total es alto", result.DisplayedText);
         Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_a_repair_into_the_target_language()
+    {
+        // A Spanish draft repaired into English is correct when the target is English:
+        // the draft may itself be in the wrong language, so draft-vs-output comparison
+        // must not veto it.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "el costo total es alto", "the total cost is high", "en");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("the total cost is high", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_rejects_output_missing_the_target_script()
+    {
+        // zh target requires CJK output; a Latin-script repair abstains on function words
+        // but fails the script check.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "the meeting is at noon", "the meeting is at noon", "zh");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_output_in_the_target_script()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "the meeting is at noon", "会议在中午举行", "zh");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("会议在中午举行", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_without_a_target_abstains_from_language_checks()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "el costo total es alto", "the total cost is high");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("the total cost is high", result.DisplayedText);
     }
 
     [Fact]
