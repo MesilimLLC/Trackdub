@@ -79,7 +79,7 @@ Sources: [install](https://learn.microsoft.com/windows/ai/new-windows-ml/initial
 
 ## Updating EPs and minimum versions
 
-Catalog EPs update automatically in the background (Microsoft Store acquisition for Windows ML 2.5.96+; Windows Update for 2.4.89 and earlier). `EnsureReadyAsync()` and `EnsureAndRegisterCertifiedAsync()` download an EP only if it isn't installed or the installed version is below the minimum in the Windows ML catalog. Otherwise they load the installed version without checking for a newer one.
+Catalog EPs update automatically in the background (Microsoft Store acquisition for Windows ML 2.5.96+; Windows Update for 2.4.89 and earlier). `EnsureReadyAsync()` and `EnsureAndRegisterCertifiedAsync()` download an EP only if it isn't installed or the installed version is below the minimum in the Windows ML catalog. Otherwise they use the installed version without checking for a newer one.
 
 Programmatic update APIs require **Windows ML 2.9.42-experimental or later**:
 
@@ -139,14 +139,23 @@ foreach (ExecutionProvider provider in catalog.FindAllProviders())
 
 ```csharp
 ExecutionProviderReadyResult result = await provider.TryUpdateAndEnsureReadyAsync();
-if (result.Status == ExecutionProviderReadyResultState.SuccessWithoutUpdate)
+switch (result.Status)
 {
-    // Ready at the installed version; ExtendedError says why it was not updated.
-    log($"{provider.Name}: not updated: 0x{result.ExtendedError?.HResult:X8}");
-}
-if (result.Status != ExecutionProviderReadyResultState.Failure)
-{
-    provider.TryRegister();
+    case ExecutionProviderReadyResultState.Success:
+        provider.TryRegister();
+        break;
+    case ExecutionProviderReadyResultState.SuccessWithoutUpdate:
+        // Ready at the installed version; ExtendedError says why it was not updated.
+        log($"{provider.Name}: not updated: 0x{result.ExtendedError?.HResult:X8}");
+        provider.TryRegister();
+        break;
+    case ExecutionProviderReadyResultState.InProgress:
+        // The update has not finished; retry later instead of registering now.
+        log($"{provider.Name}: update still in progress");
+        break;
+    default:
+        log($"{provider.Name}: 0x{result.ExtendedError?.HResult:X8} {result.DiagnosticText}");
+        break;
 }
 
 // Or require a minimum version:

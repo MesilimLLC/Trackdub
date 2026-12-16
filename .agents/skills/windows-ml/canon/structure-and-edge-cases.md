@@ -30,7 +30,7 @@ Microsoft separates the current supported release from historical, preview and e
 
 ## Offline and managed environments
 
-In Windows ML 2.4.89 and earlier (Windows Update acquisition), pending reboots, paused Windows Update and enterprise policy can block EP downloads. Windows ML 2.5.96+ acquires catalog EPs through the Microsoft Store, and Learn documents managed-device support from 2.5.96 onward. For offline, restricted or strict-version environments, Microsoft describes bundled/hybrid sourcing; the app owns bundled compatibility validation. Do not silently change update policy while diagnosing. [Download failures](https://learn.microsoft.com/windows/ai/new-windows-ml/execution-provider-errors), [sourcing](https://learn.microsoft.com/windows/ai/new-windows-ml/windows-ml-eps-vs-bring-your-own).
+Windows ML 2.5.96+ acquires catalog EPs through the Microsoft Store; Learn reports no known acquisition issues for those versions. For Windows ML 2.4.89 and earlier (Windows Update acquisition), Learn lists pending reboots, paused Windows Update and enterprise policy on managed devices as download blockers. For offline, restricted or strict-version environments, Microsoft describes bundled/hybrid sourcing; the app owns bundled compatibility validation. Do not silently change update policy while diagnosing. [Download failures](https://learn.microsoft.com/windows/ai/new-windows-ml/execution-provider-errors), [sourcing](https://learn.microsoft.com/windows/ai/new-windows-ml/windows-ml-eps-vs-bring-your-own).
 
 ## Cache validity has two dimensions
 

@@ -3,12 +3,13 @@
 - Status: Accepted
 - Date: 2026-05-23
 - Supersedes in part: [ADR-0001](ADR-0001-winui3-windows-ml.md) (DirectML-as-baseline wording only)
+- Update note (2026-12-16): Microsoft Learn now marks `MIGraphXExecutionProvider` deprecated in Windows ML 2.x, recommends `AMDGPUExecutionProvider`, and plans MIGraphX retirement with a new Windows ML major release. This ADR predates that change; its MIGraphX ordering and device-policy wording record the 2026-05-23 decision only. See [Windows ML execution providers](https://learn.microsoft.com/windows/ai/new-windows-ml/supported-execution-providers).
 
 ## Context
 
 Microsoft positions **Windows ML** as the forward path for Windows ONNX Runtime deployments. The ONNX Runtime shipped with Windows ML supports explicit execution provider (EP) selection and optional device policies (`MAX_PERFORMANCE`, `PREFER_NPU`, `MAX_EFFICIENCY`, and others). Microsoft recommends starting with **explicit EP selection** for predictability, then experimenting with device policies.
 
-**DirectML** remains supported under sustained engineering, but new feature work has moved to Windows ML. Windows ML still includes CPU and DirectML legacy providers, and adds dynamic provider acquisition and registration for certified vendor EPs (for example AMD MIGraphX, Intel OpenVINO, Qualcomm QNN, and AMD VitisAI). NVIDIA TensorRT RTX is handled separately as the standalone ONNX Runtime EP ABI plugin.
+**DirectML** remains supported under sustained engineering, but new feature work has moved to Windows ML. Windows ML still includes CPU and DirectML legacy providers, and adds dynamic provider acquisition and registration for certified vendor EPs (for example AMD MIGraphX (now deprecated; see update note), Intel OpenVINO, Qualcomm QNN, and AMD VitisAI). NVIDIA TensorRT RTX is handled separately as the standalone ONNX Runtime EP ABI plugin.
 
 Trackdub already implements much of this layering in `Trackdub.Inference.Onnx` (Windows ML bootstrap, catalog EP registration, TRT RTX plugin registration, smoke tests, fallback chains). Product language and some planning documents still describe DirectML as the centerpiece Windows GPU strategy. That mismatch confuses agents, contributors, and users.
 
@@ -20,7 +21,7 @@ On Windows, Trackdub treats **Windows ML as the ONNX integration surface**, not 
 
 2. **TensorRT RTX plugin route** — `ExecutionProviderKind.TensorRTRtx` is the standalone ORT EP ABI plugin route on Windows. Trackdub locates a bundle containing `onnxruntime_providers_nv_tensorrt_rtx.dll`, `tensorrt_rtx_1_7.dll`, and `tensorrt_onnxparser_rtx_1_7.dll`; registers the plugin with `OrtEnv.RegisterExecutionProviderLibrary`; enumerates `OrtEnv.GetEpDevices()`; and appends the `NvTensorRTRTXExecutionProvider` GPU device explicitly. It does not call Windows ML `ExecutionProvider.TryRegister`, `EnsureAndRegisterCertifiedAsync`, or `SetEpSelectionPolicy` for TRT RTX.
 
-3. **Preferred acceleration** — Where a model and stage allow it, prefer **TensorRT RTX plugin** or certified catalog execution providers (for example `Migraphx`) before generic GPU fallback. Global milestone probe order in `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` reflects this: TensorRT RTX → MIGraphX → native TensorRT/CUDA (Linux or advanced Windows) → DirectML → CPU.
+3. **Preferred acceleration** — Where a model and stage allow it, prefer **TensorRT RTX plugin** or certified catalog execution providers (for example `Migraphx`, now deprecated; see update note) before generic GPU fallback. Global milestone probe order in `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` reflects this: TensorRT RTX → MIGraphX → native TensorRT/CUDA (Linux or advanced Windows) → DirectML → CPU.
 
 4. **DirectML as legacy GPU fallback** — `ExecutionProviderKind.DirectMl` uses the Windows ML **packaged DirectML route** (`WindowsMlProviderRegistrationRoute.PackagedDirectMl`). It is a supported compatibility fallback when catalog/plugin/vendor EPs are unavailable or fail smoke tests—not the primary forward acceleration strategy.
 
@@ -46,7 +47,7 @@ Positive:
 
 - Aligns documentation and UI copy with Microsoft's Windows ML direction and with existing implementation seams.
 - Preserves predictability: explicit EP selection and smoke tests before claiming GPU readiness.
-- Keeps vendor EP investment (TensorRT RTX plugin, MIGraphX catalog) as first-class without pretending DirectML is the modern default.
+- Keeps vendor EP investment (TensorRT RTX plugin, MIGraphX catalog) as first-class without pretending DirectML is the modern default. MIGraphX catalog routing is now deprecated in Windows ML 2.x; see update note.
 
 Negative:
 
@@ -61,7 +62,7 @@ Negative:
 
 ## Device policies (Phase 3)
 
-Optional advanced studio setting `WindowsMlExecutionDevicePolicy` (default `Explicit`). Non-default values call `SessionOptions.SetEpSelectionPolicy` for Windows ML catalog/device-policy routes (`DirectMl`, `Migraphx`) and skip explicit catalog-device append. TensorRT RTX plugin and native CUDA/TensorRT on Windows ignore device policy. Details: [windows-ml-phase-3-device-policies.md](../reference/windows-ml-phase-3-device-policies.md).
+Optional advanced studio setting `WindowsMlExecutionDevicePolicy` (default `Explicit`). Non-default values call `SessionOptions.SetEpSelectionPolicy` for Windows ML catalog/device-policy routes (`DirectMl`, `Migraphx`) and skip explicit catalog-device append. TensorRT RTX plugin and native CUDA/TensorRT on Windows ignore device policy. Details: [windows-ml-phase-3-device-policies.md](../reference/windows-ml-phase-3-device-policies.md). (`Migraphx` is deprecated in Windows ML 2.x; see update note.)
 
 ## Future work
 

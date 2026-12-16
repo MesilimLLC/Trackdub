@@ -272,7 +272,7 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Setup:**
   - OS and GPU: Windows 11 Pro 10.0.26300; NVIDIA GeForce RTX 5070, driver 32.0.16.2147.
   - Packages: Windows ML 2.6.93 (ORT 1.30.1); System.Drawing.Common 8.0.31; .NET SDK 11.0.101 / runtime 8.0.34.
-  - Model or export: `resnet50-v2-7.onnx` (SHA-256 `79102261…F31`, 102 MB) from the Microsoft Learn walkthrough; synthetic 320×240 PNG generated for this run.
+  - Model or export: `resnet50-v2-7.onnx` (SHA-256 `79102261eb6e5fd7af5d27f41316293e388c5cb691e5d25bfb035c4f64fefe31`, 102 MB) from the Microsoft Learn walkthrough; synthetic 320×240 PNG generated for this run.
   - How run: standalone ResNetWalkthrough sample, `.agents/skills/windows-ml/samples/ResNetWalkthrough/`, after updating the package pin to 2.6.93 and re-evaluating `packages.lock.json`.
 - **Result:**
   - `dotnet build -c Release -m:1`: 0 warnings, 0 errors. No-argument run returned exit code 2.
@@ -289,3 +289,22 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Cause confidence:** not applicable.
 - **Status:** current, as a baseline for comparison only.
 - **Acted on in:** sample pin in `ResNetWalkthrough.csproj` (2.6.93), `packages.lock.json`, sample `README.md` and `runtime-validation.md`.
+
+### O-20. ResNet TensorRT RTX and cache paths on Windows ML 2.6.93
+
+- **Observed:** 2026-12-16, Freebuff (Buffy) session.
+- **Setup:**
+  - OS and GPU: Windows 11 Pro 10.0.26300; NVIDIA GeForce RTX 5070, driver 32.0.16.2147.
+  - Packages: Windows ML 2.6.93 (ORT 1.30.1); System.Drawing.Common 8.0.31; .NET SDK 11.0.101 / runtime 8.0.34. Installed TRT-RTX EP packages: `Microsoft.WinML.NVIDIA.TRT-RTX.EP.2` and `Microsoft.WinML.NVIDIA.TRT-RTX.EP.Framework.2` 2.50.53.0 (newer than 2.30.49.0 in O-13).
+  - Model or export: `resnet50-v2-7.onnx` (SHA-256 `79102261eb6e5fd7af5d27f41316293e388c5cb691e5d25bfb035c4f64fefe31`, 102 MB) from the Microsoft Learn walkthrough; a new synthetic 320×240 PNG (SHA-256 `ff8ec99fa8e154d95a0111e6a7963d48afd8fd9cef1a60443d93dfd07d3a1479`) different from the O-19 image.
+  - How run: standalone ResNetWalkthrough sample, `.agents/skills/windows-ml/samples/ResNetWalkthrough/`, rebuilt in Release against the 2.6.93 pin (locked restore; 0 warnings, 0 errors); sample cache absent before the runs.
+- **Result:**
+  - DirectML `--cache` (`DmlExecutionProvider`, GPU device 0): exit 0. Logged `Using original model; no unvalidated compiled artifact was selected.` Top five: `722: 65.6405%`, `417: 5.6838%`, `818: 2.4922%`, `950: 2.4372%`, `951: 1.7220%`. The cache held an unpublished generation directory (compiled `model.onnx`, 102,443,906 bytes) with no `validated.txt`.
+  - TensorRT RTX uncached (`NvTensorRtRtxExecutionProvider`, GPU device 0, no `--download`): exit 0. Catalog reported `NvTensorRTRTXExecutionProvider: NotReady`; preparation and registration succeeded. Dynamic-shape profile warnings appeared in native diagnostics; top five: `722: 65.5129%`, `417: 5.6971%`, `818: 2.4940%`, `950: 2.4286%`, `951: 1.7428%`.
+  - TensorRT RTX `--cache`, first run: exit 0. Logged `Compiled-model compatibility: EP_SUPPORTED_OPTIMAL` and `Compiled artifact validated; published cache index.` The published generation directory holds `model.onnx` (1,202 bytes), an `.engine` sidecar (103,471,356 bytes) and `validated.txt`; top five: `722: 65.5782%`, `417: 5.6902%`, `818: 2.5020%`, `950: 2.4409%`, `951: 1.7179%`.
+  - TensorRT RTX `--cache`, new process (no `--download`): exit 0. Logged `Compiled-model compatibility: EP_SUPPORTED_OPTIMAL` and `Reusing source-matched, EP-validated compiled model.` Printed top-five scores matched the first cached run; cache file times were unchanged.
+  - All four runs returned the same top-five class indices (722, 417, 818, 950, 951); scores differed across backends and engine builds.
+- **Reproduced:** Once per path (four runs) with the same model and image. No labeled accuracy evaluation; no per-node placement trace.
+- **Cause confidence:** not applicable.
+- **Status:** current, as a validation baseline for Windows ML 2.6.93.
+- **Acted on in:** `samples/ResNetWalkthrough/runtime-validation.md` and sample `README.md`.

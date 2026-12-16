@@ -2,7 +2,7 @@
 
 Tier 2. Observed in package contents and nuspec metadata, not stated on Microsoft Learn. Each fact holds for the package version named. Re-inspect the package after any version change, because names, layouts and dependencies can move.
 
-Checked 2026-10-10; re-verified and extended 2026-12-16 in the local NuGet cache (`B:\NuGet`).
+Checked 2026-10-10; re-verified and extended 2026-12-16 in the local NuGet global-packages cache.
 
 ## Microsoft.Windows.AI.MachineLearning 2.4.89
 

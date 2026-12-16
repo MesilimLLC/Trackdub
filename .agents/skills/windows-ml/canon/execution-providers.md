@@ -56,7 +56,7 @@ For setup, use [model configuration](model-setup-and-configuration.md). Microsof
 
 ## EP preparation, updates and minimum versions
 
-`EnsureReadyAsync()` and `EnsureAndRegisterCertifiedAsync()` download an EP only if it is not installed or the installed version is below the minimum in the Windows ML catalog; otherwise they load the installed version without checking for a newer one. Programmatic updates require Windows ML 2.9.42-experimental or later: `TryUpdateAndEnsureReadyAsync()`, `EnsureReadyAsync(minimumVersion)`, and `UpdateAndRegisterCertifiedAsync()`. See [deployment and lifecycle](deployment-and-lifecycle.md#updating-eps-and-minimum-versions). [Update EPs](https://learn.microsoft.com/windows/ai/new-windows-ml/update-execution-providers).
+`EnsureReadyAsync()` and `EnsureAndRegisterCertifiedAsync()` download an EP only if it is not installed or the installed version is below the minimum in the Windows ML catalog; otherwise they use the installed version without checking for a newer one. Programmatic updates require Windows ML 2.9.42-experimental or later: `TryUpdateAndEnsureReadyAsync()`, `EnsureReadyAsync(minimumVersion)`, and `UpdateAndRegisterCertifiedAsync()`. See [deployment and lifecycle](deployment-and-lifecycle.md#updating-eps-and-minimum-versions). [Update EPs](https://learn.microsoft.com/windows/ai/new-windows-ml/update-execution-providers).
 
 ## Licensing and scope
 
