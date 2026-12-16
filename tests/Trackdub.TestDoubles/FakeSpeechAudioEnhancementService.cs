@@ -23,6 +23,8 @@ public sealed class FakeSpeechAudioEnhancementService : ISpeechAudioEnhancementS
 
     public string? SelectedExecutionProvider { get; set; }
 
+    public SpeechAudioEnhancementBackend Backend { get; set; } = SpeechAudioEnhancementBackend.Ffmpeg;
+
     public async Task<SpeechAudioEnhancementResult> EnhanceAsync(
         SpeechAudioEnhancementRequest request,
         CancellationToken cancellationToken)
@@ -72,6 +74,7 @@ public sealed class FakeSpeechAudioEnhancementService : ISpeechAudioEnhancementS
             SampleRate,
             ChannelCount,
             SampleFrames,
+            Backend: Backend,
             SelectedExecutionProvider: SelectedExecutionProvider);
     }
 }

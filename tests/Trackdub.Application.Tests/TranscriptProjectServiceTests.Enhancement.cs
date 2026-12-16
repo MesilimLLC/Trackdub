@@ -351,6 +351,48 @@ public partial class TranscriptProjectServiceTests
     }
 
     [Fact]
+    public async Task SpeechAudioEnhancement_does_not_reuse_unknown_selection_for_hard_pin()
+    {
+        string tempDirectory = CreateTempDirectory();
+        string sourcePath = Path.Join(tempDirectory, "sample.mp4");
+        await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], TestContext.Current.CancellationToken);
+
+        var enhancementService = new FakeSpeechAudioEnhancementService
+        {
+            Backend = SpeechAudioEnhancementBackend.DeepFilterNet,
+        };
+        FakeServiceScope scope = CreateScope(
+            tempDirectory,
+            speechAudioEnhancementService: enhancementService,
+            enableSpeechEnhancement: true);
+        InferenceModelPreferences preferences = CreateSpeechEnhancementPin(ExecutionProviderKind.Cuda);
+        TranscriptProjectState created = await scope.Service.CreateAsync(
+            new CreateTranscriptProjectRequest(
+                "Speech Enhancement Unknown Selection Test",
+                sourcePath,
+                EnableSpeakerDiarization: false,
+                ModelPreferences: preferences),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, enhancementService.CallCount);
+        StageRunRecord firstRun = Assert.Single(
+            created.StageRuns,
+            run => run.StageName == StageNames.SpeechEnhancement && run.Status == StageRunStatus.Completed);
+        Assert.Equal("cuda", firstRun.RuntimeInfo?.RequestedProvider);
+        Assert.Equal("unknown", firstRun.RuntimeInfo?.SelectedProvider);
+
+        await scope.Workspace.RunTranscriptStageAsync(
+            StageNames.Asr,
+            new TranscriptRunOptions
+            {
+                EnableSpeakerDiarization = false,
+                ModelPreferences = preferences,
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, enhancementService.CallCount);
+    }
+
+    [Fact]
     public async Task SpeechAudioEnhancement_does_not_reuse_processed_audio_predating_accepted_enhancement_run()
     {
         string tempDirectory = CreateTempDirectory();

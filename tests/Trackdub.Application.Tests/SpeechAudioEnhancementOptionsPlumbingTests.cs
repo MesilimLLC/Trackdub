@@ -163,6 +163,29 @@ public sealed class SpeechAudioEnhancementOptionsPlumbingTests
     }
 
     [Fact]
+    public async Task StageHandler_RecordsUnknownSelection_WhenDeepFilterNetReportsNone()
+    {
+        var enhancementService = new FakeSpeechAudioEnhancementService
+        {
+            Backend = SpeechAudioEnhancementBackend.DeepFilterNet,
+        };
+        (SpeechAudioEnhancementStageHandler handler, SpeechAudioEnhancementStageRequest request) =
+            CreateHandler(
+                enhancementService,
+                settingsService: null,
+                preferredExecutionProvider: ExecutionProviderKind.Cuda,
+                requirePreferredExecutionProvider: true);
+
+        SpeechAudioEnhancementStageResult result = await handler.HandleAsync(
+            request,
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result.StageRun.RuntimeInfo);
+        Assert.Equal("cuda", result.StageRun.RuntimeInfo!.RequestedProvider);
+        Assert.Equal("unknown", result.StageRun.RuntimeInfo.SelectedProvider);
+    }
+
+    [Fact]
     public async Task StageHandler_StageRequestProviderOverridesSettings()
     {
         var settingsService = new FixedStudioSettingsService(
