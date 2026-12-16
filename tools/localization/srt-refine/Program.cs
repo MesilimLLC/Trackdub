@@ -219,5 +219,5 @@ internal static class Program
     }
 
     private static double Seconds(string h, string m, string s, string ms) =>
-        int.Parse(h) * 3600 + int.Parse(m) * 60 + int.Parse(s) + int.Parse(ms.PadRight(3, '0')[..3]) / 1000.0;
+        (int.Parse(h) * 3600) + (int.Parse(m) * 60) + int.Parse(s) + (int.Parse(ms.PadRight(3, '0')[..3]) / 1000.0);
 }
