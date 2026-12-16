@@ -375,6 +375,77 @@ public sealed class InferenceRetryPolicyTests
     }
 
     [Fact]
+    public void Binding_retry_retries_transient_staging_failure()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions();
+        using OrtIoBinding binding = session.CreateIoBinding();
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+        using OrtValue staged = OrtValue.CreateTensorValueFromMemory(new[] { 7f }, new long[] { 1 });
+        int stagingCalls = 0;
+
+        // Staging runs inside the retried attempt: the first beforeRun throws a transient
+        // ORT error, the second binds the known input, and the run must consume it.
+        session.RunWithBindingRetry(
+            runOptions,
+            binding,
+            cancellationToken: CancellationToken.None,
+            beforeRun: () =>
+            {
+                stagingCalls++;
+                if (stagingCalls == 1)
+                {
+                    throw CreateOnnxRuntimeException("transient staging failure");
+                }
+
+                binding.BindInput("x", staged);
+            });
+
+        Assert.Equal(2, stagingCalls);
+
+        OrtValue[] outputs = [.. binding.GetOutputValues()];
+        try
+        {
+            Assert.Equal(7f, outputs[0].GetTensorDataAsSpan<float>()[0]);
+        }
+        finally
+        {
+            foreach (OrtValue output in outputs) output.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Binding_names_retry_retries_transient_staging_failure()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions();
+        using OrtIoBinding binding = session.CreateIoBinding();
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+        using OrtValue staged = OrtValue.CreateTensorValueFromMemory(new[] { 9f }, new long[] { 1 });
+        int stagingCalls = 0;
+
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs =
+            session.RunWithBindingAndNamesRetry(
+                runOptions,
+                binding,
+                ["y"],
+                cancellationToken: CancellationToken.None,
+                beforeRun: () =>
+                {
+                    stagingCalls++;
+                    if (stagingCalls == 1)
+                    {
+                        throw CreateOnnxRuntimeException("transient staging failure");
+                    }
+
+                    binding.BindInput("x", staged);
+                });
+
+        Assert.Equal(2, stagingCalls);
+        Assert.Equal(9f, outputs.First().AsTensor<float>()[0]);
+    }
+
+    [Fact]
     public void RetryOnTransient_returns_result_after_transient_failure()
     {
         using var session = new InferenceSession(IdentityOnnxModel);
@@ -442,33 +513,52 @@ public sealed class InferenceRetryPolicyTests
         using var attemptFailed = new ManualResetEventSlim();
         int calls = 0;
 
-        // Cancel once the first transient failure has been classified and the policy is
-        // inside its 50 ms backoff wait — the throw-to-filter path is synchronous, so a
-        // short delay after the signal lands the cancellation inside the wait window.
+        // Whichever side of the backoff the cancellation lands on, the contract is the
+        // same: OperationCanceledException. A second attempt that starts before the
+        // cancel is observed parks on the token, so a starved canceller thread cannot
+        // race the 50 ms backoff window into an extra completed attempt.
         var canceller = new Thread(() =>
         {
             attemptFailed.Wait();
-            Thread.Sleep(20);
-            cts.Cancel();
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         })
         {
             IsBackground = true
         };
         canceller.Start();
 
-        Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
+        try
         {
-            calls++;
-            if (calls == 1)
+            Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
             {
-                attemptFailed.Set();
-            }
+                calls++;
+                if (calls == 1)
+                {
+                    attemptFailed.Set();
+                    session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
+                }
 
-            session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
-            return calls;
-        }, session, cancellationToken: cts.Token));
+                // Reached only by a successful attempt: if the backoff expired before the
+                // cancel landed, wait for it instead of reporting success past the window.
+                cts.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
+                cts.Token.ThrowIfCancellationRequested();
+                return calls;
+            }, session, cancellationToken: cts.Token));
+        }
+        finally
+        {
+            // The worker must finish before the token source is disposed, even when the
+            // assertion above fails.
+            canceller.Join();
+        }
 
-        Assert.Equal(1, calls);
+        Assert.InRange(calls, 1, 2);
     }
 
     [Fact]

@@ -246,6 +246,12 @@ internal sealed class TalkerDecodeStepper : IDisposable
         }
         finally
         {
+            // ORT keeps its own references to bound OrtValues, so clearing the bindings
+            // releases this step's inputs — including the one-shot prefill device tensors —
+            // before the next frame's code-predictor steps instead of at the next StepBound.
+            // The extracted present_* values keep the active cache alive on their own.
+            binding.ClearBoundInputs();
+            binding.ClearBoundOutputs();
             devEmbeds?.Dispose();
             devMask?.Dispose();
             devPositions?.Dispose();

@@ -109,56 +109,94 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         cancellationToken.ThrowIfCancellationRequested();
 
-        _initBinding.ClearBoundInputs();
-        _initBinding.ClearBoundOutputs();
-
         OrtAllocator? initDeviceAllocator = ResolveDeviceInputAllocator(_initSession);
-        var tempValues = new List<OrtValue>(initInputs.Count * 2);
-        var hostValues = new List<OrtValue>(initInputs.Count);
-        var deviceValues = new List<OrtValue>(initInputs.Count);
+        List<OrtValue>? stagedValues = null;
+
+        // Binding, device allocation, and uploads are attempt-scoped: a transient failure
+        // retries the whole staging inside the bound run, so each attempt rebuilds the
+        // bindings from scratch and releases the previous attempt's OrtValues first. The
+        // active KV cache is untouched until CaptureKvAndSelectNextToken swaps it in.
+        void StageInit()
+        {
+            _initBinding.ClearBoundInputs();
+            _initBinding.ClearBoundOutputs();
+            if (stagedValues is not null)
+            {
+                foreach (OrtValue value in stagedValues)
+                {
+                    value.Dispose();
+                }
+            }
+
+            var attemptValues = new List<OrtValue>(initInputs.Count * 2);
+            var hostValues = new List<OrtValue>(initInputs.Count);
+            var deviceValues = new List<OrtValue>(initInputs.Count);
+            try
+            {
+                foreach (NamedOnnxValue input in initInputs)
+                {
+                    OrtValue hostValue = CreateHostOrtValue(input);
+                    attemptValues.Add(hostValue);
+                    if (initDeviceAllocator is not null)
+                    {
+                        OrtTensorTypeAndShapeInfo shapeInfo = hostValue.GetTensorTypeAndShape();
+                        OrtValue deviceValue = OrtValue.CreateAllocatedTensorValue(
+                            initDeviceAllocator, shapeInfo.ElementDataType, shapeInfo.Shape);
+                        attemptValues.Add(deviceValue);
+                        hostValues.Add(hostValue);
+                        deviceValues.Add(deviceValue);
+                        _initBinding.BindInput(input.Name, deviceValue);
+                    }
+                    else
+                    {
+                        _initBinding.BindInput(input.Name, hostValue);
+                    }
+                }
+
+                if (initDeviceAllocator is not null && hostValues.Count > 0)
+                {
+                    OrtEnv.Instance().CopyTensors(hostValues.ToArray(), deviceValues.ToArray(), default);
+                }
+
+                _initBinding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
+                for (int i = 0; i < _presentNames.Length; i++)
+                {
+                    _initBinding.BindOutputToDevice(_presentNames[i], _cacheMemory);
+                }
+            }
+            catch
+            {
+                foreach (OrtValue value in attemptValues)
+                {
+                    value.Dispose();
+                }
+
+                throw;
+            }
+
+            stagedValues = attemptValues;
+        }
 
         try
         {
-            foreach (NamedOnnxValue input in initInputs)
-            {
-                OrtValue hostValue = CreateHostOrtValue(input);
-                tempValues.Add(hostValue);
-                if (initDeviceAllocator is not null)
-                {
-                    OrtTensorTypeAndShapeInfo shapeInfo = hostValue.GetTensorTypeAndShape();
-                    OrtValue deviceValue = OrtValue.CreateAllocatedTensorValue(
-                        initDeviceAllocator, shapeInfo.ElementDataType, shapeInfo.Shape);
-                    tempValues.Add(deviceValue);
-                    hostValues.Add(hostValue);
-                    deviceValues.Add(deviceValue);
-                    _initBinding.BindInput(input.Name, deviceValue);
-                }
-                else
-                {
-                    _initBinding.BindInput(input.Name, hostValue);
-                }
-            }
-
-            if (initDeviceAllocator is not null && hostValues.Count > 0)
-            {
-                OrtEnv.Instance().CopyTensors(hostValues.ToArray(), deviceValues.ToArray(), default);
-            }
-
-            _initBinding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
-            for (int i = 0; i < _presentNames.Length; i++)
-            {
-                _initBinding.BindOutputToDevice(_presentNames[i], _cacheMemory);
-            }
-
-            _initSession.RunWithBindingRetry(_initRunOptions, _initBinding, cancellationToken: cancellationToken);
+            _initSession.RunWithBindingRetry(
+                _initRunOptions, _initBinding, cancellationToken: cancellationToken, beforeRun: StageInit);
 
             return CaptureKvAndSelectNextToken(_initBinding);
         }
         finally
         {
-            foreach (OrtValue value in tempValues)
+            // ORT keeps its own references to bound OrtValues, so clearing the init
+            // bindings releases the one-shot prompt tensors instead of holding them for
+            // the whole decode; the extracted present_* values keep the KV cache alive.
+            _initBinding.ClearBoundInputs();
+            _initBinding.ClearBoundOutputs();
+            if (stagedValues is not null)
             {
-                value.Dispose();
+                foreach (OrtValue value in stagedValues)
+                {
+                    value.Dispose();
+                }
             }
         }
     }

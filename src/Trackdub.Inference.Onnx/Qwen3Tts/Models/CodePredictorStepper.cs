@@ -118,6 +118,16 @@ internal sealed class CodePredictorStepper : IDisposable
         int pastElements = _elementsPerPosition * _pastLength;
         int[] pastShape = [_numLayers, 1, _numKvHeads, _pastLength, _headDim];
 
+        // The grown cache must fit the host buffers; reject before running so a rejected
+        // step neither burns a native run nor leaves _pastLength ahead of the stored data.
+        int candidateLength = _pastLength + seqLen;
+        int candidateElements = _elementsPerPosition * candidateLength;
+        if (candidateElements > _hostKeys!.Length || candidateElements > _hostValues!.Length)
+        {
+            throw new InvalidOperationException(
+                $"Code predictor cache grew to {candidateLength} positions, beyond the {MaxPositions}-position host capacity.");
+        }
+
         var inputs = new List<NamedOnnxValue>(4)
         {
             NamedOnnxValue.CreateFromTensor("inputs_embeds", new DenseTensor<float>(embedsArray, [1, seqLen, _inputDim])),
@@ -132,16 +142,9 @@ internal sealed class CodePredictorStepper : IDisposable
         EnsureLogitsBuffer(logitsLength);
         CopyTensorInto(logitsTensor, _logitsBuffer, logitsLength);
 
-        _pastLength += seqLen;
-        int presentElements = _elementsPerPosition * _pastLength;
-        if (presentElements > _hostKeys!.Length || presentElements > _hostValues!.Length)
-        {
-            throw new InvalidOperationException(
-                $"Code predictor cache grew to {_pastLength} positions, beyond the {MaxPositions}-position host capacity.");
-        }
-
-        CopyTensorInto(outputs.First(static x => x.Name == PresentKeysName).AsTensor<float>(), _hostKeys!, presentElements);
-        CopyTensorInto(outputs.First(static x => x.Name == "present_values").AsTensor<float>(), _hostValues!, presentElements);
+        CopyTensorInto(outputs.First(static x => x.Name == PresentKeysName).AsTensor<float>(), _hostKeys!, candidateElements);
+        CopyTensorInto(outputs.First(static x => x.Name == "present_values").AsTensor<float>(), _hostValues!, candidateElements);
+        _pastLength = candidateLength;
         return _logitsBuffer.AsSpan(0, logitsLength);
     }
 
