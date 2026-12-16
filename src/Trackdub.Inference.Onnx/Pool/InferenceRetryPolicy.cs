@@ -209,12 +209,7 @@ internal static class InferenceRetryPolicy
             {
                 session.RunWithBinding(runOptions, binding);
                 ColdStartCapture.MarkInferenceCompleted(Source);
-                // ORT honors Terminate between graph nodes and may complete a run that was
-                // cancelled mid-flight; never surface results produced after cancellation.
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
+                cancellationToken.ThrowIfCancellationRequested();
             }
             catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
             {
