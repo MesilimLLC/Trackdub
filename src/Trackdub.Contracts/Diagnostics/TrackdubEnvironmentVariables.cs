@@ -89,6 +89,7 @@ public static class TrackdubEnvironmentVariables
         new(CpuInferenceMaxConcurrency, EnvironmentVariableExposure.SettingsControl,
             nameof(StudioSettings.CpuInferenceMaxConcurrency)),
         new("TRACKDUB_CUDA_BIN_DIR", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_CUDA_EP_CUDA_GRAPHS", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_DATA_ROOT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_DEEPL_API_KEY", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_DEVTOOLS_APP_NAME", EnvironmentVariableExposure.EnvironmentOnly),
