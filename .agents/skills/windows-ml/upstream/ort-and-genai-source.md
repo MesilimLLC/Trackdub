@@ -2,7 +2,7 @@
 
 Tier 2. Every claim below comes from upstream source or tests at the cited commit, not from Microsoft Learn. Each one is true for that version only. When the ORT or GenAI version changes, re-read the cited file before relying on the claim.
 
-Checked 2026-10-09/10 using GitHits against the commits listed.
+Checked 2026-10-09/10 using GitHits against the commits listed. Re-verified 2026-12-16 at the same commits.
 
 ## Managed ORT binding vs. native ORT version
 

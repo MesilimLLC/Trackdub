@@ -1,6 +1,6 @@
 # Executable C# model walkthrough
 
-Microsoft Learn is the sole source for the platform and model guidance below. Checked 2026-10-10. The console interface, validation guards and cache layout are sample implementation choices, not Microsoft requirements or Trackdub policy.
+Microsoft Learn is the sole source for the platform and model guidance below. Checked 2026-12-16. The console interface, validation guards and cache layout are sample implementation choices, not Microsoft requirements or Trackdub policy.
 
 ## Prerequisites and packages
 
@@ -10,7 +10,7 @@ The standalone project references:
 
 | Package | Sample version | Purpose |
 | --- | --- | --- |
-| `Microsoft.Windows.AI.MachineLearning` | `2.4.89` | Self-contained Windows ML and its included ONNX Runtime APIs |
+| `Microsoft.Windows.AI.MachineLearning` | `2.6.93` | Self-contained Windows ML and its included ONNX Runtime APIs (ORT 1.30.1) |
 | `System.Drawing.Common` | `8.0.31` | Windows image decoding, cropping and resizing |
 
 These versions are the compiled sample snapshot, not Trackdub pins or a promise about future package support. Recheck the [Windows ML/ORT mapping](https://learn.microsoft.com/windows/ai/new-windows-ml/onnx-versions). The project deliberately isolates its restore/build settings from the enclosing repository. It does not add a stock native ORT package or any production project dependency. [Windows ML package setup](https://learn.microsoft.com/windows/ai/new-windows-ml/distributing-your-app), [System.Drawing API](https://learn.microsoft.com/dotnet/api/system.drawing.graphics.drawimage).
@@ -57,9 +57,9 @@ dotnet run --project .\ResNetWalkthrough.csproj -c Release --no-build -- C:\WinM
 
 Choose other names and hardware classes from [provider configuration coverage](../../canon/provider-configuration-coverage.md). This is not a claim that this particular export works on every EP. The sample passes an empty provider-options dictionary; it does not turn the documentation's `provider_specific_option` placeholder into a real setting. [Explicit selection](https://learn.microsoft.com/windows/ai/new-windows-ml/select-execution-providers).
 
-For catalog EPs, the sample finds only the requested provider. `NotPresent` without `--download` stops. Otherwise it awaits `EnsureReadyAsync()`, checks `Status`, distinguishes `InProgress` from failure, logs HRESULT/diagnostic text, and calls `TryRegister()` only after successful preparation. `NotReady` can require adding an already-installed package to the app dependency graph even when downloads are disabled. [Install states](https://learn.microsoft.com/windows/ai/new-windows-ml/initialize-execution-providers), [registration](https://learn.microsoft.com/windows/ai/new-windows-ml/register-execution-providers).
+For catalog EPs, the sample finds only the requested provider. `NotPresent` without `--download` stops. Otherwise it awaits `EnsureReadyAsync()`, checks `Status`, distinguishes `InProgress` from failure, logs HRESULT/diagnostic text, and calls `TryRegister()` only after successful preparation. `NotReady` can require adding an already-installed package to the app dependency graph even when downloads are disabled. Windows ML 2.5.96+ acquires catalog EPs through the Microsoft Store; 2.4.89 and earlier used Windows Update. [Install states](https://learn.microsoft.com/windows/ai/new-windows-ml/initialize-execution-providers), [registration](https://learn.microsoft.com/windows/ai/new-windows-ml/register-execution-providers), [acquisition channel](https://learn.microsoft.com/windows/ai/new-windows-ml/execution-provider-errors).
 
-WebGPU additionally requires an experimental Windows ML package; the stable sample pin does not establish availability. Change and rebuild the package only for a deliberate experimental run. The sample explicitly prepares/registers WebGPU and unregisters it after session disposal. Unsupported graph partitions can still run on CPU. [WebGPU lifecycle and restrictions](https://learn.microsoft.com/windows/ai/new-windows-ml/webgpu-ep).
+WebGPU is stable from Windows ML 2.5.96, is included in `EnsureAndRegisterCertifiedAsync()`, and is not available in Windows ML 1.8.x; the sample pin is 2.6.93. The sample still uses the documented explicit sequence: it prepares and registers WebGPU, then unregisters it after session disposal. Microsoft recommends WebGPU only for special-case scenarios; unsupported operators can still run on CPU, and it is not recommended for performance-critical workloads. [WebGPU lifecycle and restrictions](https://learn.microsoft.com/windows/ai/new-windows-ml/webgpu-ep).
 
 ## Validate compiled artifacts
 
@@ -71,4 +71,4 @@ This is a small demonstration cache. It has no eviction, concurrent-process coor
 
 ## Validation evidence
 
-On 2026-10-10, Release build passed on .NET SDK 10.0.401 with zero warnings and errors. The no-argument usage path also ran; its exit code is intentionally 2. Subsequent runtime validation acquired the linked model, fixed dynamic-batch metadata handling and canonical EP-name lookup, and completed CPU, explicitly selected DirectML and TensorRT RTX inference. The DirectML cache path safely selected the original model. TensorRT RTX compilation reported `EP_SUPPORTED_OPTIMAL`; a subsequent process validated and reused the compiled artifact. See [runtime validation](runtime-validation.md) for exact scope, results and remaining gaps. For placement evidence beyond explicit session configuration, use [Windows ML logs](https://learn.microsoft.com/windows/ai/new-windows-ml/logs).
+On 2026-12-16, the Release build with Windows ML 2.6.93 (ORT 1.30.1) passed on .NET SDK 10.0.405 with zero warnings and errors. The no-argument usage path also ran; its exit code is intentionally 2. In the same session, CPU and explicitly selected DirectML inference against the linked `resnet50-v2-7.onnx` completed with exit 0 and matching top-five scores (O-19 in [observations](../../trackdub/observations.md)). Earlier runtime validation on 2026-10-10 with Windows ML 2.4.89 fixed dynamic-batch metadata handling and canonical EP-name lookup and completed CPU, explicitly selected DirectML and TensorRT RTX inference; the DirectML cache path safely selected the original model, and TensorRT RTX compilation reported `EP_SUPPORTED_OPTIMAL` with later process reuse (O-8 to O-16). TensorRT RTX and cache paths were not re-run with 2.6.93. See [runtime validation](runtime-validation.md) for exact scope, results and remaining gaps. For placement evidence beyond explicit session configuration, use [Windows ML logs](https://learn.microsoft.com/windows/ai/new-windows-ml/logs).

@@ -110,7 +110,7 @@ internal static class Program
         Console.WriteLine($"{provider.Name}: {provider.ReadyState}");
         if (provider.ReadyState == ExecutionProviderReadyState.NotPresent && !allowDownload)
         {
-            Console.Error.WriteLine("Not installed. Re-run with --download to allow Windows Update acquisition.");
+            Console.Error.WriteLine("Not installed. Re-run with --download to allow catalog acquisition (Microsoft Store in Windows ML 2.5.96+; Windows Update in 2.4.89 and earlier).");
             return false;
         }
         var result = await provider.EnsureReadyAsync();

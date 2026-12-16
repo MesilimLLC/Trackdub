@@ -265,3 +265,27 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Cause confidence:** confirmed via ORT verbose `VerifyEachNodeIsAssignedToAnEp` logs and ORT JSON profiling.
 - **Status:** current.
 - **Acted on in:** `AnalyzeProfileExecutionProviderCoverage` in `OnnxModelBenchmarkRunner.cs`.
+
+### O-19. ResNet sample Release build and CPU/DirectML inference on Windows ML 2.6.93
+
+- **Observed:** 2026-12-16, Freebuff (Buffy) session.
+- **Setup:**
+  - OS and GPU: Windows 11 Pro 10.0.26300; NVIDIA GeForce RTX 5070, driver 32.0.16.2147.
+  - Packages: Windows ML 2.6.93 (ORT 1.30.1); System.Drawing.Common 8.0.31; .NET SDK 10.0.405 / runtime 8.0.34.
+  - Model or export: `resnet50-v2-7.onnx` (SHA-256 `79102261…F31`, 102 MB) from the Microsoft Learn walkthrough; synthetic 320×240 PNG generated for this run.
+  - How run: standalone ResNetWalkthrough sample, `.agents/skills/windows-ml/samples/ResNetWalkthrough/`, after updating the package pin to 2.6.93 and re-evaluating `packages.lock.json`.
+- **Result:**
+  - `dotnet build -c Release -m:1`: 0 warnings, 0 errors. No-argument run returned exit code 2.
+  - CPU (`CPUExecutionProvider`, CPU device 0): exit 0, 1000 finite scores, top five:
+    ```
+    Class index 722: 67.7443%
+    Class index 417: 2.9315%
+    Class index 107: 1.9186%
+    Class index 818: 1.6706%
+    Class index 950: 1.2624%
+    ```
+  - DirectML (`DmlExecutionProvider`, GPU device 0): exit 0, same top-five indices; scores matched CPU to within 0.0001 percentage point (highest score 67.7444%).
+- **Reproduced:** Once per path. No labeled accuracy evaluation; synthetic image; no per-node placement trace.
+- **Cause confidence:** not applicable.
+- **Status:** current, as a baseline for comparison only.
+- **Acted on in:** sample pin in `ResNetWalkthrough.csproj` (2.6.93), `packages.lock.json`, sample `README.md` and `runtime-validation.md`.
