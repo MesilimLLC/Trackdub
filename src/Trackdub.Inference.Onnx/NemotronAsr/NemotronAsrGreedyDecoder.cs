@@ -147,7 +147,7 @@ internal sealed class NemotronAsrGreedyDecoder(
 
                     DecodeEncoderFrames(
                         encoded, encodedLength, allTokens, decoderRun!, ref lastToken, cancellationToken);
-                    encoderRun.CommitCaches(cacheLengthNext);
+                    encoderRun.CommitCaches(encoderOutputs[3], encoderOutputs[4], cacheLengthNext);
                 }
                 finally
                 {
@@ -242,6 +242,13 @@ internal sealed class NemotronAsrGreedyDecoder(
                 try
                 {
                     nextToken = ArgMax(decoderOutputs[0].GetTensorDataAsSpan<float>());
+                    if (nextToken == config.BlankId)
+                    {
+                        // RNNT: blank consumes no token, so the predictor state must not advance.
+                        break;
+                    }
+
+                    decoderRun.CommitStates(decoderOutputs[2], decoderOutputs[3]);
                 }
                 finally
                 {
@@ -251,13 +258,6 @@ internal sealed class NemotronAsrGreedyDecoder(
                     }
                 }
 
-                if (nextToken == config.BlankId)
-                {
-                    // RNNT: blank consumes no token, so the predictor state must not advance.
-                    break;
-                }
-
-                decoderRun.CommitStates();
                 lastToken = nextToken;
                 tokens.Add(nextToken);
             }
@@ -442,8 +442,6 @@ internal sealed class NemotronAsrGreedyDecoder(
         private readonly DeviceBoundTensor<long> signalLength;
         private readonly OrtValue cacheChannelInDevice;
         private readonly OrtValue cacheTimeInDevice;
-        private readonly OrtValue cacheChannelOutDevice;
-        private readonly OrtValue cacheTimeOutDevice;
         private readonly DeviceBoundTensor<long> cacheChannelLength;
         private readonly DeviceBoundTensor<long>? promptIndex;
         private readonly OrtValue[] hostInputs;
@@ -452,6 +450,7 @@ internal sealed class NemotronAsrGreedyDecoder(
         private EncoderRun(
             InferenceSession session,
             OrtAllocator allocator,
+            OrtMemoryInfo deviceMemoryInfo,
             OrtAllocator? pinnedHost,
             NemotronAsrModelConfig config,
             long promptIndexValue,
@@ -467,8 +466,6 @@ internal sealed class NemotronAsrGreedyDecoder(
 
             cacheChannelInDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, chShape);
             cacheTimeInDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, tmShape);
-            cacheChannelOutDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, chShape);
-            cacheTimeOutDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, tmShape);
             ZeroInitializeDevicePair(cacheChannelInDevice, chShape, cacheTimeInDevice, tmShape);
 
             cacheChannelLength = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
@@ -488,12 +485,12 @@ internal sealed class NemotronAsrGreedyDecoder(
                 Binding.BindInput("prompt_index", promptIndex.Device);
             }
 
-            // Host-bound outputs stay at indices 0..2; streaming caches stay device-resident.
+            // Host-bound outputs stay at indices 0..2; streaming caches stay device-resident at 3..4.
             Binding.BindOutputToDevice("encoded", OrtMemoryInfo.DefaultInstance);
             Binding.BindOutputToDevice("encoded_len", OrtMemoryInfo.DefaultInstance);
             Binding.BindOutputToDevice("cache_last_channel_len_next", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutput("cache_last_channel_next", cacheChannelOutDevice);
-            Binding.BindOutput("cache_last_time_next", cacheTimeOutDevice);
+            Binding.BindOutputToDevice("cache_last_channel_next", deviceMemoryInfo);
+            Binding.BindOutputToDevice("cache_last_time_next", deviceMemoryInfo);
 
             hostInputs = promptIndex is null
                 ? [signal.Host, signalLength.Host, cacheChannelLength.Host]
@@ -515,9 +512,11 @@ internal sealed class NemotronAsrGreedyDecoder(
                 [config.NumEncoderLayers, 1, config.LeftContext, config.HiddenDim]);
             int[] tmShape = ResolveCacheShape(meta, "cache_last_time",
                 [config.NumEncoderLayers, 1, config.HiddenDim, config.ConvContext]);
+            OrtAllocator allocator = RequireDeviceAllocator(session, out OrtMemoryInfo deviceMemoryInfo);
             return new EncoderRun(
                 session,
-                RequireDeviceAllocator(session),
+                allocator,
+                deviceMemoryInfo,
                 PinnedHostAllocatorResolver.TryResolve(session),
                 config,
                 promptIndexValue,
@@ -545,10 +544,10 @@ internal sealed class NemotronAsrGreedyDecoder(
         internal void CopyInputsToDevice() =>
             OrtEnv.Instance().CopyTensors(hostInputs, deviceInputs, default);
 
-        internal void CommitCaches(long cacheLengthNext)
+        internal void CommitCaches(OrtValue cacheChannelNextDevice, OrtValue cacheTimeNextDevice, long cacheLengthNext)
         {
             OrtEnv.Instance().CopyTensors(
-                [cacheChannelOutDevice, cacheTimeOutDevice],
+                [cacheChannelNextDevice, cacheTimeNextDevice],
                 [cacheChannelInDevice, cacheTimeInDevice],
                 default);
             cacheChannelLength.Span[0] = cacheLengthNext;
@@ -562,8 +561,6 @@ internal sealed class NemotronAsrGreedyDecoder(
             signalLength.Dispose();
             cacheChannelInDevice.Dispose();
             cacheTimeInDevice.Dispose();
-            cacheChannelOutDevice.Dispose();
-            cacheTimeOutDevice.Dispose();
             cacheChannelLength.Dispose();
             promptIndex?.Dispose();
         }
@@ -582,14 +579,13 @@ internal sealed class NemotronAsrGreedyDecoder(
         private readonly OrtValue targetLengthDevice;
         private readonly OrtValue state1InDevice;
         private readonly OrtValue state2InDevice;
-        private readonly OrtValue state1OutDevice;
-        private readonly OrtValue state2OutDevice;
         private readonly OrtValue[] hostInputs;
         private readonly OrtValue[] deviceInputs;
 
         private DecoderRun(
             InferenceSession session,
             OrtAllocator allocator,
+            OrtMemoryInfo deviceMemoryInfo,
             OrtAllocator? pinnedHost,
             int encoderHiddenDim,
             int decoderLayers,
@@ -602,8 +598,6 @@ internal sealed class NemotronAsrGreedyDecoder(
             long[] stateShape = [decoderLayers, 1, decoderDim];
             state1InDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
             state2InDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
-            state1OutDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
-            state2OutDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
             ZeroInitializeDevicePair(state1InDevice, stateShape, state2InDevice, stateShape);
 
             if (int32Tokens)
@@ -632,8 +626,8 @@ internal sealed class NemotronAsrGreedyDecoder(
             // Outputs: index 0 = logits (host), index 1 = prednet_lengths (host), indices 2..3 = device states.
             Binding.BindOutputToDevice("outputs", OrtMemoryInfo.DefaultInstance);
             Binding.BindOutputToDevice("prednet_lengths", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutput("output_states_1", state1OutDevice);
-            Binding.BindOutput("output_states_2", state2OutDevice);
+            Binding.BindOutputToDevice("output_states_1", deviceMemoryInfo);
+            Binding.BindOutputToDevice("output_states_2", deviceMemoryInfo);
 
             OrtValue targetsDevice = targets64?.Device ?? targets32!.Device;
             OrtValue targetsHost = targets64?.Host ?? targets32!.Host;
@@ -653,9 +647,11 @@ internal sealed class NemotronAsrGreedyDecoder(
                     && targetsMeta.ElementDataType is TensorElementType.Int32)
                 || (meta.TryGetValue("target_length", out NodeMetadata? lengthMeta)
                     && lengthMeta.ElementDataType is TensorElementType.Int32);
+            OrtAllocator allocator = RequireDeviceAllocator(session, out OrtMemoryInfo deviceMemoryInfo);
             return new DecoderRun(
                 session,
-                RequireDeviceAllocator(session),
+                allocator,
+                deviceMemoryInfo,
                 PinnedHostAllocatorResolver.TryResolve(session),
                 config.HiddenDim,
                 config.DecoderLstmLayers,
@@ -680,9 +676,9 @@ internal sealed class NemotronAsrGreedyDecoder(
         internal void CopyInputsToDevice() =>
             OrtEnv.Instance().CopyTensors(hostInputs, deviceInputs, default);
 
-        internal void CommitStates() =>
+        internal void CommitStates(OrtValue state1NextDevice, OrtValue state2NextDevice) =>
             OrtEnv.Instance().CopyTensors(
-                [state1OutDevice, state2OutDevice],
+                [state1NextDevice, state2NextDevice],
                 [state1InDevice, state2InDevice],
                 default);
 
@@ -696,8 +692,6 @@ internal sealed class NemotronAsrGreedyDecoder(
             targetLengthDevice.Dispose();
             state1InDevice.Dispose();
             state2InDevice.Dispose();
-            state1OutDevice.Dispose();
-            state2OutDevice.Dispose();
         }
     }
 
@@ -788,7 +782,7 @@ internal sealed class NemotronAsrGreedyDecoder(
         }
     }
 
-    private static OrtAllocator RequireDeviceAllocator(InferenceSession session)
+    private static OrtAllocator RequireDeviceAllocator(InferenceSession session, out OrtMemoryInfo deviceMemoryInfo)
     {
         OrtMemoryInfo? deviceMemInfo = session.GetMemoryInfosForInputs()
             .FirstOrDefault(mi => !mi.Equals(OrtMemoryInfo.DefaultInstance));
@@ -805,6 +799,7 @@ internal sealed class NemotronAsrGreedyDecoder(
                 $"No shared allocator registered for '{deviceMemInfo.Name}'.");
         }
 
+        deviceMemoryInfo = deviceMemInfo;
         return allocator;
     }
 
