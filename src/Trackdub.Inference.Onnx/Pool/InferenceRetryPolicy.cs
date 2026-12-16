@@ -136,10 +136,7 @@ internal static class InferenceRetryPolicy
                 // is permitted. Splitting this across exception filters leaves a window
                 // where a cancellation landing between filters leaks the raw ORT error.
                 MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (!runOptions.Terminate &&
                     IsTransient(ex, provider, session) && ++attempt < maxAttempts)
@@ -202,10 +199,7 @@ internal static class InferenceRetryPolicy
                 // Same ordering as the other loops: poison a qualifying CUDA OOM before
                 // cancellation or the pre-terminated flag can short-circuit the retry.
                 MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (!runOptions.Terminate &&
                     IsTransient(ex, provider, session) && ++attempt < maxAttempts)
@@ -330,10 +324,7 @@ internal static class InferenceRetryPolicy
                 // Poison before either gate: a CUDA OOM on a tracked session must mark the
                 // runtime even when cancellation or exhaustion ends the retry loop here.
                 MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (IsTransient(ex, provider, session) && ++attempt < maxAttempts)
                 {
@@ -370,10 +361,7 @@ internal static class InferenceRetryPolicy
                 // is permitted. Splitting this across exception filters leaves a window
                 // where a cancellation landing between filters leaks the raw ORT error.
                 MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
+                cancellationToken.ThrowIfCancellationRequested();
 
                 if (!(runOptions?.Terminate ?? false) &&
                     IsTransient(ex, provider, session) && ++attempt < maxAttempts)
