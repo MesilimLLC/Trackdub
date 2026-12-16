@@ -46,6 +46,8 @@ public sealed class NativeCudaTensorRtWindowsDiscoveryTests
 
         public bool IsCudaOrtProviderAvailable() => true;
 
+        public bool IsCudaCuDnn9Available() => true;
+
         public bool IsMigraphxOrtProviderAvailable() => false;
     }
 

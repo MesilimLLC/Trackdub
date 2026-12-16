@@ -21,7 +21,8 @@ public sealed record SpeechAudioEnhancementResult(
     int ChannelCount,
     long SampleFrames,
     SpeechAudioEnhancementBackend Backend = SpeechAudioEnhancementBackend.Ffmpeg,
-    string? BackendProfile = null);
+    string? BackendProfile = null,
+    string? SelectedExecutionProvider = null);
 
 /// <summary>
 /// Options controlling which audio enhancement backend and profile to use.

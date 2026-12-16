@@ -108,4 +108,83 @@ public partial class TranscriptProjectServiceTests
             request => string.Equals(request.AudioPath, normalizedPath, StringComparison.OrdinalIgnoreCase)
                 && request.SourceKind == SpeechAudioSourceKind.FullMix);
     }
+
+    [Fact]
+    public async Task SpeechAudioEnhancement_preparation_honors_per_run_provider_pin()
+    {
+        string tempDirectory = CreateTempDirectory();
+        string sourcePath = Path.Join(tempDirectory, "sample.mp4");
+        await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], TestContext.Current.CancellationToken);
+
+        FakeServiceScope scope = CreateScope(tempDirectory, enableSpeechEnhancement: true);
+        InferenceModelPreferences preferences = CreateSpeechEnhancementPin(ExecutionProviderKind.TensorRTRtx);
+        await scope.Service.CreateAsync(
+            new CreateTranscriptProjectRequest(
+                "Speech Enhancement Pin Test",
+                sourcePath,
+                EnableSpeakerDiarization: false,
+                ModelPreferences: preferences),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, scope.SpeechAudioEnhancementService.CallCount);
+        SpeechAudioEnhancementOptions options =
+            Assert.IsType<SpeechAudioEnhancementOptions>(scope.SpeechAudioEnhancementService.LastRequest!.Options);
+        Assert.Equal(ExecutionProviderKind.TensorRTRtx, options.PreferredExecutionProvider);
+        Assert.True(options.RequirePreferredExecutionProvider);
+    }
+
+    [Fact]
+    public async Task SpeechAudioEnhancement_reruns_when_existing_artifact_provider_differs_from_pin()
+    {
+        string tempDirectory = CreateTempDirectory();
+        string sourcePath = Path.Join(tempDirectory, "sample.mp4");
+        await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], TestContext.Current.CancellationToken);
+
+        FakeServiceScope scope = CreateScope(tempDirectory, enableSpeechEnhancement: true);
+        await scope.Service.CreateAsync(
+            new CreateTranscriptProjectRequest(
+                "Speech Enhancement Reuse Test",
+                sourcePath,
+                EnableSpeakerDiarization: false),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, scope.SpeechAudioEnhancementService.CallCount);
+
+        InferenceModelPreferences preferences = CreateSpeechEnhancementPin(ExecutionProviderKind.Cuda);
+        await scope.Workspace.RunTranscriptStageAsync(
+            StageNames.Asr,
+            new TranscriptRunOptions
+            {
+                EnableSpeakerDiarization = false,
+                ModelPreferences = preferences,
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, scope.SpeechAudioEnhancementService.CallCount);
+        SpeechAudioEnhancementOptions options =
+            Assert.IsType<SpeechAudioEnhancementOptions>(scope.SpeechAudioEnhancementService.LastRequest!.Options);
+        Assert.Equal(ExecutionProviderKind.Cuda, options.PreferredExecutionProvider);
+        Assert.True(options.RequirePreferredExecutionProvider);
+
+        await scope.Workspace.RunTranscriptStageAsync(
+            StageNames.Asr,
+            new TranscriptRunOptions
+            {
+                EnableSpeakerDiarization = false,
+                ModelPreferences = preferences,
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, scope.SpeechAudioEnhancementService.CallCount);
+    }
+
+    private static InferenceModelPreferences CreateSpeechEnhancementPin(ExecutionProviderKind provider) =>
+        new(
+            PreferredExecutionProviders: new Dictionary<RuntimeStage, ExecutionProviderKind>
+            {
+                [RuntimeStage.SpeechEnhancement] = provider,
+            },
+            RequiredExecutionProviderStages: new HashSet<RuntimeStage>
+            {
+                RuntimeStage.SpeechEnhancement,
+            });
 }

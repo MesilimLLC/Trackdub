@@ -129,7 +129,8 @@ public sealed class DeepFilterNetEnhancementEngine : ISpeechAudioEnhancementServ
             Backend: SpeechAudioEnhancementBackend.DeepFilterNet,
             BackendProfile: BuildBackendProfile(
                 attenuationLimitDb,
-                provider == ExecutionProviderKind.Cpu ? null : sessions.Enc.SelectedProvider));
+                provider == ExecutionProviderKind.Cpu ? null : sessions.Enc.SelectedProvider),
+            SelectedExecutionProvider: sessions.Enc.SelectedProvider);
     }
 
     // CPU runs keep the historical profile byte-identical; GPU runs append the

@@ -118,7 +118,7 @@ public sealed class LinuxExecutionProviderBootstrapper : IExecutionProviderBoots
                     ? new(provider, ExecutionProviderKind.Cpu, Succeeded: false,
                         Detail: "No NVIDIA driver found (/proc/driver/nvidia/gpus/ absent). Falling back to CPU.",
                         FailureReason: "NVIDIA driver not loaded.")
-                    : _linuxRuntimeProbe.IsCudaOrtProviderAvailable()
+                    : IsCudaUsable()
                         ? new(provider, provider, Succeeded: true,
                             Detail: "NVIDIA driver detected and CUDAExecutionProvider is usable.")
                         : new(provider, ExecutionProviderKind.Cpu, Succeeded: false,
@@ -169,8 +169,12 @@ public sealed class LinuxExecutionProviderBootstrapper : IExecutionProviderBoots
         "libnvinfer not found or TensorrtExecutionProvider is not usable in the loaded ONNX Runtime.";
 
     // A driver without a working TensorRT lands on CUDA only when CUDA itself is usable.
-    private ExecutionProviderBootstrapResult ResolveTensorRtFallback(ExecutionProviderKind provider) =>
+    private bool IsCudaUsable() =>
         _linuxRuntimeProbe.IsCudaOrtProviderAvailable()
+        && _linuxRuntimeProbe.IsCudaCuDnn9Available();
+
+    private ExecutionProviderBootstrapResult ResolveTensorRtFallback(ExecutionProviderKind provider) =>
+        IsCudaUsable()
             ? new(provider, ExecutionProviderKind.Cuda, Succeeded: false,
                 Detail: $"{TensorRtNotUsableReason} TensorRT unavailable. Falling back to CUDA.",
                 FailureReason: TensorRtNotUsableReason)
@@ -260,7 +264,7 @@ public sealed class LinuxExecutionProviderBootstrapper : IExecutionProviderBoots
         }
 
         bool cudaFallbackVerified =
-            _linuxRuntimeProbe.IsNvidiaDriverLoaded() && _linuxRuntimeProbe.IsCudaOrtProviderAvailable();
+            _linuxRuntimeProbe.IsNvidiaDriverLoaded() && IsCudaUsable();
         ExecutionProviderKind selectedProvider = cudaFallbackVerified
             ? ExecutionProviderKind.Cuda
             : ExecutionProviderKind.Cpu;

@@ -215,7 +215,9 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         bool windowsCudaAvailable = windowsCudaListed && CudaOrtProbe.IsCuDnn9Available();
         bool windowsTensorRtAvailable = windowsTensorRtLibs && windowsTensorRtListed;
 
-        bool linuxCudaUsable = linuxNvidiaDriverLoaded && _linuxRuntimeProbe.IsCudaOrtProviderAvailable();
+        bool linuxCudaUsable = linuxNvidiaDriverLoaded
+            && _linuxRuntimeProbe.IsCudaOrtProviderAvailable()
+            && _linuxRuntimeProbe.IsCudaCuDnn9Available();
 
         ExecutionProviderAvailability cudaAvailability = ResolveCudaAvailability(
             isLinux,
@@ -340,7 +342,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
                     "NVIDIA GPU detected and CUDAExecutionProvider is usable.")
                 : new(ExecutionProviderKind.Cuda, false,
                     "NVIDIA GPU detected, but CUDAExecutionProvider is not usable in the loaded ONNX Runtime "
-                    + "(it needs a CUDA-enabled build and the CUDA libraries).");
+                    + "(it needs a CUDA-enabled build, the CUDA libraries and cuDNN 9).");
         }
 
         if (isWindows && allowNativeCudaTensorRtOnWindows)

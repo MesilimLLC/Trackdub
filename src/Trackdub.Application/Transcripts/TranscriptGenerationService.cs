@@ -682,6 +682,12 @@ public sealed class TranscriptGenerationService(
             return snapshot;
         }
 
+        if (modelPreferences.GetPreferredExecutionProvider(RuntimeStage.SpeechEnhancement) is { } speechEnhancementProvider)
+        {
+            snapshot[$"Provider:{StageNames.SpeechEnhancement}"] =
+                RuntimeModelRequestFactory.FormatExecutionProviderLabel(speechEnhancementProvider);
+        }
+
         // Capture model aliases for each stage
         if (!string.IsNullOrWhiteSpace(modelPreferences.VadModelAlias))
         {

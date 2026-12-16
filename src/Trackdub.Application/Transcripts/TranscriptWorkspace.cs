@@ -236,10 +236,11 @@ public sealed partial class TranscriptWorkspace(
 
     public Task<TranscriptProjectState> RunSpeechAudioPreparationAsync(
         CancellationToken cancellationToken,
-        IProgress<PipelineProgressEvent>? progress = null) =>
+        IProgress<PipelineProgressEvent>? progress = null,
+        InferenceModelPreferences? modelPreferences = null) =>
         RunPipelineAsync(
             nameof(RunSpeechAudioPreparationAsync),
-            ct => Project.RunSpeechAudioPreparationAsync(ct, progress),
+            ct => Project.RunSpeechAudioPreparationAsync(ct, progress, modelPreferences),
             cancellationToken);
 
     internal async Task<T> RunPipelineAsync<T>(

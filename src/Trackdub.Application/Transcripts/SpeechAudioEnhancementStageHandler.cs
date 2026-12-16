@@ -66,6 +66,7 @@ public sealed class SpeechAudioEnhancementStageHandler(
 
             await mediaAssetRepository.SaveArtifactAsync(artifact, cancellationToken).ConfigureAwait(false);
 
+            stageRun = ApplyRuntimeInfo(stageRun, options, result);
             stageRun = await StageRunHelper
                 .CompleteAsync(stageRunStore, stageRun, null, cancellationToken, null)
                 .ConfigureAwait(false);
@@ -197,6 +198,21 @@ public sealed class SpeechAudioEnhancementStageHandler(
         }
 
         return options;
+    }
+
+    private static StageRunRecord ApplyRuntimeInfo(
+        StageRunRecord stageRun,
+        SpeechAudioEnhancementOptions options,
+        SpeechAudioEnhancementResult result)
+    {
+        ExecutionProviderKind requestedProvider =
+            options.PreferredExecutionProvider ?? ExecutionProviderKind.Cpu;
+        string requestedProviderLabel =
+            RuntimeModelRequestFactory.FormatExecutionProviderLabel(requestedProvider);
+        string selectedProviderLabel = string.IsNullOrWhiteSpace(result.SelectedExecutionProvider)
+            ? requestedProviderLabel
+            : result.SelectedExecutionProvider;
+        return stageRun.WithRuntimeInfo(requestedProviderLabel, selectedProviderLabel);
     }
 
     private static ProjectArtifact CreateArtifact(

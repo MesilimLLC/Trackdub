@@ -432,6 +432,8 @@ public sealed class LinuxExecutionProviderBootstrapperTests
 
         public bool IsCudaOrtProviderAvailable() => cudaOrtProviderAvailable;
 
+        public bool IsCudaCuDnn9Available() => true;
+
         public bool IsMigraphxOrtProviderAvailable() => migraphxOrtProviderAvailable;
     }
 
