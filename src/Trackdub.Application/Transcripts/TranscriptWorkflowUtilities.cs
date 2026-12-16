@@ -281,6 +281,20 @@ public static class TranscriptWorkflowUtilities
         IReadOnlyList<StageRunRecord>? stageRuns) =>
         GetAcceptedStageAudio(artifacts, stageRuns, StageNames.AudioPreparation, ArtifactKind.SpeechProcessedAudio);
 
+    public static bool IsSpeechProcessedAudioForSource(
+        ProjectArtifact processedArtifact,
+        ProjectArtifact sourceArtifact)
+    {
+        if (processedArtifact.Kind != ArtifactKind.SpeechProcessedAudio)
+        {
+            return false;
+        }
+
+        return TryGetProvenanceValue(processedArtifact.Provenance, "source", out string? sourceId)
+            && Guid.TryParse(sourceId, out Guid parsedSourceId)
+            && parsedSourceId == sourceArtifact.Id;
+    }
+
     public static ProjectArtifact? GetAcceptedSpeechEnhancedAudio(
         IReadOnlyList<ProjectArtifact> artifacts,
         IReadOnlyList<StageRunRecord>? stageRuns) =>

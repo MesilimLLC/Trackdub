@@ -43,6 +43,7 @@
     <Compile Include="..\Trackdub.TestDoubles\FakeStemSeparationEngine.cs" Link="TestDoubles\FakeStemSeparationEngine.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeOverlapRescueEngine.cs" Link="TestDoubles\FakeOverlapRescueEngine.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeSpeechAudioEnhancementService.cs" Link="TestDoubles\FakeSpeechAudioEnhancementService.cs" />
+    <Compile Include="..\Trackdub.TestDoubles\FakeStudioSettingsService.cs" Link="TestDoubles\FakeStudioSettingsService.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeAudioQualityServices.cs" Link="TestDoubles\FakeAudioQualityServices.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeTtsEngine.cs" Link="TestDoubles\FakeTtsEngine.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeVoiceCloneTtsEngine.cs" Link="TestDoubles\FakeVoiceCloneTtsEngine.cs" />

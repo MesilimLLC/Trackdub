@@ -221,6 +221,63 @@ public sealed class LinuxExecutionProviderBootstrapperTests
     }
 
     [Fact]
+    public async Task Cuda_falls_back_to_Cpu_when_cuDnn9_is_missing_Async()
+    {
+        var bootstrapper = Make(
+            openVinoAvailable: false,
+            new StubLinuxNativeGpuRuntimeProbe(
+                nvidiaDriverLoaded: true,
+                nativeTensorRtAvailable: false,
+                cudaCuDnn9Available: false));
+
+        var result = await bootstrapper.BootstrapAsync(ExecutionProviderKind.Cuda, allowDownloads: false, default);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ExecutionProviderKind.Cpu, result.SelectedProvider);
+        Assert.Contains("cuDNN 9", result.FailureReason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TensorRt_falls_back_to_Cpu_when_Cuda_ep_exists_but_cuDnn9_is_missing_Async()
+    {
+        var bootstrapper = Make(
+            openVinoAvailable: false,
+            new StubLinuxNativeGpuRuntimeProbe(
+                nvidiaDriverLoaded: true,
+                nativeTensorRtAvailable: false,
+                cudaCuDnn9Available: false));
+
+        var result = await bootstrapper.BootstrapAsync(ExecutionProviderKind.TensorRt, allowDownloads: false, default);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ExecutionProviderKind.Cpu, result.SelectedProvider);
+        Assert.Contains("CUDA is not usable either", result.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task TensorRTRtx_plugin_failure_uses_Cpu_when_cuDnn9_is_missing_Async()
+    {
+        var bootstrapper = new LinuxExecutionProviderBootstrapper(
+            new StubOpenVinoProvider(isAvailable: false),
+            new StubLinuxNativeGpuRuntimeProbe(
+                nvidiaDriverLoaded: true,
+                nativeTensorRtAvailable: false,
+                cudaCuDnn9Available: false),
+            FailingTrtRtx(),
+            new StubOpenVinoCatalog(isReady: false));
+
+        var result = await bootstrapper.BootstrapAsync(
+            ExecutionProviderKind.TensorRTRtx,
+            allowDownloads: false,
+            CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(ExecutionProviderKind.Cpu, result.SelectedProvider);
+        Assert.Contains("CUDA fallback was not verified", result.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Verified fallback: CUDA", result.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task TensorRt_falls_back_to_Cpu_when_neither_TensorRt_nor_Cuda_is_usable_Async()
     {
         var bootstrapper = Make(
@@ -421,7 +478,8 @@ public sealed class LinuxExecutionProviderBootstrapperTests
         bool nativeTensorRtAvailable,
         bool cudaOrtProviderAvailable = true,
         bool amdGpuPresent = false,
-        bool migraphxOrtProviderAvailable = false)
+        bool migraphxOrtProviderAvailable = false,
+        bool cudaCuDnn9Available = true)
         : ILinuxNativeGpuRuntimeProbe
     {
         public bool IsNvidiaDriverLoaded() => nvidiaDriverLoaded;
@@ -431,6 +489,8 @@ public sealed class LinuxExecutionProviderBootstrapperTests
         public bool IsNativeTensorRtAvailable() => nativeTensorRtAvailable;
 
         public bool IsCudaOrtProviderAvailable() => cudaOrtProviderAvailable;
+
+        public bool IsCudaCuDnn9Available() => cudaCuDnn9Available;
 
         public bool IsMigraphxOrtProviderAvailable() => migraphxOrtProviderAvailable;
     }

@@ -1,6 +1,7 @@
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.DeepFilterNet;
 using Trackdub.Inference.Onnx.Pool;
@@ -16,14 +17,27 @@ public sealed class DeepFilterNetEnhancementEngine : ISpeechAudioEnhancementServ
 
     private readonly DeepFilterNetModelPaths modelPaths;
     private readonly double attenuationLimitDb;
+    private readonly ExecutionProviderKind provider;
+    private readonly bool requirePreferredProvider;
+    private readonly bool hasExplicitProviderPreference;
 
     public DeepFilterNetEnhancementEngine(
         DeepFilterNetModelPaths modelPaths,
-        double attenuationLimitDb = DefaultAttenuationLimitDb)
+        double attenuationLimitDb = DefaultAttenuationLimitDb,
+        ExecutionProviderKind provider = ExecutionProviderKind.Cpu,
+        bool requirePreferredProvider = false,
+        bool hasExplicitProviderPreference = false)
     {
         this.modelPaths = modelPaths ?? throw new ArgumentNullException(nameof(modelPaths));
         ArgumentOutOfRangeException.ThrowIfNegative(attenuationLimitDb);
+        if (!Enum.IsDefined(provider))
+        {
+            throw new ArgumentOutOfRangeException(nameof(provider), provider, "Unknown execution provider kind.");
+        }
         this.attenuationLimitDb = attenuationLimitDb;
+        this.provider = provider;
+        this.requirePreferredProvider = requirePreferredProvider;
+        this.hasExplicitProviderPreference = hasExplicitProviderPreference;
     }
 
     public async Task<SpeechAudioEnhancementResult> EnhanceAsync(
@@ -62,8 +76,15 @@ public sealed class DeepFilterNetEnhancementEngine : ISpeechAudioEnhancementServ
             audio, DeepFilterNetSignalProcessor.SampleRate);
 
         using DeepFilterNetModelSessions sessions = await DeepFilterNetModelSessions
-            .CreateAsync(modelPaths, ExecutionProviderKind.Cpu, cancellationToken)
+            .CreateAsync(
+                modelPaths,
+                provider,
+                cancellationToken,
+                hasExplicitProviderPreference,
+                allowTrtInitFallback: !requirePreferredProvider)
             .ConfigureAwait(false);
+
+        EnsureRequiredProvider(provider, sessions.Enc.SelectedProvider, requirePreferredProvider);
 
         string partialPath = fullDestinationPath + ".partial";
         long sampleFrames;
@@ -106,9 +127,46 @@ public sealed class DeepFilterNetEnhancementEngine : ISpeechAudioEnhancementServ
             ChannelCount: 1,
             SampleFrames: sampleFrames,
             Backend: SpeechAudioEnhancementBackend.DeepFilterNet,
-            BackendProfile: attenuationLimitDb > 0
-                ? FormattableString.Invariant($"atten-lim-{attenuationLimitDb:0.#}db")
-                : "unlimited");
+            BackendProfile: BuildBackendProfile(
+                attenuationLimitDb,
+                provider == ExecutionProviderKind.Cpu ? null : sessions.Enc.SelectedProvider),
+            SelectedExecutionProvider: sessions.Enc.SelectedProvider);
+    }
+
+    // CPU runs keep the historical profile byte-identical; GPU runs append the
+    // encoder lease's effective provider label so provenance/resume can tell
+    // which provider actually produced the enhanced audio (including fallbacks).
+    internal static string BuildBackendProfile(double attenuationLimitDb, string? selectedProviderTag)
+    {
+        string profile = attenuationLimitDb > 0
+            ? FormattableString.Invariant($"atten-lim-{attenuationLimitDb:0.#}db")
+            : "unlimited";
+        return string.IsNullOrWhiteSpace(selectedProviderTag)
+            ? profile
+            : $"{profile}/{selectedProviderTag}";
+    }
+
+    // AllowTrtInitFallback only disables TensorRT's own init fallback; bootstrap and
+    // session-options fallbacks can still resolve a different provider (for example
+    // CPU when CUDA has no driver). Hard-pinned runs must reject that mismatch instead
+    // of silently enhancing audio on a provider the caller forbade.
+    internal static void EnsureRequiredProvider(
+        ExecutionProviderKind requestedProvider,
+        string selectedProvider,
+        bool requirePreferredProvider)
+    {
+        if (!requirePreferredProvider)
+        {
+            return;
+        }
+
+        string requestedLabel = ProviderNames.FormatProviderLabel(requestedProvider);
+        if (!string.Equals(selectedProvider, requestedLabel, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"DeepFilterNet speech enhancement requires execution provider '{requestedLabel}', "
+                + $"but the encoder session selected '{selectedProvider}'.");
+        }
     }
 
     internal static float ToLinearLimit(double attenuationLimitDb) =>

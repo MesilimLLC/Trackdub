@@ -1,5 +1,6 @@
 using Trackdub.Application.Projects;
 using Trackdub.Application.Transcripts.Pipeline;
+using Trackdub.Contracts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
@@ -19,7 +20,8 @@ public sealed class ProjectWorkflow(
     PipelineDegradationWriter? degradationWriter = null,
     SpeechAudioEnhancementStageHandler? speechAudioEnhancementStageHandler = null,
     OverlapRescueWorkflow? overlapRescueWorkflow = null,
-    IProjectStageRunStore? stageRunStore = null)
+    IProjectStageRunStore? stageRunStore = null,
+    IStudioSettingsService? studioSettingsService = null)
 {
     private const string DialogueIsolationUnavailableCode = "DIALOGUE_ISOLATION_UNAVAILABLE";
     private const string DialogueIsolationUnavailableMessage =
@@ -31,6 +33,7 @@ public sealed class ProjectWorkflow(
     private readonly SpeechAudioEnhancementStageHandler? speechAudioEnhancementStageHandler = speechAudioEnhancementStageHandler;
     private readonly OverlapRescueWorkflow? overlapRescueWorkflow = overlapRescueWorkflow;
     private readonly IProjectStageRunStore? stageRunStore = stageRunStore;
+    private readonly IStudioSettingsService? studioSettingsService = studioSettingsService;
 
     public async Task<TranscriptProjectState> CreateAsync(
         CreateTranscriptProjectRequest request,
@@ -52,6 +55,7 @@ public sealed class ProjectWorkflow(
                 ExistingArtifacts = currentArtifacts,
                 CancellationToken = cancellationToken,
                 PrepareSpeechAudio = true,
+                ModelPreferences = request.ModelPreferences,
             }).ConfigureAwait(false);
 
         await transcriptGenerationService.GenerateTranscriptAsync(
@@ -254,7 +258,8 @@ public sealed class ProjectWorkflow(
 
     public async Task<TranscriptProjectState> RunSpeechAudioPreparationAsync(
         CancellationToken cancellationToken,
-        IProgress<PipelineProgressEvent>? progress = null)
+        IProgress<PipelineProgressEvent>? progress = null,
+        InferenceModelPreferences? modelPreferences = null)
     {
         TranscriptProjectState currentState = await OpenAsync(cancellationToken).ConfigureAwait(false);
         MediaAsset mediaAsset = TranscriptWorkflowUtilities.GetRequiredMediaAsset(currentState);
@@ -283,6 +288,7 @@ public sealed class ProjectWorkflow(
                 CancellationToken = cancellationToken,
                 PrepareSpeechAudio = true,
                 AllowExistingReuse = false,
+                ModelPreferences = modelPreferences,
             }).ConfigureAwait(false);
 
         TranscriptProjectState refreshed = await stateService
@@ -426,6 +432,9 @@ public sealed class ProjectWorkflow(
             mediaAsset,
             artifacts,
             request.CancellationToken).ConfigureAwait(false);
+        IReadOnlyList<StageRunRecord> providerProvenanceStageRuns =
+            await LoadProviderProvenanceStageRunsAsync(projectState, request.CancellationToken)
+                .ConfigureAwait(false);
         PipelineProgressReporter.Phase(
             request.Options.Progress,
             request.StageName,
@@ -439,14 +448,31 @@ public sealed class ProjectWorkflow(
             MediaAsset = mediaAsset,
             NormalizedAudioArtifact = normalizedAudioArtifact,
             ExistingArtifacts = artifacts,
-            StageRuns = projectState.StageRuns,
+            StageRuns = providerProvenanceStageRuns,
             CancellationToken = request.CancellationToken,
-            PrepareSpeechAudio = request.Options.PrepareSpeechAudio
+            PrepareSpeechAudio = request.Options.PrepareSpeechAudio,
+            ModelPreferences = request.Options.ModelPreferences
         };
         TranscriptAudioRoutingPlan routingPlan = await PrepareSpeechAudioRoutingAsync(routingRequest)
             .ConfigureAwait(false);
 
         return new PreparedTranscriptAudio(projectState, mediaAsset, normalizedAudioArtifact, routingPlan);
+    }
+
+    private async Task<IReadOnlyList<StageRunRecord>> LoadProviderProvenanceStageRunsAsync(
+        TranscriptProjectState projectState,
+        CancellationToken cancellationToken)
+    {
+        // Provider reuse decisions need the persisted producer selection. The state service
+        // downgrades unavailable providers for UI display, so read the raw store when available.
+        if (stageRunStore is null)
+        {
+            return projectState.StageRuns;
+        }
+
+        return await stageRunStore
+            .ListByProjectAsync(projectState.ProjectState.Project.Id, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private Task<TranscriptAudioRoutingPlan> PrepareSpeechAudioRoutingAsync(TranscriptAudioRoutingRequest request)
@@ -469,16 +495,46 @@ public sealed class ProjectWorkflow(
         // A SpeechEnhancedAudio artifact from a completed enhancement run stays eligible
         // as the preparation input either way; when reuse is suppressed it must not also
         // suppress a fresh enhancement pass.
+        (ExecutionProviderKind? preferredProvider, bool requirePreferredProvider) =
+            speechAudioEnhancementStageHandler is null
+                ? (null, false)
+                : await ResolveSpeechAudioEnhancementProviderPreferenceAsync(
+                    request.ModelPreferences,
+                    request.CancellationToken).ConfigureAwait(false);
         ProjectArtifact? existingEnhanced =
             TranscriptWorkflowUtilities.GetAcceptedSpeechEnhancedAudio(request.ExistingArtifacts, request.StageRuns);
+        bool existingEnhancedMatchesProvider =
+            ExistingEnhancementMatchesProvider(
+                existingEnhanced,
+                request.StageRuns,
+                preferredProvider,
+                requirePreferredProvider);
+        if (!existingEnhancedMatchesProvider)
+        {
+            existingEnhanced = null;
+        }
 
         // If speech processed audio from a completed preparation run already exists, skip
         // both enhancement and preparation. Artifacts registered by a canceled or failed
         // producer are never reused, even when they are the newest rows.
-        // Reuse is suppressed when the caller requires fresh evidence of the stage's work.
-        ProjectArtifact? existingProcessed = request.AllowExistingReuse
-            ? TranscriptWorkflowUtilities.GetAcceptedSpeechProcessedAudio(request.ExistingArtifacts, request.StageRuns)
-            : null;
+        // Reuse is suppressed when the caller requires fresh evidence of the stage's work,
+        // when the existing enhancement used a different provider than requested, or when
+        // the processed output does not belong to the accepted enhancement artifact.
+        ProjectArtifact? existingProcessed = null;
+        if (request.AllowExistingReuse && existingEnhancedMatchesProvider)
+        {
+            ProjectArtifact? candidateProcessed = TranscriptWorkflowUtilities
+                .GetAcceptedSpeechProcessedAudio(request.ExistingArtifacts, request.StageRuns);
+            ProjectArtifact expectedProcessedSource = existingEnhanced ?? request.NormalizedAudioArtifact;
+            if (ExistingProcessedAudioMatchesSource(
+                    candidateProcessed,
+                    expectedProcessedSource,
+                    existingEnhanced,
+                    request.StageRuns))
+            {
+                existingProcessed = candidateProcessed;
+            }
+        }
         if (existingProcessed is not null)
         {
             return BuildRoutingPlan(request, existingProcessed, enhancementResult: null, existingEnhanced);
@@ -486,7 +542,9 @@ public sealed class ProjectWorkflow(
 
         SpeechAudioEnhancementStageResult? enhancementResult = await RunEnhancementAsync(
             request,
-            existingEnhanced).ConfigureAwait(false);
+            existingEnhanced,
+            preferredProvider,
+            requirePreferredProvider).ConfigureAwait(false);
 
         if (speechAudioPreparationStageHandler is null)
         {
@@ -538,7 +596,9 @@ public sealed class ProjectWorkflow(
 
     private async Task<SpeechAudioEnhancementStageResult?> RunEnhancementAsync(
         TranscriptAudioRoutingRequest request,
-        ProjectArtifact? existingEnhanced)
+        ProjectArtifact? existingEnhanced,
+        ExecutionProviderKind? preferredProvider,
+        bool requirePreferredProvider)
     {
         if (speechAudioEnhancementStageHandler is null)
         {
@@ -558,7 +618,9 @@ public sealed class ProjectWorkflow(
                         request.ProjectId,
                         request.MediaAsset,
                         request.NormalizedAudioArtifact,
-                        request.ExistingArtifacts),
+                        request.ExistingArtifacts,
+                        PreferredExecutionProvider: preferredProvider,
+                        RequirePreferredExecutionProvider: requirePreferredProvider),
                     request.CancellationToken)
                 .ConfigureAwait(false);
         }
@@ -571,6 +633,99 @@ public sealed class ProjectWorkflow(
                 request.CancellationToken).ConfigureAwait(false);
             return null;
         }
+    }
+
+    private async Task<(ExecutionProviderKind? PreferredProvider, bool RequirePreferredProvider)>
+        ResolveSpeechAudioEnhancementProviderPreferenceAsync(
+            InferenceModelPreferences? modelPreferences,
+            CancellationToken cancellationToken)
+    {
+        StudioSettings? settings = null;
+        if (studioSettingsService is not null &&
+            modelPreferences?.GetPreferredExecutionProvider(RuntimeStage.SpeechEnhancement) is null)
+        {
+            try
+            {
+                settings = await studioSettingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not TaskCanceledException)
+            {
+                // Settings-derived provider selection is optional.
+            }
+        }
+
+        return RuntimeModelRequestFactory.ResolveSpeechAudioEnhancementProviderPreference(
+            modelPreferences,
+            settings);
+    }
+
+    private static bool ExistingEnhancementMatchesProvider(
+        ProjectArtifact? existingEnhanced,
+        IReadOnlyList<StageRunRecord>? stageRuns,
+        ExecutionProviderKind? preferredProvider,
+        bool requirePreferredProvider)
+    {
+        if (preferredProvider is null)
+        {
+            return true;
+        }
+
+        if (existingEnhanced is null || stageRuns is null)
+        {
+            return false;
+        }
+
+        StageRunRecord? producerRun = stageRuns
+            .FirstOrDefault(run => run.Id == existingEnhanced.StageRunId);
+        string? selectedProvider = producerRun?.RuntimeInfo?.SelectedProvider;
+        // Hard pins must match the observed selection, except for backends that do not use
+        // ONNX providers. Soft preferences keep requested-provider reuse so a fallback does
+        // not force a rerun on every pass.
+        string? observedProvider = requirePreferredProvider &&
+            !RuntimeModelRequestFactory.IsBackendOnlyProviderLabel(selectedProvider)
+                ? selectedProvider
+                : producerRun?.RuntimeInfo?.RequestedProvider;
+        if (string.IsNullOrWhiteSpace(observedProvider))
+        {
+            return false;
+        }
+
+        string expectedProvider =
+            RuntimeModelRequestFactory.FormatExecutionProviderLabel(preferredProvider.Value);
+        return string.Equals(
+            observedProvider.Trim(),
+            expectedProvider,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool ExistingProcessedAudioMatchesSource(
+        ProjectArtifact? existingProcessed,
+        ProjectArtifact expectedSource,
+        ProjectArtifact? existingEnhanced,
+        IReadOnlyList<StageRunRecord>? stageRuns)
+    {
+        if (existingProcessed is null ||
+            !TranscriptWorkflowUtilities.IsSpeechProcessedAudioForSource(existingProcessed, expectedSource))
+        {
+            return false;
+        }
+
+        if (existingEnhanced is null || stageRuns is null)
+        {
+            return true;
+        }
+
+        StageRunRecord? preparationRun = stageRuns
+            .FirstOrDefault(run => run.Id == existingProcessed.StageRunId);
+        StageRunRecord? enhancementRun = stageRuns
+            .FirstOrDefault(run => run.Id == existingEnhanced.StageRunId);
+        if (preparationRun is null || enhancementRun is null)
+        {
+            return false;
+        }
+
+        DateTimeOffset enhancementCompleted = enhancementRun.CompletedAtUtc ?? enhancementRun.StartedAtUtc;
+        return preparationRun.StartedAtUtc >= enhancementCompleted;
     }
 
     private static bool ShouldRunEnhancement(ProjectArtifact? existingEnhanced, bool allowExistingReuse)
@@ -642,6 +797,8 @@ public sealed class ProjectWorkflow(
         public required CancellationToken CancellationToken { get; init; }
 
         public required bool PrepareSpeechAudio { get; init; }
+
+        public InferenceModelPreferences? ModelPreferences { get; init; }
 
         public bool AllowExistingReuse { get; init; } = true;
     }

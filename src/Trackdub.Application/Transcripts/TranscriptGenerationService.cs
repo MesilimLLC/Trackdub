@@ -33,12 +33,14 @@ public sealed class TranscriptGenerationService(
     PipelineDegradationWriter? degradationWriter = null,
     Trackdub.Contracts.Pipeline.IPipelineRunLifecycle? pipelineRunLifecycle = null,
     IApplicationLogger? logger = null,
-    IModelAliasResolver? modelAliasResolver = null)
+    IModelAliasResolver? modelAliasResolver = null,
+    IStudioSettingsService? studioSettingsService = null)
 {
     private const double ShortAudioFallbackMaximumSeconds = TranscriptPipelineConstants.ShortAudioFallbackMaximumSeconds;
 
     private readonly IApplicationLogger? logger = logger;
     private readonly IModelAliasResolver? modelAliasResolver = modelAliasResolver;
+    private readonly IStudioSettingsService? studioSettingsService = studioSettingsService;
     private readonly PipelineDegradationWriter? degradationWriter = degradationWriter;
     private readonly ITranscriptRepository transcriptRepository = transcriptRepository ?? throw new ArgumentNullException(nameof(transcriptRepository));
     private readonly IArtifactStore artifactStore = artifactStore ?? throw new ArgumentNullException(nameof(artifactStore));
@@ -91,7 +93,15 @@ public sealed class TranscriptGenerationService(
             .ConfigureAwait(false);
 
         InferenceModelPreferences preferences = modelPreferences ?? InferenceModelPreferences.Empty;
-        IReadOnlyDictionary<string, string> executionSnapshot = BuildExecutionSnapshot(modelPreferences, sourceLanguage);
+        (ExecutionProviderKind? speechEnhancementProvider, bool requireSpeechEnhancementProvider) =
+            await ResolveSpeechAudioEnhancementProviderAsync(modelPreferences, cancellationToken)
+                .ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> executionSnapshot =
+            BuildExecutionSnapshot(
+                modelPreferences,
+                sourceLanguage,
+                speechEnhancementProvider,
+                requireSpeechEnhancementProvider);
         string projectRootPath = ResolveProjectRootPath();
         TranscriptProjectState? resumeState = await LoadResumeStateAsync(
             project,
@@ -666,15 +676,51 @@ public sealed class TranscriptGenerationService(
             cancellationToken).ConfigureAwait(false);
     }
 
+    private async Task<(ExecutionProviderKind? PreferredProvider, bool RequirePreferredProvider)>
+        ResolveSpeechAudioEnhancementProviderAsync(
+        InferenceModelPreferences? modelPreferences,
+        CancellationToken cancellationToken)
+    {
+        StudioSettings? settings = null;
+        if (studioSettingsService is not null &&
+            modelPreferences?.GetPreferredExecutionProvider(RuntimeStage.SpeechEnhancement) is null)
+        {
+            try
+            {
+                settings = await studioSettingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not TaskCanceledException)
+            {
+                // Settings-derived provider selection is optional.
+            }
+        }
+
+        return RuntimeModelRequestFactory.ResolveSpeechAudioEnhancementProviderPreference(
+            modelPreferences,
+            settings);
+    }
+
     private IReadOnlyDictionary<string, string> BuildExecutionSnapshot(
         InferenceModelPreferences? modelPreferences,
-        string? sourceLanguage)
+        string? sourceLanguage,
+        ExecutionProviderKind? speechEnhancementProvider,
+        bool requireSpeechEnhancementProvider)
     {
         var snapshot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         if (!string.IsNullOrWhiteSpace(sourceLanguage))
         {
             snapshot["SourceLanguage"] = sourceLanguage;
+        }
+
+        if (speechEnhancementProvider is { } provider)
+        {
+            string providerLabel = RuntimeModelRequestFactory.FormatExecutionProviderLabel(provider);
+            snapshot[$"Provider:{StageNames.SpeechEnhancement}"] = providerLabel;
+            if (requireSpeechEnhancementProvider)
+            {
+                snapshot[$"SelectedProvider:{StageNames.SpeechEnhancement}"] = providerLabel;
+            }
         }
 
         if (modelPreferences is null)

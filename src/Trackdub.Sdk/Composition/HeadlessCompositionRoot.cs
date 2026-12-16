@@ -24,6 +24,7 @@ public static class HeadlessCompositionRoot
         "Diarization",
         "Translation",
         "Tts",
+        "SpeechEnhancement",
         "TextRefinement",
         "LipSync",
         "LipSynthesis",
