@@ -420,12 +420,6 @@ internal sealed class NemotronAsrGreedyDecoder(
         DetectedLanguage = null;
     }
 
-    /// <summary>
-    /// Persistent encoder binding: every input and cache output has a fixed device address across
-    /// the chunk loop (CUDA-graph replay precondition). Streaming caches (<c>cache_last_channel</c>,
-    /// <c>cache_last_time</c>) stay on the GPU across chunks via separate fixed input/output device
-    /// buffers and a device-to-device <see cref="OrtEnv.CopyTensors"/> commit.
-    /// </summary>
     // CopyTensors copies the source byte count without checking destination capacity,
     // so an incompatible local export must be rejected here instead of writing past the
     // device allocation — the managed path used to fail safely at the array boundary.
@@ -443,6 +437,12 @@ internal sealed class NemotronAsrGreedyDecoder(
         }
     }
 
+    /// <summary>
+    /// Persistent encoder binding: every input and cache output has a fixed device address across
+    /// the chunk loop (CUDA-graph replay precondition). Streaming caches (<c>cache_last_channel</c>,
+    /// <c>cache_last_time</c>) stay on the GPU across chunks via separate fixed input/output device
+    /// buffers and a device-to-device <see cref="OrtEnv.CopyTensors"/> commit.
+    /// </summary>
     private sealed class EncoderRun : IDisposable
     {
         private readonly DeviceBoundTensor<float> signal;
