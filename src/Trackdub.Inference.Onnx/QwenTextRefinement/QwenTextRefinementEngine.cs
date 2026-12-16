@@ -173,6 +173,15 @@ public sealed class QwenTextRefinementEngine(
             segment.HardMax,
             disableThinking);
         string modelOutput = GenerateSegmentText(model, tokenizer, prompt, cancellationToken);
+        return EvaluateCondensation(request, segment, modelOutput);
+    }
+
+    // Split from generation so the hard-max fallback can be tested without a native model.
+    internal static CondensedTextSegment EvaluateCondensation(
+        CondensationRequest request,
+        CondensationInputSegment segment,
+        string modelOutput)
+    {
         QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.Evaluate(segment.DraftText, modelOutput);
 
         if (guardResult.Accepted && DubbingLengthPlanner.CountUnits(guardResult.CleanedOutput, request.TargetLanguage ?? string.Empty) > segment.HardMax)
@@ -268,7 +277,7 @@ public sealed class QwenTextRefinementEngine(
         }
 
         string prompt = request.Scope == TextRefinementScope.Translation && !string.IsNullOrWhiteSpace(segment.SourceText)
-            ? QwenInstructPromptBuilder.BuildTranslationReferencePrompt(segment.SourceText, originalText, request.TargetLanguage, disableThinking)
+            ? QwenInstructPromptBuilder.BuildTranslationReferencePrompt(segment.SourceText, originalText, request.TargetLanguage, request.SourceLanguage, disableThinking)
             : QwenInstructPromptBuilder.BuildPrompt(
                 request.Scope,
                 originalText,

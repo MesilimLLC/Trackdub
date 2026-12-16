@@ -85,7 +85,7 @@ suggested fix where one is known.
 
 | Verdict contains | Cause | Fix |
 |---|---|---|
-| `FAILED at export: Dubbed take extends … s past the end` | TTS overran the source. Images that include #683 compress the overhanging take by its overhang plus 50 ms, up to 1.25x; older images fail on any overhang. The exporter never truncates | Add `--pipeline-args "--tts-auto-stretch-to-limit"` if the run did not use it, or shorten the translation for that clip |
+| Export warnings contain `Dubbed take extends … s past the end` | TTS overran the source. Images that include #683 compress the overhanging take by its overhang plus 50 ms, up to 1.25x; a take that still overhangs is rendered anyway and the part past the end of the source is cut at export — the warning is recorded, not a failure. Older images fail the export on any overhang. Other mix-plan warnings still fail | Add `--pipeline-args "--tts-auto-stretch-to-limit"` if the run did not use it, or shorten the translation for that clip |
 | `FAILED at input: could not download` | S3 read failed | Check the object exists under `input/`, rerun the launch for that clip |
 | `UPLOAD FAILED` | Results could not reach S3 after 3 tries | Results are only on the instance; the data volume is deleted at termination. Open an incident before relaunching |
 | `NO RESULT` | The pipeline exited before writing `result.json` | Read `run.log` and the clip's `progress.jsonl` |

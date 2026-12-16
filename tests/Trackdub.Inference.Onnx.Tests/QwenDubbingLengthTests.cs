@@ -1,3 +1,4 @@
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Inference.Onnx.QwenTextRefinement;
 using Trackdub.Domain;
 using Xunit;
@@ -113,5 +114,47 @@ public sealed class QwenDubbingLengthTests
             CancellationToken.None);
 
         Assert.Empty(result);
+    }
+
+    [Fact]
+    public void Condensation_output_within_hard_max_is_accepted()
+    {
+        const string draft = "el costo total de la mision sin incluir el vehiculo de lanzamiento pero con siete anos de operaciones";
+        var segment = new CondensationInputSegment(0, draft, "the total cost of the mission", HardMax: 60, TargetBudget: 50);
+        var request = new CondensationRequest([segment], "es");
+
+        CondensedTextSegment result = QwenTextRefinementEngine.EvaluateCondensation(
+            request, segment, "costo total de la mision con siete anos");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("costo total de la mision con siete anos", result.Text);
+        Assert.Equal(TextRefinementGuardStatus.Accepted, result.GuardStatus);
+    }
+
+    [Fact]
+    public void Condensation_output_over_hard_max_falls_back_to_the_draft()
+    {
+        const string draft = "el costo total de la mision sin incluir el vehiculo de lanzamiento pero con siete anos de operaciones";
+        var segment = new CondensationInputSegment(0, draft, "the total cost of the mission", HardMax: 50, TargetBudget: 40);
+        var request = new CondensationRequest([segment], "es");
+
+        CondensedTextSegment result = QwenTextRefinementEngine.EvaluateCondensation(
+            request, segment, "costo total de la mision incluyendo el vehiculo y siete anos de operaciones completas");
+
+        Assert.False(result.Accepted);
+        Assert.Equal(draft, result.Text);
+        Assert.Equal(TextRefinementGuardStatus.Rejected, result.GuardStatus);
+        Assert.Contains(TextRefinementCorrectionCodes.FallbackUnchanged, result.AppliedCorrections);
+        Assert.Contains(TextRefinementCorrectionCodes.LengthGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void Translation_reference_prompt_labels_the_source_with_its_language()
+    {
+        string prompt = QwenInstructPromptBuilder.BuildTranslationReferencePrompt(
+            "Bonjour le monde.", "Hola mundo.", "es", sourceLanguage: "fr");
+
+        Assert.Contains("Original (fr): Bonjour le monde.", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("Original (English)", prompt, StringComparison.Ordinal);
     }
 }

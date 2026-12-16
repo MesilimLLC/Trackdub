@@ -83,12 +83,15 @@ public static class QwenInstructPromptBuilder
     }
 
     /// <summary>Pass 1 with the original-language line as a read-only reference, so mistranslations can be spotted.</summary>
-    public static string BuildTranslationReferencePrompt(string sourceText, string segmentText, string? targetLanguage, bool disableThinking = false)
+    public static string BuildTranslationReferencePrompt(string sourceText, string segmentText, string? targetLanguage, string? sourceLanguage = null, bool disableThinking = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(segmentText);
         ArgumentException.ThrowIfNullOrEmpty(sourceText);
 
         string language = LanguageName(targetLanguage);
+        string sourceLabel = string.IsNullOrWhiteSpace(sourceLanguage)
+            ? "Original"
+            : $"Original ({sourceLanguage.Trim()})";
         string systemPrompt =
             $"""
             You proofread and repair translated transcript text using the original source text as a reference.
@@ -103,7 +106,7 @@ public static class QwenInstructPromptBuilder
 
         return
             $"<|im_start|>system\n{systemPrompt}<|im_end|>\n" +
-            $"<|im_start|>user\nOriginal (English): {sourceText}\nDraft ({language}): {segmentText}<|im_end|>\n" +
+            $"<|im_start|>user\n{sourceLabel}: {sourceText}\nDraft ({language}): {segmentText}<|im_end|>\n" +
             AssistantPrefix(disableThinking);
     }
 

@@ -371,6 +371,17 @@ Manifest wiring: `download_file_sources` overrides on the upstream `model_id` en
 - attribution required? yes
 - notes: Multi-language translation (`engine_family`: `madlad`).
 
+### superwhisper/s1-mini (Qwen3 instruct text refinement)
+
+- name: Superwhisper S1-mini ONNX (`superwhisper/s1-mini`, `engine_family`: `qwen-instruct`)
+- version / revision: `3ff3fae2b6e91721a8b1c432845e1c965b675c0a`
+- source URL: https://huggingface.co/tonythethompson/s1-mini-onnx (upstream model: https://huggingface.co/superwhisper/s1-mini)
+- license: Apache-2.0
+- commercial use allowed? not verified — the manifest records `commercial_use_verified: false`; do not treat this bundle as commercial-safe without a recorded risk acceptance
+- redistribution allowed? yes (subject to Apache-2.0 terms)
+- attribution required? yes — the manifest records `requires_attribution: true`; retain the Apache-2.0 license notice and credit Superwhisper
+- notes: Text refinement (`task`: `text-refinement`, `tier`: `balanced`) for transcript polishing and translation polishing. Qwen3-based instruct model; Trackdub pre-fills an empty think block for `s1*` model ids (`RequiresThinkingPrefill`).
+
 ### Qwen3 TTS ONNX (engine_family: qwen3-tts)
 
 - name: Qwen3-TTS 0.6B CustomVoice ONNX

@@ -1059,6 +1059,7 @@ public sealed class ExportStageHandlerTests
         Assert.NotEmpty(mixRenderer.Calls);
         Assert.NotEmpty(exportRenderer.Calls);
         Assert.Equal(StageRunStatus.Completed, Assert.Single(stageRunStore.All).Status);
+        Assert.Contains(result.Warnings, warning => warning.Contains("past the end of the source audio", StringComparison.Ordinal));
     }
 
     [Fact]
