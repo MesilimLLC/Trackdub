@@ -36,7 +36,7 @@ public static partial class QwenRefinementOutputGuard
         "<|user|>"
     ];
 
-    public static QwenRefinementGuardResult Evaluate(string originalText, string modelOutput)
+    public static QwenRefinementGuardResult Evaluate(string originalText, string modelOutput, bool forCondensation = false)
     {
         ArgumentNullException.ThrowIfNull(originalText);
         ArgumentNullException.ThrowIfNull(modelOutput);
@@ -68,7 +68,7 @@ public static partial class QwenRefinementOutputGuard
             return Fallback(originalText, TextRefinementCorrectionCodes.LengthGuardTriggered);
         }
 
-        if (TriggersEditDistanceGuard(originalText, cleaned))
+        if (!forCondensation && TriggersEditDistanceGuard(originalText, cleaned))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.LengthGuardTriggered);
         }

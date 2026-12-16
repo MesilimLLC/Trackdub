@@ -78,7 +78,7 @@ public static class QwenInstructPromptBuilder
 
         return
             $"<|im_start|>system\n{systemPrompt}<|im_end|>\n" +
-            $"<|im_start|>user\nOriginal: {sourceText}\nDraft ({draftText.Length} chars): {draftText}<|im_end|>\n" +
+            $"<|im_start|>user\nOriginal: {sourceText}\nDraft ({DubbingLengthPlanner.CountUnits(draftText, targetLanguage ?? string.Empty)} chars): {draftText}<|im_end|>\n" +
             AssistantPrefix(disableThinking);
     }
 

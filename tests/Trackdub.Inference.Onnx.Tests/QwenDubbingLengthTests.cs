@@ -149,6 +149,20 @@ public sealed class QwenDubbingLengthTests
     }
 
     [Fact]
+    public void Condensation_allows_aggressive_shortening_for_short_drafts()
+    {
+        const string draft = "hola como estas hoy amigo";
+        var segment = new CondensationInputSegment(0, draft, "hello how are you today friend", HardMax: 30, TargetBudget: 25);
+        var request = new CondensationRequest([segment], "es");
+
+        CondensedTextSegment result = QwenTextRefinementEngine.EvaluateCondensation(
+            request, segment, "buenos dias");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("buenos dias", result.Text);
+    }
+
+    [Fact]
     public void Translation_reference_prompt_labels_the_source_with_its_language()
     {
         string prompt = QwenInstructPromptBuilder.BuildTranslationReferencePrompt(

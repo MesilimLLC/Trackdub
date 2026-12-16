@@ -98,7 +98,9 @@ public sealed class QwenTextRefinementEngine(
 
         StageRuntimePlan plan = await runtimePlanner.PlanAsync(
             await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(
-                new StageRuntimePlanningRequest(RuntimeStage.TextRefinement),
+                new StageRuntimePlanningRequest(
+                    RuntimeStage.TextRefinement,
+                    PreferredModelAlias: request.PreferredModelAlias),
                 runtimePlanningPreferences,
                 cancellationToken),
             cancellationToken).ConfigureAwait(false);
@@ -110,7 +112,7 @@ public sealed class QwenTextRefinementEngine(
 
         GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
             modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
-            plan.ModelRevisionHash, cancellationToken).ConfigureAwait(false);
+            plan.ModelRevisionHash, cancellationToken, engineFamily: EngineFamilyName).ConfigureAwait(false);
         IReadOnlyList<CondensedTextSegment> condensed = await CondenseWithLeaseAsync(
             request,
             modelKey.Provider,
@@ -182,7 +184,7 @@ public sealed class QwenTextRefinementEngine(
         CondensationInputSegment segment,
         string modelOutput)
     {
-        QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.Evaluate(segment.DraftText, modelOutput);
+        QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.Evaluate(segment.DraftText, modelOutput, forCondensation: true);
 
         if (guardResult.Accepted && DubbingLengthPlanner.CountUnits(guardResult.CleanedOutput, request.TargetLanguage ?? string.Empty) > segment.HardMax)
         {

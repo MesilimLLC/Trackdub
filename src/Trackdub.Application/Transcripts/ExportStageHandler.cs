@@ -142,7 +142,7 @@ public sealed class ExportStageHandler(
             var (videoFinalPath, videoArtifact, videoRenderResult) = await RenderExportVideoAsync(
                 currentState, mediaAsset, request, stageRun,
                 audioFinalPath, subtitles, failureRelativePath, outputPath,
-                rollbackArtifactPaths, registeredExportArtifactIds, builtMixPlan.OverhangNotes, cancellationToken).ConfigureAwait(false);
+                rollbackArtifactPaths, registeredExportArtifactIds, cancellationToken).ConfigureAwait(false);
 
             ExportStageResult result = await WriteManifestAndFinalizeAsync(
                 currentState, request, stageRun, manifestRelativePath, manifestArtifact,
@@ -347,11 +347,10 @@ public sealed class ExportStageHandler(
                 BuildTakeFailureCauses(mixPlan),
                 cancellationToken).ConfigureAwait(false);
         }
-        IReadOnlyList<string> overhangNotes = mixPlan.Warnings.Select(static warning => warning.Message).ToArray();
-        return new BuiltMixPlan(mixPlan, WasFitted: !ReferenceEquals(builtPlan, mixPlan), overhangNotes);
+        return new BuiltMixPlan(mixPlan, WasFitted: !ReferenceEquals(builtPlan, mixPlan));
     }
 
-    private sealed record BuiltMixPlan(MixPlan Plan, bool WasFitted, IReadOnlyList<string> OverhangNotes);
+    private sealed record BuiltMixPlan(MixPlan Plan, bool WasFitted);
 
     // Best effort and after delivery: the export has already succeeded, so a failure here must not turn it
     // into a failed export. The plan saved earlier stays valid; it just still shows the unfitted takes.
@@ -457,7 +456,6 @@ public sealed class ExportStageHandler(
         string outputPath,
         List<string> rollbackArtifactPaths,
         List<Guid> registeredExportArtifactIds,
-        IReadOnlyList<string> overhangNotes,
         CancellationToken cancellationToken)
     {
         string exportVideoRelativePath = ProjectArtifactPaths.GetExportVideoRelativePath(stageRun.Id, GetContainerExtension(request.Container));
@@ -465,7 +463,7 @@ public sealed class ExportStageHandler(
 
         string sourceVideoPath = mediaAsset.SourceFilePath;
         string? recomposedVideoPath = null;
-        var renderWarnings = new List<string>(overhangNotes);
+        var renderWarnings = new List<string>();
         ResolvedVideoRecompositionPlan? recompositionPlan = LipSynthesisExportRecomposition
             .TryBuildResolvedPlan(currentState, artifactStore, sourceVideoPath);
         if (recompositionPlan is not null)

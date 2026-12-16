@@ -39,14 +39,28 @@ internal static class Program
 
         QwenTextRefinementEngine engine = CreateEngine();
         List<(double Start, string Text)> sources = args.Length > 4 ? LoadSourceSegments(args[4]) : [];
+        var sourceMatches = new Dictionary<int, int>();
         var segments = cues
-            .Select(cue => new TextRefinementInputSegment(
-                cue.Index,
-                cue.Start,
-                cue.End,
-                cue.Text,
-                SourceFor(sources, cue.Start)))
+            .Select(cue =>
+            {
+                (int matches, string? sourceText) = SourceFor(sources, cue.Start);
+                sourceMatches[cue.Index] = matches;
+                return new TextRefinementInputSegment(
+                    cue.Index,
+                    cue.Start,
+                    cue.End,
+                    cue.Text,
+                    sourceText);
+            })
             .ToList();
+        if (sources.Count > 0)
+        {
+            int unmatched = cues.Count(cue => sourceMatches[cue.Index] != 1);
+            if (unmatched > 0)
+            {
+                Console.Error.WriteLine($"warning: {unmatched}/{cues.Count} cues had no unique source segment and will be polished without the source reference");
+            }
+        }
         var request = new TextRefinementRequest(
             Segments: segments,
             Scope: TextRefinementScope.Translation,
@@ -77,7 +91,8 @@ internal static class Program
                 refined = text,
                 accepted = r.Accepted,
                 status = r.GuardStatus.ToString(),
-                corrections = r.AppliedCorrections
+                corrections = r.AppliedCorrections,
+                sourceMatchCount = sources.Count == 0 ? (int?)null : sourceMatches[cue.Index]
             });
         }
 
@@ -124,7 +139,7 @@ internal static class Program
         QwenTextRefinementEngine engine = CreateEngine();
         IReadOnlyList<CondensedTextSegment> condensed = toCondense.Count == 0
             ? []
-            : await engine.CondenseAsync(new CondensationRequest(toCondense, targetLanguage), CancellationToken.None).ConfigureAwait(false);
+            : await engine.CondenseAsync(new CondensationRequest(toCondense, targetLanguage, modelAlias), CancellationToken.None).ConfigureAwait(false);
         Console.WriteLine($"Engine: {engine.LastExecutionSummary?.BootstrapDetail}");
 
         var byIndex = condensed.ToDictionary(c => c.Index);
@@ -186,10 +201,10 @@ internal static class Program
             .ToList();
     }
 
-    private static string? SourceFor(List<(double Start, string Text)> sources, double start)
+    private static (int Matches, string? Text) SourceFor(List<(double Start, string Text)> sources, double start)
     {
         var match = sources.Where(src => Math.Abs(src.Start - start) < 0.05).ToList();
-        return match.Count == 1 ? match[0].Text : null;
+        return (match.Count, match.Count == 1 ? match[0].Text : null);
     }
 
     private sealed record SrtCue(int Index, int Number, double Start, double End, string TimeLine, string Text);
@@ -198,12 +213,19 @@ internal static class Program
     {
         var cues = new List<SrtCue>();
         var timing = new Regex(@"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)");
-        foreach (string block in File.ReadAllText(path).Split(new[] { "\r\n\r\n", "\n\n" }, StringSplitOptions.RemoveEmptyEntries))
+        int skippedBlocks = 0;
+        foreach (string block in Regex.Split(File.ReadAllText(path), @"(?:\r\n|\r|\n)[ \t]*(?:\r\n|\r|\n)"))
         {
+            if (string.IsNullOrWhiteSpace(block))
+            {
+                continue;
+            }
+
             string[] lines = block.Trim().Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
             int timingLine = Array.FindIndex(lines, l => timing.IsMatch(l));
             if (timingLine < 0)
             {
+                skippedBlocks++;
                 continue;
             }
 
@@ -213,6 +235,11 @@ internal static class Program
             int number = cues.Count + 1;
             string text = string.Join(" ", lines.Skip(timingLine + 1));
             cues.Add(new SrtCue(cues.Count, number, start, end, lines[timingLine], text));
+        }
+
+        if (skippedBlocks > 0)
+        {
+            Console.Error.WriteLine($"warning: skipped {skippedBlocks} malformed SRT block(s) without a timing line");
         }
 
         return cues;
