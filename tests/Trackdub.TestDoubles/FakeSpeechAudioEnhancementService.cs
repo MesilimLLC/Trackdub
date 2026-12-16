@@ -21,6 +21,8 @@ public sealed class FakeSpeechAudioEnhancementService : ISpeechAudioEnhancementS
 
     public long SampleFrames { get; set; } = 576000;
 
+    public string? SelectedExecutionProvider { get; set; }
+
     public async Task<SpeechAudioEnhancementResult> EnhanceAsync(
         SpeechAudioEnhancementRequest request,
         CancellationToken cancellationToken)
@@ -69,6 +71,7 @@ public sealed class FakeSpeechAudioEnhancementService : ISpeechAudioEnhancementS
             DurationSeconds,
             SampleRate,
             ChannelCount,
-            SampleFrames);
+            SampleFrames,
+            SelectedExecutionProvider: SelectedExecutionProvider);
     }
 }

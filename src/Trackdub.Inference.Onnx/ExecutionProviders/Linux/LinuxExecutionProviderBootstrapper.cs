@@ -163,7 +163,7 @@ public sealed class LinuxExecutionProviderBootstrapper : IExecutionProviderBoots
     }
 
     private const string CudaNotUsableDetail =
-        "CUDAExecutionProvider is not usable in the loaded ONNX Runtime (it needs a CUDA-enabled build and the CUDA libraries).";
+        "CUDAExecutionProvider is not usable in the loaded ONNX Runtime (it needs a CUDA-enabled build, the CUDA libraries and cuDNN 9).";
 
     private const string TensorRtNotUsableReason =
         "libnvinfer not found or TensorrtExecutionProvider is not usable in the loaded ONNX Runtime.";

@@ -831,6 +831,38 @@ public static class RuntimeModelRequestFactory
         && (options.IsDevBuild || options.RequirePreferredExecutionProviders ||
             options.RequiredExecutionProviderStages?.Contains(stage) == true);
 
+    public static (ExecutionProviderKind? PreferredProvider, bool RequirePreferredProvider)
+        ResolveSpeechAudioEnhancementProviderPreference(
+            InferenceModelPreferences? preferences,
+            StudioSettings? settings)
+    {
+        if (preferences?.GetPreferredExecutionProvider(RuntimeStage.SpeechEnhancement) is { } preferred)
+        {
+            return (preferred, preferences.RequiresPreferredExecutionProvider(RuntimeStage.SpeechEnhancement));
+        }
+
+        if (settings is not null)
+        {
+            try
+            {
+                RuntimeModelSelections selections = CreateSelectionsFromSettings(settings);
+                RuntimeModelRequestOptions options = CreateOptions(selections);
+                if (ResolvePreferredExecutionProvider(options, RuntimeStage.SpeechEnhancement) is { } settingsPreferred)
+                {
+                    return (
+                        settingsPreferred,
+                        IsPreferredExecutionProviderRequired(options, RuntimeStage.SpeechEnhancement));
+                }
+            }
+            catch (Exception)
+            {
+                // Settings-derived provider resolution is optional.
+            }
+        }
+
+        return (null, false);
+    }
+
     private static bool RequiresExplicitAsrModelAlias(RuntimeModelRequestOptions options) =>
         !string.IsNullOrWhiteSpace(options.AsrModelAlias) ||
         AsrModelOverrideSettings.RequiresModelAlias(NormalizeAsrModelOverride(options));

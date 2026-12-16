@@ -161,6 +161,77 @@ public sealed class TranscriptGenerationServiceResumeTests
     }
 
     [Fact]
+    public async Task GenerateTranscriptAsync_reruns_enhancement_when_previous_run_fell_back_to_cpu_for_hard_pin()
+    {
+        ServiceHarness harness = CreateHarness();
+        (TrackdubProject project, MediaAsset mediaAsset, ProjectArtifact audioArtifact, TranscriptAudioRoutingPlan routingPlan) =
+            await harness.SeedProjectAsync(TestContext.Current.CancellationToken);
+        await harness.SeedSpeechEnhancementResumeStateAsync(
+            project,
+            mediaAsset,
+            TestContext.Current.CancellationToken,
+            requestedProvider: "cuda",
+            selectedProvider: "cpu");
+        var preferences = new InferenceModelPreferences(
+            PreferredExecutionProviders: new Dictionary<RuntimeStage, ExecutionProviderKind>
+            {
+                [RuntimeStage.SpeechEnhancement] = ExecutionProviderKind.Cuda,
+            },
+            RequiredExecutionProviderStages: new HashSet<RuntimeStage>
+            {
+                RuntimeStage.SpeechEnhancement,
+            });
+
+        await harness.Service.GenerateTranscriptAsync(
+            project,
+            mediaAsset,
+            audioArtifact,
+            routingPlan,
+            enableSpeakerDiarization: false,
+            preferences,
+            TestContext.Current.CancellationToken,
+            sourceLanguage: "en");
+
+        Assert.Equal(1, harness.EnhancementStage.ExecutionCount);
+    }
+
+    [Fact]
+    public async Task GenerateTranscriptAsync_reruns_enhancement_when_settings_provider_differs_from_resume_run()
+    {
+        var settingsService = new FakeStudioSettingsService();
+        await settingsService.SaveAsync(
+            StudioSettings.Default with
+            {
+                HardwareOverrides = new Dictionary<string, ExecutionProviderKind>
+                {
+                    ["SpeechEnhancement"] = ExecutionProviderKind.Cuda,
+                },
+                RequirePreferredExecutionProviders = true,
+            },
+            TestContext.Current.CancellationToken);
+        ServiceHarness harness = CreateHarness(settingsService);
+        (TrackdubProject project, MediaAsset mediaAsset, ProjectArtifact audioArtifact, TranscriptAudioRoutingPlan routingPlan) =
+            await harness.SeedProjectAsync(TestContext.Current.CancellationToken);
+        await harness.SeedSpeechEnhancementResumeStateAsync(
+            project,
+            mediaAsset,
+            TestContext.Current.CancellationToken,
+            requestedProvider: "cpu");
+
+        await harness.Service.GenerateTranscriptAsync(
+            project,
+            mediaAsset,
+            audioArtifact,
+            routingPlan,
+            enableSpeakerDiarization: false,
+            InferenceModelPreferences.Empty,
+            TestContext.Current.CancellationToken,
+            sourceLanguage: "en");
+
+        Assert.Equal(1, harness.EnhancementStage.ExecutionCount);
+    }
+
+    [Fact]
     public async Task GenerateTranscriptAsync_preflights_asr_when_latest_vad_is_newer_than_cached_asr()
     {
         ServiceHarness harness = CreateHarness();
@@ -509,7 +580,7 @@ public sealed class TranscriptGenerationServiceResumeTests
         return wav;
     }
 
-    private static ServiceHarness CreateHarness()
+    private static ServiceHarness CreateHarness(IStudioSettingsService? studioSettingsService = null)
     {
         string projectRoot = Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N"));
         var artifactStore = new FakeArtifactStore(projectRoot);
@@ -576,7 +647,8 @@ public sealed class TranscriptGenerationServiceResumeTests
             preFlightChecker,
             stageRunStore,
             mediaRepository,
-            speakerRepository);
+            speakerRepository,
+            studioSettingsService: studioSettingsService);
 
         return new ServiceHarness(
             service,
@@ -699,7 +771,8 @@ public sealed class TranscriptGenerationServiceResumeTests
             TrackdubProject project,
             MediaAsset mediaAsset,
             CancellationToken cancellationToken,
-            string? requestedProvider = "cpu")
+            string? requestedProvider = "cpu",
+            string? selectedProvider = null)
         {
             DateTimeOffset now = DateTimeOffset.UtcNow;
             StageRunRecord enhancementRun = StageRunRecord
@@ -707,7 +780,9 @@ public sealed class TranscriptGenerationServiceResumeTests
                 .Complete(now);
             if (requestedProvider is not null)
             {
-                enhancementRun = enhancementRun.WithRuntimeInfo(requestedProvider, requestedProvider);
+                enhancementRun = enhancementRun.WithRuntimeInfo(
+                    requestedProvider,
+                    selectedProvider ?? requestedProvider);
             }
             await StageRunStore.CreateAsync(enhancementRun, cancellationToken).ConfigureAwait(false);
             var enhancedArtifact = new ProjectArtifact(
