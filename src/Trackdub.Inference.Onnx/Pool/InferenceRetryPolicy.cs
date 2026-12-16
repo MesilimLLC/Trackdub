@@ -296,6 +296,13 @@ internal static class InferenceRetryPolicy
                 cancellationToken.ThrowIfCancellationRequested();
                 return action();
             }
+            catch (OnnxRuntimeException ex) when (cancellationToken.IsCancellationRequested)
+            {
+                // Same contract as the run paths: a failure that coincides with cancellation
+                // surfaces as OperationCanceledException, and a CUDA OOM still poisons first.
+                MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
+                throw new OperationCanceledException(cancellationToken);
+            }
             catch (OnnxRuntimeException ex) when (!cancellationToken.IsCancellationRequested &&
                                                   IsTransient(ex, provider, session) && ++attempt < maxAttempts)
             {
