@@ -35,6 +35,7 @@ internal sealed class TalkerDecodeStepper : IDisposable
     private readonly float[] _hostKeys;
     private readonly float[] _hostValues;
     private readonly OrtMemoryInfo? _cacheMemory;
+    private readonly OrtAllocator? _deviceInputAllocator;
     private readonly OrtIoBinding? _binding;
     private readonly RunOptions? _runOptions;
     private OrtValue? _pastKeys;
@@ -71,6 +72,7 @@ internal sealed class TalkerDecodeStepper : IDisposable
         _cacheMemory = forceHostMode ? null : ResolveBoundCacheMemory(session);
         if (_cacheMemory is not null)
         {
+            _deviceInputAllocator = ResolveDeviceInputAllocator(session);
             _binding = session.CreateIoBinding();
             _runOptions = new RunOptions();
         }
@@ -162,45 +164,96 @@ internal sealed class TalkerDecodeStepper : IDisposable
 
         binding.ClearBoundInputs();
         binding.ClearBoundOutputs();
-        binding.BindInput("inputs_embeds", embeds);
-        binding.BindInput("attention_mask", mask);
-        binding.BindInput("position_ids", positions);
-        binding.BindInput("past_keys", _pastKeys ?? prefillKeys!);
-        binding.BindInput("past_values", _pastValues ?? prefillValues!);
 
-        // GetOutputValues returns values in this binding order.
-        binding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
-        binding.BindOutputToDevice("hidden_states", OrtMemoryInfo.DefaultInstance);
-        binding.BindOutputToDevice(PresentKeysName, _cacheMemory!);
-        binding.BindOutputToDevice("present_values", _cacheMemory!);
+        OrtValue? devEmbeds = null;
+        OrtValue? devMask = null;
+        OrtValue? devPositions = null;
+        OrtValue? devPrefillKeys = null;
+        OrtValue? devPrefillValues = null;
 
-        _session.RunWithBinding(_runOptions!, binding);
-
-        OrtValue[] outputs = [.. binding.GetOutputValues()];
         try
         {
-            float[] logits = outputs[0].GetTensorDataAsSpan<float>().ToArray();
-            float[] hiddenStates = outputs[1].GetTensorDataAsSpan<float>().ToArray();
+            if (_deviceInputAllocator is not null)
+            {
+                devEmbeds = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, [1, 1, _hiddenSize]);
+                devMask = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Int64, [1, maskLength]);
+                devPositions = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Int64, [3, 1, 1]);
 
-            _pastKeys?.Dispose();
-            _pastValues?.Dispose();
-            _pastKeys = outputs[2];
-            _pastValues = outputs[3];
-            outputs[2] = null!;
-            outputs[3] = null!;
-            _pastLength++;
-            return (logits, hiddenStates);
+                if (_pastKeys is null)
+                {
+                    devPrefillKeys = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
+                    devPrefillValues = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
+                    OrtEnv.Instance().CopyTensors(
+                        [embeds, mask, positions, prefillKeys!, prefillValues!],
+                        [devEmbeds, devMask, devPositions, devPrefillKeys, devPrefillValues],
+                        default);
+                }
+                else
+                {
+                    OrtEnv.Instance().CopyTensors(
+                        [embeds, mask, positions],
+                        [devEmbeds, devMask, devPositions],
+                        default);
+                }
+
+                binding.BindInput("inputs_embeds", devEmbeds);
+                binding.BindInput("attention_mask", devMask);
+                binding.BindInput("position_ids", devPositions);
+                binding.BindInput("past_keys", _pastKeys ?? devPrefillKeys!);
+                binding.BindInput("past_values", _pastValues ?? devPrefillValues!);
+            }
+            else
+            {
+                binding.BindInput("inputs_embeds", embeds);
+                binding.BindInput("attention_mask", mask);
+                binding.BindInput("position_ids", positions);
+                binding.BindInput("past_keys", _pastKeys ?? prefillKeys!);
+                binding.BindInput("past_values", _pastValues ?? prefillValues!);
+            }
+
+            // GetOutputValues returns values in this binding order.
+            binding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
+            binding.BindOutputToDevice("hidden_states", OrtMemoryInfo.DefaultInstance);
+            binding.BindOutputToDevice(PresentKeysName, _cacheMemory!);
+            binding.BindOutputToDevice("present_values", _cacheMemory!);
+
+            _session.RunWithBinding(_runOptions!, binding);
+
+            OrtValue[] outputs = [.. binding.GetOutputValues()];
+            try
+            {
+                float[] logits = outputs[0].GetTensorDataAsSpan<float>().ToArray();
+                float[] hiddenStates = outputs[1].GetTensorDataAsSpan<float>().ToArray();
+
+                _pastKeys?.Dispose();
+                _pastValues?.Dispose();
+                _pastKeys = outputs[2];
+                _pastValues = outputs[3];
+                outputs[2] = null!;
+                outputs[3] = null!;
+                _pastLength++;
+                return (logits, hiddenStates);
+            }
+            finally
+            {
+                foreach (OrtValue? value in outputs)
+                    value?.Dispose();
+            }
         }
         finally
         {
-            foreach (OrtValue? value in outputs)
-                value?.Dispose();
+            devEmbeds?.Dispose();
+            devMask?.Dispose();
+            devPositions?.Dispose();
+            devPrefillKeys?.Dispose();
+            devPrefillValues?.Dispose();
         }
     }
 
     /// <summary>
-    /// The memory the session puts <c>present_keys</c> in, when bound mode supports it (CPU, or
-    /// CUDA device memory); otherwise <see langword="null"/>.
+    /// The memory the session puts <c>present_keys</c> in, when bound mode supports it (CPU,
+    /// CUDA, or any device memory with a registered shared allocator such as TensorRT-RTX);
+    /// otherwise <see langword="null"/>.
     /// </summary>
     private static OrtMemoryInfo? ResolveBoundCacheMemory(InferenceSession session)
     {
@@ -219,7 +272,34 @@ internal sealed class TalkerDecodeStepper : IDisposable
             return null;
 
         OrtMemoryInfo info = memoryInfos[index];
-        return info.Name is "Cpu" or "Cuda" ? info : null;
+        if (info.Name is "Cpu" or "Cuda")
+            return info;
+
+        if (info.Equals(OrtMemoryInfo.DefaultInstance))
+            return null;
+
+        OrtAllocator? allocator = OrtEnv.Instance().GetSharedAllocator(info);
+        return allocator is not null && !allocator.IsInvalid ? info : null;
+    }
+
+    private static OrtAllocator? ResolveDeviceInputAllocator(InferenceSession session)
+    {
+        foreach (OrtMemoryInfo info in session.GetMemoryInfosForInputs())
+        {
+            if (info.Equals(OrtMemoryInfo.DefaultInstance) ||
+                string.Equals(info.Name, "Cpu", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            OrtAllocator? allocator = OrtEnv.Instance().GetSharedAllocator(info);
+            if (allocator is not null && !allocator.IsInvalid)
+            {
+                return allocator;
+            }
+        }
+
+        return null;
     }
 
     private static void CopyTensorInto(Tensor<float> source, float[] destination, int count)

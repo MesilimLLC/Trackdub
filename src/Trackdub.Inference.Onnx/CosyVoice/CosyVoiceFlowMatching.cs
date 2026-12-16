@@ -1,5 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Inference.Onnx.Pool;
 
 namespace Trackdub.Inference.Onnx.CosyVoice;
@@ -14,6 +15,11 @@ internal static class CosyVoiceFlowMatching
         float[] cond,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(estimator);
+        ArgumentNullException.ThrowIfNull(mu);
+        ArgumentNullException.ThrowIfNull(speakerEmbedding);
+        ArgumentNullException.ThrowIfNull(cond);
+
         int channels = CosyVoiceConstants.MelBins;
         var x = new float[channels * melLength];
         var random = new Random(0);
@@ -38,15 +44,13 @@ internal static class CosyVoiceFlowMatching
         var mask = new float[melLength];
         Array.Fill(mask, 1f);
 
+        using var binding = FlowEstimatorBinding.Create(
+            estimator, channels, melLength, mask, mu, cond, speakerEmbedding);
+
         for (int step = 1; step < tSpan.Length; step++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            float[] dPhi = RunEstimator(
-                estimator, x, mask, mu, melLength, t, speakerEmbedding, cond, cancellationToken);
-            for (int i = 0; i < x.Length; i++)
-            {
-                x[i] += dt * dPhi[i];
-            }
+            binding.StepAndUpdate(x, t, dt, CosyVoiceConstants.CfmCfgRate, cancellationToken);
 
             t += dt;
             if (step < tSpan.Length - 1)
@@ -58,57 +62,265 @@ internal static class CosyVoiceFlowMatching
         return x;
     }
 
-    private static float[] RunEstimator(
-        InferenceSession estimator,
-        float[] x,
-        float[] mask,
-        float[] mu,
-        int melLength,
-        float t,
-        float[] speakerEmbedding,
-        float[] cond,
-        CancellationToken cancellationToken)
+    /// <summary>
+    /// Pre-binds constant Classifier-Free Guidance conditioning (<c>mask</c>, <c>mu</c>,
+    /// <c>cond</c>, <c>spks</c>) once per <see cref="Solve"/> call and reuses fixed <c>[x, t]</c>
+    /// buffers across all Euler ODE steps with zero per-step heap allocations.
+    /// </summary>
+    private sealed class FlowEstimatorBinding : IDisposable
     {
-        int channels = CosyVoiceConstants.MelBins;
-        int slice = channels * melLength;
-        var xBatch = new float[2 * slice];
-        var maskBatch = new float[2 * melLength];
-        var muBatch = new float[2 * slice];
-        var condBatch = new float[2 * slice];
-        var spkBatch = new float[2 * channels];
+        private readonly InferenceSession _estimator;
+        private readonly OrtIoBinding _binding;
+        private readonly RunOptions _runOptions;
+        private readonly int _slice;
+        private readonly DeviceBoundTensor<float>? _xDevice;
+        private readonly DeviceBoundTensor<float>? _tDevice;
+        private readonly OrtValue? _maskDevice;
+        private readonly OrtValue? _muDevice;
+        private readonly OrtValue? _condDevice;
+        private readonly OrtValue? _spksDevice;
+        private readonly BoundTensor<float>? _xHost;
+        private readonly BoundTensor<float>? _tHost;
+        private readonly BoundTensor<float>? _maskHost;
+        private readonly BoundTensor<float>? _muHost;
+        private readonly BoundTensor<float>? _condHost;
+        private readonly BoundTensor<float>? _spksHost;
+        private bool _disposed;
 
-        Array.Copy(x, 0, xBatch, 0, slice);
-        Array.Copy(x, 0, xBatch, slice, slice);
-        Array.Copy(mask, 0, maskBatch, 0, melLength);
-        Array.Copy(mask, 0, maskBatch, melLength, melLength);
-        Array.Copy(mu, 0, muBatch, 0, slice);
-        Array.Copy(cond, 0, condBatch, 0, slice);
-        Array.Copy(speakerEmbedding, 0, spkBatch, 0, channels);
-
-        using var inputs = new OnnxInputBatch();
-        inputs.Add(NamedOnnxValue.CreateFromTensor("x", new DenseTensor<float>(xBatch, [2, channels, melLength])));
-        inputs.Add(NamedOnnxValue.CreateFromTensor("mask", new DenseTensor<float>(maskBatch, [2, 1, melLength])));
-        inputs.Add(NamedOnnxValue.CreateFromTensor("mu", new DenseTensor<float>(muBatch, [2, channels, melLength])));
-        inputs.Add(NamedOnnxValue.CreateFromTensor("t", new DenseTensor<float>(new[] { t, t }, [2])));
-        inputs.Add(NamedOnnxValue.CreateFromTensor("spks", new DenseTensor<float>(spkBatch, [2, channels])));
-        inputs.Add(NamedOnnxValue.CreateFromTensor("cond", new DenseTensor<float>(condBatch, [2, channels, melLength])));
-
-        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs = estimator.RunWithRetry(
-            inputs.Values,
-            cancellationToken: cancellationToken);
-        float[] estimatorOut = outputs[0].AsTensor<float>().ToArray();
-
-        var guided = new float[slice];
-        var unguided = new float[slice];
-        Array.Copy(estimatorOut, 0, guided, 0, slice);
-        Array.Copy(estimatorOut, slice, unguided, 0, slice);
-        var combined = new float[slice];
-        float cfg = CosyVoiceConstants.CfmCfgRate;
-        for (int i = 0; i < slice; i++)
+        private FlowEstimatorBinding(
+            InferenceSession estimator,
+            OrtIoBinding binding,
+            int slice,
+            DeviceBoundTensor<float>? xDevice,
+            DeviceBoundTensor<float>? tDevice,
+            OrtValue? maskDevice,
+            OrtValue? muDevice,
+            OrtValue? condDevice,
+            OrtValue? spksDevice,
+            BoundTensor<float>? xHost,
+            BoundTensor<float>? tHost,
+            BoundTensor<float>? maskHost,
+            BoundTensor<float>? muHost,
+            BoundTensor<float>? condHost,
+            BoundTensor<float>? spksHost)
         {
-            combined[i] = ((1f + cfg) * guided[i]) - (cfg * unguided[i]);
+            _estimator = estimator;
+            _binding = binding;
+            _runOptions = new RunOptions();
+            _slice = slice;
+            _xDevice = xDevice;
+            _tDevice = tDevice;
+            _maskDevice = maskDevice;
+            _muDevice = muDevice;
+            _condDevice = condDevice;
+            _spksDevice = spksDevice;
+            _xHost = xHost;
+            _tHost = tHost;
+            _maskHost = maskHost;
+            _muHost = muHost;
+            _condHost = condHost;
+            _spksHost = spksHost;
         }
 
-        return combined;
+        public static FlowEstimatorBinding Create(
+            InferenceSession estimator,
+            int channels,
+            int melLength,
+            float[] mask,
+            float[] mu,
+            float[] cond,
+            float[] speakerEmbedding)
+        {
+            int slice = channels * melLength;
+            long[] xShape = [2, channels, melLength];
+            long[] maskShape = [2, 1, melLength];
+            long[] tShape = [2];
+            long[] spksShape = [2, channels];
+
+            var maskBatch = new float[2 * melLength];
+            var muBatch = new float[2 * slice];
+            var condBatch = new float[2 * slice];
+            var spkBatch = new float[2 * channels];
+            // Batch slot 0 = guided, batch slot 1 = unguided (zeroed).
+            Array.Copy(mask, 0, maskBatch, 0, melLength);
+            Array.Copy(mask, 0, maskBatch, melLength, melLength);
+            Array.Copy(mu, 0, muBatch, 0, slice);
+            Array.Copy(cond, 0, condBatch, 0, slice);
+            Array.Copy(speakerEmbedding, 0, spkBatch, 0, channels);
+
+            OrtIoBinding binding = estimator.CreateIoBinding();
+            OrtAllocator? deviceAllocator = ResolveDeviceInputAllocator(estimator);
+            if (deviceAllocator is not null)
+            {
+                OrtAllocator? pinnedHost = PinnedHostAllocatorResolver.TryResolve(estimator);
+                var xDevice = new DeviceBoundTensor<float>(deviceAllocator, xShape, pinnedHost);
+                var tDevice = new DeviceBoundTensor<float>(deviceAllocator, tShape, pinnedHost);
+                OrtValue maskDev = UploadConstant(deviceAllocator, maskBatch, maskShape);
+                OrtValue muDev = UploadConstant(deviceAllocator, muBatch, xShape);
+                OrtValue condDev = UploadConstant(deviceAllocator, condBatch, xShape);
+                OrtValue spksDev = UploadConstant(deviceAllocator, spkBatch, spksShape);
+
+                binding.BindInput("x", xDevice.Device);
+                binding.BindInput("mask", maskDev);
+                binding.BindInput("mu", muDev);
+                binding.BindInput("t", tDevice.Device);
+                binding.BindInput("spks", spksDev);
+                binding.BindInput("cond", condDev);
+                binding.BindOutputToDevice(estimator.OutputNames[0], OrtMemoryInfo.DefaultInstance);
+
+                return new FlowEstimatorBinding(
+                    estimator, binding, slice,
+                    xDevice, tDevice, maskDev, muDev, condDev, spksDev,
+                    null, null, null, null, null, null);
+            }
+
+            var xHost = new BoundTensor<float>(xShape);
+            var tHost = new BoundTensor<float>(tShape);
+            var maskHost = new BoundTensor<float>(maskShape);
+            var muHost = new BoundTensor<float>(xShape);
+            var condHost = new BoundTensor<float>(xShape);
+            var spksHost = new BoundTensor<float>(spksShape);
+            maskHost.CopyFrom(maskBatch);
+            muHost.CopyFrom(muBatch);
+            condHost.CopyFrom(condBatch);
+            spksHost.CopyFrom(spkBatch);
+
+            binding.BindInput("x", xHost.Value);
+            binding.BindInput("mask", maskHost.Value);
+            binding.BindInput("mu", muHost.Value);
+            binding.BindInput("t", tHost.Value);
+            binding.BindInput("spks", spksHost.Value);
+            binding.BindInput("cond", condHost.Value);
+            binding.BindOutputToDevice(estimator.OutputNames[0], OrtMemoryInfo.DefaultInstance);
+
+            return new FlowEstimatorBinding(
+                estimator, binding, slice,
+                null, null, null, null, null, null,
+                xHost, tHost, maskHost, muHost, condHost, spksHost);
+        }
+
+        public void StepAndUpdate(
+            float[] x,
+            float t,
+            float dt,
+            float cfg,
+            CancellationToken cancellationToken)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            if (_xDevice is not null && _tDevice is not null)
+            {
+                Span<float> xSpan = _xDevice.Span;
+                x.AsSpan(0, _slice).CopyTo(xSpan[.._slice]);
+                x.AsSpan(0, _slice).CopyTo(xSpan.Slice(_slice, _slice));
+                Span<float> tSpan = _tDevice.Span;
+                tSpan[0] = t;
+                tSpan[1] = t;
+                OrtEnv.Instance().CopyTensors(
+                    [_xDevice.Host, _tDevice.Host],
+                    [_xDevice.Device, _tDevice.Device],
+                    default);
+            }
+            else
+            {
+                Span<float> xSpan = _xHost!.Backing.AsSpan();
+                x.AsSpan(0, _slice).CopyTo(xSpan[.._slice]);
+                x.AsSpan(0, _slice).CopyTo(xSpan.Slice(_slice, _slice));
+                _tHost!.Backing[0] = t;
+                _tHost.Backing[1] = t;
+            }
+
+            using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(
+                static state => ((RunOptions)state!).Terminate = true,
+                _runOptions);
+            _estimator.RunWithBinding(_runOptions, _binding);
+            ColdStartCapture.MarkInferenceCompleted(InferenceRetryPolicy.Source);
+            if (cancellationToken.IsCancellationRequested)
+            {
+                _runOptions.Terminate = false;
+                throw new OperationCanceledException(cancellationToken);
+            }
+
+            OrtValue[] outputs = [.. _binding.GetOutputValues()];
+            try
+            {
+                ReadOnlySpan<float> estimatorOut = outputs[0].GetTensorDataAsSpan<float>();
+                ReadOnlySpan<float> guided = estimatorOut[.._slice];
+                ReadOnlySpan<float> unguided = estimatorOut.Slice(_slice, _slice);
+                float onePlusCfg = 1f + cfg;
+                for (int i = 0; i < _slice; i++)
+                {
+                    float dPhi = (onePlusCfg * guided[i]) - (cfg * unguided[i]);
+                    x[i] += dt * dPhi;
+                }
+            }
+            finally
+            {
+                foreach (OrtValue value in outputs)
+                {
+                    value.Dispose();
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _binding.Dispose();
+            _runOptions.Dispose();
+            _xDevice?.Dispose();
+            _tDevice?.Dispose();
+            _maskDevice?.Dispose();
+            _muDevice?.Dispose();
+            _condDevice?.Dispose();
+            _spksDevice?.Dispose();
+            _xHost?.Dispose();
+            _tHost?.Dispose();
+            _maskHost?.Dispose();
+            _muHost?.Dispose();
+            _condHost?.Dispose();
+            _spksHost?.Dispose();
+        }
+
+        private static OrtValue UploadConstant(OrtAllocator allocator, float[] data, long[] shape)
+        {
+            using var host = OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, data.AsMemory(), shape);
+            var device = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, shape);
+            try
+            {
+                OrtEnv.Instance().CopyTensors([host], [device], default);
+                return device;
+            }
+            catch
+            {
+                device.Dispose();
+                throw;
+            }
+        }
+
+        private static OrtAllocator? ResolveDeviceInputAllocator(InferenceSession session)
+        {
+            foreach (OrtMemoryInfo info in session.GetMemoryInfosForInputs())
+            {
+                if (info.Equals(OrtMemoryInfo.DefaultInstance) ||
+                    string.Equals(info.Name, "Cpu", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                OrtAllocator? allocator = OrtEnv.Instance().GetSharedAllocator(info);
+                if (allocator is not null && !allocator.IsInvalid)
+                {
+                    return allocator;
+                }
+            }
+
+            return null;
+        }
     }
 }

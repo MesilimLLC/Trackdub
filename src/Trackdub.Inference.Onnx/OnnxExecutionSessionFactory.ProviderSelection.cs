@@ -189,6 +189,12 @@ internal static partial class OnnxExecutionSessionFactory
             return SessionPoolKey.HashOptions(combinedOptions);
         }
 
+        if (selectedProviderKind is ExecutionProviderKind.Cuda)
+        {
+            return SessionPoolKey.HashOptions(
+                new Dictionary<string, string>(BuildCudaOptions(additionalTrtOptions), StringComparer.Ordinal));
+        }
+
         if (ShouldIncludePolicyInFingerprint(devicePolicy, selectedProviderKind))
         {
             return SessionPoolKey.HashOptions(new Dictionary<string, string>(StringComparer.Ordinal)
@@ -347,7 +353,7 @@ internal static partial class OnnxExecutionSessionFactory
         SessionOptionsRequest request) =>
         request.Provider switch
         {
-            ExecutionProviderKind.Cuda when !OperatingSystem.IsMacOS() => CreateCudaSelection(options),
+            ExecutionProviderKind.Cuda when !OperatingSystem.IsMacOS() => CreateCudaSelection(options, request.AdditionalTrtOptions),
             ExecutionProviderKind.TensorRt when !OperatingSystem.IsMacOS() => CreateTensorRtSelection(options, request.AdditionalTrtOptions, request.TrtModelPath),
 #if LINML
             ExecutionProviderKind.OpenVino when OperatingSystem.IsLinux() => CreateLinuxOpenVinoSelection(options),
@@ -438,9 +444,14 @@ internal static partial class OnnxExecutionSessionFactory
         return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl);
     }
 
-    private static SessionOptionsSelection CreateCudaSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateCudaSelection(
+        SessionOptions options,
+        IReadOnlyDictionary<string, string>? additionalOptions = null)
     {
-        options.AppendExecutionProvider_CUDA(deviceId: 0);
+        using var cudaProviderOptions = new OrtCUDAProviderOptions();
+        IReadOnlyDictionary<string, string> resolved = BuildCudaOptions(additionalOptions);
+        cudaProviderOptions.UpdateOptions(new Dictionary<string, string>(resolved, StringComparer.Ordinal));
+        options.AppendExecutionProvider_CUDA(cudaProviderOptions);
         return new SessionOptionsSelection(options, ExecutionProviderKind.Cuda);
     }
 

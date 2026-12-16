@@ -1,0 +1,122 @@
+using Microsoft.ML.OnnxRuntime;
+
+namespace Trackdub.Inference.Onnx.Pool;
+
+/// <summary>
+/// Resolves an OS page-locked (<c>cudaMallocHost</c> / <c>HOST_ACCESSIBLE</c>) host allocator
+/// for a device-backed <see cref="InferenceSession"/>, so <see cref="OrtEnv.CopyTensors"/>
+/// can DMA directly without staging through a hidden driver pinned buffer. Returns
+/// <see langword="null"/> on CPU, DirectML, or test sessions without a pinned host allocator.
+/// </summary>
+internal static class PinnedHostAllocatorResolver
+{
+    public static OrtAllocator? TryResolve(InferenceSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        try
+        {
+            OrtMemoryInfo? deviceInfo = FindDeviceMemoryInfo(session);
+            if (deviceInfo is null)
+            {
+                return null;
+            }
+
+            OrtEnv env = OrtEnv.Instance();
+            OrtAllocator? epAllocator = TryResolveFromEpDevices(env, deviceInfo);
+            if (epAllocator is not null && !epAllocator.IsInvalid)
+            {
+                return epAllocator;
+            }
+
+            if (string.Equals(deviceInfo.Name, "Cuda", StringComparison.OrdinalIgnoreCase))
+            {
+                return TryResolveCudaPinned(env, deviceInfo.Id);
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or NotSupportedException or EntryPointNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private static OrtMemoryInfo? FindDeviceMemoryInfo(InferenceSession session)
+    {
+        foreach (OrtMemoryInfo info in session.GetMemoryInfosForInputs())
+        {
+            if (IsDeviceMemory(info))
+            {
+                return info;
+            }
+        }
+
+        foreach (OrtMemoryInfo info in session.GetMemoryInfosForOutputs())
+        {
+            if (IsDeviceMemory(info))
+            {
+                return info;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsDeviceMemory(OrtMemoryInfo info) =>
+        !info.Equals(OrtMemoryInfo.DefaultInstance) &&
+        !string.Equals(info.Name, "Cpu", StringComparison.OrdinalIgnoreCase);
+
+    private static OrtAllocator? TryResolveFromEpDevices(OrtEnv env, OrtMemoryInfo deviceInfo)
+    {
+        foreach (OrtEpDevice epDevice in env.GetEpDevices())
+        {
+            OrtMemoryInfo? defaultMem = epDevice.GetMemoryInfo(OrtDeviceMemoryType.DEFAULT);
+            if (defaultMem is null || defaultMem.IsInvalid)
+            {
+                continue;
+            }
+
+            if (!string.Equals(defaultMem.Name, deviceInfo.Name, StringComparison.Ordinal) ||
+                defaultMem.Id != deviceInfo.Id)
+            {
+                continue;
+            }
+
+            OrtMemoryInfo? hostAccessible = epDevice.GetMemoryInfo(OrtDeviceMemoryType.HOST_ACCESSIBLE);
+            if (hostAccessible is null || hostAccessible.IsInvalid)
+            {
+                continue;
+            }
+
+            OrtAllocator? shared = env.GetSharedAllocator(hostAccessible);
+            if (shared is not null && !shared.IsInvalid)
+            {
+                return shared;
+            }
+
+            OrtAllocator? created = env.CreateSharedAllocator(
+                epDevice,
+                OrtDeviceMemoryType.HOST_ACCESSIBLE,
+                OrtAllocatorType.DeviceAllocator,
+                new Dictionary<string, string>(StringComparer.Ordinal));
+            if (created is not null && !created.IsInvalid)
+            {
+                return created;
+            }
+        }
+
+        return null;
+    }
+
+    private static OrtAllocator? TryResolveCudaPinned(OrtEnv env, int deviceId)
+    {
+        using var cudaPinned = new OrtMemoryInfo(
+            OrtMemoryInfo.allocatorCUDA_PINNED,
+            OrtAllocatorType.DeviceAllocator,
+            deviceId,
+            OrtMemType.CpuOutput);
+        OrtAllocator? allocator = env.GetSharedAllocator(cudaPinned);
+        return allocator is not null && !allocator.IsInvalid ? allocator : null;
+    }
+}

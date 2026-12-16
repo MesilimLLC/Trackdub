@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using Trackdub.Inference.Onnx.Pool;
 
 namespace Trackdub.Inference.Onnx.Benchmarking;
 
@@ -68,6 +69,7 @@ public sealed class DeviceBoundIoBinding : IDisposable
                 $"No shared allocator registered for '{deviceMemoryInfos[0].Name}'.");
         }
 
+        OrtAllocator? pinnedHostAllocator = PinnedHostAllocatorResolver.TryResolve(session);
         OrtIoBinding binding = session.CreateIoBinding();
         var hostValues = new List<OrtValue>();
         var deviceValues = new List<OrtValue>();
@@ -82,7 +84,7 @@ public sealed class DeviceBoundIoBinding : IDisposable
                     ? inputMemoryInfos[index]
                     : OrtMemoryInfo.DefaultInstance;
 
-                OrtValue host = CreateHostValue(input, meta.ElementType);
+                OrtValue host = CreateHostValue(input, meta.ElementType, pinnedHostAllocator);
                 hostValues.Add(host);
                 OrtValue device = OrtValue.CreateAllocatedTensorValue(
                     deviceAllocator, ToTensorElementType(meta.ElementType),
@@ -116,8 +118,11 @@ public sealed class DeviceBoundIoBinding : IDisposable
             throw;
         }
 
+        string stagingLabel = pinnedHostAllocator is not null
+            ? "OS page-locked host memory"
+            : "managed host memory";
         notes.Add(
-            "Device-bound I/O: inputs staged on host and copied with OrtEnv.CopyTensors; "
+            $"Device-bound I/O: inputs staged in {stagingLabel} and copied with OrtEnv.CopyTensors; "
             + "outputs bound to session-reported memory.");
         return new DeviceBoundIoBinding(
             session, binding, hostValues.ToArray(), deviceValues.ToArray());
@@ -153,50 +158,69 @@ public sealed class DeviceBoundIoBinding : IDisposable
     private static bool IsDeviceMemory(OrtMemoryInfo info) =>
         !info.Equals(OrtMemoryInfo.DefaultInstance);
 
-    internal static OrtValue CreateHostValue(NamedOnnxValue input, Type elementType)
+    internal static OrtValue CreateHostValue(
+        NamedOnnxValue input,
+        Type elementType,
+        OrtAllocator? pinnedHostAllocator = null)
     {
-        if (elementType == typeof(float)) return CreateHostValue<float>(input);
+        if (elementType == typeof(float)) return CreateHostValue<float>(input, pinnedHostAllocator);
         // ORT fp16 tensors are Float16; System.Half appears in metadata for some callers.
         // ORT only accepts Float16 in CreateTensorValueFromMemory, so Half inputs are
         // bit-reinterpreted into a Float16 buffer (identical IEEE-754 binary16 layout).
         if (elementType == typeof(Float16) || elementType == typeof(Half))
         {
-            return CreateHostValueF16(input);
+            return CreateHostValueF16(input, pinnedHostAllocator);
         }
-        if (elementType == typeof(int)) return CreateHostValue<int>(input);
-        if (elementType == typeof(long)) return CreateHostValue<long>(input);
+        if (elementType == typeof(int)) return CreateHostValue<int>(input, pinnedHostAllocator);
+        if (elementType == typeof(long)) return CreateHostValue<long>(input, pinnedHostAllocator);
         throw new NotSupportedException(
             $"Device-bound I/O does not support '{elementType.Name}' inputs in this build.");
     }
 
-    private static OrtValue CreateHostValueF16(NamedOnnxValue input)
+    private static OrtValue CreateHostValueF16(NamedOnnxValue input, OrtAllocator? pinnedHostAllocator)
     {
         if (input.AsTensor<Float16>() is DenseTensor<Float16> tensor)
         {
-            return CreateHostValue(tensor);
+            return CreateHostValue(tensor, pinnedHostAllocator);
         }
         if (input.AsTensor<Half>() is DenseTensor<Half> halfTensor)
         {
             Float16[] data = MemoryMarshal.Cast<Half, Float16>(halfTensor.Buffer.Span).ToArray();
-            return CreateHostValue(new DenseTensor<Float16>(data, halfTensor.Dimensions.ToArray()));
+            return CreateHostValue(new DenseTensor<Float16>(data, halfTensor.Dimensions.ToArray()), pinnedHostAllocator);
         }
         throw new NotSupportedException(
             "Device-bound I/O requires dense 'Float16' input tensors.");
     }
 
-    private static OrtValue CreateHostValue<T>(NamedOnnxValue input) where T : unmanaged
+    private static OrtValue CreateHostValue<T>(NamedOnnxValue input, OrtAllocator? pinnedHostAllocator) where T : unmanaged
     {
         if (input.AsTensor<T>() is not DenseTensor<T> tensor)
         {
             throw new NotSupportedException(
                 $"Device-bound I/O requires dense '{typeof(T).Name}' input tensors.");
         }
-        return CreateHostValue(tensor);
+        return CreateHostValue(tensor, pinnedHostAllocator);
     }
 
-    private static OrtValue CreateHostValue<T>(DenseTensor<T> tensor) where T : unmanaged
+    private static OrtValue CreateHostValue<T>(DenseTensor<T> tensor, OrtAllocator? pinnedHostAllocator) where T : unmanaged
     {
         long[] shape = Array.ConvertAll(tensor.Dimensions.ToArray(), dim => (long)dim);
+        if (pinnedHostAllocator is not null && !pinnedHostAllocator.IsInvalid)
+        {
+            OrtValue host = OrtValue.CreateAllocatedTensorValue(
+                pinnedHostAllocator, ToTensorElementType(typeof(T)), shape);
+            try
+            {
+                tensor.Buffer.Span.CopyTo(host.GetTensorMutableDataAsSpan<T>());
+                return host;
+            }
+            catch
+            {
+                host.Dispose();
+                throw;
+            }
+        }
+
         return OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, tensor.Buffer, shape);
     }
 
