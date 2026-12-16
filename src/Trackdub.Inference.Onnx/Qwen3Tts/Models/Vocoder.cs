@@ -107,6 +107,11 @@ internal sealed class Vocoder : IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(leftContextFrames);
 
         int timesteps = codes.GetLength(2);
+        if (timesteps == 0)
+        {
+            throw new ArgumentException("Codes must contain at least one frame.", nameof(codes));
+        }
+
         if (timesteps <= chunkFrames)
         {
             return decodeWindow(codes);

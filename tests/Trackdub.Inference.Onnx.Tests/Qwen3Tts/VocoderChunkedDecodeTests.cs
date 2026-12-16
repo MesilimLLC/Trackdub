@@ -41,6 +41,28 @@ public sealed class VocoderChunkedDecodeTests
     }
 
     [Fact]
+    public void TakeOneFramePastAChunk_IsDecodedInTwoWindows()
+    {
+        long[,,] codes = Codes(Vocoder.DecodeChunkFrames + 1);
+        var windows = new List<int>();
+
+        float[] waveform = Vocoder.DecodeInChunks(codes, window =>
+        {
+            windows.Add(window.GetLength(2));
+            return CausalDecode(window);
+        });
+
+        Assert.Equal(new[] { Vocoder.DecodeChunkFrames, Vocoder.DecodeLeftContextFrames + 1 }, windows);
+        Assert.Equal(CausalDecode(codes), waveform);
+    }
+
+    [Fact]
+    public void EmptyTake_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => Vocoder.DecodeInChunks(new long[1, Quantizers, 0], CausalDecode));
+    }
+
+    [Fact]
     public void LongTake_WithoutLeftContext_DiffersAtChunkBoundaries()
     {
         long[,,] codes = Codes(20);
