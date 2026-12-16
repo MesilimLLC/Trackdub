@@ -1,6 +1,8 @@
 # Windows ML Phase 5: catalog EP expansion (OpenVINO, QNN)
 
-Internal checklist for Intel OpenVINO, Qualcomm QNN, AMD MIGraphX, and AMD VitisAI **Windows ML catalog** routes. TensorRT RTX is not a Windows ML catalog route anymore; it uses the standalone ORT EP ABI plugin documented in [tensorrt-rtx-ep-abi-plugin.md](tensorrt-rtx-ep-abi-plugin.md).
+Internal checklist for Intel OpenVINO, Qualcomm QNN, AMD MIGraphX (deprecated; see update note), and AMD VitisAI **Windows ML catalog** routes. TensorRT RTX is not a Windows ML catalog route anymore; it uses the standalone ORT EP ABI plugin documented in [tensorrt-rtx-ep-abi-plugin.md](tensorrt-rtx-ep-abi-plugin.md).
+
+> Update note (2026-12-16): Microsoft Learn marks `MIGraphXExecutionProvider` deprecated in Windows ML 2.x and recommends `AMDGPUExecutionProvider` (minimum Windows ML 2.5.96, Adrenalin Edition 24.12.1 or later). This checklist predates that change and does not define an AMDGPU catalog route. See [Windows ML execution providers](https://learn.microsoft.com/windows/ai/new-windows-ml/supported-execution-providers).
 
 ## Relationship to existing paths
 

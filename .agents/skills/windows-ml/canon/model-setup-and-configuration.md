@@ -1,6 +1,6 @@
 # Model setup and configuration
 
-Tier 1: Microsoft Learn only. Checked 2026-10-10. This reference does not encode Trackdub manifests, exclusions, cache paths or model-family decisions.
+Tier 1: Microsoft Learn only. Checked 2026-12-16. This reference does not encode Trackdub manifests, exclusions, cache paths or model-family decisions.
 
 ## Obtain the model
 
@@ -28,7 +28,7 @@ The application supplies `modelPath` and `sessionOptions`. Session creation alon
 
 ## Configure acceleration
 
-Use [configuration coverage for all eight providers](provider-configuration-coverage.md) to distinguish documented settings and restrictions from unresolved provider-specific details.
+Use [configuration coverage for all nine providers](provider-configuration-coverage.md) to distinguish documented settings and restrictions from unresolved provider-specific details. The experimental Windows ML CG EP (Windows ML 2.9 experimental+) is not in that table.
 
 Prepare/register the EP, enumerate its devices, filter to the intended provider and hardware class, and append the selection with documented options. Begin with explicit selection; evaluate automatic policies afterwards. [Selection](https://learn.microsoft.com/windows/ai/new-windows-ml/select-execution-providers).
 
@@ -38,7 +38,7 @@ Thread spinning is disabled by default in Windows ML's ORT. The documented opt-i
 
 ## Generative inference
 
-For LLMs and generative speech-to-text, Microsoft documents `Microsoft.ML.OnnxRuntimeGenAI.WinML` with Windows ML. GenAI supplies generation, preprocessing, token/logit processing, search/sampling and KV-cache management. The library remains a version-sensitive 0.x preview. [GenAI integration](https://learn.microsoft.com/windows/ai/new-windows-ml/run-genai-onnx-models).
+For LLMs and generative speech-to-text, Microsoft documents `Microsoft.ML.OnnxRuntimeGenAI.WinML` with Windows ML and notes that GenAI libraries are 0.x preview releases. GenAI supplies generation, preprocessing, token/logit processing, search/sampling and KV-cache management. [GenAI integration](https://learn.microsoft.com/windows/ai/new-windows-ml/run-genai-onnx-models).
 
 That Learn page delegates model lists, exact configuration schemas and API reference to external ORT documentation. Under this source boundary, do not fabricate `genai_config.json` values, dimensions, token IDs, tokenizer layouts, provider options or supported models. State the gap.
 
@@ -78,4 +78,4 @@ See [provider restrictions](execution-providers.md). Hardware/driver, GenAI and 
 
 If Microsoft Learn does not establish required files, checksum/revision schema, input limits, quantization recipe, licenses, settings or provider compatibility for a specific model, label it unresolved. Do not fill gaps from ADRs, code decisions or outside sources.
 
-The separate Runtime API has experimental restrictions and currently no C# support. Do not present its pipeline/tensor/GGUF APIs as the ordinary C# ONNX path. [Runtime API](https://learn.microsoft.com/windows/ai/new-windows-ml/runtime/overview).
+The separate Runtime API is experimental and unsupported for production or Store publication. Native APIs are C++ and Python; C# is available only through a temporary wrapper that you copy into the project. Do not present its pipeline/tensor APIs or the Task APIs (which accept GGUF/SafeTensors models) as the ordinary C# ONNX path. [Runtime API](https://learn.microsoft.com/windows/ai/new-windows-ml/runtime/overview).
