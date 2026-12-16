@@ -30,9 +30,12 @@ internal static class TestOnnxModels
     private static byte[] BuildValueInfo(string name, long[] dims)
     {
         var dimBytes = new List<byte[]>(dims.Length);
-        foreach (long d in dims)
+        for (int axis = 0; axis < dims.Length; axis++)
         {
-            byte[] dimMsg = d >= 0 ? FieldVarint(1, (ulong)d) : FieldString(2, "sym");
+            long dimension = dims[axis];
+            byte[] dimMsg = dimension >= 0
+                ? FieldVarint(1, (ulong)dimension)
+                : FieldString(2, $"sym_{axis}");
             dimBytes.Add(FieldBytes(1, dimMsg));
         }
 

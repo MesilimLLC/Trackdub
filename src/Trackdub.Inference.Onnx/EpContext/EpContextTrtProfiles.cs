@@ -72,9 +72,9 @@ internal static class EpContextTrtProfiles
             // session without caller TRT options, so stamping it here would invalidate reuse.
             if (IsWhisperEncoderLayout(sourceModelPath)
                 && session.InputMetadata.Count == 1
-                && session.InputMetadata.TryGetValue("input_features", out NodeMetadata? featuresMeta))
+                && session.InputMetadata.ContainsKey("input_features"))
             {
-                if (!TryResolveWhisperMelBins(sourceModelPath, featuresMeta, out int melBins, out failureReason))
+                if (!TryResolveWhisperMelBins(sourceModelPath, out int melBins, out failureReason))
                 {
                     return null;
                 }
@@ -137,17 +137,10 @@ internal static class EpContextTrtProfiles
 
     private static bool TryResolveWhisperMelBins(
         string sourceModelPath,
-        NodeMetadata featuresMeta,
         out int melBins,
         out string? failureReason)
     {
         failureReason = null;
-        if (featuresMeta.Dimensions.Length >= 2 && featuresMeta.Dimensions[1] > 0)
-        {
-            melBins = featuresMeta.Dimensions[1];
-            return true;
-        }
-
         string? modelDir = Path.GetDirectoryName(Path.GetFullPath(sourceModelPath));
         if (string.IsNullOrEmpty(modelDir))
         {
