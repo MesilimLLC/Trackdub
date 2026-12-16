@@ -28,6 +28,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ImagePath,
 
+    [ValidateNotNullOrEmpty()]
     [string[]]$Providers = @('WebGpuExecutionProvider', 'NvTensorRtRtxExecutionProvider'),
 
     [string]$OutputDirectory = '',
@@ -44,6 +45,21 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'ResNetValidationReportChecks.ps1')
+
+function Resolve-ExistingFilePath {
+    param([string]$Path, [string]$Description)
+    try {
+        $resolved = Resolve-Path -LiteralPath $Path -ErrorAction Stop
+        if ($resolved.Provider.Name -ne 'FileSystem' -or
+            -not (Test-Path -LiteralPath $resolved.ProviderPath -PathType Leaf -ErrorAction Stop)) {
+            throw 'The path is not a file-system file.'
+        }
+        return $resolved.ProviderPath
+    }
+    catch {
+        throw "$Description file not found or could not be resolved: $Path. $($_.Exception.Message)"
+    }
+}
 
 function Test-IsAdministrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -114,41 +130,47 @@ function Get-CpuFallbackResult {
     return 'N/A - the session uses only CPU execution providers'
 }
 
+$providerNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($provider in $Providers) {
+    if ([string]::IsNullOrWhiteSpace($provider) -or $provider -notmatch '^[A-Za-z0-9_.]+$') {
+        throw "Invalid provider name: '$provider'."
+    }
+    if (-not $providerNames.Add($provider)) {
+        throw "Duplicate provider requested: $provider. Each provider can be captured only once per run."
+    }
+}
+
 if (-not (Test-IsAdministrator)) {
     throw 'Run this script in an elevated PowerShell window. WPR ETW capture requires administrator privileges.'
 }
 
-$modelFull = [System.IO.Path]::GetFullPath($ModelPath)
-$imageFull = [System.IO.Path]::GetFullPath($ImagePath)
-if (-not (Test-Path -LiteralPath $modelFull -PathType Leaf)) {
-    throw "Model file not found: $modelFull"
+$modelFull = Resolve-ExistingFilePath -Path $ModelPath -Description 'Model'
+$imageFull = Resolve-ExistingFilePath -Path $ImagePath -Description 'Image'
+try {
+    $expectedModelSha256 = (Get-ResNetSha256Hex -Path $modelFull).ToUpperInvariant()
+    $expectedImageSha256 = (Get-ResNetSha256Hex -Path $imageFull).ToUpperInvariant()
 }
-if (-not (Test-Path -LiteralPath $imageFull -PathType Leaf)) {
-    throw "Image file not found: $imageFull"
+catch {
+    throw "Could not read a model or image input: $($_.Exception.Message)"
 }
-
-$expectedModelSha256 = (Get-ResNetSha256Hex -Path $modelFull).ToUpperInvariant()
-$expectedImageSha256 = (Get-ResNetSha256Hex -Path $imageFull).ToUpperInvariant()
 $sampleWarmupRuns = 2
 
-$wprProfileFull = [System.IO.Path]::GetFullPath($WprProfilePath)
-if (-not (Test-Path -LiteralPath $wprProfileFull -PathType Leaf)) {
-    throw ("WinML.wprp not found: $wprProfileFull. Download Microsoft's Windows ML capture profile from " +
-        'https://github.com/microsoft/WindowsML/tree/main/Tools/capture-logs and pass -WprProfilePath.')
-}
+$wprProfileFull = Resolve-ExistingFilePath -Path $WprProfilePath -Description 'WinML.wprp profile'
 
 if ([string]::IsNullOrWhiteSpace($SamplePath)) {
     $SamplePath = Join-Path $PSScriptRoot 'bin\Release\net8.0-windows10.0.18362.0\win-x64\ResNetWalkthrough.exe'
 }
-$sampleFull = [System.IO.Path]::GetFullPath($SamplePath)
-if (-not (Test-Path -LiteralPath $sampleFull -PathType Leaf)) {
-    throw "Sample executable not found: $sampleFull. Build it first with: dotnet build .\ResNetWalkthrough.csproj -c Release -m:1"
-}
+$sampleFull = Resolve-ExistingFilePath -Path $SamplePath -Description 'Sample executable'
 
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
-    $OutputDirectory = Join-Path (Get-Location) 'ResNetValidation'
+    $OutputDirectory = Join-Path (Get-Location).ProviderPath 'ResNetValidation'
 }
-$outputFull = [System.IO.Path]::GetFullPath($OutputDirectory)
+try {
+    $outputFull = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+}
+catch {
+    throw "Could not resolve output directory '$OutputDirectory': $($_.Exception.Message)"
+}
 
 $wprCommand = Get-Command wpr.exe -ErrorAction SilentlyContinue
 if ($null -eq $wprCommand) {
@@ -162,9 +184,10 @@ if ($null -eq $tracerptCommand) {
 }
 $tracerptPath = $tracerptCommand.Source
 
+New-Item -ItemType Directory -Path $outputFull -Force | Out-Null
 $runStamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$runDirectory = Join-Path $outputFull ("resnet-validation-$runStamp")
-New-Item -ItemType Directory -Path $runDirectory -Force | Out-Null
+$runDirectory = Join-Path $outputFull ("resnet-validation-$runStamp-$([Guid]::NewGuid().ToString('N'))")
+New-Item -ItemType Directory -Path $runDirectory | Out-Null
 
 $overallFailures = New-Object 'System.Collections.Generic.List[string]'
 
@@ -180,6 +203,7 @@ foreach ($provider in $Providers) {
     $tracerptLogPath = Join-Path $providerDirectory 'tracerpt.log'
     $traceXmlPath = Join-Path $providerDirectory 'winml_trace.xml'
     $sampleExitCode = -1
+    $wprStopExitCode = $null
     $traceStarted = $false
     $sampleOutput = @()
 
@@ -205,9 +229,21 @@ foreach ($provider in $Providers) {
     }
     finally {
         if ($traceStarted) {
-            & $wprPath -stop $etlPath
-            if ($LASTEXITCODE -ne 0) {
-                Write-Warning "wpr -stop failed with exit code $LASTEXITCODE. The ETL file may be incomplete."
+            $previousErrorAction = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                & $wprPath -stop $etlPath
+                $wprStopExitCode = [int]$LASTEXITCODE
+            }
+            catch {
+                $wprStopExitCode = -1
+                Write-Warning "wpr -stop could not be completed: $($_.Exception.Message)"
+            }
+            finally {
+                $ErrorActionPreference = $previousErrorAction
+            }
+            if ($wprStopExitCode -ne 0) {
+                Write-Warning "wpr -stop failed with exit code $wprStopExitCode. The ETL file may be incomplete."
             }
         }
         $sampleOutput | Set-Content -LiteralPath $sampleLogPath -Encoding UTF8
@@ -241,7 +277,7 @@ foreach ($provider in $Providers) {
             -ExpectedModelSha256 $expectedModelSha256 -ExpectedImageSha256 $expectedImageSha256 `
             -RunCount $Runs -ExpectedWarmupRuns $sampleWarmupRuns
         $sampleReportSchemaVersion = [int]$reportCheck.SchemaVersion
-        $sampleReportMeasuredRuns = [int]$reportCheck.MeasuredRuns
+        $sampleReportMeasuredRuns = [long]$reportCheck.MeasuredRuns
         $ortPlacementPassed = [bool]$reportCheck.PlacementPassed
         $sampleReportValid = [bool]$reportCheck.BaseChecksPassed
         $latencyReportValid = [bool]$reportCheck.LatencyReportValid
@@ -268,7 +304,7 @@ foreach ($provider in $Providers) {
         $previousErrorAction = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         try {
-            $rawTracerptOutput = & $tracerptPath $etlPath -o $traceXmlPath -of XML -y 2>&1
+            $rawTracerptOutput = & $tracerptPath -l $etlPath -o $traceXmlPath -of XML -y 2>&1
             $tracerptExitCode = $LASTEXITCODE
         }
         finally {
@@ -456,6 +492,9 @@ foreach ($provider in $Providers) {
     if ($sampleExitCode -ne 0) {
         $providerFailures.Add("Sample exited with code $sampleExitCode.")
     }
+    if ($null -ne $wprStopExitCode -and $wprStopExitCode -ne 0) {
+        $providerFailures.Add("wpr -stop failed with exit code $wprStopExitCode.")
+    }
     if ($sampleReportUnusable) {
         if ([string]::IsNullOrEmpty($sampleReportError)) {
             $providerFailures.Add('Sample validation report was missing, multiple or unreadable.')
@@ -491,6 +530,7 @@ foreach ($provider in $Providers) {
         Provider = $provider
         Passed = ($providerFailures.Count -eq 0)
         SampleExitCode = $sampleExitCode
+        WprStopExitCode = $wprStopExitCode
         SampleProcessId = $sampleProcessId
         Runs = $Runs
         EtlPath = $etlPath

@@ -43,7 +43,7 @@ function Get-ResNetValidationReportProperty {
     if ($null -eq $property) {
         return $null
     }
-    return $property.Value
+    return ,$property.Value
 }
 
 function Test-ResNetValidationReportInteger {
@@ -117,6 +117,10 @@ function Test-ResNetValidationReport {
     }
     if ($null -eq $rawReport -or [string]::IsNullOrWhiteSpace($rawReport)) {
         $result.Error = 'Validation report is empty.'
+        return $result
+    }
+    if (-not $rawReport.TrimStart().StartsWith('{')) {
+        $result.Error = 'Validation report root must be a JSON object.'
         return $result
     }
 

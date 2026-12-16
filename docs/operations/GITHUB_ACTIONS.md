@@ -6,8 +6,9 @@ runner.
 
 `ci.yml`, `model-audit.yml`, `benchmark-report-validation.yml`,
 `release-shipping-guard.yml`, `dependabot-auto-merge.yml`, and `opencode-review.yml` run
-automatically on their triggers. `benchmark-dotnet.yml` runs on a nightly schedule. Everything else
-is manual (`workflow_dispatch`) or PR-comment triggered:
+automatically on their triggers. `resnet-walkthrough.yml` also runs automatically when its sample
+or build inputs change. `benchmark-dotnet.yml` runs on a nightly schedule. Everything else is
+manual (`workflow_dispatch`) or PR-comment triggered:
 
 Pull-request triggers are not restricted to pull requests whose base is `main`. `ci.yml`,
 `model-audit.yml`, and `benchmark-report-validation.yml` also run for stacked pull requests based on
@@ -42,6 +43,14 @@ gh workflow run opencode.yml -f prompt="Summarize recent pipeline changes"
   - **Build & Test (Windows / Linux / macOS):** restore, build, and test `Trackdub.slnx`
     (Release, `-m:1`) on `windows-latest`, `ubuntu-latest`, and `macos-latest`
 - **Timeout:** 45 minutes per build job (format 15, boundary 5, CPU budget 20 minutes)
+
+### ResNet Walkthrough sample (`resnet-walkthrough.yml`)
+
+- **Trigger:** Push to `main` or any pull request touching the sample, `global.json`,
+  `NuGet.config`, `.editorconfig`, or the workflow itself; manual (`workflow_dispatch`)
+- **Runs:** `windows-latest`
+- **Tasks:** Require the sample's `packages.lock.json`, restore in locked mode, and build
+  `ResNetWalkthrough.csproj` in Release with `--no-restore`
 
 ### Release Restore & Shipping Guard (`release-shipping-guard.yml`)
 
@@ -126,4 +135,4 @@ dotnet test Trackdub.slnx -c Release --no-build -m:1
 python3 scripts/ci/check-repository-boundary.py
 ```
 
-Last updated: 2026-09-30
+Last updated: 2026-12-16

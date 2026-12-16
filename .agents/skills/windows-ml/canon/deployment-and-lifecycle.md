@@ -142,12 +142,18 @@ ExecutionProviderReadyResult result = await provider.TryUpdateAndEnsureReadyAsyn
 switch (result.Status)
 {
     case ExecutionProviderReadyResultState.Success:
-        provider.TryRegister();
+        if (!provider.TryRegister())
+        {
+            log($"{provider.Name}: registration returned false");
+        }
         break;
     case ExecutionProviderReadyResultState.SuccessWithoutUpdate:
         // Ready at the installed version; ExtendedError says why it was not updated.
         log($"{provider.Name}: not updated: 0x{result.ExtendedError?.HResult:X8}");
-        provider.TryRegister();
+        if (!provider.TryRegister())
+        {
+            log($"{provider.Name}: registration returned false");
+        }
         break;
     case ExecutionProviderReadyResultState.InProgress:
         // The update has not finished; retry later instead of registering now.
@@ -163,11 +169,18 @@ var minimumVersion = new Windows.ApplicationModel.PackageVersion { Major = 1, Mi
 ExecutionProviderReadyResult required = await provider.EnsureReadyAsync(minimumVersion);
 if (required.Status == ExecutionProviderReadyResultState.Success)
 {
-    provider.TryRegister();
+    if (!provider.TryRegister())
+    {
+        log($"{provider.Name}: registration returned false");
+    }
 }
 else if (required.ExtendedError?.HResult == unchecked((int)0x80070666)) // ERROR_PRODUCT_VERSION
 {
     log($"{provider.Name}: required version is not available on this device");
+}
+else
+{
+    log($"{provider.Name}: ensure-ready failed: 0x{required.ExtendedError?.HResult:X8} {required.DiagnosticText}");
 }
 ```
 

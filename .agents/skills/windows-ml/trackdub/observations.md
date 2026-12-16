@@ -347,7 +347,7 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
   - Windows ML's ORT wrote the profile JSON in the process working directory and `EndProfiling()` returned only its file name; the sample now sets the working directory to the `--profile` directory before session creation, moves the file if ORT reports it elsewhere, and records that path in the validation report. Microsoft's `Get-WinMLRundown.ps1`/`wpaexporter.exe` path was not used; the wrapper reads the same `EpDeviceUsage` ETW events directly.
 - **Reproduced:** Once per provider under ETW capture (10 measured runs, 2 warmups each). Direct non-ETW `--profile` runs with 5 measured runs per provider also passed earlier in the session. No second host, driver or image was tested.
 - **Cause confidence:** not applicable (validation state).
-- **Status:** current, placement and latency baseline on Windows ML 2.6.93 for this host, model and image; closes the placement/latency gap noted in O-20 and O-21 for these versions (different image, so scores are not directly comparable).
+- **Status:** ORT-profile placement and latency baseline on Windows ML 2.6.93 for WebGPU and uncached TensorRT RTX on this host, model and image. The historical ETW assigned-node/fallback results are unverified because the wrapper used the ETL path positionally instead of `tracerpt -l`; the corrected wrapper needs an elevated rerun. This does not close O-20's no-per-node-trace gaps for DirectML `--cache` or TensorRT RTX `--cache` (different image, so scores are not directly comparable).
 - **Acted on in:** `samples/ResNetWalkthrough/Program.cs` (`--profile`, `--runs`), `samples/ResNetWalkthrough/Invoke-ResNetProviderValidation.ps1`, sample `README.md` and `runtime-validation.md`.
 
 ### O-23. ResNet placement validation failure paths on Windows ML 2.6.93
@@ -363,7 +363,7 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
   - ETW wrapper missing latency samples (report omitted `latencyMs.samples`): exited 1; ETW passed, sample exit code 0, report schema/provider valid, latency report invalid, and failure recorded `Sample validation report did not contain 3 finite measured latency samples.`
 - **Reproduced:** Three times for each of the four cases in separate elevated runs on 2026-12-16 (once before and twice after tightening the check assertions).
 - **Cause confidence:** not applicable (validation failure-path behavior).
-- **Status:** current regression check for the sample placement exit code and ETW wrapper result checks on Windows ML 2.6.93.
+- **Status:** historical regression check for sample placement and wrapper result logic on Windows ML 2.6.93. Its tracerpt stub checked only `-o`, not `-l`, so the ETL input syntax was not validated; the corrected stub needs an elevated rerun.
 - **Acted on in:** `samples/ResNetWalkthrough/Test-ResNetValidationFailurePaths.ps1`, sample `README.md` and `runtime-validation.md`.
 
 ### O-24. Repeatable ResNet validation matrix script on Windows ML 2.6.93
@@ -388,12 +388,12 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Status:** current repeatable matrix runner and single-host baseline; provider availability rows are host-specific.
 - **Acted on in:** `samples/ResNetWalkthrough/Invoke-ResNetValidationMatrix.ps1`, sample `README.md` and `runtime-validation.md`.
 
-### O-25. Repeatable non-elevated ResNet validation matrix test and shared report checks
+### O-25. Repeatable non-elevated ResNet validation matrix test
 
 - **Observed:** 2026-12-16, Freebuff (Buffy) session.
 - **Setup:**
   - Windows PowerShell 5.1, non-elevated, no built sample, downloaded model or network access; `Test-ResNetValidationMatrix.ps1` compiles a temporary C# stub sample with `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`, writes dummy model/image files under the system temp folder, runs `Invoke-ResNetValidationMatrix.ps1` through Windows PowerShell 5.1, and removes temporary files in `finally`. `Invoke-ResNetValidationMatrix.ps1` and `Invoke-ResNetProviderValidation.ps1` now dot-source `ResNetValidationReportChecks.ps1` for report discovery, SHA-256 hashing and the strict report checks.
-  - Also compiled the embedded C# stub from `Test-ResNetValidationFailurePaths.ps1` with `csc.exe` and checked its `valid` and `missing-latency-samples` reports with `Test-ResNetValidationReport` directly. The elevated `Test-ResNetValidationFailurePaths.ps1` wrapper run was not repeated because this session was not elevated.
+  - The elevated `Test-ResNetValidationFailurePaths.ps1` wrapper run was not repeated because this session was not elevated; O-26/O-27 record those elevated checks.
 - **Result:**
   - PowerShell parser check passed for all five sample scripts.
   - Valid report run (`CPUExecutionProvider:CPU:1`, to exercise a non-zero device index): exit 0; `matrix-summary.json` recorded `hashesVerified=true`, `rowCount=1`, `passedCount=1`, `unavailableCount=0`, `failedCount=0`, `overallExitCode=0`, `rows` as a one-element JSON array, `status=Passed`, `validationReportVerified=true`, and empty `validationReportError` and `error`; `run.log`, `exit-code.txt`, `command.txt`, `matrix-summary.txt` and the verified report existed.
@@ -401,11 +401,10 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
   - All-Unavailable run (`CaseExit3Unavailable:CPU:0`, 1 row): exit 0; `overallExitCode=0`, `rowCount=1`, `passedCount=0`, `unavailableCount=1`, `failedCount=0`; row `status=Unavailable`, `exitCode=3`, `validationReportVerified=false`, empty report and row errors, `exit-code.txt` `3`, and both summaries written.
   - Row launch error (non-executable `.exe`, 2 rows): exit 1; both rows `Failed` with exit code -1, non-empty `error`, `validationReportVerified=false`, `run.log` containing `Matrix script error`, `exit-code.txt` `-1`, and both summaries written.
   - Preflight: `-Runs` 0, 101 and abc each exited 2 with `Preflight failed: Runs must be an integer from 1 to 100.`; model and image hash mismatches exited 2 with their mismatch errors; invalid `-EpMatrix` device type exited 2 with `Preflight failed: Invalid device type`; a non-empty output folder exited 2 with `Preflight failed: OutputDirectory must be new or empty to keep runs separate:` and kept its existing file. None of the failing preflight cases created an output folder or summary.
-  - Embedded failure-path stub: compiled, valid report passed the shared checker (`BaseChecksPassed=true`, `LatencyReportValid=true`, `PlacementPassed=true`, `SchemaVersion=1`, `MeasuredRuns=3`); missing-latency report had `BaseChecksPassed=true`, `LatencyReportValid=false`, `PlacementPassed=true`, and `Error="Validation report check failed: latencyMs.samples missing."`.
   - Temporary test folders were deleted after the checks; `git diff --check` passed.
-- **Reproduced:** Once for each case on 2026-12-16 with `Test-ResNetValidationMatrix.ps1`, plus a direct shared-checker check of both embedded-stub report modes.
+- **Reproduced:** Once for each case on 2026-12-16 with `Test-ResNetValidationMatrix.ps1`.
 - **Cause confidence:** not applicable (validation harness and refactor check).
-- **Status:** current repeatable non-elevated regression check for the matrix script and shared strict report checks; the elevated ETW wrapper failure-path run was not rerun in O-25 but was rerun in O-26 and passed.
+- **Status:** current repeatable non-elevated regression check for the matrix script and the shared strict report checks exercised through that matrix; the elevated ETW wrapper failure-path run was covered separately in O-26/O-27.
 - **Acted on in:** `samples/ResNetWalkthrough/Test-ResNetValidationMatrix.ps1`, `ResNetValidationReportChecks.ps1`, `Invoke-ResNetValidationMatrix.ps1`, `Invoke-ResNetProviderValidation.ps1`, `Test-ResNetValidationFailurePaths.ps1`, sample `README.md` and `runtime-validation.md`.
 
 ### O-26. Elevated failure-path rerun with shared report checks and new wrapper report cases
@@ -425,7 +424,7 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
   - Temporary files were removed in `finally`.
 - **Reproduced:** Once elevated on 2026-12-16 after the stub and shared report check changes.
 - **Cause confidence:** not applicable (validation failure-path behavior).
-- **Status:** current elevated regression check for the sample placement exit code and the wrapped ETW provider validation, including shared strict report checks, multiple-report rejection and wrong-field rejection.
+- **Status:** historical elevated regression check for sample placement and wrapper report/result logic. Its tracerpt stub did not enforce `-l`, so it does not validate ETL input syntax; the corrected stub needs an elevated rerun.
 - **Acted on in:** `samples/ResNetWalkthrough/Test-ResNetValidationFailurePaths.ps1`, sample `README.md` and `runtime-validation.md`.
 
 ### O-27. Single root-cause failure for missing, unreadable or multiple sample reports
@@ -446,5 +445,21 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
   - Temporary files were removed in `finally`.
 - **Reproduced:** Twice elevated on 2026-12-16 after the root-cause failure change: first with the missing, empty and multiple report cases, then after adding the malformed-report and missing-report-with-PARTIAL-fallback cases.
 - **Cause confidence:** not applicable (validation failure-path behavior).
-- **Status:** current elevated regression check for single root-cause reporting of missing, unreadable and multiple sample reports in `Invoke-ResNetProviderValidation.ps1`.
+- **Status:** historical elevated regression check for single root-cause reporting of missing, unreadable and multiple sample reports. Its tracerpt stub did not enforce `-l`, so it does not validate ETL input syntax; the corrected stub needs an elevated rerun.
 - **Acted on in:** `samples/ResNetWalkthrough/Invoke-ResNetProviderValidation.ps1`, `ResNetValidationReportChecks.ps1`, `Test-ResNetValidationFailurePaths.ps1`, sample `README.md` and `runtime-validation.md`.
+
+### O-28. Windows ML validation review repairs
+
+- **Observed:** 2026-12-16, Codex desktop review session.
+- **Setup:**
+  - Windows 11 build 26300, non-elevated PowerShell 7.7.0; .NET SDK 11.0.101. The matrix regression harness compiled its C# stub with .NET Framework `csc.exe` and ran matrix invocations in Windows PowerShell 5.1.
+  - The Release sample was built with `dotnet build ResNetWalkthrough.csproj -c Release -m:1 --no-restore`.
+- **Result:**
+  - Release build passed with 0 warnings and 0 errors. PowerShell parser checks passed for all five sample scripts.
+  - `Test-ResNetValidationMatrix.ps1` exited 0. The report matrix had 40 rows (1 Passed, 1 Unavailable, 38 Failed); the expected malformed array/root shapes were rejected, and the nonzero-exit diagnostic was recorded.
+  - Separate checks passed for relative model/image/sample/output paths from the caller's PowerShell location, replayable literal quoting with `$`, `;`, `&` and embedded single quotes, locked model/image/sample preflight failures (exit 2 before output creation), pre-run/post-run EP package inventory fields, and direct rejection of numeric NaN and both infinities.
+  - The provider wrapper now invokes `tracerpt.exe -l <etl>` and the failure-path stub requires `-l`; the elevated ETW failure-path harness was not run because this session was not elevated. The historical O-22/O-23/O-26/O-27 ETW evidence remains unverified pending that rerun.
+- **Reproduced:** Once non-elevated on 2026-12-16 with the current `Test-ResNetValidationMatrix.ps1`.
+- **Cause confidence:** not applicable (validation harness and code-review repair).
+- **Status:** current non-elevated matrix regression evidence; no real WPR/ETW trace or elevated wrapper run was performed.
+- **Acted on in:** `samples/ResNetWalkthrough/Program.cs`, `Invoke-ResNetProviderValidation.ps1`, `Invoke-ResNetValidationMatrix.ps1`, `ResNetValidationReportChecks.ps1`, both ResNet test scripts, `canon/deployment-and-lifecycle.md`, sample `README.md`, sample `runtime-validation.md` and this observation log.

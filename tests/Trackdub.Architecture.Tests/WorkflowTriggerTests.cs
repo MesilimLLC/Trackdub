@@ -20,6 +20,7 @@ public sealed class WorkflowTriggerTests
     [InlineData(".github/workflows/ci.yml")]
     [InlineData(".github/workflows/model-audit.yml")]
     [InlineData(".github/workflows/benchmark-report-validation.yml")]
+    [InlineData(".github/workflows/resnet-walkthrough.yml")]
     public void Pull_request_trigger_is_not_narrowed_to_a_base_branch(string workflowPath)
     {
         string workflow = File.ReadAllText(ResolveRepositoryFile(workflowPath));

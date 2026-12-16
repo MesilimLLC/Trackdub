@@ -8,19 +8,19 @@ Compiles a temporary C# stub sample with csc.exe from .NET Framework 4.x and
 runs Invoke-ResNetValidationMatrix.ps1 against temporary model and image files
 outside the repository. It covers:
 1. A valid report: a row that exits 0 with a complete strict report is Passed,
-   verified, and recorded with its row files and matrix summaries.
+   verified, and recorded with replayable row files and matrix summaries.
 2. Stub-backed negative report checks: missing, multiple, empty and malformed
    reports; wrong schema, provider, device, hashes, warmup or measured runs;
-   non-boolean placement.passed; wrong placement target or node executions; and
-   missing, non-finite, scalar, wrong-count or non-finite-sample latency data.
-   Each report failure is Failed (exit 1) with validationReportVerified=false and
-   the expected validationReportError.
-3. Stub-backed exit 3 classification: exit 3 with the not-offered diagnostic is
+   array-wrapped root/scalar/object fields; non-boolean placement.passed; wrong
+   placement target or node executions; and invalid latency data.
+3. Direct finite-number helper checks for numeric NaN and positive/negative infinity.
+4. Stub-backed exit 3 classification: exit 3 with the not-offered diagnostic is
    Unavailable; exit 3 with another message and exit 4 are Failed.
-4. Row launch errors: a non-executable sample file makes both rows Failed with
+5. Row launch errors: a non-executable sample file makes both rows Failed with
    exit code -1 and the error recorded while row files and summaries are written.
-5. Preflight failures: invalid -Runs, model or image hash mismatch, invalid
-   -EpMatrix device type, and a non-empty output folder exit 2.
+6. Relative-path resolution, literal-safe command recording, and preflight errors
+   for invalid -Runs, hash mismatches, locked input files, invalid matrix entries,
+   and a non-empty output folder.
 
 Prerequisites: Windows PowerShell 5.1 and %WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 (or the 32-bit Framework path). No administrator rights, built sample, real model
@@ -59,16 +59,41 @@ function Invoke-CapturedCommand {
     }
 }
 
+function ConvertTo-PowerShellLiteral {
+    param([string]$Value)
+    return "'" + $Value.Replace("'", "''") + "'"
+}
+
+function Resolve-MatrixScriptPath {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        return Join-Path $PSScriptRoot 'Invoke-ResNetValidationMatrix.ps1'
+    }
+    return (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
+}
+
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('ResNetValidationMatrixTests-' + [Guid]::NewGuid().ToString('N'))
 
 try {
-    if ([string]::IsNullOrWhiteSpace($MatrixScriptPath)) {
-        $MatrixScriptPath = Join-Path $PSScriptRoot 'Invoke-ResNetValidationMatrix.ps1'
-    }
-    $matrixFull = [System.IO.Path]::GetFullPath($MatrixScriptPath)
+    $matrixFull = Resolve-MatrixScriptPath -Path $MatrixScriptPath
     Assert-Condition (Test-Path -LiteralPath $matrixFull -PathType Leaf) "Matrix script not found: $matrixFull"
+    Push-Location -LiteralPath $PSScriptRoot
+    try {
+        $relativeMatrixPath = Resolve-MatrixScriptPath -Path '.\Invoke-ResNetValidationMatrix.ps1'
+        Assert-Condition ($relativeMatrixPath -eq $matrixFull) 'Relative MatrixScriptPath did not resolve from the caller PowerShell location.'
+    }
+    finally {
+        Pop-Location
+    }
     $sharedChecksPath = Join-Path (Split-Path -Parent $matrixFull) 'ResNetValidationReportChecks.ps1'
     Assert-Condition (Test-Path -LiteralPath $sharedChecksPath -PathType Leaf) "Shared report checks not found: $sharedChecksPath"
+    . $sharedChecksPath
+    Assert-Condition (Test-ResNetValidationReportFiniteNumber -Value 1.0) 'Finite-number checker rejected a finite value.'
+    foreach ($nonFiniteValue in @([double]::NaN, [double]::PositiveInfinity, [double]::NegativeInfinity)) {
+        Assert-Condition (-not (Test-ResNetValidationReportFiniteNumber -Value $nonFiniteValue)) `
+            "Finite-number checker accepted $nonFiniteValue."
+    }
+    Write-Host 'PASS shared finite-number checker rejected NaN and both infinities.'
 
     $windowsPowerShell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
     Assert-Condition (Test-Path -LiteralPath $windowsPowerShell -PathType Leaf) "Windows PowerShell 5.1 not found: $windowsPowerShell"
@@ -83,8 +108,8 @@ try {
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
-    $modelPath = Join-Path $tempRoot 'model.onnx'
-    $imagePath = Join-Path $tempRoot 'image.png'
+    $modelPath = Join-Path $tempRoot "model '`$tag; &.onnx"
+    $imagePath = Join-Path $tempRoot "white '`$tag; &.png"
     [System.IO.File]::WriteAllText($modelPath, 'ResNet matrix test model', $utf8NoBom)
     [System.IO.File]::WriteAllText($imagePath, 'ResNet matrix test image', $utf8NoBom)
     $modelHash = (Get-FileHash -LiteralPath $modelPath -Algorithm SHA256).Hash
@@ -267,7 +292,58 @@ internal static class ResNetValidationMatrixStub
         json.Append("    \"totalNodeExecutions\": " + totalExec + "\n");
         json.Append("  }\n");
         json.Append("}\n");
-        return json.ToString();
+        string reportJson = json.ToString();
+        switch (mode)
+        {
+            case "CaseRootArray":
+                return "[" + reportJson + "]";
+            case "CaseArraySchema":
+                reportJson = reportJson.Replace("\"schemaVersion\": 1", "\"schemaVersion\": [1]");
+                break;
+            case "CaseArrayModelHash":
+                reportJson = reportJson.Replace("\"modelSha256\": \"" + Sha256Hex(modelPath) + "\"",
+                    "\"modelSha256\": [\"" + Sha256Hex(modelPath) + "\"]");
+                break;
+            case "CaseArrayImageHash":
+                reportJson = reportJson.Replace("\"imageSha256\": \"" + Sha256Hex(imagePath) + "\"",
+                    "\"imageSha256\": [\"" + Sha256Hex(imagePath) + "\"]");
+                break;
+            case "CaseArrayDeviceIndex":
+                reportJson = reportJson.Replace("\"deviceIndex\": " + deviceIndex, "\"deviceIndex\": [" + deviceIndex + "]");
+                break;
+            case "CaseArrayWarmupRuns":
+                reportJson = reportJson.Replace("\"warmupRuns\": 2", "\"warmupRuns\": [2]");
+                break;
+            case "CaseArrayMeasuredRuns":
+                reportJson = reportJson.Replace("\"measuredRuns\": " + runs, "\"measuredRuns\": [" + runs + "]");
+                break;
+            case "CaseArrayPlacement":
+                reportJson = reportJson.Replace("  \"placement\": {\n", "  \"placement\": [{\n")
+                    .Replace("  }\n}\n", "  }]\n}\n");
+                break;
+            case "CaseArrayPlacementPassed":
+                reportJson = reportJson.Replace("\"passed\": true", "\"passed\": [true]");
+                break;
+            case "CaseArrayPlacementTarget":
+                reportJson = reportJson.Replace("\"targetProvider\": \"" + provider + "\"",
+                    "\"targetProvider\": [\"" + provider + "\"]");
+                break;
+            case "CaseArrayPlacementTargetCount":
+                reportJson = reportJson.Replace("\"targetNodeExecutions\": 10", "\"targetNodeExecutions\": [10]");
+                break;
+            case "CaseArrayPlacementTotalCount":
+                reportJson = reportJson.Replace("\"totalNodeExecutions\": 10", "\"totalNodeExecutions\": [10]");
+                break;
+            case "CaseArrayLatency":
+                reportJson = reportJson.Replace("\"latencyMs\": " + latency + ",",
+                    "\"latencyMs\": [" + latency + "],");
+                break;
+            case "CaseArrayLatencyMin":
+                reportJson = reportJson.Replace("\"latencyMs\": " + latency + ",",
+                    "\"latencyMs\": " + latency.Replace("\"min\":1.0", "\"min\":[1.0]") + ",");
+                break;
+        }
+        return reportJson;
     }
 
     private static string Sha256Hex(string path)
@@ -327,6 +403,10 @@ internal static class ResNetValidationMatrixStub
     Assert-Condition ([int]$validSummary.failedCount -eq 0) 'Valid run failedCount was not 0.'
     Assert-Condition ([int]$validSummary.overallExitCode -eq 0) 'Valid run overallExitCode was not 0.'
     Assert-Condition ($validSummary.rows -is [System.Array]) 'Valid run rows was not a JSON array.'
+    Assert-Condition ($null -ne $validSummary.runtime.PSObject.Properties['winMlEpPackagesBeforeRun']) `
+        'Valid run runtime metadata did not include the pre-run EP package inventory.'
+    Assert-Condition ($null -ne $validSummary.runtime.PSObject.Properties['winMlEpPackagesAfterRun']) `
+        'Valid run runtime metadata did not include the post-run EP package inventory.'
     $validRows = @($validSummary.rows)
     Assert-Condition ($validRows.Count -eq 1) 'Valid run rows did not contain one row.'
     $validRow = $validRows[0]
@@ -340,11 +420,45 @@ internal static class ResNetValidationMatrixStub
         Assert-Condition (Test-Path -LiteralPath (Join-Path $validRowDirectory $fileName) -PathType Leaf) "Valid row is missing $fileName."
     }
     Assert-Condition ((Get-Content -LiteralPath (Join-Path $validRowDirectory 'exit-code.txt') -Raw -Encoding UTF8).Trim() -eq '0') 'Valid row exit-code.txt did not contain 0.'
-    Assert-Condition ((Get-Content -LiteralPath (Join-Path $validRowDirectory 'command.txt') -Raw -Encoding UTF8) -match '--profile') 'Valid row command.txt did not contain --profile.'
+    $storedValidCommand = Get-Content -LiteralPath (Join-Path $validRowDirectory 'command.txt') -Raw -Encoding UTF8
+    Assert-Condition ($storedValidCommand -match '--profile') 'Valid row command.txt did not contain --profile.'
+    Assert-Condition ($storedValidCommand.Contains((ConvertTo-PowerShellLiteral -Value (Resolve-Path -LiteralPath $modelPath).ProviderPath))) `
+        'Valid row command.txt did not preserve the model path as a PowerShell single-quoted literal.'
+    Assert-Condition ($storedValidCommand.Contains((ConvertTo-PowerShellLiteral -Value (Resolve-Path -LiteralPath $imagePath).ProviderPath))) `
+        'Valid row command.txt did not preserve the image path as a PowerShell single-quoted literal.'
     Assert-Condition ((Get-Content -LiteralPath (Join-Path $validRowDirectory 'run.log') -Raw -Encoding UTF8) -match 'Run returned successfully') 'Valid row run.log did not contain the sample output.'
     $validReportPath = Join-Path $validOutput ([string]$validRow.validationReportPath)
     Assert-Condition (Test-Path -LiteralPath $validReportPath -PathType Leaf) 'Valid row validationReportPath did not exist.'
-    Write-Host 'PASS matrix valid report: exit 0; one Passed row (CPU device index 1); report verified; row files and summaries written.'
+    Write-Host 'PASS matrix valid report: exit 0; one Passed row (CPU device index 1); report verified; literal command, row files and summaries written.'
+
+    # Relative inputs and output resolve from PowerShell's location, not the process directory.
+    $relativeOutputName = '.\relative-path-output'
+    $relativeRunnerPath = Join-Path $tempRoot 'invoke-relative-matrix.ps1'
+    $relativeCommand = '& ' + (ConvertTo-PowerShellLiteral -Value $matrixFull) +
+        ' -ModelPath ' + (ConvertTo-PowerShellLiteral -Value ('.\' + (Split-Path -Leaf $modelPath))) +
+        ' -ImagePath ' + (ConvertTo-PowerShellLiteral -Value ('.\' + (Split-Path -Leaf $imagePath))) +
+        ' -ExpectedModelSha256 ' + (ConvertTo-PowerShellLiteral -Value $modelHash) +
+        ' -ExpectedImageSha256 ' + (ConvertTo-PowerShellLiteral -Value $imageHash) +
+        ' -SamplePath ' + (ConvertTo-PowerShellLiteral -Value '.\resnet-matrix-test-stub.exe') +
+        ' -Runs ' + (ConvertTo-PowerShellLiteral -Value $testRuns) +
+        ' -OutputDirectory ' + (ConvertTo-PowerShellLiteral -Value $relativeOutputName) +
+        ' -EpMatrix ' + (ConvertTo-PowerShellLiteral -Value 'CPUExecutionProvider:CPU:0')
+    [System.IO.File]::WriteAllText($relativeRunnerPath,
+        ('Set-Location -LiteralPath ' + (ConvertTo-PowerShellLiteral -Value $tempRoot) + "`r`n" + $relativeCommand + "`r`n"),
+        $utf8NoBom)
+    $relativePathRun = Invoke-CapturedCommand -FilePath $windowsPowerShell -Arguments @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $relativeRunnerPath)
+    if ($relativePathRun.ExitCode -ne 0) {
+        $relativePathRun.Output | ForEach-Object { Write-Host $_ }
+        throw "Validation matrix check failed: relative-path run exited $($relativePathRun.ExitCode), expected 0."
+    }
+    $relativeOutput = Join-Path $tempRoot 'relative-path-output'
+    $relativeSummaryPath = Join-Path $relativeOutput 'matrix-summary.json'
+    Assert-Condition (Test-Path -LiteralPath $relativeSummaryPath -PathType Leaf) `
+        'Relative-path run did not write matrix-summary.json under the caller location.'
+    $relativeSummary = Get-Content -LiteralPath $relativeSummaryPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    Assert-Condition ([string]$relativeSummary.rows[0].status -eq 'Passed') 'Relative-path run did not pass.'
+    Write-Host 'PASS matrix relative paths: model, image, sample and output resolved from the caller PowerShell location.'
 
     # 2 and 3. Negative report checks and exit-3/exit-4 classification in one matrix run.
     $negativeCases = @(
@@ -371,6 +485,20 @@ internal static class ResNetValidationMatrixStub
         [pscustomobject]@{ Provider = 'CaseLatencySamplesScalar'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportError = 'Validation report check failed: latencyMs.samples is not an array.' },
         [pscustomobject]@{ Provider = 'CaseLatencySamplesWrongCount'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportError = 'Validation report check failed: latencyMs.samples finite=2 count=2 expected=3.' },
         [pscustomobject]@{ Provider = 'CaseLatencySamplesNonFinite'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportError = 'Validation report check failed: latencyMs.samples finite=2 count=3 expected=3.' },
+        [pscustomobject]@{ Provider = 'CaseRootArray'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report root must be a JSON object.' },
+        [pscustomobject]@{ Provider = 'CaseArraySchema'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayModelHash'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayImageHash'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayDeviceIndex'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayWarmupRuns'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayMeasuredRuns'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayPlacement'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayPlacementPassed'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayPlacementTarget'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayPlacementTargetCount'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayPlacementTotalCount'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayLatency'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
+        [pscustomobject]@{ Provider = 'CaseArrayLatencyMin'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 0; ExpectedVerified = $false; ExpectedReportErrorPrefix = 'Validation report check failed:' },
         [pscustomobject]@{ Provider = 'CaseExit3Unavailable'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Unavailable'; ExpectedExitCode = 3; ExpectedVerified = $false; ExpectedReportError = '' },
         [pscustomobject]@{ Provider = 'CaseExit3Other'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 3; ExpectedVerified = $false; ExpectedReportError = '' },
         [pscustomobject]@{ Provider = 'CaseExit4'; DeviceType = 'CPU'; DeviceIndex = 0; ExpectedStatus = 'Failed'; ExpectedExitCode = 4; ExpectedVerified = $false; ExpectedReportError = '' }
@@ -406,16 +534,30 @@ internal static class ResNetValidationMatrixStub
         Assert-Condition ([string]$actual.status -ceq $expected.ExpectedStatus) "Negative row $($expected.Provider) status was '$($actual.status)', expected '$($expected.ExpectedStatus)'."
         Assert-Condition ([int]$actual.exitCode -eq $expected.ExpectedExitCode) "Negative row $($expected.Provider) exitCode was $($actual.exitCode), expected $($expected.ExpectedExitCode)."
         Assert-Condition ([bool]$actual.validationReportVerified -eq $expected.ExpectedVerified) "Negative row $($expected.Provider) validationReportVerified was $($actual.validationReportVerified)."
-        Assert-Condition ([string]::IsNullOrEmpty([string]$actual.error)) "Negative row $($expected.Provider) error was not empty."
+        if ($expected.ExpectedStatus -eq 'Failed' -and $expected.ExpectedExitCode -ne 0) {
+            Assert-Condition ([string]$actual.error -ceq "Sample exited with code $($expected.ExpectedExitCode).") `
+                "Negative row $($expected.Provider) error was '$($actual.error)'."
+        }
+        else {
+            Assert-Condition ([string]::IsNullOrEmpty([string]$actual.error)) "Negative row $($expected.Provider) error was not empty."
+        }
         $actualReportError = [string]$actual.validationReportError
-        if ([string]::IsNullOrEmpty($expected.ExpectedReportError)) {
+        $expectedReportError = ''
+        if ($null -ne $expected.PSObject.Properties['ExpectedReportError']) {
+            $expectedReportError = [string]$expected.ExpectedReportError
+        }
+        if ($null -ne $expected.PSObject.Properties['ExpectedReportErrorPrefix']) {
+            Assert-Condition ($actualReportError.StartsWith([string]$expected.ExpectedReportErrorPrefix)) `
+                "Negative row $($expected.Provider) validationReportError was '$actualReportError', expected prefix '$($expected.ExpectedReportErrorPrefix)'."
+        }
+        elseif ([string]::IsNullOrEmpty($expectedReportError)) {
             Assert-Condition ([string]::IsNullOrEmpty($actualReportError)) "Negative row $($expected.Provider) validationReportError was '$actualReportError', expected empty."
         }
-        elseif ($expected.ExpectedReportError -eq 'Could not parse validation report:') {
+        elseif ($expectedReportError -eq 'Could not parse validation report:') {
             Assert-Condition ($actualReportError.StartsWith('Could not parse validation report:')) "Negative row $($expected.Provider) validationReportError was '$actualReportError'."
         }
         else {
-            Assert-Condition ($actualReportError -ceq $expected.ExpectedReportError) "Negative row $($expected.Provider) validationReportError was '$actualReportError', expected '$($expected.ExpectedReportError)'."
+            Assert-Condition ($actualReportError -ceq $expectedReportError) "Negative row $($expected.Provider) validationReportError was '$actualReportError', expected '$expectedReportError'."
         }
         $rowDirectory = Join-Path $negativeOutput ([string]$actual.folder)
         Assert-Condition (Test-Path -LiteralPath (Join-Path $rowDirectory 'run.log') -PathType Leaf) "Negative row $($expected.Provider) is missing run.log."
@@ -427,7 +569,8 @@ internal static class ResNetValidationMatrixStub
             Assert-Condition (Test-Path -LiteralPath $negativeReportPath -PathType Leaf) 'Negative run CaseValid row report did not exist.'
         }
     }
-    Write-Host 'PASS matrix stub-backed report checks: 26 rows; 1 Passed, 1 Unavailable, 24 Failed; each validationReportError matched.'
+    Write-Host ("PASS matrix stub-backed report checks: {0} rows; 1 Passed, 1 Unavailable, {1} Failed; report errors matched." -f
+        $negativeCases.Count, ($negativeCases.Count - 2))
 
     # All-Unavailable run: exit 3 with the not-offered diagnostic is not a failure.
     $unavailableOutput = Join-Path $tempRoot 'unavailable-run'
@@ -560,6 +703,26 @@ internal static class ResNetValidationMatrixStub
         '-EpMatrix', 'CPUExecutionProvider:CPU:0') `
         -ExpectedText 'Preflight failed: Image SHA-256 mismatch.' `
         -AbsentPath $imageMismatchOutput
+
+    foreach ($lockedInput in @(
+        [pscustomobject]@{ Name = 'model'; Path = $modelPath },
+        [pscustomobject]@{ Name = 'image'; Path = $imagePath },
+        [pscustomobject]@{ Name = 'sample'; Path = $stubExePath }
+    )) {
+        $lockedOutput = Join-Path $tempRoot ('preflight-locked-' + $lockedInput.Name)
+        $fileLock = [System.IO.File]::Open($lockedInput.Path, [System.IO.FileMode]::Open,
+            [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
+        try {
+            Assert-PreflightFailure -Name "$($lockedInput.Name) read failure" -Arguments ($baseArguments + @(
+                '-OutputDirectory', $lockedOutput,
+                '-EpMatrix', 'CPUExecutionProvider:CPU:0')) `
+                -ExpectedText 'Preflight failed: Could not read model, image or sample file:' `
+                -AbsentPath $lockedOutput
+        }
+        finally {
+            $fileLock.Dispose()
+        }
+    }
 
     $invalidMatrixOutput = Join-Path $tempRoot 'preflight-matrix'
     Assert-PreflightFailure -Name 'invalid matrix' -Arguments @(

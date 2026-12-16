@@ -7,7 +7,7 @@ Focused failure-path checks for ResNetWalkthrough placement validation and Invok
 Runs two kinds of checks against temporary test data outside the repository:
 1. Runs the real ResNetWalkthrough.exe with --profile on a synthetic ONNX model that has
    ResNet-compatible input/output metadata and a CPU-only NonMaxSuppression node. The
-   WebGPU EP places other nodes on GPU, so the mixed CPU fallback must make the sample
+   installed, ready WebGPU EP and a matching GPU place other nodes on GPU, so the mixed CPU fallback must make the sample
    exit 4 and write a failed placement report.
 2. Runs the real Invoke-ResNetProviderValidation.ps1 with temporary stub wpr.exe,
    tracerpt.exe and sample executables to verify its exit code and result checks without
@@ -17,9 +17,11 @@ Runs two kinds of checks against temporary test data outside the repository:
    - missing latency samples in the sample report make the wrapper exit nonzero;
    - a missing, unreadable (empty or malformed) or multiple sample report makes the wrapper exit
      nonzero with one root-cause failure, while an independent ETW failure is still recorded;
-   - a wrong report field (image SHA-256) makes the wrapper exit nonzero.
+   - a wrong report field (image SHA-256) makes the wrapper exit nonzero;
+   - a nonzero wpr -stop exit makes the wrapper fail even if report and trace checks pass.
 
-Prerequisites: an elevated PowerShell window, built Release sample, and
+Prerequisites: an elevated PowerShell window, built Release sample, installed and ready WebGPU EP
+with a matching GPU for the real-sample case, and
 %WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe (included with .NET Framework 4.x)
 to compile the temporary test stubs. No real model download, WPR trace or ETW session is used.
 #>
@@ -69,6 +71,18 @@ function Invoke-CapturedCommand {
     }
 }
 
+function Restore-TestEnvironment {
+    foreach ($name in $script:originalEnvironment.Keys) {
+        $savedValue = $script:originalEnvironment[$name]
+        if ($savedValue.Exists) {
+            [System.Environment]::SetEnvironmentVariable($name, $savedValue.Value, 'Process')
+        }
+        else {
+            [System.Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        }
+    }
+}
+
 function Write-TraceXml {
     param(
         [string]$Path,
@@ -112,6 +126,14 @@ function Write-TraceXml {
     Set-Content -LiteralPath $Path -Value $xml -Encoding UTF8
 }
 
+$processEnvironment = [System.Environment]::GetEnvironmentVariables('Process')
+$originalEnvironment = @{}
+foreach ($environmentName in @('PATH', 'RESNET_TEST_TRACE_XML', 'RESNET_TEST_REPORT_MODE')) {
+    $originalEnvironment[$environmentName] = [pscustomobject]@{
+        Exists = $processEnvironment.Contains($environmentName)
+        Value = [System.Environment]::GetEnvironmentVariable($environmentName, 'Process')
+    }
+}
 $originalPath = $env:PATH
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('ResNetValidationFailureTests-' + [Guid]::NewGuid().ToString('N'))
 
@@ -123,13 +145,13 @@ try {
     if ([string]::IsNullOrWhiteSpace($WrapperPath)) {
         $WrapperPath = Join-Path $PSScriptRoot 'Invoke-ResNetProviderValidation.ps1'
     }
-    $wrapperFull = [System.IO.Path]::GetFullPath($WrapperPath)
+    $wrapperFull = (Resolve-Path -LiteralPath $WrapperPath -ErrorAction Stop).ProviderPath
     Assert-Condition (Test-Path -LiteralPath $wrapperFull -PathType Leaf) "Wrapper script not found: $wrapperFull"
 
     if ([string]::IsNullOrWhiteSpace($SamplePath)) {
         $SamplePath = Join-Path $PSScriptRoot 'bin\Release\net8.0-windows10.0.18362.0\win-x64\ResNetWalkthrough.exe'
     }
-    $sampleFull = [System.IO.Path]::GetFullPath($SamplePath)
+    $sampleFull = (Resolve-Path -LiteralPath $SamplePath -ErrorAction Stop).ProviderPath
     Assert-Condition (Test-Path -LiteralPath $sampleFull -PathType Leaf) "Sample executable not found: $sampleFull. Build it first with: dotnet build .\ResNetWalkthrough.csproj -c Release -m:1"
 
     New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null
@@ -218,6 +240,7 @@ internal static class ResNetValidationShim
         if (args.Length >= 2 && args[0] == "-stop")
         {
             File.WriteAllText(args[1], "synthetic test trace");
+            if (Environment.GetEnvironmentVariable("RESNET_TEST_REPORT_MODE") == "wpr-stop-failure") return 1;
             return 0;
         }
         return 1;
@@ -226,12 +249,15 @@ internal static class ResNetValidationShim
     private static int RunTracerpt(string[] args)
     {
         string xmlPath = null;
+        string etlPath = null;
         for (int i = 0; i < args.Length - 1; i++)
         {
             if (args[i] == "-o") xmlPath = args[i + 1];
+            if (args[i] == "-l") etlPath = args[i + 1];
         }
         string fixture = Environment.GetEnvironmentVariable("RESNET_TEST_TRACE_XML");
-        if (xmlPath == null || string.IsNullOrEmpty(fixture) || !File.Exists(fixture)) return 1;
+        if (etlPath == null || !File.Exists(etlPath) || xmlPath == null ||
+            string.IsNullOrEmpty(fixture) || !File.Exists(fixture)) return 1;
         File.Copy(fixture, xmlPath, true);
         return 0;
     }
@@ -359,6 +385,22 @@ internal static class ResNetValidationShim
             ExpectedFailures = @()
         },
         [pscustomobject]@{
+            Name = 'wpr-stop-failure'
+            TargetNodes = 10
+            CpuNodes = 0
+            ReportMode = 'wpr-stop-failure'
+            ExpectedExitCode = 1
+            ExpectedPassed = $false
+            ExpectedEtwPassed = $true
+            ExpectedOrtPlacementPassed = $true
+            ExpectedReportValid = $true
+            ExpectedLatencyValid = $true
+            ExpectedSchemaVersion = 1
+            ExpectedMeasuredRuns = 3
+            ExpectedReportError = ''
+            ExpectedFailures = @('wpr -stop failed with exit code 1.')
+        },
+        [pscustomobject]@{
             Name = 'partial-cpu-fallback'
             TargetNodes = 10
             CpuNodes = 2
@@ -482,9 +524,11 @@ internal static class ResNetValidationShim
             ExpectedLatencyValid = $false
             ExpectedSchemaVersion = 0
             ExpectedMeasuredRuns = 0
-            ExpectedReportError = 'Sample wrote multiple validation reports: WebGpuExecutionProvider-validation.json, ZExtra-validation.json.'
+            ExpectedReportError = ('Sample wrote multiple validation reports: ' +
+                "$($Provider)-validation.json, ZExtra-validation.json.")
             ExpectedFailures = @(
-                'Sample wrote multiple validation reports: WebGpuExecutionProvider-validation.json, ZExtra-validation.json.'
+                ('Sample wrote multiple validation reports: ' +
+                    "$($Provider)-validation.json, ZExtra-validation.json.")
             )
         },
         [pscustomobject]@{
@@ -526,9 +570,7 @@ internal static class ResNetValidationShim
                 '-Providers', $Provider)
         }
         finally {
-            $env:PATH = $originalPath
-            Remove-Item Env:\RESNET_TEST_TRACE_XML -ErrorAction SilentlyContinue
-            Remove-Item Env:\RESNET_TEST_REPORT_MODE -ErrorAction SilentlyContinue
+            Restore-TestEnvironment
         }
 
         $resultFile = Get-ChildItem -LiteralPath $caseOutput -Recurse -Filter 'etw-result.json' |
@@ -540,8 +582,14 @@ internal static class ResNetValidationShim
         }
         $result = Get-Content -LiteralPath $resultFile.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
         $failures = @($result.Failures)
+        $expectedWprStopExitCode = 0
+        if ($case.Name -eq 'wpr-stop-failure') {
+            $expectedWprStopExitCode = 1
+        }
         Assert-Condition ([bool]$result.Passed -eq $case.ExpectedPassed) "ETW case $($case.Name) Passed was $($result.Passed)."
         Assert-Condition ([int]$result.SampleExitCode -eq 0) "ETW case $($case.Name) sample did not exit 0."
+        Assert-Condition ([int]$result.WprStopExitCode -eq $expectedWprStopExitCode) `
+            "ETW case $($case.Name) WprStopExitCode was $($result.WprStopExitCode)."
         Assert-Condition ([bool]$result.OrtProfilePlacementPassed -eq [bool]$case.ExpectedOrtPlacementPassed) "ETW case $($case.Name) ORT profile placement passed was $($result.OrtProfilePlacementPassed)."
         Assert-Condition ([bool]$result.SampleReportValid -eq [bool]$case.ExpectedReportValid) "ETW case $($case.Name) sample report base checks valid was $($result.SampleReportValid)."
         Assert-Condition ([int]$result.SampleReportSchemaVersion -eq [int]$case.ExpectedSchemaVersion) "ETW case $($case.Name) sample report schema version was $($result.SampleReportSchemaVersion)."
@@ -582,6 +630,10 @@ internal static class ResNetValidationShim
             Assert-Condition ($fallback -match '^NONE\b') "Control ETW fallback was '$fallback' instead of NONE."
             Write-Host ("PASS ETW wrapper control: exit 0; CPU fallback '{0}'; latency samples valid; ETW passed" -f $fallback)
         }
+        elseif ($case.Name -eq 'wpr-stop-failure') {
+            Assert-Condition ($fallback -match '^NONE\b') "WPR-stop-failure ETW fallback was '$fallback'."
+            Write-Host 'PASS ETW wrapper wpr -stop failure: exit 1; report and ETW passed; stop failure recorded.'
+        }
         elseif ($case.Name -eq 'partial-cpu-fallback') {
             Assert-Condition ($fallback -match '^PARTIAL\b') "Partial-fallback ETW fallback was '$fallback'."
             Write-Host ("PASS ETW wrapper partial CPU fallback: exit {0}; CPU fallback '{1}'; failure recorded" -f $wrapperRun.ExitCode, $fallback)
@@ -612,9 +664,7 @@ internal static class ResNetValidationShim
     Write-Host 'All focused placement failure-path checks passed.'
 }
 finally {
-    $env:PATH = $originalPath
-    Remove-Item Env:\RESNET_TEST_TRACE_XML -ErrorAction SilentlyContinue
-    Remove-Item Env:\RESNET_TEST_REPORT_MODE -ErrorAction SilentlyContinue
+    Restore-TestEnvironment
     if (Test-Path -LiteralPath $tempRoot) {
         Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue
     }

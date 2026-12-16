@@ -27,8 +27,9 @@ is recorded as Unavailable (with its exit code) and does not fail the run. Other
 exits, unverifiable reports and per-row script errors are Failed with the error recorded
 in matrix-summary.json.
 
-No administrator privileges, WPR session or network call are used unless the caller passes
--Download for catalog acquisition. The Release sample must already be built.
+No administrator privileges or WPR session are used. Catalog readiness that could acquire or
+replace an EP is attempted only when the caller passes -Download; without it, only already-Ready
+catalog EPs are registered. The Release sample must already be built.
 #>
 [CmdletBinding()]
 param(
@@ -87,6 +88,21 @@ function Stop-Preflight {
     exit $PreflightExitCode
 }
 
+function Resolve-ExistingFilePath {
+    param([string]$Path, [string]$Description)
+    try {
+        $resolved = Resolve-Path -LiteralPath $Path -ErrorAction Stop
+        if ($resolved.Provider.Name -ne 'FileSystem' -or
+            -not (Test-Path -LiteralPath $resolved.ProviderPath -PathType Leaf -ErrorAction Stop)) {
+            throw 'The path is not a file-system file.'
+        }
+        return $resolved.ProviderPath
+    }
+    catch {
+        Stop-Preflight "Could not resolve $Description file '$Path': $($_.Exception.Message)"
+    }
+}
+
 function Get-RelativeRunPath {
     param([string]$Root, [string]$Path)
     $rootFull = [System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/') + '\'
@@ -134,14 +150,33 @@ function Format-ArgumentList {
     param([string[]]$Arguments)
     $formatted = @()
     foreach ($argument in $Arguments) {
-        if ($argument -match '[\s"]') {
-            $formatted += '"' + ($argument -replace '"', '\"') + '"'
-        }
-        else {
-            $formatted += $argument
-        }
+        $formatted += "'" + $argument.Replace("'", "''") + "'"
     }
     return ($formatted -join ' ')
+}
+
+function Format-PowerShellCommand {
+    param([string]$Executable, [string[]]$Arguments)
+    return '& ' + (Format-ArgumentList -Arguments (@($Executable) + @($Arguments)))
+}
+
+function Get-InstalledEpPackages {
+    try {
+        return @(Get-AppxPackage -ErrorAction Stop |
+            Where-Object { $_.Name -like 'Microsoft.WinML.*' -or $_.Name -like 'MicrosoftCorporationII.WinML.*' } |
+            Sort-Object Name |
+            ForEach-Object {
+                [pscustomobject]@{
+                    name = $_.Name
+                    version = [string]$_.Version
+                    architecture = [string]$_.Architecture
+                }
+            })
+    }
+    catch {
+        Write-Verbose "Installed EP package inventory is unavailable: $($_.Exception.Message)"
+        return @()
+    }
 }
 
 function Get-RuntimeFileVersion {
@@ -165,7 +200,7 @@ function Get-HostMetadata {
         $osBuild = [string]$osInfo.BuildNumber
     }
     catch {
-        # OS metadata is best-effort; the run still succeeds if CIM is unavailable.
+        Write-Verbose "OS metadata is unavailable: $($_.Exception.Message)"
     }
     $dotNetDescription = ''
     try {
@@ -177,22 +212,7 @@ function Get-HostMetadata {
     $winMlFileVersion = Get-RuntimeFileVersion -Directory $SampleDirectory -Name 'Microsoft.Windows.AI.MachineLearning.dll'
     $ortFileVersion = Get-RuntimeFileVersion -Directory $SampleDirectory -Name 'onnxruntime.dll'
     $directMlFileVersion = Get-RuntimeFileVersion -Directory $SampleDirectory -Name 'DirectML.dll'
-    $epPackages = @()
-    try {
-        $epPackages = @(Get-AppxPackage -ErrorAction Stop |
-            Where-Object { $_.Name -like 'Microsoft.WinML.*' -or $_.Name -like 'MicrosoftCorporationII.WinML.*' } |
-            Sort-Object Name |
-            ForEach-Object {
-                [pscustomobject]@{
-                    name = $_.Name
-                    version = [string]$_.Version
-                    architecture = [string]$_.Architecture
-                }
-            })
-    }
-    catch {
-        # Installed EP package inventory is best-effort.
-    }
+    $epPackages = @(Get-InstalledEpPackages)
     $gpus = @()
     try {
         $gpus = @(Get-CimInstance Win32_VideoController -ErrorAction Stop |
@@ -207,25 +227,15 @@ function Get-HostMetadata {
                         $driverDate = [string]$_.DriverDate
                     }
                 }
-                $adapterRam = 0
-                if ($null -ne $_.AdapterRAM) {
-                    try {
-                        $adapterRam = [long]$_.AdapterRAM
-                    }
-                    catch {
-                        $adapterRam = 0
-                    }
-                }
                 [pscustomobject]@{
                     name = [string]$_.Name
                     driverVersion = [string]$_.DriverVersion
                     driverDate = $driverDate
-                    adapterRamBytes = $adapterRam
                 }
             })
     }
     catch {
-        # GPU metadata is best-effort.
+        Write-Verbose "GPU metadata is unavailable: $($_.Exception.Message)"
     }
     return [pscustomobject]@{
         HostInfo = [pscustomobject]@{
@@ -241,7 +251,7 @@ function Get-HostMetadata {
             windowsMlFileVersion = $winMlFileVersion
             ortFileVersion = $ortFileVersion
             directMlFileVersion = $directMlFileVersion
-            winMlEpPackages = @($epPackages)
+            winMlEpPackagesBeforeRun = @($epPackages)
         }
         Gpus = @($gpus)
     }
@@ -262,22 +272,13 @@ if ([string]::IsNullOrWhiteSpace($ExpectedImageSha256) -or $ExpectedImageSha256 
     Stop-Preflight 'ExpectedImageSha256 must be a 64-character hexadecimal SHA-256 value. Supply the pinned image hash for this run.'
 }
 
-$ModelPath = [System.IO.Path]::GetFullPath($ModelPath)
-$ImagePath = [System.IO.Path]::GetFullPath($ImagePath)
-if (-not (Test-Path -LiteralPath $ModelPath -PathType Leaf)) {
-    Stop-Preflight "Model file not found: $ModelPath"
-}
-if (-not (Test-Path -LiteralPath $ImagePath -PathType Leaf)) {
-    Stop-Preflight "Image file not found: $ImagePath"
-}
+$ModelPath = Resolve-ExistingFilePath -Path $ModelPath -Description 'model'
+$ImagePath = Resolve-ExistingFilePath -Path $ImagePath -Description 'image'
 
 if ([string]::IsNullOrWhiteSpace($SamplePath)) {
     $SamplePath = Join-Path $PSScriptRoot 'bin\Release\net8.0-windows10.0.18362.0\win-x64\ResNetWalkthrough.exe'
 }
-$sampleFull = [System.IO.Path]::GetFullPath($SamplePath)
-if (-not (Test-Path -LiteralPath $sampleFull -PathType Leaf)) {
-    Stop-Preflight "Sample executable not found: $sampleFull. Build it first with: dotnet build .\ResNetWalkthrough.csproj -c Release -m:1"
-}
+$sampleFull = Resolve-ExistingFilePath -Path $SamplePath -Description 'sample executable'
 
 $matrixEntries = New-Object 'System.Collections.Generic.List[string]'
 foreach ($matrixValue in $EpMatrix) {
@@ -299,8 +300,16 @@ for ($i = 0; $i -lt $matrixEntries.Count; $i++) {
 
 $expectedModel = $ExpectedModelSha256.ToUpperInvariant()
 $expectedImage = $ExpectedImageSha256.ToUpperInvariant()
-$actualModel = Get-ResNetSha256Hex -Path $ModelPath
-$actualImage = Get-ResNetSha256Hex -Path $ImagePath
+try {
+    $actualModel = Get-ResNetSha256Hex -Path $ModelPath
+    $actualImage = Get-ResNetSha256Hex -Path $ImagePath
+    $sampleHash = Get-ResNetSha256Hex -Path $sampleFull
+    $modelSizeBytes = (Get-Item -LiteralPath $ModelPath -ErrorAction Stop).Length
+    $imageSizeBytes = (Get-Item -LiteralPath $ImagePath -ErrorAction Stop).Length
+}
+catch {
+    Stop-Preflight "Could not read model, image or sample file: $($_.Exception.Message)"
+}
 if ($actualModel -ne $expectedModel) {
     Stop-Preflight "Model SHA-256 mismatch. Expected $expectedModel, got $actualModel for $ModelPath"
 }
@@ -309,10 +318,15 @@ if ($actualImage -ne $expectedImage) {
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
-    $OutputDirectory = Join-Path (Get-Location) ('ResNetValidationMatrix-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' +
+    $OutputDirectory = Join-Path (Get-Location).ProviderPath ('ResNetValidationMatrix-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' +
         [System.Guid]::NewGuid().ToString('N').Substring(0, 8))
 }
-$runRoot = [System.IO.Path]::GetFullPath($OutputDirectory)
+try {
+    $runRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+}
+catch {
+    Stop-Preflight "Could not resolve OutputDirectory '$OutputDirectory': $($_.Exception.Message)"
+}
 if (Test-Path -LiteralPath $runRoot -PathType Leaf) {
     Stop-Preflight "OutputDirectory is a file, not a folder: $runRoot"
 }
@@ -326,7 +340,6 @@ else {
     New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
 }
 
-$sampleHash = Get-ResNetSha256Hex -Path $sampleFull
 $hostMetadata = Get-HostMetadata -SampleDirectory (Split-Path -Parent $sampleFull)
 $hostInfo = $hostMetadata.HostInfo
 $runtimeInfo = $hostMetadata.RuntimeInfo
@@ -336,13 +349,13 @@ $modelInfo = [pscustomobject]@{
     path = $ModelPath
     expectedSha256 = $expectedModel
     actualSha256 = $actualModel
-    sizeBytes = (Get-Item -LiteralPath $ModelPath).Length
+    sizeBytes = $modelSizeBytes
 }
 $imageInfo = [pscustomobject]@{
     path = $ImagePath
     expectedSha256 = $expectedImage
     actualSha256 = $actualImage
-    sizeBytes = (Get-Item -LiteralPath $ImagePath).Length
+    sizeBytes = $imageSizeBytes
 }
 $generatedAtUtc = (Get-Date).ToUniversalTime().ToString('O')
 
@@ -395,10 +408,13 @@ try {
             if ($Download) {
                 $arguments += '--download'
             }
+            else {
+                $arguments += '--no-catalog-acquisition'
+            }
             if ($Cache) {
                 $arguments += '--cache'
             }
-            $commandText = '& "' + $sampleFull + '" ' + (Format-ArgumentList -Arguments $arguments)
+            $commandText = Format-PowerShellCommand -Executable $sampleFull -Arguments $arguments
 
             $ErrorActionPreference = 'Continue'
             try {
@@ -443,11 +459,14 @@ try {
             if ($exitCode -eq 0 -and $validationReportVerified) {
                 $status = 'Passed'
             }
-            elseif ($exitCode -eq 3 -and (($logLines -join "`n") -match 'not offered on this device/package combination|Not installed\. Re-run with --download')) {
+            elseif ($exitCode -eq 3 -and (($logLines -join "`n") -match 'not offered on this device/package combination|Not installed\. Re-run with --download|Re-run with --download to allow catalog acquisition|Catalog acquisition is disabled for this run')) {
                 $status = 'Unavailable'
             }
             else {
                 $status = 'Failed'
+                if ($exitCode -ne 0 -and [string]::IsNullOrWhiteSpace($rowError)) {
+                    $rowError = "Sample exited with code $exitCode."
+                }
             }
         }
         catch {
@@ -462,7 +481,7 @@ try {
                 Write-Utf8NoBom -Path $logPath -Text (($logLines -join "`r`n") + "`r`n")
                 Write-Utf8NoBom -Path $exitCodePath -Text ([string]$exitCode)
                 if ([string]::IsNullOrEmpty($commandText) -and $arguments.Count -gt 0) {
-                    $commandText = '& "' + $sampleFull + '" ' + (Format-ArgumentList -Arguments $arguments)
+                    $commandText = Format-PowerShellCommand -Executable $sampleFull -Arguments $arguments
                 }
                 Write-Utf8NoBom -Path $commandPath -Text ($commandText + "`r`n")
             }
@@ -511,6 +530,9 @@ finally {
     Pop-Location
 }
 
+$runtimeInfo | Add-Member -MemberType NoteProperty -Name winMlEpPackagesAfterRun `
+    -Value @(Get-InstalledEpPackages) -Force
+
 $passedRows = @($rowResults | Where-Object { $_.status -eq 'Passed' })
 $unavailableRows = @($rowResults | Where-Object { $_.status -eq 'Unavailable' })
 $failedRows = @($rowResults | Where-Object { $_.status -eq 'Failed' })
@@ -556,8 +578,11 @@ $summaryLines.Add('Model SHA-256: ' + $modelInfo.actualSha256 + ' (verified)')
 $summaryLines.Add('Image: ' + $imageInfo.path)
 $summaryLines.Add('Image SHA-256: ' + $imageInfo.actualSha256 + ' (verified)')
 $summaryLines.Add('Runtime: Windows ML ' + $runtimeInfo.windowsMlFileVersion + '; ORT ' + $runtimeInfo.ortFileVersion + '; DirectML ' + $runtimeInfo.directMlFileVersion)
-foreach ($package in @($runtimeInfo.winMlEpPackages)) {
-    $summaryLines.Add(('EP package: {0} {1} [{2}]' -f $package.name, $package.version, $package.architecture))
+foreach ($package in @($runtimeInfo.winMlEpPackagesBeforeRun)) {
+    $summaryLines.Add(('EP package before matrix: {0} {1} [{2}]' -f $package.name, $package.version, $package.architecture))
+}
+foreach ($package in @($runtimeInfo.winMlEpPackagesAfterRun)) {
+    $summaryLines.Add(('EP package after matrix: {0} {1} [{2}]' -f $package.name, $package.version, $package.architecture))
 }
 foreach ($gpu in @($gpus)) {
     $summaryLines.Add(('GPU: {0}; driver {1}' -f $gpu.name, $gpu.driverVersion))

@@ -52,12 +52,13 @@ internal static class Program
         string? originalWorkingDirectory = null;
         try
         {
-            bool included = epName is "CPUExecutionProvider" or "DmlExecutionProvider";
+            bool included = string.Equals(epName, "CPUExecutionProvider", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(epName, "DmlExecutionProvider", StringComparison.OrdinalIgnoreCase);
             if (!included)
             {
                 if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 26100))
                     throw new PlatformNotSupportedException("Catalog EPs require Windows 11 24H2/build 26100 or later.");
-                if (!await PrepareProviderAsync(epName, allowDownload))
+                if (!await PrepareProviderAsync(epName, allowDownload, parsed.PreventCatalogAcquisition))
                     return 3;
                 registeredWebGpu = string.Equals(epName, WebGpuName, StringComparison.OrdinalIgnoreCase);
             }
@@ -180,8 +181,9 @@ internal static class Program
 
     private static void PrintUsage()
     {
-        Console.WriteLine("Usage: ResNetWalkthrough <resnet50-v2-7.onnx> <image> [EpName] [CPU|GPU|NPU] [device-index] [--download] [--cache] [--profile <dir>] [--runs <count>]");
+        Console.WriteLine("Usage: ResNetWalkthrough <resnet50-v2-7.onnx> <image> [EpName] [CPU|GPU|NPU] [device-index] [--download] [--no-catalog-acquisition] [--cache] [--profile <dir>] [--runs <count>]");
         Console.WriteLine("Default: CPU, no catalog download, no compilation. Device index is within the matching EP/type list.");
+        Console.WriteLine("--no-catalog-acquisition is used by the validation matrix to reject non-Ready catalog EPs without calling EnsureReadyAsync().");
         Console.WriteLine($"--profile enables ORT event tracing, verifies node placement, measures session.Run latency ({WarmupRuns} warmups + --runs, default 5) and writes a JSON report; exit code 4 means the placement check failed.");
     }
 
@@ -191,6 +193,7 @@ internal static class Program
         error = null;
         var positional = new List<string>();
         bool allowDownload = false;
+        bool preventCatalogAcquisition = false;
         bool useCache = false;
         bool runsSpecified = false;
         string? profileDirectory = null;
@@ -203,6 +206,9 @@ internal static class Program
             {
                 case "--download":
                     allowDownload = true;
+                    break;
+                case "--no-catalog-acquisition":
+                    preventCatalogAcquisition = true;
                     break;
                 case "--cache":
                     useCache = true;
@@ -252,7 +258,7 @@ internal static class Program
         string epName = positional.Count > 2 ? positional[2] : "CPUExecutionProvider";
         string typeName = positional.Count > 3
             ? positional[3]
-            : epName == "CPUExecutionProvider" ? "CPU" : "GPU";
+            : string.Equals(epName, "CPUExecutionProvider", StringComparison.OrdinalIgnoreCase) ? "CPU" : "GPU";
         if (!Enum.TryParse(typeName, true, out OrtHardwareDeviceType deviceType) || !Enum.IsDefined(deviceType))
         {
             error = "Device type must be CPU, GPU or NPU.";
@@ -273,13 +279,14 @@ internal static class Program
             deviceType,
             deviceIndex,
             allowDownload,
+            preventCatalogAcquisition,
             useCache,
             profileDirectory,
             runs);
         return true;
     }
 
-    private static async Task<bool> PrepareProviderAsync(string name, bool allowDownload)
+    private static async Task<bool> PrepareProviderAsync(string name, bool allowDownload, bool preventCatalogAcquisition)
     {
         var provider = ExecutionProviderCatalog.GetDefault().FindAllProviders()
             .FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -293,6 +300,22 @@ internal static class Program
         {
             Console.Error.WriteLine("Not installed. Re-run with --download to allow catalog acquisition (Microsoft Store in Windows ML 2.5.96+; Windows Update in 2.4.89 and earlier).");
             return false;
+        }
+        if (preventCatalogAcquisition)
+        {
+            if (provider.ReadyState != ExecutionProviderReadyState.Ready)
+            {
+                Console.Error.WriteLine(
+                    $"{provider.Name}: provider is not ready (state {provider.ReadyState}). " +
+                    "Catalog acquisition is disabled for this run.");
+                return false;
+            }
+            if (!provider.TryRegister())
+            {
+                Console.Error.WriteLine($"{provider.Name}: registration returned false.");
+                return false;
+            }
+            return true;
         }
         var result = await provider.EnsureReadyAsync();
         switch (result.Status)
@@ -657,6 +680,7 @@ internal static class Program
         OrtHardwareDeviceType DeviceType,
         int DeviceIndex,
         bool AllowDownload,
+        bool PreventCatalogAcquisition,
         bool UseCache,
         string? ProfileDirectory,
         int Runs);
