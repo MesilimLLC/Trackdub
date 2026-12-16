@@ -269,6 +269,42 @@ internal static class InferenceRetryPolicy
             runOptions,
             session);
 
+    /// <summary>
+    /// Retries an arbitrary setup or staging action on transient <see cref="OnnxRuntimeException"/>
+    /// failures, for work that must succeed before a bound run can start — for example building an
+    /// <see cref="OrtIoBinding"/> and uploading constant inputs. Each attempt runs
+    /// <paramref name="action"/> from scratch, so the action must rebuild whatever it allocated
+    /// on failure. Transient classification also marks a tracked TensorRT-RTX session poisoned on
+    /// a CUDA out-of-memory, exactly like the run paths.
+    /// </summary>
+    /// <param name="provider">
+    /// The execution provider the session was created with, if known. Narrows retry of an
+    /// unclassified "[ErrorCode:RuntimeException]" — see remarks on <see cref="InferenceRetryPolicy"/>.
+    /// </param>
+    internal static TResult RetryOnTransient<TResult>(
+        Func<TResult> action,
+        InferenceSession session,
+        ExecutionProviderKind? provider = null,
+        CancellationToken cancellationToken = default,
+        int maxAttempts = DefaultMaxAttempts)
+    {
+        int attempt = 0;
+        while (true)
+        {
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return action();
+            }
+            catch (OnnxRuntimeException ex) when (!cancellationToken.IsCancellationRequested &&
+                                                  IsTransient(ex, provider, session) && ++attempt < maxAttempts)
+            {
+                cancellationToken.WaitHandle.WaitOne(BackoffFor(attempt));
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+    }
+
     internal static IDisposableReadOnlyCollection<DisposableNamedOnnxValue> Execute(
         Func<IDisposableReadOnlyCollection<DisposableNamedOnnxValue>> run,
         int maxAttempts,

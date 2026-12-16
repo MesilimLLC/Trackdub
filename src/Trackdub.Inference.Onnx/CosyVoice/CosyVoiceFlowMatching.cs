@@ -44,8 +44,14 @@ internal static class CosyVoiceFlowMatching
         Array.Fill(mask, 1f);
 
         cancellationToken.ThrowIfCancellationRequested();
-        using var binding = FlowEstimatorBinding.Create(
-            estimator, channels, melLength, mask, mu, cond, speakerEmbedding);
+        // Binding creation stages device uploads and initial binds; a transient allocation
+        // failure there gets the same backoff-and-retry as the per-step staging, and each
+        // attempt rebuilds the binding from scratch after the failed one rolls itself back.
+        using var binding = InferenceRetryPolicy.RetryOnTransient(
+            () => FlowEstimatorBinding.Create(
+                estimator, channels, melLength, mask, mu, cond, speakerEmbedding),
+            estimator,
+            cancellationToken: cancellationToken);
 
         for (int step = 1; step < tSpan.Length; step++)
         {
