@@ -15,7 +15,8 @@ Runs two kinds of checks against temporary test data outside the repository:
    - a passing control run exits 0;
    - a PARTIAL CPU fallback makes the wrapper exit nonzero;
    - missing latency samples in the sample report make the wrapper exit nonzero;
-   - multiple validation reports make the wrapper exit nonzero;
+   - a missing, unreadable (empty or malformed) or multiple sample report makes the wrapper exit
+     nonzero with one root-cause failure, while an independent ETW failure is still recorded;
    - a wrong report field (image SHA-256) makes the wrapper exit nonzero.
 
 Prerequisites: an elevated PowerShell window, built Release sample, and
@@ -261,8 +262,22 @@ internal static class ResNetValidationShim
         Console.WriteLine("Run returned successfully. ORT event-trace node placement was verified; classification accuracy was not evaluated.");
         if (!string.IsNullOrEmpty(profileDir))
         {
-            Directory.CreateDirectory(profileDir);
             string mode = Environment.GetEnvironmentVariable("RESNET_TEST_REPORT_MODE") ?? "valid";
+            if (mode == "missing-report")
+            {
+                return 0;
+            }
+            Directory.CreateDirectory(profileDir);
+            if (mode == "unreadable-report")
+            {
+                File.WriteAllText(Path.Combine(profileDir, provider + "-validation.json"), "", new UTF8Encoding(false));
+                return 0;
+            }
+            if (mode == "malformed-report")
+            {
+                File.WriteAllText(Path.Combine(profileDir, provider + "-validation.json"), "{ this is not valid json", new UTF8Encoding(false));
+                return 0;
+            }
             string latency;
             if (mode == "missing-latency-samples")
             {
@@ -380,6 +395,81 @@ internal static class ResNetValidationShim
             )
         },
         [pscustomobject]@{
+            Name = 'missing-report'
+            TargetNodes = 10
+            CpuNodes = 0
+            ReportMode = 'missing-report'
+            ExpectedExitCode = 1
+            ExpectedPassed = $false
+            ExpectedEtwPassed = $true
+            ExpectedOrtPlacementPassed = $false
+            ExpectedReportValid = $false
+            ExpectedLatencyValid = $false
+            ExpectedSchemaVersion = 0
+            ExpectedMeasuredRuns = 0
+            ExpectedReportError = 'Sample wrote no validation report.'
+            ExpectedFailures = @(
+                'Sample wrote no validation report.'
+            )
+        },
+        [pscustomobject]@{
+            Name = 'unreadable-report'
+            TargetNodes = 10
+            CpuNodes = 0
+            ReportMode = 'unreadable-report'
+            ExpectedExitCode = 1
+            ExpectedPassed = $false
+            ExpectedEtwPassed = $true
+            ExpectedOrtPlacementPassed = $false
+            ExpectedReportValid = $false
+            ExpectedLatencyValid = $false
+            ExpectedSchemaVersion = 0
+            ExpectedMeasuredRuns = 0
+            ExpectedReportError = 'Validation report is empty.'
+            ExpectedFailures = @(
+                'Validation report is empty.'
+            )
+        },
+        [pscustomobject]@{
+            Name = 'malformed-report'
+            TargetNodes = 10
+            CpuNodes = 0
+            ReportMode = 'malformed-report'
+            ExpectedExitCode = 1
+            ExpectedPassed = $false
+            ExpectedEtwPassed = $true
+            ExpectedOrtPlacementPassed = $false
+            ExpectedReportValid = $false
+            ExpectedLatencyValid = $false
+            ExpectedSchemaVersion = 0
+            ExpectedMeasuredRuns = 0
+            ExpectedReportError = ''
+            ExpectedReportErrorPrefix = 'Could not parse validation report:'
+            ExpectedFailures = @(
+                'Could not parse validation report:'
+            )
+            ExpectedFailuresPrefix = $true
+        },
+        [pscustomobject]@{
+            Name = 'missing-report-partial-fallback'
+            TargetNodes = 10
+            CpuNodes = 2
+            ReportMode = 'missing-report'
+            ExpectedExitCode = 1
+            ExpectedPassed = $false
+            ExpectedEtwPassed = $false
+            ExpectedOrtPlacementPassed = $false
+            ExpectedReportValid = $false
+            ExpectedLatencyValid = $false
+            ExpectedSchemaVersion = 0
+            ExpectedMeasuredRuns = 0
+            ExpectedReportError = 'Sample wrote no validation report.'
+            ExpectedFailures = @(
+                'Sample wrote no validation report.',
+                'Windows ML ETW placement check failed: ETW CPU Fallback is not NONE: PARTIAL - 2 of 12 nodes ran on CPU.'
+            )
+        },
+        [pscustomobject]@{
             Name = 'multiple-reports'
             TargetNodes = 10
             CpuNodes = 0
@@ -394,9 +484,7 @@ internal static class ResNetValidationShim
             ExpectedMeasuredRuns = 0
             ExpectedReportError = 'Sample wrote multiple validation reports: WebGpuExecutionProvider-validation.json, ZExtra-validation.json.'
             ExpectedFailures = @(
-                'ORT event-trace node placement check did not pass.',
-                'Sample wrote multiple validation reports: WebGpuExecutionProvider-validation.json, ZExtra-validation.json.',
-                'Sample validation report did not contain 3 finite measured latency samples.'
+                'Sample wrote multiple validation reports: WebGpuExecutionProvider-validation.json, ZExtra-validation.json.'
             )
         },
         [pscustomobject]@{
@@ -458,15 +546,35 @@ internal static class ResNetValidationShim
         Assert-Condition ([bool]$result.SampleReportValid -eq [bool]$case.ExpectedReportValid) "ETW case $($case.Name) sample report base checks valid was $($result.SampleReportValid)."
         Assert-Condition ([int]$result.SampleReportSchemaVersion -eq [int]$case.ExpectedSchemaVersion) "ETW case $($case.Name) sample report schema version was $($result.SampleReportSchemaVersion)."
         Assert-Condition ([int]$result.SampleReportMeasuredRuns -eq [int]$case.ExpectedMeasuredRuns) "ETW case $($case.Name) sample report measured runs was $($result.SampleReportMeasuredRuns)."
-        Assert-Condition ([string]$result.SampleValidationReportError -ceq [string]$case.ExpectedReportError) "ETW case $($case.Name) sample validation report error was '$($result.SampleValidationReportError)', expected '$($case.ExpectedReportError)'."
+        $reportErrorPrefix = ''
+        if ($null -ne $case.PSObject.Properties['ExpectedReportErrorPrefix']) {
+            $reportErrorPrefix = [string]$case.ExpectedReportErrorPrefix
+        }
+        if (-not [string]::IsNullOrEmpty($reportErrorPrefix)) {
+            Assert-Condition (([string]$result.SampleValidationReportError).StartsWith($reportErrorPrefix)) "ETW case $($case.Name) sample validation report error was '$($result.SampleValidationReportError)', expected prefix '$reportErrorPrefix'."
+        }
+        else {
+            Assert-Condition ([string]$result.SampleValidationReportError -ceq [string]$case.ExpectedReportError) "ETW case $($case.Name) sample validation report error was '$($result.SampleValidationReportError)', expected '$($case.ExpectedReportError)'."
+        }
         Assert-Condition ([bool]$result.LatencyReportValid -eq $case.ExpectedLatencyValid) "ETW case $($case.Name) latency validation was $($result.LatencyReportValid)."
         Assert-Condition ([bool]$result.WindowsMlEtw.Passed -eq $case.ExpectedEtwPassed) "ETW case $($case.Name) ETW placement passed was $($result.WindowsMlEtw.Passed)."
         $expectedFailures = @($case.ExpectedFailures)
         Assert-Condition ($failures.Count -eq $expectedFailures.Count) ("ETW case {0} expected {1} failure(s), got {2}: {3}" -f
             $case.Name, $expectedFailures.Count, $failures.Count, ($failures -join '; '))
+        $expectedFailuresArePrefixes = $false
+        if ($null -ne $case.PSObject.Properties['ExpectedFailuresPrefix']) {
+            $expectedFailuresArePrefixes = [bool]$case.ExpectedFailuresPrefix
+        }
         for ($failureIndex = 0; $failureIndex -lt $expectedFailures.Count; $failureIndex++) {
-            Assert-Condition ($failures[$failureIndex] -ceq $expectedFailures[$failureIndex]) ("ETW case {0} failure {1} was '{2}', expected '{3}'." -f
-                $case.Name, $failureIndex, $failures[$failureIndex], $expectedFailures[$failureIndex])
+            $actualFailure = [string]$failures[$failureIndex]
+            if ($expectedFailuresArePrefixes) {
+                Assert-Condition ($actualFailure.StartsWith([string]$expectedFailures[$failureIndex])) ("ETW case {0} failure {1} was '{2}', expected prefix '{3}'." -f
+                    $case.Name, $failureIndex, $actualFailure, $expectedFailures[$failureIndex])
+            }
+            else {
+                Assert-Condition ($actualFailure -ceq [string]$expectedFailures[$failureIndex]) ("ETW case {0} failure {1} was '{2}', expected '{3}'." -f
+                    $case.Name, $failureIndex, $actualFailure, $expectedFailures[$failureIndex])
+            }
         }
         $fallback = @($result.WindowsMlEtw.CpuFallbackResults)[0]
 
@@ -481,8 +589,20 @@ internal static class ResNetValidationShim
         elseif ($case.Name -eq 'missing-latency-samples') {
             Write-Host ("PASS ETW wrapper missing latency samples: exit {0}; ETW passed; latency samples valid = false" -f $wrapperRun.ExitCode)
         }
+        elseif ($case.Name -eq 'missing-report') {
+            Write-Host ("PASS ETW wrapper missing report: exit {0}; one root-cause failure recorded" -f $wrapperRun.ExitCode)
+        }
+        elseif ($case.Name -eq 'unreadable-report') {
+            Write-Host ("PASS ETW wrapper unreadable report: exit {0}; one root-cause failure recorded" -f $wrapperRun.ExitCode)
+        }
+        elseif ($case.Name -eq 'malformed-report') {
+            Write-Host ("PASS ETW wrapper malformed report: exit {0}; one root-cause failure recorded" -f $wrapperRun.ExitCode)
+        }
+        elseif ($case.Name -eq 'missing-report-partial-fallback') {
+            Write-Host ("PASS ETW wrapper missing report with PARTIAL fallback: exit {0}; report and ETW failures recorded" -f $wrapperRun.ExitCode)
+        }
         elseif ($case.Name -eq 'multiple-reports') {
-            Write-Host ("PASS ETW wrapper multiple reports: exit {0}; report rejected; latency samples valid = false" -f $wrapperRun.ExitCode)
+            Write-Host ("PASS ETW wrapper multiple reports: exit {0}; one root-cause failure recorded" -f $wrapperRun.ExitCode)
         }
         elseif ($case.Name -eq 'wrong-report-field') {
             Write-Host ("PASS ETW wrapper wrong report field: exit {0}; image SHA-256 mismatch recorded" -f $wrapperRun.ExitCode)

@@ -227,6 +227,7 @@ foreach ($provider in $Providers) {
     $sampleReportPath = ''
     $sampleReportError = ''
     $reportCheck = $null
+    $sampleReportUnusable = $false
     $ortPlacementPassed = $false
     $sampleReportValid = $false
     $latencyReportValid = $false
@@ -247,13 +248,18 @@ foreach ($provider in $Providers) {
         if (-not $reportCheck.Passed) {
             $sampleReportError = $reportCheck.Error
         }
+        if (-not [bool]$reportCheck.ReportReadable) {
+            $sampleReportUnusable = $true
+        }
     }
     elseif ($sampleReportFiles.Count -gt 1) {
         $sampleReportError = 'Sample wrote multiple validation reports: ' +
             (($sampleReportFiles | ForEach-Object { $_.Name }) -join ', ') + '.'
+        $sampleReportUnusable = $true
     }
     else {
         $sampleReportError = 'Sample wrote no validation report.'
+        $sampleReportUnusable = $true
     }
 
     $tracerptExitCode = -1
@@ -450,22 +456,32 @@ foreach ($provider in $Providers) {
     if ($sampleExitCode -ne 0) {
         $providerFailures.Add("Sample exited with code $sampleExitCode.")
     }
-    if (-not $ortPlacementPassed) {
-        $providerFailures.Add('ORT event-trace node placement check did not pass.')
-    }
-    if (-not $sampleReportValid) {
-        if ($null -ne $reportCheck -and $reportCheck.BaseProblems.Count -gt 0) {
-            $providerFailures.Add('Sample validation report check failed: ' + ($reportCheck.BaseProblems -join ', ') + '.')
-        }
-        elseif ([string]::IsNullOrEmpty($sampleReportError)) {
-            $providerFailures.Add('Sample validation report check did not pass.')
+    if ($sampleReportUnusable) {
+        if ([string]::IsNullOrEmpty($sampleReportError)) {
+            $providerFailures.Add('Sample validation report was missing, multiple or unreadable.')
         }
         else {
             $providerFailures.Add($sampleReportError)
         }
     }
-    if (-not $latencyReportValid) {
-        $providerFailures.Add("Sample validation report did not contain $Runs finite measured latency samples.")
+    else {
+        if (-not $ortPlacementPassed) {
+            $providerFailures.Add('ORT event-trace node placement check did not pass.')
+        }
+        if (-not $sampleReportValid) {
+            if ($null -ne $reportCheck -and $reportCheck.BaseProblems.Count -gt 0) {
+                $providerFailures.Add('Sample validation report check failed: ' + ($reportCheck.BaseProblems -join ', ') + '.')
+            }
+            elseif ([string]::IsNullOrEmpty($sampleReportError)) {
+                $providerFailures.Add('Sample validation report check did not pass.')
+            }
+            else {
+                $providerFailures.Add($sampleReportError)
+            }
+        }
+        if (-not $latencyReportValid) {
+            $providerFailures.Add("Sample validation report did not contain $Runs finite measured latency samples.")
+        }
     }
     if (-not $etwPlacementPassed) {
         $providerFailures.Add("Windows ML ETW placement check failed: $rundownError")

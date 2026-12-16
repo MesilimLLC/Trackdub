@@ -97,6 +97,7 @@ function Test-ResNetValidationReport {
     $latencyProblems = New-Object 'System.Collections.Generic.List[string]'
     $result = [pscustomobject]@{
         Passed = $false
+        ReportReadable = $false
         BaseChecksPassed = $false
         LatencyReportValid = $false
         PlacementPassed = $false
@@ -131,6 +132,7 @@ function Test-ResNetValidationReport {
         $result.Error = 'Validation report is empty.'
         return $result
     }
+    $result.ReportReadable = $true
 
     $schema = Get-ResNetValidationReportProperty -InputObject $report -Name 'schemaVersion'
     if ((Test-ResNetValidationReportInteger -Value $schema) -and ([long]$schema -eq 1)) {
