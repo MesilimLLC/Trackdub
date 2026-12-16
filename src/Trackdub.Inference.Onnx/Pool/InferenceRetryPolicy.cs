@@ -126,7 +126,7 @@ internal static class InferenceRetryPolicy
                 using IDisposable? permit = await CpuExecutionAdmission.Shared
                     .AcquireAsync(session, provider, cancellationToken)
                     .ConfigureAwait(false);
-                return RunOnce(() => session.Run(inputs, session.OutputNames, runOptions), runOptions, cancellationToken);
+                return RunOnce(() => session.Run(inputs, session.OutputNames, runOptions), runOptions, cancellationToken, provider, session);
             }
             catch (OnnxRuntimeException ex) when (!cancellationToken.IsCancellationRequested &&
                                                   !runOptions.Terminate &&
@@ -211,8 +211,12 @@ internal static class InferenceRetryPolicy
                 ColdStartCapture.MarkInferenceCompleted(Source);
                 cancellationToken.ThrowIfCancellationRequested();
             }
-            catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
+            catch (OnnxRuntimeException ex) when (cancellationToken.IsCancellationRequested)
             {
+                // The IsTransient retry filter below never runs for a cancelled run, so this is
+                // the only chance to poison the runtime when ORT reports a CUDA OOM after the
+                // token fired.
+                MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
                 throw new OperationCanceledException(cancellationToken);
             }
         }
@@ -267,7 +271,7 @@ internal static class InferenceRetryPolicy
         {
             try
             {
-                return RunOnce(run, runOptions, cancellationToken);
+                return RunOnce(run, runOptions, cancellationToken, provider, session);
             }
             catch (OnnxRuntimeException ex) when (!cancellationToken.IsCancellationRequested &&
                                                   !(runOptions?.Terminate ?? false) &&
@@ -282,7 +286,9 @@ internal static class InferenceRetryPolicy
     internal static IDisposableReadOnlyCollection<DisposableNamedOnnxValue> RunOnce(
         Func<IDisposableReadOnlyCollection<DisposableNamedOnnxValue>> run,
         RunOptions? runOptions,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ExecutionProviderKind? provider = null,
+        InferenceSession? session = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var inference = BenchmarkPhaseCapture.Start("onnx-inference");
@@ -322,8 +328,9 @@ internal static class InferenceRetryPolicy
 
                 return outputs;
             }
-            catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
+            catch (OnnxRuntimeException ex) when (cancellationToken.IsCancellationRequested)
             {
+                MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
                 throw new OperationCanceledException(cancellationToken);
             }
         }
@@ -338,6 +345,15 @@ internal static class InferenceRetryPolicy
 
     private static bool IsTransient(OnnxRuntimeException ex, ExecutionProviderKind? provider, InferenceSession? session)
     {
+        MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
+        return IsTransientMessage(ex.Message, provider);
+    }
+
+    private static void MarkTensorRtRtxPoisonedIfCudaOutOfMemory(
+        OnnxRuntimeException ex,
+        ExecutionProviderKind? provider,
+        InferenceSession? session)
+    {
         // Callers often omit the provider hint, so a session tracked as TensorRT-RTX also counts:
         // an unpoisoned OOM would let the session's later disposal hit the native teardown crash.
         if (provider is ExecutionProviderKind.TensorRTRtx
@@ -345,8 +361,6 @@ internal static class InferenceRetryPolicy
         {
             TensorRtRtxTeardownGuard.MarkPoisonedIfCudaOutOfMemory(ex);
         }
-
-        return IsTransientMessage(ex.Message, provider);
     }
 
     internal static bool IsTransientMessage(string message, ExecutionProviderKind? provider = null)

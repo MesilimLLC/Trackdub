@@ -290,6 +290,88 @@ public sealed class InferenceRetryPolicyTests
             () => new FakeOutputs(), runOptions: null, CancellationToken.None);
     }
 
+    [Fact]
+    public void Binding_retry_run_produces_output_and_leaves_run_options_reusable()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions();
+        using OrtIoBinding binding = session.CreateIoBinding();
+        using OrtValue input = OrtValue.CreateTensorValueFromMemory(new[] { 4f }, new long[] { 1 });
+        binding.BindInput("x", input);
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+
+        session.RunWithBindingRetry(runOptions, binding, cancellationToken: CancellationToken.None);
+
+        OrtValue[] outputs = [.. binding.GetOutputValues()];
+        try
+        {
+            Assert.Equal(4f, outputs[0].GetTensorDataAsSpan<float>()[0]);
+        }
+        finally
+        {
+            foreach (OrtValue output in outputs) output.Dispose();
+        }
+
+        Assert.False(runOptions.Terminate);
+    }
+
+    [Fact]
+    public void Binding_retry_pre_cancelled_token_throws_operation_canceled()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions();
+        using OrtIoBinding binding = session.CreateIoBinding();
+        using OrtValue input = OrtValue.CreateTensorValueFromMemory(new[] { 1f }, new long[] { 1 });
+        binding.BindInput("x", input);
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.Throws<OperationCanceledException>(
+            () => session.RunWithBindingRetry(runOptions, binding, cancellationToken: cts.Token));
+        Assert.False(runOptions.Terminate);
+    }
+
+    [Fact]
+    public void Binding_retry_pre_terminated_run_options_survives_without_releasing_a_success()
+    {
+        // Same invariant as the names variant: a transient [ErrorCode:Fail] from the terminated
+        // first attempt must not be retried into a success the caller asked to terminate.
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions { Terminate = true };
+        using OrtIoBinding binding = session.CreateIoBinding();
+        using OrtValue input = OrtValue.CreateTensorValueFromMemory(new[] { 2f }, new long[] { 1 });
+        binding.BindInput("x", input);
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+
+        Assert.Throws<OnnxRuntimeException>(
+            () => session.RunWithBindingRetry(runOptions, binding, cancellationToken: CancellationToken.None));
+
+        Assert.True(runOptions.Terminate);
+    }
+
+    [Fact]
+    public void Binding_retry_completed_run_reports_cold_start_evidence()
+    {
+        var capture = new ColdStartCapture();
+        using (ColdStartCapture.Activate(capture))
+        using (ColdStartCapture.EnterPhase(ColdStartPhase.Stage, "tts"))
+        using (var session = new InferenceSession(IdentityOnnxModel))
+        {
+            using var runOptions = new RunOptions();
+            using OrtIoBinding binding = session.CreateIoBinding();
+            using OrtValue input = OrtValue.CreateTensorValueFromMemory(new[] { 1f }, new long[] { 1 });
+            binding.BindInput("x", input);
+            binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+
+            session.RunWithBindingRetry(runOptions, binding, cancellationToken: CancellationToken.None);
+        }
+
+        PipelineColdStartTiming timing = capture.BuildTiming();
+        Assert.Equal(InferenceRetryPolicy.Source, timing.FirstInferenceSource);
+        Assert.Equal("tts", timing.FirstInferenceStageName);
+    }
+
     private sealed class FakeOutputs : IDisposableReadOnlyCollection<DisposableNamedOnnxValue>
     {
         public int DisposeCount { get; private set; }

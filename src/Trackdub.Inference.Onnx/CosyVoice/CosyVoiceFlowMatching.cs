@@ -180,11 +180,17 @@ internal static class CosyVoiceFlowMatching
                         xDevice, tDevice, maskDev, muDev, condDev, spksDev,
                         null, null, null, null, null, null);
                 }
-                catch
+                catch (Exception ex)
                 {
                     // Uploads can fail under memory pressure after earlier allocations
                     // succeeded; the caller never receives the half-built binding, so roll
-                    // back here instead of waiting for finalization.
+                    // back here instead of waiting for finalization. A CUDA OOM must still
+                    // poison the TensorRT-RTX runtime even though the run never started.
+                    if (ex is OnnxRuntimeException ortEx)
+                    {
+                        TensorRtRtx.TensorRtRtxTeardownGuard.MarkPoisonedIfCudaOutOfMemory(ortEx);
+                    }
+
                     xDevice?.Dispose();
                     tDevice?.Dispose();
                     maskDev?.Dispose();
@@ -196,29 +202,52 @@ internal static class CosyVoiceFlowMatching
                 }
             }
 
-            var xHost = new BoundTensor<float>(xShape);
-            var tHost = new BoundTensor<float>(tShape);
-            var maskHost = new BoundTensor<float>(maskShape);
-            var muHost = new BoundTensor<float>(xShape);
-            var condHost = new BoundTensor<float>(xShape);
-            var spksHost = new BoundTensor<float>(spksShape);
-            maskHost.CopyFrom(maskBatch);
-            muHost.CopyFrom(muBatch);
-            condHost.CopyFrom(condBatch);
-            spksHost.CopyFrom(spkBatch);
+            BoundTensor<float>? xHost = null;
+            BoundTensor<float>? tHost = null;
+            BoundTensor<float>? maskHost = null;
+            BoundTensor<float>? muHost = null;
+            BoundTensor<float>? condHost = null;
+            BoundTensor<float>? spksHost = null;
+            try
+            {
+                xHost = new BoundTensor<float>(xShape);
+                tHost = new BoundTensor<float>(tShape);
+                maskHost = new BoundTensor<float>(maskShape);
+                muHost = new BoundTensor<float>(xShape);
+                condHost = new BoundTensor<float>(xShape);
+                spksHost = new BoundTensor<float>(spksShape);
+                maskHost.CopyFrom(maskBatch);
+                muHost.CopyFrom(muBatch);
+                condHost.CopyFrom(condBatch);
+                spksHost.CopyFrom(spkBatch);
 
-            binding.BindInput("x", xHost.Value);
-            binding.BindInput("mask", maskHost.Value);
-            binding.BindInput("mu", muHost.Value);
-            binding.BindInput("t", tHost.Value);
-            binding.BindInput("spks", spksHost.Value);
-            binding.BindInput("cond", condHost.Value);
-            binding.BindOutputToDevice(estimator.OutputNames[0], OrtMemoryInfo.DefaultInstance);
+                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(() =>
+                {
+                    binding.BindInput("x", xHost.Value);
+                    binding.BindInput("mask", maskHost.Value);
+                    binding.BindInput("mu", muHost.Value);
+                    binding.BindInput("t", tHost.Value);
+                    binding.BindInput("spks", spksHost.Value);
+                    binding.BindInput("cond", condHost.Value);
+                    binding.BindOutputToDevice(estimator.OutputNames[0], OrtMemoryInfo.DefaultInstance);
+                });
 
-            return new FlowEstimatorBinding(
-                estimator, binding, slice,
-                null, null, null, null, null, null,
-                xHost, tHost, maskHost, muHost, condHost, spksHost);
+                return new FlowEstimatorBinding(
+                    estimator, binding, slice,
+                    null, null, null, null, null, null,
+                    xHost, tHost, maskHost, muHost, condHost, spksHost);
+            }
+            catch
+            {
+                xHost?.Dispose();
+                tHost?.Dispose();
+                maskHost?.Dispose();
+                muHost?.Dispose();
+                condHost?.Dispose();
+                spksHost?.Dispose();
+                binding.Dispose();
+                throw;
+            }
         }
 
         public void StepAndUpdate(
@@ -238,10 +267,11 @@ internal static class CosyVoiceFlowMatching
                 Span<float> tSpan = _tDevice.Span;
                 tSpan[0] = t;
                 tSpan[1] = t;
-                OrtEnv.Instance().CopyTensors(
-                    [_xDevice.Host, _tDevice.Host],
-                    [_xDevice.Device, _tDevice.Device],
-                    default);
+                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(() =>
+                    OrtEnv.Instance().CopyTensors(
+                        [_xDevice.Host, _tDevice.Host],
+                        [_xDevice.Device, _tDevice.Device],
+                        default));
             }
             else
             {
@@ -255,8 +285,11 @@ internal static class CosyVoiceFlowMatching
                 // through a copy made when the input is bound, so the initial binding in Create
                 // would replay the same noise and timestep on every Euler step. Rebind after the
                 // writes; on a plain CPU session this re-records the same pointers at no cost.
-                _binding.BindInput("x", _xHost.Value);
-                _binding.BindInput("t", _tHost.Value);
+                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(() =>
+                {
+                    _binding.BindInput("x", _xHost.Value);
+                    _binding.BindInput("t", _tHost.Value);
+                });
             }
 
             _estimator.RunWithBindingRetry(_runOptions, _binding, cancellationToken: cancellationToken);
