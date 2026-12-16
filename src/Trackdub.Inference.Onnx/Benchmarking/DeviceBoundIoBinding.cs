@@ -217,12 +217,10 @@ public sealed class DeviceBoundIoBinding : IDisposable
             Float16[] data = MemoryMarshal.Cast<Half, Float16>(halfTensor.Buffer.Span).ToArray();
             var converted = new DenseTensor<Float16>(data, halfTensor.Dimensions.ToArray());
             (OrtValue value, _) = CreateStagedHostValue(converted, pinnedHostAllocator);
-            // The managed path wraps the converted snapshot, so it cannot observe later
-            // Half mutations either; only pinned staging gets a live refresher.
-            return pinnedHostAllocator is { IsInvalid: false }
-                ? (value, staged => MemoryMarshal.Cast<Half, Float16>(halfTensor.Buffer.Span)
-                    .CopyTo(staged.GetTensorMutableDataAsSpan<Float16>()))
-                : (value, null);
+            // Both staging paths wrap the one-time converted snapshot, so Half inputs need
+            // an explicit refresher to observe later caller mutations either way.
+            return (value, staged => MemoryMarshal.Cast<Half, Float16>(halfTensor.Buffer.Span)
+                .CopyTo(staged.GetTensorMutableDataAsSpan<Float16>()));
         }
         throw new NotSupportedException(
             "Device-bound I/O requires dense 'Float16' input tensors.");

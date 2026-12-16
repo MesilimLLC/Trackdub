@@ -126,6 +126,8 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
                 {
                     value.Dispose();
                 }
+
+                stagedValues = null;
             }
 
             var attemptValues = new List<OrtValue>(initInputs.Count * 2);

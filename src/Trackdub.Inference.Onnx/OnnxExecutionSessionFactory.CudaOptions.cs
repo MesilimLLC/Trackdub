@@ -18,9 +18,11 @@ internal static partial class OnnxExecutionSessionFactory
     /// Native CUDA graph capture is an experiment opted into per process through
     /// <see cref="CudaEpCudaGraphsOverrideEnvironmentVariable"/> (or the explicit
     /// <paramref name="cudaGraphOverride"/> argument in tests). The override applies to
-    /// every native CUDA session in the process, so workloads that load models with
+    /// every native CUDA session this factory creates, so workloads that load models with
     /// control-flow ops (If/Loop/Scan) — which CUDA graph capture cannot represent — must
-    /// leave the variable unset or those sessions fail during creation.
+    /// leave the variable unset or those sessions fail during creation. Sessions that
+    /// append CUDA directly without this factory — the benchmark's native-CUDA fallback
+    /// and the EP probe runner — do not read the variable.
     /// </remarks>
     internal static IReadOnlyDictionary<string, string> BuildCudaOptions(
         IReadOnlyDictionary<string, string>? additionalOptions,
