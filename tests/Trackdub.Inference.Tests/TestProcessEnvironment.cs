@@ -14,6 +14,7 @@ internal static class TestProcessEnvironment
     internal static void ClearTensorRtRtxOverrides()
     {
         Environment.SetEnvironmentVariable(OnnxExecutionSessionFactory.CudaGraphsOverrideEnvironmentVariable, null);
+        Environment.SetEnvironmentVariable(TrackdubEnvironmentVariables.TensorRtRtxWeightStreaming, null);
         Environment.SetEnvironmentVariable(TrackdubEnvironmentVariables.TensorRtRtxPersistentContextMemory, null);
         Environment.SetEnvironmentVariable(TrackdubEnvironmentVariables.TensorRtRtxMaxWorkspaceMb, null);
     }

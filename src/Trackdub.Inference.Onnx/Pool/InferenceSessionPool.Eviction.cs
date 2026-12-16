@@ -228,12 +228,22 @@ internal sealed partial class InferenceSessionPool
         {
             ObjectDisposedException.ThrowIf(disposed, this);
 
-            // Compute current total estimated VRAM of idle sessions
-            long currentVram = entries.Sum(kvp => kvp.Value.IsIdle ? kvp.Key.EstimatedVramMb : 0);
+            // Capture one stable reservation per entry. Weight restoration and shrinking are
+            // serialized by creationLock, so the same value is used for the total and its
+            // later subtraction even if a lease races the idle snapshot.
+            var idleSnapshot = IdleEntriesOldestFirst()
+                .Select(pair => (
+                    pair.Key,
+                    pair.Value,
+                    ReservationMb: pair.Value.GetReservationMb(
+                        ResolveReservationMb(pair.Key),
+                        allowShrunkReservation: false)))
+                .ToList();
+            long currentVram = idleSnapshot.Sum(item => item.ReservationMb);
             if (currentVram <= targetVramMb)
                 return 0;
 
-            foreach (var (key, entry) in IdleEntriesOldestFirst())
+            foreach ((SessionPoolKey key, PoolEntry entry, long reservationMb) in idleSnapshot)
             {
                 if (currentVram <= targetVramMb)
                 {
@@ -244,10 +254,13 @@ internal sealed partial class InferenceSessionPool
 
                 if (!TryRemoveGatedEntry(key, entry, toDispose))
                 {
+                    // It stopped being idle (or was removed) since the snapshot. Keep the
+                    // remaining target relative to the current idle set.
+                    currentVram -= reservationMb;
                     continue;
                 }
 
-                currentVram -= key.EstimatedVramMb;
+                currentVram -= reservationMb;
                 count++;
             }
         }
@@ -338,14 +351,95 @@ internal sealed partial class InferenceSessionPool
 
         return null;
     }
-    private (SessionPoolKey? Key, PoolEntry? Entry) FindOldestIdle(AdmissionBucket? onlyBucket, long? recentCutoff)
+    private PoolEntry? TryShrinkLruIdle(
+        AdmissionBucket? onlyBucket = null,
+        IReadOnlySet<PoolEntry>? excludedEntries = null)
+    {
+        long now = Environment.TickCount64;
+        long recentCutoff = now - RecentReleaseWindowMs;
+
+        bool Filter(PoolEntry entry) =>
+            entry.CanShrinkWeightStreaming
+            && (excludedEntries is null || !excludedEntries.Contains(entry))
+            && ComputeShrunkReservationMb(entry.FullReservationMb) < entry.FullReservationMb;
+
+        (SessionPoolKey? candidateKey, PoolEntry? candidateEntry) =
+            FindOldestIdle(onlyBucket, recentCutoff, Filter);
+        if (candidateEntry is null)
+        {
+            (candidateKey, candidateEntry) = FindOldestIdle(onlyBucket, recentCutoff: null, Filter);
+        }
+
+        if (candidateEntry is null || candidateKey is null)
+        {
+            return null;
+        }
+
+        if (!entries.TryGetValue(candidateKey, out PoolEntry? entry) || !TryAcquireGate(entry))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (entry.IsEvicted || disposed || !entry.CanShrinkWeightStreaming)
+            {
+                return null;
+            }
+
+            long fullMb = ResolveReservationMb(candidateKey);
+            long shrunkMb = ComputeShrunkReservationMb(fullMb);
+            if (shrunkMb >= fullMb)
+            {
+                return null;
+            }
+
+            bool shrinkSucceeded;
+            try
+            {
+                shrinkSucceeded = setWeightStreamingBudget(entry.Session, WeightStreamingShrunkBudget);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"Shrinking TensorRT-RTX weight streaming failed: {ex.Message}");
+                return null;
+            }
+
+            if (!shrinkSucceeded)
+            {
+                return null;
+            }
+
+            // Keep the fixed runtime/activation allowance plus the minimum streaming budget.
+            // Reservation-only admission still uses the full estimate; only a fresh process
+            // GPU observation permits this reduced estimate to be used.
+            entry.MarkWeightShrunk(shrunkMb);
+            return entry;
+        }
+        finally
+        {
+            entry.ReleaseGateWithoutTouchingLru();
+        }
+    }
+
+    private static long ComputeShrunkReservationMb(long fullReservationMb) =>
+        Math.Min(
+            Math.Max(1L, fullReservationMb),
+            WeightStreamingRuntimeAllowanceMb + WeightStreamingMinimumBudgetAllowanceMb);
+
+    private (SessionPoolKey? Key, PoolEntry? Entry) FindOldestIdle(
+        AdmissionBucket? onlyBucket,
+        long? recentCutoff,
+        Func<PoolEntry, bool>? extraFilter = null)
     {
         SessionPoolKey? candidateKey = null;
         PoolEntry? candidateEntry = null;
         long candidateLastReleasedTicks = long.MaxValue;
         foreach (KeyValuePair<SessionPoolKey, PoolEntry> pair in entries)
         {
-            if (!IsIdleCandidate(pair.Value, onlyBucket, recentCutoff))
+            if (!IsIdleCandidate(pair.Value, onlyBucket, recentCutoff)
+                || (extraFilter is not null && !extraFilter(pair.Value)))
             {
                 continue;
             }
