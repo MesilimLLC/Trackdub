@@ -401,7 +401,8 @@ internal sealed partial class InferenceSessionPool
             // publication that races this attempt either wakes this waiter or is observed
             // by the next iteration, so no state change can be lost between check and wait.
             Task bundleStateSignal = Volatile.Read(ref bundleStateChanged).Task;
-            SessionLeaseBundle? bundle = TryAcquireBundle(ordered, requests);
+            SessionLeaseBundle? bundle = await TryAcquireBundleAsync(
+                ordered, requests, cancellationToken).ConfigureAwait(false);
             if (bundle is not null)
             {
                 // Execution gates now protect the entries; the residency pins have
@@ -651,9 +652,10 @@ internal sealed partial class InferenceSessionPool
                 .ConfigureAwait(false);
         }
     }
-    private SessionLeaseBundle? TryAcquireBundle(
+    private async Task<SessionLeaseBundle?> TryAcquireBundleAsync(
         SessionLeaseRequest[] ordered,
-        IReadOnlyList<SessionLeaseRequest> requests)
+        IReadOnlyList<SessionLeaseRequest> requests,
+        CancellationToken cancellationToken)
     {
         var held = new List<(SessionPoolKey Key, PoolEntry Entry)>(ordered.Length);
         bool allAcquired = true;
@@ -667,7 +669,7 @@ internal sealed partial class InferenceSessionPool
 
             if (entry.IsEvicted)
             {
-                entry.ReleaseGateWithoutTouchingLru();
+                ReleaseBundleGate(entry);
                 allAcquired = false;
                 break;
             }
@@ -677,41 +679,82 @@ internal sealed partial class InferenceSessionPool
 
         if (allAcquired && held.Count == ordered.Length)
         {
-            return BuildBundleInRequestOrder(ordered, requests, held);
+            return await BuildBundleInRequestOrderAsync(
+                ordered, requests, held, cancellationToken).ConfigureAwait(false);
         }
 
         foreach ((SessionPoolKey _, PoolEntry entry) in held)
         {
-            entry.ReleaseGateWithoutTouchingLru();
+            ReleaseBundleGate(entry);
         }
 
         return null;
     }
-    private SessionLeaseBundle BuildBundleInRequestOrder(
+    private async Task<SessionLeaseBundle> BuildBundleInRequestOrderAsync(
         SessionLeaseRequest[] ordered,
         IReadOnlyList<SessionLeaseRequest> requests,
-        List<(SessionPoolKey Key, PoolEntry Entry)> held)
+        List<(SessionPoolKey Key, PoolEntry Entry)> held,
+        CancellationToken cancellationToken)
     {
-        var leases = new SessionLease[ordered.Length];
-        for (int i = 0; i < ordered.Length; i++)
+        var leasesByRequestIndex = new Dictionary<int, SessionLease>(ordered.Length);
+        var leasedEntries = new HashSet<PoolEntry>();
+        try
         {
-            SessionPoolKey key = ordered[i].Key;
-            int requestIndex = -1;
-            for (int r = 0; r < requests.Count; r++)
+            for (int i = 0; i < ordered.Length; i++)
             {
-                if (Equals(requests[r].Key, key))
+                SessionPoolKey key = ordered[i].Key;
+                int requestIndex = -1;
+                for (int r = 0; r < requests.Count; r++)
                 {
-                    requestIndex = r;
-                    break;
+                    if (Equals(requests[r].Key, key))
+                    {
+                        requestIndex = r;
+                        break;
+                    }
+                }
+
+                PoolEntry entry = held.First(h => Equals(h.Key, key)).Entry;
+                SessionLease lease = await BuildLeaseAsync(entry, cancellationToken).ConfigureAwait(false);
+                leasesByRequestIndex.Add(requestIndex, lease);
+                leasedEntries.Add(entry);
+            }
+
+            return new SessionLeaseBundle(
+                Enumerable.Range(0, ordered.Length).Select(index => leasesByRequestIndex[index]).ToArray());
+        }
+        catch
+        {
+            foreach (SessionLease lease in leasesByRequestIndex.Values)
+            {
+                lease.Dispose();
+            }
+
+            foreach ((SessionPoolKey _, PoolEntry entry) in held)
+            {
+                if (!leasedEntries.Contains(entry))
+                {
+                    ReleaseBundleGate(entry);
                 }
             }
 
-            PoolEntry entry = held.First(h => Equals(h.Key, key)).Entry;
-            leases[requestIndex] = BuildLease(entry);
+            throw;
         }
-
-        return new SessionLeaseBundle(leases);
     }
+
+    private void ReleaseBundleGate(PoolEntry entry)
+    {
+        entry.ReleaseGateWithoutTouchingLru();
+        if (entry.IsEvicted || disposed)
+        {
+            // Match ReleaseLeaseEntry: after the release, claim the gate before disposing so
+            // neither a waiting lease nor an eviction path can race session teardown.
+            if (TryAcquireGate(entry))
+            {
+                entry.Dispose();
+            }
+        }
+    }
+
     private static SessionLeaseRequest[] ValidateBundleRequests(IReadOnlyList<SessionLeaseRequest> requests)
     {
         ArgumentNullException.ThrowIfNull(requests);

@@ -91,6 +91,13 @@ internal static partial class OnnxExecutionSessionFactory
                 graphRole: "default",
                 optionsFingerprint,
                 cancellationToken).ConfigureAwait(false));
+            string? weightStreamingBudget = GetWeightStreamingBudget(
+                optionsSelection.SelectedProvider,
+                request.AdditionalTrtOptions,
+                DefaultEnableCudaGraph,
+                optionsSelection.Tuning);
+            key = WithWeightStreamingBudget(key, optionsSelection.SelectedProvider, weightStreamingBudget);
+
             if (request.AllowTrtInitFallback && optionsSelection.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
             {
                 // TRT RTX init can still fall back to DirectML/CPU inside the pool factory, after this
@@ -189,7 +196,10 @@ internal static partial class OnnxExecutionSessionFactory
             return new SingleSessionLease(poolLease.Session, create.RequestedProvider, selectedProvider, bootstrapDetail)
             {
                 PoolLease = poolLease,
-                ResolvedPoolKey = create.Key,
+                ResolvedPoolKey = WithWeightStreamingBudget(
+                    create.Key,
+                    effectiveProvider,
+                    create.Key.WeightStreamingBudget),
             };
         }
         catch

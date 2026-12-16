@@ -125,6 +125,9 @@ internal static partial class OnnxExecutionSessionFactory
 
         TensorRtRtxDirectMlInterop.Apply(trtOptions, OperatingSystem.IsWindows());
         ApplyCudaGraphOverride(trtOptions, cudaGraphOverride);
+        ApplyWeightStreamingOverride(
+            trtOptions,
+            Environment.GetEnvironmentVariable(WeightStreamingOverrideEnvironmentVariable));
         ApplyPersistentContextMemoryOverride(
             trtOptions,
             Environment.GetEnvironmentVariable(Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxPersistentContextMemory));
@@ -133,6 +136,79 @@ internal static partial class OnnxExecutionSessionFactory
             Environment.GetEnvironmentVariable(Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxMaxWorkspaceMb));
         return trtOptions;
     }
+
+    internal static void ApplyWeightStreamingOverride(IDictionary<string, string> trtOptions, string? overrideValue)
+    {
+        string? budget = ParseWeightStreamingOverride(overrideValue);
+        if (budget is not null)
+        {
+            trtOptions[OrtEpDynamicOptions.WeightStreamingBudgetKey] = budget;
+        }
+    }
+
+    internal static string? ParseWeightStreamingOverride(string? overrideValue)
+    {
+        if (string.IsNullOrWhiteSpace(overrideValue))
+        {
+            return null;
+        }
+
+        string trimmed = overrideValue.Trim();
+        return trimmed.ToLowerInvariant() switch
+        {
+            "1" or "true" or "on" => "100%",
+            "0" or "false" or "off" => "0",
+            _ => trimmed,
+        };
+    }
+
+    internal static string? GetWeightStreamingBudget(IReadOnlyDictionary<string, string>? trtOptions)
+    {
+        if (trtOptions is null
+            || !trtOptions.TryGetValue(OrtEpDynamicOptions.WeightStreamingBudgetKey, out string? budget)
+            || string.IsNullOrWhiteSpace(budget))
+        {
+            return null;
+        }
+
+        string trimmed = budget.Trim();
+        return string.Equals(trimmed, "0", StringComparison.Ordinal) ? null : trimmed;
+    }
+
+    internal static bool IsWeightStreamingEnabled(IReadOnlyDictionary<string, string>? trtOptions) =>
+        GetWeightStreamingBudget(trtOptions) is not null;
+
+    internal static string? GetWeightStreamingBudget(
+        ExecutionProviderKind selectedProviderKind,
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
+        selectedProviderKind is ExecutionProviderKind.TensorRTRtx
+            ? GetWeightStreamingBudget(BuildTensorRtRtxOptionsForTuning(
+                additionalTrtOptions, enableCudaGraph, tuning))
+            : null;
+
+    internal static SessionPoolKey WithWeightStreamingBudget(
+        SessionPoolKey key,
+        ExecutionProviderKind actualProvider,
+        string? budget)
+    {
+        bool supportsWeightStreaming =
+            actualProvider is ExecutionProviderKind.TensorRTRtx
+            && !string.IsNullOrWhiteSpace(budget);
+        return key with
+        {
+            SupportsWeightStreaming = supportsWeightStreaming,
+            WeightStreamingBudget = supportsWeightStreaming ? budget : null,
+        };
+    }
+
+    internal static bool IsWeightStreamingEnabled(
+        ExecutionProviderKind selectedProviderKind,
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
+        GetWeightStreamingBudget(selectedProviderKind, additionalTrtOptions, enableCudaGraph, tuning) is not null;
 
     internal static void ApplyPersistentContextMemoryOverride(
         IDictionary<string, string> trtOptions,
@@ -161,7 +237,6 @@ internal static partial class OnnxExecutionSessionFactory
             trtOptions["nv_max_workspace_size"] = (megabytes * 1024L * 1024L).ToString(CultureInfo.InvariantCulture);
         }
     }
-
     /// <summary>
     /// Diagnostic and A/B override for <c>enable_cuda_graph</c>: <c>on</c>, <c>1</c> or <c>true</c>, and
     /// <c>off</c>, <c>0</c> or <c>false</c> (case-insensitive), win over the call site and any caller
