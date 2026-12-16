@@ -141,7 +141,8 @@ public sealed class ExportStageHandler(
 
             var (videoFinalPath, videoArtifact, videoRenderResult) = await RenderExportVideoAsync(
                 currentState, mediaAsset, request, stageRun,
-                audioFinalPath, subtitles, failureRelativePath, outputPath,
+                new ExportedDubAudio(audioFinalPath, audioRenderResult.RenderResult.DurationSeconds),
+                subtitles, failureRelativePath, outputPath,
                 rollbackArtifactPaths, registeredExportArtifactIds, cancellationToken).ConfigureAwait(false);
 
             ExportStageResult result = await WriteManifestAndFinalizeAsync(
@@ -450,7 +451,7 @@ public sealed class ExportStageHandler(
         MediaAsset mediaAsset,
         ExportStageRequest request,
         StageRunRecord stageRun,
-        string audioFinalPath,
+        ExportedDubAudio dubAudio,
         RenderedSubtitleArtifacts subtitles,
         string failureRelativePath,
         string outputPath,
@@ -458,6 +459,7 @@ public sealed class ExportStageHandler(
         List<Guid> registeredExportArtifactIds,
         CancellationToken cancellationToken)
     {
+        string audioFinalPath = dubAudio.FinalPath;
         string exportVideoRelativePath = ProjectArtifactPaths.GetExportVideoRelativePath(stageRun.Id, GetContainerExtension(request.Container));
         await using ArtifactWriteHandle videoHandle = artifactStore.CreateWriteHandle(exportVideoRelativePath);
 
@@ -518,6 +520,14 @@ public sealed class ExportStageHandler(
                     OutputHeight: outputHeight),
                 cancellationToken)
             .ConfigureAwait(false);
+        double sourceAudioShortfallSeconds = mediaAsset.DurationSeconds - dubAudio.DurationSeconds;
+        if (HasUsableDuration(dubAudio.DurationSeconds) && sourceAudioShortfallSeconds > DurationToleranceSeconds)
+        {
+            renderWarnings.Add(string.Create(
+                System.Globalization.CultureInfo.InvariantCulture,
+                $"The source audio ends {sourceAudioShortfallSeconds:0.###} s before the video, so the export ends with the audio."));
+        }
+
         if (renderWarnings.Count > 0)
         {
             renderResult = renderResult with
@@ -543,7 +553,7 @@ public sealed class ExportStageHandler(
         // Register the committed file for rollback before verifying so cleanup works if verification fails.
         rollbackArtifactPaths.Add(videoHandle.FinalPath);
         MediaProbeSnapshot outputProbe = await mediaProbe.ProbeAsync(videoHandle.FinalPath, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(mediaAsset, outputProbe);
+        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(mediaAsset, dubAudio.DurationSeconds, outputProbe);
         if (verificationCauses.Count > 0)
         {
             await FailWithReportAsync(
@@ -873,7 +883,10 @@ public sealed class ExportStageHandler(
             _ => "invalid-take"
         };
 
-    private static IReadOnlyList<ExportFailureCause> VerifyOutput(MediaAsset mediaAsset, MediaProbeSnapshot outputProbe)
+    private static IReadOnlyList<ExportFailureCause> VerifyOutput(
+        MediaAsset mediaAsset,
+        double dubAudioDurationSeconds,
+        MediaProbeSnapshot outputProbe)
     {
         var causes = new List<ExportFailureCause>();
         if (outputProbe.AudioStreams.Count == 0)
@@ -894,7 +907,12 @@ public sealed class ExportStageHandler(
             return causes;
         }
 
-        double durationDelta = Math.Abs(outputProbe.DurationSeconds - mediaAsset.DurationSeconds);
+        // The mix renderer stops at the end of the source audio track and the muxer stops at the shorter stream,
+        // so a source whose audio track ends before its video yields an output as long as that audio.
+        double expectedDurationSeconds = HasUsableDuration(dubAudioDurationSeconds)
+            ? Math.Min(mediaAsset.DurationSeconds, dubAudioDurationSeconds)
+            : mediaAsset.DurationSeconds;
+        double durationDelta = Math.Abs(outputProbe.DurationSeconds - expectedDurationSeconds);
         if (durationDelta > DurationToleranceSeconds)
         {
             causes.Add(new ExportFailureCause(
@@ -1365,6 +1383,10 @@ public sealed class ExportStageHandler(
     private sealed record SubtitleSidecarOutput(
         string ArtifactPath,
         string OutputPath);
+
+    private sealed record ExportedDubAudio(
+        string FinalPath,
+        double DurationSeconds);
 
     private sealed record RenderedDubAudio(
         PreviewRangeRenderResult RenderResult,
