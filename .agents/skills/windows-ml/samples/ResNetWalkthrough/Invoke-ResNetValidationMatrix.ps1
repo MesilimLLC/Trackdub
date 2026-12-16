@@ -69,6 +69,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ResNetValidationReportChecks.ps1')
 
 $PreflightExitCode = 2
 $MatrixFailureExitCode = 1
@@ -84,11 +85,6 @@ function Stop-Preflight {
     param([string]$Message)
     [Console]::Error.WriteLine("Preflight failed: $Message")
     exit $PreflightExitCode
-}
-
-function Get-Sha256Hex {
-    param([string]$Path)
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
 function Get-RelativeRunPath {
@@ -155,159 +151,6 @@ function Get-RuntimeFileVersion {
         return [string](Get-Item -LiteralPath $path).VersionInfo.FileVersion
     }
     return ''
-}
-
-function Get-PropertyValue {
-    param($InputObject, [string]$Name)
-    if ($null -eq $InputObject) {
-        return $null
-    }
-    $property = $InputObject.PSObject.Properties[$Name]
-    if ($null -eq $property) {
-        return $null
-    }
-    return $property.Value
-}
-
-function Test-IntegerValue {
-    param($Value)
-    if ($null -eq $Value) {
-        return $false
-    }
-    return ($Value -is [int] -or $Value -is [long] -or $Value -is [int16] -or
-        $Value -is [byte] -or $Value -is [sbyte] -or $Value -is [uint16] -or
-        $Value -is [uint32] -or $Value -is [uint64])
-}
-
-function Test-FiniteNumber {
-    param($Value)
-    if ($null -eq $Value) {
-        return $false
-    }
-    if (-not ($Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal])) {
-        return $false
-    }
-    $number = [double]$Value
-    return (-not [double]::IsNaN($number)) -and (-not [double]::IsInfinity($number))
-}
-
-function Test-RowValidationReport {
-    param(
-        [string]$ReportPath,
-        $Row,
-        [string]$ExpectedModelSha256,
-        [string]$ExpectedImageSha256,
-        [int]$RunCount,
-        [int]$ExpectedWarmupRuns
-    )
-    $problems = New-Object 'System.Collections.Generic.List[string]'
-    try {
-        $report = Get-Content -LiteralPath $ReportPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    }
-    catch {
-        return [pscustomobject]@{
-            Verified = $false
-            Error = 'Could not parse validation report: ' + $_.Exception.Message
-        }
-    }
-    if ($null -eq $report) {
-        return [pscustomobject]@{
-            Verified = $false
-            Error = 'Validation report is empty.'
-        }
-    }
-
-    $schema = Get-PropertyValue -InputObject $report -Name 'schemaVersion'
-    if ((-not (Test-IntegerValue -Value $schema)) -or ([long]$schema -ne 1)) {
-        $problems.Add("schemaVersion=$schema")
-    }
-    $requestedProvider = Get-PropertyValue -InputObject $report -Name 'requestedExecutionProvider'
-    if ((-not ($requestedProvider -is [string])) -or ($requestedProvider -ine $Row.ExecutionProvider)) {
-        $problems.Add("requestedExecutionProvider=$requestedProvider")
-    }
-    $selectedProvider = Get-PropertyValue -InputObject $report -Name 'selectedExecutionProvider'
-    if ((-not ($selectedProvider -is [string])) -or ($selectedProvider -ine $Row.ExecutionProvider)) {
-        $problems.Add("selectedExecutionProvider=$selectedProvider")
-    }
-    $deviceType = Get-PropertyValue -InputObject $report -Name 'deviceType'
-    if ((-not ($deviceType -is [string])) -or ($deviceType -ine $Row.DeviceType)) {
-        $problems.Add("deviceType=$deviceType")
-    }
-    $deviceIndex = Get-PropertyValue -InputObject $report -Name 'deviceIndex'
-    if ((-not (Test-IntegerValue -Value $deviceIndex)) -or ([long]$deviceIndex -ne [long]$Row.DeviceIndex)) {
-        $problems.Add("deviceIndex=$deviceIndex")
-    }
-    $modelSha = Get-PropertyValue -InputObject $report -Name 'modelSha256'
-    if ((-not ($modelSha -is [string])) -or ($modelSha -ine $ExpectedModelSha256)) {
-        $problems.Add('modelSha256 mismatch')
-    }
-    $imageSha = Get-PropertyValue -InputObject $report -Name 'imageSha256'
-    if ((-not ($imageSha -is [string])) -or ($imageSha -ine $ExpectedImageSha256)) {
-        $problems.Add('imageSha256 mismatch')
-    }
-    $warmupRuns = Get-PropertyValue -InputObject $report -Name 'warmupRuns'
-    if ((-not (Test-IntegerValue -Value $warmupRuns)) -or ([long]$warmupRuns -ne [long]$ExpectedWarmupRuns)) {
-        $problems.Add("warmupRuns=$warmupRuns")
-    }
-    $measuredRuns = Get-PropertyValue -InputObject $report -Name 'measuredRuns'
-    if ((-not (Test-IntegerValue -Value $measuredRuns)) -or ([long]$measuredRuns -ne [long]$RunCount)) {
-        $problems.Add("measuredRuns=$measuredRuns")
-    }
-    $latency = Get-PropertyValue -InputObject $report -Name 'latencyMs'
-    if ($null -eq $latency) {
-        $problems.Add('latencyMs missing')
-    }
-    else {
-        foreach ($summaryName in @('min', 'median', 'mean', 'max')) {
-            if (-not (Test-FiniteNumber -Value (Get-PropertyValue -InputObject $latency -Name $summaryName))) {
-                $problems.Add("latencyMs.$summaryName missing or not finite")
-            }
-        }
-        $samplesProperty = $latency.PSObject.Properties['samples']
-        if ($null -eq $samplesProperty) {
-            $problems.Add('latencyMs.samples missing')
-        }
-        else {
-            $samplesValue = $samplesProperty.Value
-            if (-not ($samplesValue -is [System.Array])) {
-                $problems.Add('latencyMs.samples is not an array')
-            }
-            else {
-                $samples = @($samplesValue)
-                $finiteSamples = 0
-                foreach ($sample in $samples) {
-                    if (Test-FiniteNumber -Value $sample) { $finiteSamples++ }
-                }
-                if ($samples.Count -ne $RunCount -or $finiteSamples -ne $RunCount) {
-                    $problems.Add("latencyMs.samples finite=$finiteSamples count=$($samples.Count) expected=$RunCount")
-                }
-            }
-        }
-    }
-    $placement = Get-PropertyValue -InputObject $report -Name 'placement'
-    $placementPassed = Get-PropertyValue -InputObject $placement -Name 'passed'
-    if ((-not ($placementPassed -is [bool])) -or ($placementPassed -ne $true)) {
-        $problems.Add('placement.passed is not boolean true')
-    }
-    $targetProvider = Get-PropertyValue -InputObject $placement -Name 'targetProvider'
-    if ((-not ($targetProvider -is [string])) -or ($targetProvider -ine $Row.ExecutionProvider)) {
-        $problems.Add("placement.targetProvider=$targetProvider")
-    }
-    $totalExecutions = Get-PropertyValue -InputObject $placement -Name 'totalNodeExecutions'
-    $targetExecutions = Get-PropertyValue -InputObject $placement -Name 'targetNodeExecutions'
-    if ((-not (Test-IntegerValue -Value $totalExecutions)) -or
-        (-not (Test-IntegerValue -Value $targetExecutions)) -or
-        ([long]$totalExecutions -le 0) -or ([long]$targetExecutions -ne [long]$totalExecutions)) {
-        $problems.Add("placement node executions=$targetExecutions/$totalExecutions")
-    }
-
-    if ($problems.Count -eq 0) {
-        return [pscustomobject]@{ Verified = $true; Error = '' }
-    }
-    return [pscustomobject]@{
-        Verified = $false
-        Error = 'Validation report check failed: ' + ($problems -join ', ') + '.'
-    }
 }
 
 function Get-HostMetadata {
@@ -456,8 +299,8 @@ for ($i = 0; $i -lt $matrixEntries.Count; $i++) {
 
 $expectedModel = $ExpectedModelSha256.ToUpperInvariant()
 $expectedImage = $ExpectedImageSha256.ToUpperInvariant()
-$actualModel = Get-Sha256Hex -Path $ModelPath
-$actualImage = Get-Sha256Hex -Path $ImagePath
+$actualModel = Get-ResNetSha256Hex -Path $ModelPath
+$actualImage = Get-ResNetSha256Hex -Path $ImagePath
 if ($actualModel -ne $expectedModel) {
     Stop-Preflight "Model SHA-256 mismatch. Expected $expectedModel, got $actualModel for $ModelPath"
 }
@@ -483,7 +326,7 @@ else {
     New-Item -ItemType Directory -Path $runRoot -Force | Out-Null
 }
 
-$sampleHash = Get-Sha256Hex -Path $sampleFull
+$sampleHash = Get-ResNetSha256Hex -Path $sampleFull
 $hostMetadata = Get-HostMetadata -SampleDirectory (Split-Path -Parent $sampleFull)
 $hostInfo = $hostMetadata.HostInfo
 $runtimeInfo = $hostMetadata.RuntimeInfo
@@ -570,11 +413,7 @@ try {
             Write-Utf8NoBom -Path $exitCodePath -Text ([string]$exitCode)
             Write-Utf8NoBom -Path $commandPath -Text ($commandText + "`r`n")
 
-            $reportFiles = @()
-            if (Test-Path -LiteralPath $profileDirectory -PathType Container) {
-                $reportFiles = @(Get-ChildItem -LiteralPath $profileDirectory -Filter '*-validation.json' -ErrorAction SilentlyContinue |
-                    Sort-Object Name)
-            }
+            $reportFiles = @(Get-ResNetValidationReportFiles -ProfileDirectory $profileDirectory)
             if ($reportFiles.Count -eq 1) {
                 $validationReportPath = Get-RelativeRunPath -Root $runRoot -Path $reportFiles[0].FullName
             }
@@ -587,10 +426,12 @@ try {
                         (($reportFiles | ForEach-Object { $_.Name }) -join ', ') + '.'
                 }
                 else {
-                    $reportCheck = Test-RowValidationReport -ReportPath $reportFiles[0].FullName -Row $row `
+                    $reportCheck = Test-ResNetValidationReport -ReportPath $reportFiles[0].FullName `
+                        -ExpectedExecutionProvider $row.ExecutionProvider -ExpectedDeviceType $row.DeviceType `
+                        -ExpectedDeviceIndex $row.DeviceIndex `
                         -ExpectedModelSha256 $expectedModel -ExpectedImageSha256 $expectedImage `
                         -RunCount $runCount -ExpectedWarmupRuns $SampleWarmupRuns
-                    if ($reportCheck.Verified) {
+                    if ($reportCheck.Passed) {
                         $validationReportVerified = $true
                     }
                     else {

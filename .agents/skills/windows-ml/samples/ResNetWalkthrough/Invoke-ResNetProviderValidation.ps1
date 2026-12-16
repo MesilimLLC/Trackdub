@@ -13,7 +13,8 @@ For each requested provider, this script:
    NONE, PARTIAL, FULL or UNKNOWN.
 5. Checks that the requested provider has assigned nodes on GPU, that every session reports
    CPU Fallback NONE, and that any "All nodes placed on [provider]" ORT log message agrees when present.
-6. Reads the sample's ORT event-trace report and latency samples, then writes etw-result.json.
+6. Reads the sample's ORT event-trace report and latency samples with the shared strict
+   report checks, then writes etw-result.json.
 
 Prerequisites: an elevated PowerShell window, wpr.exe, tracerpt.exe, and Microsoft's WinML.wprp
 profile from https://github.com/microsoft/WindowsML/tree/main/Tools/capture-logs.
@@ -42,6 +43,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'ResNetValidationReportChecks.ps1')
 
 function Test-IsAdministrator {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -124,6 +126,10 @@ if (-not (Test-Path -LiteralPath $modelFull -PathType Leaf)) {
 if (-not (Test-Path -LiteralPath $imageFull -PathType Leaf)) {
     throw "Image file not found: $imageFull"
 }
+
+$expectedModelSha256 = (Get-ResNetSha256Hex -Path $modelFull).ToUpperInvariant()
+$expectedImageSha256 = (Get-ResNetSha256Hex -Path $imageFull).ToUpperInvariant()
+$sampleWarmupRuns = 2
 
 $wprProfileFull = [System.IO.Path]::GetFullPath($WprProfilePath)
 if (-not (Test-Path -LiteralPath $wprProfileFull -PathType Leaf)) {
@@ -219,58 +225,35 @@ foreach ($provider in $Providers) {
     }
 
     $sampleReportPath = ''
+    $sampleReportError = ''
+    $reportCheck = $null
     $ortPlacementPassed = $false
     $sampleReportValid = $false
     $latencyReportValid = $false
     $sampleReportMeasuredRuns = 0
     $sampleReportSchemaVersion = 0
-    if (Test-Path -LiteralPath $profileDirectory -PathType Container) {
-        $sampleReportFile = Get-ChildItem -LiteralPath $profileDirectory -Filter '*-validation.json' |
-            Select-Object -First 1
-        if ($null -ne $sampleReportFile) {
-            $sampleReportPath = $sampleReportFile.FullName
-            try {
-                $sampleReport = Get-Content -LiteralPath $sampleReportPath -Raw -Encoding UTF8 | ConvertFrom-Json
-                if ($sampleReport.PSObject.Properties['schemaVersion']) {
-                    $sampleReportSchemaVersion = [int]$sampleReport.schemaVersion
-                }
-                if ($sampleReport.PSObject.Properties['placement'] -and
-                    $sampleReport.placement.PSObject.Properties['passed']) {
-                    $ortPlacementPassed = [bool]$sampleReport.placement.passed
-                }
-                $providerMatches = $sampleReport.PSObject.Properties['requestedExecutionProvider'] -and
-                    ($sampleReport.requestedExecutionProvider -ieq $provider)
-                $sampleReportValid = ($sampleReportSchemaVersion -eq 1) -and $providerMatches
-
-                if ($sampleReport.PSObject.Properties['measuredRuns']) {
-                    $sampleReportMeasuredRuns = [int]$sampleReport.measuredRuns
-                }
-                if ($sampleReport.PSObject.Properties['latencyMs']) {
-                    $latency = $sampleReport.latencyMs
-                    $hasSummary = $latency.PSObject.Properties['min'] -and
-                        $latency.PSObject.Properties['median'] -and
-                        $latency.PSObject.Properties['mean'] -and
-                        $latency.PSObject.Properties['max']
-                    $samples = @()
-                    if ($latency.PSObject.Properties['samples']) {
-                        $samples = @($latency.samples)
-                    }
-                    $finiteSamples = @($samples | Where-Object {
-                        $null -ne $_ -and
-                        ($_ -is [int] -or $_ -is [long] -or $_ -is [double] -or $_ -is [decimal]) -and
-                        (-not [double]::IsNaN([double]$_)) -and
-                        (-not [double]::IsInfinity([double]$_))
-                    })
-                    $latencyReportValid = $hasSummary -and
-                        ($sampleReportMeasuredRuns -eq $Runs) -and
-                        ($samples.Count -eq $Runs) -and
-                        ($finiteSamples.Count -eq $Runs)
-                }
-            }
-            catch {
-                Write-Warning "Could not parse sample validation report: $($_.Exception.Message)"
-            }
+    $sampleReportFiles = @(Get-ResNetValidationReportFiles -ProfileDirectory $profileDirectory)
+    if ($sampleReportFiles.Count -eq 1) {
+        $sampleReportPath = $sampleReportFiles[0].FullName
+        $reportCheck = Test-ResNetValidationReport -ReportPath $sampleReportPath `
+            -ExpectedExecutionProvider $provider -ExpectedDeviceType 'GPU' -ExpectedDeviceIndex 0 `
+            -ExpectedModelSha256 $expectedModelSha256 -ExpectedImageSha256 $expectedImageSha256 `
+            -RunCount $Runs -ExpectedWarmupRuns $sampleWarmupRuns
+        $sampleReportSchemaVersion = [int]$reportCheck.SchemaVersion
+        $sampleReportMeasuredRuns = [int]$reportCheck.MeasuredRuns
+        $ortPlacementPassed = [bool]$reportCheck.PlacementPassed
+        $sampleReportValid = [bool]$reportCheck.BaseChecksPassed
+        $latencyReportValid = [bool]$reportCheck.LatencyReportValid
+        if (-not $reportCheck.Passed) {
+            $sampleReportError = $reportCheck.Error
         }
+    }
+    elseif ($sampleReportFiles.Count -gt 1) {
+        $sampleReportError = 'Sample wrote multiple validation reports: ' +
+            (($sampleReportFiles | ForEach-Object { $_.Name }) -join ', ') + '.'
+    }
+    else {
+        $sampleReportError = 'Sample wrote no validation report.'
     }
 
     $tracerptExitCode = -1
@@ -471,7 +454,15 @@ foreach ($provider in $Providers) {
         $providerFailures.Add('ORT event-trace node placement check did not pass.')
     }
     if (-not $sampleReportValid) {
-        $providerFailures.Add('Sample validation report schema/provider did not match the expected sample run.')
+        if ($null -ne $reportCheck -and $reportCheck.BaseProblems.Count -gt 0) {
+            $providerFailures.Add('Sample validation report check failed: ' + ($reportCheck.BaseProblems -join ', ') + '.')
+        }
+        elseif ([string]::IsNullOrEmpty($sampleReportError)) {
+            $providerFailures.Add('Sample validation report check did not pass.')
+        }
+        else {
+            $providerFailures.Add($sampleReportError)
+        }
     }
     if (-not $latencyReportValid) {
         $providerFailures.Add("Sample validation report did not contain $Runs finite measured latency samples.")
@@ -491,6 +482,7 @@ foreach ($provider in $Providers) {
         TracerptLogPath = $tracerptLogPath
         SampleLogPath = $sampleLogPath
         SampleValidationReportPath = $sampleReportPath
+        SampleValidationReportError = $sampleReportError
         OrtProfilePlacementPassed = $ortPlacementPassed
         SampleReportSchemaVersion = $sampleReportSchemaVersion
         SampleReportValid = $sampleReportValid
@@ -512,7 +504,7 @@ foreach ($provider in $Providers) {
     ConvertTo-Json -InputObject $result -Depth 10 | Set-Content -LiteralPath $resultPath -Encoding UTF8
 
     Write-Host "ORT event-trace placement passed: $ortPlacementPassed"
-    Write-Host ("Sample report: schema/provider valid = $sampleReportValid; latency samples valid = $latencyReportValid " +
+    Write-Host ("Sample report: base checks valid = $sampleReportValid; latency samples valid = $latencyReportValid " +
         "($sampleReportMeasuredRuns measured)")
     Write-Host ("Windows ML ETW: assigned nodes on requested GPU provider = $targetAssignedNodes; " +
         "CPU fallback = $($fallbackResults -join '; '); ORT placement log matched = $ortPlacementMatched; passed = $etwPlacementPassed")

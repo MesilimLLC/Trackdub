@@ -14,7 +14,9 @@ Runs two kinds of checks against temporary test data outside the repository:
    a real ETW capture:
    - a passing control run exits 0;
    - a PARTIAL CPU fallback makes the wrapper exit nonzero;
-   - missing latency samples in the sample report make the wrapper exit nonzero.
+   - missing latency samples in the sample report make the wrapper exit nonzero;
+   - multiple validation reports make the wrapper exit nonzero;
+   - a wrong report field (image SHA-256) makes the wrapper exit nonzero.
 
 Prerequisites: an elevated PowerShell window, built Release sample, and
 %WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe (included with .NET Framework 4.x)
@@ -194,6 +196,7 @@ try {
     $shimSource = @'
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 
 internal static class ResNetValidationShim
@@ -234,7 +237,12 @@ internal static class ResNetValidationShim
 
     private static int RunSample(string[] args)
     {
+        string modelPath = args.Length > 0 ? args[0] : "";
+        string imagePath = args.Length > 1 ? args[1] : "";
         string provider = args.Length > 2 ? args[2] : "WebGpuExecutionProvider";
+        string deviceType = args.Length > 3 ? args[3] : "GPU";
+        int deviceIndex = 0;
+        if (args.Length > 4) int.TryParse(args[4], out deviceIndex);
         string profileDir = null;
         int runs = 5;
         for (int i = 0; i < args.Length; i++)
@@ -266,16 +274,39 @@ internal static class ResNetValidationShim
                 for (int i = 0; i < runs; i++) samples[i] = "1.0";
                 latency = "{\"min\":1.0,\"median\":1.0,\"mean\":1.0,\"max\":1.0,\"samples\":[" + string.Join(",", samples) + "]}";
             }
+            string imageSha = mode == "wrong-report-field" ? new string('0', 64) : Sha256Hex(imagePath);
             string json = "{\n" +
                 "  \"schemaVersion\": 1,\n" +
                 "  \"requestedExecutionProvider\": \"" + provider + "\",\n" +
+                "  \"selectedExecutionProvider\": \"" + provider + "\",\n" +
+                "  \"deviceType\": \"" + deviceType + "\",\n" +
+                "  \"deviceIndex\": " + deviceIndex + ",\n" +
+                "  \"modelSha256\": \"" + Sha256Hex(modelPath) + "\",\n" +
+                "  \"imageSha256\": \"" + imageSha + "\",\n" +
+                "  \"warmupRuns\": 2,\n" +
                 "  \"measuredRuns\": " + runs + ",\n" +
                 "  \"latencyMs\": " + latency + ",\n" +
-                "  \"placement\": { \"passed\": true }\n" +
+                "  \"placement\": { \"passed\": true, \"targetProvider\": \"" + provider + "\", \"targetNodeExecutions\": 10, \"totalNodeExecutions\": 10 }\n" +
                 "}\n";
             File.WriteAllText(Path.Combine(profileDir, provider + "-validation.json"), json, new UTF8Encoding(false));
+            if (mode == "multiple-reports")
+            {
+                File.WriteAllText(Path.Combine(profileDir, "ZExtra-validation.json"), json, new UTF8Encoding(false));
+            }
         }
         return 0;
+    }
+
+    private static string Sha256Hex(string path)
+    {
+        using (FileStream stream = File.OpenRead(path))
+        using (SHA256 sha = SHA256.Create())
+        {
+            byte[] hash = sha.ComputeHash(stream);
+            StringBuilder builder = new StringBuilder(hash.Length * 2);
+            for (int i = 0; i < hash.Length; i++) builder.Append(hash[i].ToString("X2"));
+            return builder.ToString();
+        }
     }
 }
 '@
@@ -304,9 +335,13 @@ internal static class ResNetValidationShim
             ExpectedExitCode = 0
             ExpectedPassed = $true
             ExpectedEtwPassed = $true
+            ExpectedOrtPlacementPassed = $true
+            ExpectedReportValid = $true
             ExpectedLatencyValid = $true
-            ExpectedFailureCount = 0
-            ExpectedFailure = ''
+            ExpectedSchemaVersion = 1
+            ExpectedMeasuredRuns = 3
+            ExpectedReportError = ''
+            ExpectedFailures = @()
         },
         [pscustomobject]@{
             Name = 'partial-cpu-fallback'
@@ -316,9 +351,15 @@ internal static class ResNetValidationShim
             ExpectedExitCode = 1
             ExpectedPassed = $false
             ExpectedEtwPassed = $false
+            ExpectedOrtPlacementPassed = $true
+            ExpectedReportValid = $true
             ExpectedLatencyValid = $true
-            ExpectedFailureCount = 1
-            ExpectedFailure = 'Windows ML ETW placement check failed: ETW CPU Fallback is not NONE: PARTIAL - 2 of 12 nodes ran on CPU.'
+            ExpectedSchemaVersion = 1
+            ExpectedMeasuredRuns = 3
+            ExpectedReportError = ''
+            ExpectedFailures = @(
+                'Windows ML ETW placement check failed: ETW CPU Fallback is not NONE: PARTIAL - 2 of 12 nodes ran on CPU.'
+            )
         },
         [pscustomobject]@{
             Name = 'missing-latency-samples'
@@ -328,9 +369,53 @@ internal static class ResNetValidationShim
             ExpectedExitCode = 1
             ExpectedPassed = $false
             ExpectedEtwPassed = $true
+            ExpectedOrtPlacementPassed = $true
+            ExpectedReportValid = $true
             ExpectedLatencyValid = $false
-            ExpectedFailureCount = 1
-            ExpectedFailure = 'Sample validation report did not contain 3 finite measured latency samples.'
+            ExpectedSchemaVersion = 1
+            ExpectedMeasuredRuns = 3
+            ExpectedReportError = 'Validation report check failed: latencyMs.samples missing.'
+            ExpectedFailures = @(
+                'Sample validation report did not contain 3 finite measured latency samples.'
+            )
+        },
+        [pscustomobject]@{
+            Name = 'multiple-reports'
+            TargetNodes = 10
+            CpuNodes = 0
+            ReportMode = 'multiple-reports'
+            ExpectedExitCode = 1
+            ExpectedPassed = $false
+            ExpectedEtwPassed = $true
+            ExpectedOrtPlacementPassed = $false
+            ExpectedReportValid = $false
+            ExpectedLatencyValid = $false
+            ExpectedSchemaVersion = 0
+            ExpectedMeasuredRuns = 0
+            ExpectedReportError = 'Sample wrote multiple validation reports: WebGpuExecutionProvider-validation.json, ZExtra-validation.json.'
+            ExpectedFailures = @(
+                'ORT event-trace node placement check did not pass.',
+                'Sample wrote multiple validation reports: WebGpuExecutionProvider-validation.json, ZExtra-validation.json.',
+                'Sample validation report did not contain 3 finite measured latency samples.'
+            )
+        },
+        [pscustomobject]@{
+            Name = 'wrong-report-field'
+            TargetNodes = 10
+            CpuNodes = 0
+            ReportMode = 'wrong-report-field'
+            ExpectedExitCode = 1
+            ExpectedPassed = $false
+            ExpectedEtwPassed = $true
+            ExpectedOrtPlacementPassed = $true
+            ExpectedReportValid = $false
+            ExpectedLatencyValid = $true
+            ExpectedSchemaVersion = 1
+            ExpectedMeasuredRuns = 3
+            ExpectedReportError = 'Validation report check failed: imageSha256 mismatch.'
+            ExpectedFailures = @(
+                'Sample validation report check failed: imageSha256 mismatch.'
+            )
         }
     )
 
@@ -369,15 +454,19 @@ internal static class ResNetValidationShim
         $failures = @($result.Failures)
         Assert-Condition ([bool]$result.Passed -eq $case.ExpectedPassed) "ETW case $($case.Name) Passed was $($result.Passed)."
         Assert-Condition ([int]$result.SampleExitCode -eq 0) "ETW case $($case.Name) sample did not exit 0."
-        Assert-Condition ([bool]$result.OrtProfilePlacementPassed) "ETW case $($case.Name) sample ORT event-trace placement did not pass."
-        Assert-Condition ([bool]$result.SampleReportValid) "ETW case $($case.Name) sample report schema/provider was not valid."
+        Assert-Condition ([bool]$result.OrtProfilePlacementPassed -eq [bool]$case.ExpectedOrtPlacementPassed) "ETW case $($case.Name) ORT profile placement passed was $($result.OrtProfilePlacementPassed)."
+        Assert-Condition ([bool]$result.SampleReportValid -eq [bool]$case.ExpectedReportValid) "ETW case $($case.Name) sample report base checks valid was $($result.SampleReportValid)."
+        Assert-Condition ([int]$result.SampleReportSchemaVersion -eq [int]$case.ExpectedSchemaVersion) "ETW case $($case.Name) sample report schema version was $($result.SampleReportSchemaVersion)."
+        Assert-Condition ([int]$result.SampleReportMeasuredRuns -eq [int]$case.ExpectedMeasuredRuns) "ETW case $($case.Name) sample report measured runs was $($result.SampleReportMeasuredRuns)."
+        Assert-Condition ([string]$result.SampleValidationReportError -ceq [string]$case.ExpectedReportError) "ETW case $($case.Name) sample validation report error was '$($result.SampleValidationReportError)', expected '$($case.ExpectedReportError)'."
         Assert-Condition ([bool]$result.LatencyReportValid -eq $case.ExpectedLatencyValid) "ETW case $($case.Name) latency validation was $($result.LatencyReportValid)."
         Assert-Condition ([bool]$result.WindowsMlEtw.Passed -eq $case.ExpectedEtwPassed) "ETW case $($case.Name) ETW placement passed was $($result.WindowsMlEtw.Passed)."
-        Assert-Condition ($failures.Count -eq [int]$case.ExpectedFailureCount) ("ETW case {0} expected {1} failure(s), got {2}: {3}" -f
-            $case.Name, $case.ExpectedFailureCount, $failures.Count, ($failures -join '; '))
-        if ([int]$case.ExpectedFailureCount -gt 0) {
-            Assert-Condition ($failures[0] -ceq $case.ExpectedFailure) ("ETW case {0} failure text was '{1}', expected '{2}'." -f
-                $case.Name, $failures[0], $case.ExpectedFailure)
+        $expectedFailures = @($case.ExpectedFailures)
+        Assert-Condition ($failures.Count -eq $expectedFailures.Count) ("ETW case {0} expected {1} failure(s), got {2}: {3}" -f
+            $case.Name, $expectedFailures.Count, $failures.Count, ($failures -join '; '))
+        for ($failureIndex = 0; $failureIndex -lt $expectedFailures.Count; $failureIndex++) {
+            Assert-Condition ($failures[$failureIndex] -ceq $expectedFailures[$failureIndex]) ("ETW case {0} failure {1} was '{2}', expected '{3}'." -f
+                $case.Name, $failureIndex, $failures[$failureIndex], $expectedFailures[$failureIndex])
         }
         $fallback = @($result.WindowsMlEtw.CpuFallbackResults)[0]
 
@@ -391,6 +480,12 @@ internal static class ResNetValidationShim
         }
         elseif ($case.Name -eq 'missing-latency-samples') {
             Write-Host ("PASS ETW wrapper missing latency samples: exit {0}; ETW passed; latency samples valid = false" -f $wrapperRun.ExitCode)
+        }
+        elseif ($case.Name -eq 'multiple-reports') {
+            Write-Host ("PASS ETW wrapper multiple reports: exit {0}; report rejected; latency samples valid = false" -f $wrapperRun.ExitCode)
+        }
+        elseif ($case.Name -eq 'wrong-report-field') {
+            Write-Host ("PASS ETW wrapper wrong report field: exit {0}; image SHA-256 mismatch recorded" -f $wrapperRun.ExitCode)
         }
     }
 
