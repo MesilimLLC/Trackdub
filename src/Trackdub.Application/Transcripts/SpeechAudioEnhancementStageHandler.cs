@@ -66,6 +66,7 @@ public sealed class SpeechAudioEnhancementStageHandler(
 
             await mediaAssetRepository.SaveArtifactAsync(artifact, cancellationToken).ConfigureAwait(false);
 
+            stageRun = ApplyRuntimeInfo(stageRun, options, result);
             stageRun = await StageRunHelper
                 .CompleteAsync(stageRunStore, stageRun, null, cancellationToken, null)
                 .ConfigureAwait(false);
@@ -123,6 +124,7 @@ public sealed class SpeechAudioEnhancementStageHandler(
         CancellationToken cancellationToken)
     {
         SpeechAudioEnhancementOptions options;
+        StudioSettings? loadedSettings = null;
         if (request.Options is not null)
         {
             options = request.Options;
@@ -132,6 +134,7 @@ public sealed class SpeechAudioEnhancementStageHandler(
             try
             {
                 StudioSettings settings = await studioSettingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+                loadedSettings = settings;
                 options = SpeechAudioEnhancementOptions.FromStudioSettings(settings);
             }
             catch (Exception ex) when (ex is not OperationCanceledException and not TaskCanceledException)
@@ -154,7 +157,67 @@ public sealed class SpeechAudioEnhancementStageHandler(
             options = options with { FarEndReferenceAudioPath = request.FarEndReferenceAudioPath };
         }
 
+        // Provider selection mirrors the VAD stage: an explicit per-run pin from the
+        // generation stage wins; otherwise fall back to the settings-derived hardware
+        // override / global preference resolved through the same factory the planner
+        // requests use. Explicit request Options keep their own provider preference.
+        if (request.PreferredExecutionProvider is not null)
+        {
+            options = options with
+            {
+                PreferredExecutionProvider = request.PreferredExecutionProvider,
+                RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider
+            };
+        }
+        else if (loadedSettings is not null)
+        {
+            try
+            {
+                RuntimeModelSelections selections =
+                    RuntimeModelRequestFactory.CreateSelectionsFromSettings(loadedSettings);
+                RuntimeModelRequestOptions requestOptions = RuntimeModelRequestFactory.CreateOptions(selections);
+                if (RuntimeModelRequestFactory.ResolvePreferredExecutionProvider(
+                        requestOptions, RuntimeStage.SpeechEnhancement) is { } preferred)
+                {
+                    options = options with
+                    {
+                        PreferredExecutionProvider = preferred,
+                        RequirePreferredExecutionProvider =
+                            RuntimeModelRequestFactory.IsPreferredExecutionProviderRequired(
+                                requestOptions, RuntimeStage.SpeechEnhancement)
+                    };
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not TaskCanceledException)
+            {
+                // Provider selection is a preference, never a reason to fail the stage.
+                logger?.LogWarning(
+                    "Failed to resolve speech enhancement execution provider from settings; using defaults.",
+                    ex);
+            }
+        }
+
         return options;
+    }
+
+    private static StageRunRecord ApplyRuntimeInfo(
+        StageRunRecord stageRun,
+        SpeechAudioEnhancementOptions options,
+        SpeechAudioEnhancementResult result)
+    {
+        ExecutionProviderKind requestedProvider =
+            options.PreferredExecutionProvider ?? ExecutionProviderKind.Cpu;
+        string requestedProviderLabel =
+            RuntimeModelRequestFactory.FormatExecutionProviderLabel(requestedProvider);
+        string selectedProviderLabel = !string.IsNullOrWhiteSpace(result.SelectedExecutionProvider)
+            ? result.SelectedExecutionProvider.Trim()
+            : result.Backend switch
+            {
+                SpeechAudioEnhancementBackend.NvidiaAfx => "nvidia-afx",
+                SpeechAudioEnhancementBackend.DeepFilterNet => "unknown",
+                _ => "ffmpeg"
+            };
+        return stageRun.WithRuntimeInfo(requestedProviderLabel, selectedProviderLabel);
     }
 
     private static ProjectArtifact CreateArtifact(
@@ -214,7 +277,9 @@ public sealed record SpeechAudioEnhancementStageRequest(
     ProjectArtifact SourceAudioArtifact,
     IReadOnlyList<ProjectArtifact> ExistingArtifacts,
     SpeechAudioEnhancementOptions? Options = null,
-    string? FarEndReferenceAudioPath = null);
+    string? FarEndReferenceAudioPath = null,
+    ExecutionProviderKind? PreferredExecutionProvider = null,
+    bool RequirePreferredExecutionProvider = false);
 
 public sealed record SpeechAudioEnhancementStageResult(
     StageRunRecord StageRun,

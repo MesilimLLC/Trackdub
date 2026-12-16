@@ -131,7 +131,8 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
         IExportToolAvailabilityService? exportToolAvailabilityService = null,
         FakeTranslationEngine? translationEngine = null,
         bool enableSpeechEnhancement = false,
-        ILoudnessNormalizer? loudnessNormalizer = null)
+        ILoudnessNormalizer? loudnessNormalizer = null,
+        IStudioSettingsService? studioSettingsService = null)
     {
         var mediaRepository = new FakeMediaAssetRepository();
         var speakerRepository = new FakeSpeakerRepository();
@@ -189,7 +190,8 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
             artifactStore,
             fileFingerprintService,
             mediaRepository,
-            stageRunStore);
+            stageRunStore,
+            studioSettingsService);
         var projectMediaIngestService = new ProjectMediaIngestService(
             new FakeProjectRepository(),
             mediaRepository,
@@ -301,7 +303,8 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
             new FakePipelinePreFlightChecker(),
             stageRunStore,
             mediaRepository,
-            speakerRepository);
+            speakerRepository,
+            studioSettingsService: studioSettingsService);
         var projectWorkflow = new ProjectWorkflow(
             projectMediaIngestService,
             stateService,
@@ -309,7 +312,8 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
             stemSeparationStageHandler,
             speechAudioPreparationStageHandler,
             degradationWriter,
-            enableSpeechEnhancement ? speechAudioEnhancementStageHandler : null);
+            enableSpeechEnhancement ? speechAudioEnhancementStageHandler : null,
+            studioSettingsService: studioSettingsService);
         var previewMixWorkflow = new PreviewMixWorkflow(
             new MixPlanBuilder(),
             new MixPlanStore(artifactStore),

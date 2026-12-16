@@ -90,6 +90,182 @@ public sealed class TranscriptGenerationServiceResumeTests
     }
 
     [Fact]
+    public async Task GenerateTranscriptAsync_reruns_enhancement_when_requested_provider_differs_from_resume_run()
+    {
+        ServiceHarness harness = CreateHarness();
+        (TrackdubProject project, MediaAsset mediaAsset, ProjectArtifact audioArtifact, TranscriptAudioRoutingPlan routingPlan) =
+            await harness.SeedProjectAsync(TestContext.Current.CancellationToken);
+        await harness.SeedSpeechEnhancementResumeStateAsync(
+            project,
+            mediaAsset,
+            TestContext.Current.CancellationToken,
+            requestedProvider: "cpu");
+        var preferences = new InferenceModelPreferences(
+            PreferredExecutionProviders: new Dictionary<RuntimeStage, ExecutionProviderKind>
+            {
+                [RuntimeStage.SpeechEnhancement] = ExecutionProviderKind.Cuda,
+            },
+            RequiredExecutionProviderStages: new HashSet<RuntimeStage>
+            {
+                RuntimeStage.SpeechEnhancement,
+            });
+
+        await harness.Service.GenerateTranscriptAsync(
+            project,
+            mediaAsset,
+            audioArtifact,
+            routingPlan,
+            enableSpeakerDiarization: false,
+            preferences,
+            TestContext.Current.CancellationToken,
+            sourceLanguage: "en");
+
+        Assert.Equal(1, harness.EnhancementStage.ExecutionCount);
+    }
+
+    [Fact]
+    public async Task GenerateTranscriptAsync_resumes_enhancement_when_requested_provider_matches_resume_run()
+    {
+        ServiceHarness harness = CreateHarness();
+        (TrackdubProject project, MediaAsset mediaAsset, ProjectArtifact audioArtifact, TranscriptAudioRoutingPlan routingPlan) =
+            await harness.SeedProjectAsync(TestContext.Current.CancellationToken);
+        await harness.SeedSpeechEnhancementResumeStateAsync(
+            project,
+            mediaAsset,
+            TestContext.Current.CancellationToken,
+            requestedProvider: "cuda");
+        var preferences = new InferenceModelPreferences(
+            PreferredExecutionProviders: new Dictionary<RuntimeStage, ExecutionProviderKind>
+            {
+                [RuntimeStage.SpeechEnhancement] = ExecutionProviderKind.Cuda,
+            },
+            RequiredExecutionProviderStages: new HashSet<RuntimeStage>
+            {
+                RuntimeStage.SpeechEnhancement,
+            });
+
+        await harness.Service.GenerateTranscriptAsync(
+            project,
+            mediaAsset,
+            audioArtifact,
+            routingPlan,
+            enableSpeakerDiarization: false,
+            preferences,
+            TestContext.Current.CancellationToken,
+            sourceLanguage: "en");
+
+        Assert.Equal(0, harness.EnhancementStage.ExecutionCount);
+        Assert.Contains(
+            harness.StageRunStore.All,
+            run => run.StageName == StageNames.SpeechEnhancement && run.Status == StageRunStatus.Skipped);
+    }
+
+    [Fact]
+    public async Task GenerateTranscriptAsync_reruns_enhancement_when_previous_run_fell_back_to_cpu_for_hard_pin()
+    {
+        ServiceHarness harness = CreateHarness();
+        (TrackdubProject project, MediaAsset mediaAsset, ProjectArtifact audioArtifact, TranscriptAudioRoutingPlan routingPlan) =
+            await harness.SeedProjectAsync(TestContext.Current.CancellationToken);
+        await harness.SeedSpeechEnhancementResumeStateAsync(
+            project,
+            mediaAsset,
+            TestContext.Current.CancellationToken,
+            requestedProvider: "cuda",
+            selectedProvider: "cpu");
+        var preferences = new InferenceModelPreferences(
+            PreferredExecutionProviders: new Dictionary<RuntimeStage, ExecutionProviderKind>
+            {
+                [RuntimeStage.SpeechEnhancement] = ExecutionProviderKind.Cuda,
+            },
+            RequiredExecutionProviderStages: new HashSet<RuntimeStage>
+            {
+                RuntimeStage.SpeechEnhancement,
+            });
+
+        await harness.Service.GenerateTranscriptAsync(
+            project,
+            mediaAsset,
+            audioArtifact,
+            routingPlan,
+            enableSpeakerDiarization: false,
+            preferences,
+            TestContext.Current.CancellationToken,
+            sourceLanguage: "en");
+
+        Assert.Equal(1, harness.EnhancementStage.ExecutionCount);
+    }
+
+    [Fact]
+    public async Task GenerateTranscriptAsync_resumes_enhancement_after_soft_provider_fallback()
+    {
+        ServiceHarness harness = CreateHarness();
+        (TrackdubProject project, MediaAsset mediaAsset, ProjectArtifact audioArtifact, TranscriptAudioRoutingPlan routingPlan) =
+            await harness.SeedProjectAsync(TestContext.Current.CancellationToken);
+        await harness.SeedSpeechEnhancementResumeStateAsync(
+            project,
+            mediaAsset,
+            TestContext.Current.CancellationToken,
+            requestedProvider: "cuda",
+            selectedProvider: "cpu");
+        var preferences = new InferenceModelPreferences(
+            PreferredExecutionProviders: new Dictionary<RuntimeStage, ExecutionProviderKind>
+            {
+                [RuntimeStage.SpeechEnhancement] = ExecutionProviderKind.Cuda,
+            });
+
+        await harness.Service.GenerateTranscriptAsync(
+            project,
+            mediaAsset,
+            audioArtifact,
+            routingPlan,
+            enableSpeakerDiarization: false,
+            preferences,
+            TestContext.Current.CancellationToken,
+            sourceLanguage: "en");
+
+        Assert.Equal(0, harness.EnhancementStage.ExecutionCount);
+        Assert.Contains(
+            harness.StageRunStore.All,
+            run => run.StageName == StageNames.SpeechEnhancement && run.Status == StageRunStatus.Skipped);
+    }
+
+    [Fact]
+    public async Task GenerateTranscriptAsync_reruns_enhancement_when_settings_provider_differs_from_resume_run()
+    {
+        var settingsService = new FakeStudioSettingsService();
+        await settingsService.SaveAsync(
+            StudioSettings.Default with
+            {
+                HardwareOverrides = new Dictionary<string, ExecutionProviderKind>
+                {
+                    ["SpeechEnhancement"] = ExecutionProviderKind.Cuda,
+                },
+                RequirePreferredExecutionProviders = true,
+            },
+            TestContext.Current.CancellationToken);
+        ServiceHarness harness = CreateHarness(settingsService);
+        (TrackdubProject project, MediaAsset mediaAsset, ProjectArtifact audioArtifact, TranscriptAudioRoutingPlan routingPlan) =
+            await harness.SeedProjectAsync(TestContext.Current.CancellationToken);
+        await harness.SeedSpeechEnhancementResumeStateAsync(
+            project,
+            mediaAsset,
+            TestContext.Current.CancellationToken,
+            requestedProvider: "cpu");
+
+        await harness.Service.GenerateTranscriptAsync(
+            project,
+            mediaAsset,
+            audioArtifact,
+            routingPlan,
+            enableSpeakerDiarization: false,
+            InferenceModelPreferences.Empty,
+            TestContext.Current.CancellationToken,
+            sourceLanguage: "en");
+
+        Assert.Equal(1, harness.EnhancementStage.ExecutionCount);
+    }
+
+    [Fact]
     public async Task GenerateTranscriptAsync_preflights_asr_when_latest_vad_is_newer_than_cached_asr()
     {
         ServiceHarness harness = CreateHarness();
@@ -438,7 +614,7 @@ public sealed class TranscriptGenerationServiceResumeTests
         return wav;
     }
 
-    private static ServiceHarness CreateHarness()
+    private static ServiceHarness CreateHarness(IStudioSettingsService? studioSettingsService = null)
     {
         string projectRoot = Path.Join(Path.GetTempPath(), "trackdub-tests", Guid.NewGuid().ToString("N"));
         var artifactStore = new FakeArtifactStore(projectRoot);
@@ -479,6 +655,7 @@ public sealed class TranscriptGenerationServiceResumeTests
                     expectedSha256: SortFormerTestFixtures.ExpectedSha256));
 
         SpeakerAssignmentService speakerAssignmentService = BuildSpeakerAssignmentService();
+        var enhancementStage = new NoOpEnhancementStage();
 
         TranscriptGenerationService service = new(
             transcriptRepository,
@@ -489,7 +666,7 @@ public sealed class TranscriptGenerationServiceResumeTests
                 new VadStageHandler(vadDetector, stageRunStore),
                 artifactWriter,
                 artifactStore),
-            new NoOpEnhancementStage(),
+            enhancementStage,
             new SpeakerDiarizationStage(speakerAssignmentService, artifactWriter, artifactStore, stageRunStore),
             new AsrGenerationStage(asrHandler, artifactStore, stageRunStore),
             new TextRefinementGenerationStage(
@@ -504,7 +681,8 @@ public sealed class TranscriptGenerationServiceResumeTests
             preFlightChecker,
             stageRunStore,
             mediaRepository,
-            speakerRepository);
+            speakerRepository,
+            studioSettingsService: studioSettingsService);
 
         return new ServiceHarness(
             service,
@@ -515,7 +693,8 @@ public sealed class TranscriptGenerationServiceResumeTests
             artifactWriter,
             vadDetector,
             asrEngine,
-            preFlightChecker);
+            preFlightChecker,
+            enhancementStage);
     }
 
     private sealed record AsrResumeSeedRequest
@@ -535,9 +714,11 @@ public sealed class TranscriptGenerationServiceResumeTests
         TranscriptArtifactWriter artifactWriter,
         FakeSpeechRegionDetector vadDetector,
         CountingAsrEngine asrEngine,
-        FakePipelinePreFlightChecker preFlightChecker)
+        FakePipelinePreFlightChecker preFlightChecker,
+        NoOpEnhancementStage enhancementStage)
     {
         public TranscriptGenerationService Service { get; } = service;
+        public NoOpEnhancementStage EnhancementStage { get; } = enhancementStage;
         public FakeArtifactStore ArtifactStore { get; } = artifactStore;
         public FakeMediaAssetRepository MediaRepository { get; } = mediaRepository;
         public FakeProjectStageRunStore StageRunStore { get; } = stageRunStore;
@@ -623,12 +804,20 @@ public sealed class TranscriptGenerationServiceResumeTests
         public async Task<ProjectArtifact> SeedSpeechEnhancementResumeStateAsync(
             TrackdubProject project,
             MediaAsset mediaAsset,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            string? requestedProvider = "cpu",
+            string? selectedProvider = null)
         {
             DateTimeOffset now = DateTimeOffset.UtcNow;
             StageRunRecord enhancementRun = StageRunRecord
                 .Start(project.Id, StageNames.SpeechEnhancement, now)
                 .Complete(now);
+            if (requestedProvider is not null)
+            {
+                enhancementRun = enhancementRun.WithRuntimeInfo(
+                    requestedProvider,
+                    selectedProvider ?? requestedProvider);
+            }
             await StageRunStore.CreateAsync(enhancementRun, cancellationToken).ConfigureAwait(false);
             var enhancedArtifact = new ProjectArtifact(
                 Guid.NewGuid(),
@@ -724,11 +913,16 @@ public sealed class TranscriptGenerationServiceResumeTests
     {
         public string StageName => StageNames.SpeechEnhancement;
 
+        public int ExecutionCount { get; private set; }
+
         public Task<TranscriptGenerationContext> ExecuteAsync(
             TranscriptGenerationContext context,
             CancellationToken cancellationToken,
-            IProgress<PipelineProgressEvent>? progress = null) =>
-            Task.FromResult(context);
+            IProgress<PipelineProgressEvent>? progress = null)
+        {
+            ExecutionCount++;
+            return Task.FromResult(context);
+        }
     }
 
     private sealed class CountingAsrEngine : IAudioTranscriptionEngine

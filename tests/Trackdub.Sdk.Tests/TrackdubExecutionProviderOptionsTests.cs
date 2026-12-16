@@ -6,6 +6,7 @@ using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
 using Trackdub.Sdk;
+using Trackdub.Sdk.Composition;
 
 namespace Trackdub.Sdk.Tests;
 
@@ -30,6 +31,23 @@ public sealed class TrackdubExecutionProviderOptionsTests
         Assert.False(settings.RequirePreferredExecutionProviders);
         Assert.NotEmpty(settings.HardwareOverrides!);
         Assert.All(settings.HardwareOverrides!.Values, v => Assert.Equal(ExecutionProviderKind.DirectMl, v));
+    }
+
+    [Fact]
+    public void ToHeadlessOptions_WithPreferredExecutionProvider_EmitsSpeechEnhancementOverride()
+    {
+        var options = HeadlessCompositionRoot.ToHeadlessOptions(new TrackdubOptions
+        {
+            PreferredExecutionProvider = ExecutionProviderKind.DirectMl,
+            RequirePreferredExecutionProvider = true
+        });
+
+        Assert.NotNull(options.HardwareOverrides);
+        Assert.True(options.HardwareOverrides!.TryGetValue(
+            "SpeechEnhancement",
+            out ExecutionProviderKind speechEnhancementProvider));
+        Assert.Equal(ExecutionProviderKind.DirectMl, speechEnhancementProvider);
+        Assert.True(options.RequirePreferredExecutionProviders);
     }
 
     [Theory]

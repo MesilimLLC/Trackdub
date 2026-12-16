@@ -83,6 +83,21 @@ public static class StageArtifactResumeEvaluator
             }
         }
 
+        if (snapshot.TryGetValue($"SelectedProvider:{stageName}", out string? expectedSelectedProvider) &&
+            !string.IsNullOrWhiteSpace(expectedSelectedProvider))
+        {
+            string? actualSelectedProvider = run.RuntimeInfo?.SelectedProvider;
+            if (string.IsNullOrWhiteSpace(actualSelectedProvider) ||
+                (!RuntimeModelRequestFactory.IsBackendOnlyProviderLabel(actualSelectedProvider) &&
+                    !string.Equals(
+                        actualSelectedProvider.Trim(),
+                        expectedSelectedProvider.Trim(),
+                        StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 

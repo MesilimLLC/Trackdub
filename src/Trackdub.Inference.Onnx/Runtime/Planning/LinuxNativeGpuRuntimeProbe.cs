@@ -16,6 +16,8 @@ public interface ILinuxNativeGpuRuntimeProbe
 
     bool IsCudaOrtProviderAvailable();
 
+    bool IsCudaCuDnn9Available();
+
     bool IsMigraphxOrtProviderAvailable();
 }
 
@@ -89,6 +91,8 @@ public sealed class LinuxNativeGpuRuntimeProbe : ILinuxNativeGpuRuntimeProbe
 #else
         CudaOrtProbe.IsCudaProviderListed();
 #endif
+
+    public bool IsCudaCuDnn9Available() => CudaOrtProbe.IsCuDnn9Available();
 
     public bool IsMigraphxOrtProviderAvailable() =>
         MigraphxOrtProbe.IsProviderListed();
