@@ -88,20 +88,7 @@ function Stop-Preflight {
 
 function Get-Sha256Hex {
     param([string]$Path)
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        $stream = [System.IO.File]::OpenRead($Path)
-        try {
-            $bytes = $sha.ComputeHash($stream)
-        }
-        finally {
-            $stream.Dispose()
-        }
-    }
-    finally {
-        $sha.Dispose()
-    }
-    return ([System.BitConverter]::ToString($bytes)).Replace('-', '')
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
 function Get-RelativeRunPath {
@@ -117,7 +104,7 @@ function Get-RelativeRunPath {
 function Convert-MatrixEntry {
     param([string]$Entry, [int]$EntryIndex)
     $parts = @($Entry -split ':', 3)
-    if ($parts.Count -lt 2 -or $parts.Count -gt 3) {
+    if ($parts.Count -lt 2) {
         Stop-Preflight "Invalid -EpMatrix entry '$Entry' at index $EntryIndex. Use EpName:DeviceType[:DeviceIndex]."
     }
     $epName = $parts[0].Trim()
@@ -192,6 +179,18 @@ function Test-IntegerValue {
         $Value -is [uint32] -or $Value -is [uint64])
 }
 
+function Test-FiniteNumber {
+    param($Value)
+    if ($null -eq $Value) {
+        return $false
+    }
+    if (-not ($Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal])) {
+        return $false
+    }
+    $number = [double]$Value
+    return (-not [double]::IsNaN($number)) -and (-not [double]::IsInfinity($number))
+}
+
 function Test-RowValidationReport {
     param(
         [string]$ReportPath,
@@ -253,6 +252,37 @@ function Test-RowValidationReport {
     $measuredRuns = Get-PropertyValue -InputObject $report -Name 'measuredRuns'
     if ((-not (Test-IntegerValue -Value $measuredRuns)) -or ([long]$measuredRuns -ne [long]$RunCount)) {
         $problems.Add("measuredRuns=$measuredRuns")
+    }
+    $latency = Get-PropertyValue -InputObject $report -Name 'latencyMs'
+    if ($null -eq $latency) {
+        $problems.Add('latencyMs missing')
+    }
+    else {
+        foreach ($summaryName in @('min', 'median', 'mean', 'max')) {
+            if (-not (Test-FiniteNumber -Value (Get-PropertyValue -InputObject $latency -Name $summaryName))) {
+                $problems.Add("latencyMs.$summaryName missing or not finite")
+            }
+        }
+        $samplesProperty = $latency.PSObject.Properties['samples']
+        if ($null -eq $samplesProperty) {
+            $problems.Add('latencyMs.samples missing')
+        }
+        else {
+            $samplesValue = $samplesProperty.Value
+            if (-not ($samplesValue -is [System.Array])) {
+                $problems.Add('latencyMs.samples is not an array')
+            }
+            else {
+                $samples = @($samplesValue)
+                $finiteSamples = 0
+                foreach ($sample in $samples) {
+                    if (Test-FiniteNumber -Value $sample) { $finiteSamples++ }
+                }
+                if ($samples.Count -ne $RunCount -or $finiteSamples -ne $RunCount) {
+                    $problems.Add("latencyMs.samples finite=$finiteSamples count=$($samples.Count) expected=$RunCount")
+                }
+            }
+        }
     }
     $placement = Get-PropertyValue -InputObject $report -Name 'placement'
     $placementPassed = Get-PropertyValue -InputObject $placement -Name 'passed'
@@ -540,20 +570,24 @@ try {
             Write-Utf8NoBom -Path $exitCodePath -Text ([string]$exitCode)
             Write-Utf8NoBom -Path $commandPath -Text ($commandText + "`r`n")
 
-            $reportFile = $null
+            $reportFiles = @()
             if (Test-Path -LiteralPath $profileDirectory -PathType Container) {
-                $reportFile = Get-ChildItem -LiteralPath $profileDirectory -Filter '*-validation.json' -ErrorAction SilentlyContinue |
-                    Select-Object -First 1
+                $reportFiles = @(Get-ChildItem -LiteralPath $profileDirectory -Filter '*-validation.json' -ErrorAction SilentlyContinue |
+                    Sort-Object Name)
             }
-            if ($null -ne $reportFile) {
-                $validationReportPath = Get-RelativeRunPath -Root $runRoot -Path $reportFile.FullName
+            if ($reportFiles.Count -eq 1) {
+                $validationReportPath = Get-RelativeRunPath -Root $runRoot -Path $reportFiles[0].FullName
             }
             if ($exitCode -eq 0) {
-                if ($null -eq $reportFile) {
+                if ($reportFiles.Count -eq 0) {
                     $validationReportError = 'Sample exited 0 but wrote no validation report.'
                 }
+                elseif ($reportFiles.Count -gt 1) {
+                    $validationReportError = 'Sample exited 0 and wrote multiple validation reports: ' +
+                        (($reportFiles | ForEach-Object { $_.Name }) -join ', ') + '.'
+                }
                 else {
-                    $reportCheck = Test-RowValidationReport -ReportPath $reportFile.FullName -Row $row `
+                    $reportCheck = Test-RowValidationReport -ReportPath $reportFiles[0].FullName -Row $row `
                         -ExpectedModelSha256 $expectedModel -ExpectedImageSha256 $expectedImage `
                         -RunCount $runCount -ExpectedWarmupRuns $SampleWarmupRuns
                     if ($reportCheck.Verified) {
@@ -565,8 +599,8 @@ try {
                 }
             }
 
-            if ($exitCode -eq 0) {
-                if ($validationReportVerified) { $status = 'Passed' } else { $status = 'Failed' }
+            if ($exitCode -eq 0 -and $validationReportVerified) {
+                $status = 'Passed'
             }
             elseif ($exitCode -eq 3 -and (($logLines -join "`n") -match 'not offered on this device/package combination|Not installed\. Re-run with --download')) {
                 $status = 'Unavailable'
@@ -625,6 +659,9 @@ try {
             $stopwatch.Elapsed.TotalSeconds, $rowResult.logPath)
         if (-not [string]::IsNullOrEmpty($rowError)) {
             Write-Host ("    error: {0}" -f $rowError)
+        }
+        elseif (-not [string]::IsNullOrEmpty($validationReportError)) {
+            Write-Host ("    report: {0}" -f $validationReportError)
         }
     }
 }
