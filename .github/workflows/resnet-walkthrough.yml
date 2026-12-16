@@ -1,0 +1,68 @@
+name: ResNet Walkthrough Sample
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.agents/skills/windows-ml/samples/ResNetWalkthrough/**'
+      - 'global.json'
+      - 'NuGet.config'
+      - '.editorconfig'
+      # The workflow itself, so a change to the build check is validated.
+      - '.github/workflows/resnet-walkthrough.yml'
+  # Every pull request, not only the ones targeting main: a stacked pull request
+  # (base = another branch) still changes the sample or its build settings.
+  pull_request:
+    paths:
+      - '.agents/skills/windows-ml/samples/ResNetWalkthrough/**'
+      - 'global.json'
+      - 'NuGet.config'
+      - '.editorconfig'
+      # The workflow itself, so a change to the build check is validated.
+      - '.github/workflows/resnet-walkthrough.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: resnet-walkthrough-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-sample:
+    name: Build ResNetWalkthrough Sample (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
+        with:
+          dotnet-version: '11.0.100'
+          cache: true
+          cache-dependency-path: |
+            .agents/skills/windows-ml/samples/ResNetWalkthrough/packages.lock.json
+            NuGet.config
+
+      # The standalone sample disables the repository's lock-file property, so
+      # locked mode alone cannot fail when packages.lock.json is missing. Require
+      # the lock file; locked mode then rejects a pin/lock mismatch instead of
+      # silently rewriting the lock file.
+      - name: Restore Dependencies (locked mode)
+        shell: bash
+        run: |
+          lock_file=.agents/skills/windows-ml/samples/ResNetWalkthrough/packages.lock.json
+          if [[ ! -f "$lock_file" ]]; then
+            echo "::error::Missing $lock_file"
+            exit 1
+          fi
+          dotnet restore .agents/skills/windows-ml/samples/ResNetWalkthrough/ResNetWalkthrough.csproj --locked-mode -m:1
+
+      - name: Build Sample (Release)
+        shell: bash
+        run: dotnet build .agents/skills/windows-ml/samples/ResNetWalkthrough/ResNetWalkthrough.csproj -c Release --no-restore -m:1
