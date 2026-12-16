@@ -1,6 +1,7 @@
 using Trackdub.Composition.DeepFilterNet;
 using Trackdub.Contracts;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.DeepFilterNet;
 
 namespace Trackdub.Composition.Tests.DeepFilterNet;
@@ -40,6 +41,43 @@ public sealed class DeepFilterNetEnhancementEngineTests
             new DeepFilterNetEnhancementEngine(paths, provider: (ExecutionProviderKind)999));
     }
 
+    [Fact]
+    public void EnsureRequiredProvider_WhenRequiredAndEffectiveProviderDiffers_Throws()
+    {
+        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() =>
+            DeepFilterNetEnhancementEngine.EnsureRequiredProvider(
+                ExecutionProviderKind.Cuda,
+                "cpu",
+                requirePreferredProvider: true));
+
+        Assert.Contains("cuda", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("cpu", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ExecutionProviderKind.Cpu, "cpu")]
+    [InlineData(ExecutionProviderKind.DirectMl, "dml")]
+    [InlineData(ExecutionProviderKind.Cuda, "cuda")]
+    [InlineData(ExecutionProviderKind.TensorRTRtx, "tensorrt-rtx")]
+    public void EnsureRequiredProvider_WhenRequiredAndEffectiveProviderMatches_DoesNotThrow(
+        ExecutionProviderKind requestedProvider,
+        string selectedProvider)
+    {
+        DeepFilterNetEnhancementEngine.EnsureRequiredProvider(
+            requestedProvider,
+            selectedProvider,
+            requirePreferredProvider: true);
+    }
+
+    [Fact]
+    public void EnsureRequiredProvider_WhenNotRequired_AllowsFallback()
+    {
+        DeepFilterNetEnhancementEngine.EnsureRequiredProvider(
+            ExecutionProviderKind.Cuda,
+            "cpu",
+            requirePreferredProvider: false);
+    }
+
     // Live-model test, skipped unless TRACKDUB_DF_MODEL_DIR points at a directory
     // containing enc.onnx, erb_dec.onnx and df_dec.onnx (same gate as the
     // Inference.Tests DeepFilterNet integration tests). Set
@@ -60,11 +98,16 @@ public sealed class DeepFilterNetEnhancementEngineTests
 
         ExecutionProviderKind provider = ExecutionProviderKind.Cpu;
         string? providerTag = Environment.GetEnvironmentVariable("TRACKDUB_DF_TEST_PROVIDER");
-        if (!string.IsNullOrWhiteSpace(providerTag)
-            && ExecutionProviderTokens.TryParseCli(providerTag, out ExecutionProviderKind? parsed)
-            && parsed is { } kind
-            && Enum.IsDefined(kind))
+        if (!string.IsNullOrWhiteSpace(providerTag))
         {
+            if (!ExecutionProviderTokens.TryParseCli(providerTag, out ExecutionProviderKind? parsed)
+                || parsed is not { } kind
+                || !Enum.IsDefined(kind))
+            {
+                throw new InvalidOperationException(
+                    $"TRACKDUB_DF_TEST_PROVIDER='{providerTag}' does not resolve to a defined execution provider.");
+            }
+
             provider = kind;
         }
 
@@ -98,8 +141,10 @@ public sealed class DeepFilterNetEnhancementEngineTests
             Assert.True(new FileInfo(destinationPath).Length > 44);
             if (provider != ExecutionProviderKind.Cpu)
             {
-                // GPU runs carry the effective provider label in the profile.
-                Assert.Contains("/", result.BackendProfile);
+                // GPU runs carry the exact effective provider label in the profile; a
+                // silent CPU fallback (".../cpu") must not pass as a GPU run.
+                string expectedProviderLabel = ProviderNames.FormatProviderLabel(provider);
+                Assert.Equal($"atten-lim-6db/{expectedProviderLabel}", result.BackendProfile);
             }
         }
         finally

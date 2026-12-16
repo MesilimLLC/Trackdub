@@ -1,6 +1,7 @@
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.DeepFilterNet;
 using Trackdub.Inference.Onnx.Pool;
@@ -83,6 +84,8 @@ public sealed class DeepFilterNetEnhancementEngine : ISpeechAudioEnhancementServ
                 allowTrtInitFallback: !requirePreferredProvider)
             .ConfigureAwait(false);
 
+        EnsureRequiredProvider(provider, sessions.Enc.SelectedProvider, requirePreferredProvider);
+
         string partialPath = fullDestinationPath + ".partial";
         long sampleFrames;
         try
@@ -140,6 +143,29 @@ public sealed class DeepFilterNetEnhancementEngine : ISpeechAudioEnhancementServ
         return string.IsNullOrWhiteSpace(selectedProviderTag)
             ? profile
             : $"{profile}/{selectedProviderTag}";
+    }
+
+    // AllowTrtInitFallback only disables TensorRT's own init fallback; bootstrap and
+    // session-options fallbacks can still resolve a different provider (for example
+    // CPU when CUDA has no driver). Hard-pinned runs must reject that mismatch instead
+    // of silently enhancing audio on a provider the caller forbade.
+    internal static void EnsureRequiredProvider(
+        ExecutionProviderKind requestedProvider,
+        string selectedProvider,
+        bool requirePreferredProvider)
+    {
+        if (!requirePreferredProvider)
+        {
+            return;
+        }
+
+        string requestedLabel = ProviderNames.FormatProviderLabel(requestedProvider);
+        if (!string.Equals(selectedProvider, requestedLabel, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"DeepFilterNet speech enhancement requires execution provider '{requestedLabel}', "
+                + $"but the encoder session selected '{selectedProvider}'.");
+        }
     }
 
     internal static float ToLinearLimit(double attenuationLimitDb) =>

@@ -159,6 +159,67 @@ public sealed class TrackdubConfigTests
         }
     }
 
+    [Fact]
+    public async Task TrackdubConfig_CaptureShow_DuplicateSettingsProperties_UseLastValue()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "TrackdubTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+
+        string projectPath = Path.Join(tempRoot, "duplicate.trackdub");
+        Directory.CreateDirectory(projectPath);
+
+        string settingsPath = Path.Join(tempRoot, "settings.json");
+        string settingsJson = $$"""
+            {
+              "defaultSourceLanguage": "en",
+              "defaultSourceLanguage": "fr",
+              "defaultTargetLanguage": "es",
+              "defaultTargetLanguage": "de",
+              "modelTierPreference": "fast",
+              "modelTierPreference": "balanced",
+              "recentProjects": [],
+              "recentProjects": [
+                {
+                  "projectName": "Duplicate",
+                  "projectPath": "{{projectPath.Replace("\\", "\\\\")}}",
+                  "lastOpenedAtUtc": "2026-06-06T12:00:00Z"
+                }
+              ]
+            }
+            """;
+        await File.WriteAllTextAsync(settingsPath, settingsJson);
+
+        try
+        {
+            var storagePaths = new TestAppStoragePaths(tempRoot);
+            TrackdubSessionFactory factory = new TrackdubBuilder()
+                .ConfigureServices(services =>
+                {
+                    services.Replace(ServiceDescriptor.Singleton<IAppStoragePaths>(storagePaths));
+                })
+                .Build();
+
+            using (factory)
+            {
+                TrackdubConfigShowSnapshot snapshot = await TrackdubConfig.CaptureShowAsync(
+                    factory,
+                    CancellationToken.None);
+
+                Assert.True(snapshot.SettingsFileExists);
+                Assert.Null(snapshot.SettingsReadError);
+                Assert.Equal("fr", snapshot.DefaultSourceLanguage);
+                Assert.Equal("de", snapshot.DefaultTargetLanguage);
+                Assert.Equal("balanced", snapshot.ModelTierPreference);
+                RecentProjectEntry recent = Assert.Single(snapshot.RecentProjects);
+                Assert.Equal("Duplicate", recent.ProjectName);
+            }
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private sealed class TestAppStoragePaths(string userDataRoot) : IAppStoragePaths
     {
         public string RootDirectory { get; } = userDataRoot;

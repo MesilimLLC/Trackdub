@@ -203,17 +203,19 @@ public static class TrackdubConfig
 
     private static bool TryGetProperty(JsonElement obj, string name, out JsonElement value)
     {
+        bool found = false;
+        value = default;
         foreach (JsonProperty property in obj.EnumerateObject())
         {
             if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
             {
                 value = property.Value;
-                return true;
+                found = true;
             }
         }
 
-        value = default;
-        return false;
+        // Match JsonSerializer's last-value-wins behavior for duplicate JSON properties.
+        return found;
     }
 
     private sealed record PersistedSettingsSnapshot(
