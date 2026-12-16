@@ -130,7 +130,7 @@ public sealed class EpContextTrtProfilesTests
     }
 
     [Fact]
-    public void Whisper_encoder_static_mel_without_sidecar_uses_its_declared_dimension()
+    public void Whisper_encoder_static_mel_without_sidecar_reports_unresolved_profile_when_it_differs_from_production_default()
     {
         string tempRoot = Path.Join(Path.GetTempPath(), "trackdub-epc-whisper-static-no-sidecar-" + Guid.NewGuid().ToString("N"));
         string onnxDir = Path.Join(tempRoot, "onnx");
@@ -140,10 +140,12 @@ public sealed class EpContextTrtProfilesTests
         {
             File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, 128, 3000]));
 
-            IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath);
+            IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath, out string? failureReason);
 
-            Assert.NotNull(resolved);
-            Assert.Equal("input_features:1x128x3000", resolved["trt_profile_opt_shapes"]);
+            Assert.Null(resolved);
+            Assert.NotNull(failureReason);
+            Assert.Contains("preprocessor_config.json", failureReason, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("production uses the default 80", failureReason, StringComparison.OrdinalIgnoreCase);
         }
         finally
         {

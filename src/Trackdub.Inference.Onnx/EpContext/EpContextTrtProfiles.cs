@@ -157,17 +157,18 @@ internal static class EpContextTrtProfiles
         string configPath = Path.Join(candidateRoot, MelBinsSidecarName);
         try
         {
-            // Standalone static-shape graphs may not ship a sidecar. Use the graph dimension
-            // only when the sidecar is absent; a present sidecar remains authoritative.
+            melBins = WhisperOnnxAudioTranscriptionEngine.ReadMelBins(candidateRoot);
             if (!File.Exists(configPath)
                 && featuresMeta.Dimensions.Length >= 2
-                && featuresMeta.Dimensions[1] > 0)
+                && featuresMeta.Dimensions[1] > 0
+                && featuresMeta.Dimensions[1] != melBins)
             {
-                melBins = featuresMeta.Dimensions[1];
-                return true;
+                failureReason =
+                    $"Cannot resolve Whisper mel-bin sidecar '{configPath}': it is missing, but the model graph declares {featuresMeta.Dimensions[1]} mel bins while production uses the default {melBins}.";
+                melBins = 0;
+                return false;
             }
 
-            melBins = WhisperOnnxAudioTranscriptionEngine.ReadMelBins(candidateRoot);
             return true;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
