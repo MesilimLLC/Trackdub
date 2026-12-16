@@ -117,6 +117,26 @@ internal static class PinnedHostAllocatorResolver
             deviceId,
             OrtMemType.CpuOutput);
         OrtAllocator? allocator = env.GetSharedAllocator(cudaPinned);
+        if (allocator is not null && !allocator.IsInvalid)
+        {
+            return allocator;
+        }
+
+        // Sessions created through the classic AppendExecutionProvider_CUDA path never surface in
+        // GetEpDevices, so the EP-device walk above cannot see them — and nothing ever registers a
+        // pinned allocator in the environment on their behalf (a CUDA session's pinned allocator is
+        // per-session). GetSharedAllocator is a pure lookup, so without this creation step the
+        // fallback always misses and every native CUDA session silently loses pinned staging. The
+        // environment-owned registration lives for the process lifetime and is shared by later
+        // sessions; callers must not dispose it.
+        using var arenaCfg = new OrtArenaCfg(0, -1, -1, -1);
+        env.CreateAndRegisterAllocator(
+            "CUDAExecutionProvider",
+            cudaPinned,
+            arenaCfg,
+            new Dictionary<string, string>(StringComparer.Ordinal));
+
+        allocator = env.GetSharedAllocator(cudaPinned);
         return allocator is not null && !allocator.IsInvalid ? allocator : null;
     }
 }
