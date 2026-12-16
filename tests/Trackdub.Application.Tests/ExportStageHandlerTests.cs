@@ -1408,6 +1408,60 @@ public sealed class ExportStageHandlerTests
     }
 
     [Fact]
+    public async Task ExportAsync_accepts_output_that_ends_with_a_source_audio_track_shorter_than_the_video()
+    {
+        // Same 0.522 s gap as a field clip whose audio track ends before its video.
+        const double VideoSeconds = 6.522d;
+        const double AudioSeconds = 6.0d;
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: VideoSeconds);
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = AudioSeconds },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            new FakeMediaProbe { Snapshot = CreateProbeSnapshot(AudioSeconds) },
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
+
+        ExportStageResult result = await handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(File.Exists(outputPath));
+        Assert.Contains(result.Warnings, warning => warning.Contains("source audio ends 0.522 s before the video", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ExportAsync_fails_when_output_is_shorter_than_the_dubbed_audio()
+    {
+        const double VideoSeconds = 6.522d;
+        const double AudioSeconds = 6.0d;
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: VideoSeconds);
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = AudioSeconds },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            new FakeMediaProbe { Snapshot = CreateProbeSnapshot(AudioSeconds - 1d) },
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
+
+        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() =>
+            handler.ExportAsync(
+                context.State,
+                new ExportStageRequest(context.Project.Id, outputPath, []),
+                TestContext.Current.CancellationToken));
+
+        ExportFailureCause cause = Assert.Single(exception.Report.Causes);
+        Assert.Equal("duration-tolerance-exceeded", cause.Code);
+    }
+
+    [Fact]
     public async Task ExportAsync_preserves_existing_delivery_output_when_sidecar_commit_fails()
     {
         using var temp = new TempDirectory();

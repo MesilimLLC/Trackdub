@@ -12,6 +12,9 @@ public sealed class FakeMixRenderer : IPreviewRangeRenderer
 
     public IReadOnlyList<PreviewRangeRenderRequest> Calls => calls;
 
+    /// <summary>When set, renders stop at this source audio length, as the real renderer does.</summary>
+    public double? SourceAudioDurationSeconds { get; init; }
+
     public void SeedSourceChannelCount(string sourceAudioRelativePath, int channelCount)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceAudioRelativePath);
@@ -43,7 +46,10 @@ public sealed class FakeMixRenderer : IPreviewRangeRenderer
 
         calls.Add(request);
 
-        double durationSeconds = request.EndSeconds - request.StartSeconds;
+        double endSeconds = SourceAudioDurationSeconds is double sourceEnd
+            ? Math.Min(request.EndSeconds, sourceEnd)
+            : request.EndSeconds;
+        double durationSeconds = endSeconds - request.StartSeconds;
         int sampleRate = 48000;
         int sourceChannelCount = sourceChannelCounts.TryGetValue(request.MixPlan.SourceAudioRelativePath, out int seededChannelCount)
             ? seededChannelCount
