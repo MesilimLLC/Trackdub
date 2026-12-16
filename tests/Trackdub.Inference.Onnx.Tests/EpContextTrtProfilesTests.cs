@@ -178,6 +178,52 @@ public sealed class EpContextTrtProfilesTests
         }
     }
 
+    [Fact]
+    public void LatentSync_root_layout_whisper_encoder_keeps_the_default_dynamic_profile()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "trackdub-epc-latentsync-root-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        string modelPath = Path.Join(tempRoot, "whisper_encoder.onnx");
+        try
+        {
+            File.WriteAllText(Path.Join(tempRoot, "preprocessor_config.json"), """{"feature_size": 80}""");
+            File.WriteAllBytes(Path.Join(tempRoot, "unet.onnx"), []);
+            File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, -1, 3000]));
+
+            IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath, out string? failureReason);
+
+            Assert.Null(resolved);
+            Assert.Null(failureReason);
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Standalone_whisper_encoder_export_outside_onnx_directory_resolves_production_profile()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "trackdub-epc-whisper-export-" + Guid.NewGuid().ToString("N"));
+        string exportDir = Path.Join(tempRoot, "export");
+        Directory.CreateDirectory(exportDir);
+        string modelPath = Path.Join(exportDir, "encoder_model.onnx");
+        try
+        {
+            File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, 80, 3000]));
+
+            IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath);
+
+            Assert.NotNull(resolved);
+            Assert.Equal("input_features:1x80x3000", resolved["trt_profile_opt_shapes"]);
+        }
+        finally
+        {
+            WhisperSidecarCaches.Remove(exportDir);
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(80, "{ not json")]
     [InlineData(-1, "{ not json")]

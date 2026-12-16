@@ -123,15 +123,17 @@ internal static class EpContextTrtProfiles
         string modelFileName = Path.GetFileName(sourceModelPath);
         bool isWhisperEncoderName = modelFileName.Contains("encoder_model", StringComparison.OrdinalIgnoreCase)
             || string.Equals(modelFileName, "whisper_encoder.onnx", StringComparison.OrdinalIgnoreCase);
-        if (!string.Equals(Path.GetFileName(modelDirectory), "onnx", StringComparison.OrdinalIgnoreCase)
-            || !isWhisperEncoderName)
+        if (!isWhisperEncoderName)
         {
             return false;
         }
 
         // LatentSync's Whisper encoder sits beside unet.onnx in its bundle root and production
         // creates it without caller TRT options, so it must keep the default dynamic profile.
-        string? bundleRoot = Path.GetDirectoryName(modelDirectory);
+        // Standalone exports outside an onnx/ directory (benchmark profile mode) still resolve.
+        string? bundleRoot = string.Equals(Path.GetFileName(modelDirectory), "onnx", StringComparison.OrdinalIgnoreCase)
+            ? Path.GetDirectoryName(modelDirectory)
+            : modelDirectory;
         return bundleRoot is null || !File.Exists(Path.Join(bundleRoot, "unet.onnx"));
     }
 
