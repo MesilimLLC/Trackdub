@@ -8,6 +8,9 @@ Runtime observations from running this sample are recorded in the shared Tier 3 
 - **O-19 (2026-12-16, Windows ML 2.6.93 / ORT 1.30.1):** Release build with zero warnings and errors on .NET SDK 11.0.101; no-argument usage returned exit code 2; CPU and explicitly selected DirectML inference exited 0 with the same top-five indices and scores within 0.0001 percentage point on `resnet50-v2-7.onnx` with a synthetic PNG.
 - **O-20 (2026-12-16, Windows ML 2.6.93 / ORT 1.30.1):** Release rebuild with zero warnings and errors. DirectML `--cache` selected the original model (exit 0). Uncached TensorRT RTX inference exited 0 with the installed 2.50.53.0 EP packages; the catalog reported `NotReady` and preparation succeeded. A fresh TensorRT RTX `--cache` compile reported `EP_SUPPORTED_OPTIMAL` and published the cache index (exit 0); a new process reused the validated compiled model with the same printed scores (exit 0).
 - **O-21 (2026-12-16, Windows ML 2.6.93 / ORT 1.30.1):** WebGPU inference (`WebGpuExecutionProvider`, GPU device 0, no `--download` or `--cache`) exited 0. The catalog reported `NotReady` for the installed `Microsoft.WinML.ONNX.WebGPU.EP.2` 0.6.0.0 package; preparation, registration, the session run and the post-session unregister call completed. Top-five indices matched O-20, and scores were within 0.0001 percentage point of the O-20 DirectML run.
+- **O-22 (2026-12-16, Windows ML 2.6.93 / ORT 1.30.1):** Release sample built with zero warnings and errors. Both the sample's ORT event-trace placement check and the elevated Windows ML ETW check passed for explicit GPU 0 runs with 10 measured runs (2 warmups excluded): WebGPU had 110 unique nodes (1,320 profiled Node events) all on `WebGpuExecutionProvider`, ETW `assignedNodeCount = 110`, CPU Fallback `NONE - all 110 nodes ran on GPU`, ORT log `All nodes placed on [WebGpuExecutionProvider]. Number of nodes: 110`, and median `session.Run` latency 17.07 ms (min 13.26, mean 16.74, max 19.21 ms). TensorRT RTX had 1 unique fused node (12 profiled Node events) on `NvTensorRTRTXExecutionProvider`, ETW `assignedNodeCount = 1`, CPU Fallback `NONE - all 1 nodes ran on GPU`, ORT log `All nodes placed on [NvTensorRTRTXExecutionProvider]. Number of nodes: 1`, and median latency 1.42 ms (min 1.32, mean 1.44, max 1.62 ms).
+- **O-23 (2026-12-16, Windows ML 2.6.93 / ORT 1.30.1):** focused failure-path check (`Test-ResNetValidationFailurePaths.ps1`) passed elevated. A synthetic ONNX test model with ResNet-compatible metadata and CPU-only `NonMaxSuppression`/`Cast` caused the real WebGPU sample run to exit 4: 11 unique WebGPU nodes (33 Node events) and 2 unique CPU nodes (6 events), with 6 of 39 events outside `WebGpuExecutionProvider`. Stub-backed ETW wrapper checks exited 0 for the passing control, 1 for a `PARTIAL - 2 of 12 nodes ran on CPU` fallback (sample exit 0, report valid, ETW failed), and 1 when the sample report omitted `samples` despite ETW passing.
+- **O-24 (2026-12-16, Windows ML 2.6.93 / ORT 1.30.1):** repeatable matrix script (`Invoke-ResNetValidationMatrix.ps1`) verified model SHA-256 `79102261eb6e5fd7af5d27f41316293e388c5cb691e5d25bfb035c4f64fefe31` and image SHA-256 `e10c13f4f388d6b5f1a1c6a30f06f84e29069686f0c02115c4f33c690a5395c2` (the default 32×32 white PNG recipe), rejected a mismatched image hash (explicit O-22 hash) with exit 2 before creating a folder, rejected invalid `-Runs` values (0, 101, abc) with exit 2, and saved logs, exit-code files, reports and summaries in one folder. The default 12-row matrix with `--profile --runs 1` exited 0: CPU (76 unique nodes, median 38.06 ms), DirectML (91, 10.49 ms), WebGPU (110, 18.76 ms) and TensorRT RTX (1, 4.09 ms) exited 0 and passed strict report checks (schema version 1, requested and selected provider, device type/index, verified model/image hashes, boolean `placement.passed=true` with all node executions on the requested provider, `warmupRuns=2`, `measuredRuns=1`); eight rows (AMDGPU, OpenVINO CPU/GPU/NPU, QNN GPU/NPU, VitisAI, MIGraphX) exited 3 (`not offered on this device/package combination`) and were classified Unavailable (`passedCount=4`, `unavailableCount=8`, `failedCount=0`). The summary recorded Windows ML 2.6.93, ORT 1.30.1 and DirectML file versions, three installed WinML EP packages, and the NVIDIA GeForce RTX 5070 driver 32.0.16.2147. A four-provider subset exited 0; a single CPU row with default output folder creation kept `rows` as a JSON array and exited 0; reusing a non-empty output folder exited 2; a non-executable `-SamplePath` file made both rows Failed (exit 1) with `error` recorded in `matrix-summary.json` and all row files and summaries still written.
 
 ## Exact commands for O-20 and O-21
 
@@ -31,6 +34,76 @@ $exe = '<sample>\bin\Release\net8.0-windows10.0.18362.0\win-x64\ResNetWalkthroug
 
 The two `--cache` TensorRT RTX commands ran in separate processes: the first compiled and published the cache, and the second reused it. The WebGPU command ran without `--download` or `--cache`. O-19 ran the same build and model with CPU and DirectML commands and a different generated image.
 
+## Exact commands for O-22 placement and latency
+
+The same sample build used the explicit GPU 0 runs through the elevated ETW wrapper on 2026-12-16. The wrapper used Microsoft's `WinML.wprp` (downloaded to a tools directory outside the repository) and built-in `tracerpt.exe`; it ran each provider with `--profile` and `--runs 10`:
+
+```powershell
+# Elevated PowerShell, from the sample directory; WinML.wprp comes from Microsoft's capture-logs folder.
+.\Invoke-ResNetProviderValidation.ps1 `
+    -ModelPath D:\Temp\winml-validation\model\resnet50-v2-7.onnx `
+    -ImagePath D:\Temp\winml-validation\photo.png `
+    -WprProfilePath D:\Temp\winml-validation-tools\WinML.wprp `
+    -OutputDirectory D:\Temp\winml-validation\etw-run2 `
+    -Runs 10 `
+    -SamplePath .\bin\Release\net8.0-windows10.0.18362.0\win-x64\ResNetWalkthrough.exe
+```
+
+The same `--profile` option also runs directly without administrator privileges. For example, from the run directory:
+
+```powershell
+$exe = '<sample>\bin\Release\net8.0-windows10.0.18362.0\win-x64\ResNetWalkthrough.exe'
+& $exe resnet50-v2-7.onnx photo.png WebGpuExecutionProvider GPU 0 --profile webgpu-profile --runs 10
+& $exe resnet50-v2-7.onnx photo.png NvTensorRtRtxExecutionProvider GPU 0 --profile trt-profile --runs 10
+```
+
+Each provider directory contains the sample log and `profile\<SelectedEp>-validation.json` plus the ORT profile JSON. The ETW wrapper also writes `winml_trace.etl`, `winml_trace.xml`, `tracerpt.log` and `etw-result.json`. These raw artifacts are outside the repository and are not committed.
+
+## Exact command and results for O-23 failure-path check
+
+Run from the sample directory after the Release build, in elevated PowerShell:
+
+```powershell
+.\Test-ResNetValidationFailurePaths.ps1
+```
+
+The script uses temporary files and cleans them up. It needs neither a downloaded model nor a real WPR/ETW capture:
+
+- Mixed CPU fallback: the embedded 1,048-byte synthetic ONNX model (SHA-256 `f48522f7fab166fbabfcc3ee4cf88f66dc0c8902fce482c16f85f34e91126858`; float32 input `[1,3,224,224]`, float32 output `[1,1000]`, opset 13) runs through the real sample with `--profile --runs 1`. `NonMaxSuppression` and `Cast` are assigned to CPU while other nodes run on WebGPU; the sample exits 4 and writes `placement.passed = false` with 11 unique WebGPU nodes (33 events) and 2 unique CPU nodes (6 events); 6 of 39 Node events are outside `WebGpuExecutionProvider`.
+- ETW wrapper control: temporary stub `wpr.exe`, `tracerpt.exe` and sample executables supply 10 assigned GPU nodes, 0 assigned CPU nodes and a valid 3-sample report; the wrapper exits 0 with CPU fallback `NONE - all 10 nodes ran on GPU`.
+- ETW wrapper non-NONE fallback: 10 assigned GPU nodes and 2 assigned CPU nodes with a valid report give `PARTIAL - 2 of 12 nodes ran on CPU`; the sample exits 0 and its report is valid, but the wrapper exits 1 because ETW placement failed.
+- ETW wrapper missing latency samples: the report omits `latencyMs.samples`; ETW passes, the sample exits 0, and the report schema/provider is valid, but the wrapper exits 1 with `Sample validation report did not contain 3 finite measured latency samples.`
+
+## Exact commands and results for O-24 matrix script
+
+Run from the sample directory after the Release build, without administrator rights. The test image was a 32×32 white PNG (SHA-256 `e10c13f4f388d6b5f1a1c6a30f06f84e29069686f0c02115c4f33c690a5395c2`, the script's default hash; recipe in the sample README), different from O-19 to O-22, so latency and scores are not directly comparable.
+
+```powershell
+# Full default 12-row matrix (all nine provider names; multi-device providers add rows).
+.\Invoke-ResNetValidationMatrix.ps1 `
+    -ModelPath D:\Temp\resnet-matrix-test\resnet50-v2-7.onnx `
+    -ImagePath D:\Temp\resnet-matrix-test\photo.png `
+    -OutputDirectory D:\Temp\resnet-matrix-test\full-matrix `
+    -Runs 1
+
+# Host-supported four-provider subset.
+.\Invoke-ResNetValidationMatrix.ps1 `
+    -ModelPath D:\Temp\resnet-matrix-test\resnet50-v2-7.onnx `
+    -ImagePath D:\Temp\resnet-matrix-test\photo.png `
+    -OutputDirectory D:\Temp\resnet-matrix-test\subset-pass `
+    -Runs 1 `
+    -EpMatrix 'CPUExecutionProvider:CPU:0','DmlExecutionProvider:GPU:0','WebGpuExecutionProvider:GPU:0','NvTensorRtRtxExecutionProvider:GPU:0'
+```
+
+Results:
+
+- Hash mismatch (explicit O-22 image hash `2998cffb5fd5fbfda547951774b6378eaf1e10fa8d37340b1745342514cc3cbc` against the white PNG): exit 2; `Preflight failed: Image SHA-256 mismatch...`; the output folder was not created. Invalid `-Runs` values 0, 101 and abc each exited 2 with `Preflight failed: Runs must be an integer from 1 to 100.` before file checks. Reusing the non-empty `full-matrix` folder exited 2 with `Preflight failed: OutputDirectory must be new or empty to keep runs separate...`.
+- Full matrix: exit 0; 12 row folders with `run.log`, `exit-code.txt` and `command.txt`. The four passing rows (exit 0, report verified) were CPU (76 unique nodes, median 38.06 ms), DirectML (91, 10.49 ms), WebGPU (110, 18.76 ms) and TensorRT RTX (1, 4.09 ms); each report passed the strict recheck (schema version 1, requested and selected provider, device type and index, verified hashes, boolean `placement.passed=true` with all node executions on the requested provider, `warmupRuns=2`, `measuredRuns=1`). The other eight rows exited 3 with `not offered on this device/package combination` (AMDGPU; OpenVINO CPU/GPU/NPU; QNN GPU/NPU; VitisAI NPU; MIGraphX GPU), had no report, and were classified `Unavailable`. `matrix-summary.json` recorded `hashesVerified=true`, `rowCount=12`, `passedCount=4`, `unavailableCount=8`, `failedCount=0`, `overallExitCode=0`, `validationReportVerified=true` for all four passing rows, empty `error` for every row, and runtime/GPU/EP-package metadata (`Windows ML 2.6.93.61995`, ORT `1.30.1.20261030.2.1ef9e54`, DirectML `1.15.4+241025-1615.1.dml-1.15.fac7597`; three installed `Microsoft.WinML.*` packages; `NVIDIA GeForce RTX 5070`, driver `32.0.16.2147`).
+- Host-supported subset: exit 0; 4 rows passed; `overallExitCode=0`; all four reports verified.
+- Single CPU row with default output folder: exit 0; auto-created `ResNetValidationMatrix-<timestamp>-<suffix>` folder; one verified passing row; `rows` remained a one-element JSON array in `matrix-summary.json`.
+- Row error handling: with `-SamplePath` set to a non-executable `.exe` file and two matrix rows, exit 1; both rows were `Failed` with exit code -1 and error text in `matrix-summary.json`; each row still had `run.log` (with the matrix script error), `exit-code.txt` and `command.txt`, and both summaries were written.
+- The model, image and output folders were in `D:\Temp\resnet-matrix-test` and were deleted after the run; the script writes all of a run's logs, exit codes, command lines and summaries into one output folder.
+
 ## Scope and gaps
 
-No semantic labels were evaluated. The 2026-12-16 runs used `resnet50-v2-7.onnx` (SHA-256 `79102261eb6e5fd7af5d27f41316293e388c5cb691e5d25bfb035c4f64fefe31`, 102 MB) and generated PNGs: O-19 used a different synthetic image, so its scores are not comparable with O-20/O-21. O-20 and O-21 used the same image (SHA-256 `ff8ec99fa8e154d95a0111e6a7963d48afd8fd9cef1a60443d93dfd07d3a1479`); O-9 and O-10 used the 2026-10-10 image. ETW/operator placement, GPU utilization and latency benchmarks were not captured. OpenVINO, QNN, VitisAI, MIGraphX and AMDGPU were not run. WebGPU was run without `--download` or `--cache`: a `NotPresent` acquisition and a WebGPU compilation cache were not exercised (O-21). TensorRT RTX acquisition while `NotPresent` (O-12) and a Store download were not exercised in O-20: the EP was already installed and the catalog reported `NotReady`. TensorRT RTX inference, compilation and cache reuse, and DirectML `--cache` original-model selection, are verified on both 2.4.89 (O-11, O-13 to O-15) and 2.6.93 (O-20). WebGPU inference is verified on 2.6.93 only (O-21). These observations do not qualify any Trackdub pipeline stage. The original model and raw console logs are not stored in the repository. For stronger placement evidence, use the [Windows ML logging procedure](https://learn.microsoft.com/windows/ai/new-windows-ml/logs).
+No semantic labels were evaluated. The 2026-12-16 runs used `resnet50-v2-7.onnx` (SHA-256 `79102261eb6e5fd7af5d27f41316293e388c5cb691e5d25bfb035c4f64fefe31`, 102 MB) and generated PNGs: O-19 used a different synthetic image, so its scores are not comparable with O-20/O-21. O-20 and O-21 used the same image (SHA-256 `ff8ec99fa8e154d95a0111e6a7963d48afd8fd9cef1a60443d93dfd07d3a1479`); O-9 and O-10 used the 2026-10-10 image. O-22 later captured operator placement and `session.Run` latency for WebGPU and TensorRT RTX with a different synthetic image (SHA-256 `2998CFFB5FD5FBFDA547951774B6378EAF1E10FA8D37340B1745342514CC3CBC`); it used the ORT event trace and Windows ML ETW `EpDeviceUsage` events (CPU Fallback `NONE`). The ETW wrapper decodes WPR output directly with `tracerpt.exe`; Microsoft's `Get-WinMLRundown.ps1`/`wpaexporter.exe` rundown log was not used. GPU utilization was still not captured, and the latency numbers are single-host, single-process measurements rather than a statistical benchmark. Earlier O-20/O-21 runs had no per-node placement trace. OpenVINO, QNN, VitisAI, MIGraphX and AMDGPU were not run. WebGPU was run without `--download` or `--cache`: a `NotPresent` acquisition and a WebGPU compilation cache were not exercised (O-21). TensorRT RTX acquisition while `NotPresent` (O-12) and a Store download were not exercised in O-20: the EP was already installed and the catalog reported `NotReady`. TensorRT RTX inference, compilation and cache reuse, and DirectML `--cache` original-model selection, are verified on both 2.4.89 (O-11, O-13 to O-15) and 2.6.93 (O-20). WebGPU inference is verified on 2.6.93 only (O-21). O-23 uses a synthetic ONNX model with ResNet-compatible metadata and temporary wrapper stubs; it verifies validation failure paths, not ResNet inference or a real WPR/ETW capture. O-24 verified input hashes, strict validation-report checks, per-row error recording, environment metadata and matrix exit codes on this host; eight rows of its default matrix exited 3 before inference because the provider was not offered on this device/package combination, so those providers were still not exercised. These observations do not qualify any Trackdub pipeline stage. The original model and raw console logs are not stored in the repository. `--profile` and `Invoke-ResNetProviderValidation.ps1` provide placement and latency checks; see the [Windows ML logging procedure](https://learn.microsoft.com/windows/ai/new-windows-ml/logs) for Microsoft's rundown log categories.
