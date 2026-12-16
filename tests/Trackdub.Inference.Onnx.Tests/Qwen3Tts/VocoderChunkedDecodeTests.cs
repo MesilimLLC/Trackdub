@@ -99,19 +99,27 @@ public sealed class VocoderChunkedDecodeTests
         var codes = new long[1, Quantizers, frames];
         for (int t = 0; t < frames; t++)
             for (int q = 0; q < Quantizers; q++)
-                codes[0, q, t] = ((t * 7) + q) % 11;
+                codes[0, q, t] = ((t * 131) + (q * 17) + (t * t)) % 997;
         return codes;
     }
 
-    // Each frame's samples depend on that frame and the one before it, as in a causal decoder
-    // whose receptive field is shorter than the left context.
+    // Each frame's samples depend on every codebook of that frame and on the
+    // DecodeLeftContextFrames frames before it, as in a causal decoder whose receptive field
+    // is exactly the left context. A frame missing from the window adds a sentinel, so a
+    // chunk without its full context, or a dropped or shuffled codebook, changes the output.
     private static float[] CausalDecode(long[,,] window)
     {
         int frames = window.GetLength(2);
         var samples = new float[frames * Vocoder.SamplesPerFrame];
         for (int t = 0; t < frames; t++)
         {
-            float value = window[0, 0, t] + (t > 0 ? window[0, 0, t - 1] : 100f);
+            float value = 0f;
+            for (int q = 0; q < Quantizers; q++)
+                value += (q + 1) * window[0, q, t];
+
+            for (int k = 1; k <= Vocoder.DecodeLeftContextFrames; k++)
+                value += t - k >= 0 ? k * window[0, k % Quantizers, t - k] : 1000f;
+
             Array.Fill(samples, value, t * Vocoder.SamplesPerFrame, Vocoder.SamplesPerFrame);
         }
 
