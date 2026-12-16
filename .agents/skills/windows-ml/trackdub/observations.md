@@ -271,7 +271,7 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Observed:** 2026-12-16, Freebuff (Buffy) session.
 - **Setup:**
   - OS and GPU: Windows 11 Pro 10.0.26300; NVIDIA GeForce RTX 5070, driver 32.0.16.2147.
-  - Packages: Windows ML 2.6.93 (ORT 1.30.1); System.Drawing.Common 8.0.31; .NET SDK 10.0.405 / runtime 8.0.34.
+  - Packages: Windows ML 2.6.93 (ORT 1.30.1); System.Drawing.Common 8.0.31; .NET SDK 11.0.101 / runtime 8.0.34.
   - Model or export: `resnet50-v2-7.onnx` (SHA-256 `79102261…F31`, 102 MB) from the Microsoft Learn walkthrough; synthetic 320×240 PNG generated for this run.
   - How run: standalone ResNetWalkthrough sample, `.agents/skills/windows-ml/samples/ResNetWalkthrough/`, after updating the package pin to 2.6.93 and re-evaluating `packages.lock.json`.
 - **Result:**

@@ -19,7 +19,7 @@ Checked 2026-10-09/10 using GitHits against the commits listed. Re-verified 2026
   - `onnxruntime/test/autoep/library/example_plugin_ep/example_plugin_ep.cc` line 31
 
   All at `microsoft/onnxruntime@ee5f6e7c`.
-- **Consequence.** Filter devices by the `OrtEpDevice.EpName` the library actually reports. Do not assume it equals the registration name. Learn's C++ sample registering QNN under `"QNN"` is consistent with this (Tier 1).
+- **Consequence.** Filter devices by the `OrtEpDevice.EpName` the library actually reports. Do not assume it equals the registration name.
 
 ## GenAI provider names
 

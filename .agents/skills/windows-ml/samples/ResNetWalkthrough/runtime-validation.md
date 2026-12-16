@@ -5,7 +5,7 @@ Runtime observations from running this sample are recorded in the shared Tier 3 
 ## Summary
 
 - **O-8 to O-16 (2026-10-10 to 2026-10-15, Windows ML 2.4.89):** dynamic-batch shape-guard fix (confirmed), CPU baseline, DirectML inference, DirectML `--cache` original-model selection, TensorRT RTX catalog state and acquisition, uncached TensorRT RTX inference, canonical EP-name cache lookup fix (confirmed), TensorRT RTX cache reuse, and the PR #484 Release build with eight shape-guard cases.
-- **O-19 (2026-12-16, Windows ML 2.6.93 / ORT 1.30.1):** Release build with zero warnings and errors on .NET SDK 10.0.405; no-argument usage returned exit code 2; CPU and explicitly selected DirectML inference exited 0 with matching top-five scores on `resnet50-v2-7.onnx` with a synthetic PNG.
+- **O-19 (2026-12-16, Windows ML 2.6.93 / ORT 1.30.1):** Release build with zero warnings and errors on .NET SDK 11.0.101; no-argument usage returned exit code 2; CPU and explicitly selected DirectML inference exited 0 with the same top-five indices and scores within 0.0001 percentage point on `resnet50-v2-7.onnx` with a synthetic PNG.
 
 ## Scope and gaps
 

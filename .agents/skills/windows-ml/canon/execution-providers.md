@@ -28,17 +28,7 @@ Catalog-acquired EPs require Windows 11 24H2/build 26100 or greater, compatible 
 
 Source for all rows: [Windows ML execution providers](https://learn.microsoft.com/windows/ai/new-windows-ml/supported-execution-providers) and [WebGPU EP](https://learn.microsoft.com/windows/ai/new-windows-ml/webgpu-ep). Read its live requirements instead of carrying an old minimum into a recommendation.
 
-The numbers on that page as read on 2026-12-16 are below. They are a snapshot, so re-fetch the page before quoting one.
-
-| EP | Snapshot of documented requirement |
-| --- | --- |
-| AMDGPU | Minimum Windows ML `2.5.96`; Adrenalin Edition 24.12.1 or later |
-| MIGraphX | AMD RDNA 3 or later GPU, AMD GPU driver 25.10.13.09 or later; deprecated in Windows ML 2.x |
-| NvTensorRtRtx | GeForce RTX 30XX or later; recommended minimum driver 32.0.15.5585 with CUDA 12.5 |
-| OpenVINO | Requirements and driver guidance delegated to Intel's Windows ML support page (linked from Learn); no numeric minimum on the Learn inventory page |
-| QNN | Snapdragon X Elite / X Plus Hexagon NPU, driver 30.0.140.0 or later |
-| VitisAI | Adrenalin Edition 25.6.3 or later with NPU driver 32.00.0203.280 or later; no maximum documented |
-| WebGPU | `Microsoft.Windows.AI.MachineLearning` 2.5.96 or later; package family `Microsoft.WinML.ONNX.WebGPU.EP.2`; any DirectX 12-capable GPU with up-to-date drivers (roughly 11th-gen Intel integrated graphics or NVIDIA Turing-class and newer recommended) |
+The numeric requirements in the table above are the snapshot as read on 2026-12-16. Re-fetch the live pages before quoting one.
 
 Per-EP version and release history is on the Windows ML Execution Provider Releases wiki that the Learn page links to.
 
