@@ -1409,6 +1409,60 @@
       "variants": []
     },
     {
+      "model_id": "superwhisper/s1-mini",
+      "task": "text-refinement",
+      "engine_family": "qwen-instruct",
+      "capabilities": [
+        "transcript-polishing",
+        "translation-polishing"
+      ],
+      "tier": "balanced",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": false,
+      "source_url": "https://huggingface.co/superwhisper/s1-mini",
+      "revision": "3ff3fae2b6e91721a8b1c432845e1c965b675c0a",
+      "sha256": "e72079734c504806d5d2dbecccbbd6d3ce49153d1858d1f8ff4750b44c34939a",
+      "download_file_hashes": {
+        "genai_config.json": "e72079734c504806d5d2dbecccbbd6d3ce49153d1858d1f8ff4750b44c34939a",
+        "model.onnx": "6cb4ed77c8eaa57767dc7230f0a3bccf56d99ab5b1ababa8e84602f87f24fca7",
+        "model.onnx.data": "87200cc567a0f84703ef7af5e35fb1cfaba32bcc2bd586128069767cd6f21870",
+        "tokenizer.json": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506",
+        "tokenizer_config.json": "92b2e6c7c829903e91bed89b790930f0aa78a6cc9744c5c71d7a48db015c47ac",
+        "chat_template.jinja": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "aliases": [
+        "s1-mini",
+        "s1-mini-refiner"
+      ],
+      "root_path": "../../../../models/s1-mini-onnx",
+      "benchmark_entry": "genai_config.json",
+      "download_files": [
+        "genai_config.json",
+        "model.onnx",
+        "model.onnx.data",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "chat_template.jinja"
+      ],
+      "download_file_sources": {
+        "genai_config.json": "https://huggingface.co/tonythethompson/s1-mini-onnx/resolve/3ff3fae2b6e91721a8b1c432845e1c965b675c0a/genai_config.json",
+        "model.onnx": "https://huggingface.co/tonythethompson/s1-mini-onnx/resolve/3ff3fae2b6e91721a8b1c432845e1c965b675c0a/model.onnx",
+        "model.onnx.data": "https://huggingface.co/tonythethompson/s1-mini-onnx/resolve/3ff3fae2b6e91721a8b1c432845e1c965b675c0a/model.onnx.data",
+        "tokenizer.json": "https://huggingface.co/tonythethompson/s1-mini-onnx/resolve/3ff3fae2b6e91721a8b1c432845e1c965b675c0a/tokenizer.json",
+        "tokenizer_config.json": "https://huggingface.co/tonythethompson/s1-mini-onnx/resolve/3ff3fae2b6e91721a8b1c432845e1c965b675c0a/tokenizer_config.json",
+        "chat_template.jinja": "https://huggingface.co/tonythethompson/s1-mini-onnx/resolve/3ff3fae2b6e91721a8b1c432845e1c965b675c0a/chat_template.jinja"
+      },
+      "variants": []
+    },
+    {
       "model_id": "tonythethompson/Qwen2.5-1.5B-Instruct",
       "task": "text-refinement",
       "engine_family": "qwen-instruct",

@@ -1,0 +1,117 @@
+using Trackdub.Inference.Onnx.QwenTextRefinement;
+using Trackdub.Domain;
+using Xunit;
+
+namespace Trackdub.Inference.Onnx.Tests;
+
+public sealed class QwenDubbingLengthTests
+{
+    private const string Draft = "El costo total de la misión, sin incluir el vehículo de lanzamiento, pero incluyendo los siete años de operaciones.";
+
+    [Fact]
+    public void Segment_that_fits_the_stretch_cap_needs_no_condensation()
+    {
+        DubbingLengthPlan plan = DubbingLengthPlanner.Plan(Draft, "es", allowedSeconds: 10, actualSeconds: 12);
+
+        Assert.False(plan.NeedsCondensation);
+        Assert.Equal(1.2, plan.StretchFactor);
+        Assert.Null(plan.HardMax);
+        Assert.Null(plan.TargetBudget);
+    }
+
+    [Fact]
+    public void Segment_shorter_than_its_slot_is_not_stretched()
+    {
+        DubbingLengthPlan plan = DubbingLengthPlanner.Plan(Draft, "es", allowedSeconds: 10, actualSeconds: 8);
+
+        Assert.False(plan.NeedsCondensation);
+        Assert.Equal(1.0, plan.StretchFactor);
+    }
+
+    [Fact]
+    public void Overrun_beyond_the_stretch_cap_sets_hard_max_and_target_from_the_effective_slot()
+    {
+        // Effective slot 10 * 1.25 = 12.5 s. 100 chars over 14 s of audio -> floor(100 * 12.5 / 14) = 89.
+        DubbingLengthPlan plan = DubbingLengthPlanner.Plan(new string('a', 100), "es", allowedSeconds: 10, actualSeconds: 14);
+
+        Assert.True(plan.NeedsCondensation);
+        Assert.Equal(1.25, plan.StretchFactor);
+        Assert.Equal(89, plan.HardMax);
+        Assert.Equal(78, plan.TargetBudget);
+    }
+
+    [Fact]
+    public void Mix_plan_ratio_of_1_33_needs_about_a_six_percent_cut()
+    {
+        DubbingLengthPlan plan = DubbingLengthPlanner.Plan(new string('a', 1000), "es", allowedSeconds: 10, actualSeconds: 13.3);
+
+        Assert.True(plan.NeedsCondensation);
+        Assert.InRange(plan.HardMax!.Value, 935, 945);
+    }
+
+    [Theory]
+    [InlineData(0d, 10d)]
+    [InlineData(10d, 0d)]
+    [InlineData(10d, -1d)]
+    public void Non_positive_durations_are_rejected(double allowed, double actual)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            DubbingLengthPlanner.Plan(Draft, "es", allowed, actual));
+    }
+
+    [Fact]
+    public void Counts_characters_with_spaces_for_space_delimited_languages()
+    {
+        Assert.Equal(Draft.Length, DubbingLengthPlanner.CountUnits(Draft, "es"));
+    }
+
+    [Fact]
+    public void Counts_only_spoken_characters_for_cjk()
+    {
+        Assert.Equal(4, DubbingLengthPlanner.CountUnits("你好，世界。", "zh"));
+        Assert.Equal(7, DubbingLengthPlanner.CountUnits("こんにちは、世界！", "ja"));
+    }
+
+    [Fact]
+    public void Measured_spanish_rate_is_used_and_unknown_languages_fall_back()
+    {
+        Assert.Equal(11.3, DubbingLengthPlanner.CharactersPerSecond("es"));
+        Assert.Equal(11.3, DubbingLengthPlanner.CharactersPerSecond("es-MX"));
+        Assert.Equal(13.5, DubbingLengthPlanner.CharactersPerSecond("xx"));
+    }
+
+    [Fact]
+    public void Pass_1_prompt_names_the_language_and_forbids_length_instructions()
+    {
+        string prompt = QwenInstructPromptBuilder.BuildTranslationPolishPrompt(Draft, "es");
+
+        Assert.Contains("polished es text", prompt, StringComparison.Ordinal);
+        Assert.Contains("Preserve all facts, names, numbers", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("characters", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Pass_2_prompt_carries_the_source_draft_and_both_limits()
+    {
+        string prompt = QwenInstructPromptBuilder.BuildCondensationPrompt(
+            "The total cost of the mission.", Draft, "es", targetBudget: 78, hardMax: 89);
+
+        Assert.Contains("Original: The total cost of the mission.", prompt, StringComparison.Ordinal);
+        Assert.Contains($"Draft ({Draft.Length} chars):", prompt, StringComparison.Ordinal);
+        Assert.Contains("around 78 characters (strict maximum: 89 characters)", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Condensation_with_no_segments_returns_empty_without_a_model()
+    {
+        var request = new CondensationRequest([], "es");
+
+        IReadOnlyList<CondensedTextSegment> result = await QwenTextRefinementEngine.CondenseWithLeaseAsync(
+            request,
+            ExecutionProviderKind.Cpu,
+            _ => throw new InvalidOperationException("no lease should be requested"),
+            CancellationToken.None);
+
+        Assert.Empty(result);
+    }
+}
