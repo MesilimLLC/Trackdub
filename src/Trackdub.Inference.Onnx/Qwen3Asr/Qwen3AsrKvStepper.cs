@@ -1,6 +1,5 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
-using Trackdub.Contracts.Diagnostics;
 using Trackdub.Inference.Onnx.Pool;
 
 namespace Trackdub.Inference.Onnx.Qwen3Asr;
@@ -115,7 +114,7 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
                 tempValues.Add(hostValue);
                 if (initDeviceAllocator is not null)
                 {
-                    OrtTensorTypeAndShapeInfo shapeInfo = hostValue.GetTensorTypeAndShape();
+                    using OrtTensorTypeAndShapeInfo shapeInfo = hostValue.GetTensorTypeAndShape();
                     OrtValue deviceValue = OrtValue.CreateAllocatedTensorValue(
                         initDeviceAllocator, shapeInfo.ElementDataType, shapeInfo.Shape);
                     tempValues.Add(deviceValue);
@@ -140,16 +139,7 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
                 _initBinding.BindOutputToDevice(_presentNames[i], _cacheMemory);
             }
 
-            using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(
-                static state => ((RunOptions)state!).Terminate = true,
-                _initRunOptions);
-            _initSession.RunWithBinding(_initRunOptions, _initBinding);
-            ColdStartCapture.MarkInferenceCompleted(InferenceRetryPolicy.Source);
-            if (cancellationToken.IsCancellationRequested)
-            {
-                _initRunOptions.Terminate = false;
-                throw new OperationCanceledException(cancellationToken);
-            }
+            _initSession.RunWithBindingRetry(_initRunOptions, _initBinding, cancellationToken: cancellationToken);
 
             return CaptureKvAndSelectNextToken(_initBinding);
         }
@@ -205,16 +195,7 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
             _stepBinding.BindOutputToDevice(_presentNames[i], _cacheMemory);
         }
 
-        using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(
-            static state => ((RunOptions)state!).Terminate = true,
-            _stepRunOptions);
-        _stepSession.RunWithBinding(_stepRunOptions, _stepBinding);
-        ColdStartCapture.MarkInferenceCompleted(InferenceRetryPolicy.Source);
-        if (cancellationToken.IsCancellationRequested)
-        {
-            _stepRunOptions.Terminate = false;
-            throw new OperationCanceledException(cancellationToken);
-        }
+        _stepSession.RunWithBindingRetry(_stepRunOptions, _stepBinding, cancellationToken: cancellationToken);
 
         return CaptureKvAndSelectNextToken(_stepBinding);
     }
@@ -245,7 +226,7 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
         {
             // Output order matches BindOutputToDevice order: [0] = logits, [1..N] = present_*.
             OrtValue logitsValue = outputs[0];
-            OrtTensorTypeAndShapeInfo logitsInfo = logitsValue.GetTensorTypeAndShape();
+            using OrtTensorTypeAndShapeInfo logitsInfo = logitsValue.GetTensorTypeAndShape();
             long[] shape = logitsInfo.Shape;
             int vocabSize = checked((int)shape[^1]);
             int seqLen = checked((int)shape[1]);
@@ -419,19 +400,51 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
     {
         if (input.ValueType == OnnxValueType.ONNX_TYPE_TENSOR)
         {
-            if (input.AsTensor<float>() is DenseTensor<float> floatTensor)
+            if (input.AsTensor<float>() is { } floatTensor)
             {
-                long[] shape = Array.ConvertAll(floatTensor.Dimensions.ToArray(), static d => (long)d);
-                return OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, floatTensor.Buffer, shape);
+                return CreateTensorHostValue(input.Name, floatTensor);
             }
 
-            if (input.AsTensor<long>() is DenseTensor<long> longTensor)
+            if (input.AsTensor<long>() is { } longTensor)
             {
-                long[] shape = Array.ConvertAll(longTensor.Dimensions.ToArray(), static d => (long)d);
-                return OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, longTensor.Buffer, shape);
+                return CreateTensorHostValue(input.Name, longTensor);
             }
         }
 
         throw new NotSupportedException($"Unsupported Qwen3-ASR input '{input.Name}'.");
+    }
+
+    private static OrtValue CreateTensorHostValue<T>(string name, Tensor<T> tensor)
+        where T : unmanaged
+    {
+        long[] shape = Array.ConvertAll(tensor.Dimensions.ToArray(), static d => (long)d);
+        if (tensor is DenseTensor<T> dense)
+        {
+            return OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, dense.Buffer, shape);
+        }
+
+        // ORT-backed result tensors (for example an encoder output passed straight into the
+        // decoder inputs) are not DenseTensor instances, so their memory cannot be wrapped
+        // directly. Copy once into a managed array; the Memory<T> keeps the copy alive for the
+        // OrtValue's lifetime.
+        int count = checked((int)tensor.Length);
+        var copy = new T[count];
+        int index = 0;
+        foreach (T value in tensor)
+        {
+            if (index >= count)
+            {
+                break;
+            }
+
+            copy[index++] = value;
+        }
+
+        if (index != count)
+        {
+            throw new NotSupportedException($"Qwen3-ASR input '{name}' tensor length mismatch.");
+        }
+
+        return OrtValue.CreateTensorValueFromMemory(OrtMemoryInfo.DefaultInstance, copy.AsMemory(), shape);
     }
 }

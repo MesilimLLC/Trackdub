@@ -122,22 +122,18 @@ internal sealed class NemotronAsrGreedyDecoder(
                 // for CUDA graph replay; CPU and DML use managed NamedOnnxValue inputs below.
                 encoderRun!.Load(chunkData, chunkLength);
                 encoderRun.CopyInputsToDevice();
-                using CancellationTokenRegistration encCancel = cancellationToken.Register(
-                    static state => ((RunOptions)state!).Terminate = true,
-                    encoderRun.RunOptions);
-                sessionLease.EncoderSession.RunWithBinding(encoderRun.RunOptions, encoderRun.Binding);
-                ColdStartCapture.MarkInferenceCompleted(InferenceRetryPolicy.Source);
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    encoderRun.RunOptions.Terminate = false;
-                    throw new OperationCanceledException(cancellationToken);
-                }
+                sessionLease.EncoderSession.RunWithBindingRetry(
+                    encoderRun.RunOptions,
+                    encoderRun.Binding,
+                    cancellationToken: cancellationToken,
+                    provider: providerHint);
 
                 OrtValue[] encoderOutputs = [.. encoderRun.Binding.GetOutputValues()];
                 try
                 {
                     ReadOnlySpan<float> encodedSpan = encoderOutputs[0].GetTensorDataAsSpan<float>();
-                    long[] encodedDimsLong = encoderOutputs[0].GetTensorTypeAndShape().Shape;
+                    using OrtTensorTypeAndShapeInfo encodedShapeInfo = encoderOutputs[0].GetTensorTypeAndShape();
+                    long[] encodedDimsLong = encodedShapeInfo.Shape;
                     int[] encodedDims = Array.ConvertAll(encodedDimsLong, static d => (int)d);
                     var encoded = new DenseTensor<float>(encodedSpan.ToArray(), encodedDims);
                     int encodedLength = (int)encoderOutputs[1].GetTensorDataAsSpan<long>()[0];
@@ -226,16 +222,11 @@ internal sealed class NemotronAsrGreedyDecoder(
                 cancellationToken.ThrowIfCancellationRequested();
                 decoderRun.Load(frame, lastToken);
                 decoderRun.CopyInputsToDevice();
-                using CancellationTokenRegistration decCancel = cancellationToken.Register(
-                    static state => ((RunOptions)state!).Terminate = true,
-                    decoderRun.RunOptions);
-                sessionLease.DecoderJointSession.RunWithBinding(decoderRun.RunOptions, decoderRun.Binding);
-                ColdStartCapture.MarkInferenceCompleted(InferenceRetryPolicy.Source);
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    decoderRun.RunOptions.Terminate = false;
-                    throw new OperationCanceledException(cancellationToken);
-                }
+                sessionLease.DecoderJointSession.RunWithBindingRetry(
+                    decoderRun.RunOptions,
+                    decoderRun.Binding,
+                    cancellationToken: cancellationToken,
+                    provider: providerHint);
 
                 int nextToken;
                 OrtValue[] decoderOutputs = [.. decoderRun.Binding.GetOutputValues()];

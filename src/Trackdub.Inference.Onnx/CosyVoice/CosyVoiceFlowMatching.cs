@@ -1,6 +1,5 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
-using Trackdub.Contracts.Diagnostics;
 using Trackdub.Inference.Onnx.Pool;
 
 namespace Trackdub.Inference.Onnx.CosyVoice;
@@ -228,18 +227,16 @@ internal static class CosyVoiceFlowMatching
                 x.AsSpan(0, _slice).CopyTo(xSpan.Slice(_slice, _slice));
                 _tHost!.Backing[0] = t;
                 _tHost.Backing[1] = t;
+
+                // A device-resident session without a shared allocator stages host-bound inputs
+                // through a copy made when the input is bound, so the initial binding in Create
+                // would replay the same noise and timestep on every Euler step. Rebind after the
+                // writes; on a plain CPU session this re-records the same pointers at no cost.
+                _binding.BindInput("x", _xHost.Value);
+                _binding.BindInput("t", _tHost.Value);
             }
 
-            using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(
-                static state => ((RunOptions)state!).Terminate = true,
-                _runOptions);
-            _estimator.RunWithBinding(_runOptions, _binding);
-            ColdStartCapture.MarkInferenceCompleted(InferenceRetryPolicy.Source);
-            if (cancellationToken.IsCancellationRequested)
-            {
-                _runOptions.Terminate = false;
-                throw new OperationCanceledException(cancellationToken);
-            }
+            _estimator.RunWithBindingRetry(_runOptions, _binding, cancellationToken: cancellationToken);
 
             OrtValue[] outputs = [.. _binding.GetOutputValues()];
             try

@@ -138,6 +138,96 @@ internal static class InferenceRetryPolicy
     }
 
     /// <summary>
+    /// IoBinding variant of <see cref="RunWithRetry"/> for sessions invoked via
+    /// <see cref="InferenceSession.RunWithBinding"/>, where the caller
+    /// reads results from the binding afterwards instead of receiving them as return values.
+    /// A retry re-runs the same <paramref name="binding"/> unchanged, so it is safe only when the
+    /// caller has not yet consumed/swapped any bound output buffers for this attempt — the same
+    /// input/output pointers are simply replayed.
+    /// </summary>
+    /// <remarks>
+    /// Cancellation sets <see cref="RunOptions.Terminate"/>; a run ORT terminates mid-flight
+    /// surfaces as <see cref="OperationCanceledException"/> whether ORT reports it as an error or
+    /// completes the run before observing the flag. Transient failures are retried like
+    /// <see cref="RunWithRetry"/>, and the TensorRT-RTX teardown guard still observes a CUDA
+    /// out-of-memory failure before it escapes. The caller-owned <paramref name="runOptions"/>
+    /// keeps its initial <see cref="RunOptions.Terminate"/> value, so it stays reusable across
+    /// the repeated steps of a decode loop.
+    /// </remarks>
+    /// <param name="provider">
+    /// The execution provider the session was created with, if known. Narrows retry of an
+    /// unclassified "[ErrorCode:RuntimeException]" — see remarks on <see cref="InferenceRetryPolicy"/>.
+    /// </param>
+    public static void RunWithBindingRetry(
+        this InferenceSession session,
+        RunOptions runOptions,
+        OrtIoBinding binding,
+        int maxAttempts = DefaultMaxAttempts,
+        CancellationToken cancellationToken = default,
+        ExecutionProviderKind? provider = null)
+    {
+        int attempt = 0;
+        while (true)
+        {
+            try
+            {
+                RunBoundOnce(session, runOptions, binding, cancellationToken, provider);
+                return;
+            }
+            catch (OnnxRuntimeException ex) when (!cancellationToken.IsCancellationRequested &&
+                                                  !runOptions.Terminate &&
+                                                  IsTransient(ex, provider, session) && ++attempt < maxAttempts)
+            {
+                cancellationToken.WaitHandle.WaitOne(BackoffFor(attempt));
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
+    }
+
+    private static void RunBoundOnce(
+        InferenceSession session,
+        RunOptions runOptions,
+        OrtIoBinding binding,
+        CancellationToken cancellationToken,
+        ExecutionProviderKind? provider)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var inference = BenchmarkPhaseCapture.Start("onnx-inference");
+        using IDisposable? permit = CpuExecutionAdmission.Shared.Acquire(session, provider, cancellationToken);
+
+        // Same Terminate capture/restore discipline as RunOnce: the retry filters evaluate
+        // before this finally and observe the cancellation-set flag, while the restore keeps a
+        // caller-owned RunOptions reusable for the next step or attempt.
+        bool initialTerminate = runOptions.Terminate;
+        try
+        {
+            // Disposing the registration waits for an in-flight callback, so a late callback
+            // cannot set Terminate after the restore in the outer finally below.
+            using CancellationTokenRegistration registration = cancellationToken.UnsafeRegister(
+                static state => ((RunOptions)state!).Terminate = true, runOptions);
+            try
+            {
+                session.RunWithBinding(runOptions, binding);
+                ColdStartCapture.MarkInferenceCompleted(Source);
+                // ORT honors Terminate between graph nodes and may complete a run that was
+                // cancelled mid-flight; never surface results produced after cancellation.
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(cancellationToken);
+                }
+            }
+            catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+        }
+        finally
+        {
+            runOptions.Terminate = initialTerminate;
+        }
+    }
+
+    /// <summary>
     /// IoBinding variant of <see cref="RunWithRetry"/>, for sessions invoked via
     /// <see cref="InferenceSession.RunWithBindingAndNames"/> instead of plain
     /// <see cref="InferenceSession.Run(IReadOnlyCollection{NamedOnnxValue})"/>. A retry re-runs the
