@@ -174,6 +174,11 @@ if (required.Status == ExecutionProviderReadyResultState.Success)
         log($"{provider.Name}: registration returned false");
     }
 }
+else if (required.Status == ExecutionProviderReadyResultState.InProgress)
+{
+    // Preparation is still running; retry later instead of registering now.
+    log($"{provider.Name}: preparation still in progress");
+}
 else if (required.ExtendedError?.HResult == unchecked((int)0x80070666)) // ERROR_PRODUCT_VERSION
 {
     log($"{provider.Name}: required version is not available on this device");

@@ -77,16 +77,34 @@ $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('ResNetValidationMatrix
 try {
     $matrixFull = Resolve-MatrixScriptPath -Path $MatrixScriptPath
     Assert-Condition (Test-Path -LiteralPath $matrixFull -PathType Leaf) "Matrix script not found: $matrixFull"
+    $defaultMatrixFull = Join-Path $PSScriptRoot 'Invoke-ResNetValidationMatrix.ps1'
     Push-Location -LiteralPath $PSScriptRoot
     try {
         $relativeMatrixPath = Resolve-MatrixScriptPath -Path '.\Invoke-ResNetValidationMatrix.ps1'
-        Assert-Condition ($relativeMatrixPath -eq $matrixFull) 'Relative MatrixScriptPath did not resolve from the caller PowerShell location.'
+        Assert-Condition ($relativeMatrixPath -eq $defaultMatrixFull) 'Default relative MatrixScriptPath did not resolve from the test script directory.'
     }
     finally {
         Pop-Location
     }
     $sharedChecksPath = Join-Path (Split-Path -Parent $matrixFull) 'ResNetValidationReportChecks.ps1'
     Assert-Condition (Test-Path -LiteralPath $sharedChecksPath -PathType Leaf) "Shared report checks not found: $sharedChecksPath"
+    $matrixOverrideDirectory = Join-Path $tempRoot 'matrix-override'
+    New-Item -ItemType Directory -Path $matrixOverrideDirectory -Force | Out-Null
+    $matrixOverridePath = Join-Path $matrixOverrideDirectory 'alternate-matrix.ps1'
+    Copy-Item -LiteralPath $matrixFull -Destination $matrixOverridePath
+    Copy-Item -LiteralPath $sharedChecksPath -Destination (Join-Path $matrixOverrideDirectory 'ResNetValidationReportChecks.ps1')
+    $resolvedMatrixOverride = Resolve-MatrixScriptPath -Path $matrixOverridePath
+    Assert-Condition ($resolvedMatrixOverride -eq $matrixOverridePath) 'Absolute MatrixScriptPath override resolved incorrectly.'
+    Push-Location -LiteralPath $matrixOverrideDirectory
+    try {
+        $relativeMatrixOverride = Resolve-MatrixScriptPath -Path '.\alternate-matrix.ps1'
+        Assert-Condition ($relativeMatrixOverride -eq $matrixOverridePath) `
+            'Non-default relative MatrixScriptPath override did not resolve from the caller PowerShell location.'
+    }
+    finally {
+        Pop-Location
+    }
+    Write-Host 'PASS matrix script path overrides: absolute and non-default relative paths resolve correctly.'
     . $sharedChecksPath
     Assert-Condition (Test-ResNetValidationReportFiniteNumber -Value 1.0) 'Finite-number checker rejected a finite value.'
     foreach ($nonFiniteValue in @([double]::NaN, [double]::PositiveInfinity, [double]::NegativeInfinity)) {

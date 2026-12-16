@@ -132,7 +132,8 @@ function Get-CpuFallbackResult {
 
 $providerNames = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($provider in $Providers) {
-    if ([string]::IsNullOrWhiteSpace($provider) -or $provider -notmatch '^[A-Za-z0-9_.]+$') {
+    if ([string]::IsNullOrWhiteSpace($provider) -or $provider -notmatch '^[A-Za-z0-9_.]+$' -or
+        $provider -eq '.' -or $provider -eq '..') {
         throw "Invalid provider name: '$provider'."
     }
     if (-not $providerNames.Add($provider)) {
