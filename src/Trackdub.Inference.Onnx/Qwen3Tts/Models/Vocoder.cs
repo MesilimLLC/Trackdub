@@ -19,7 +19,7 @@ internal sealed class Vocoder : IDisposable
 
     public int SampleRate => 24000;
 
-    /// <summary>Number of PCM samples per code frame (24000 Hz / 12 Hz = 1920).</summary>
+    /// <summary>Number of PCM samples per code frame (24000 Hz / 12.5 Hz = 1920).</summary>
     public const int SamplesPerFrame = 1920;
 
     /// <summary>

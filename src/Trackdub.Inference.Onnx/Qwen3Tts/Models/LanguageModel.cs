@@ -26,10 +26,10 @@ internal sealed class LanguageModel : IDisposable
     private readonly string _modelDir;
     private readonly Func<SessionOptions> _sessionOptionsFactory;
 
-    // Dimensions from config — set once after EmbeddingStore loads config.json
-    /// <summary>Default cap on generated codec frames: 2048 frames at 12 Hz is about 170 s of audio.</summary>
+    /// <summary>Default cap on generated codec frames: 2048 frames at 12.5 per second is about 164 s of audio.</summary>
     internal const int DefaultMaxNewTokens = 2048;
 
+    // Dimensions from config — set once after EmbeddingStore loads config.json
     private readonly int _hiddenSize;       // talker hidden_size (1024 for 0.6B, 2048 for 1.7B)
     private readonly int _textHiddenSize;   // text embedding dim (2048 for both)
     private readonly int _cpHiddenSize;     // CP embedding dim (1024 for both)
@@ -109,7 +109,7 @@ internal sealed class LanguageModel : IDisposable
         holder?.AcquireAsync(CancellationToken.None).GetAwaiter().GetResult();
 
     public long[,,] Generate(int[] tokenIds, string speaker, string language,
-                             int maxNewTokens = 2048, float temperature = 0.9f,
+                             int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
                              int topK = 50, float topP = 1.0f,
                              float repetitionPenalty = 1.05f)
     {
@@ -122,7 +122,7 @@ internal sealed class LanguageModel : IDisposable
     /// from the codec prefix (used by the Base model where voice identity comes from a speaker embedding).
     /// </summary>
     public long[,,] GenerateWithSpeakerId(int[] tokenIds, int speakerId, string language,
-                             int maxNewTokens = 2048, float temperature = 0.9f,
+                             int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
                              int topK = 50, float topP = 1.0f,
                              float repetitionPenalty = 1.05f)
     {
@@ -136,7 +136,7 @@ internal sealed class LanguageModel : IDisposable
     /// replacing the preset speaker token lookup. Used for voice cloning with the Base model.
     /// </summary>
     public long[,,] GenerateWithSpeakerEmbedding(int[] tokenIds, float[] speakerEmbedding, string language,
-                             int maxNewTokens = 2048, float temperature = 0.9f,
+                             int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
                              int topK = 50, float topP = 1.0f,
                              float repetitionPenalty = 1.05f)
     {
@@ -163,7 +163,7 @@ internal sealed class LanguageModel : IDisposable
     public long[,,] GenerateWithSpeakerEmbeddingAndRefText(
         int[] tokenIds, float[] speakerEmbedding, string language,
         int[]? refTokenIds = null, long[,,]? refAudioCodes = null,
-        int maxNewTokens = 2048, float temperature = 0.9f,
+        int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
         int topK = 50, float topP = 1.0f,
         float repetitionPenalty = 1.05f)
     {

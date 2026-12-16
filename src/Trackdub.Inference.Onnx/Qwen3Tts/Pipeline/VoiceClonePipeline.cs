@@ -148,7 +148,15 @@ public sealed class VoiceClonePipeline : IDisposable
     /// memory, without any temp WAV file round-trip. Enables ICL mode when
     /// <paramref name="refText"/> is provided.
     /// </summary>
-    /// <param name="maxNewTokens">Optional cap on generated codec frames (12 per second of audio). When null, the model default applies.</param>
+    public Task<float[]> SynthesizeSamplesAsync(string text, string referenceAudioPath,
+                                      string? refText, string language, IProgress<string>? progress) =>
+        SynthesizeSamplesAsync(text, referenceAudioPath, refText, language, progress, maxNewTokens: null);
+
+    /// <summary>
+    /// Synthesize speech with a cloned voice and return the 24 kHz PCM samples, with an
+    /// optional cap on generated codec frames.
+    /// </summary>
+    /// <param name="maxNewTokens">Optional cap on generated codec frames (12.5 per second of audio). When null, the model default applies.</param>
     public Task<float[]> SynthesizeSamplesAsync(string text, string referenceAudioPath,
                                       string? refText, string language = "auto", IProgress<string>? progress = null,
                                       int? maxNewTokens = null)

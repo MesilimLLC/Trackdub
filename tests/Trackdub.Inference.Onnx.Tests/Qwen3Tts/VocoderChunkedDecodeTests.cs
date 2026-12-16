@@ -86,8 +86,8 @@ public sealed class VocoderChunkedDecodeTests
     [InlineData(double.NaN, 2048)]
     [InlineData(0d, 2048)]
     [InlineData(1d, 64)]
-    [InlineData(10d, 210)]
-    [InlineData(22d, 462)]
+    [InlineData(10d, 219)]
+    [InlineData(22d, 482)]
     [InlineData(200d, 2048)]
     public void MaxNewTokens_FollowsTheSegmentDuration(double? targetSeconds, int expectedFrames)
     {

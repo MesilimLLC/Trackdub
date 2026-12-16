@@ -30,8 +30,8 @@ public sealed class Qwen3TtsEngine(
 
     private const int SampleRate = 24_000;
 
-    // Codec frames per second of audio; each frame decodes to 1920 samples at 24 kHz.
-    private const double CodecFramesPerSecond = 12.0d;
+    // Codec frames per second of audio: each frame decodes to 1920 samples at 24 kHz.
+    private const double CodecFramesPerSecond = 12.5d;
 
     // The duration-based frame cap leaves room for a translation that runs long (or the
     // segment plus a fixed slack, whichever is larger) and only stops runaway takes.
@@ -176,7 +176,7 @@ public sealed class Qwen3TtsEngine(
 
     /// <summary>
     /// Caps generated codec frames from the segment's target duration so a take that does not
-    /// stop cannot run to the model default of about 170 s.
+    /// stop cannot run to the model default of about 164 s.
     /// </summary>
     internal static int ResolveMaxNewTokens(double? targetDurationSeconds)
     {
