@@ -196,6 +196,40 @@ public sealed class TranscriptGenerationServiceResumeTests
     }
 
     [Fact]
+    public async Task GenerateTranscriptAsync_resumes_enhancement_after_soft_provider_fallback()
+    {
+        ServiceHarness harness = CreateHarness();
+        (TrackdubProject project, MediaAsset mediaAsset, ProjectArtifact audioArtifact, TranscriptAudioRoutingPlan routingPlan) =
+            await harness.SeedProjectAsync(TestContext.Current.CancellationToken);
+        await harness.SeedSpeechEnhancementResumeStateAsync(
+            project,
+            mediaAsset,
+            TestContext.Current.CancellationToken,
+            requestedProvider: "cuda",
+            selectedProvider: "cpu");
+        var preferences = new InferenceModelPreferences(
+            PreferredExecutionProviders: new Dictionary<RuntimeStage, ExecutionProviderKind>
+            {
+                [RuntimeStage.SpeechEnhancement] = ExecutionProviderKind.Cuda,
+            });
+
+        await harness.Service.GenerateTranscriptAsync(
+            project,
+            mediaAsset,
+            audioArtifact,
+            routingPlan,
+            enableSpeakerDiarization: false,
+            preferences,
+            TestContext.Current.CancellationToken,
+            sourceLanguage: "en");
+
+        Assert.Equal(0, harness.EnhancementStage.ExecutionCount);
+        Assert.Contains(
+            harness.StageRunStore.All,
+            run => run.StageName == StageNames.SpeechEnhancement && run.Status == StageRunStatus.Skipped);
+    }
+
+    [Fact]
     public async Task GenerateTranscriptAsync_reruns_enhancement_when_settings_provider_differs_from_resume_run()
     {
         var settingsService = new FakeStudioSettingsService();

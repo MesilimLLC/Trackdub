@@ -209,9 +209,14 @@ public sealed class SpeechAudioEnhancementStageHandler(
             options.PreferredExecutionProvider ?? ExecutionProviderKind.Cpu;
         string requestedProviderLabel =
             RuntimeModelRequestFactory.FormatExecutionProviderLabel(requestedProvider);
-        string selectedProviderLabel = string.IsNullOrWhiteSpace(result.SelectedExecutionProvider)
-            ? requestedProviderLabel
-            : result.SelectedExecutionProvider;
+        string selectedProviderLabel = !string.IsNullOrWhiteSpace(result.SelectedExecutionProvider)
+            ? result.SelectedExecutionProvider.Trim()
+            : result.Backend switch
+            {
+                SpeechAudioEnhancementBackend.NvidiaAfx => "nvidia-afx",
+                SpeechAudioEnhancementBackend.DeepFilterNet => "unknown",
+                _ => "ffmpeg"
+            };
         return stageRun.WithRuntimeInfo(requestedProviderLabel, selectedProviderLabel);
     }
 

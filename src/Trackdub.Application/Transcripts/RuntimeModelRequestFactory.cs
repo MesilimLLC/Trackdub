@@ -577,6 +577,19 @@ public static class RuntimeModelRequestFactory
             _ => ExecutionProviderTokens.ToCanonicalTag(provider)
         };
 
+    public static bool IsBackendOnlyProviderLabel(string? providerLabel)
+    {
+        if (string.IsNullOrWhiteSpace(providerLabel))
+        {
+            return false;
+        }
+
+        string normalized = providerLabel.Trim();
+        return normalized.Equals("ffmpeg", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("nvidia-afx", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("unknown", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static ExecutionProviderKind? ResolvePreferredExecutionProvider(
         RuntimeModelRequestOptions options,
         RuntimeStage stage)

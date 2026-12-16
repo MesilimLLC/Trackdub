@@ -122,7 +122,10 @@ public sealed class SpeechAudioEnhancementOptionsPlumbingTests
     [Fact]
     public async Task StageHandler_RecordsRequestedProvider_InStageRunRuntimeInfo()
     {
-        var enhancementService = new FakeSpeechAudioEnhancementService();
+        var enhancementService = new FakeSpeechAudioEnhancementService
+        {
+            SelectedExecutionProvider = "cuda",
+        };
         (SpeechAudioEnhancementStageHandler handler, SpeechAudioEnhancementStageRequest request) =
             CreateHandler(
                 enhancementService,
@@ -137,6 +140,26 @@ public sealed class SpeechAudioEnhancementOptionsPlumbingTests
         Assert.NotNull(result.StageRun.RuntimeInfo);
         Assert.Equal("cuda", result.StageRun.RuntimeInfo!.RequestedProvider);
         Assert.Equal("cuda", result.StageRun.RuntimeInfo.SelectedProvider);
+    }
+
+    [Fact]
+    public async Task StageHandler_DoesNotRecordRequestedProvider_AsSelected_WhenBackendReportsNone()
+    {
+        var enhancementService = new FakeSpeechAudioEnhancementService();
+        (SpeechAudioEnhancementStageHandler handler, SpeechAudioEnhancementStageRequest request) =
+            CreateHandler(
+                enhancementService,
+                settingsService: null,
+                preferredExecutionProvider: ExecutionProviderKind.Cuda,
+                requirePreferredExecutionProvider: true);
+
+        SpeechAudioEnhancementStageResult result = await handler.HandleAsync(
+            request,
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result.StageRun.RuntimeInfo);
+        Assert.Equal("cuda", result.StageRun.RuntimeInfo!.RequestedProvider);
+        Assert.Equal("ffmpeg", result.StageRun.RuntimeInfo.SelectedProvider);
     }
 
     [Fact]

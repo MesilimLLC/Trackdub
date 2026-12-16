@@ -93,11 +93,15 @@ public sealed class TranscriptGenerationService(
             .ConfigureAwait(false);
 
         InferenceModelPreferences preferences = modelPreferences ?? InferenceModelPreferences.Empty;
-        ExecutionProviderKind? speechEnhancementProvider =
+        (ExecutionProviderKind? speechEnhancementProvider, bool requireSpeechEnhancementProvider) =
             await ResolveSpeechAudioEnhancementProviderAsync(modelPreferences, cancellationToken)
                 .ConfigureAwait(false);
         IReadOnlyDictionary<string, string> executionSnapshot =
-            BuildExecutionSnapshot(modelPreferences, sourceLanguage, speechEnhancementProvider);
+            BuildExecutionSnapshot(
+                modelPreferences,
+                sourceLanguage,
+                speechEnhancementProvider,
+                requireSpeechEnhancementProvider);
         string projectRootPath = ResolveProjectRootPath();
         TranscriptProjectState? resumeState = await LoadResumeStateAsync(
             project,
@@ -672,7 +676,8 @@ public sealed class TranscriptGenerationService(
             cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<ExecutionProviderKind?> ResolveSpeechAudioEnhancementProviderAsync(
+    private async Task<(ExecutionProviderKind? PreferredProvider, bool RequirePreferredProvider)>
+        ResolveSpeechAudioEnhancementProviderAsync(
         InferenceModelPreferences? modelPreferences,
         CancellationToken cancellationToken)
     {
@@ -692,13 +697,14 @@ public sealed class TranscriptGenerationService(
 
         return RuntimeModelRequestFactory.ResolveSpeechAudioEnhancementProviderPreference(
             modelPreferences,
-            settings).PreferredProvider;
+            settings);
     }
 
     private IReadOnlyDictionary<string, string> BuildExecutionSnapshot(
         InferenceModelPreferences? modelPreferences,
         string? sourceLanguage,
-        ExecutionProviderKind? speechEnhancementProvider)
+        ExecutionProviderKind? speechEnhancementProvider,
+        bool requireSpeechEnhancementProvider)
     {
         var snapshot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -711,7 +717,10 @@ public sealed class TranscriptGenerationService(
         {
             string providerLabel = RuntimeModelRequestFactory.FormatExecutionProviderLabel(provider);
             snapshot[$"Provider:{StageNames.SpeechEnhancement}"] = providerLabel;
-            snapshot[$"SelectedProvider:{StageNames.SpeechEnhancement}"] = providerLabel;
+            if (requireSpeechEnhancementProvider)
+            {
+                snapshot[$"SelectedProvider:{StageNames.SpeechEnhancement}"] = providerLabel;
+            }
         }
 
         if (modelPreferences is null)

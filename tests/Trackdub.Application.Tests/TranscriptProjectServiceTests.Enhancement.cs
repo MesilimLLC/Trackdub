@@ -305,6 +305,52 @@ public partial class TranscriptProjectServiceTests
     }
 
     [Fact]
+    public async Task SpeechAudioEnhancement_reuses_existing_artifact_for_soft_provider_fallback()
+    {
+        string tempDirectory = CreateTempDirectory();
+        string sourcePath = Path.Join(tempDirectory, "sample.mp4");
+        await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], TestContext.Current.CancellationToken);
+
+        var enhancementService = new FakeSpeechAudioEnhancementService
+        {
+            SelectedExecutionProvider = "cpu",
+        };
+        FakeServiceScope scope = CreateScope(
+            tempDirectory,
+            speechAudioEnhancementService: enhancementService,
+            enableSpeechEnhancement: true);
+        var preferences = new InferenceModelPreferences(
+            PreferredExecutionProviders: new Dictionary<RuntimeStage, ExecutionProviderKind>
+            {
+                [RuntimeStage.SpeechEnhancement] = ExecutionProviderKind.Cuda,
+            });
+        TranscriptProjectState created = await scope.Service.CreateAsync(
+            new CreateTranscriptProjectRequest(
+                "Speech Enhancement Soft Reuse Test",
+                sourcePath,
+                EnableSpeakerDiarization: false,
+                ModelPreferences: preferences),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(1, enhancementService.CallCount);
+        StageRunRecord firstRun = Assert.Single(
+            created.StageRuns,
+            run => run.StageName == StageNames.SpeechEnhancement && run.Status == StageRunStatus.Completed);
+        Assert.Equal("cuda", firstRun.RuntimeInfo?.RequestedProvider);
+        Assert.Equal("cpu", firstRun.RuntimeInfo?.SelectedProvider);
+
+        await scope.Workspace.RunTranscriptStageAsync(
+            StageNames.Asr,
+            new TranscriptRunOptions
+            {
+                EnableSpeakerDiarization = false,
+                ModelPreferences = preferences,
+            },
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, enhancementService.CallCount);
+    }
+
+    [Fact]
     public async Task SpeechAudioEnhancement_does_not_reuse_processed_audio_predating_accepted_enhancement_run()
     {
         string tempDirectory = CreateTempDirectory();

@@ -88,10 +88,11 @@ public static class StageArtifactResumeEvaluator
         {
             string? actualSelectedProvider = run.RuntimeInfo?.SelectedProvider;
             if (string.IsNullOrWhiteSpace(actualSelectedProvider) ||
-                !string.Equals(
-                    actualSelectedProvider.Trim(),
-                    expectedSelectedProvider.Trim(),
-                    StringComparison.OrdinalIgnoreCase))
+                (!RuntimeModelRequestFactory.IsBackendOnlyProviderLabel(actualSelectedProvider) &&
+                    !string.Equals(
+                        actualSelectedProvider.Trim(),
+                        expectedSelectedProvider.Trim(),
+                        StringComparison.OrdinalIgnoreCase)))
             {
                 return false;
             }

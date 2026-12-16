@@ -432,6 +432,9 @@ public sealed class ProjectWorkflow(
             mediaAsset,
             artifacts,
             request.CancellationToken).ConfigureAwait(false);
+        IReadOnlyList<StageRunRecord> providerProvenanceStageRuns =
+            await LoadProviderProvenanceStageRunsAsync(projectState, request.CancellationToken)
+                .ConfigureAwait(false);
         PipelineProgressReporter.Phase(
             request.Options.Progress,
             request.StageName,
@@ -445,7 +448,7 @@ public sealed class ProjectWorkflow(
             MediaAsset = mediaAsset,
             NormalizedAudioArtifact = normalizedAudioArtifact,
             ExistingArtifacts = artifacts,
-            StageRuns = projectState.StageRuns,
+            StageRuns = providerProvenanceStageRuns,
             CancellationToken = request.CancellationToken,
             PrepareSpeechAudio = request.Options.PrepareSpeechAudio,
             ModelPreferences = request.Options.ModelPreferences
@@ -454,6 +457,22 @@ public sealed class ProjectWorkflow(
             .ConfigureAwait(false);
 
         return new PreparedTranscriptAudio(projectState, mediaAsset, normalizedAudioArtifact, routingPlan);
+    }
+
+    private async Task<IReadOnlyList<StageRunRecord>> LoadProviderProvenanceStageRunsAsync(
+        TranscriptProjectState projectState,
+        CancellationToken cancellationToken)
+    {
+        // Provider reuse decisions need the persisted producer selection. The state service
+        // downgrades unavailable providers for UI display, so read the raw store when available.
+        if (stageRunStore is null)
+        {
+            return projectState.StageRuns;
+        }
+
+        return await stageRunStore
+            .ListByProjectAsync(projectState.ProjectState.Project.Id, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     private Task<TranscriptAudioRoutingPlan> PrepareSpeechAudioRoutingAsync(TranscriptAudioRoutingRequest request)
@@ -485,7 +504,11 @@ public sealed class ProjectWorkflow(
         ProjectArtifact? existingEnhanced =
             TranscriptWorkflowUtilities.GetAcceptedSpeechEnhancedAudio(request.ExistingArtifacts, request.StageRuns);
         bool existingEnhancedMatchesProvider =
-            ExistingEnhancementMatchesProvider(existingEnhanced, request.StageRuns, preferredProvider);
+            ExistingEnhancementMatchesProvider(
+                existingEnhanced,
+                request.StageRuns,
+                preferredProvider,
+                requirePreferredProvider);
         if (!existingEnhancedMatchesProvider)
         {
             existingEnhanced = null;
@@ -639,7 +662,8 @@ public sealed class ProjectWorkflow(
     private static bool ExistingEnhancementMatchesProvider(
         ProjectArtifact? existingEnhanced,
         IReadOnlyList<StageRunRecord>? stageRuns,
-        ExecutionProviderKind? preferredProvider)
+        ExecutionProviderKind? preferredProvider,
+        bool requirePreferredProvider)
     {
         if (preferredProvider is null)
         {
@@ -654,16 +678,23 @@ public sealed class ProjectWorkflow(
         StageRunRecord? producerRun = stageRuns
             .FirstOrDefault(run => run.Id == existingEnhanced.StageRunId);
         string? selectedProvider = producerRun?.RuntimeInfo?.SelectedProvider;
-        if (string.IsNullOrWhiteSpace(selectedProvider))
+        // Hard pins must match the observed selection, except for backends that do not use
+        // ONNX providers. Soft preferences keep requested-provider reuse so a fallback does
+        // not force a rerun on every pass.
+        string? observedProvider = requirePreferredProvider &&
+            !RuntimeModelRequestFactory.IsBackendOnlyProviderLabel(selectedProvider)
+                ? selectedProvider
+                : producerRun?.RuntimeInfo?.RequestedProvider;
+        if (string.IsNullOrWhiteSpace(observedProvider))
         {
             return false;
         }
 
-        string requestedProvider =
+        string expectedProvider =
             RuntimeModelRequestFactory.FormatExecutionProviderLabel(preferredProvider.Value);
         return string.Equals(
-            selectedProvider.Trim(),
-            requestedProvider,
+            observedProvider.Trim(),
+            expectedProvider,
             StringComparison.OrdinalIgnoreCase);
     }
 

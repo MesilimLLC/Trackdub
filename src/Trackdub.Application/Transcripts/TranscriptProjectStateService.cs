@@ -133,14 +133,20 @@ public sealed class TranscriptProjectStateService(
         if (selectionService != null)
         {
             var capabilities = await selectionService.GetCapabilitiesAsync(cancellationToken).ConfigureAwait(false);
-            var supportedProviders = capabilities.Where(c => c.ProviderLoadable).Select(c => c.Provider.ToString()).ToHashSet();
+            HashSet<string> supportedProviders = capabilities
+                .Where(c => c.ProviderLoadable)
+                .Select(c => RuntimeModelRequestFactory.FormatExecutionProviderLabel(c.Provider))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
             foreach (var run in rawStageRuns)
             {
-                if (run.RuntimeInfo != null && !supportedProviders.Contains(run.RuntimeInfo.SelectedProvider))
+                if (run.RuntimeInfo != null &&
+                    !IsSupportedProviderLabel(supportedProviders, run.RuntimeInfo.SelectedProvider))
                 {
                     // Logical downgrade for UI display - do not persist, just inform the user in this session
-                    string nextBestProvider = supportedProviders.Contains(ExecutionProviderKind.DirectMl.ToString())
+                    string nextBestProvider = IsSupportedProviderLabel(
+                        supportedProviders,
+                        RuntimeModelRequestFactory.FormatExecutionProviderLabel(ExecutionProviderKind.DirectMl))
                         ? ExecutionProviderKind.DirectMl.ToString()
                         : ExecutionProviderKind.Cpu.ToString();
                     var downgradedInfo = run.RuntimeInfo with
@@ -272,12 +278,18 @@ public sealed class TranscriptProjectStateService(
         if (selectionService != null)
         {
             var capabilities = await selectionService.GetCapabilitiesAsync(cancellationToken).ConfigureAwait(false);
-            var supportedProviders = capabilities.Where(c => c.ProviderLoadable).Select(c => c.Provider.ToString()).ToHashSet();
+            HashSet<string> supportedProviders = capabilities
+                .Where(c => c.ProviderLoadable)
+                .Select(c => RuntimeModelRequestFactory.FormatExecutionProviderLabel(c.Provider))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var run in rawStageRuns)
             {
-                if (run.RuntimeInfo != null && !supportedProviders.Contains(run.RuntimeInfo.SelectedProvider))
+                if (run.RuntimeInfo != null &&
+                    !IsSupportedProviderLabel(supportedProviders, run.RuntimeInfo.SelectedProvider))
                 {
-                    string nextBestProvider = supportedProviders.Contains(ExecutionProviderKind.DirectMl.ToString())
+                    string nextBestProvider = IsSupportedProviderLabel(
+                        supportedProviders,
+                        RuntimeModelRequestFactory.FormatExecutionProviderLabel(ExecutionProviderKind.DirectMl))
                         ? ExecutionProviderKind.DirectMl.ToString()
                         : ExecutionProviderKind.Cpu.ToString();
                     stageRuns.Add(run with
@@ -311,6 +323,17 @@ public sealed class TranscriptProjectStateService(
             MixSourceAudioRelativePath = stemAudioRoute.MixSourceAudioRelativePath,
             StemSeparationWarning = stemAudioRoute.WarningMessage,
         };
+    }
+
+    private static bool IsSupportedProviderLabel(
+        HashSet<string> supportedProviders,
+        string providerLabel)
+    {
+        string normalized = Enum.TryParse(providerLabel, ignoreCase: true, out ExecutionProviderKind provider)
+            && Enum.IsDefined(provider)
+                ? RuntimeModelRequestFactory.FormatExecutionProviderLabel(provider)
+                : providerLabel.Trim();
+        return supportedProviders.Contains(normalized);
     }
 
     private ExportToolAvailability? GetExportToolAvailability()
