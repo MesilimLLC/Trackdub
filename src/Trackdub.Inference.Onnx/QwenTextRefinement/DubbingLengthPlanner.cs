@@ -57,10 +57,14 @@ public static partial class DubbingLengthPlanner
         double buffer = DefaultBuffer)
     {
         ArgumentException.ThrowIfNullOrEmpty(text);
-        if (!(allowedSeconds > 0) || !(actualSeconds > 0) || !(maxStretch >= 1) || !(buffer > 0 && buffer <= 1))
-        {
-            throw new ArgumentOutOfRangeException(nameof(allowedSeconds), "Lengths and factors must be positive, with stretch >= 1.");
-        }
+        if (!(allowedSeconds > 0))
+            throw new ArgumentOutOfRangeException(nameof(allowedSeconds), "Must be positive.");
+        if (!(actualSeconds > 0))
+            throw new ArgumentOutOfRangeException(nameof(actualSeconds), "Must be positive.");
+        if (!(maxStretch >= 1))
+            throw new ArgumentOutOfRangeException(nameof(maxStretch), "Must be >= 1.");
+        if (!(buffer > 0 && buffer <= 1))
+            throw new ArgumentOutOfRangeException(nameof(buffer), "Must be in (0, 1].");
 
         double effectiveSlot = allowedSeconds * maxStretch;
         if (actualSeconds <= effectiveSlot)
