@@ -40,6 +40,7 @@ internal static partial class OnnxExecutionSessionFactory
     private static readonly IReadOnlyDictionary<(ExecutionProviderKind Provider, OrtHardwareDeviceType DeviceType), int> DeviceCatalogEpRank =
         new Dictionary<(ExecutionProviderKind Provider, OrtHardwareDeviceType DeviceType), int>
         {
+            [(ExecutionProviderKind.AmdGpu, OrtHardwareDeviceType.GPU)] = 1,
             [(ExecutionProviderKind.Qnn, OrtHardwareDeviceType.NPU)] = 2,
             [(ExecutionProviderKind.OpenVinoCatalog, OrtHardwareDeviceType.NPU)] = 3,
             [(ExecutionProviderKind.Qnn, OrtHardwareDeviceType.GPU)] = 6,
@@ -58,6 +59,7 @@ internal static partial class OnnxExecutionSessionFactory
             [MigraphxProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.Migraphx,
             [OpenVinoCatalogProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.OpenVinoCatalog,
             [QnnProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.Qnn,
+            [AmdGpuProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.AmdGpu,
             [VitisAiProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.VitisAi,
             ["CPUExecutionProvider"] = ExecutionProviderKind.Cpu,
         };
@@ -70,26 +72,55 @@ internal static partial class OnnxExecutionSessionFactory
         InferenceSession session,
         SessionOptionsSelection selection,
         WindowsMlExecutionDevicePolicy devicePolicy) =>
-        ResolveEffectiveProviderKindFromSession(
+        ResolveEffectiveProviderSelectionFromSession(
+            session,
+            selection,
+            ProviderNames.ShouldUseCatalogDevicePolicy(devicePolicy, selection.SelectedProvider)).Provider;
+
+    internal static EffectiveProviderResolution ResolveEffectiveProviderSelectionFromSession(
+        InferenceSession session,
+        SessionOptionsSelection selection,
+        bool usedCatalogDevicePolicy)
+    {
+        if (selection.SelectedProvider is ExecutionProviderKind.Dnnl)
+        {
+            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session, selection);
+            return new(effective, effective == ExecutionProviderKind.Cpu
+                ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
+                : null);
+        }
+
+        return ResolveEffectiveProviderSelectionFromSession(
             session,
             selection.SelectedProvider,
-            ProviderNames.ShouldUseCatalogDevicePolicy(devicePolicy, selection.SelectedProvider));
+            usedCatalogDevicePolicy,
+            selection.CpuFallbackDisabled);
+    }
 
     internal static ExecutionProviderKind ResolveEffectiveProviderKindFromSession(
         InferenceSession session,
         ExecutionProviderKind optionsSelectedProvider,
-        bool usedCatalogDevicePolicy) =>
-        ResolveEffectiveProviderSelectionFromSession(session, optionsSelectedProvider, usedCatalogDevicePolicy).Provider;
+        bool usedCatalogDevicePolicy,
+        bool cpuFallbackDisabled = false) =>
+        ResolveEffectiveProviderSelectionFromSession(
+            session,
+            optionsSelectedProvider,
+            usedCatalogDevicePolicy,
+            cpuFallbackDisabled).Provider;
 
     internal static EffectiveProviderResolution ResolveEffectiveProviderSelectionFromSession(
         InferenceSession session,
         ExecutionProviderKind optionsSelectedProvider,
-        bool usedCatalogDevicePolicy)
+        bool usedCatalogDevicePolicy,
+        bool cpuFallbackDisabled = false)
     {
         // DNNL can append successfully while ORT places unsupported graph nodes on CPU.
         if (optionsSelectedProvider is ExecutionProviderKind.Dnnl)
         {
-            return new EffectiveProviderResolution(ResolveDnnlEffectiveProviderFromSession(session), null);
+            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session, cpuFallbackDisabled);
+            return new(effective, effective == ExecutionProviderKind.Cpu
+                ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
+                : null);
         }
 
         // Native ORT CUDA / classic TensorRT are not WinML catalog EP names.
@@ -107,6 +138,14 @@ internal static partial class OnnxExecutionSessionFactory
                 : openVinoResolution with { Provider = ExecutionProviderKind.Cpu };
         }
 
+        if (optionsSelectedProvider is ExecutionProviderKind.AmdGpu)
+        {
+            bool assignedGpu = GetEpDevicesForInputs(session).Any(IsAmdGpuInputPlacement);
+            return assignedGpu
+                ? new(ExecutionProviderKind.AmdGpu, null)
+                : new(ExecutionProviderKind.Cpu, "No AMDGPU graph input placement was reported.");
+        }
+
         // Probe catalog placement so CPU-only and unreported placement are labeled conservatively.
         if (usedCatalogDevicePolicy)
         {
@@ -120,6 +159,9 @@ internal static partial class OnnxExecutionSessionFactory
 
         return new EffectiveProviderResolution(optionsSelectedProvider, null);
     }
+
+    private static bool IsAmdGpuInputPlacement(OrtEpDevice? device) =>
+        device is not null && WinMlCatalog.AmdGpuOrtDevice.Matches(device.EpName, device.HardwareDevice.Type);
 
     internal static EffectiveProviderResolution ResolveCatalogEffectiveProviderSelection(
         IReadOnlyList<OrtEpDevice> devices)
@@ -146,20 +188,76 @@ internal static partial class OnnxExecutionSessionFactory
             or ExecutionProviderKind.OpenVinoCatalog
             or ExecutionProviderKind.VitisAi;
 
-    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(InferenceSession session)
+    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(
+        InferenceSession session,
+        bool cpuFallbackDisabled) =>
+        ResolveDnnlPlacement(
+            ReadDnnlInputDeviceEpNames(session),
+            DnnlReadinessProbe.IsNodePlacementVerified,
+            cpuFallbackDisabled);
+
+    private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(
+        InferenceSession session,
+        SessionOptionsSelection selection) =>
+        ResolveDnnlPlacement(
+            ReadDnnlInputDeviceEpNames(session),
+            DnnlReadinessProbe.IsNodePlacementVerified,
+            selection);
+
+    /// <summary>
+    /// EP names ORT reports for the graph inputs. Null means this build exposes no usable input-device
+    /// metadata (the call failed or returned nothing; entries that are all null are treated the same by
+    /// <see cref="ResolveDnnlPlacement"/>). A graph with no inputs
+    /// returns an empty list: it has no per-graph placement evidence, so another graph's process-wide
+    /// smoke must not label it oneDNN.
+    /// </summary>
+    private static IReadOnlyList<string?>? ReadDnnlInputDeviceEpNames(InferenceSession session)
     {
         try
         {
+            if (session.InputMetadata.Count == 0)
+            {
+                return [];
+            }
+
             IReadOnlyList<OrtEpDevice> devices = session.GetEpDeviceForInputs();
-            return devices.Any(device => DnnlOrtProbe.IsDnnlExecutionProviderName(device.EpName))
-                ? ExecutionProviderKind.Dnnl
-                : ExecutionProviderKind.Cpu;
+            return devices.Count == 0 ? null : devices.Select(static device => device?.EpName).ToList();
         }
         catch (OnnxRuntimeException)
         {
-            return ExecutionProviderKind.Cpu;
+            return null;
         }
     }
+
+    /// <summary>
+    /// Reported metadata is authoritative: a graph whose inputs are placed on non-oneDNN devices is
+    /// CPU. Legacy oneDNN builds report no input-device metadata at all, so absence is not evidence
+    /// of CPU placement; a session with CPU fallback disabled can use the process-wide MatMul smoke
+    /// to confirm that oneDNN itself executes nodes before it reports that provider.
+    /// </summary>
+    internal static ExecutionProviderKind ResolveDnnlPlacement(
+        IReadOnlyList<string?>? inputDeviceEpNames,
+        Func<bool> isProviderNodePlacementVerified,
+        bool cpuFallbackDisabled = false)
+    {
+        ArgumentNullException.ThrowIfNull(isProviderNodePlacementVerified);
+        if (inputDeviceEpNames is null || (inputDeviceEpNames.Count > 0 && inputDeviceEpNames.All(static name => name is null)))
+        {
+            return cpuFallbackDisabled && isProviderNodePlacementVerified()
+                ? ExecutionProviderKind.Dnnl
+                : ExecutionProviderKind.Cpu;
+        }
+
+        return inputDeviceEpNames.Any(DnnlOrtProbe.IsDnnlExecutionProviderName)
+            ? ExecutionProviderKind.Dnnl
+            : ExecutionProviderKind.Cpu;
+    }
+
+    internal static ExecutionProviderKind ResolveDnnlPlacement(
+        IReadOnlyList<string?>? inputDeviceEpNames,
+        Func<bool> isProviderNodePlacementVerified,
+        SessionOptionsSelection selection) =>
+        ResolveDnnlPlacement(inputDeviceEpNames, isProviderNodePlacementVerified, selection.CpuFallbackDisabled);
 
     private static string? BuildEpFallbackReason(ExecutionProviderKind requestedProvider, ExecutionProviderKind effectiveProvider) =>
         effectiveProvider != requestedProvider
@@ -213,6 +311,12 @@ internal static partial class OnnxExecutionSessionFactory
         if (!TryMapCatalogEpNameToExecutionProviderKind(device.EpName, out ExecutionProviderKind provider))
         {
             ReportUnmappedCatalogEpName(device.EpName, CatalogEpNameSource.GetEpDeviceForInputs, deviceCount);
+            return (ExecutionProviderKind.Cpu, int.MaxValue);
+        }
+
+        if (provider is ExecutionProviderKind.AmdGpu &&
+            !WinMlCatalog.AmdGpuOrtDevice.Matches(device.EpName, device.HardwareDevice.Type))
+        {
             return (ExecutionProviderKind.Cpu, int.MaxValue);
         }
 

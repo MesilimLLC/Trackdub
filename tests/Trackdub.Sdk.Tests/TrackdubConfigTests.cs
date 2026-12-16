@@ -110,6 +110,12 @@ public sealed class TrackdubConfigTests
               "defaultSourceLanguage": "en",
               "defaultTargetLanguage": "es",
               "modelTierPreference": "balanced",
+              "asrModelOverride": "genai",
+              "translationModelOverride": "madlad",
+              "ttsModelOverride": "chatterbox",
+              "separationModelOverride": "spleeter",
+              "allowNativeCudaTensorRtOnWindows": true,
+              "windowsMlExecutionDevicePolicy": "max-performance",
               "windowLayout": { "width": 1280, "height": 720, "isMaximized": false },
               "recentProjects": [
                 {
@@ -145,6 +151,69 @@ public sealed class TrackdubConfigTests
                 Assert.Equal(Path.GetFullPath(projectPath), snapshot.RecentProjects[0].ProjectPath);
                 Assert.Equal("en", snapshot.DefaultSourceLanguage);
                 Assert.Equal("es", snapshot.DefaultTargetLanguage);
+            }
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TrackdubConfig_CaptureShow_DuplicateSettingsProperties_UseLastValue()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "TrackdubTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+
+        string projectPath = Path.Join(tempRoot, "duplicate.trackdub");
+        Directory.CreateDirectory(projectPath);
+
+        string settingsPath = Path.Join(tempRoot, "settings.json");
+        string settingsJson = $$"""
+            {
+              "defaultSourceLanguage": "en",
+              "defaultSourceLanguage": "fr",
+              "DefaultSourceLanguage": "it",
+              "defaultTargetLanguage": "es",
+              "defaultTargetLanguage": "de",
+              "DefaultTargetLanguage": "it",
+              "modelTierPreference": "fast",
+              "modelTierPreference": "balanced",
+              "recentProjects": [],
+              "recentProjects": [
+                {
+                  "projectName": "Duplicate",
+                  "projectPath": "{{projectPath.Replace("\\", "\\\\")}}",
+                  "lastOpenedAtUtc": "2026-06-06T12:00:00Z"
+                }
+              ]
+            }
+            """;
+        await File.WriteAllTextAsync(settingsPath, settingsJson);
+
+        try
+        {
+            var storagePaths = new TestAppStoragePaths(tempRoot);
+            TrackdubSessionFactory factory = new TrackdubBuilder()
+                .ConfigureServices(services =>
+                {
+                    services.Replace(ServiceDescriptor.Singleton<IAppStoragePaths>(storagePaths));
+                })
+                .Build();
+
+            using (factory)
+            {
+                TrackdubConfigShowSnapshot snapshot = await TrackdubConfig.CaptureShowAsync(
+                    factory,
+                    CancellationToken.None);
+
+                Assert.True(snapshot.SettingsFileExists);
+                Assert.Null(snapshot.SettingsReadError);
+                Assert.Equal("fr", snapshot.DefaultSourceLanguage);
+                Assert.Equal("de", snapshot.DefaultTargetLanguage);
+                Assert.Equal("balanced", snapshot.ModelTierPreference);
+                RecentProjectEntry recent = Assert.Single(snapshot.RecentProjects);
+                Assert.Equal("Duplicate", recent.ProjectName);
             }
         }
         finally

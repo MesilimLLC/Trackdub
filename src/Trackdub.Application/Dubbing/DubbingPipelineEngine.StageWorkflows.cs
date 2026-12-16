@@ -218,7 +218,7 @@ public sealed partial class DubbingPipelineEngine
     {
         DateTimeOffset stageWorkStartedUtc = DateTimeOffset.UtcNow;
         TranscriptProjectState audioPrepState = await context.Workspace
-            .RunSpeechAudioPreparationAsync(cancellationToken, context.Progress)
+            .RunSpeechAudioPreparationAsync(cancellationToken, context.Progress, context.ModelPreferences)
             .ConfigureAwait(false);
         // A failed speech-enhancement pass inside preparation degrades the cleanup
         // stage even when preparation itself completes on the unenhanced audio.

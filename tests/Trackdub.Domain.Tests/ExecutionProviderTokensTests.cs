@@ -17,6 +17,7 @@ public sealed class ExecutionProviderTokensTests
     [InlineData("tensorrt-rtx", ExecutionProviderKind.TensorRTRtx)]
     [InlineData("migraphx", ExecutionProviderKind.Migraphx)]
     [InlineData("rocm", ExecutionProviderKind.Migraphx)]
+    [InlineData("amdgpu", ExecutionProviderKind.AmdGpu)]
     [InlineData("openvino", ExecutionProviderKind.OpenVino)]
     [InlineData("openvino-catalog", ExecutionProviderKind.OpenVinoCatalog)]
     [InlineData("qnn", ExecutionProviderKind.Qnn)]

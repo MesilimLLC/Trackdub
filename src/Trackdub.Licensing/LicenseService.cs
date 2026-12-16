@@ -25,9 +25,8 @@ public sealed class LicenseService : ILicenseInitializer, ILicenseTierProvider
     }
 
     /// <param name="trustStore">
-    /// Signature trust policy. When null, tokens are verified against the single
-    /// embedded development public key, matching the two-argument constructor's
-    /// behavior. A consuming product that needs multi-key rotation or revocation
+    /// Signature trust policy. When null, no token can verify and every token
+    /// resolves to Free, matching the two-argument constructor's behavior. A consuming product that needs multi-key rotation or revocation
     /// supplies its own <see cref="ILicenseSignatureTrustStore"/> implementation here.
     /// </param>
     public LicenseService(
@@ -77,6 +76,14 @@ public sealed class LicenseService : ILicenseInitializer, ILicenseTierProvider
             {
                 _logger.LogDebug("No license token file found. Resolving to Free tier.");
                 _validationResult = new LicenseValidationResult(LicenseTier.Free, null, 0, 0, null, null);
+                return Task.FromResult(_validationResult);
+            }
+
+            if (!_validator.HasTrustAnchor)
+            {
+                _logger.LogInformation("License token present but no signature trust store is configured; resolving to Free tier.");
+                _validationResult = new LicenseValidationResult(
+                    LicenseTier.Free, null, 0, 0, null, "License verification is not configured in this build");
                 return Task.FromResult(_validationResult);
             }
 

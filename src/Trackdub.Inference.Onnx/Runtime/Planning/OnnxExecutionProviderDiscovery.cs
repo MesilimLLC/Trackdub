@@ -5,6 +5,7 @@ using Trackdub.Inference.Onnx.Migraphx;
 using Trackdub.Inference.Onnx.WinMlCatalog;
 using Trackdub.Inference.Onnx.TensorRtRtx;
 using Trackdub.Inference.Runtime.Migraphx;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 using Trackdub.Inference.Runtime.NativeCudaTensorRt;
 using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Inference.Onnx.Worker;
@@ -214,7 +215,9 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         bool windowsCudaAvailable = windowsCudaListed && CudaOrtProbe.IsCuDnn9Available();
         bool windowsTensorRtAvailable = windowsTensorRtLibs && windowsTensorRtListed;
 
-        bool linuxCudaUsable = linuxNvidiaDriverLoaded && _linuxRuntimeProbe.IsCudaOrtProviderAvailable();
+        bool linuxCudaUsable = linuxNvidiaDriverLoaded
+            && _linuxRuntimeProbe.IsCudaOrtProviderAvailable()
+            && _linuxRuntimeProbe.IsCudaCuDnn9Available();
 
         ExecutionProviderAvailability cudaAvailability = ResolveCudaAvailability(
             isLinux,
@@ -268,23 +271,32 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
                 : new(ExecutionProviderKind.OpenVino, false, "OpenVINO not installed."));
         }
 
+        await AddWindowsCatalogAvailabilityAsync(availabilities, hardwareProfile, cancel: cancellationToken)
+            .ConfigureAwait(false);
+        return availabilities;
+    }
+
+    private async Task AddWindowsCatalogAvailabilityAsync(
+        List<ExecutionProviderAvailability> availabilities, HardwareProfile hardwareProfile, CancellationToken cancel)
+    {
+        bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
+        availabilities.Add(new(ExecutionProviderKind.AmdGpu, false,
+            AmdGpuProviderConstants.HardwareProbeOnlyDetail));
         availabilities.Add(await ResolveWinMlCatalogEpAvailabilityAsync(
             ExecutionProviderKind.OpenVinoCatalog,
             isWindows,
             _openVinoCatalogReadinessProbe.ProbeAsync,
-            cancellationToken).ConfigureAwait(false));
+            cancel).ConfigureAwait(false));
         availabilities.Add(await ResolveWinMlCatalogEpAvailabilityAsync(
             ExecutionProviderKind.Qnn,
             isWindows,
             _qnnCatalogReadinessProbe.ProbeAsync,
-            cancellationToken).ConfigureAwait(false));
+            cancel).ConfigureAwait(false));
         availabilities.Add(await ResolveWinMlCatalogEpAvailabilityAsync(
             ExecutionProviderKind.VitisAi,
             isWindows,
             _vitisAiCatalogReadinessProbe.ProbeAsync,
-            cancellationToken).ConfigureAwait(false));
-
-        return availabilities;
+            cancel).ConfigureAwait(false));
     }
 
     /// <summary>
@@ -330,7 +342,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
                     "NVIDIA GPU detected and CUDAExecutionProvider is usable.")
                 : new(ExecutionProviderKind.Cuda, false,
                     "NVIDIA GPU detected, but CUDAExecutionProvider is not usable in the loaded ONNX Runtime "
-                    + "(it needs a CUDA-enabled build and the CUDA libraries).");
+                    + "(it needs a CUDA-enabled build, the CUDA libraries and cuDNN 9).");
         }
 
         if (isWindows && allowNativeCudaTensorRtOnWindows)

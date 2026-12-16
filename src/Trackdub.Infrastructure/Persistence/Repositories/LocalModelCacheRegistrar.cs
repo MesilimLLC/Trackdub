@@ -7,11 +7,17 @@ public sealed class LocalModelCacheRegistrar(LocalModelCacheRecordStore recordSt
 {
     private readonly LocalModelCacheRecordStore recordStore = recordStore ?? throw new ArgumentNullException(nameof(recordStore));
 
-    public async Task RegisterAsync(
+    public Task RegisterAsync(
         LocalModelCacheRecord record,
+        CancellationToken cancellationToken = default) => RegisterVerifiedAsync(record, [], cancellationToken);
+
+    public async Task RegisterVerifiedAsync(
+        LocalModelCacheRecord record,
+        IReadOnlyList<string> verifiedRelativePaths,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(verifiedRelativePaths);
 
         await recordStore
             .MutateAsync(
@@ -23,7 +29,11 @@ public sealed class LocalModelCacheRegistrar(LocalModelCacheRecordStore recordSt
 
                     LocalModelCacheRecord merged = existing is null
                         ? record
-                        : record with { Variants = LocalModelCacheRecordStore.CompatibleVariants(record, existing.Variants.Concat(record.Variants)) };
+                        : record with
+                        {
+                            FailedOptionalArtifactPaths = MergeFailedOptionalArtifactPaths(existing, record, verifiedRelativePaths),
+                            Variants = LocalModelCacheRecordStore.CompatibleVariants(record, existing.Variants.Concat(record.Variants))
+                        };
 
                     return existingRecords
                         .Where(candidate =>
@@ -34,5 +44,16 @@ public sealed class LocalModelCacheRegistrar(LocalModelCacheRecordStore recordSt
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private static IReadOnlyList<string>? MergeFailedOptionalArtifactPaths(
+        LocalModelCacheRecord existing,
+        LocalModelCacheRecord record,
+        IReadOnlyList<string> verifiedRelativePaths)
+    {
+        string[] paths = (existing.FailedOptionalArtifactPaths ?? [])
+            .Except(verifiedRelativePaths, StringComparer.OrdinalIgnoreCase)
+            .Union(record.FailedOptionalArtifactPaths ?? [], StringComparer.OrdinalIgnoreCase).ToArray();
+        return paths.Length == 0 ? null : paths;
     }
 }

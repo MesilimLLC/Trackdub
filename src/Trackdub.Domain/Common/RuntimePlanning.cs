@@ -40,7 +40,8 @@ public enum ExecutionProviderKind
     /// <summary>
     /// Intel oneDNN / DNNL ONNX Runtime CPU execution provider.
     /// </summary>
-    Dnnl = 12
+    Dnnl = 12,
+    AmdGpu = 13 // Windows ML AMD GPU catalog EP; distinct from Linux MIGraphX.
 }
 
 public enum StageRuntimePlanStatus

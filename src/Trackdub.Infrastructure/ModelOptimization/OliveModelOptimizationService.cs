@@ -829,7 +829,7 @@ public sealed class OliveModelOptimizationService : IModelOptimizationService
             {
                 string providerLibraryPath = OliveRecipePreparation.FindTrtRtxProviderLibrary(
                         _storagePaths.UserDataRoot,
-                        Environment.GetEnvironmentVariable)
+                        Environment.GetEnvironmentVariable, new FileInfo(oliveExe))
                     ?? throw new InvalidOperationException(
                         $"Olive recipe '{Path.GetFileName(recipeConfigPath)}' needs the TensorRT RTX EP plugin, which is not installed. " +
                         $"Install it from Model Manager or set {OliveRecipePreparation.TrtRtxEpDirectoryEnvironmentVariable}.");

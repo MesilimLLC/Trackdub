@@ -2,6 +2,7 @@
   <UsingTask TaskName="TrackdubGenerateNativePairMetadata" TaskFactory="RoslynCodeTaskFactory"
              AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
+      <WindowsMlOrtVersion ParameterType="System.String" />
       <OrtRoot ParameterType="System.String" />
       <StockOrtRoot ParameterType="System.String" />
       <GenAiRoot ParameterType="System.String" />
@@ -35,7 +36,7 @@
               if (!File.Exists(ort)) continue;
               var version = Path.GetFileName(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
               var flavor = root.ToLowerInvariant().Contains("microsoft.windows.ai.machinelearning") ? "WindowsML" : "Stock";
-              var nativeVersion = flavor == "WindowsML" && version == "2.4.89" ? "1.27.1" : version;
+              var nativeVersion = flavor == "WindowsML" ? WindowsMlOrtVersion : version;
               string ortHash, genAiHash;
               using (var sha = SHA256.Create())
               using (var input = File.OpenRead(ort)) ortHash = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
@@ -71,7 +72,7 @@
       <_TrackdubPairDisabled>false</_TrackdubPairDisabled>
       <_TrackdubPairDisabled Condition="'$(TrackdubOrtRuntimeFlavor)' == 'Dnnl'">true</_TrackdubPairDisabled>
     </PropertyGroup>
-    <TrackdubGenerateNativePairMetadata OrtRoot="$(_TrackdubPairOrtRoot)"
+    <TrackdubGenerateNativePairMetadata WindowsMlOrtVersion="$(WindowsMlOnnxRuntimeVersion)" OrtRoot="$(_TrackdubPairOrtRoot)"
         StockOrtRoot="$(_TrackdubPairStockOrtRoot)" GenAiRoot="$(_TrackdubPairGenAiRoot)"
         GenAiFlavor="$(_TrackdubPairGenAiFlavor)" CpuGenAiRoot="$(_TrackdubPairCpuGenAiRoot)" Disabled="$(_TrackdubPairDisabled)"
         OutputFile="$(IntermediateOutputPath)Trackdub.NativePair.g.cs" />

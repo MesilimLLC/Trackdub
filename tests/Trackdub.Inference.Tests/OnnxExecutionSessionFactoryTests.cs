@@ -1218,7 +1218,7 @@ public sealed class OnnxExecutionSessionFactoryTests
 
         object? raw = method.Invoke(
             null,
-            [session, ExecutionProviderKind.Cpu, false]);
+            [session, ExecutionProviderKind.Cpu, false, false]);
         Assert.Equal(ExecutionProviderKind.Cpu, Assert.IsType<ExecutionProviderKind>(raw));
     }
 
@@ -1232,7 +1232,7 @@ public sealed class OnnxExecutionSessionFactoryTests
 
         object? raw = method.Invoke(
             null,
-            [session, ExecutionProviderKind.TensorRTRtx, false]);
+            [session, ExecutionProviderKind.TensorRTRtx, false, false]);
         Assert.Equal(ExecutionProviderKind.Cpu, Assert.IsType<ExecutionProviderKind>(raw));
     }
 
@@ -1397,7 +1397,7 @@ public sealed class OnnxExecutionSessionFactoryTests
 
         object? raw = method.Invoke(
             null,
-            [session, ExecutionProviderKind.Cuda, false]);
+            [session, ExecutionProviderKind.Cuda, false, false]);
         Assert.Equal(ExecutionProviderKind.Cuda, Assert.IsType<ExecutionProviderKind>(raw));
     }
 
@@ -1411,7 +1411,7 @@ public sealed class OnnxExecutionSessionFactoryTests
 
         object? raw = method.Invoke(
             null,
-            [session, ExecutionProviderKind.Dnnl, false]);
+            [session, ExecutionProviderKind.Dnnl, false, false]);
         Assert.Equal(ExecutionProviderKind.Cpu, Assert.IsType<ExecutionProviderKind>(raw));
     }
 
@@ -1709,6 +1709,107 @@ public sealed class OnnxExecutionSessionFactoryTests
         {
             Assert.IsType<Trackdub.Inference.Onnx.ExecutionProviders.PortableExecutionProviderBootstrapper>(bootstrapper);
         }
+    }
+
+    [Theory]
+    [InlineData("1", "100%")]
+    [InlineData("true", "100%")]
+    [InlineData("on", "100%")]
+    [InlineData("0", "0")]
+    [InlineData("false", "0")]
+    [InlineData("off", "0")]
+    [InlineData("50%", "50%")]
+    [InlineData("512M", "512M")]
+    [InlineData(null, null)]
+    [InlineData("  ", null)]
+    public void ParseWeightStreamingOverride_maps_expected_values(string? input, string? expected)
+    {
+        Assert.Equal(expected, OnnxExecutionSessionFactory.ParseWeightStreamingOverride(input));
+    }
+
+    [Fact]
+    public void IsWeightStreamingEnabled_detects_nonzero_budget()
+    {
+        Assert.False(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(null));
+        Assert.False(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(
+            new Dictionary<string, string>(StringComparer.Ordinal)));
+        Assert.False(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [OrtEpDynamicOptions.WeightStreamingBudgetKey] = "0"
+            }));
+        Assert.True(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [OrtEpDynamicOptions.WeightStreamingBudgetKey] = "100%"
+            }));
+    }
+
+    [Theory]
+    [InlineData("50%", "50%")]
+    [InlineData("512M", "512M")]
+    [InlineData("0", null)]
+    public void GetWeightStreamingBudget_preserves_the_effective_trt_rtx_cap(
+        string budget,
+        string? expected)
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [OrtEpDynamicOptions.WeightStreamingBudgetKey] = budget,
+        };
+
+        Assert.Equal(expected, OnnxExecutionSessionFactory.GetWeightStreamingBudget(options));
+        Assert.Equal(
+            expected,
+            OnnxExecutionSessionFactory.GetWeightStreamingBudget(
+                ExecutionProviderKind.TensorRTRtx, options));
+        Assert.Null(OnnxExecutionSessionFactory.GetWeightStreamingBudget(
+            ExecutionProviderKind.Cpu, options));
+
+        var key = SessionPoolKey.ForEncoder(
+            "streaming-test", @"C:\models\encoder.onnx", ExecutionProviderKind.TensorRTRtx);
+        SessionPoolKey trtKey = OnnxExecutionSessionFactory.WithWeightStreamingBudget(
+            key, ExecutionProviderKind.TensorRTRtx, expected);
+        Assert.Equal(expected is not null, trtKey.SupportsWeightStreaming);
+        Assert.Equal(expected, trtKey.WeightStreamingBudget);
+
+        SessionPoolKey fallbackKey = OnnxExecutionSessionFactory.WithWeightStreamingBudget(
+            trtKey, ExecutionProviderKind.Cpu, expected);
+        Assert.False(fallbackKey.SupportsWeightStreaming);
+        Assert.Null(fallbackKey.WeightStreamingBudget);
+    }
+
+    [Fact]
+    public void BuildTensorRtRtxOptions_applies_persistent_context_and_workspace_overrides()
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        OnnxExecutionSessionFactory.ApplyPersistentContextMemoryOverride(options, "1");
+        OnnxExecutionSessionFactory.ApplyMaxWorkspaceOverride(options, "512");
+
+        Assert.Equal("1", options["nv_persistent_context_memory"]);
+        Assert.Equal((512L * 1024L * 1024L).ToString(System.Globalization.CultureInfo.InvariantCulture), options["nv_max_workspace_size"]);
+
+        OnnxExecutionSessionFactory.ApplyPersistentContextMemoryOverride(options, "off");
+        Assert.Equal("0", options["nv_persistent_context_memory"]);
+
+        // Classic TensorRT ignores nv_* keys so UpdateOptions never throws.
+        IReadOnlyDictionary<string, string> classic = OnnxExecutionSessionFactory.BuildTensorRtOptions(options);
+        Assert.False(classic.ContainsKey("nv_persistent_context_memory"));
+        Assert.False(classic.ContainsKey("nv_max_workspace_size"));
+    }
+
+    [Fact]
+    public void ApplyMaxWorkspaceOverride_ignores_zero_and_overflowing_values()
+    {
+        var options = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["nv_max_workspace_size"] = "2147483648",
+        };
+
+        OnnxExecutionSessionFactory.ApplyMaxWorkspaceOverride(options, "0");
+        OnnxExecutionSessionFactory.ApplyMaxWorkspaceOverride(options, "8796093022208");
+
+        Assert.Equal("2147483648", options["nv_max_workspace_size"]);
     }
 }
 

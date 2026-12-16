@@ -87,6 +87,7 @@ public sealed partial class ModelDownloadOrchestrator(
             // rather than propagating out of the gate semaphore.
             IReadOnlyList<string>? precomputedRequiredFiles = null;
             IReadOnlyList<string>? deltaFiles = null;
+            IReadOnlyList<string>? optionalRepairFiles = null;
 
             if (gatedState is ModelCacheState.Installed or ModelCacheState.Ready)
             {
@@ -107,21 +108,12 @@ public sealed partial class ModelDownloadOrchestrator(
                     // Files exist on disk, but the manifest may carry per-file hashes.
                     // Re-verify so a corrupt-but-present model falls through to re-download
                     // rather than being served as Installed.
-                    var (failedPath, hashResult) = await VerifyRequiredFilesAsync(
-                        entry, installedRootDirectory, precomputedRequiredFiles, cancellationToken).ConfigureAwait(false);
-
-                    if (hashResult.WasVerified && !hashResult.IsValid)
+                    (ModelDownloadResult? installedResult, optionalRepairFiles) = await CheckInstalledHashesForDownloadAsync(
+                        entry, new InstalledModelFiles(selectedRecord, installedRootDirectory, precomputedRequiredFiles, gatedState),
+                        modelRootDirectory, cancellationToken).ConfigureAwait(false);
+                    if (installedResult is not null)
                     {
-                        await RecordInstalledHashFailureAsync(entry, installedRootDirectory, failedPath, cancellationToken).ConfigureAwait(false);
-                        logger?.LogWarning($"Model '{modelId}' file '{failedPath}' failed hash verification (expected {hashResult.ExpectedSha256}, actual {hashResult.ActualSha256}). Repair is required.");
-                        // Fall through to the download path below.
-                        // Reset deltaFiles to null so all required files are re-downloaded, not just the empty delta.
-                        deltaFiles = null;
-                    }
-                    else
-                    {
-                        await ClearVerifiedOptionalArtifactsAsync(selectedRecord, entry, precomputedRequiredFiles, cancellationToken).ConfigureAwait(false);
-                        return new ModelDownloadResult(modelId, true, gatedState, null);
+                        return installedResult;
                     }
                 }
                 else
@@ -151,8 +143,7 @@ public sealed partial class ModelDownloadOrchestrator(
                 Directory.CreateDirectory(modelRootDirectory);
 
                 IReadOnlyList<string> allRequiredFiles = precomputedRequiredFiles ?? ModelDownloadManifestFiles.ResolveRequiredFiles(entry, variantAlias);
-                IReadOnlyList<string> filesToDownload = deltaFiles ?? allRequiredFiles;
-                int fileCount = filesToDownload.Count;
+                IReadOnlyList<string> filesToDownload = SelectDownloadFiles(optionalRepairFiles, deltaFiles, allRequiredFiles);
                 int fileIndex = 0;
 
                 foreach (string downloadFile in filesToDownload)
@@ -188,7 +179,7 @@ public sealed partial class ModelDownloadOrchestrator(
                     // monotonically across all files instead of resetting per file.
                     IProgress<ModelDownloadProgress>? fileProgress = progress is null
                         ? null
-                        : new AggregateDownloadProgress(progress, fileIndex, fileCount);
+                        : new AggregateDownloadProgress(progress, fileIndex, filesToDownload.Count);
 
                     bool downloaded = await DownloadFileAsync(
                         entry,
@@ -219,7 +210,7 @@ public sealed partial class ModelDownloadOrchestrator(
                     string hashFailureReason = $"Hash verification failed for '{hashRelativePath}': {hashResult.FailureReason}";
                     logger?.LogError($"Model download failed for '{modelId}': {hashFailureReason}");
                     EmitStateChange(modelId, ModelCacheState.Downloading, ModelCacheState.Corrupt, hashFailureReason);
-                    await SetModelIntegrityStateAsync(entry.ModelId, integrityFailed: true, entry, modelRootDirectory, cancellationToken)
+                    await RecordDownloadedHashFailureAsync(entry, modelRootDirectory, (hashRelativePath, optionalRepairFiles, deltaFiles), cancellationToken)
                         .ConfigureAwait(false);
                     return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, hashFailureReason);
                 }
@@ -504,6 +495,9 @@ public sealed partial class ModelDownloadOrchestrator(
             await RequiredModelFileHashVerifier.VerifyAsync(candidates, hashVerifier, cancellationToken).ConfigureAwait(false);
         (RequiredModelFileHashVerifier.Candidate Candidate, HashVerificationResult Result)? firstFailure =
             results.Where(item => !item.Result.IsValid)
+                // A confirmed failure shared with the default variant must take precedence
+                // over an optional failure, regardless of the selected variant's file order.
+                .OrderByDescending(item => IsVerifiedDefaultArtifactFailure(entry, item.Result, item.Candidate.RelativePath))
                 .Select(item => ((RequiredModelFileHashVerifier.Candidate Candidate, HashVerificationResult Result)?)item)
                 .FirstOrDefault();
         if (firstFailure is { } failed)

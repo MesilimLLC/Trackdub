@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Trackdub.Contracts;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Madlad;
 using Trackdub.Inference.Onnx.Runtime.Planning;
@@ -70,9 +71,29 @@ public sealed class EpContextWarmupService : IEpContextWarmupService
         string engineCacheDirectory = classicTensorRt
             ? OnnxExecutionSessionFactory.ResolveClassicTensorRtEngineCacheDirectory()
             : _storagePaths.EngineCacheDirectory;
+        string? trtRtxRegistrationFailure = null;
         if (classicTensorRt)
         {
             Directory.CreateDirectory(engineCacheDirectory);
+        }
+        else
+        {
+#if WINDOWS
+            WindowsMlOnnxRuntimeNativeResolver.EnsureInitialized();
+#endif
+            // Register the TRT-RTX EP plugin before the first TryResolveLoadPath check so
+            // OrtEnv.GetEpDevices() sees NvTensorRTRTXExecutionProvider and existing .epc.onnx
+            // artifacts can be reused instead of recompiling from scratch.
+            TensorRtRtxBootstrapResult registration =
+                await _compiler.EnsureRegisteredAsync(cancellationToken).ConfigureAwait(false);
+            if (!registration.Succeeded)
+            {
+                // Without the plugin GetEpDevices() lists no TRT-RTX device, so every existing
+                // artifact fails the reuse check. Report the failure instead of recompiling.
+                trtRtxRegistrationFailure =
+                    "TensorRT RTX plugin registration failed before EP-context warm, so existing "
+                    + $"artifacts cannot be validated or reused and compilation was skipped: {registration.Detail}";
+            }
         }
 
         var items = new List<EpContextWarmItem>(sources.Count);
@@ -84,7 +105,7 @@ public sealed class EpContextWarmupService : IEpContextWarmupService
             (EpContextWarmItem item, bool didCompile, bool didReuse) = classicTensorRt
                 ? WarmClassicTensorRtSource(sourcePath, engineCacheDirectory, progress, cancellationToken)
                 : await WarmSourceAsync(
-                    sourcePath, hardware, progress, cancellationToken).ConfigureAwait(false);
+                    sourcePath, hardware, trtRtxRegistrationFailure, progress, cancellationToken).ConfigureAwait(false);
             items.Add(item);
             if (didCompile && item.Status != "failed") compiled++;
             if (didReuse && item.Status != "failed") reused++;
@@ -135,9 +156,16 @@ public sealed class EpContextWarmupService : IEpContextWarmupService
 
         progress?.Report($"warm {Path.GetFileName(sourcePath)}");
         string cachePrefix = OnnxExecutionSessionFactory.BuildClassicTensorRtModelCachePrefix(sourcePath);
+        IReadOnlyDictionary<string, string>? modelTrtOptions =
+            EpContextTrtProfiles.Resolve(sourcePath, out string? profileFailure);
+        if (profileFailure is not null)
+        {
+            return (new EpContextWarmItem(sourcePath, "failed", null, 0, 0, profileFailure), false, false);
+        }
+
         double warmMs = TryWarmLoadClassicTensorRt(
             sourcePath,
-            EpContextTrtProfiles.Resolve(sourcePath),
+            modelTrtOptions,
             cancellationToken,
             ref classicCacheDirectory,
             out EngineCacheProbe.Snapshot before,
@@ -265,6 +293,7 @@ public sealed class EpContextWarmupService : IEpContextWarmupService
     private async Task<(EpContextWarmItem Item, bool Compiled, bool Reused)> WarmSourceAsync(
         string sourcePath,
         HardwareProfile hardware,
+        string? trtRtxRegistrationFailure,
         IProgress<string>? progress,
         CancellationToken cancellationToken)
     {
@@ -279,10 +308,22 @@ public sealed class EpContextWarmupService : IEpContextWarmupService
             return (new EpContextWarmItem(sourcePath, "skipped", null, 0, 0, exclusionReason), false, false);
         }
 
+        if (trtRtxRegistrationFailure is not null)
+        {
+            return (new EpContextWarmItem(sourcePath, "failed", null, 0, 0, trtRtxRegistrationFailure), false, false);
+        }
+
         string epContextPath = EpContextArtifact.GetEpContextPath(sourcePath);
+        IReadOnlyDictionary<string, string>? modelTrtOptions =
+            EpContextTrtProfiles.Resolve(sourcePath, out string? profileFailure);
+        if (profileFailure is not null)
+        {
+            return (new EpContextWarmItem(sourcePath, "failed", null, 0, 0, profileFailure), false, false);
+        }
+
         bool haveValid = EpContextLoadPathResolver.TryResolveLoadPath(
             sourcePath,
-            OnnxExecutionSessionFactory.BuildTensorRtRtxOptions(EpContextTrtProfiles.Resolve(sourcePath))) is not null;
+            OnnxExecutionSessionFactory.BuildTensorRtRtxOptions(modelTrtOptions)) is not null;
         double compileMs = 0;
         if (!haveValid)
         {
@@ -302,7 +343,7 @@ public sealed class EpContextWarmupService : IEpContextWarmupService
         progress?.Report($"warm {Path.GetFileName(sourcePath)}");
         double warmMs = TryWarmLoad(
             epContextPath,
-            EpContextTrtProfiles.Resolve(sourcePath),
+            modelTrtOptions,
             cancellationToken,
             out string? warmFailure);
         return (new EpContextWarmItem(

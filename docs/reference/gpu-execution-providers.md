@@ -309,3 +309,39 @@ trackdub run pipeline --media in.mp4 --source-language es --target-language en  
 - [tensorrt-rtx-ep-abi-plugin.md](tensorrt-rtx-ep-abi-plugin.md): plugin bundle, install, license, smoke
 - [windows-ml-stage-provider-matrix.md](windows-ml-stage-provider-matrix.md): per-stage allow-lists and smoke history
 - [ADR-0002](../decisions/ADR-0002-windows-ml-provider-strategy.md): provider strategy
+
+### AMD GPU hardware probe on Windows (experimental)
+
+`amdgpu` names the Windows ML catalog's `AMDGPUExecutionProvider`; it does not
+alias `migraphx` or `rocm`. On Linux, keep using `migraphx` for the existing
+MIGraphX/ROCm routes. On Windows, this provider is currently available only
+through the hardware probe below, not as a dubbing route. Do not pin it for a
+pipeline stage: AMDGPU is excluded from every stage allow-list, and an explicit
+pin is blocked until representative Radeon stage smoke results meet
+[ADR-0002](../decisions/ADR-0002-windows-ml-provider-strategy.md).
+
+Use the Windows build on Windows 11 24H2 or later with a supported AMD GPU and
+driver. See [Microsoft's AMD GPU catalog requirements](https://learn.microsoft.com/windows/ai/new-windows-ml/supported-execution-providers#amd-gpu-amd).
+Trackdub does not register AMDGPU during app or CLI discovery, so automatic
+Windows ML device policies cannot select it. `amdgpu` is reserved for the
+hardware probe below, which explicitly selects an AMDGPU GPU device rather than
+applying an automatic Windows ML device policy. Bundled GenAI exports are not
+part of this probe's initial scope.
+
+To collect hardware evidence from this checkout, run the opt-in FP32 MatMul
+probe. Review [AMD's license terms](https://ryzenai.docs.amd.com/en/latest/licenses.html)
+before setting the acceptance flag; omit
+that flag to require an already-installed catalog provider.
+
+```powershell
+$env:TRACKDUB_AMDGPU_EVIDENCE_DIR = Join-Path (Get-Location) 'artifacts/amdgpu'
+$env:TRACKDUB_AMDGPU_ACCEPT_LICENSE = '1' # Only after reviewing and accepting AMD's terms
+Get-ComputerInfo -Property WindowsProductName,OsBuildNumber
+Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion
+dotnet test --project tests/Trackdub.Inference.Onnx.Tests -f net11.0-windows10.0.19041.0 --filter-method '*MatMulExecutesOnHardPinnedAmdGpu*'
+```
+
+Preserve the ORT JSON profile and the OS, adapter, driver, and commit identity.
+The probe requires correct output with CPU fallback disabled and at least one
+profiled node attributed to `AMDGPUExecutionProvider`. This proves the test
+graph ran on the EP; it does not certify a dubbing stage or GenAI model.

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.ML.OnnxRuntimeGenAI;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx;
@@ -27,8 +28,9 @@ public class GenAiModelPoolTests
         string? modelId = "m1",
         string? variant = "v1",
         int? deviceId = null,
-        string root = "/models/root") =>
-        new(identity, modelId, variant, provider, deviceId, estimatedMb, root);
+        string root = "/models/root",
+        string? engineFamily = null) =>
+        new(identity, modelId, variant, provider, deviceId, estimatedMb, root, engineFamily: engineFamily);
 
     private static TaskCompletionSource StartSignal(
         ConcurrentDictionary<string, TaskCompletionSource> starts,
@@ -503,6 +505,40 @@ public class GenAiModelPoolTests
     }
 
     [Fact]
+    public async Task StageEndEviction_RetainsGenAiResidentByEngineFamily()
+    {
+        using var admission = NewAdmissionPool(hostBudgetMb: 200);
+        var resources = new Dictionary<string, FakeGenAiModelResource>(StringComparer.Ordinal);
+        using var pool = new GenAiModelPool(
+            admission,
+            (key, _) =>
+            {
+                var resource = new FakeGenAiModelResource();
+                resources.Add(key.ModelRootIdentity, resource);
+                return Task.FromResult<IGenAiModelResource>(resource);
+            },
+            maxEntries: 2);
+        GenAiModelKey retainedKey = Key(
+            "retained", estimatedMb: 40, modelId: "shared", variant: "fp16", engineFamily: "next-engine");
+        GenAiModelKey otherFamilyKey = Key(
+            "other", estimatedMb: 40, modelId: "shared", variant: "fp16", engineFamily: "other-engine");
+        Assert.Equal("next-engine", retainedKey.EngineFamily);
+        Assert.Equal("other-engine", otherFamilyKey.EngineFamily);
+
+        using (await pool.GetLeaseAsync(retainedKey, CancellationToken.None)) { }
+        using (await pool.GetLeaseAsync(otherFamilyKey, CancellationToken.None)) { }
+
+        Assert.Equal(1, admission.EvictIdleExternalReservationsExcept(
+            new StageModelResidency("next-engine", "shared", "fp16", ExecutionProviderKind.Cpu)));
+        Assert.Equal(0, resources[retainedKey.ModelRootIdentity].DisposeCount);
+        Assert.Equal(1, resources[otherFamilyKey.ModelRootIdentity].DisposeCount);
+
+        using GenAiModelLease retainedAgain = await pool.GetLeaseAsync(retainedKey, CancellationToken.None);
+        Assert.Same(resources[retainedKey.ModelRootIdentity], retainedAgain.Resource);
+        Assert.Equal(2, resources.Count);
+    }
+
+    [Fact]
     public async Task OnnxAdmission_CannotEvictBusyGenAi_UntilLeaseReleased()
     {
         using var admission = NewAdmissionPool(hostBudgetMb: 100);
@@ -513,19 +549,17 @@ public class GenAiModelPoolTests
             EstimatedVramMb = 80,
         };
 
-        GenAiModelLease held = await pool.GetLeaseAsync(Key("a", estimatedMb: 80), CancellationToken.None);
+        using GenAiModelLease held = await pool.GetLeaseAsync(Key("a", estimatedMb: 80), CancellationToken.None);
 
-        // Busy GenAI refuses eviction: the ONNX acquire cancels rather than fitting.
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => admission.GetLeaseAsync(
-                onnxKey, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()), cts.Token));
+        // The 80 MB request cannot fit while the 80 MB GenAI lease is held. Follow the
+        // same acquire through release instead of racing cancellation against stall detection.
+        Task<SessionLease> pending = admission.GetLeaseAsync(
+            onnxKey, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()), CancellationToken.None);
+        Assert.False(pending.IsCompleted, "Admission should wait for the busy GenAI lease.");
         Assert.Equal(0, created[0].DisposeCount);
 
         held.Dispose();
-        using SessionLease onnx = await admission.GetLeaseAsync(
-            onnxKey, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()),
-            CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        using SessionLease onnx = await pending.AwaitWithHangGuard("admission did not complete after the busy lease was released");
         Assert.Equal(1, created[0].DisposeCount);
         Assert.NotNull(onnx.Session);
     }
@@ -570,12 +604,15 @@ public class GenAiModelPoolTests
             var c = GenAiModelKey.Create(temp, ExecutionProviderKind.DirectMl, "qwen", "bf16");
             var d = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "other", "bf16");
             var e = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "qwen", "int8");
+            var f = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "qwen", "bf16", engineFamily: "phi-genai");
+            var g = GenAiModelKey.Create(temp, ExecutionProviderKind.Cpu, "qwen", "bf16", engineFamily: "qwen-genai");
 
             Assert.Equal(a, b);   // id/variant casing normalized
             Assert.Equal(a.GetHashCode(), b.GetHashCode());
             Assert.NotEqual(a, c); // provider discriminates
             Assert.NotEqual(a, d); // model id discriminates
             Assert.NotEqual(a, e); // variant discriminates
+            Assert.NotEqual(f, g); // engine family discriminates external-resident retention
 
             var otherRoot = GenAiModelKey.Create(
                 Path.Join(temp, "sub"), ExecutionProviderKind.Cpu, "qwen", "bf16");
@@ -745,9 +782,9 @@ public class GenAiModelPoolTests
     public async Task GetLeaseAsync_FactoryCompletesDuringPoolDispose_NothingPublishes()
     {
         using var admission = NewAdmissionPool(hostBudgetMb: 100);
-        var factoryStarted = new TaskCompletionSource();
-        var completeFactory = new TaskCompletionSource<IGenAiModelResource>();
-        var pool = new GenAiModelPool(
+        var factoryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completeFactory = new TaskCompletionSource<IGenAiModelResource>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var pool = new GenAiModelPool(
             admission,
             (_, _) =>
             {
@@ -756,12 +793,12 @@ public class GenAiModelPoolTests
             });
 
         Task<GenAiModelLease> acquire = pool.GetLeaseAsync(Key("d1", estimatedMb: 80), CancellationToken.None);
-        await factoryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await factoryStarted.Task.AwaitWithHangGuard("the factory never started");
 
-        Task disposeTask = Task.Run(pool.Dispose);
-        // Deterministic: only complete the factory once disposal has actually marked the
-        // pool, so the post-factory check observes it rather than racing the task start.
-        Assert.True(SpinWait.SpinUntil(() => pool.IsDisposed, TimeSpan.FromSeconds(5)));
+        // Keep construction in flight while disposal marks the pool. Await disposal instead
+        // of tying up a test worker polling a separate thread-pool work item.
+        await Task.Run(pool.Dispose).AwaitWithHangGuard("disposal did not finish while the factory was in flight");
+        Assert.True(pool.IsDisposed);
 
         var fake = new FakeGenAiModelResource();
         completeFactory.SetResult(fake);
@@ -769,12 +806,11 @@ public class GenAiModelPoolTests
         // The create observes disposal between factory completion and publish: the resource
         // and reservation are torn down and the acquire reports ODE instead of a lease.
         await Assert.ThrowsAsync<ObjectDisposedException>(
-            () => acquire.WaitAsync(TimeSpan.FromSeconds(5)));
+            () => acquire.AwaitWithHangGuard("the acquire never observed pool disposal"));
         Assert.Equal(1, fake.DisposeCount);
-        await disposeTask.WaitAsync(TimeSpan.FromSeconds(5));
 
         using ExternalMemoryReservation probe = await admission.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 100), CancellationToken.None)
-            .WaitAsync(TimeSpan.FromSeconds(5));
+            .AwaitWithHangGuard("the post-disposal accounting probe never completed");
         Assert.NotNull(probe);
     }
 

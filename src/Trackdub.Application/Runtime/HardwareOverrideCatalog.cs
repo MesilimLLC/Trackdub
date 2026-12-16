@@ -27,6 +27,7 @@ public static class HardwareOverrideCatalog
         new(ExecutionProviderKind.Cpu, "CPU"),
         new(ExecutionProviderKind.Dnnl, "Intel oneDNN (CPU)"),
         new(ExecutionProviderKind.DirectMl, "DirectML (legacy GPU)"),
+        new(ExecutionProviderKind.AmdGpu, "AMD GPU (Windows ML)"),
         new(ExecutionProviderKind.Migraphx, "MIGraphX (AMD)"),
         new(ExecutionProviderKind.OpenVinoCatalog, "OpenVINO (Windows ML catalog)"),
         new(ExecutionProviderKind.Qnn, "QNN (Windows ML catalog)"),

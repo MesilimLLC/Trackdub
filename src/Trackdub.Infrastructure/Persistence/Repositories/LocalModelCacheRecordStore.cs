@@ -9,6 +9,7 @@ namespace Trackdub.Infrastructure.Persistence.Repositories;
 public sealed class LocalModelCacheRecordStore(TrackdubStoragePaths storagePaths)
 {
     private readonly SemaphoreSlim mutationLock = new(1, 1);
+    private readonly FileInfo migrationMarker = TrackdubStoragePathResolver.GetModelCacheMarker(new DirectoryInfo(storagePaths.UserDataRoot));
     private int revision;
     private string? secondaryIndexPath;
     private IReadOnlyList<LocalModelCacheRecord> mirroredBaseline = [];
@@ -27,7 +28,7 @@ public sealed class LocalModelCacheRecordStore(TrackdubStoragePaths storagePaths
     {
         try
         {
-            var info = new FileInfo(storagePaths.ModelCacheIndexPath);
+            var info = new FileInfo(ResolveActiveIndexPath());
             if (!info.Exists)
             {
                 return null;
@@ -64,24 +65,45 @@ public sealed class LocalModelCacheRecordStore(TrackdubStoragePaths storagePaths
         await mutationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var indexLocks = await AcquireIndexLocksAsync(cancellationToken).ConfigureAwait(false);
-            IReadOnlyList<LocalModelCacheRecord> current = Load();
-            if (secondaryIndexPath is not null)
-            {
-                IReadOnlyList<LocalModelCacheRecord> secondary = LoadIndex(secondaryIndexPath);
-                // A record removed from either index since the last mirrored write must stay removed.
-                current = NormalizeRecords([.. current, .. secondary])
-                    .Where(record => !ContainsRecord(mirroredBaseline, record) ||
-                        (ContainsRecord(current, record) && ContainsRecord(secondary, record)))
-                    .ToArray();
-            }
-
-            await SaveLockedAsync(mutator(current), cancellationToken).ConfigureAwait(false);
+            // Migration takes the marker lock before the index locks. Resolve the path under
+            // that same lock so a queued writer follows the published cache after the handoff.
+            using FileStream markerLock = await AcquireFileLockAsync(migrationMarker.FullName + ".lock", cancellationToken)
+                .ConfigureAwait(false);
+            string indexPath = ResolveActiveIndexPath();
+            var indexes = new IndexPaths(indexPath,
+                RootsEqual(indexPath, storagePaths.ModelCacheIndexPath) ? secondaryIndexPath : null);
+            using IDisposable indexLocks = await AcquireIndexLocksAsync(indexes, cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<LocalModelCacheRecord> current = LoadForMutation(indexes);
+            await SaveLockedAsync(indexes, mutator(current), cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             mutationLock.Release();
         }
+    }
+
+    private string ResolveActiveIndexPath()
+    {
+        string? directory = TrackdubStoragePathResolver.ReadModelCacheMarker(migrationMarker);
+        return directory is not null && Path.IsPathFullyQualified(directory)
+            ? Path.Join(directory, "model-cache-records.json")
+            : storagePaths.ModelCacheIndexPath;
+    }
+
+    private IReadOnlyList<LocalModelCacheRecord> LoadForMutation(IndexPaths indexes)
+    {
+        IReadOnlyList<LocalModelCacheRecord> current = LoadIndex(indexes.Primary);
+        if (indexes.Mirror is null)
+        {
+            return current;
+        }
+
+        IReadOnlyList<LocalModelCacheRecord> secondary = LoadIndex(indexes.Mirror);
+        // A record removed from either index since the last mirrored write must stay removed.
+        return NormalizeRecords([.. current, .. secondary])
+            .Where(record => !ContainsRecord(mirroredBaseline, record) ||
+                (ContainsRecord(current, record) && ContainsRecord(secondary, record)))
+            .ToArray();
     }
 
     /// <summary>
@@ -92,43 +114,68 @@ public sealed class LocalModelCacheRecordStore(TrackdubStoragePaths storagePaths
         DirectoryInfo destinationModelCacheDirectory,
         CancellationToken cancellationToken = default)
     {
+        using IDisposable retained = await CopyRecordsRetainingLocksAsync(
+            destinationModelCacheDirectory, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Copies the records like <see cref="CopyRecordsToDirectoryAsync"/> but returns with the
+    /// source and destination index file locks still held. Writers in any process queue behind
+    /// those locks, so a write cannot land in the source index between the copy and the caller's
+    /// follow-up step (moving the migration marker, publishing settings). Disposing the result
+    /// releases the locks. A cancelled or failed copy releases them before throwing.
+    /// </summary>
+    internal async Task<IDisposable> CopyRecordsRetainingLocksAsync(
+        DirectoryInfo destinationModelCacheDirectory,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(destinationModelCacheDirectory);
         string destinationDirectory = destinationModelCacheDirectory.FullName;
         if (RootsEqual(storagePaths.ModelCacheDirectory, destinationDirectory))
         {
-            return;
+            return new IndexLocks([]);
         }
 
         await mutationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        IDisposable? indexLocks = null;
         try
         {
             string destinationIndexPath = Path.Join(destinationDirectory, "model-cache-records.json");
-            using var indexLocks = await AcquireIndexLocksAsync(
+            indexLocks = await AcquireIndexLocksAsync(
                 [storagePaths.ModelCacheIndexPath, destinationIndexPath], cancellationToken).ConfigureAwait(false);
-            IReadOnlyList<LocalModelCacheRecord> sourceRecords = Load();
+            IReadOnlyList<LocalModelCacheRecord> sourceRecords = LoadIndex(storagePaths.ModelCacheIndexPath);
             IReadOnlyList<LocalModelCacheRecord> destinationRecords = LoadIndex(destinationIndexPath);
             if (sourceRecords.Count == 0 && destinationRecords.Count == 0)
             {
                 // Nothing to copy, but still mirror future writes to the new directory.
                 secondaryIndexPath = destinationIndexPath;
                 mirroredBaseline = [];
-                return;
+            }
+            else
+            {
+                IReadOnlyList<LocalModelCacheRecord> combined = NormalizeRecords([.. sourceRecords, .. destinationRecords]);
+                if (combined.Count > 0)
+                {
+                    // Destination first: a cancelled or failed copy then leaves the active (source)
+                    // index untouched. Once the destination holds the merged set, the source write is
+                    // not cancellable so the two indexes cannot be left disagreeing by cancellation.
+                    await WriteIndexAsync(destinationIndexPath, combined, cancellationToken).ConfigureAwait(false);
+                    await WriteIndexAsync(storagePaths.ModelCacheIndexPath, combined, CancellationToken.None).ConfigureAwait(false);
+                    Interlocked.Increment(ref revision);
+                    // Arm the mirror only after the destination copy succeeds so a failed write
+                    // does not leave later SaveAsync calls targeting an unwritable directory.
+                    secondaryIndexPath = destinationIndexPath;
+                    mirroredBaseline = combined;
+                }
             }
 
-            IReadOnlyList<LocalModelCacheRecord> combined = NormalizeRecords([.. sourceRecords, .. destinationRecords]);
-            if (combined.Count > 0)
-            {
-                await WriteIndexAsync(storagePaths.ModelCacheIndexPath, combined, cancellationToken).ConfigureAwait(false);
-                Interlocked.Increment(ref revision);
-                await WriteIndexAsync(destinationIndexPath, combined, cancellationToken).ConfigureAwait(false);
-                // Arm the mirror only after the destination copy succeeds so a failed write
-                // does not leave later SaveAsync calls targeting an unwritable directory.
-                secondaryIndexPath = destinationIndexPath;
-                mirroredBaseline = combined;
-            }
+            IDisposable retained = indexLocks;
+            indexLocks = null;
+            return retained;
         }
         finally
         {
+            indexLocks?.Dispose();
             mutationLock.Release();
         }
     }
@@ -159,7 +206,7 @@ public sealed class LocalModelCacheRecordStore(TrackdubStoragePaths storagePaths
     internal IReadOnlyList<LocalModelCacheRecord> Load(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return LoadIndex(storagePaths.ModelCacheIndexPath);
+        return LoadIndex(ResolveActiveIndexPath());
     }
 
     private static IReadOnlyList<LocalModelCacheRecord> LoadIndex(string indexPath)
@@ -197,8 +244,9 @@ public sealed class LocalModelCacheRecordStore(TrackdubStoragePaths storagePaths
         await mutationLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            using var indexLocks = await AcquireIndexLocksAsync(cancellationToken).ConfigureAwait(false);
-            await SaveLockedAsync(records, cancellationToken).ConfigureAwait(false);
+            var indexes = new IndexPaths(storagePaths.ModelCacheIndexPath, secondaryIndexPath);
+            using IDisposable indexLocks = await AcquireIndexLocksAsync(indexes, cancellationToken).ConfigureAwait(false);
+            await SaveLockedAsync(indexes, records, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -206,24 +254,22 @@ public sealed class LocalModelCacheRecordStore(TrackdubStoragePaths storagePaths
         }
     }
 
-    private async Task SaveLockedAsync(IReadOnlyList<LocalModelCacheRecord> records, CancellationToken cancellationToken)
+    private async Task SaveLockedAsync(
+        IndexPaths indexes, IReadOnlyList<LocalModelCacheRecord> records, CancellationToken cancellationToken)
     {
-        await WriteIndexAsync(storagePaths.ModelCacheIndexPath, records, cancellationToken).ConfigureAwait(false);
+        await WriteIndexAsync(indexes.Primary, records, cancellationToken).ConfigureAwait(false);
         Interlocked.Increment(ref revision);
-        if (!string.IsNullOrWhiteSpace(secondaryIndexPath) &&
-            !RootsEqual(
-                Path.GetDirectoryName(storagePaths.ModelCacheIndexPath)!,
-                Path.GetDirectoryName(secondaryIndexPath)!))
+        if (indexes.Mirror is not null)
         {
-            await WriteIndexAsync(secondaryIndexPath, records, cancellationToken).ConfigureAwait(false);
+            await WriteIndexAsync(indexes.Mirror, records, cancellationToken).ConfigureAwait(false);
             mirroredBaseline = NormalizeRecords(records);
         }
     }
 
-    private Task<IDisposable> AcquireIndexLocksAsync(CancellationToken cancellationToken) =>
-        AcquireIndexLocksAsync(secondaryIndexPath is null
-            ? [storagePaths.ModelCacheIndexPath]
-            : [storagePaths.ModelCacheIndexPath, secondaryIndexPath], cancellationToken);
+    private readonly record struct IndexPaths(string Primary, string? Mirror);
+
+    private static Task<IDisposable> AcquireIndexLocksAsync(IndexPaths indexes, CancellationToken cancellationToken) =>
+        AcquireIndexLocksAsync(indexes.Mirror is null ? [indexes.Primary] : [indexes.Primary, indexes.Mirror], cancellationToken);
 
     private static async Task<IDisposable> AcquireIndexLocksAsync(
         IEnumerable<string> indexPaths, CancellationToken cancellationToken)

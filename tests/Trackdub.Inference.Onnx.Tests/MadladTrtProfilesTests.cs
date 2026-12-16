@@ -65,7 +65,19 @@ public sealed class MadladTrtProfilesTests
     [InlineData(513, 256)]
     [InlineData(32, 513)]
     public void Oversized_inputs_fail_before_native_execution(int source, int generated) =>
-        Assert.Throws<InvalidOperationException>(() => MadladTrtProfiles.ValidateLengths(source, generated));
+        Assert.Throws<MadladSegmentTooLongException>(() => MadladTrtProfiles.ValidateLengths(source, generated));
+
+    [Fact]
+    public void ValidateLengths_reports_lengths_in_typed_exception()
+    {
+        MadladSegmentTooLongException failure =
+            Assert.Throws<MadladSegmentTooLongException>(() => MadladTrtProfiles.ValidateLengths(600, 10));
+
+        Assert.Equal(600, failure.SourceLength);
+        Assert.Equal(10, failure.GenerationLength);
+        Assert.Equal(512, failure.Maximum);
+        Assert.Contains("got 600 source", failure.Message);
+    }
 
     [Fact]
     public void Unrelated_graphs_are_not_excluded_by_checkout_name() =>
@@ -116,4 +128,15 @@ public sealed class MadladTrtProfilesTests
     [Fact]
     public void Engine_build_options_accept_a_missing_profile() =>
         Assert.Equal("0", OnnxExecutionSessionFactory.ForEngineBuild(null)["enable_cuda_graph"]);
+
+    [Fact]
+    public void TrtRtx_profiles_enable_weight_streaming_at_100_percent_while_classic_profiles_omit_it()
+    {
+        Assert.Equal("100%", MadladTrtProfiles.Encoder[OrtEpDynamicOptions.WeightStreamingBudgetKey]);
+        Assert.Equal("100%", MadladTrtProfiles.Decoder[OrtEpDynamicOptions.WeightStreamingBudgetKey]);
+        Assert.False(MadladTrtProfiles.ClassicEncoder.ContainsKey(OrtEpDynamicOptions.WeightStreamingBudgetKey));
+        Assert.False(MadladTrtProfiles.ClassicDecoder.ContainsKey(OrtEpDynamicOptions.WeightStreamingBudgetKey));
+        Assert.True(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(MadladTrtProfiles.Encoder));
+        Assert.True(OnnxExecutionSessionFactory.IsWeightStreamingEnabled(MadladTrtProfiles.Decoder));
+    }
 }

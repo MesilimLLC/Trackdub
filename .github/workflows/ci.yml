@@ -42,7 +42,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout Source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
 
@@ -107,7 +107,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout Source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Scan for stale license/desktop-boundary claims
         shell: bash
@@ -126,7 +126,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout Source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -140,7 +140,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout Source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -168,7 +168,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout Source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -184,9 +184,12 @@ jobs:
       - name: Install FFmpeg
         run: choco install ffmpeg --no-progress -y
 
+      # The gated desktop restore runs this solution with --locked-mode. A stale
+      # packages.lock.json must fail here first; an unlocked restore in this job
+      # would rewrite the lock files and hide the problem.
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1
+        run: dotnet restore Trackdub.slnx -m:1 --locked-mode
 
       - name: Compile
         shell: bash
@@ -202,7 +205,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Verify AWS worker helpers offline
         shell: bash
@@ -228,9 +231,12 @@ jobs:
       - name: Install FFmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
+      # A stale packages.lock.json must fail on every OS before the gated desktop
+      # restore sees it. TrackdubRestoreAllTargetFrameworks keeps the Windows target
+      # in the graph so the locked restore checks the full multi-TFM lock files.
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1
+        run: dotnet restore Trackdub.slnx -m:1 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
 
       - name: Compile
         shell: bash
@@ -246,7 +252,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - name: Checkout Source
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v6
@@ -262,9 +268,12 @@ jobs:
       - name: Install FFmpeg
         run: brew install ffmpeg
 
+      # A stale packages.lock.json must fail on every OS before the gated desktop
+      # restore sees it. TrackdubRestoreAllTargetFrameworks keeps the Windows target
+      # in the graph so the locked restore checks the full multi-TFM lock files.
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1
+        run: dotnet restore Trackdub.slnx -m:1 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
 
       - name: Compile
         shell: bash

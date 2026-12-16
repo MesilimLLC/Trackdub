@@ -27,9 +27,9 @@ internal static class GenAiNativeRuntimeSelection
         IsSupportedWindowsMl(pair) || IsSupportedStock(pair);
 
     private static bool IsSupportedWindowsMl(NativePairManifest pair) =>
-        pair.GenAiVersion is "0.17.1" or "0.18.0" or "0.19.0" or "0.20.0" &&
-        pair.OrtFlavor == "WindowsML" && pair.OrtPackageVersion == "2.4.89" &&
-        pair.OrtVersion == "1.27.1" && pair.GenAiFlavor == "WinML";
+        IsKnownWindowsMlOrt(pair) && pair.GenAiFlavor == "WinML" &&
+        (pair.GenAiVersion == "0.20.0" ||
+            (pair.OrtPackageVersion == "2.4.89" && pair.GenAiVersion is "0.17.1" or "0.18.0" or "0.19.0"));
 
     private static bool IsSupportedStock(NativePairManifest pair) =>
         pair.GenAiVersion is "0.17.1" or "0.18.0" or "0.19.0" or "0.20.0" &&
@@ -42,8 +42,12 @@ internal static class GenAiNativeRuntimeSelection
     /// GenAI loading still requires <see cref="IsSupported"/>.
     /// </summary>
     internal static bool IsKnownOrt(NativePairManifest pair) =>
-        (pair.OrtFlavor == "WindowsML" && pair.OrtPackageVersion == "2.4.89" && pair.OrtVersion == "1.27.1") ||
+        IsKnownWindowsMlOrt(pair) ||
         (pair.OrtFlavor == "Stock" && pair.OrtPackageVersion == "1.32.0" && pair.OrtVersion == "1.32.0");
+
+    private static bool IsKnownWindowsMlOrt(NativePairManifest pair) =>
+        pair.OrtFlavor == "WindowsML" && (pair.OrtPackageVersion, pair.OrtVersion) is
+            ("2.4.89", "1.27.1") or ("2.5.96", "1.28.3");
 
     internal static string HashFile(string path)
     {

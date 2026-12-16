@@ -38,6 +38,7 @@ internal static class ProviderNames
             [ExecutionProviderKind.Dnnl] = "dnnl",
             [ExecutionProviderKind.Qnn] = "qnn",
             [ExecutionProviderKind.OpenVinoCatalog] = "openvino-catalog",
+            [ExecutionProviderKind.AmdGpu] = "amdgpu",
             [ExecutionProviderKind.VitisAi] = "vitisai",
         };
 

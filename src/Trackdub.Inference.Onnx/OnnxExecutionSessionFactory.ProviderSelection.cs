@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
@@ -130,18 +131,54 @@ internal static partial class OnnxExecutionSessionFactory
     internal sealed record SessionOptionsSelection(
         SessionOptions Options,
         ExecutionProviderKind SelectedProvider,
-        string? FallbackReason = null);
+        string? FallbackReason = null)
+    {
+        /// <summary>
+        /// The saved tuning snapshot the options were built from; null when the selection was not
+        /// produced by <see cref="CreateSessionOptions"/>. Pool keys derive from this snapshot.
+        /// </summary>
+        public InferenceTuningValues? Tuning { get; init; }
 
+        /// <summary>True when this session's options disable CPU EP fallback.</summary>
+        public bool CpuFallbackDisabled { get; init; }
+    }
+
+    /// <summary>
+    /// Pool-key fingerprint of the session options. Includes the effective CPU memory arena flag so a
+    /// saved arena change cannot reuse a resident session built with the old setting. Pass the
+    /// snapshot the options were created from so the key describes the session that was built.
+    /// </summary>
     private static string BuildSessionOptionsFingerprint(
         ExecutionProviderKind selectedProviderKind,
         WindowsMlExecutionDevicePolicy devicePolicy,
         IReadOnlyDictionary<string, string>? additionalTrtOptions,
-        bool enableCudaGraph = DefaultEnableCudaGraph)
+        bool enableCudaGraph = DefaultEnableCudaGraph) =>
+        BuildProviderOptionsFingerprint(
+            selectedProviderKind, devicePolicy, additionalTrtOptions, enableCudaGraph, InferenceTuning.Current);
+
+    internal static string BuildSessionOptionsFingerprintForTuning(
+        ExecutionProviderKind selectedProviderKind,
+        WindowsMlExecutionDevicePolicy devicePolicy,
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        InferenceTuningValues? tuning = null)
+    {
+        InferenceTuningValues snapshot = tuning ?? InferenceTuning.Current;
+        bool arenaDisabled = Common.SessionEfficiencyEnvironment.DisableCpuMemArenaFor(snapshot);
+        return $"{BuildProviderOptionsFingerprint(selectedProviderKind, devicePolicy, additionalTrtOptions, enableCudaGraph, snapshot)}|cpu-arena-disabled:{arenaDisabled}";
+    }
+
+    private static string BuildProviderOptionsFingerprint(
+        ExecutionProviderKind selectedProviderKind,
+        WindowsMlExecutionDevicePolicy devicePolicy,
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph,
+        InferenceTuningValues tuning)
     {
         if (selectedProviderKind is ExecutionProviderKind.TensorRTRtx)
         {
             var combinedOptions = new Dictionary<string, string>(
-                BuildTensorRtRtxOptions(additionalTrtOptions, enableCudaGraph), StringComparer.Ordinal);
+                BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning), StringComparer.Ordinal);
             return SessionPoolKey.HashOptions(combinedOptions);
         }
 
@@ -196,7 +233,8 @@ internal static partial class OnnxExecutionSessionFactory
         WindowsMlExecutionDevicePolicy devicePolicy,
         out bool devicePolicyApplied,
         bool tensorRtRtx = false,
-        string? logId = null)
+        string? logId = null,
+        InferenceTuningValues? tuning = null)
     {
         SessionOptions options = new()
         {
@@ -205,7 +243,7 @@ internal static partial class OnnxExecutionSessionFactory
                 : GraphOptimizationLevel.ORT_ENABLE_ALL,
             ExecutionMode = ExecutionMode.ORT_SEQUENTIAL,
             LogId = logId ?? string.Empty,
-            EnableCpuMemArena = !Common.SessionEfficiencyEnvironment.DisableCpuMemArena
+            EnableCpuMemArena = !Common.SessionEfficiencyEnvironment.DisableCpuMemArenaFor(tuning ?? InferenceTuning.Current)
         };
 
         devicePolicyApplied = false;
@@ -233,16 +271,25 @@ internal static partial class OnnxExecutionSessionFactory
         IReadOnlyDictionary<string, string>? AdditionalTrtOptions = null,
         bool EnableCudaGraph = DefaultEnableCudaGraph,
         string? LogId = null,
-        string? TrtModelPath = null);
+        string? TrtModelPath = null,
+        InferenceTuningValues? Tuning = null);
 
     private static SessionOptionsSelection CreateSessionOptions(SessionOptionsRequest request)
+    {
+        // One snapshot builds the options and is carried on the selection for the pool key.
+        InferenceTuningValues tuning = request.Tuning ?? InferenceTuning.Current;
+        return CreateSessionOptionsCore(request with { Tuning = tuning }) with { Tuning = tuning };
+    }
+
+    private static SessionOptionsSelection CreateSessionOptionsCore(SessionOptionsRequest request)
     {
         ExecutionProviderKind provider = request.Provider;
         bool useCatalogDevicePolicy = ProviderNames.ShouldUseCatalogDevicePolicy(request.DevicePolicy, provider);
         SessionOptions options = CreateBaseSessionOptions(
             useCatalogDevicePolicy ? request.DevicePolicy : WindowsMlExecutionDevicePolicy.Explicit,
             out bool devicePolicyApplied,
-            tensorRtRtx: provider is ExecutionProviderKind.TensorRTRtx, logId: request.LogId);
+            tensorRtRtx: provider is ExecutionProviderKind.TensorRTRtx, logId: request.LogId,
+            tuning: request.Tuning);
 
         if (provider is ExecutionProviderKind.Cpu)
         {
@@ -277,7 +324,7 @@ internal static partial class OnnxExecutionSessionFactory
         {
             ExecutionProviderKind.DirectMl => CreateDirectMlSelection(options),
             ExecutionProviderKind.Dnnl => CreateDnnlSelection(options),
-            ExecutionProviderKind.TensorRTRtx => CreateTensorRtRtxSelection(options, request.AdditionalTrtOptions, request.EnableCudaGraph),
+            ExecutionProviderKind.TensorRTRtx => CreateTensorRtRtxSelection(options, request.AdditionalTrtOptions, request.EnableCudaGraph, request.Tuning),
             ExecutionProviderKind.Migraphx => CreateMigraphxSelection(options),
             _ => null,
         };
@@ -290,6 +337,7 @@ internal static partial class OnnxExecutionSessionFactory
             ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options),
             ExecutionProviderKind.OpenVinoCatalog => CreateOpenVinoCatalogSelection(options),
             ExecutionProviderKind.Qnn => CreateQnnSelection(options),
+            ExecutionProviderKind.AmdGpu => CreateAmdGpuSelection(options),
             ExecutionProviderKind.VitisAi => CreateVitisAiSelection(options),
             _ => null,
         };
@@ -327,21 +375,29 @@ internal static partial class OnnxExecutionSessionFactory
         ExecutionProviderKind selectedProvider = DnnlSessionOptionsExtensions.AppendDnnlOrFallback(
             options,
             out string? failureReason);
-        return selectedProvider is ExecutionProviderKind.Dnnl
-            ? new SessionOptionsSelection(options, selectedProvider)
-            : new SessionOptionsSelection(
+        if (selectedProvider is not ExecutionProviderKind.Dnnl)
+        {
+            return new SessionOptionsSelection(
                 options,
                 ExecutionProviderKind.Cpu,
                 $"Requested dnnl but AppendExecutionProvider_Dnnl failed: {failureReason ?? "unknown failure"}");
+        }
+
+        // Legacy ORT builds do not expose per-session input-device metadata. Disabling CPU
+        // fallback makes a successfully-created oneDNN session evidence that unsupported
+        // nodes were not silently placed on CPU.
+        options.AddSessionConfigEntry("session.disable_cpu_ep_fallback", "1");
+        return new SessionOptionsSelection(options, selectedProvider) { CpuFallbackDisabled = true };
     }
 
     private static SessionOptionsSelection CreateTensorRtRtxSelection(
         SessionOptions options,
         IReadOnlyDictionary<string, string>? additionalTrtOptions,
-        bool enableCudaGraph = DefaultEnableCudaGraph)
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        InferenceTuningValues? tuning = null)
     {
         ExecutionProviderKind selectedProvider =
-            AppendTensorRtRtxOrFallbackProvider(options, additionalTrtOptions, enableCudaGraph);
+            AppendTensorRtRtxOrFallbackProvider(options, additionalTrtOptions, enableCudaGraph, tuning);
         return BuildTensorRtFallbackSelection(options, ExecutionProviderKind.TensorRTRtx, selectedProvider);
     }
 
@@ -426,6 +482,21 @@ internal static partial class OnnxExecutionSessionFactory
         ExecutionProviderKind selectedProvider =
             WinMlCatalog.WinMlCatalogSessionOptionsExtensions.AppendQnnOrFallback(options);
         return new SessionOptionsSelection(options, selectedProvider);
+    }
+
+    private static SessionOptionsSelection CreateAmdGpuSelection(SessionOptions options)
+    {
+        try
+        {
+            return WinMlCatalog.AmdGpuOrtDevice.TryAppend(options, out string? failure)
+                ? new(options, ExecutionProviderKind.AmdGpu)
+                : new(options, ExecutionProviderKind.Cpu, failure);
+        }
+        catch
+        {
+            options.Dispose();
+            throw;
+        }
     }
 
     private static SessionOptionsSelection CreateVitisAiSelection(SessionOptions options)

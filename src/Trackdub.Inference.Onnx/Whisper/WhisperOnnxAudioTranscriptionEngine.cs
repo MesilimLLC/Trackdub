@@ -1010,10 +1010,25 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         }
 
         using System.Text.Json.JsonDocument config = System.Text.Json.JsonDocument.Parse(File.ReadAllText(configPath));
-        return config.RootElement.TryGetProperty("feature_size", out System.Text.Json.JsonElement featureSize)
-            && featureSize.TryGetInt32(out int melBins) && melBins > 0
-                ? melBins
-                : DefaultMelBins;
+        if (config.RootElement.ValueKind is not System.Text.Json.JsonValueKind.Object)
+        {
+            throw new System.Text.Json.JsonException(
+                $"Whisper preprocessor config '{configPath}' must contain a JSON object.");
+        }
+
+        if (!config.RootElement.TryGetProperty("feature_size", out System.Text.Json.JsonElement featureSize))
+        {
+            return DefaultMelBins;
+        }
+
+        if (featureSize.ValueKind is not System.Text.Json.JsonValueKind.Number
+            || !featureSize.TryGetInt32(out int melBins))
+        {
+            throw new System.Text.Json.JsonException(
+                $"Whisper preprocessor config '{configPath}' must have an integer 'feature_size'.");
+        }
+
+        return melBins > 0 ? melBins : DefaultMelBins;
     }
 
     private static string ResolveModelRootPath(string encoderModelPath)

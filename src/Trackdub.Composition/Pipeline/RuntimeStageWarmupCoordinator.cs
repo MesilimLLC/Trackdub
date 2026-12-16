@@ -33,6 +33,28 @@ public sealed class RuntimeStageWarmupCoordinator(
     : IStageWarmupCoordinator
 {
     public bool AllowsConcurrentWarmup => allowsConcurrentWarmup;
+
+    public async Task<StageModelResidency?> ResolveModelResidencyAsync(
+        StageWarmupRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        try
+        {
+            var stagePlan = await PlanStageAsync(request, cancellationToken).ConfigureAwait(false);
+            return CreateModelResidency(stagePlan.Plan);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // The planner is advisory here; an unknown upcoming model means no safe eviction.
+            return null;
+        }
+    }
+
     public async Task<StageWarmupResult> WarmAsync(
         StageWarmupRequest request,
         CancellationToken cancellationToken = default)
@@ -45,52 +67,8 @@ public sealed class RuntimeStageWarmupCoordinator(
             using (BenchmarkPhaseCapture.Start("stage-warmup"))
             using (BenchmarkPhaseCapture.Start($"stage-warmup:{request.Stage}"))
             {
-                RuntimeModelRequestOptions options =
-                    RuntimeModelRequestFactory.CreateOptions(request.Selections);
-                RuntimeModelRequest modelRequest = request.Stage switch
-                {
-                    RuntimeStage.Asr => RuntimeModelRequestFactory.CreateAsrRequest(
-                        options, request.SourceLanguageCode),
-                    RuntimeStage.Translation => RuntimeModelRequestFactory.CreateTranslationRequest(
-                        options,
-                        request.SourceLanguageCode ?? string.Empty,
-                        request.TargetLanguageCode ?? string.Empty),
-                    RuntimeStage.Tts => RuntimeModelRequestFactory.CreateTtsRequest(
-                        options, request.RequiresVoiceClone),
-                    RuntimeStage.Diarization => RuntimeModelRequestFactory.CreateDiarizationRequest(options),
-                    RuntimeStage.OverlapRescue => RuntimeModelRequestFactory.CreateOverlapRescueRequest(options),
-                    RuntimeStage.TextRefinement => RuntimeModelRequestFactory.CreateTextRefinementRequest(options),
-                    RuntimeStage.LipSync => RuntimeModelRequestFactory.CreateLipSyncRequest(options),
-                    RuntimeStage.LipSynthesis => RuntimeModelRequestFactory.CreateLipSynthesisRequest(options),
-                    _ => RuntimeModelRequestFactory.CreateStageRequest(options, request.Stage),
-                };
-
-                // Warmup planning is file-only: it must never run the planner's
-                // authoritative smoke. On a plan-cache miss (e.g. Automatic translation,
-                // which readiness never pre-plans), that smoke would take the regular
-                // evicting GenAI lease and evict the current stage's resident-idle model
-                // before the non-evicting smoke below runs. The coordinator's own smoke
-                // still warms the model, and stage execution re-verifies independently
-                // (the skip flag is part of the plan-cache key, so this Ready can never
-                // satisfy execution's verified request).
-                StageRuntimePlanningRequest planningRequest =
-                    await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(
-                        new StageRuntimePlanningRequest(
-                            modelRequest.Stage,
-                            PreferredModelAlias: modelRequest.PreferredModelAlias,
-                            SourceLanguage: modelRequest.SourceLanguage,
-                            TargetLanguage: modelRequest.TargetLanguage,
-                            RequirePreferredModelAlias: modelRequest.RequirePreferredModelAlias,
-                            PreferredExecutionProvider: modelRequest.PreferredExecutionProvider,
-                            RequirePreferredExecutionProvider: modelRequest.RequirePreferredExecutionProvider,
-                            PreferredModelVariantAlias: modelRequest.PreferredModelVariantAlias,
-                            SkipProviderSmokeTest: true),
-                        runtimePlanningPreferences,
-                        cancellationToken).ConfigureAwait(false);
-
-                StageRuntimePlan plan = await runtimePlanner
-                    .PlanAsync(planningRequest, cancellationToken)
-                    .ConfigureAwait(false);
+                (StageRuntimePlanningRequest planningRequest, StageRuntimePlan plan) =
+                    await PlanStageAsync(request, cancellationToken).ConfigureAwait(false);
 
                 if (!plan.IsRunnable()
                     || plan.ExecutionProvider is not { } provider
@@ -129,7 +107,10 @@ public sealed class RuntimeStageWarmupCoordinator(
                             return new StageWarmupResult(
                                 Attempted: true,
                                 Succeeded: false,
-                                Detail: $"Inference worker warmed on '{warm.Provider}' instead of cuda.");
+                                Detail: $"Inference worker warmed on '{warm.Provider}' instead of cuda.")
+                            {
+                                ModelResidency = CreateModelResidency(plan),
+                            };
                         }
 
                         BenchmarkPhaseCapture.Increment("workerTtsWarmSuccess");
@@ -142,7 +123,10 @@ public sealed class RuntimeStageWarmupCoordinator(
                             Attempted: true,
                             Succeeded: false,
                             Detail: $"Inference worker warm failed: {ex.Message} " +
-                                "The TTS stage will retry construction inline.");
+                                "The TTS stage will retry construction inline.")
+                        {
+                            ModelResidency = CreateModelResidency(plan),
+                        };
                     }
                 }
 
@@ -187,7 +171,10 @@ public sealed class RuntimeStageWarmupCoordinator(
                         Attempted: false,
                         Succeeded: false,
                         Detail: smoke.Detail
-                            ?? "Warmup skipped: loading the model would evict a resident model.");
+                            ?? "Warmup skipped: loading the model would evict a resident model.")
+                    {
+                        ModelResidency = CreateModelResidency(warmedPlan),
+                    };
                 }
 
                 if (smoke.Passed)
@@ -200,7 +187,10 @@ public sealed class RuntimeStageWarmupCoordinator(
                 return new StageWarmupResult(
                     Attempted: true,
                     Succeeded: smoke.Passed,
-                    Detail: smoke.Passed ? null : smoke.Detail);
+                    Detail: smoke.Passed ? null : smoke.Detail)
+                {
+                    ModelResidency = CreateModelResidency(warmedPlan),
+                };
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -215,6 +205,57 @@ public sealed class RuntimeStageWarmupCoordinator(
             return new StageWarmupResult(Attempted: true, Succeeded: false, Detail: ex.Message);
         }
     }
+
+    private async Task<(StageRuntimePlanningRequest PlanningRequest, StageRuntimePlan Plan)> PlanStageAsync(
+        StageWarmupRequest request,
+        CancellationToken cancellationToken)
+    {
+        RuntimeModelRequestOptions options = RuntimeModelRequestFactory.CreateOptions(request.Selections);
+        RuntimeModelRequest modelRequest = request.Stage switch
+        {
+            RuntimeStage.Asr => RuntimeModelRequestFactory.CreateAsrRequest(options, request.SourceLanguageCode),
+            RuntimeStage.Translation => RuntimeModelRequestFactory.CreateTranslationRequest(
+                options,
+                request.SourceLanguageCode ?? string.Empty,
+                request.TargetLanguageCode ?? string.Empty),
+            RuntimeStage.Tts => RuntimeModelRequestFactory.CreateTtsRequest(options, request.RequiresVoiceClone),
+            RuntimeStage.Diarization => RuntimeModelRequestFactory.CreateDiarizationRequest(options),
+            RuntimeStage.OverlapRescue => RuntimeModelRequestFactory.CreateOverlapRescueRequest(options),
+            RuntimeStage.TextRefinement => RuntimeModelRequestFactory.CreateTextRefinementRequest(options),
+            RuntimeStage.LipSync => RuntimeModelRequestFactory.CreateLipSyncRequest(options),
+            RuntimeStage.LipSynthesis => RuntimeModelRequestFactory.CreateLipSynthesisRequest(options),
+            _ => RuntimeModelRequestFactory.CreateStageRequest(options, request.Stage),
+        };
+
+        // Planning stays file-only: authoritative provider smoke belongs to WarmAsync.
+        StageRuntimePlanningRequest planningRequest =
+            await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(
+                new StageRuntimePlanningRequest(
+                    modelRequest.Stage,
+                    PreferredModelAlias: modelRequest.PreferredModelAlias,
+                    SourceLanguage: modelRequest.SourceLanguage,
+                    TargetLanguage: modelRequest.TargetLanguage,
+                    RequirePreferredModelAlias: modelRequest.RequirePreferredModelAlias,
+                    PreferredExecutionProvider: modelRequest.PreferredExecutionProvider,
+                    RequirePreferredExecutionProvider: modelRequest.RequirePreferredExecutionProvider,
+                    PreferredModelVariantAlias: modelRequest.PreferredModelVariantAlias,
+                    SkipProviderSmokeTest: true),
+                runtimePlanningPreferences,
+                cancellationToken).ConfigureAwait(false);
+        StageRuntimePlan plan = await runtimePlanner
+            .PlanAsync(planningRequest, cancellationToken)
+            .ConfigureAwait(false);
+        return (planningRequest, plan);
+    }
+
+    private static StageModelResidency? CreateModelResidency(StageRuntimePlan plan) =>
+        plan.IsRunnable()
+        && plan.ExecutionProvider is { } provider
+        && !string.IsNullOrWhiteSpace(plan.EngineFamily)
+        && !string.IsNullOrWhiteSpace(plan.ModelId)
+        && !string.IsNullOrWhiteSpace(plan.Variant)
+            ? new StageModelResidency(plan.EngineFamily, plan.ModelId, plan.Variant, provider)
+            : null;
 
     /// <summary>
     /// Persists the proof this warmup just produced so the next launch's planner can return

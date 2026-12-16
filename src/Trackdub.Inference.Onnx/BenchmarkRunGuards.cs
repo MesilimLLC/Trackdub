@@ -15,7 +15,16 @@ internal static class BenchmarkRunGuards
     internal static void Validate(BenchmarkRequest request, BenchmarkExecutionSettings settings)
     {
         settings.Validate(request.RunCount);
+        ValidateCudaGraphOverride(request, settings);
+    }
 
+    /// <summary>
+    /// The override check alone. Provider registration loads the saved tuning preference into
+    /// <c>InferenceTuning.Current</c>, so the runner repeats this check after registration to catch
+    /// a saved preference that was not yet published when the first check ran.
+    /// </summary>
+    internal static void ValidateCudaGraphOverride(BenchmarkRequest request, BenchmarkExecutionSettings settings)
+    {
         if (request.ProviderPreference is not BenchmarkProviderPreference.TensorRtRtx)
         {
             return;

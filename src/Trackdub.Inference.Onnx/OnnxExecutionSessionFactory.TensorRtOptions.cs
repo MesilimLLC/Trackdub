@@ -75,10 +75,29 @@ internal static partial class OnnxExecutionSessionFactory
     internal static IReadOnlyDictionary<string, string> BuildTensorRtRtxOptions(
         IReadOnlyDictionary<string, string>? additionalTrtOptions,
         bool enableCudaGraph = DefaultEnableCudaGraph) =>
+        BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning: null);
+
+    /// <summary>
+    /// Same as <see cref="BuildTensorRtRtxOptions"/> but reads one captured tuning snapshot (null reads
+    /// the current process-wide one). Pooled callers pass the snapshot so session creation and the pool key agree.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> BuildTensorRtRtxOptionsForTuning(
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning) =>
         BuildTensorRtRtxOptionsWithOverride(
             additionalTrtOptions,
             enableCudaGraph,
-            Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable));
+            ResolveCudaGraphOverride(
+                (tuning ?? Trackdub.Contracts.Diagnostics.InferenceTuning.Current).EnableTensorRtRtxCudaGraphs,
+                Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable)));
+
+    /// <summary>
+    /// A saved <c>EnableTensorRtRtxCudaGraphs</c> preference wins over the environment variable;
+    /// null passes the environment value through.
+    /// </summary>
+    internal static string? ResolveCudaGraphOverride(bool? preference, string? environmentValue) =>
+        preference is bool enabled ? (enabled ? "on" : "off") : environmentValue;
 
     /// <summary>
     /// Builds the options with an explicit <c>enable_cuda_graph</c> override value. The override is
@@ -106,9 +125,118 @@ internal static partial class OnnxExecutionSessionFactory
 
         TensorRtRtxDirectMlInterop.Apply(trtOptions, OperatingSystem.IsWindows());
         ApplyCudaGraphOverride(trtOptions, cudaGraphOverride);
+        ApplyWeightStreamingOverride(
+            trtOptions,
+            Environment.GetEnvironmentVariable(WeightStreamingOverrideEnvironmentVariable));
+        ApplyPersistentContextMemoryOverride(
+            trtOptions,
+            Environment.GetEnvironmentVariable(Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxPersistentContextMemory));
+        ApplyMaxWorkspaceOverride(
+            trtOptions,
+            Environment.GetEnvironmentVariable(Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxMaxWorkspaceMb));
         return trtOptions;
     }
 
+    internal static void ApplyWeightStreamingOverride(IDictionary<string, string> trtOptions, string? overrideValue)
+    {
+        string? budget = ParseWeightStreamingOverride(overrideValue);
+        if (budget is not null)
+        {
+            trtOptions[OrtEpDynamicOptions.WeightStreamingBudgetKey] = budget;
+        }
+    }
+
+    internal static string? ParseWeightStreamingOverride(string? overrideValue)
+    {
+        if (string.IsNullOrWhiteSpace(overrideValue))
+        {
+            return null;
+        }
+
+        string trimmed = overrideValue.Trim();
+        return trimmed.ToLowerInvariant() switch
+        {
+            "1" or "true" or "on" => "100%",
+            "0" or "false" or "off" => "0",
+            _ => trimmed,
+        };
+    }
+
+    internal static string? GetWeightStreamingBudget(IReadOnlyDictionary<string, string>? trtOptions)
+    {
+        if (trtOptions is null
+            || !trtOptions.TryGetValue(OrtEpDynamicOptions.WeightStreamingBudgetKey, out string? budget)
+            || string.IsNullOrWhiteSpace(budget))
+        {
+            return null;
+        }
+
+        string trimmed = budget.Trim();
+        return string.Equals(trimmed, "0", StringComparison.Ordinal) ? null : trimmed;
+    }
+
+    internal static bool IsWeightStreamingEnabled(IReadOnlyDictionary<string, string>? trtOptions) =>
+        GetWeightStreamingBudget(trtOptions) is not null;
+
+    internal static string? GetWeightStreamingBudget(
+        ExecutionProviderKind selectedProviderKind,
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
+        selectedProviderKind is ExecutionProviderKind.TensorRTRtx
+            ? GetWeightStreamingBudget(BuildTensorRtRtxOptionsForTuning(
+                additionalTrtOptions, enableCudaGraph, tuning))
+            : null;
+
+    internal static SessionPoolKey WithWeightStreamingBudget(
+        SessionPoolKey key,
+        ExecutionProviderKind actualProvider,
+        string? budget)
+    {
+        bool supportsWeightStreaming =
+            actualProvider is ExecutionProviderKind.TensorRTRtx
+            && !string.IsNullOrWhiteSpace(budget);
+        return key with
+        {
+            SupportsWeightStreaming = supportsWeightStreaming,
+            WeightStreamingBudget = supportsWeightStreaming ? budget : null,
+        };
+    }
+
+    internal static bool IsWeightStreamingEnabled(
+        ExecutionProviderKind selectedProviderKind,
+        IReadOnlyDictionary<string, string>? additionalTrtOptions,
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        Trackdub.Contracts.Diagnostics.InferenceTuningValues? tuning = null) =>
+        GetWeightStreamingBudget(selectedProviderKind, additionalTrtOptions, enableCudaGraph, tuning) is not null;
+
+    internal static void ApplyPersistentContextMemoryOverride(
+        IDictionary<string, string> trtOptions,
+        string? overrideValue)
+    {
+        string? flag = ParseCudaGraphOverride(overrideValue);
+        if (flag is not null)
+        {
+            trtOptions["nv_persistent_context_memory"] = flag;
+        }
+    }
+
+    internal static void ApplyMaxWorkspaceOverride(
+        IDictionary<string, string> trtOptions,
+        string? overrideValueMb)
+    {
+        if (string.IsNullOrWhiteSpace(overrideValueMb))
+        {
+            return;
+        }
+
+        if (long.TryParse(overrideValueMb.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long megabytes)
+            && megabytes > 0
+            && megabytes <= long.MaxValue / (1024L * 1024L))
+        {
+            trtOptions["nv_max_workspace_size"] = (megabytes * 1024L * 1024L).ToString(CultureInfo.InvariantCulture);
+        }
+    }
     /// <summary>
     /// Diagnostic and A/B override for <c>enable_cuda_graph</c>: <c>on</c>, <c>1</c> or <c>true</c>, and
     /// <c>off</c>, <c>0</c> or <c>false</c> (case-insensitive), win over the call site and any caller
@@ -136,7 +264,9 @@ internal static partial class OnnxExecutionSessionFactory
 
     /// <summary>True when <c>TRACKDUB_TRT_RTX_CUDA_GRAPHS</c> is set to a value that overrides capture.</summary>
     internal static bool IsCudaGraphOverrideSet() =>
-        ParseCudaGraphOverride(Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable)) is not null;
+        ParseCudaGraphOverride(ResolveCudaGraphOverride(
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Current.EnableTensorRtRtxCudaGraphs,
+            Environment.GetEnvironmentVariable(CudaGraphsOverrideEnvironmentVariable))) is not null;
 
     private static void MergeAdditionalTensorRtRtxOptions(
         Dictionary<string, string> trtOptions,

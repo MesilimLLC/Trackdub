@@ -140,6 +140,7 @@ public sealed class RuntimeModelBootstrapService(
         int maxHashRetries = 2;
         HashVerificationResult? hashResult = null;
         string? hashFailureRelativePath = null;
+        IReadOnlyList<string> verifiedRelativePaths = [];
         string selectedEntryPath = ResolveModelFilePath(modelRootPath, selectedEntryRelativePath);
 
         for (int attempt = 0; attempt <= maxHashRetries; attempt++)
@@ -191,7 +192,7 @@ public sealed class RuntimeModelBootstrapService(
                     $"The downloaded model package did not include '{selectedEntryRelativePath}'.");
             }
 
-            (hashFailureRelativePath, hashResult) = await VerifyRequiredFilesAsync(
+            (hashFailureRelativePath, hashResult, verifiedRelativePaths) = await VerifyRequiredFilesAsync(
                 entry,
                 modelRootPath,
                 requiredFiles,
@@ -230,17 +231,8 @@ public sealed class RuntimeModelBootstrapService(
             logger?.LogInformation($"Hash verified for '{entry.ModelId}': {verifiedHashResult.ExpectedSha256}");
         }
 
-        FileFingerprint fingerprint = await fingerprintService
-            .ComputeAsync(selectedEntryPath, cancellationToken)
+        await RegisterVerifiedDownloadAsync(entry, (modelRootPath, selectedEntryPath), verifiedRelativePaths, cancellationToken)
             .ConfigureAwait(false);
-        await modelCacheRegistrar.RegisterAsync(
-            new LocalModelCacheRecord(
-                entry.ModelId,
-                modelRootPath,
-                string.IsNullOrWhiteSpace(entry.Revision) ? "main" : entry.Revision,
-                ModelDownloadManifestFiles.ResolveCacheIdentitySha256(entry, fingerprint.Sha256),
-                DateTimeOffset.UtcNow),
-            cancellationToken).ConfigureAwait(false);
 
         RequiredRuntimeModelStatus? remaining = await GetRequiredModelStatusAsync(request, cancellationToken).ConfigureAwait(false);
         return remaining ?? CreateStatus(
@@ -450,6 +442,7 @@ public sealed class RuntimeModelBootstrapService(
         int maxHashRetries = 2;
         HashVerificationResult? hashResult = null;
         string? hashFailureRelativePath = null;
+        IReadOnlyList<string> verifiedRelativePaths = [];
         string selectedEntryPath = ResolveModelFilePath(modelRootPath, selectedEntryRelativePath);
 
         for (int attempt = 0; attempt <= maxHashRetries; attempt++)
@@ -499,7 +492,7 @@ public sealed class RuntimeModelBootstrapService(
                     $"The downloaded model package did not include '{selectedEntryRelativePath}'.");
             }
 
-            (hashFailureRelativePath, hashResult) = await VerifyRequiredFilesAsync(
+            (hashFailureRelativePath, hashResult, verifiedRelativePaths) = await VerifyRequiredFilesAsync(
                 entry,
                 modelRootPath,
                 requiredFiles,
@@ -537,17 +530,8 @@ public sealed class RuntimeModelBootstrapService(
             logger?.LogInformation($"Hash verified for companion '{entry.ModelId}': {verifiedHashResult.ExpectedSha256}");
         }
 
-        FileFingerprint fingerprint = await fingerprintService
-            .ComputeAsync(selectedEntryPath, cancellationToken)
+        await RegisterVerifiedDownloadAsync(entry, (modelRootPath, selectedEntryPath), verifiedRelativePaths, cancellationToken)
             .ConfigureAwait(false);
-        await modelCacheRegistrar.RegisterAsync(
-            new LocalModelCacheRecord(
-                entry.ModelId,
-                modelRootPath,
-                string.IsNullOrWhiteSpace(entry.Revision) ? "main" : entry.Revision,
-                ModelDownloadManifestFiles.ResolveCacheIdentitySha256(entry, fingerprint.Sha256),
-                DateTimeOffset.UtcNow),
-            cancellationToken).ConfigureAwait(false);
 
         RequiredRuntimeModelStatus? remaining = await GetManifestCompanionModelStatusAsync(
             manifestAlias,
@@ -840,7 +824,27 @@ public sealed class RuntimeModelBootstrapService(
             .Where(relativePath => !File.Exists(ResolveModelFilePath(modelRootPath, relativePath)))
             .ToArray();
 
-    private async Task<(string RelativePath, HashVerificationResult Result)> VerifyRequiredFilesAsync(
+    private async Task RegisterVerifiedDownloadAsync(
+        BundledModelManifestEntry entry,
+        (string RootPath, string EntryPath) model,
+        IReadOnlyList<string> verifiedRelativePaths,
+        CancellationToken cancellationToken)
+    {
+        FileFingerprint fingerprint = await fingerprintService
+            .ComputeAsync(model.EntryPath, cancellationToken)
+            .ConfigureAwait(false);
+        await modelCacheRegistrar.RegisterVerifiedAsync(
+            new LocalModelCacheRecord(
+                entry.ModelId,
+                model.RootPath,
+                string.IsNullOrWhiteSpace(entry.Revision) ? "main" : entry.Revision,
+                ModelDownloadManifestFiles.ResolveCacheIdentitySha256(entry, fingerprint.Sha256),
+                DateTimeOffset.UtcNow),
+            verifiedRelativePaths,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<(string RelativePath, HashVerificationResult Result, IReadOnlyList<string> VerifiedRelativePaths)> VerifyRequiredFilesAsync(
         BundledModelManifestEntry entry,
         string modelRootPath,
         IReadOnlyList<string> requiredFiles,
@@ -860,7 +864,7 @@ public sealed class RuntimeModelBootstrapService(
             string filePath = ResolveModelFilePath(modelRootPath, normalizedRelativePath);
             if (!File.Exists(filePath))
             {
-                return (normalizedRelativePath, new HashVerificationResult(false, false, null, null, "Required model file is missing."));
+                return (normalizedRelativePath, new HashVerificationResult(false, false, null, null, "Required model file is missing."), []);
             }
 
             string? expectedHash = ModelDownloadManifestFiles.ResolveExpectedSha256(
@@ -881,7 +885,7 @@ public sealed class RuntimeModelBootstrapService(
                 .FirstOrDefault();
         if (firstFailure is { } failed)
         {
-            return (failed.Candidate.RelativePath, failed.Result);
+            return (failed.Candidate.RelativePath, failed.Result, []);
         }
 
         HashVerificationResult selectedEntryResult = results
@@ -891,7 +895,9 @@ public sealed class RuntimeModelBootstrapService(
         HashVerificationResult lastResult = results.Count == 0
             ? new(true, false, null, null, "No hash verification was required.")
             : results[^1].Result;
-        return (selectedRelativePath, selectedEntryResult.WasVerified ? selectedEntryResult : lastResult);
+        string[] verifiedRelativePaths = results.Where(item => item.Result.WasVerified)
+            .Select(item => item.Candidate.RelativePath).ToArray();
+        return (selectedRelativePath, selectedEntryResult.WasVerified ? selectedEntryResult : lastResult, verifiedRelativePaths);
     }
 
     private static string ResolveStatusRelativePath(

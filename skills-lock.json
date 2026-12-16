@@ -1,12 +1,94 @@
 {
   "version": 2,
   "skills": {
+    "ai-inference-deploy": {
+      "source": "intel/skills",
+      "sourceType": "github",
+      "skillPath": "skills/ai-inference-deploy/SKILL.md",
+      "computedHash": "a294c0c63fb2a8fb94b68e7d0cf298d4c6e4b87cdcf99695486d7f9bab489e7e"
+    },
     "gh-stack": {
       "source": "github/gh-stack",
       "commit": "80b6d6e910cc1b7eaa26b961d7721ade21084fed",
       "sourceType": "github",
       "skillPath": "skills/gh-stack/SKILL.md",
       "computedHash": "4ff26e30a0103af77552e5eebbabfbf80734fd23b1485f0c513a0b35a3126613"
+    },
+    "linux-perf": {
+      "source": "intel/skills",
+      "sourceType": "github",
+      "skillPath": "skills/linux-perf/SKILL.md",
+      "computedHash": "141df5af374f425c8ccc8d858b17a06ea6bd64546ecddc1e777ce5e710cd2936"
+    },
+    "openvino-gpu-run": {
+      "source": "intel/skills",
+      "commit": "9e4025f3d8debce7390e70c691c50af96cdd7e16",
+      "sourceType": "github",
+      "skillPath": "skills/openvino-gpu-run/SKILL.md",
+      "computedHash": "a33315c531467f847fcf54a6cd7bbea940df11839c068eabdd185862a3b8aceb"
+    },
+    "performance-patterns": {
+      "source": "intel/skills",
+      "sourceType": "github",
+      "skillPath": "skills/performance-patterns/SKILL.md",
+      "computedHash": "fbc03d29e217f2fb204707568ae40a9ead6be388997a79778195c6674f4c7f08"
+    },
+    "phoronix-test-suite": {
+      "source": "intel/skills",
+      "sourceType": "github",
+      "skillPath": "skills/phoronix-test-suite/SKILL.md",
+      "computedHash": "6bb52d57687186df7543a36fd50858c328d8f64f1b0389816706f420477650b6"
+    },
+    "torch-xpu-bench": {
+      "source": "intel/skills",
+      "commit": "9e4025f3d8debce7390e70c691c50af96cdd7e16",
+      "sourceType": "github",
+      "skillPath": "skills/torch-xpu-bench/SKILL.md",
+      "computedHash": "5e12d37ebf9d7907f0d68226bfa5aacd38b6d71d8d142bc8b901d06d376594ee"
+    },
+    "torch-xpu-profile": {
+      "source": "intel/skills",
+      "commit": "9e4025f3d8debce7390e70c691c50af96cdd7e16",
+      "sourceType": "github",
+      "skillPath": "skills/torch-xpu-profile/SKILL.md",
+      "computedHash": "c7073914d9038603ec181b727bcf888e6e3b9de1f8eed585783507ee66e73c55"
+    },
+    "torch-xpu-run": {
+      "source": "intel/skills",
+      "commit": "9e4025f3d8debce7390e70c691c50af96cdd7e16",
+      "sourceType": "github",
+      "skillPath": "skills/torch-xpu-run/SKILL.md",
+      "computedHash": "b13d4ac12624592191eb83d7d89cf7e1c70ea027372a894ee3232162151ee479"
+    },
+    "xpu-container-run": {
+      "source": "intel/skills",
+      "sourceType": "github",
+      "skillPath": "skills/xpu-container-run/SKILL.md",
+      "computedHash": "6d6031230141306fb32bcc432e574dcf01fd9cba07a127da21d9f9b3b92fd474"
+    },
+    "xpu-discover": {
+      "source": "intel/skills",
+      "sourceType": "github",
+      "skillPath": "skills/xpu-discover/SKILL.md",
+      "computedHash": "ec15717e639b6fb9f1562cc8af06ee5f12afa523648f641f4d196e15d6d92148"
+    },
+    "xpu-profile-unitrace": {
+      "source": "intel/skills",
+      "sourceType": "github",
+      "skillPath": "skills/xpu-profile-unitrace/SKILL.md",
+      "computedHash": "23895c2fc1ad98cc43a261483094a5975ee24fd34453e6b89180676f6858d8fd"
+    },
+    "xpu-runtime-preflight": {
+      "source": "intel/skills",
+      "sourceType": "github",
+      "skillPath": "skills/xpu-runtime-preflight/SKILL.md",
+      "computedHash": "5302986cc872f6f4c2f5ca40813d4f46322687f5d258f28fa3dbea613739eba8"
+    },
+    "xpu-system-setup": {
+      "source": "intel/skills",
+      "sourceType": "github",
+      "skillPath": "skills/xpu-system-setup/SKILL.md",
+      "computedHash": "e5caf394a48a70a5d3068a9b425a941e8730758f8bc374608f0b789374a1b28f"
     }
   }
 }

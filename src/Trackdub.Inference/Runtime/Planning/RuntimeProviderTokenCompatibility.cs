@@ -80,7 +80,7 @@ public static class RuntimeProviderTokenCompatibility
             "onnxruntime-dnnl" => provider is ExecutionProviderKind.Dnnl,
             "onnxruntime-directml" => provider is ExecutionProviderKind.DirectMl,
             "windows-ml" => provider is ExecutionProviderKind.DirectMl or ExecutionProviderKind.Migraphx
-                or ExecutionProviderKind.Qnn or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.VitisAi,
+                or ExecutionProviderKind.Qnn or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.VitisAi or ExecutionProviderKind.AmdGpu,
             "onnxruntime-cuda" or "python-cuda" => provider is ExecutionProviderKind.Cuda,
             "onnxruntime-tensorrt" => provider is ExecutionProviderKind.TensorRt,
             "tensorrt-rtx" or "trt-rtx" => provider is ExecutionProviderKind.TensorRTRtx,

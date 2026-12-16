@@ -1,4 +1,5 @@
 using Trackdub.Application.Transcripts;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
 
 namespace Trackdub.Application.Pipeline;
@@ -21,7 +22,10 @@ public sealed record StageWarmupRequest(
 public sealed record StageWarmupResult(
     bool Attempted,
     bool Succeeded,
-    string? Detail = null);
+    string? Detail = null)
+{
+    public StageModelResidency? ModelResidency { get; init; }
+}
 
 /// <summary>
 /// Warms the selected model/provider for an imminent runtime stage while its preceding
@@ -39,6 +43,15 @@ public interface IStageWarmupCoordinator
     /// residency capacity makes overlap safe.
     /// </summary>
     bool AllowsConcurrentWarmup => false;
+
+    /// <summary>
+    /// Resolves the model the stage will use without warming or loading it. A null result
+    /// means the upcoming model is unknown and idle residents must be preserved.
+    /// </summary>
+    Task<StageModelResidency?> ResolveModelResidencyAsync(
+        StageWarmupRequest request,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<StageModelResidency?>(null);
 
     Task<StageWarmupResult> WarmAsync(
         StageWarmupRequest request,

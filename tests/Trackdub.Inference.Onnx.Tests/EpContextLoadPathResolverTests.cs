@@ -12,6 +12,7 @@ namespace Trackdub.Inference.Onnx.Tests;
 /// identity is loaded a correctly stamped artifact must resolve — while a mismatched one
 /// still must not.
 /// </summary>
+[Collection(nameof(EpContextStateCollection))]
 public sealed class EpContextLoadPathResolverTests
 {
     private const string Driver = "32.0.16.1714";

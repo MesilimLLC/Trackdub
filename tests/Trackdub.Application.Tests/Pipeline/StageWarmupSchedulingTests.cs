@@ -1,6 +1,7 @@
 using Trackdub.Application.Dubbing;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Dubbing;
 using Trackdub.Domain;
 using Trackdub.Domain.StageRuns;
@@ -124,6 +125,113 @@ public class StageWarmupSchedulingTests
         await observe.WaitAsync(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
         Assert.False(warmup.Task.IsCompleted);
     }
+
+    [Fact]
+    public async Task RunScheduledStagesAsync_ReleasesIdleModelsAfterEachExecutedStage()
+    {
+        var events = new List<string>();
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr]),
+            new TestResidencyWarmupCoordinator(),
+            RecordingCallbacks(events, (_, _) => Task.FromResult<StageOutcome?>(null)),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            new[] { $"exec:{StageNames.Vad}", "release", $"exec:{StageNames.Asr}", "release" },
+            events);
+    }
+
+    [Fact]
+    public async Task RunScheduledStagesAsync_DefersIdleModelReleaseWhileNextWarmupIsPending()
+    {
+        var events = new List<string>();
+        var coordinator = new ControlledWarmupCoordinator(() => events.Add("warmup:start"));
+        var stageCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task run = DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr]),
+            coordinator,
+            RecordingCallbacks(
+                events,
+                (_, _) => Task.FromResult<StageOutcome?>(null),
+                async (stage, ct) =>
+                {
+                    if (stage == StageNames.Vad)
+                    {
+                        await coordinator.Started.Task.WaitAsync(ct).ConfigureAwait(false);
+                        events.Add($"exec:{stage}");
+                        stageCompleted.TrySetResult();
+                        return Succeeded(stage);
+                    }
+
+                    events.Add($"exec:{stage}");
+                    return Succeeded(stage);
+                }),
+            TestContext.Current.CancellationToken);
+
+        await stageCompleted.Task.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.False(run.IsCompleted);
+        Assert.Equal(new[] { "warmup:start", $"exec:{StageNames.Vad}" }, events);
+
+        coordinator.Release.TrySetResult(new StageWarmupResult(Attempted: true, Succeeded: true));
+        await run.WaitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            new[] { "warmup:start", $"exec:{StageNames.Vad}", "release", $"exec:{StageNames.Asr}", "release" },
+            events);
+    }
+
+    [Fact]
+    public async Task RunScheduledStagesAsync_ReleasesWhenPendingWarmupTargetIsGateSkipped()
+    {
+        var events = new List<string>();
+        var coordinator = new ControlledWarmupCoordinator(() => events.Add("warmup:start"));
+        coordinator.Release.TrySetResult(new StageWarmupResult(Attempted: true, Succeeded: true));
+
+        await DubbingPipelineEngine.RunScheduledStagesAsync(
+            Schedule([StageNames.Vad, StageNames.Asr, StageNames.Export]),
+            coordinator,
+            RecordingCallbacks(
+                events,
+                (stage, _) =>
+                {
+                    if (stage == StageNames.Asr)
+                    {
+                        // Gate skip: the Asr warmup is consumed and Asr never executes.
+                        coordinator.Release.TrySetResult(new StageWarmupResult(Attempted: true, Succeeded: true));
+                        return Task.FromResult<StageOutcome?>(Succeeded(stage));
+                    }
+
+                    return Task.FromResult<StageOutcome?>(null);
+                }),
+            TestContext.Current.CancellationToken);
+
+        // The pending warmup supplies the retained model at Vad's boundary. Skipping Asr
+        // then releases it before Export runs.
+        Assert.Equal(
+            new[] { "warmup:start", $"exec:{StageNames.Vad}", "release", "release", $"exec:{StageNames.Export}", "release" },
+            events);
+    }
+
+    private static DubbingPipelineEngine.StageCallbacks RecordingCallbacks(
+        List<string> events,
+        Func<string, CancellationToken, Task<StageOutcome?>> gateStageAsync,
+        Func<string, CancellationToken, Task<StageOutcome>>? executeStageAsync = null) =>
+        new(
+            gateStageAsync,
+            executeStageAsync ?? ((stage, _) =>
+            {
+                events.Add($"exec:{stage}");
+                return Task.FromResult(Succeeded(stage));
+            }),
+            _ => { },
+            Progress: null,
+            ReleaseIdleModelsAsync: _ =>
+            {
+                events.Add("release");
+                return Task.CompletedTask;
+            });
 
     private static StageOutcome Succeeded(string stageName) => new()
     {
@@ -379,24 +487,58 @@ public class StageWarmupSchedulingTests
 
         public List<StageWarmupRequest> Requests { get; } = [];
 
-        public Task<StageWarmupResult> WarmAsync(
+        public async Task<StageWarmupResult> WarmAsync(
             StageWarmupRequest request,
             CancellationToken cancellationToken = default)
         {
             Requests.Add(request);
             onStarted();
             Started.TrySetResult();
-            return Release.Task;
+            StageWarmupResult result = await Release.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return result with { ModelResidency = ResidencyFor(request.Stage) };
         }
+
+        public Task<StageModelResidency?> ResolveModelResidencyAsync(
+            StageWarmupRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<StageModelResidency?>(ResidencyFor(request.Stage));
     }
 
     private sealed class DelegateWarmupCoordinator(
         Func<StageWarmupRequest, Task<StageWarmupResult>> handler) : IStageWarmupCoordinator
     {
+        public async Task<StageWarmupResult> WarmAsync(
+            StageWarmupRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            StageWarmupResult result = await handler(request).ConfigureAwait(false);
+            return result with { ModelResidency = result.ModelResidency ?? ResidencyFor(request.Stage) };
+        }
+
+        public Task<StageModelResidency?> ResolveModelResidencyAsync(
+            StageWarmupRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<StageModelResidency?>(ResidencyFor(request.Stage));
+    }
+
+    private sealed class TestResidencyWarmupCoordinator : IStageWarmupCoordinator
+    {
         public Task<StageWarmupResult> WarmAsync(
             StageWarmupRequest request,
-            CancellationToken cancellationToken = default) => handler(request);
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new StageWarmupResult(true, true) { ModelResidency = ResidencyFor(request.Stage) });
+
+        public Task<StageModelResidency?> ResolveModelResidencyAsync(
+            StageWarmupRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<StageModelResidency?>(ResidencyFor(request.Stage));
     }
+
+    private static StageModelResidency ResidencyFor(RuntimeStage stage) => new(
+        stage.ToString(),
+        $"{stage}-model",
+        "default",
+        ExecutionProviderKind.Cpu);
 
     [Fact]
     public void ShouldStartConcurrentWarmup_RequiresCapacityAndNoPendingWarmup()

@@ -110,24 +110,35 @@ public static class TrackdubConfig
 
         try
         {
+            // Read only the summary fields this snapshot reports. Deserializing the full
+            // StudioSettings record here fails on real settings files: the persisted
+            // enum overrides are key strings ("genai", "max-performance", ...) that only
+            // JsonStudioSettingsService's tolerant converters understand.
             await using FileStream stream = File.OpenRead(settingsPath);
-            StudioSettings? settings = await JsonSerializer
-                .DeserializeAsync<StudioSettings>(stream, SettingsJsonOptions, cancellationToken)
+            using JsonDocument document = await JsonDocument
+                .ParseAsync(stream, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
+            JsonElement root = document.RootElement;
+            if (root.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+            {
+                return DefaultSnapshot(settingsFileExists: true);
+            }
 
-            settings ??= StudioSettings.Default;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new JsonException("Studio settings root must be a JSON object.");
+            }
 
-            IReadOnlyList<RecentProjectEntry> recentProjects = settings.RecentProjects
-                .Where(entry => Directory.Exists(entry.ProjectPath))
-                .ToList();
+            IReadOnlyList<RecentProjectEntry> recentProjects = ReadRecentProjects(root);
 
             return new PersistedSettingsSnapshot(
                 SettingsFileExists: true,
                 SettingsReadError: null,
                 RecentProjects: recentProjects,
-                DefaultSourceLanguage: settings.DefaultSourceLanguage,
-                DefaultTargetLanguage: settings.DefaultTargetLanguage,
-                ModelTierPreference: settings.ModelTierPreference);
+                DefaultSourceLanguage: ReadOptionalString(root, "defaultSourceLanguage"),
+                DefaultTargetLanguage: ReadOptionalString(root, "defaultTargetLanguage"),
+                ModelTierPreference: ReadOptionalString(root, "modelTierPreference")
+                    ?? StudioSettings.Default.ModelTierPreference);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -139,6 +150,81 @@ public static class TrackdubConfig
                 DefaultTargetLanguage: null,
                 ModelTierPreference: StudioSettings.Default.ModelTierPreference);
         }
+    }
+
+    private static PersistedSettingsSnapshot DefaultSnapshot(bool settingsFileExists) => new(
+        SettingsFileExists: settingsFileExists,
+        SettingsReadError: null,
+        RecentProjects: [],
+        DefaultSourceLanguage: null,
+        DefaultTargetLanguage: null,
+        ModelTierPreference: StudioSettings.Default.ModelTierPreference);
+
+    private static IReadOnlyList<RecentProjectEntry> ReadRecentProjects(JsonElement root)
+    {
+        if (!TryGetProperty(root, "recentProjects", out JsonElement value)
+            || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return [];
+        }
+
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            throw new JsonException("Studio settings 'recentProjects' must be an array.");
+        }
+
+        var projects = new List<RecentProjectEntry>();
+        foreach (JsonElement entry in value.EnumerateArray())
+        {
+            RecentProjectEntry? recent = entry.Deserialize<RecentProjectEntry>(SettingsJsonOptions);
+            if (recent is not null
+                && recent.ProjectPath is not null
+                && Directory.Exists(recent.ProjectPath))
+            {
+                projects.Add(recent);
+            }
+        }
+
+        return projects;
+    }
+
+    private static string? ReadOptionalString(JsonElement root, string propertyName)
+    {
+        if (!TryGetProperty(root, propertyName, out JsonElement value)
+            || value.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined)
+        {
+            return null;
+        }
+
+        return value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : throw new JsonException($"Studio settings '{propertyName}' must be a string.");
+    }
+
+    private static bool TryGetProperty(JsonElement obj, string name, out JsonElement value)
+    {
+        // JsonStudioSettingsService deserializes settings case-sensitively. Prefer exact-case
+        // matches, with the last duplicate winning like JsonSerializer, and use a case-insensitive
+        // match only when no exact-case property exists.
+        bool foundExact = false;
+        bool foundIgnoreCase = false;
+        value = default;
+        foreach (JsonProperty property in obj.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.Ordinal))
+            {
+                value = property.Value;
+                foundExact = true;
+            }
+            else if (!foundExact
+                && string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                foundIgnoreCase = true;
+            }
+        }
+
+        return foundExact || foundIgnoreCase;
     }
 
     private sealed record PersistedSettingsSnapshot(

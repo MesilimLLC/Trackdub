@@ -25,7 +25,8 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
         long estimatedMemoryMb,
         string modelRootPath,
         string? modelRevisionHash = null,
-        bool useOpenVinoCpuProxy = false)
+        bool useOpenVinoCpuProxy = false,
+        string? engineFamily = null)
     {
         ModelRootIdentity = modelRootIdentity;
         ModelId = modelId;
@@ -36,6 +37,7 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
         ModelRootPath = modelRootPath;
         ModelRevisionHash = modelRevisionHash;
         UseOpenVinoCpuProxy = useOpenVinoCpuProxy;
+        EngineFamily = NormalizeToken(engineFamily);
     }
 
     public string ModelRootIdentity { get; }
@@ -50,6 +52,9 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
 
     public bool UseOpenVinoCpuProxy { get; }
 
+    /// <summary>Planner engine family used to retain this external resident across stage boundaries.</summary>
+    public string? EngineFamily { get; }
+
     /// <summary>Normalized full model-root path; used only for native construction.</summary>
     internal string ModelRootPath { get; }
 
@@ -60,7 +65,8 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
         string? variant = null,
         int? deviceId = null,
         string? modelRevisionHash = null,
-        string? modelArtifactsHash = null)
+        string? modelArtifactsHash = null,
+        string? engineFamily = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelRootPath);
 
@@ -85,7 +91,8 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
             EstimateMemoryMb(normalized),
             normalized,
             revision,
-            provider is ExecutionProviderKind.OpenVino && OnnxExecutionSessionFactory.UseOpenVinoCpuProxy);
+            provider is ExecutionProviderKind.OpenVino && OnnxExecutionSessionFactory.UseOpenVinoCpuProxy,
+            engineFamily);
     }
 
     public static async Task<GenAiModelKey> CreateAsync(
@@ -95,7 +102,8 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
         string? variant = null,
         int? deviceId = null,
         string? modelRevisionHash = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? engineFamily = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelRootPath);
         string normalizedRoot = Path.GetFullPath(modelRootPath.Trim());
@@ -108,7 +116,8 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
             variant,
             deviceId,
             modelRevisionHash,
-            artifactHash);
+            artifactHash,
+            engineFamily);
     }
 
     private static async Task<string> HashModelArtifactsAsync(
@@ -220,18 +229,19 @@ internal sealed class GenAiModelKey : IEquatable<GenAiModelKey>
         && Provider == other.Provider
         && DeviceId == other.DeviceId
         && ModelRevisionHash == other.ModelRevisionHash
-        && UseOpenVinoCpuProxy == other.UseOpenVinoCpuProxy;
+        && UseOpenVinoCpuProxy == other.UseOpenVinoCpuProxy
+        && EngineFamily == other.EngineFamily;
 
     public override bool Equals(object? obj) => Equals(obj as GenAiModelKey);
 
     public override int GetHashCode() =>
         HashCode.Combine(
-            ModelRootIdentity, ModelId, Variant, Provider, DeviceId, ModelRevisionHash, UseOpenVinoCpuProxy);
+            ModelRootIdentity, ModelId, Variant, Provider, DeviceId, ModelRevisionHash, UseOpenVinoCpuProxy, EngineFamily);
 
     public override string ToString() =>
         $"{Provider}/{DeviceId?.ToString() ?? "-"}/{ModelId ?? "-"}/{Variant ?? "-"}/" +
         $"{(ModelRevisionHash is null ? "-" : ModelRevisionHash[..Math.Min(8, ModelRevisionHash.Length)])}" +
-        $"/{ModelRootIdentity[..8]}";
+        $"/{ModelRootIdentity[..8]}/{EngineFamily ?? "-"}";
 }
 
 /// <summary>
@@ -593,10 +603,24 @@ internal sealed class GenAiModelPool : IDisposable
 
             ExternalMemoryReservation? reservation = nonEvictingWarmup
                 ? await admissionPool
-                    .TryReserveExternalWithoutEvictionAsync(new(key.Provider, key.DeviceId, key.EstimatedMemoryMb, key.UseOpenVinoCpuProxy), cancellationToken)
+                    .TryReserveExternalWithoutEvictionAsync(new(
+                        key.Provider,
+                        key.DeviceId,
+                        key.EstimatedMemoryMb,
+                        key.UseOpenVinoCpuProxy,
+                        key.ModelId,
+                        key.Variant,
+                        key.EngineFamily), cancellationToken)
                     .ConfigureAwait(false)
                 : await admissionPool
-                    .ReserveExternalAsync(new(key.Provider, key.DeviceId, key.EstimatedMemoryMb, key.UseOpenVinoCpuProxy), cancellationToken)
+                    .ReserveExternalAsync(new(
+                        key.Provider,
+                        key.DeviceId,
+                        key.EstimatedMemoryMb,
+                        key.UseOpenVinoCpuProxy,
+                        key.ModelId,
+                        key.Variant,
+                        key.EngineFamily), cancellationToken)
                     .ConfigureAwait(false);
             if (reservation is null)
             {

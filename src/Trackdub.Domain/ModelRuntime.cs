@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Trackdub.Domain;
 
 public sealed record ModelLanguagePair(string SourceLanguage, string TargetLanguage);
@@ -34,7 +36,8 @@ public sealed record LocalModelCacheRecord
 
     public bool IntegrityFailed { get; init; }
 
-    public IReadOnlyList<string> FailedOptionalArtifactPaths { get; init; } = [];
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? FailedOptionalArtifactPaths { get; init; }
 
     public IReadOnlyList<LocalModelVariantRecord> Variants { get; init; } = [];
 }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Application.Pipeline;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Runtime.Planning;
@@ -48,7 +49,8 @@ public sealed class ResidentWarmupService : IResidentWarmupService
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (IsDisabled(readEnvironment(IResidentWarmupService.DisableEnvironmentVariable)))
+        if (TrackdubEnvironmentVariables.IsDisabledValue(
+                readEnvironment(IResidentWarmupService.DisableEnvironmentVariable)))
         {
             return new ResidentWarmupReport(
                 Skipped: true,
@@ -160,8 +162,4 @@ public sealed class ResidentWarmupService : IResidentWarmupService
             .ConfigureAwait(false);
         return new ResidentProviderBootstrapOutcome(provider, result.IsRequestFulfilled, result.FailureReason ?? result.Detail);
     }
-
-    private static bool IsDisabled(string? value) =>
-        value is not null
-        && (value.Trim() == "0" || value.Trim().Equals("false", StringComparison.OrdinalIgnoreCase));
 }

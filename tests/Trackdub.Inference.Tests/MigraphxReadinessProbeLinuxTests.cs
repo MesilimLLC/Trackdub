@@ -94,6 +94,8 @@ public sealed class MigraphxReadinessProbeLinuxTests
 
         public bool IsCudaOrtProviderAvailable() => false;
 
+        public bool IsCudaCuDnn9Available() => true;
+
         public bool IsMigraphxOrtProviderAvailable() => ortListed;
     }
 }

@@ -10,7 +10,7 @@ public static class ModelArtifactIntegrity
         }
 
         string? failedArtifact = requiredFiles.Select(NormalizePath)
-            .FirstOrDefault(path => record.FailedOptionalArtifactPaths.Contains(path, StringComparer.OrdinalIgnoreCase));
+            .FirstOrDefault(path => record.FailedOptionalArtifactPaths?.Contains(path, StringComparer.OrdinalIgnoreCase) == true);
         return failedArtifact is null ? null
             : $"Cached model '{record.ModelId}' file '{failedArtifact}' failed integrity verification. Re-download the affected variant.";
     }

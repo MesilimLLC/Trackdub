@@ -3,6 +3,7 @@ using Trackdub.Contracts.Serving;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Serving;
+using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.Tests.Serving;
 
@@ -234,6 +235,29 @@ public sealed class ResidentInferenceHostTests : IDisposable
             new ResidentModelSpec("id", modelPath), TestContext.Current.CancellationToken);
 
         Assert.Equal("dnnl", info.RequestedProvider);
+    }
+
+    [Fact]
+    public void AutomaticResidentWarmup_ExcludesOptInAmdGpu()
+    {
+        IReadOnlyList<ExecutionProviderKind> available = ExecutionProviderProbeOrder.InProcessAvailable(
+            [new(ExecutionProviderKind.AmdGpu, true), new(ExecutionProviderKind.Cpu, true)]);
+
+        Assert.Equal([ExecutionProviderKind.Cpu], available);
+    }
+
+    [Fact]
+    public async Task AutoProvider_DoesNotSelectAnAvailableOptInAmdGpu()
+    {
+        using ResidentInferenceHost host = CreateHost(
+            available: [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu]);
+
+        ResidentModelInfo info = await host.LoadAsync(
+            new ResidentModelSpec("id", modelPath), TestContext.Current.CancellationToken);
+
+        Assert.Equal("cpu", info.RequestedProvider);
+        Assert.Equal("cpu", info.SelectedProvider);
+        Assert.Empty(info.FallbackChain);
     }
 
     [Fact]

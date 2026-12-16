@@ -1,5 +1,6 @@
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
+using Trackdub.Domain;
 using Trackdub.Inference.Onnx.DeepFilterNet;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
@@ -30,7 +31,23 @@ internal sealed class ResolvingSpeechAudioEnhancementService(
                 paths?.RootDirectory ?? string.Empty);
         }
 
-        return await new DeepFilterNetEnhancementEngine(paths)
+        // Hardware selection arrives on the request options (per-run pin from the
+        // generation stage, or the settings-derived override/global preference the
+        // stage handler resolved). No preference keeps the historical CPU path.
+        ExecutionProviderKind? preferred = request.Options?.PreferredExecutionProvider;
+        if (preferred is { } kind && !Enum.IsDefined(kind))
+        {
+            preferred = null;
+        }
+
+        bool requirePreferred = preferred is not null
+            && request.Options?.RequirePreferredExecutionProvider == true;
+
+        return await new DeepFilterNetEnhancementEngine(
+                paths,
+                provider: preferred ?? ExecutionProviderKind.Cpu,
+                requirePreferredProvider: requirePreferred,
+                hasExplicitProviderPreference: preferred is not null)
             .EnhanceAsync(request, cancellationToken)
             .ConfigureAwait(false);
     }

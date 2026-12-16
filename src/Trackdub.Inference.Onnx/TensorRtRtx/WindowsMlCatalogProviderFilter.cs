@@ -1,4 +1,5 @@
 using Trackdub.Inference.Runtime.TensorRtRtx;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 
 namespace Trackdub.Inference.Onnx.TensorRtRtx;
 
@@ -14,5 +15,7 @@ internal static class WindowsMlCatalogProviderFilter
         string.Equals(
             providerName,
             TensorRtRtxProviderConstants.PluginOrtExecutionProviderName,
-            StringComparison.OrdinalIgnoreCase);
+            StringComparison.OrdinalIgnoreCase) ||
+        // AMDGPU acquisition needs a dedicated opt-in, not the bulk download path.
+        string.Equals(providerName, AmdGpuProviderConstants.OrtExecutionProviderName, StringComparison.OrdinalIgnoreCase);
 }

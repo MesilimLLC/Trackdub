@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Linq;
 using Microsoft.ML.OnnxRuntime;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
@@ -21,6 +22,16 @@ internal sealed partial class InferenceSessionPool
     /// </summary>
     /// <returns>The number of idle entries that were evicted and disposed.</returns>
     public async Task<int> EvictAllIdleAsync(CancellationToken cancellationToken = default)
+        => await EvictIdleExceptAsync(retainedModel: null, cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Evicts every idle pooled session except sessions matching the model needed by the
+    /// upcoming pipeline stage. Sessions currently leased out remain until released.
+    /// </summary>
+    /// <returns>The number of idle entries that were evicted and disposed.</returns>
+    public async Task<int> EvictIdleExceptAsync(
+        StageModelResidency? retainedModel,
+        CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
 
@@ -35,6 +46,11 @@ internal sealed partial class InferenceSessionPool
             foreach (SessionPoolKey key in entries.Keys.ToArray())
             {
                 cancellationToken.ThrowIfCancellationRequested();
+
+                if (MatchesResidency(key, retainedModel))
+                {
+                    continue;
+                }
 
                 if (TryRemovePooledEntry(key, toDispose))
                 {
@@ -51,6 +67,48 @@ internal sealed partial class InferenceSessionPool
 
         return count;
     }
+
+    private static bool MatchesResidency(SessionPoolKey key, StageModelResidency? retainedModel)
+    {
+        if (retainedModel is null || !MatchesFamily(key.EngineFamily, retainedModel.EngineFamily))
+        {
+            return false;
+        }
+
+        bool sameProvider = key.Provider == retainedModel.ExecutionProvider;
+
+        // A stage may run CPU sidecar graphs (for example a preprocessor or text encoder) next to an
+        // accelerator-backed primary graph. A sidecar belongs to the retained model only when its key
+        // names that model; an unnamed sidecar could belong to another model of the same family.
+        bool cpuSidecar = !sameProvider && key.Provider == ExecutionProviderKind.Cpu;
+        if (!sameProvider && !cpuSidecar)
+        {
+            return false;
+        }
+
+        // Some multi-graph factories intentionally omit model/variant metadata from every graph key.
+        // For a matching family and the retained provider, missing discriminators stay eligible for
+        // retention because their path still identifies the concrete graph.
+        bool requireNamed = cpuSidecar;
+        return DiscriminatorMatches(key.ModelId, retainedModel.ModelId, requireNamed)
+            && DiscriminatorMatches(key.Variant, retainedModel.Variant, requireNamed);
+    }
+
+    private static bool DiscriminatorMatches(string? keyValue, string? retainedValue, bool requireNamed) =>
+        keyValue is null
+            ? !requireNamed || retainedValue is null
+            : string.Equals(keyValue, retainedValue, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Planner families name a model; pooled graphs may use a "{family}-{graph}" family
+    /// (for example spleeter-vocals) so a graph family belongs to its planner family.
+    /// </summary>
+    private static bool MatchesFamily(string keyFamily, string retainedFamily) =>
+        string.Equals(keyFamily, retainedFamily, StringComparison.OrdinalIgnoreCase)
+        || (keyFamily.Length > retainedFamily.Length
+            && keyFamily.StartsWith(retainedFamily, StringComparison.OrdinalIgnoreCase)
+            && keyFamily[retainedFamily.Length] == '-');
+
     /// <summary>
     /// Evicts all idle pool entries whose <see cref="SessionPoolKey.EngineFamily"/> matches
     /// <paramref name="engineFamily"/> and, when specified, whose
@@ -170,12 +228,22 @@ internal sealed partial class InferenceSessionPool
         {
             ObjectDisposedException.ThrowIf(disposed, this);
 
-            // Compute current total estimated VRAM of idle sessions
-            long currentVram = entries.Sum(kvp => kvp.Value.IsIdle ? kvp.Key.EstimatedVramMb : 0);
+            // Capture one stable reservation per entry. Weight restoration and shrinking are
+            // serialized by creationLock, so the same value is used for the total and its
+            // later subtraction even if a lease races the idle snapshot.
+            var idleSnapshot = IdleEntriesOldestFirst()
+                .Select(pair => (
+                    pair.Key,
+                    pair.Value,
+                    ReservationMb: pair.Value.GetReservationMb(
+                        ResolveReservationMb(pair.Key),
+                        allowShrunkReservation: false)))
+                .ToList();
+            long currentVram = idleSnapshot.Sum(item => item.ReservationMb);
             if (currentVram <= targetVramMb)
                 return 0;
 
-            foreach (var (key, entry) in IdleEntriesOldestFirst())
+            foreach ((SessionPoolKey key, PoolEntry entry, long reservationMb) in idleSnapshot)
             {
                 if (currentVram <= targetVramMb)
                 {
@@ -186,10 +254,13 @@ internal sealed partial class InferenceSessionPool
 
                 if (!TryRemoveGatedEntry(key, entry, toDispose))
                 {
+                    // It stopped being idle (or was removed) since the snapshot. Keep the
+                    // remaining target relative to the current idle set.
+                    currentVram -= reservationMb;
                     continue;
                 }
 
-                currentVram -= key.EstimatedVramMb;
+                currentVram -= reservationMb;
                 count++;
             }
         }
@@ -280,14 +351,95 @@ internal sealed partial class InferenceSessionPool
 
         return null;
     }
-    private (SessionPoolKey? Key, PoolEntry? Entry) FindOldestIdle(AdmissionBucket? onlyBucket, long? recentCutoff)
+    private PoolEntry? TryShrinkLruIdle(
+        AdmissionBucket? onlyBucket = null,
+        IReadOnlySet<PoolEntry>? excludedEntries = null)
+    {
+        long now = Environment.TickCount64;
+        long recentCutoff = now - RecentReleaseWindowMs;
+
+        bool Filter(PoolEntry entry) =>
+            entry.CanShrinkWeightStreaming
+            && (excludedEntries is null || !excludedEntries.Contains(entry))
+            && ComputeShrunkReservationMb(entry.FullReservationMb) < entry.FullReservationMb;
+
+        (SessionPoolKey? candidateKey, PoolEntry? candidateEntry) =
+            FindOldestIdle(onlyBucket, recentCutoff, Filter);
+        if (candidateEntry is null)
+        {
+            (candidateKey, candidateEntry) = FindOldestIdle(onlyBucket, recentCutoff: null, Filter);
+        }
+
+        if (candidateEntry is null || candidateKey is null)
+        {
+            return null;
+        }
+
+        if (!entries.TryGetValue(candidateKey, out PoolEntry? entry) || !TryAcquireGate(entry))
+        {
+            return null;
+        }
+
+        try
+        {
+            if (entry.IsEvicted || disposed || !entry.CanShrinkWeightStreaming)
+            {
+                return null;
+            }
+
+            long fullMb = ResolveReservationMb(candidateKey);
+            long shrunkMb = ComputeShrunkReservationMb(fullMb);
+            if (shrunkMb >= fullMb)
+            {
+                return null;
+            }
+
+            bool shrinkSucceeded;
+            try
+            {
+                shrinkSucceeded = setWeightStreamingBudget(entry.Session, WeightStreamingShrunkBudget);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"Shrinking TensorRT-RTX weight streaming failed: {ex.Message}");
+                return null;
+            }
+
+            if (!shrinkSucceeded)
+            {
+                return null;
+            }
+
+            // Keep the fixed runtime/activation allowance plus the minimum streaming budget.
+            // Reservation-only admission still uses the full estimate; only a fresh process
+            // GPU observation permits this reduced estimate to be used.
+            entry.MarkWeightShrunk(shrunkMb);
+            return entry;
+        }
+        finally
+        {
+            entry.ReleaseGateWithoutTouchingLru();
+        }
+    }
+
+    private static long ComputeShrunkReservationMb(long fullReservationMb) =>
+        Math.Min(
+            Math.Max(1L, fullReservationMb),
+            WeightStreamingRuntimeAllowanceMb + WeightStreamingMinimumBudgetAllowanceMb);
+
+    private (SessionPoolKey? Key, PoolEntry? Entry) FindOldestIdle(
+        AdmissionBucket? onlyBucket,
+        long? recentCutoff,
+        Func<PoolEntry, bool>? extraFilter = null)
     {
         SessionPoolKey? candidateKey = null;
         PoolEntry? candidateEntry = null;
         long candidateLastReleasedTicks = long.MaxValue;
         foreach (KeyValuePair<SessionPoolKey, PoolEntry> pair in entries)
         {
-            if (!IsIdleCandidate(pair.Value, onlyBucket, recentCutoff))
+            if (!IsIdleCandidate(pair.Value, onlyBucket, recentCutoff)
+                || (extraFilter is not null && !extraFilter(pair.Value)))
             {
                 continue;
             }

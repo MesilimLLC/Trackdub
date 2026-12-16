@@ -8,8 +8,9 @@ namespace Trackdub.Inference.Runtime.Planning;
 /// </summary>
 public static class ExecutionProviderProbeOrder
 {
-    public static IReadOnlyList<ExecutionProviderKind> Global =>
-        Milestone5PlanningPolicy.SupportedProvidersThisMilestone;
+    // AMDGPU is available to explicit pins, not to automatic resident serving or warmup.
+    public static IReadOnlyList<ExecutionProviderKind> Global { get; } =
+        [.. Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Where(static provider => provider is not ExecutionProviderKind.AmdGpu)];
 
     /// <summary>
     /// Discovered providers that this process can use for any model, in <see cref="Global"/>

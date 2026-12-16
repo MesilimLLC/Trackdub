@@ -407,7 +407,7 @@ internal static class CliParseHelpers
             ExecutionProviderKind.DirectMl or
             ExecutionProviderKind.OpenVinoCatalog or
             ExecutionProviderKind.Qnn or
-            ExecutionProviderKind.VitisAi => BuildHasWindowsMlRoutes,
+            ExecutionProviderKind.VitisAi or ExecutionProviderKind.AmdGpu => BuildHasWindowsMlRoutes,
             ExecutionProviderKind.Migraphx => BuildHasWindowsMlRoutes || OperatingSystem.IsLinux(),
             ExecutionProviderKind.CoreMl => OperatingSystem.IsMacOS(),
             _ => true,

@@ -65,7 +65,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         // stage leases next. The lease keeps the shared Model exclusive for the probe.
         GenAiModelKey key = await GenAiModelKey.CreateAsync(
             genAiRoot, request.ExecutionProvider, request.ModelId, request.Variant, deviceId: null,
-            modelRevisionHash: request.ModelRevisionHash, cancellationToken: cancellationToken).ConfigureAwait(false);
+            modelRevisionHash: request.ModelRevisionHash, cancellationToken: cancellationToken,
+            engineFamily: request.EngineFamily).ConfigureAwait(false);
         using GenAiModelLease lease = await GetGenAiLeaseForSmokeAsync(
             key, request.NonEvictingWarmup, cancellationToken).ConfigureAwait(false);
         using IDisposable? executionAdmission = await CpuExecutionAdmission.Shared
@@ -110,7 +111,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         // resident model and exercises the real audio+generation profile on silence.
         GenAiModelKey key = await GenAiModelKey.CreateAsync(
             genAiRoot, request.ExecutionProvider, request.ModelId, request.Variant, deviceId: null,
-            modelRevisionHash: request.ModelRevisionHash, cancellationToken: cancellationToken).ConfigureAwait(false);
+            modelRevisionHash: request.ModelRevisionHash, cancellationToken: cancellationToken,
+            engineFamily: request.EngineFamily).ConfigureAwait(false);
         using GenAiModelLease lease = await GetGenAiLeaseForSmokeAsync(
             key, request.NonEvictingWarmup, cancellationToken).ConfigureAwait(false);
         using IDisposable? executionAdmission = await CpuExecutionAdmission.Shared

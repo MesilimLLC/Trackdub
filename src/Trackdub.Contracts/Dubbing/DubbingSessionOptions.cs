@@ -52,6 +52,14 @@ public sealed record DubbingSessionOptions
     public IReadOnlyDictionary<string, string>? ExecutionProviderPreferences { get; init; }
 
     /// <summary>
+    /// Releases idle pooled sessions and idle external model residents after each executed
+    /// stage, so the next stage starts from free accelerator memory. Defaults on only when the
+    /// TRACKDUB_EJECT_IDLE_MODELS_BETWEEN_STAGES environment variable is "1".
+    /// </summary>
+    public bool EjectIdleModelsBetweenStages { get; init; } =
+        Environment.GetEnvironmentVariable("TRACKDUB_EJECT_IDLE_MODELS_BETWEEN_STAGES") == "1";
+
+    /// <summary>
     /// When true, <see cref="ExecutionProviderPreferences"/> pins are required: a stage
     /// whose pinned provider cannot be used fails instead of silently falling back.
     /// Defaults to false (pins act as preferences).

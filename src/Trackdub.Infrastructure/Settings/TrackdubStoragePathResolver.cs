@@ -79,46 +79,102 @@ public static class TrackdubStoragePathResolver
         };
     }
 
+    /// <summary>
+    /// Copies cached records to the new model-cache directory (cancellable) and then moves the
+    /// migration marker, all under the state lock. Cancellation is honoured until the copy
+    /// finishes; the marker move is not cancellable, and a cancelled or failed copy leaves the
+    /// marker untouched so the copy is repeatable.
+    /// </summary>
     public static void MigrateModelCacheIfChanged(
         TrackdubStorageOptions roots,
         CancellationToken cancellationToken = default)
     {
+        using IDisposable retained = BeginModelCacheMigration(roots, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs the migration of <see cref="MigrateModelCacheIfChanged"/> and returns with the source
+    /// and destination index locks still held, so an install registering a model cannot write the
+    /// old index between the copy and whatever the caller publishes next. The caller disposes the
+    /// result once the new directory is published (settings.json written).
+    /// </summary>
+    internal static IDisposable BeginModelCacheMigration(
+        TrackdubStorageOptions roots,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(roots);
-        string statePath = Path.Join(roots.UserDataRoot, "model-cache-directory.txt");
+        FileInfo marker = GetModelCacheMarker(new DirectoryInfo(roots.UserDataRoot));
         using FileStream stateLock = LocalModelCacheRecordStore.AcquireFileLockAsync(
-            statePath + ".lock", cancellationToken).GetAwaiter().GetResult();
+            marker.FullName + ".lock", cancellationToken).GetAwaiter().GetResult();
         string defaultDirectory = Path.Join(roots.UserCacheRoot, "model-cache");
-        bool stateExists = File.Exists(statePath);
-        string previousDirectory = stateExists ? File.ReadAllText(statePath) : defaultDirectory;
+        string? savedDirectory = ReadModelCacheMarker(marker);
+        string previousDirectory = savedDirectory ?? defaultDirectory;
         string destinationDirectory = roots.ExplicitModelCacheDirectory ?? defaultDirectory;
         bool invalidState = string.IsNullOrWhiteSpace(previousDirectory) || !Path.IsPathFullyQualified(previousDirectory);
         if (invalidState)
         {
             previousDirectory = destinationDirectory;
         }
-        if (!LocalModelCacheRecordStore.RootsEqual(previousDirectory, destinationDirectory))
-        {
-            var previousPaths = new TrackdubStoragePaths(roots with { ExplicitModelCacheDirectory = previousDirectory });
-            var store = new LocalModelCacheRecordStore(previousPaths);
-            store.CopyRecordsToDirectoryAsync(new DirectoryInfo(destinationDirectory), cancellationToken).GetAwaiter().GetResult();
-        }
-        else if (stateExists && !invalidState)
-        {
-            return;
-        }
-
-        string tempPath = statePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        IDisposable retained = new NoopDisposable();
         try
         {
-            File.WriteAllText(tempPath, destinationDirectory);
-            File.Move(tempPath, statePath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(tempPath))
+            if (!LocalModelCacheRecordStore.RootsEqual(previousDirectory, destinationDirectory))
             {
-                File.Delete(tempPath);
+                var previousPaths = new TrackdubStoragePaths(roots with { ExplicitModelCacheDirectory = previousDirectory });
+                var store = new LocalModelCacheRecordStore(previousPaths);
+                retained = store.CopyRecordsRetainingLocksAsync(new DirectoryInfo(destinationDirectory), cancellationToken).GetAwaiter().GetResult();
             }
+            else if (savedDirectory is not null && !invalidState)
+            {
+                return retained;
+            }
+
+            string tempPath = marker.FullName + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tempPath, destinationDirectory);
+                File.Move(tempPath, marker.FullName, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+
+            return retained;
+        }
+        catch
+        {
+            retained.Dispose();
+            throw;
+        }
+    }
+
+    internal static FileInfo GetModelCacheMarker(DirectoryInfo userDataRoot) =>
+        new(Path.Join(userDataRoot.FullName, "model-cache-directory.txt"));
+
+    internal static string? ReadModelCacheMarker(FileInfo marker)
+    {
+        try
+        {
+            // Readers can keep using the old marker while migration atomically replaces it.
+            using var stream = new FileStream(marker.FullName, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private sealed class NoopDisposable : IDisposable
+    {
+        public void Dispose()
+        {
         }
     }
 

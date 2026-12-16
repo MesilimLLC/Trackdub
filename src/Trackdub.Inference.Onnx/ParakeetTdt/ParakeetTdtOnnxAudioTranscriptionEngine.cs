@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -44,6 +45,70 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
         ["trt_profile_opt_shapes"] = "audio_signal:1x128x500,length:1",
         ["trt_profile_max_shapes"] = "audio_signal:1x128x3000,length:1",
     };
+
+    private static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> DecoderTrtOptionsCache =
+        new(StringComparer.OrdinalIgnoreCase);
+
+    internal static IReadOnlyDictionary<string, string> BuildTrtDecoderOptions(string decoderModelPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(decoderModelPath);
+        string fullPath = Path.GetFullPath(decoderModelPath);
+        // Include the content digest so a model repaired or replaced at the same path gets a
+        // fresh profile instead of reusing the previous export's hidden/state dimensions.
+        string cacheKey = string.Concat(fullPath, "\n", SessionPoolKey.HashModelContent(fullPath) ?? "path-identity");
+        return DecoderTrtOptionsCache.GetOrAdd(cacheKey, _ => ReadTrtDecoderOptions(fullPath));
+    }
+
+    private static IReadOnlyDictionary<string, string> ReadTrtDecoderOptions(string path)
+    {
+        using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_DISABLE_ALL };
+        using InferenceSession session = new(path, options);
+        IReadOnlyDictionary<string, NodeMetadata> meta = session.InputMetadata;
+        int[] encoderDims = meta.TryGetValue("encoder_outputs", out NodeMetadata? encMeta)
+            ? encMeta.Dimensions
+            : [];
+        int[] stateDims = meta.TryGetValue("input_states_1", out NodeMetadata? stateMeta)
+            ? stateMeta.Dimensions
+            : [];
+        return BuildTrtDecoderOptions(encoderDims, stateDims);
+    }
+
+    internal static IReadOnlyDictionary<string, string> BuildTrtDecoderOptions(int[] encoderDims, int[] stateDims)
+    {
+        int encoderHidden = encoderDims.Length >= 2 && encoderDims[1] > 0 ? encoderDims[1] : 1024;
+        int stateLayers = stateDims.Length >= 1 && stateDims[0] > 0 ? stateDims[0] : 2;
+        int stateHidden = stateDims.Length >= 3 && stateDims[2] > 0 ? stateDims[2] : 640;
+
+        string shapes =
+            $"encoder_outputs:1x{encoderHidden}x1,"
+            + "targets:1x1,"
+            + "target_length:1,"
+            + $"input_states_1:{stateLayers}x1x{stateHidden},"
+            + $"input_states_2:{stateLayers}x1x{stateHidden}";
+        return new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // Measured on RTX 5070 (bounded decoder_joint): -15.1% p50, -40.5% p95, +78.5% throughput.
+            // Process-isolated dedicated GPU memory (PDH "GPU Process Memory\Dedicated Usage")
+            // peaked at 288.9 MiB and held 275.5 MiB steady with and without this option, so the
+            // persistent context adds no measurable peak VRAM here (delta within 0.5 MiB). The
+            // existing per-graph allowance therefore covers this option's contribution; process-GPU
+            // observation still charges the baseline estimate's shortfall when available. Re-measure
+            // if a future export/profile grows the context materially.
+            // Classic TRT builder strips nv_* keys via ApplyCallerClassicTensorRtOptions.
+            ["nv_persistent_context_memory"] = "1",
+            ["trt_profile_min_shapes"] = shapes,
+            ["trt_profile_opt_shapes"] = shapes,
+            ["trt_profile_max_shapes"] = shapes,
+        };
+    }
+
+    /// <summary>TRT profiles are only consumed by TensorRT providers; building them for CPU/CUDA
+    /// would open the decoder model for no benefit and could fail an otherwise valid run.</summary>
+    internal static IReadOnlyDictionary<string, string>? BuildTrtDecoderOptionsForProvider(
+        ExecutionProviderKind provider, string decoderModelPath) =>
+        provider is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt
+            ? BuildTrtDecoderOptions(decoderModelPath)
+            : null;
 
     private readonly IRuntimePlanner runtimePlanner = runtimePlanner ?? throw new ArgumentNullException(nameof(runtimePlanner));
     private readonly BenchmarkModelPathResolver modelPathResolver = modelPathResolver ?? throw new ArgumentNullException(nameof(modelPathResolver));
@@ -115,12 +180,26 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
         // Pooled so repeated transcription calls do not rebuild the session every time.
         // Smoke warms this same key ("parakeet-tdt-preprocessor").
         using OnnxExecutionSessionFactory.SingleSessionLease preprocessor = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "parakeet-tdt-preprocessor", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, paths.PreprocessorPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "parakeet-tdt-preprocessor", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken, ModelId = plan.ModelId, Variant = plan.Variant }, paths.PreprocessorPath)
             .ConfigureAwait(false);
         using OnnxExecutionSessionFactory.NemotronAsrSessionLease sessions = await OnnxExecutionSessionFactory
-            .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = EngineFamilyName, Provider = plan.ExecutionProvider.Value, HasExplicitProviderPreference = plan.HasExplicitProviderPreference, CancellationToken = cancellationToken, ModelId = plan.ModelId, Variant = plan.Variant, AdditionalTrtEncoderOptions = TrtEncoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = paths.EncoderPath, Decoder = paths.DecoderJointPath })
+            .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
+            {
+                EngineFamily = EngineFamilyName,
+                Provider = plan.ExecutionProvider.Value,
+                HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
+                CancellationToken = cancellationToken,
+                ModelId = plan.ModelId,
+                Variant = plan.Variant,
+                AdditionalTrtEncoderOptions = TrtEncoderOptions,
+                AdditionalTrtDecoderOptions = BuildTrtDecoderOptionsForProvider(plan.ExecutionProvider.Value, paths.DecoderJointPath),
+            }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = paths.EncoderPath, Decoder = paths.DecoderJointPath })
             .ConfigureAwait(false);
-        var decoder = new ParakeetTdtGreedyDecoder(sessions.DecoderJointSession, vocab, plan.ExecutionProvider);
+        // SelectedProvider is the effective (post-fallback) provider; never substitute the
+        // requested plan provider, or a TRT-RTX request that fell back would be mislabelled
+        // and the decoder would attempt device-bound runs on a non-TRT session.
+        ExecutionProviderKind? effectiveProvider = ParakeetTdtGreedyDecoder.ResolveProviderHint(sessions.SelectedProvider);
+        using var decoder = new ParakeetTdtGreedyDecoder(sessions.DecoderJointSession, vocab, effectiveProvider);
 
         SpeechRegion[] ordered = regions
             .Where(static r => r.EndSeconds > r.StartSeconds)

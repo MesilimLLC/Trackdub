@@ -2,6 +2,7 @@ using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Composition.Runtime;
 using Trackdub.Domain;
+using Trackdub.Infrastructure.Persistence.Repositories;
 using Trackdub.Infrastructure.Settings;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
@@ -514,7 +515,14 @@ public sealed class RuntimeModelBootstrapServiceTests : IDisposable
             CreatePlan(StageRuntimePlanStatus.DownloadRequired),
             CreatePlan(StageRuntimePlanStatus.Ready, expectedEntryPath));
         var downloader = new RecordingModelDownloader();
-        var registrar = new RecordingModelCacheRegistrar();
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        string modelRoot = Path.Join(storagePaths.ModelCacheDirectory, "example", "model");
+        var prior = new LocalModelCacheRecord("example/model", modelRoot, "main", knownSha256, DateTimeOffset.UtcNow)
+        {
+            FailedOptionalArtifactPaths = ["onnx/model_q4.onnx", "onnx/model_q4.onnx_data"]
+        };
+        await store.SaveAsync([prior], TestContext.Current.CancellationToken);
+        var registrar = new LocalModelCacheRegistrar(store);
         var service = new RuntimeModelBootstrapService(
             planner,
             registry,
@@ -529,7 +537,8 @@ public sealed class RuntimeModelBootstrapServiceTests : IDisposable
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.True(result.IsAvailable, $"FailureReason={result.FailureReason}");
-        Assert.NotNull(registrar.LastRecord);
+        LocalModelCacheRecord record = Assert.Single(await store.LoadAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("onnx/model_q4.onnx_data", Assert.Single(record.FailedOptionalArtifactPaths!));
     }
 
     [Fact]

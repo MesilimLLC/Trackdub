@@ -572,20 +572,22 @@ public static class RuntimeModelRequestFactory
     public static string FormatExecutionProviderLabel(ExecutionProviderKind provider) =>
         provider switch
         {
-            ExecutionProviderKind.Cpu => "cpu",
             ExecutionProviderKind.DirectMl => "dml",
             ExecutionProviderKind.TensorRTRtx => "tensorrt-rtx",
-            ExecutionProviderKind.OpenVino => "openvino",
-            ExecutionProviderKind.CoreMl => "coreml",
-            ExecutionProviderKind.Cuda => "cuda",
-            ExecutionProviderKind.TensorRt => "tensorrt",
-            ExecutionProviderKind.Migraphx => "migraphx",
-            ExecutionProviderKind.Dnnl => "dnnl",
-            ExecutionProviderKind.Qnn => "qnn",
-            ExecutionProviderKind.OpenVinoCatalog => "openvino-catalog",
-            ExecutionProviderKind.VitisAi => "vitisai",
-            _ => provider.ToString().ToLowerInvariant()
+            _ => ExecutionProviderTokens.ToCanonicalTag(provider)
         };
+
+    public static bool IsBackendOnlyProviderLabel(string? providerLabel)
+    {
+        if (string.IsNullOrWhiteSpace(providerLabel))
+        {
+            return false;
+        }
+
+        string normalized = providerLabel.Trim();
+        return normalized.Equals("ffmpeg", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("nvidia-afx", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static ExecutionProviderKind? ResolvePreferredExecutionProvider(
         RuntimeModelRequestOptions options,
@@ -840,6 +842,38 @@ public static class RuntimeModelRequestFactory
         ResolveStageExecutionProviderOverride(options, stage) is not null
         && (options.IsDevBuild || options.RequirePreferredExecutionProviders ||
             options.RequiredExecutionProviderStages?.Contains(stage) == true);
+
+    public static (ExecutionProviderKind? PreferredProvider, bool RequirePreferredProvider)
+        ResolveSpeechAudioEnhancementProviderPreference(
+            InferenceModelPreferences? preferences,
+            StudioSettings? settings)
+    {
+        if (preferences?.GetPreferredExecutionProvider(RuntimeStage.SpeechEnhancement) is { } preferred)
+        {
+            return (preferred, preferences.RequiresPreferredExecutionProvider(RuntimeStage.SpeechEnhancement));
+        }
+
+        if (settings is not null)
+        {
+            try
+            {
+                RuntimeModelSelections selections = CreateSelectionsFromSettings(settings);
+                RuntimeModelRequestOptions options = CreateOptions(selections);
+                if (ResolvePreferredExecutionProvider(options, RuntimeStage.SpeechEnhancement) is { } settingsPreferred)
+                {
+                    return (
+                        settingsPreferred,
+                        IsPreferredExecutionProviderRequired(options, RuntimeStage.SpeechEnhancement));
+                }
+            }
+            catch (Exception)
+            {
+                // Settings-derived provider resolution is optional.
+            }
+        }
+
+        return (null, false);
+    }
 
     private static bool RequiresExplicitAsrModelAlias(RuntimeModelRequestOptions options) =>
         !string.IsNullOrWhiteSpace(options.AsrModelAlias) ||

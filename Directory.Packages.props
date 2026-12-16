@@ -8,11 +8,11 @@
     <OnnxRuntimeGenAiCudaVersion>0.20.0</OnnxRuntimeGenAiCudaVersion>
     <!-- Native ORT version inside the Microsoft.Windows.AI.MachineLearning pin below. Bump the two together:
          EP-context artifact stamps record it, so a stale value would reuse artifacts across ORT runtimes. -->
-    <WindowsMlOnnxRuntimeVersion>1.27.1</WindowsMlOnnxRuntimeVersion>
+    <WindowsMlOnnxRuntimeVersion>1.28.3</WindowsMlOnnxRuntimeVersion>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="AWSSDK.S3" Version="4.1.4" />
-    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.4.3" />
+    <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.16.0-preview.2" />
     <PackageVersion Include="Avalonia" Version="12.2.1" />
     <PackageVersion Include="Avalonia.Desktop" Version="12.2.1" />
@@ -31,12 +31,12 @@
     <PackageVersion Include="Lucene.Net.Analysis.Kuromoji" Version="4.8.0-beta00018" />
     <PackageVersion Include="Lucene.Net.Analysis.SmartCn" Version="4.8.0-beta00018" />
     <PackageVersion Include="MathNet.Numerics" Version="5.0.0" />
-    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageVersion Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.FileSystemGlobbing" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <!--
       SentencePieceTokenizer (used by MadladTokenizerDecoder and OpusTokenizerDecoder) was
       introduced in the 3.x preview line and is not available in the 2.0.0 stable release.
@@ -52,7 +52,7 @@
          catalog EPs). Windows TFM only; the portable TFM keeps the CPU/CUDA GenAI packages. -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntimeGenAI.WinML" Version="0.20.0" />
     <PackageVersion Include="Microsoft.ML.Tokenizers" Version="3.0.0-preview.26561.3" />
-    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.0" />
+    <PackageVersion Include="System.Numerics.Tensors" Version="11.0.1" />
     <!-- Linux counterpart to the Windows ML catalog: pinned OpenVINO plugin EP (install, register,
          device append). Managed-only; depends on Microsoft.ML.OnnxRuntime.Managed $(OnnxRuntimeVersion). -->
     <PackageVersion Include="LinML.Catalog" Version="0.7.2" />
@@ -62,21 +62,17 @@
     <!-- Native CUDA/TensorRT payload for the out-of-process worker. Not a compile reference. -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" Version="$(OnnxRuntimeVersion)" />
 
-    <!-- Windows ML 2.4 ships ONNX Runtime 1.27.1 with DirectML. -->
-    <PackageVersion Include="Microsoft.Windows.AI.MachineLearning" Version="2.4.89" />
+    <!-- Windows ML 2.5 ships ONNX Runtime 1.28.3 with DirectML. -->
+    <PackageVersion Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.96" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <!-- xunit v2 kept for projects pending FsCheck 3.x API migration (App.Avalonia.Tests, Inference.Tests, Api.Billing.Tests).
-         FsCheck 3.x has hard C# API breaks (Gen static class renamed, Prop class removed, LINQ comprehension changed).
-         Remove once those projects are updated to FsCheck 3.x API. -->
-    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <!-- All FsCheck consumers are on FsCheck 3.x (FsCheck / FsCheck.Xunit.v3). -->
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
-    <PackageVersion Include="FsCheck" Version="2.16.6" />
-    <PackageVersion Include="FsCheck.Xunit" Version="2.16.6" />
+    <PackageVersion Include="FsCheck" Version="3.6.0" />
     <PackageVersion Include="NSubstitute" Version="5.3.0" />
     <PackageVersion Include="Spectre.Console" Version="0.57.2" />
     <PackageVersion Include="Spectre.Console.Testing" Version="0.57.2" />
-    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <!--
       LibVLCSharp cross-platform playback (Avalonia shell only).
       LibVLC native runtimes are LGPL 2.1; bundled per-platform via NuGet.
@@ -94,11 +90,11 @@
     <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
     <PackageVersion Include="FsCheck.Xunit.v3" Version="3.6.0" />
     <!-- Trackdub.Api -->
-    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="11.0.1" />
     <!-- Pinned above the 10.0.2 that Microsoft.IdentityModel.Tokens (via JwtBearer) brings in:
          GHSA-jhxf-6qff-p2jg (CVE-2026-128145) affects 10.0.0-10.0.15 and 11.0.0. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
-    <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0.4" />
+    <PackageVersion Include="AWSSDK.DynamoDBv2" Version="4.1.0.7" />
 
     <!-- Roslyn analyzer SDK for Trackdub.Analyzers + its in-tree test project. Analyzer tests use
          the in-box CSharpCompilation + GetAnalyzerDiagnosticsAsync path (no third-party test harness),

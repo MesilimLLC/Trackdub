@@ -71,7 +71,8 @@ public sealed record ExportManifestBuildRequest(
     IReadOnlyList<string>? Warnings = null,
     IReadOnlyCollection<int>? RenderedSegmentIndices = null,
     ExportManifestGating? Gating = null,
-    bool HasTimelineMedia = false);
+    bool HasTimelineMedia = false,
+    IReadOnlyDictionary<int, Guid>? MixedTakeIdBySegmentIndex = null);
 
 public static class ExportManifestBuilder
 {
@@ -85,6 +86,38 @@ public static class ExportManifestBuilder
             ttsTakes,
             StageRuns: []));
 
+    // When the caller supplies the mixer's selection (MixPlan speech clips that actually rendered
+    // a take), that selection is authoritative: segments without an entry rendered as silence and
+    // record no take. Legacy callers without a selection fall back to the newest usable take
+    // (Completed and not stale) per segment.
+    private static Dictionary<int, TtsTake> ResolveTakesBySegmentIndex(ExportManifestBuildRequest request)
+    {
+        if (request.MixedTakeIdBySegmentIndex is { } mixedTakeIdBySegmentIndex)
+        {
+            Dictionary<Guid, TtsTake> takesById = request.TtsTakes.ToDictionary(static take => take.Id);
+            var mixedTakesBySegmentIndex = new Dictionary<int, TtsTake>(mixedTakeIdBySegmentIndex.Count);
+            foreach ((int segmentIndex, Guid mixedTakeId) in mixedTakeIdBySegmentIndex)
+            {
+                if (!takesById.TryGetValue(mixedTakeId, out TtsTake? mixedTake))
+                {
+                    throw new InvalidOperationException(
+                        $"Export cannot continue because mixed TTS take '{mixedTakeId:D}' for segment {segmentIndex} is not in the project state.");
+                }
+
+                mixedTakesBySegmentIndex[segmentIndex] = mixedTake;
+            }
+
+            return mixedTakesBySegmentIndex;
+        }
+
+        return request.TtsTakes
+            .Where(static take => take.Status == TtsTakeStatus.Completed && !take.IsStale)
+            .GroupBy(static take => take.SegmentIndex)
+            .ToDictionary(
+                static group => group.Key,
+                static group => group.OrderByDescending(static take => take.CreatedAtUtc).First());
+    }
+
     public static ExportManifest Build(ExportManifestBuildRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -95,11 +128,7 @@ public static class ExportManifestBuilder
             throw new ArgumentException("Project id is required.", nameof(request));
         }
 
-        Dictionary<int, TtsTake> latestTakesBySegmentIndex = request.TtsTakes
-            .GroupBy(take => take.SegmentIndex)
-            .ToDictionary(
-                group => group.Key,
-                group => group.OrderByDescending(take => take.CreatedAtUtc).First());
+        Dictionary<int, TtsTake> takesBySegmentIndex = ResolveTakesBySegmentIndex(request);
         HashSet<int>? renderedSegmentIndices = request.RenderedSegmentIndices?.ToHashSet();
 
         var selectedTakes = new List<TtsTake>();
@@ -108,7 +137,7 @@ public static class ExportManifestBuilder
             .OrderBy(segment => segment.SegmentIndex)
             .Select(segment =>
             {
-                latestTakesBySegmentIndex.TryGetValue(segment.SegmentIndex, out TtsTake? take);
+                takesBySegmentIndex.TryGetValue(segment.SegmentIndex, out TtsTake? take);
                 if (take is not null)
                 {
                     selectedTakes.Add(take);

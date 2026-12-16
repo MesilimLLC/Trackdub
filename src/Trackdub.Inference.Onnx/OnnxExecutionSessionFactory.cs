@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
@@ -29,6 +30,8 @@ internal static partial class OnnxExecutionSessionFactory
 {
     private const string EngineCacheRootEnvironmentVariable = "TRACKDUB_ENGINE_CACHE_ROOT";
     internal const string CudaGraphsOverrideEnvironmentVariable = "TRACKDUB_TRT_RTX_CUDA_GRAPHS";
+    internal const string WeightStreamingOverrideEnvironmentVariable =
+        Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxWeightStreaming;
 
     private static ILogger? _logger;
     private static readonly object TensorRtIdentityLibraryLoadLock = new();
@@ -198,11 +201,13 @@ internal static partial class OnnxExecutionSessionFactory
         EffectiveProviderResolution encoderResolution = ResolveEffectiveProviderSelectionFromSession(
             pair.EncoderSession,
             pair.Selections.Encoder.SelectedProvider,
-            ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Encoder.SelectedProvider));
+            ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Encoder.SelectedProvider),
+            pair.Selections.Encoder.CpuFallbackDisabled);
         EffectiveProviderResolution decoderResolution = ResolveEffectiveProviderSelectionFromSession(
             pair.DecoderSession,
             pair.Selections.Decoder.SelectedProvider,
-            ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Decoder.SelectedProvider));
+            ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Decoder.SelectedProvider),
+            pair.Selections.Decoder.CpuFallbackDisabled);
         ExecutionProviderKind encoderEffective = encoderResolution.Provider;
         ExecutionProviderKind decoderEffective = decoderResolution.Provider;
         ExecutionProviderKind resolvedSelectedProvider = ResolveSharedSelectedProvider(
@@ -233,10 +238,12 @@ internal static partial class OnnxExecutionSessionFactory
     private static async Task<(SessionPoolKey EncoderKey, SessionPoolKey DecoderKey)> BuildDualPooledKeysAsync(
         DualPooledKeyRequest request)
     {
-        string encoderFingerprint = BuildSessionOptionsFingerprint(
-            request.Selections.Encoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtEncoderOptions, request.EnableEncoderCudaGraph);
-        string decoderFingerprint = BuildSessionOptionsFingerprint(
-            request.Selections.Decoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions);
+        string encoderFingerprint = BuildSessionOptionsFingerprintForTuning(
+            request.Selections.Encoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtEncoderOptions, request.EnableEncoderCudaGraph,
+            request.Selections.Encoder.Tuning);
+        string decoderFingerprint = BuildSessionOptionsFingerprintForTuning(
+            request.Selections.Decoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions,
+            tuning: request.Selections.Decoder.Tuning);
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
             [
                 new SessionPoolKey.PooledKeyRequest(
@@ -247,7 +254,25 @@ internal static partial class OnnxExecutionSessionFactory
                     request.DecoderModelPath, null, "decoder", decoderFingerprint),
             ],
             request.CancellationToken).ConfigureAwait(false);
-        return (WithOpenVinoResidency(keys[0]), WithOpenVinoResidency(keys[1]));
+        string? encoderWeightStreamingBudget = GetWeightStreamingBudget(
+            request.Selections.Encoder.SelectedProvider,
+            request.AdditionalTrtEncoderOptions,
+            request.EnableEncoderCudaGraph,
+            request.Selections.Encoder.Tuning);
+        string? decoderWeightStreamingBudget = GetWeightStreamingBudget(
+            request.Selections.Decoder.SelectedProvider,
+            request.AdditionalTrtDecoderOptions,
+            DefaultEnableCudaGraph,
+            request.Selections.Decoder.Tuning);
+        return (
+            WithWeightStreamingBudget(
+                WithOpenVinoResidency(keys[0]),
+                request.Selections.Encoder.SelectedProvider,
+                encoderWeightStreamingBudget),
+            WithWeightStreamingBudget(
+                WithOpenVinoResidency(keys[1]),
+                request.Selections.Decoder.SelectedProvider,
+                decoderWeightStreamingBudget));
     }
 
     private static async Task<DualPooledLeasePair> AcquireDualPooledSessionsAsync(
@@ -346,7 +371,8 @@ internal static partial class OnnxExecutionSessionFactory
             EffectiveProviderResolution providerResolution = ResolveEffectiveProviderSelectionFromSession(
                 session,
                 sessionOptionsSelection.SelectedProvider,
-                useCatalogDevicePolicy);
+                useCatalogDevicePolicy,
+                sessionOptionsSelection.CpuFallbackDisabled);
             ExecutionProviderKind effectiveProvider = providerResolution.Provider;
             string selectedProvider = ProviderNames.FormatProviderLabel(effectiveProvider);
             string? bootstrapDetail = FormatBootstrapDetail(
@@ -638,7 +664,8 @@ internal static partial class OnnxExecutionSessionFactory
     internal static ExecutionProviderKind AppendTensorRtRtxOrFallbackProvider(
         SessionOptions options,
         IReadOnlyDictionary<string, string>? additionalTrtOptions = null,
-        bool enableCudaGraph = DefaultEnableCudaGraph)
+        bool enableCudaGraph = DefaultEnableCudaGraph,
+        InferenceTuningValues? tuning = null)
     {
 #if WINDOWS
         WindowsMlOnnxRuntimeNativeResolver.EnsureInitialized();
@@ -647,7 +674,7 @@ internal static partial class OnnxExecutionSessionFactory
         var trtDevice = devices.FirstOrDefault(d => ProviderNames.IsTensorRtRtxDeviceCandidate(d.EpName, d.HardwareDevice.Type));
         if (trtDevice != null)
         {
-            IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtRtxOptions(additionalTrtOptions, enableCudaGraph);
+            IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning);
             options.AppendExecutionProvider(OrtEnv.Instance(), new[] { trtDevice }, trtOptions);
             AppendedTensorRtRtxOptions.AddOrUpdate(options, trtOptions);
             return ExecutionProviderKind.TensorRTRtx;
