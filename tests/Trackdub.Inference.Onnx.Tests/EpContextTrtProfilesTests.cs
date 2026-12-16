@@ -95,8 +95,12 @@ public sealed class EpContextTrtProfilesTests
         }
     }
 
-    [Fact]
-    public void Whisper_encoder_static_mel_uses_the_sidecar_feature_size()
+    [Theory]
+    [InlineData(80, 128)]
+    [InlineData(128, 80)]
+    public void Whisper_encoder_static_mel_uses_the_sidecar_feature_size(
+        int staticMelBins,
+        int sidecarMelBins)
     {
         string tempRoot = Path.Join(Path.GetTempPath(), "trackdub-epc-whisper-static-sidecar-" + Guid.NewGuid().ToString("N"));
         string onnxDir = Path.Join(tempRoot, "onnx");
@@ -104,8 +108,37 @@ public sealed class EpContextTrtProfilesTests
         string modelPath = Path.Join(onnxDir, "encoder_model.onnx");
         try
         {
-            File.WriteAllText(Path.Join(tempRoot, "preprocessor_config.json"), """{"feature_size": 128}""");
-            File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, 80, 3000]));
+            File.WriteAllText(
+                Path.Join(tempRoot, "preprocessor_config.json"),
+                $$"""{"feature_size": {{sidecarMelBins}}}""");
+            File.WriteAllBytes(
+                modelPath,
+                TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, staticMelBins, 3000]));
+
+            IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath);
+
+            Assert.NotNull(resolved);
+            Assert.Equal(
+                $"input_features:1x{sidecarMelBins}x3000",
+                resolved["trt_profile_opt_shapes"]);
+        }
+        finally
+        {
+            WhisperSidecarCaches.Remove(tempRoot);
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Whisper_encoder_static_mel_without_sidecar_uses_its_declared_dimension()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "trackdub-epc-whisper-static-no-sidecar-" + Guid.NewGuid().ToString("N"));
+        string onnxDir = Path.Join(tempRoot, "onnx");
+        Directory.CreateDirectory(onnxDir);
+        string modelPath = Path.Join(onnxDir, "encoder_model.onnx");
+        try
+        {
+            File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, 128, 3000]));
 
             IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath);
 
@@ -144,9 +177,13 @@ public sealed class EpContextTrtProfilesTests
     }
 
     [Theory]
-    [InlineData(80)]
-    [InlineData(-1)]
-    public void Whisper_encoder_with_malformed_preprocessor_config_reports_the_sidecar_failure(int melBins)
+    [InlineData(80, "{ not json")]
+    [InlineData(-1, "{ not json")]
+    [InlineData(80, "[]")]
+    [InlineData(80, "{\"feature_size\":\"128\"}")]
+    public void Whisper_encoder_with_malformed_preprocessor_config_reports_the_sidecar_failure(
+        int melBins,
+        string configContents)
     {
         string tempRoot = Path.Join(Path.GetTempPath(), "trackdub-epc-whisper-bad-" + Guid.NewGuid().ToString("N"));
         string onnxDir = Path.Join(tempRoot, "onnx");
@@ -154,7 +191,7 @@ public sealed class EpContextTrtProfilesTests
         string modelPath = Path.Join(onnxDir, "encoder_model.onnx");
         try
         {
-            File.WriteAllText(Path.Join(tempRoot, "preprocessor_config.json"), "{ not json");
+            File.WriteAllText(Path.Join(tempRoot, "preprocessor_config.json"), configContents);
             File.WriteAllBytes(modelPath, TestOnnxModels.BuildUnaryModel("input_features", "last_hidden_state", [1, melBins, 3000]));
 
             IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(modelPath, out string? failureReason);

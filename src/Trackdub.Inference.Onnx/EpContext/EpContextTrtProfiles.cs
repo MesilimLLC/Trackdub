@@ -72,9 +72,9 @@ internal static class EpContextTrtProfiles
             // session without caller TRT options, so stamping it here would invalidate reuse.
             if (IsWhisperEncoderLayout(sourceModelPath)
                 && session.InputMetadata.Count == 1
-                && session.InputMetadata.ContainsKey("input_features"))
+                && session.InputMetadata.TryGetValue("input_features", out NodeMetadata? featuresMeta))
             {
-                if (!TryResolveWhisperMelBins(sourceModelPath, out int melBins, out failureReason))
+                if (!TryResolveWhisperMelBins(sourceModelPath, featuresMeta, out int melBins, out failureReason))
                 {
                     return null;
                 }
@@ -137,6 +137,7 @@ internal static class EpContextTrtProfiles
 
     private static bool TryResolveWhisperMelBins(
         string sourceModelPath,
+        NodeMetadata featuresMeta,
         out int melBins,
         out string? failureReason)
     {
@@ -156,6 +157,16 @@ internal static class EpContextTrtProfiles
         string configPath = Path.Join(candidateRoot, MelBinsSidecarName);
         try
         {
+            // Standalone static-shape graphs may not ship a sidecar. Use the graph dimension
+            // only when the sidecar is absent; a present sidecar remains authoritative.
+            if (!File.Exists(configPath)
+                && featuresMeta.Dimensions.Length >= 2
+                && featuresMeta.Dimensions[1] > 0)
+            {
+                melBins = featuresMeta.Dimensions[1];
+                return true;
+            }
+
             melBins = WhisperOnnxAudioTranscriptionEngine.ReadMelBins(candidateRoot);
             return true;
         }
