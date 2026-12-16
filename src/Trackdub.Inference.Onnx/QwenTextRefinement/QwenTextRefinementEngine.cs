@@ -175,7 +175,7 @@ public sealed class QwenTextRefinementEngine(
         string modelOutput = GenerateSegmentText(model, tokenizer, prompt, cancellationToken);
         QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.Evaluate(segment.DraftText, modelOutput);
 
-        if (guardResult.Accepted && guardResult.CleanedOutput.Length > segment.HardMax)
+        if (guardResult.Accepted && DubbingLengthPlanner.CountUnits(guardResult.CleanedOutput, request.TargetLanguage ?? string.Empty) > segment.HardMax)
         {
             return new CondensedTextSegment(
                 segment.Index,
