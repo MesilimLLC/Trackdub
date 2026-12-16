@@ -4,6 +4,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Pool;
+using Trackdub.Inference.Onnx.Qwen3Tts.Models;
 using Trackdub.Inference.Onnx.Qwen3Tts.Pipeline;
 using Trackdub.Inference.Onnx.Runtime.Routing;
 using Trackdub.Inference.Runtime.Planning;
@@ -28,6 +29,15 @@ public sealed class Qwen3TtsEngine(
     public const string EngineFamilyName = "qwen3-tts";
 
     private const int SampleRate = 24_000;
+
+    // Codec frames per second of audio: each frame decodes to 1920 samples at 24 kHz.
+    private const double CodecFramesPerSecond = 12.5d;
+
+    // The duration-based frame cap leaves room for a translation that runs long (or the
+    // segment plus a fixed slack, whichever is larger) and only stops runaway takes.
+    private const double DurationBudgetMultiplier = 1.75d;
+    private const double DurationBudgetSlackSeconds = 2.0d;
+    private const int MinimumDurationBudgetFrames = 64;
 
     private readonly IConsentService consentService = consentService ?? throw new ArgumentNullException(nameof(consentService));
     private readonly BenchmarkModelPathResolver modelPathResolver = modelPathResolver ?? throw new ArgumentNullException(nameof(modelPathResolver));
@@ -96,6 +106,7 @@ public sealed class Qwen3TtsEngine(
 
             // In-memory samples: no temp WAV round-trip between the pipeline and the
             // WAV encoding below.
+            int maxNewTokens = ResolveMaxNewTokens(request.TargetDurationSeconds);
             float[] samples;
             if (modelFiles.IsBaseModel)
             {
@@ -104,7 +115,8 @@ public sealed class Qwen3TtsEngine(
                     request.VoiceCloneReference!.ReferenceClipPath,
                     request.VoiceCloneReference.ReferenceTranscript!.Trim(),
                     MapLanguage(request.LanguageCode),
-                    progress: null).ConfigureAwait(false);
+                    progress: null,
+                    maxNewTokens: maxNewTokens).ConfigureAwait(false);
             }
             else
             {
@@ -114,7 +126,8 @@ public sealed class Qwen3TtsEngine(
                     speaker,
                     MapLanguage(request.LanguageCode),
                     instruct: null,
-                    progress: null).ConfigureAwait(false);
+                    progress: null,
+                    maxNewTokens: maxNewTokens).ConfigureAwait(false);
             }
 
             byte[] wavBytes = WaveAudioWriter.EncodeMonoPcm16(samples, SampleRate);
@@ -159,6 +172,28 @@ public sealed class Qwen3TtsEngine(
             sessionGate.Release();
             sessionGate.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Caps generated codec frames from the segment's target duration so a take that does not
+    /// stop cannot run to the model default of about 164 s.
+    /// </summary>
+    internal static int ResolveMaxNewTokens(double? targetDurationSeconds)
+    {
+        if (targetDurationSeconds is not double seconds ||
+            !double.IsFinite(seconds) ||
+            seconds <= 0d)
+        {
+            return LanguageModel.DefaultMaxNewTokens;
+        }
+
+        double budgetSeconds = Math.Max(
+            seconds * DurationBudgetMultiplier,
+            seconds + DurationBudgetSlackSeconds);
+        double budgetFrames = Math.Ceiling(budgetSeconds * CodecFramesPerSecond);
+        return budgetFrames >= LanguageModel.DefaultMaxNewTokens
+            ? LanguageModel.DefaultMaxNewTokens
+            : Math.Max((int)budgetFrames, MinimumDurationBudgetFrames);
     }
 
     private static string MapLanguage(string languageCode)
