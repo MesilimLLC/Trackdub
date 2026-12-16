@@ -43,25 +43,36 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
         _cacheMemory = cacheMemory;
         _presentNames = presentNames;
         _pastNames = pastNames;
-        _initBinding = initSession.CreateIoBinding();
-        _initRunOptions = new RunOptions();
-        _stepBinding = stepSession.CreateIoBinding();
-        _stepRunOptions = new RunOptions();
+        try
+        {
+            _initBinding = initSession.CreateIoBinding();
+            _initRunOptions = new RunOptions();
+            _stepBinding = stepSession.CreateIoBinding();
+            _stepRunOptions = new RunOptions();
 
-        OrtAllocator? stepInputAllocator = ResolveDeviceInputAllocator(stepSession);
-        _stepRequiresDeviceInputs = stepInputAllocator is not null;
-        if (stepInputAllocator is not null)
-        {
-            OrtAllocator? pinnedHost = PinnedHostAllocatorResolver.TryResolve(stepSession);
-            _stepEmbedsDevice = new DeviceBoundTensor<float>(stepInputAllocator, [1, 1, hiddenSize], pinnedHost);
-            _stepPositionDevice = new DeviceBoundTensor<long>(stepInputAllocator, [1, 1], pinnedHost);
+            OrtAllocator? stepInputAllocator = ResolveDeviceInputAllocator(stepSession);
+            _stepRequiresDeviceInputs = stepInputAllocator is not null;
+            if (stepInputAllocator is not null)
+            {
+                OrtAllocator? pinnedHost = PinnedHostAllocatorResolver.TryResolve(stepSession);
+                _stepEmbedsDevice = new DeviceBoundTensor<float>(stepInputAllocator, [1, 1, hiddenSize], pinnedHost);
+                _stepPositionDevice = new DeviceBoundTensor<long>(stepInputAllocator, [1, 1], pinnedHost);
+            }
+            else
+            {
+                _stepEmbedsHostBuffer = new float[hiddenSize];
+                _stepPositionHostBuffer = new long[1];
+                _stepEmbedsHostValue = OrtValue.CreateTensorValueFromMemory(_stepEmbedsHostBuffer, [1, 1, hiddenSize]);
+                _stepPositionHostValue = OrtValue.CreateTensorValueFromMemory(_stepPositionHostBuffer, [1, 1]);
+            }
         }
-        else
+        catch
         {
-            _stepEmbedsHostBuffer = new float[hiddenSize];
-            _stepPositionHostBuffer = new long[1];
-            _stepEmbedsHostValue = OrtValue.CreateTensorValueFromMemory(_stepEmbedsHostBuffer, [1, 1, hiddenSize]);
-            _stepPositionHostValue = OrtValue.CreateTensorValueFromMemory(_stepPositionHostBuffer, [1, 1]);
+            // A failed setup must release what it already acquired: the caller never receives
+            // the half-built stepper, and finalizer-time cleanup can arrive too late under
+            // the memory pressure that caused the failure.
+            Dispose();
+            throw;
         }
     }
 
@@ -114,7 +125,7 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
                 tempValues.Add(hostValue);
                 if (initDeviceAllocator is not null)
                 {
-                    using OrtTensorTypeAndShapeInfo shapeInfo = hostValue.GetTensorTypeAndShape();
+                    OrtTensorTypeAndShapeInfo shapeInfo = hostValue.GetTensorTypeAndShape();
                     OrtValue deviceValue = OrtValue.CreateAllocatedTensorValue(
                         initDeviceAllocator, shapeInfo.ElementDataType, shapeInfo.Shape);
                     tempValues.Add(deviceValue);
@@ -213,10 +224,10 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
         _stepPositionDevice?.Dispose();
         _stepEmbedsHostValue?.Dispose();
         _stepPositionHostValue?.Dispose();
-        _initBinding.Dispose();
-        _initRunOptions.Dispose();
-        _stepBinding.Dispose();
-        _stepRunOptions.Dispose();
+        _initBinding?.Dispose();
+        _initRunOptions?.Dispose();
+        _stepBinding?.Dispose();
+        _stepRunOptions?.Dispose();
     }
 
     private int CaptureKvAndSelectNextToken(OrtIoBinding binding)
@@ -226,7 +237,7 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
         {
             // Output order matches BindOutputToDevice order: [0] = logits, [1..N] = present_*.
             OrtValue logitsValue = outputs[0];
-            using OrtTensorTypeAndShapeInfo logitsInfo = logitsValue.GetTensorTypeAndShape();
+            OrtTensorTypeAndShapeInfo logitsInfo = logitsValue.GetTensorTypeAndShape();
             long[] shape = logitsInfo.Shape;
             int vocabSize = checked((int)shape[^1]);
             int seqLen = checked((int)shape[1]);

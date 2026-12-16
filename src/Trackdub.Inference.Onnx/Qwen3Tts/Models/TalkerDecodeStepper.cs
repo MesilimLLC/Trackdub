@@ -1,5 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using Trackdub.Inference.Onnx.Pool;
 
 namespace Trackdub.Inference.Onnx.Qwen3Tts.Models;
 
@@ -217,7 +218,7 @@ internal sealed class TalkerDecodeStepper : IDisposable
             binding.BindOutputToDevice(PresentKeysName, _cacheMemory!);
             binding.BindOutputToDevice("present_values", _cacheMemory!);
 
-            _session.RunWithBinding(_runOptions!, binding);
+            _session.RunWithBindingRetry(_runOptions!, binding);
 
             OrtValue[] outputs = [.. binding.GetOutputValues()];
             try
@@ -261,7 +262,10 @@ internal sealed class TalkerDecodeStepper : IDisposable
         for (int i = 0; i < session.OutputNames.Count; i++)
         {
             if (session.OutputNames[i] == PresentKeysName)
+            {
                 index = i;
+                break;
+            }
         }
 
         if (index < 0)

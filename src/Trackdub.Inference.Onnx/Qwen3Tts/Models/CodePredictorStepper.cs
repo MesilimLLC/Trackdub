@@ -1,5 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using Trackdub.Inference.Onnx.Pool;
 
 namespace Trackdub.Inference.Onnx.Qwen3Tts.Models;
 
@@ -12,6 +13,9 @@ namespace Trackdub.Inference.Onnx.Qwen3Tts.Models;
 internal sealed class CodePredictorStepper : IDisposable
 {
     private const string PresentKeysName = "present_keys";
+
+    // One frame runs at most a seqLen-2 prefill plus 14 single-token sub-steps (groups 1..15).
+    private const int MaxPositions = 16;
 
     private readonly InferenceSession _session;
     private readonly int _numLayers;
@@ -57,9 +61,8 @@ internal sealed class CodePredictorStepper : IDisposable
         }
         else
         {
-            const int maxPositions = 16;
-            _hostKeys = new float[_elementsPerPosition * maxPositions];
-            _hostValues = new float[_elementsPerPosition * maxPositions];
+            _hostKeys = new float[_elementsPerPosition * MaxPositions];
+            _hostValues = new float[_elementsPerPosition * MaxPositions];
         }
     }
 
@@ -131,6 +134,12 @@ internal sealed class CodePredictorStepper : IDisposable
 
         _pastLength += seqLen;
         int presentElements = _elementsPerPosition * _pastLength;
+        if (presentElements > _hostKeys!.Length || presentElements > _hostValues!.Length)
+        {
+            throw new InvalidOperationException(
+                $"Code predictor cache grew to {_pastLength} positions, beyond the {MaxPositions}-position host capacity.");
+        }
+
         CopyTensorInto(outputs.First(static x => x.Name == PresentKeysName).AsTensor<float>(), _hostKeys!, presentElements);
         CopyTensorInto(outputs.First(static x => x.Name == "present_values").AsTensor<float>(), _hostValues!, presentElements);
         return _logitsBuffer.AsSpan(0, logitsLength);
@@ -204,7 +213,7 @@ internal sealed class CodePredictorStepper : IDisposable
             binding.BindOutputToDevice(PresentKeysName, _cacheMemory!);
             binding.BindOutputToDevice("present_values", _cacheMemory!);
 
-            _session.RunWithBinding(_runOptions!, binding);
+            _session.RunWithBindingRetry(_runOptions!, binding);
 
             OrtValue[] outputs = [.. binding.GetOutputValues()];
             try

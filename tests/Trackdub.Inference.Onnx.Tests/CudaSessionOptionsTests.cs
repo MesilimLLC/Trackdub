@@ -22,8 +22,12 @@ public sealed class CudaSessionOptionsTests
     }
 
     [Fact]
-    public void BuildCudaOptions_FiltersTrtAndNvKeysAndAllowsCallerOptIn()
+    public void BuildCudaOptions_FiltersTrtNvAndCudaGraphKeys()
     {
+        // enable_cuda_graph is a TensorRT-RTX profile key in every caller today; it must not
+        // leak into a native CUDA fallback session, whose dynamic-shape Run calls cannot
+        // satisfy the graph replay contract. Native CUDA graphs are opted into only through
+        // the override (environment variable in production, parameter in tests).
         var callerOptions = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["enable_cuda_graph"] = "1",
@@ -36,7 +40,7 @@ public sealed class CudaSessionOptionsTests
             callerOptions,
             cudaGraphOverride: string.Empty);
 
-        Assert.Equal("1", options["enable_cuda_graph"]);
+        Assert.Equal("0", options["enable_cuda_graph"]);
         Assert.Equal("kSameAsRequested", options["arena_extend_strategy"]);
         Assert.False(options.ContainsKey("trt_profile_min_shapes"));
         Assert.False(options.ContainsKey("nv_profile_max_shapes"));
@@ -47,38 +51,66 @@ public sealed class CudaSessionOptionsTests
     [InlineData("off", "0")]
     [InlineData("true", "1")]
     [InlineData("false", "0")]
-    public void BuildCudaOptions_EnvironmentOverrideWinsOverCallerOption(string overrideValue, string expected)
+    public void BuildCudaOptions_OverrideParameterSetsCudaGraph(string overrideValue, string expected)
     {
-        var callerOptions = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            ["enable_cuda_graph"] = expected == "1" ? "0" : "1",
-        };
-
         IReadOnlyDictionary<string, string> options = OnnxExecutionSessionFactory.BuildCudaOptions(
-            callerOptions,
+            additionalOptions: null,
             cudaGraphOverride: overrideValue);
 
         Assert.Equal(expected, options["enable_cuda_graph"]);
     }
 
     [Fact]
-    public void SessionOptionsFingerprint_DifferentiatesCudaGraphOptInForCudaProvider()
+    public void BuildCudaOptions_EnvironmentVariableIsReadWhenNoOverrideArgument()
     {
+        // The module initializer clears the variable for the whole assembly, so this test owns
+        // the only writer; tests within a class never run in parallel with each other.
+        try
+        {
+            Environment.SetEnvironmentVariable(
+                OnnxExecutionSessionFactory.CudaEpCudaGraphsOverrideEnvironmentVariable, "1");
+
+            IReadOnlyDictionary<string, string> options = OnnxExecutionSessionFactory.BuildCudaOptions(
+                additionalOptions: null,
+                cudaGraphOverride: null);
+
+            Assert.Equal("1", options["enable_cuda_graph"]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                OnnxExecutionSessionFactory.CudaEpCudaGraphsOverrideEnvironmentVariable, null);
+        }
+    }
+
+    [Fact]
+    public void SessionOptionsFingerprint_DifferentiatesCudaGraphSettingForCudaProvider()
+    {
+        // A pool key must not pair a graph-capturing resident session with a non-capturing
+        // request. The fingerprint resolves the same environment the session creation sees.
         string offFingerprint = OnnxExecutionSessionFactory.BuildSessionOptionsFingerprintForTuning(
             ExecutionProviderKind.Cuda,
             WindowsMlExecutionDevicePolicy.Explicit,
             additionalTrtOptions: null,
             enableCudaGraph: false);
 
-        string onFingerprint = OnnxExecutionSessionFactory.BuildSessionOptionsFingerprintForTuning(
-            ExecutionProviderKind.Cuda,
-            WindowsMlExecutionDevicePolicy.Explicit,
-            additionalTrtOptions: new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["enable_cuda_graph"] = "1",
-            },
-            enableCudaGraph: false);
+        try
+        {
+            Environment.SetEnvironmentVariable(
+                OnnxExecutionSessionFactory.CudaEpCudaGraphsOverrideEnvironmentVariable, "1");
 
-        Assert.NotEqual(offFingerprint, onFingerprint);
+            string onFingerprint = OnnxExecutionSessionFactory.BuildSessionOptionsFingerprintForTuning(
+                ExecutionProviderKind.Cuda,
+                WindowsMlExecutionDevicePolicy.Explicit,
+                additionalTrtOptions: null,
+                enableCudaGraph: false);
+
+            Assert.NotEqual(offFingerprint, onFingerprint);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(
+                OnnxExecutionSessionFactory.CudaEpCudaGraphsOverrideEnvironmentVariable, null);
+        }
     }
 }

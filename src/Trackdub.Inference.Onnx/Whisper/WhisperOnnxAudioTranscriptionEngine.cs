@@ -1211,16 +1211,11 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             CopyTensorValues(features, inputFeatures!.Span);
             CopyInputToDevice(inputFeatures!);
 
-            using CancellationTokenRegistration cancelRegistration = cancellationToken.Register(
-                static state => ((RunOptions)state!).Terminate = true,
-                encoderRunOptions!);
-            encoderSession.RunWithBinding(encoderRunOptions!, encoderBinding!);
-            ColdStartCapture.MarkInferenceCompleted(InferenceRetryPolicy.Source);
-            if (cancellationToken.IsCancellationRequested)
-            {
-                encoderRunOptions!.Terminate = false;
-                throw new OperationCanceledException(cancellationToken);
-            }
+            encoderSession.RunWithBindingRetry(
+                encoderRunOptions!,
+                encoderBinding!,
+                cancellationToken: cancellationToken,
+                provider: ExecutionProviderKind.TensorRTRtx);
 
             OrtValue[] outputs = [.. encoderBinding!.GetOutputValues()];
             try

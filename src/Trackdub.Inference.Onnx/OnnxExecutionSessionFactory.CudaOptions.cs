@@ -9,9 +9,16 @@ internal static partial class OnnxExecutionSessionFactory
     /// Arena growth, cuDNN heuristic conv search, max workspace, and default-stream copy ordering
     /// are enabled for all CUDA sessions; CUDA graph capture defaults to off because built-in
     /// CUDA EP requires static shapes and fixed <see cref="Microsoft.ML.OnnxRuntime.OrtIoBinding"/>
-    /// addresses, whereas fixed-shape callers can opt in via <c>enable_cuda_graph = "1"</c> or
-    /// <see cref="CudaEpCudaGraphsOverrideEnvironmentVariable"/>.
+    /// addresses across runs, which the plain dynamic-shape <c>Run</c> path cannot guarantee.
     /// </summary>
+    /// <remarks>
+    /// <c>enable_cuda_graph</c> is deliberately not inherited from <paramref name="additionalOptions"/>:
+    /// those are TensorRT-RTX profile keys, and a TRT profile's graph setting says nothing about
+    /// whether the native CUDA fallback session satisfies the fixed-shape/fixed-address contract.
+    /// Native CUDA graph capture is an experiment opted into per process through
+    /// <see cref="CudaEpCudaGraphsOverrideEnvironmentVariable"/> (or the explicit
+    /// <paramref name="cudaGraphOverride"/> argument in tests).
+    /// </remarks>
     internal static IReadOnlyDictionary<string, string> BuildCudaOptions(
         IReadOnlyDictionary<string, string>? additionalOptions,
         string? cudaGraphOverride = null)
@@ -31,7 +38,8 @@ internal static partial class OnnxExecutionSessionFactory
             foreach ((string key, string value) in additionalOptions)
             {
                 if (key.StartsWith("trt_", StringComparison.Ordinal) ||
-                    key.StartsWith("nv_", StringComparison.Ordinal))
+                    key.StartsWith("nv_", StringComparison.Ordinal) ||
+                    key.Equals("enable_cuda_graph", StringComparison.Ordinal))
                 {
                     continue;
                 }

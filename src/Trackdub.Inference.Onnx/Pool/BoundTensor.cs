@@ -29,6 +29,11 @@ internal sealed class DeviceBoundTensor<T> : IDisposable
         {
             Host = OrtValue.CreateAllocatedTensorValue(pinnedHostAllocator, ElementType, shape);
             IsPageLockedHost = true;
+
+            // Native allocator memory is uninitialized, unlike the managed array below: zero it
+            // so a fresh tensor behaves the same on either path even if it is uploaded before
+            // the first write (a streaming cache length, for example).
+            Host.GetTensorMutableDataAsSpan<T>().Clear();
         }
         else
         {
@@ -37,7 +42,15 @@ internal sealed class DeviceBoundTensor<T> : IDisposable
             IsPageLockedHost = false;
         }
 
-        Device = OrtValue.CreateAllocatedTensorValue(allocator, ElementType, shape);
+        try
+        {
+            Device = OrtValue.CreateAllocatedTensorValue(allocator, ElementType, shape);
+        }
+        catch
+        {
+            Host.Dispose();
+            throw;
+        }
     }
 
     public static TensorElementType ElementType =>

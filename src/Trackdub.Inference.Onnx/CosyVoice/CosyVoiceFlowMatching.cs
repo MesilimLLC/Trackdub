@@ -152,25 +152,48 @@ internal static class CosyVoiceFlowMatching
             if (deviceAllocator is not null)
             {
                 OrtAllocator? pinnedHost = PinnedHostAllocatorResolver.TryResolve(estimator);
-                var xDevice = new DeviceBoundTensor<float>(deviceAllocator, xShape, pinnedHost);
-                var tDevice = new DeviceBoundTensor<float>(deviceAllocator, tShape, pinnedHost);
-                OrtValue maskDev = UploadConstant(deviceAllocator, maskBatch, maskShape);
-                OrtValue muDev = UploadConstant(deviceAllocator, muBatch, xShape);
-                OrtValue condDev = UploadConstant(deviceAllocator, condBatch, xShape);
-                OrtValue spksDev = UploadConstant(deviceAllocator, spkBatch, spksShape);
+                DeviceBoundTensor<float>? xDevice = null;
+                DeviceBoundTensor<float>? tDevice = null;
+                OrtValue? maskDev = null;
+                OrtValue? muDev = null;
+                OrtValue? condDev = null;
+                OrtValue? spksDev = null;
+                try
+                {
+                    xDevice = new DeviceBoundTensor<float>(deviceAllocator, xShape, pinnedHost);
+                    tDevice = new DeviceBoundTensor<float>(deviceAllocator, tShape, pinnedHost);
+                    maskDev = UploadConstant(deviceAllocator, maskBatch, maskShape);
+                    muDev = UploadConstant(deviceAllocator, muBatch, xShape);
+                    condDev = UploadConstant(deviceAllocator, condBatch, xShape);
+                    spksDev = UploadConstant(deviceAllocator, spkBatch, spksShape);
 
-                binding.BindInput("x", xDevice.Device);
-                binding.BindInput("mask", maskDev);
-                binding.BindInput("mu", muDev);
-                binding.BindInput("t", tDevice.Device);
-                binding.BindInput("spks", spksDev);
-                binding.BindInput("cond", condDev);
-                binding.BindOutputToDevice(estimator.OutputNames[0], OrtMemoryInfo.DefaultInstance);
+                    binding.BindInput("x", xDevice.Device);
+                    binding.BindInput("mask", maskDev);
+                    binding.BindInput("mu", muDev);
+                    binding.BindInput("t", tDevice.Device);
+                    binding.BindInput("spks", spksDev);
+                    binding.BindInput("cond", condDev);
+                    binding.BindOutputToDevice(estimator.OutputNames[0], OrtMemoryInfo.DefaultInstance);
 
-                return new FlowEstimatorBinding(
-                    estimator, binding, slice,
-                    xDevice, tDevice, maskDev, muDev, condDev, spksDev,
-                    null, null, null, null, null, null);
+                    return new FlowEstimatorBinding(
+                        estimator, binding, slice,
+                        xDevice, tDevice, maskDev, muDev, condDev, spksDev,
+                        null, null, null, null, null, null);
+                }
+                catch
+                {
+                    // Uploads can fail under memory pressure after earlier allocations
+                    // succeeded; the caller never receives the half-built binding, so roll
+                    // back here instead of waiting for finalization.
+                    xDevice?.Dispose();
+                    tDevice?.Dispose();
+                    maskDev?.Dispose();
+                    muDev?.Dispose();
+                    condDev?.Dispose();
+                    spksDev?.Dispose();
+                    binding.Dispose();
+                    throw;
+                }
             }
 
             var xHost = new BoundTensor<float>(xShape);

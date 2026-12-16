@@ -132,8 +132,7 @@ internal sealed class NemotronAsrGreedyDecoder(
                 try
                 {
                     ReadOnlySpan<float> encodedSpan = encoderOutputs[0].GetTensorDataAsSpan<float>();
-                    using OrtTensorTypeAndShapeInfo encodedShapeInfo = encoderOutputs[0].GetTensorTypeAndShape();
-                    long[] encodedDimsLong = encodedShapeInfo.Shape;
+                    long[] encodedDimsLong = encoderOutputs[0].GetTensorTypeAndShape().Shape;
                     int[] encodedDims = Array.ConvertAll(encodedDimsLong, static d => (int)d);
                     var encoded = new DenseTensor<float>(encodedSpan.ToArray(), encodedDims);
                     int encodedLength = (int)encoderOutputs[1].GetTensorDataAsSpan<long>()[0];
@@ -448,6 +447,8 @@ internal sealed class NemotronAsrGreedyDecoder(
             int[] cacheChannelShape,
             int[] cacheTimeShape)
         {
+            try
+            {
             Binding = session.CreateIoBinding();
             RunOptions = new RunOptions();
             signal = new DeviceBoundTensor<float>(allocator, ProcessedSignalShape, pinnedHost);
@@ -489,6 +490,15 @@ internal sealed class NemotronAsrGreedyDecoder(
             deviceInputs = promptIndex is null
                 ? [signal.Device, signalLength.Device, cacheChannelLength.Device]
                 : [signal.Device, signalLength.Device, cacheChannelLength.Device, promptIndex.Device];
+            }
+            catch
+            {
+                // A failed setup must not leave device memory allocated behind an object the
+                // caller never receives: VRAM freed only by finalization can arrive too late
+                // for the next transcription attempt.
+                Dispose();
+                throw;
+            }
         }
 
         internal OrtIoBinding Binding { get; }
@@ -546,13 +556,13 @@ internal sealed class NemotronAsrGreedyDecoder(
 
         public void Dispose()
         {
-            Binding.Dispose();
-            RunOptions.Dispose();
-            signal.Dispose();
-            signalLength.Dispose();
-            cacheChannelInDevice.Dispose();
-            cacheTimeInDevice.Dispose();
-            cacheChannelLength.Dispose();
+            Binding?.Dispose();
+            RunOptions?.Dispose();
+            signal?.Dispose();
+            signalLength?.Dispose();
+            cacheChannelInDevice?.Dispose();
+            cacheTimeInDevice?.Dispose();
+            cacheChannelLength?.Dispose();
             promptIndex?.Dispose();
         }
     }
@@ -583,6 +593,8 @@ internal sealed class NemotronAsrGreedyDecoder(
             int decoderDim,
             bool int32Tokens)
         {
+            try
+            {
             Binding = session.CreateIoBinding();
             RunOptions = new RunOptions();
             encoderOutputs = new DeviceBoundTensor<float>(allocator, [1, encoderHiddenDim, 1], pinnedHost);
@@ -624,6 +636,12 @@ internal sealed class NemotronAsrGreedyDecoder(
             OrtValue targetsHost = targets64?.Host ?? targets32!.Host;
             hostInputs = [encoderOutputs.Host, targetsHost];
             deviceInputs = [encoderOutputs.Device, targetsDevice];
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         internal OrtIoBinding Binding { get; }
@@ -675,14 +693,14 @@ internal sealed class NemotronAsrGreedyDecoder(
 
         public void Dispose()
         {
-            Binding.Dispose();
-            RunOptions.Dispose();
-            encoderOutputs.Dispose();
+            Binding?.Dispose();
+            RunOptions?.Dispose();
+            encoderOutputs?.Dispose();
             targets64?.Dispose();
             targets32?.Dispose();
-            targetLengthDevice.Dispose();
-            state1InDevice.Dispose();
-            state2InDevice.Dispose();
+            targetLengthDevice?.Dispose();
+            state1InDevice?.Dispose();
+            state2InDevice?.Dispose();
         }
     }
 

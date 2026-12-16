@@ -47,6 +47,100 @@ public sealed class Qwen3AsrKvStepperTests
         Assert.Throws<ObjectDisposedException>(() => stepper.RunStep([0f, 0f, 0f], position: 4, CancellationToken.None));
     }
 
+    [Fact]
+    public void RunInit_CopiesNonDenseTensorInputs()
+    {
+        byte[] initModel = BuildInitModel();
+        byte[] stepModel = BuildStepModel();
+
+        using var initSession = new InferenceSession(initModel);
+        using var stepSession = new InferenceSession(stepModel);
+        using var stepper = Qwen3AsrKvStepper.TryCreate(initSession, stepSession, HiddenSize);
+        Assert.NotNull(stepper);
+
+        // Same values as the dense-tensor test, but input_embeds arrives as a non-DenseTensor
+        // the way an ORT-backed result tensor can: the stepper must copy it instead of throwing.
+        var denseEmbeds = new DenseTensor<float>(new float[] { 0.1f, 0.2f, 0.3f, 1.0f, 2.0f, 5.0f }, [1, 2, HiddenSize]);
+        Tensor<float> nonDenseEmbeds = new NonDenseTensor<float>(denseEmbeds, [1, 2, HiddenSize]);
+        Assert.False(nonDenseEmbeds is DenseTensor<float>);
+        var initPos = new DenseTensor<long>(new long[] { 0, 1 }, [1, 2]);
+        NamedOnnxValue[] initInputs =
+        [
+            NamedOnnxValue.CreateFromTensor("input_embeds", nonDenseEmbeds),
+            NamedOnnxValue.CreateFromTensor("position_ids", initPos),
+        ];
+
+        int firstToken = stepper.RunInit(initInputs, CancellationToken.None);
+        Assert.Equal(2, firstToken);
+    }
+
+    [Fact]
+    public void RunInit_AcceptsRunResultTensorInput()
+    {
+        byte[] initModel = BuildInitModel();
+        byte[] stepModel = BuildStepModel();
+
+        using var initSession = new InferenceSession(initModel);
+        using var stepSession = new InferenceSession(stepModel);
+
+        var initEmbeds = new DenseTensor<float>(new float[] { 0.1f, 0.2f, 0.3f, 1.0f, 2.0f, 5.0f }, [1, 2, HiddenSize]);
+        var initPos = new DenseTensor<long>(new long[] { 0, 1 }, [1, 2]);
+
+        // Drive the init inputs from a real run result, the way the decoder consumes the
+        // encoder's output tensor: whatever concrete tensor type the runtime hands back,
+        // the stepper must accept it.
+        Tensor<float> resultTensor;
+        using (IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results = initSession.Run(
+            [
+                NamedOnnxValue.CreateFromTensor("input_embeds", initEmbeds),
+                NamedOnnxValue.CreateFromTensor("position_ids", initPos),
+            ]))
+        {
+            // logits is the identity of input_embeds in the fixture model, so the tensor is a
+            // valid input_embeds payload for the stepper below.
+            resultTensor = results.Single(result => result.Name == "logits").AsTensor<float>();
+            Assert.NotNull(resultTensor);
+
+            using var stepper = Qwen3AsrKvStepper.TryCreate(initSession, stepSession, HiddenSize);
+            Assert.NotNull(stepper);
+
+            NamedOnnxValue[] initInputs =
+            [
+                NamedOnnxValue.CreateFromTensor("input_embeds", resultTensor),
+                NamedOnnxValue.CreateFromTensor("position_ids", initPos),
+            ];
+
+            int firstToken = stepper.RunInit(initInputs, CancellationToken.None);
+            Assert.Equal(2, firstToken);
+        }
+    }
+
+    /// <summary>
+    /// Minimal non-<see cref="DenseTensor{T}"/> tensor double: delegates storage to an inner
+    /// dense tensor but presents a different runtime type, like ORT-backed result tensors do.
+    /// </summary>
+    private sealed class NonDenseTensor<T> : Tensor<T>
+        where T : unmanaged
+    {
+        private readonly DenseTensor<T> inner;
+
+        public NonDenseTensor(DenseTensor<T> inner, ReadOnlySpan<int> dimensions)
+            : base(dimensions, reverseStride: false)
+        {
+            this.inner = inner;
+        }
+
+        public override Tensor<T> Clone() => new NonDenseTensor<T>((DenseTensor<T>)inner.Clone(), Dimensions);
+
+        public override Tensor<TResult> CloneEmpty<TResult>(ReadOnlySpan<int> dimensions) => new DenseTensor<TResult>(dimensions);
+
+        public override Tensor<T> Reshape(ReadOnlySpan<int> dimensions) => new NonDenseTensor<T>(inner, dimensions);
+
+        public override T GetValue(int index) => inner.GetValue(index);
+
+        public override void SetValue(int index, T value) => inner.SetValue(index, value);
+    }
+
     private static byte[] BuildInitModel() =>
         MinimalOnnxBuilder.BuildModel("qwen3-asr-init", gb =>
         {
