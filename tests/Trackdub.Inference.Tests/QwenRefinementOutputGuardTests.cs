@@ -131,4 +131,84 @@ public sealed class QwenRefinementOutputGuardTests
         Assert.Equal("Hello world.", result.DisplayedText);
         Assert.Contains(TextRefinementCorrectionCodes.ExplanationOutputRejected, result.AppliedCorrections);
     }
+
+    [Fact]
+    public void Evaluate_accepts_dropping_a_sentence_initial_article()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.Evaluate(
+            "The total cost is high.", "Total cost is high.");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("Total cost is high.", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_accepts_a_valid_shortening()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "The total cost is high.", "Total cost is high.");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("Total cost is high.", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_tolerates_synonym_substitution()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "The quick brown fox jumps over the lazy dog",
+            "Quick brown fox leaps over lazy dog");
+
+        Assert.True(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_output_in_another_language()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "hola Maria como estas hoy", "hello Maria");
+
+        Assert.False(result.Accepted);
+        Assert.Equal("hola Maria como estas hoy", result.DisplayedText);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_a_script_switch()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "the meeting is at noon tomorrow", "明日の正午に会議があります");
+
+        Assert.False(result.Accepted);
+        Assert.Equal("the meeting is at noon tomorrow", result.DisplayedText);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_dropped_names()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "Maria bought three apples at the market", "bought apples at the market");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.NameNumberGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_a_source_backed_correction()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair("no", "sí");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("sí", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_still_rejects_format_violations()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair("no", "Speaker 1: sí");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.FormatGuardTriggered, result.AppliedCorrections);
+    }
 }

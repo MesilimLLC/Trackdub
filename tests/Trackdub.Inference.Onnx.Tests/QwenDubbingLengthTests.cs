@@ -98,8 +98,8 @@ public sealed class QwenDubbingLengthTests
             "The total cost of the mission.", Draft, "es", targetBudget: 78, hardMax: 89);
 
         Assert.Contains("Original: The total cost of the mission.", prompt, StringComparison.Ordinal);
-        Assert.Contains($"Draft ({Draft.Length} chars):", prompt, StringComparison.Ordinal);
-        Assert.Contains("around 78 characters (strict maximum: 89 characters)", prompt, StringComparison.Ordinal);
+        Assert.Contains($"Draft ({DubbingLengthPlanner.CountUnits(Draft, "es")} units):", prompt, StringComparison.Ordinal);
+        Assert.Contains("around 78 (strict maximum: 89).", prompt, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -156,10 +156,26 @@ public sealed class QwenDubbingLengthTests
         var request = new CondensationRequest([segment], "es");
 
         CondensedTextSegment result = QwenTextRefinementEngine.EvaluateCondensation(
-            request, segment, "buenos dias");
+            request, segment, "hola amigo");
 
         Assert.True(result.Accepted);
-        Assert.Equal("buenos dias", result.Text);
+        Assert.Equal("hola amigo", result.Text);
+    }
+
+    [Fact]
+    public void Condensation_rejects_output_that_drifts_to_another_language()
+    {
+        const string draft = "hola Maria como estas hoy";
+        var segment = new CondensationInputSegment(0, draft, "hello Maria how are you today", HardMax: 30, TargetBudget: 25);
+        var request = new CondensationRequest([segment], "es");
+
+        CondensedTextSegment result = QwenTextRefinementEngine.EvaluateCondensation(
+            request, segment, "hello Maria");
+
+        Assert.False(result.Accepted);
+        Assert.Equal(draft, result.Text);
+        Assert.Equal(TextRefinementGuardStatus.Rejected, result.GuardStatus);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
     }
 
     [Fact]

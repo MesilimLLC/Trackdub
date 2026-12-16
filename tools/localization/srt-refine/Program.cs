@@ -10,8 +10,11 @@ using Trackdub.Inference.Runtime.Planning;
 
 // Runs the production QwenTextRefinementEngine over a translated SRT (Pass 1), or condenses
 // segments that overrun their dubbing slot (Pass 2), using the stretch-first planner.
-//   srt-refine <input.srt> <output-dir> <target-language> [model-alias] [source-segments.json]
+//   srt-refine <input.srt> <output-dir> <target-language> [model-alias] [source-segments.json] [source-language]
 //   srt-refine condense <clips.json> <output-dir> <target-language> [model-alias]
+// s1-mini is registered eval-only: copy tools/localization/srt-refine/s1-mini.manifest.json to
+// <repo>/models/manifest-fragments/ so the planner can resolve the alias (models/ is gitignored
+// and never ships). Without it, pass another alias or let the planner pick its default.
 internal static class Program
 {
     private static async Task<int> Main(string[] args)
@@ -23,7 +26,7 @@ internal static class Program
 
         if (args.Length < 3)
         {
-            Console.Error.WriteLine("usage: srt-refine <input.srt> <output-dir> <target-language> [model-alias] [source-segments.json]");
+            Console.Error.WriteLine("usage: srt-refine <input.srt> <output-dir> <target-language> [model-alias] [source-segments.json] [source-language]");
             Console.Error.WriteLine("       srt-refine condense <clips.json> <output-dir> <target-language> [model-alias]");
             return 2;
         }
@@ -32,6 +35,7 @@ internal static class Program
         string outputDir = args[1];
         string targetLanguage = args[2];
         string? modelAlias = args.Length > 3 ? args[3] : null;
+        string? sourceLanguage = args.Length > 5 ? args[5] : null;
         Directory.CreateDirectory(outputDir);
 
         List<SrtCue> cues = ParseSrt(inputPath);
@@ -64,12 +68,14 @@ internal static class Program
         var request = new TextRefinementRequest(
             Segments: segments,
             Scope: TextRefinementScope.Translation,
-            SourceLanguage: "en",
+            SourceLanguage: sourceLanguage,
             TargetLanguage: targetLanguage,
-            PreferredModelAlias: modelAlias);
+            PreferredModelAlias: modelAlias,
+            RequirePreferredModelAlias: modelAlias is not null);
 
         IReadOnlyList<RefinedTextSegment> refined = await engine.RefineAsync(request, CancellationToken.None).ConfigureAwait(false);
-        Console.WriteLine($"Engine: {engine.LastExecutionSummary?.BootstrapDetail}");
+        PrintEngineSummary(engine);
+        string? selectedModel = engine.LastExecutionSummary?.ModelId;
 
         var byIndex = refined.ToDictionary(r => r.Index);
         var report = new List<object>(cues.Count);
@@ -92,6 +98,7 @@ internal static class Program
                 accepted = r.Accepted,
                 status = r.GuardStatus.ToString(),
                 corrections = r.AppliedCorrections,
+                model = selectedModel,
                 sourceMatchCount = sources.Count == 0 ? (int?)null : sourceMatches[cue.Index]
             });
         }
@@ -139,8 +146,11 @@ internal static class Program
         QwenTextRefinementEngine engine = CreateEngine();
         IReadOnlyList<CondensedTextSegment> condensed = toCondense.Count == 0
             ? []
-            : await engine.CondenseAsync(new CondensationRequest(toCondense, targetLanguage, modelAlias), CancellationToken.None).ConfigureAwait(false);
-        Console.WriteLine($"Engine: {engine.LastExecutionSummary?.BootstrapDetail}");
+            : await engine.CondenseAsync(
+                new CondensationRequest(toCondense, targetLanguage, modelAlias, RequirePreferredModelAlias: modelAlias is not null),
+                CancellationToken.None).ConfigureAwait(false);
+        PrintEngineSummary(engine);
+        string? selectedModel = engine.LastExecutionSummary?.ModelId;
 
         var byIndex = condensed.ToDictionary(c => c.Index);
         var report = clips.Select(c =>
@@ -164,6 +174,7 @@ internal static class Program
                 accepted = hasResult && result!.Accepted,
                 status = hasResult ? result!.GuardStatus.ToString() : "NotNeeded",
                 corrections = hasResult ? result!.AppliedCorrections : Array.Empty<string>(),
+                model = selectedModel,
             };
         }).ToList();
 
@@ -172,6 +183,14 @@ internal static class Program
             JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
         Console.WriteLine($"Condensed {condensed.Count(c => c.Accepted)}/{toCondense.Count} accepted; wrote {outputDir}");
         return 0;
+    }
+
+    private static void PrintEngineSummary(QwenTextRefinementEngine engine)
+    {
+        StageRuntimeExecutionSummary? summary = engine.LastExecutionSummary;
+        Console.WriteLine(
+            $"Engine: {summary?.BootstrapDetail} model={summary?.ModelId ?? "unknown"} " +
+            $"alias={summary?.ModelAlias ?? "none"} ep={summary?.SelectedProvider ?? "unknown"}");
     }
 
     private sealed record ClipInput(int Index, string Draft, string Source, double Allowed, double Actual);
@@ -213,28 +232,62 @@ internal static class Program
     {
         var cues = new List<SrtCue>();
         var timing = new Regex(@"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)");
-        int skippedBlocks = 0;
-        foreach (string block in Regex.Split(File.ReadAllText(path), @"(?:\r\n|\r|\n)[ \t]*(?:\r\n|\r|\n)"))
+        // Normalize CRLF/CR to LF first: a blank-line split on raw text can mistake the \r and \n
+        // of a single CRLF ending for two separators, and CR-only files have no \n to split on.
+        var lines = File.ReadAllText(path)
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Split('\n')
+            .Select(static line => line.Trim())
+            .ToArray();
+        var blocks = new List<List<string>>();
+        var current = new List<string>();
+        foreach (string line in lines)
         {
-            if (string.IsNullOrWhiteSpace(block))
+            if (line.Length == 0)
             {
+                if (current.Count > 0)
+                {
+                    blocks.Add(current);
+                    current = [];
+                }
+
                 continue;
             }
 
-            string[] lines = block.Trim().Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
-            int timingLine = Array.FindIndex(lines, l => timing.IsMatch(l));
-            if (timingLine < 0)
+            current.Add(line);
+        }
+
+        if (current.Count > 0)
+        {
+            blocks.Add(current);
+        }
+
+        int skippedBlocks = 0;
+        foreach (List<string> block in blocks)
+        {
+            int[] timingLines = Enumerable.Range(0, block.Count)
+                .Where(index => timing.IsMatch(block[index]))
+                .ToArray();
+            if (timingLines.Length == 0)
             {
                 skippedBlocks++;
                 continue;
             }
 
-            Match m = timing.Match(lines[timingLine]);
-            double start = Seconds(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value);
-            double end = Seconds(m.Groups[5].Value, m.Groups[6].Value, m.Groups[7].Value, m.Groups[8].Value);
-            int number = cues.Count + 1;
-            string text = string.Join(" ", lines.Skip(timingLine + 1));
-            cues.Add(new SrtCue(cues.Count, number, start, end, lines[timingLine], text));
+            // A block can hold several cues when the blank separator line is missing; every
+            // timing line starts a new cue and the lines before the first one are cue numbers.
+            for (int cueIndex = 0; cueIndex < timingLines.Length; cueIndex++)
+            {
+                int timingIndex = timingLines[cueIndex];
+                int textEnd = cueIndex + 1 < timingLines.Length ? timingLines[cueIndex + 1] : block.Count;
+                Match m = timing.Match(block[timingIndex]);
+                double start = Seconds(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value);
+                double end = Seconds(m.Groups[5].Value, m.Groups[6].Value, m.Groups[7].Value, m.Groups[8].Value);
+                int number = cues.Count + 1;
+                string text = string.Join(" ", block.Skip(timingIndex + 1).Take(textEnd - timingIndex - 1));
+                cues.Add(new SrtCue(cues.Count, number, start, end, block[timingIndex], text));
+            }
         }
 
         if (skippedBlocks > 0)

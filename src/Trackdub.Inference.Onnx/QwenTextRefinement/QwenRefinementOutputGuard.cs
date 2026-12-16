@@ -36,7 +36,33 @@ public static partial class QwenRefinementOutputGuard
         "<|user|>"
     ];
 
-    public static QwenRefinementGuardResult Evaluate(string originalText, string modelOutput, bool forCondensation = false)
+    public static QwenRefinementGuardResult Evaluate(string originalText, string modelOutput) =>
+        EvaluateCore(originalText, modelOutput, GuardPolicy.Polish);
+
+    /// <summary>
+    /// Pass-2 condensation guard: keeps the format, length and name/number checks but replaces the
+    /// polish edit-distance limit with a lexical-drift check, because aggressive shortening is the
+    /// requested operation and must not be rejected for changing most of the draft's wording.
+    /// </summary>
+    public static QwenRefinementGuardResult EvaluateForCondensation(string draftText, string modelOutput) =>
+        EvaluateCore(draftText, modelOutput, GuardPolicy.Condensation);
+
+    /// <summary>
+    /// Source-referenced translation repair guard: the source line can legitimately require wording
+    /// that differs sharply from the draft (a wrong draft is the thing being repaired), so the
+    /// polish edit-distance limit does not apply. Name/number checks still anchor on the draft.
+    /// </summary>
+    public static QwenRefinementGuardResult EvaluateForTranslationRepair(string draftText, string modelOutput) =>
+        EvaluateCore(draftText, modelOutput, GuardPolicy.TranslationRepair);
+
+    private enum GuardPolicy
+    {
+        Polish,
+        Condensation,
+        TranslationRepair
+    }
+
+    private static QwenRefinementGuardResult EvaluateCore(string originalText, string modelOutput, GuardPolicy policy)
     {
         ArgumentNullException.ThrowIfNull(originalText);
         ArgumentNullException.ThrowIfNull(modelOutput);
@@ -68,7 +94,7 @@ public static partial class QwenRefinementOutputGuard
             return Fallback(originalText, TextRefinementCorrectionCodes.LengthGuardTriggered);
         }
 
-        if (!forCondensation && TriggersEditDistanceGuard(originalText, cleaned))
+        if (policy == GuardPolicy.Polish && TriggersEditDistanceGuard(originalText, cleaned))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.LengthGuardTriggered);
         }
@@ -76,6 +102,11 @@ public static partial class QwenRefinementOutputGuard
         if (TriggersNameNumberGuard(originalText, cleaned))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.NameNumberGuardTriggered);
+        }
+
+        if (policy == GuardPolicy.Condensation && TriggersLexicalDriftGuard(originalText, cleaned))
+        {
+            return Fallback(originalText, TextRefinementCorrectionCodes.LexicalDriftGuardTriggered);
         }
 
         if (string.Equals(NormalizeWhitespace(originalText), NormalizeWhitespace(cleaned), StringComparison.Ordinal))
@@ -254,10 +285,198 @@ public static partial class QwenRefinementOutputGuard
         var tokens = new List<string>(matches.Count);
         foreach (Match match in matches)
         {
-            tokens.Add(NormalizeNameToken(match.Value));
+            string normalized = NormalizeNameToken(match.Value);
+            if (!NameGuardStopwords.Contains(normalized))
+            {
+                tokens.Add(normalized);
+            }
         }
 
         return tokens;
+    }
+
+    // Closed-class words are never names, but sentence-initial capitalization makes them look
+    // name-like ("The total..." -> "Total..."). Filtering them keeps dropped articles and
+    // conjunctions from reading as name changes. Modal verbs that double as names (will, may,
+    // can) stay out on purpose.
+    private static readonly HashSet<string> NameGuardStopwords = new(StringComparer.Ordinal)
+    {
+        // English
+        "the", "a", "an", "and", "but", "or", "nor", "so", "yet", "for", "to", "of", "in", "on",
+        "at", "by", "with", "from", "as", "is", "are", "was", "were", "be", "been", "being", "am",
+        "it", "its", "this", "that", "these", "those", "there", "here", "i", "you", "he", "she",
+        "we", "they", "them", "his", "her", "their", "our", "your", "my", "me", "him", "us",
+        "do", "does", "did", "done", "have", "has", "had", "having", "not", "no", "yes", "if",
+        "then", "than", "when", "while", "who", "whom", "whose", "which", "what", "where", "why",
+        "how", "all", "any", "both", "each", "few", "more", "most", "other", "some", "such",
+        "only", "own", "same", "too", "very", "just", "should", "would", "could", "might", "must",
+        "shall", "now", "also", "about", "into", "over", "after", "before", "between", "under",
+        "again", "once", "out", "up", "down", "off", "above", "below", "against", "during",
+        "without", "within", "upon", "toward", "towards", "per", "via", "whether", "either",
+        "neither", "lest", "unto",
+        // Spanish
+        "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "en", "y", "o", "u",
+        "por", "para", "con", "sin", "sobre", "bajo", "entre", "hasta", "desde", "hacia", "según",
+        "cada", "que", "se", "lo", "le", "les", "me", "te", "nos", "os", "mi", "mis", "tu", "tus",
+        "su", "sus", "no", "sí", "ni", "también", "tampoco", "sino", "como", "cómo", "dónde",
+        "cuándo", "quién", "quiénes", "cuál", "cuáles", "cuánto", "aquí", "allí", "ahí", "ahora",
+        "antes", "después", "durante", "muy", "más", "menos", "tan", "tanto", "poco", "mucho",
+        "algo", "nada", "alguien", "nadie", "alguno", "ninguno", "varios", "mismo", "misma",
+        "otro", "otra", "otros", "otras", "todo", "toda", "todos", "todas", "a", "al", "ante",
+        "tras", "e", "pero", "mas", "aunque", "porque", "pues", "entonces", "luego", "mientras",
+        "además", "así", "aún", "aun", "ya", "cuando", "donde", "quien", "cual", "cuanto",
+        "cuanta", "cuántos", "cuántas", "cuyo", "cuya", "cuyos", "cuyas", "quizá", "quizás",
+        "acaso", "apenas", "siquiera", "incluso",
+        // French
+        "le", "la", "les", "un", "une", "des", "du", "au", "aux", "en", "et", "ou", "mais", "donc",
+        "car", "ni", "que", "qui", "quoi", "dont", "où", "quand", "comment", "pourquoi", "combien",
+        "avec", "sans", "sous", "dans", "sur", "chez", "jusque", "ce", "cet", "cette", "ces",
+        "son", "sa", "ses", "mon", "ma", "mes", "ton", "ta", "tes", "notre", "votre", "leur",
+        "leurs", "moi", "toi", "il", "elle", "nous", "vous", "ils", "elles", "me", "te", "se",
+        "ne", "je", "tu", "on", "est", "sont", "plus", "moins", "beaucoup", "peu", "trop",
+        "très", "tout", "tous", "toute", "toutes", "autre", "autres", "même", "mêmes", "chaque",
+        "plusieurs", "quel", "quelle", "quels", "quelles", "ici", "là", "maintenant", "ensuite",
+        "après", "avant", "puis", "alors", "déjà", "encore", "comme", "suivant", "selon", "voici",
+        "voilà", "non", "oui", "si", "y", "lorsque", "puisque", "quoique", "afin", "enfin", "soit",
+        "vers", "durant", "malgré", "hors",
+        // German
+        "der", "die", "das", "den", "dem", "ein", "eine", "einer", "eines", "einem", "kein",
+        "keine", "keinen", "keiner", "keinem", "keines", "und", "oder", "aber", "denn", "sondern",
+        "als", "wenn", "weil", "dass", "ob", "wie", "wo", "wann", "warum", "wer", "wen", "wem",
+        "was", "welcher", "welche", "welches", "ich", "du", "er", "sie", "es", "wir", "ihr", "man",
+        "mich", "dich", "sich", "uns", "euch", "mir", "dir", "mein", "meine", "dein", "deine",
+        "sein", "seine", "unser", "unsere", "euer", "ist", "sind", "war", "waren", "hat", "haben",
+        "hatte", "hatten", "wird", "werden", "wurde", "wurden", "mit", "ohne", "für", "gegen",
+        "um", "durch", "vor", "bei", "hinter", "neben", "zwischen", "über", "unter", "an", "auf",
+        "aus", "zu", "nach", "seit", "von", "auch", "schon", "noch", "nie", "immer", "sehr", "mehr",
+        "wenig", "viel", "nur", "ganz", "halb", "ja", "nein", "bitte", "danke", "hier", "dort",
+        "jetzt", "dann", "heute", "morgen", "gestern", "oft", "manchmal", "überall", "irgendwo",
+        "irgendwann", "irgendwie", "obwohl", "jedoch", "deshalb", "deswegen", "daher", "trotzdem",
+        "während", "bevor", "nachdem", "sobald", "falls", "seitdem", "indem", "sowie", "zwar",
+        "dennoch", "allerdings", "übrigens", "insofern", "demnach", "folglich", "somit", "dazu",
+        "dabei", "davon", "dafür", "dagegen", "daneben", "darunter", "darüber", "davor", "dahinter"
+    };
+
+    // Content words for the condensation drift check: the name-guard function words plus modal
+    // verbs (safe here because this set never feeds name detection) and a few low-information
+    // adverbs. Everything else counts as content.
+    private static readonly HashSet<string> ContentStopwords = new(NameGuardStopwords, StringComparer.Ordinal)
+    {
+        "will", "would", "can", "could", "shall", "should", "may", "might", "must",
+        "very", "really", "quite", "rather", "pretty", "fairly", "simply", "merely",
+        "especially", "particularly", "generally", "typically", "mainly", "mostly", "largely",
+        "partly", "fully", "completely", "totally", "entirely", "wholly", "highly", "deeply",
+        "clearly", "obviously", "apparently", "probably", "possibly", "perhaps", "maybe",
+        "definitely", "certainly", "surely", "indeed", "truly", "actually", "basically",
+        "essentially", "primarily", "chiefly", "ever", "never", "always", "often", "sometimes",
+        "usually", "almost", "nearly",
+        // Greetings, courtesies and fillers carry no message content.
+        "hello", "hi", "hey", "please", "thanks", "thank", "sorry", "yes", "yeah", "yep", "nope",
+        "ok", "okay", "welcome", "goodbye", "bye", "hmm", "uh", "um", "oh", "ah", "well"
+    };
+
+    private const double MinimumContentWordOverlap = 0.3;
+
+    private const int CjkScript = 1;
+    private const int KanaScript = 2;
+    private const int HangulScript = 4;
+    private const int CyrillicScript = 8;
+    private const int ArabicScript = 16;
+    private const int DevanagariScript = 32;
+    private const int ThaiScript = 64;
+
+    // Condensation must not silently change language or message: reject output that introduces a
+    // script family absent from the draft (en -> zh, es -> ru) or shares almost no content words
+    // with it (es -> en, where both sides are Latin script).
+    private static bool TriggersLexicalDriftGuard(string draftText, string cleaned)
+    {
+        if ((ScriptMask(cleaned) & ~ScriptMask(draftText)) != 0)
+        {
+            return true;
+        }
+
+        HashSet<string> draftWords = ContentWords(draftText);
+        if (draftWords.Count < 3)
+        {
+            return false;
+        }
+
+        HashSet<string> outputWords = ContentWords(cleaned);
+        int shared = draftWords.Count(word => outputWords.Contains(word));
+        int required = Math.Max(2, (int)Math.Ceiling(draftWords.Count * MinimumContentWordOverlap));
+        return shared < required;
+    }
+
+    private static int ScriptMask(string text)
+    {
+        int mask = 0;
+        foreach (char c in text)
+        {
+            int code = c;
+            if (code is >= 0x3400 and <= 0x4DBF or >= 0x4E00 and <= 0x9FFF or >= 0xF900 and <= 0xFAFF)
+            {
+                mask |= CjkScript;
+            }
+            else if (code is >= 0x3040 and <= 0x30FF or >= 0x31F0 and <= 0x31FF)
+            {
+                mask |= KanaScript;
+            }
+            else if (code is >= 0x1100 and <= 0x11FF or >= 0x3130 and <= 0x318F or >= 0xA960 and <= 0xA97F
+                or >= 0xAC00 and <= 0xD7AF or >= 0xD7B0 and <= 0xD7FF)
+            {
+                mask |= HangulScript;
+            }
+            else if (code is >= 0x0400 and <= 0x04FF or >= 0x0500 and <= 0x052F or >= 0x2DE0 and <= 0x2DFF
+                or >= 0xA640 and <= 0xA69F)
+            {
+                mask |= CyrillicScript;
+            }
+            else if (code is >= 0x0600 and <= 0x06FF or >= 0x0750 and <= 0x077F or >= 0x08A0 and <= 0x08FF
+                or >= 0xFB50 and <= 0xFDFF or >= 0xFE70 and <= 0xFEFF)
+            {
+                mask |= ArabicScript;
+            }
+            else if (code is >= 0x0900 and <= 0x097F)
+            {
+                mask |= DevanagariScript;
+            }
+            else if (code is >= 0x0E00 and <= 0x0E7F or >= 0x0E80 and <= 0x0EFF)
+            {
+                mask |= ThaiScript;
+            }
+        }
+
+        return mask;
+    }
+
+    private static HashSet<string> ContentWords(string text)
+    {
+        var words = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match match in WordTokenRegex().Matches(text))
+        {
+            string word = StripDiacritics(match.Value).ToLowerInvariant();
+            if (word.Length > 1 && !ContentStopwords.Contains(word))
+            {
+                words.Add(word);
+            }
+        }
+
+        return words;
+    }
+
+    private static string StripDiacritics(string text)
+    {
+        string decomposed = text.Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        foreach (char c in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark)
+            {
+                builder.Append(c);
+            }
+        }
+
+        return builder.ToString().Normalize(NormalizationForm.FormC);
     }
 
     private static string NormalizeNameToken(string token)

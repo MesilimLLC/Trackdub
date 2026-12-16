@@ -1308,17 +1308,20 @@ public sealed class ExportStageHandlerTests
         };
         // The probed source is 0.5s: the 1.0s take overruns it even when moved back to 0.
         var probe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(0.5d) };
-        var renderer = new FakeMixRenderer();
+        var renderer = new FakeMixRenderer { SourceAudioDurationSeconds = 0.5d };
         ExportStageHandler handler = CreateHandler(new FakeArtifactStore(temp.Path), renderer,
             new FakeLoudnessNormalizer(), new FakeExportRenderer(), probe,
             new FakeMediaAssetRepository(), new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "dub.mp4");
 
-        await Assert.ThrowsAnyAsync<ExportStageException>(() => handler.ExportAsync(
-            state, new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "dub.mp4"), []),
-            TestContext.Current.CancellationToken));
+        ExportStageResult result = await handler.ExportAsync(
+            state, new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
 
+        Assert.True(File.Exists(outputPath));
         Assert.Contains(probe.Calls, call => call.EndsWith("normalized_audio.wav", StringComparison.Ordinal));
         Assert.NotEmpty(renderer.Calls);
+        Assert.Contains(result.Warnings, warning => warning.Contains("past the end of the source audio", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -73,12 +73,12 @@ public static class QwenInstructPromptBuilder
             1. Keep the core message, speaker intent, names, and numbers.
             2. Compress aggressively to fit the length limit: drop filler words, redundancies, and minor modifiers. Use shorter synonyms and contractions.
             3. Prioritize natural spoken rhythm over literal word-for-word translation.
-            4. Target length: around {targetBudget} characters (strict maximum: {hardMax} characters).
+            4. Target length: around {targetBudget} (strict maximum: {hardMax}).
             """;
 
         return
             $"<|im_start|>system\n{systemPrompt}<|im_end|>\n" +
-            $"<|im_start|>user\nOriginal: {sourceText}\nDraft ({DubbingLengthPlanner.CountUnits(draftText, targetLanguage ?? string.Empty)} chars): {draftText}<|im_end|>\n" +
+            $"<|im_start|>user\nOriginal: {sourceText}\nDraft ({DubbingLengthPlanner.CountUnits(draftText, targetLanguage ?? string.Empty)} units): {draftText}<|im_end|>\n" +
             AssistantPrefix(disableThinking);
     }
 

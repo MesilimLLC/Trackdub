@@ -57,6 +57,7 @@ public sealed class QwenTextRefinementEngine(
                     PreferredExecutionProvider: ExecutionProviderRequest.ParsePreferredExecutionProvider(
                         request.PreferredExecutionProvider,
                         request.RequirePreferredExecutionProvider),
+                    RequirePreferredModelAlias: request.RequirePreferredModelAlias,
                     RequirePreferredExecutionProvider: request.RequirePreferredExecutionProvider,
                     PreferredModelVariantAlias: request.PreferredModelVariantAlias),
                 runtimePlanningPreferences,
@@ -100,7 +101,8 @@ public sealed class QwenTextRefinementEngine(
             await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(
                 new StageRuntimePlanningRequest(
                     RuntimeStage.TextRefinement,
-                    PreferredModelAlias: request.PreferredModelAlias),
+                    PreferredModelAlias: request.PreferredModelAlias,
+                    RequirePreferredModelAlias: request.RequirePreferredModelAlias),
                 runtimePlanningPreferences,
                 cancellationToken),
             cancellationToken).ConfigureAwait(false);
@@ -184,7 +186,7 @@ public sealed class QwenTextRefinementEngine(
         CondensationInputSegment segment,
         string modelOutput)
     {
-        QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.Evaluate(segment.DraftText, modelOutput, forCondensation: true);
+        QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.EvaluateForCondensation(segment.DraftText, modelOutput);
 
         if (guardResult.Accepted && DubbingLengthPlanner.CountUnits(guardResult.CleanedOutput, request.TargetLanguage ?? string.Empty) > segment.HardMax)
         {
@@ -278,8 +280,10 @@ public sealed class QwenTextRefinementEngine(
                 [TextRefinementCorrectionCodes.FallbackUnchanged]);
         }
 
-        string prompt = request.Scope == TextRefinementScope.Translation && !string.IsNullOrWhiteSpace(segment.SourceText)
-            ? QwenInstructPromptBuilder.BuildTranslationReferencePrompt(segment.SourceText, originalText, request.TargetLanguage, request.SourceLanguage, disableThinking)
+        bool usesSourceReference = request.Scope == TextRefinementScope.Translation
+            && !string.IsNullOrWhiteSpace(segment.SourceText);
+        string prompt = usesSourceReference
+            ? QwenInstructPromptBuilder.BuildTranslationReferencePrompt(segment.SourceText!, originalText, request.TargetLanguage, request.SourceLanguage, disableThinking)
             : QwenInstructPromptBuilder.BuildPrompt(
                 request.Scope,
                 originalText,
@@ -287,7 +291,9 @@ public sealed class QwenTextRefinementEngine(
                 request.TargetLanguage,
                 disableThinking);
         string modelOutput = GenerateSegmentText(model, tokenizer, prompt, cancellationToken);
-        QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.Evaluate(originalText, modelOutput);
+        QwenRefinementGuardResult guardResult = usesSourceReference
+            ? QwenRefinementOutputGuard.EvaluateForTranslationRepair(originalText, modelOutput)
+            : QwenRefinementOutputGuard.Evaluate(originalText, modelOutput);
 
         return new RefinedTextSegment(
             segment.Index,
