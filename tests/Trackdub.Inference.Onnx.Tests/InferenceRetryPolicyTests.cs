@@ -1,8 +1,10 @@
+using System.Reflection;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
+using Trackdub.Inference.Onnx.TensorRtRtx;
 
 namespace Trackdub.Inference.Onnx.Tests;
 
@@ -481,6 +483,68 @@ public sealed class InferenceRetryPolicyTests
             () => { calls++; return calls; }, session, cancellationToken: cts.Token));
 
         Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_failure_after_cancellation_surfaces_as_operation_canceled()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var terminated = new RunOptions { Terminate = true };
+        using var cts = new CancellationTokenSource();
+        int calls = 0;
+
+        // The action cancels and then fails transiently; the coincident failure must surface
+        // as OperationCanceledException, never as a retried or leaked OnnxRuntimeException.
+        Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
+        {
+            calls++;
+            cts.Cancel();
+            session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
+            return calls;
+        }, session, cancellationToken: cts.Token));
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_cuda_oom_after_cancellation_poisons_before_translating()
+    {
+        TensorRtRtxTeardownGuard.ResetForTests();
+        try
+        {
+            using var session = new InferenceSession(IdentityOnnxModel);
+            TensorRtRtxTeardownGuard.Track(session);
+            using var cts = new CancellationTokenSource();
+            int calls = 0;
+
+            // Cancellation racing a CUDA OOM on a tracked TensorRT-RTX session must poison
+            // the runtime before the failure is translated to OperationCanceledException.
+            Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient<int>(() =>
+            {
+                calls++;
+                cts.Cancel();
+                throw CreateOnnxRuntimeException("CUDA error: out of memory");
+            }, session, cancellationToken: cts.Token));
+
+            Assert.Equal(1, calls);
+            Assert.True(TensorRtRtxTeardownGuard.IsPoisoned);
+        }
+        finally
+        {
+            TensorRtRtxTeardownGuard.ResetForTests();
+        }
+    }
+
+    // OnnxRuntimeException has only an internal (ErrorCode, string) constructor; invoke it so
+    // the policy's catch filters see the exact production type with a controlled message.
+    private static OnnxRuntimeException CreateOnnxRuntimeException(string message)
+    {
+        Type errorCodeType = typeof(OnnxRuntimeException).Assembly
+            .GetType("Microsoft.ML.OnnxRuntime.ErrorCode")!;
+        object errorCode = Enum.Parse(errorCodeType, "RuntimeException");
+        ConstructorInfo constructor = typeof(OnnxRuntimeException).GetConstructors(
+            BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        return (OnnxRuntimeException)constructor.Invoke([errorCode, message]);
     }
 
     private sealed class FakeOutputs : IDisposableReadOnlyCollection<DisposableNamedOnnxValue>
