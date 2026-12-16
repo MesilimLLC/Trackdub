@@ -308,3 +308,26 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Cause confidence:** not applicable.
 - **Status:** current, as a validation baseline for Windows ML 2.6.93.
 - **Acted on in:** `samples/ResNetWalkthrough/runtime-validation.md` and sample `README.md`.
+
+### O-21. ResNet WebGPU inference on Windows ML 2.6.93
+
+- **Observed:** 2026-12-16, Freebuff (Buffy) session.
+- **Setup:**
+  - OS and GPU: Windows 11 Pro 10.0.26300; NVIDIA GeForce RTX 5070, driver 32.0.16.2147.
+  - Packages: Windows ML 2.6.93 (ORT 1.30.1); System.Drawing.Common 8.0.31; .NET SDK 11.0.101 / runtime 8.0.34. Installed WebGPU EP package: `Microsoft.WinML.ONNX.WebGPU.EP.2` 0.6.0.0.
+  - Model or export: `resnet50-v2-7.onnx` (SHA-256 `79102261eb6e5fd7af5d27f41316293e388c5cb691e5d25bfb035c4f64fefe31`, 102 MB) from the Microsoft Learn walkthrough; synthetic 320×240 PNG (SHA-256 `ff8ec99fa8e154d95a0111e6a7963d48afd8fd9cef1a60443d93dfd07d3a1479`, the same image as O-20).
+  - How run: standalone ResNetWalkthrough sample, `.agents/skills/windows-ml/samples/ResNetWalkthrough/`, rebuilt in Release against the 2.6.93 pin (locked restore; 0 warnings, 0 errors). From `D:\Temp\winml-run` using the sample Release executable (`$exe`, path in `runtime-validation.md`): `& $exe resnet50-v2-7.onnx photo.png WebGpuExecutionProvider GPU 0`, without `--download` or `--cache`. The sample used its explicit WebGPU sequence: prepare and register, create and run one session, then call `UnregisterExecutionProviderLibrary("WebGpuExecutionProvider")` in `finally` after session disposal.
+- **Result:**
+  - Exit 0. Catalog reported `WebGpuExecutionProvider: NotReady`; enumeration reported `Matching device 0: WebGpuExecutionProvider, Microsoft, GPU`. Preparation and registration succeeded, and the sample required and received 1000 finite logits. Top five:
+    ```
+    Class index 722: 65.6405%
+    Class index 417: 5.6838%
+    Class index 818: 2.4921%
+    Class index 950: 2.4371%
+    Class index 951: 1.7220%
+    ```
+  - Top-five indices matched O-20; scores were within 0.0001 percentage point of the O-20 DirectML run (`722: 65.6405%`, `417: 5.6838%`, `818: 2.4922%`, `950: 2.4372%`, `951: 1.7220%`). Exit 0 means the `finally` cleanup, including the WebGPU unregister call, completed without an unhandled exception.
+- **Reproduced:** Once. No labeled accuracy evaluation; no per-node placement trace, so full WebGPU graph coverage is not established.
+- **Cause confidence:** not applicable.
+- **Status:** current, as a validation baseline for Windows ML 2.6.93.
+- **Acted on in:** `samples/ResNetWalkthrough/runtime-validation.md` and sample `README.md`.
