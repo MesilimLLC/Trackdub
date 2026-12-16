@@ -27,6 +27,9 @@ internal sealed class LanguageModel : IDisposable
     private readonly Func<SessionOptions> _sessionOptionsFactory;
 
     // Dimensions from config — set once after EmbeddingStore loads config.json
+    /// <summary>Default cap on generated codec frames: 2048 frames at 12 Hz is about 170 s of audio.</summary>
+    internal const int DefaultMaxNewTokens = 2048;
+
     private readonly int _hiddenSize;       // talker hidden_size (1024 for 0.6B, 2048 for 1.7B)
     private readonly int _textHiddenSize;   // text embedding dim (2048 for both)
     private readonly int _cpHiddenSize;     // CP embedding dim (1024 for both)

@@ -82,14 +82,15 @@ public sealed class TtsPipeline : ITtsPipeline
     /// Synthesizes speech and returns the 24 kHz PCM samples in memory, without any
     /// temp WAV file round-trip.
     /// </summary>
+    /// <param name="maxNewTokens">Optional cap on generated codec frames (12 per second of audio). When null, the model default applies.</param>
     public Task<float[]> SynthesizeSamplesAsync(string text, string speaker,
                                      string language = "auto", string? instruct = null,
-                                     IProgress<string>? progress = null) =>
-        Task.FromResult(SynthesizeSamples(text, speaker, language, instruct, progress));
+                                     IProgress<string>? progress = null, int? maxNewTokens = null) =>
+        Task.FromResult(SynthesizeSamples(text, speaker, language, instruct, progress, maxNewTokens));
 
     private float[] SynthesizeSamples(string text, string speaker,
                                      string language, string? instruct,
-                                     IProgress<string>? progress)
+                                     IProgress<string>? progress, int? maxNewTokens = null)
     {
         // Input validation
         ArgumentNullException.ThrowIfNull(text);
@@ -115,7 +116,8 @@ public sealed class TtsPipeline : ITtsPipeline
 
         // Generate RVQ codec frames via LM
         progress?.Report("Running language model inference...");
-        var generatedCodecCodes = _languageModel.Generate(tokenIds, speaker, language);
+        var generatedCodecCodes = _languageModel.Generate(tokenIds, speaker, language,
+            maxNewTokens ?? LanguageModel.DefaultMaxNewTokens);
 
         int timesteps = generatedCodecCodes.GetLength(2);
         if (timesteps == 0)
