@@ -84,8 +84,8 @@ suggested fix where one is known.
 ## 5. Known failures
 
 | Verdict contains | Cause | Fix |
-|---|---|---|
-| Export warnings contain `Dubbed take extends … s past the end` | TTS overran the source. Images that include #683 compress the overhanging take by its overhang plus 50 ms, up to 1.25x; a take that still overhangs is rendered anyway and the part past the end of the source is cut at export — the warning is recorded, not a failure. Older images fail the export on any overhang. Other mix-plan warnings still fail | Add `--pipeline-args "--tts-auto-stretch-to-limit"` if the run did not use it, or shorten the translation for that clip |
+| --- | --- | --- |
+| Export warnings contain `Dubbed take extends … s past the end` | TTS overran the source. Images that include #683 compress the overhanging take by its overhang plus 50 ms when that needs at most 1.25x; if it needs more than 1.25x the fitter skips compression and leaves the take unchanged, and a take that still overhangs is rendered anyway and the part past the end of the source is cut at export — the warning is recorded, not a failure. Older images fail the export on any overhang. Other mix-plan warnings still fail | Add `--pipeline-args "--tts-auto-stretch-to-limit"` if the run did not use it, or shorten the translation for that clip |
 | `FAILED at input: could not download` | S3 read failed | Check the object exists under `input/`, rerun the launch for that clip |
 | `UPLOAD FAILED` | Results could not reach S3 after 3 tries | Results are only on the instance; the data volume is deleted at termination. Open an incident before relaunching |
 | `NO RESULT` | The pipeline exited before writing `result.json` | Read `run.log` and the clip's `progress.jsonl` |
@@ -124,7 +124,7 @@ the default Spleeter separator and the stock AMI.
 Both runs used `--tts-auto-stretch-to-limit` and passed. They differ in target language and VRAM budget as well as GPU:
 
 | Instance | Run | VRAM budget | Host ready after boot | Clip total | Translation | TTS |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | `g6.xlarge` (L4, 23 GB) | en→es, `poc-server-es-qwen-v1` | 30000 MB override | 384 s | 361 s | 34 s | 166 s |
 | `g6e.xlarge` (L40S, 46 GB) | en→zh, `poc-server-zh-v1` | detected | 261 s | 361 s | 95 s | 149 s |
 
@@ -150,7 +150,7 @@ default 125 MiB/s and 3000 IOPS, restored from a snapshot with about 97 GB of da
 no initialization rate:
 
 | Job on the same instance | Total | Session creation (20 sessions) | Inference |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | First (`01a23b94…`) | 1470 s | 1116 s | 59 s |
 | Second (`01a23bf3…`) | 367 s | 198 s | 56 s |
 

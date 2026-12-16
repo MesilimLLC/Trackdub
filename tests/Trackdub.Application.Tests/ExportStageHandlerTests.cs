@@ -1,7 +1,7 @@
-using Trackdub.Contracts;
 using Trackdub.Application.Mixing;
 using Trackdub.Application.Projects;
 using Trackdub.Application.Transcripts;
+using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
@@ -1159,13 +1159,14 @@ public sealed class ExportStageHandlerTests
             tailOverhangFitter: new TailOverhangFitter(stretchService, artifactStore));
         string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
 
-        await handler.ExportAsync(
+        ExportStageResult result = await handler.ExportAsync(
             state,
             new ExportStageRequest(context.Project.Id, outputPath, []),
             TestContext.Current.CancellationToken);
 
         Assert.Empty(stretchService.StretchRatios);
         Assert.NotEmpty(mixRenderer.Calls);
+        Assert.Contains(result.Warnings, warning => warning.Contains("past the end of the source audio", StringComparison.Ordinal));
     }
 
     [Fact]
