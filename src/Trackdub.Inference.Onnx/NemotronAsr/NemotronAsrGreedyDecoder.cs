@@ -449,47 +449,47 @@ internal sealed class NemotronAsrGreedyDecoder(
         {
             try
             {
-            Binding = session.CreateIoBinding();
-            RunOptions = new RunOptions();
-            signal = new DeviceBoundTensor<float>(allocator, ProcessedSignalShape, pinnedHost);
-            signalLength = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
-            long[] chShape = Array.ConvertAll(cacheChannelShape, static d => (long)d);
-            long[] tmShape = Array.ConvertAll(cacheTimeShape, static d => (long)d);
+                Binding = session.CreateIoBinding();
+                RunOptions = new RunOptions();
+                signal = new DeviceBoundTensor<float>(allocator, ProcessedSignalShape, pinnedHost);
+                signalLength = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
+                long[] chShape = Array.ConvertAll(cacheChannelShape, static d => (long)d);
+                long[] tmShape = Array.ConvertAll(cacheTimeShape, static d => (long)d);
 
-            cacheChannelInDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, chShape);
-            cacheTimeInDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, tmShape);
-            ZeroInitializeDevicePair(cacheChannelInDevice, chShape, cacheTimeInDevice, tmShape);
+                cacheChannelInDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, chShape);
+                cacheTimeInDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, tmShape);
+                ZeroInitializeDevicePair(cacheChannelInDevice, chShape, cacheTimeInDevice, tmShape);
 
-            cacheChannelLength = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
-            if (config.HasPromptInput)
-            {
-                promptIndex = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
-                promptIndex.Span[0] = promptIndexValue;
-            }
+                cacheChannelLength = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
+                if (config.HasPromptInput)
+                {
+                    promptIndex = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
+                    promptIndex.Span[0] = promptIndexValue;
+                }
 
-            Binding.BindInput("processed_signal", signal.Device);
-            Binding.BindInput("processed_signal_length", signalLength.Device);
-            Binding.BindInput("cache_last_channel", cacheChannelInDevice);
-            Binding.BindInput("cache_last_time", cacheTimeInDevice);
-            Binding.BindInput("cache_last_channel_len", cacheChannelLength.Device);
-            if (promptIndex is not null)
-            {
-                Binding.BindInput("prompt_index", promptIndex.Device);
-            }
+                Binding.BindInput("processed_signal", signal.Device);
+                Binding.BindInput("processed_signal_length", signalLength.Device);
+                Binding.BindInput("cache_last_channel", cacheChannelInDevice);
+                Binding.BindInput("cache_last_time", cacheTimeInDevice);
+                Binding.BindInput("cache_last_channel_len", cacheChannelLength.Device);
+                if (promptIndex is not null)
+                {
+                    Binding.BindInput("prompt_index", promptIndex.Device);
+                }
 
-            // Host-bound outputs stay at indices 0..2; streaming caches stay device-resident at 3..4.
-            Binding.BindOutputToDevice("encoded", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("encoded_len", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("cache_last_channel_len_next", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("cache_last_channel_next", deviceMemoryInfo);
-            Binding.BindOutputToDevice("cache_last_time_next", deviceMemoryInfo);
+                // Host-bound outputs stay at indices 0..2; streaming caches stay device-resident at 3..4.
+                Binding.BindOutputToDevice("encoded", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("encoded_len", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("cache_last_channel_len_next", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("cache_last_channel_next", deviceMemoryInfo);
+                Binding.BindOutputToDevice("cache_last_time_next", deviceMemoryInfo);
 
-            hostInputs = promptIndex is null
-                ? [signal.Host, signalLength.Host, cacheChannelLength.Host]
-                : [signal.Host, signalLength.Host, cacheChannelLength.Host, promptIndex.Host];
-            deviceInputs = promptIndex is null
-                ? [signal.Device, signalLength.Device, cacheChannelLength.Device]
-                : [signal.Device, signalLength.Device, cacheChannelLength.Device, promptIndex.Device];
+                hostInputs = promptIndex is null
+                    ? [signal.Host, signalLength.Host, cacheChannelLength.Host]
+                    : [signal.Host, signalLength.Host, cacheChannelLength.Host, promptIndex.Host];
+                deviceInputs = promptIndex is null
+                    ? [signal.Device, signalLength.Device, cacheChannelLength.Device]
+                    : [signal.Device, signalLength.Device, cacheChannelLength.Device, promptIndex.Device];
             }
             catch
             {
@@ -595,47 +595,47 @@ internal sealed class NemotronAsrGreedyDecoder(
         {
             try
             {
-            Binding = session.CreateIoBinding();
-            RunOptions = new RunOptions();
-            encoderOutputs = new DeviceBoundTensor<float>(allocator, [1, encoderHiddenDim, 1], pinnedHost);
-            long[] stateShape = [decoderLayers, 1, decoderDim];
-            state1InDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
-            state2InDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
-            ZeroInitializeDevicePair(state1InDevice, stateShape, state2InDevice, stateShape);
+                Binding = session.CreateIoBinding();
+                RunOptions = new RunOptions();
+                encoderOutputs = new DeviceBoundTensor<float>(allocator, [1, encoderHiddenDim, 1], pinnedHost);
+                long[] stateShape = [decoderLayers, 1, decoderDim];
+                state1InDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
+                state2InDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
+                ZeroInitializeDevicePair(state1InDevice, stateShape, state2InDevice, stateShape);
 
-            if (int32Tokens)
-            {
-                targets32 = new DeviceBoundTensor<int>(allocator, [1, 1], pinnedHost);
-                using var targetLength = new DeviceBoundTensor<int>(allocator, [1], pinnedHost);
-                targetLength.Span[0] = 1;
-                targetLengthDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Int32, [1]);
-                OrtEnv.Instance().CopyTensors([targetLength.Host], [targetLengthDevice], default);
-            }
-            else
-            {
-                targets64 = new DeviceBoundTensor<long>(allocator, [1, 1], pinnedHost);
-                using var targetLength = new DeviceBoundTensor<long>(allocator, [1], pinnedHost);
-                targetLength.Span[0] = 1;
-                targetLengthDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Int64, [1]);
-                OrtEnv.Instance().CopyTensors([targetLength.Host], [targetLengthDevice], default);
-            }
+                if (int32Tokens)
+                {
+                    targets32 = new DeviceBoundTensor<int>(allocator, [1, 1], pinnedHost);
+                    using var targetLength = new DeviceBoundTensor<int>(allocator, [1], pinnedHost);
+                    targetLength.Span[0] = 1;
+                    targetLengthDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Int32, [1]);
+                    OrtEnv.Instance().CopyTensors([targetLength.Host], [targetLengthDevice], default);
+                }
+                else
+                {
+                    targets64 = new DeviceBoundTensor<long>(allocator, [1, 1], pinnedHost);
+                    using var targetLength = new DeviceBoundTensor<long>(allocator, [1], pinnedHost);
+                    targetLength.Span[0] = 1;
+                    targetLengthDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Int64, [1]);
+                    OrtEnv.Instance().CopyTensors([targetLength.Host], [targetLengthDevice], default);
+                }
 
-            Binding.BindInput("encoder_outputs", encoderOutputs.Device);
-            Binding.BindInput("targets", (targets64?.Device ?? targets32!.Device));
-            Binding.BindInput("target_length", targetLengthDevice);
-            Binding.BindInput("input_states_1", state1InDevice);
-            Binding.BindInput("input_states_2", state2InDevice);
+                Binding.BindInput("encoder_outputs", encoderOutputs.Device);
+                Binding.BindInput("targets", (targets64?.Device ?? targets32!.Device));
+                Binding.BindInput("target_length", targetLengthDevice);
+                Binding.BindInput("input_states_1", state1InDevice);
+                Binding.BindInput("input_states_2", state2InDevice);
 
-            // Outputs: index 0 = logits (host), index 1 = prednet_lengths (host), indices 2..3 = device states.
-            Binding.BindOutputToDevice("outputs", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("prednet_lengths", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("output_states_1", deviceMemoryInfo);
-            Binding.BindOutputToDevice("output_states_2", deviceMemoryInfo);
+                // Outputs: index 0 = logits (host), index 1 = prednet_lengths (host), indices 2..3 = device states.
+                Binding.BindOutputToDevice("outputs", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("prednet_lengths", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("output_states_1", deviceMemoryInfo);
+                Binding.BindOutputToDevice("output_states_2", deviceMemoryInfo);
 
-            OrtValue targetsDevice = targets64?.Device ?? targets32!.Device;
-            OrtValue targetsHost = targets64?.Host ?? targets32!.Host;
-            hostInputs = [encoderOutputs.Host, targetsHost];
-            deviceInputs = [encoderOutputs.Device, targetsDevice];
+                OrtValue targetsDevice = targets64?.Device ?? targets32!.Device;
+                OrtValue targetsHost = targets64?.Host ?? targets32!.Host;
+                hostInputs = [encoderOutputs.Host, targetsHost];
+                deviceInputs = [encoderOutputs.Device, targetsDevice];
             }
             catch
             {
