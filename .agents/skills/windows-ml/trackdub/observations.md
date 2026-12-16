@@ -136,7 +136,7 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Setup:**
   - OS and GPU: Windows 11 Pro, build 26200; NVIDIA GeForce RTX 5070, driver 32.0.16.1742.
   - Packages: Windows ML 2.4.89; System.Drawing.Common 8.0.31; .NET SDK 10.0.401 / runtime 8.0.31.
-  - Model or export: `resnet50-v2-7.onnx` (SHA-256 `79102261…F31`, 102 MB) from the Microsoft Learn walkthrough.
+  - Model or export: `resnet50-v2-7.onnx` (SHA-256 `79102261eb6e5fd7af5d27f41316293e388c5cb691e5d25bfb035c4f64fefe31`, 102 MB) from the Microsoft Learn walkthrough.
   - How run: standalone ResNetWalkthrough sample, `.agents/skills/windows-ml/samples/ResNetWalkthrough/`.
 - **Result:** The sample's shape guard rejected the model because it declared a dynamic batch dimension (`[-1,3,224,224]` and `[-1,1000]`). The guard previously required the batch dimension to be exactly `1`.
 - **Reproduced:** Once. The fix was verified by the same agent on the same machine.
