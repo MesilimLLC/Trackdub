@@ -186,7 +186,8 @@ internal static class CosyVoiceFlowMatching
                     // succeeded; the caller never receives the half-built binding, so roll
                     // back here instead of waiting for finalization. A CUDA OOM must still
                     // poison the TensorRT-RTX runtime even though the run never started.
-                    if (ex is OnnxRuntimeException ortEx)
+                    if (ex is OnnxRuntimeException ortEx &&
+                        TensorRtRtx.TensorRtRtxTeardownGuard.IsTracked(estimator))
                     {
                         TensorRtRtx.TensorRtRtxTeardownGuard.MarkPoisonedIfCudaOutOfMemory(ortEx);
                     }
@@ -221,7 +222,7 @@ internal static class CosyVoiceFlowMatching
                 condHost.CopyFrom(condBatch);
                 spksHost.CopyFrom(spkBatch);
 
-                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(() =>
+                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(estimator, () =>
                 {
                     binding.BindInput("x", xHost.Value);
                     binding.BindInput("mask", maskHost.Value);
@@ -267,7 +268,7 @@ internal static class CosyVoiceFlowMatching
                 Span<float> tSpan = _tDevice.Span;
                 tSpan[0] = t;
                 tSpan[1] = t;
-                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(() =>
+                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(_estimator, () =>
                     OrtEnv.Instance().CopyTensors(
                         [_xDevice.Host, _tDevice.Host],
                         [_xDevice.Device, _tDevice.Device],
@@ -285,7 +286,7 @@ internal static class CosyVoiceFlowMatching
                 // through a copy made when the input is bound, so the initial binding in Create
                 // would replay the same noise and timestep on every Euler step. Rebind after the
                 // writes; on a plain CPU session this re-records the same pointers at no cost.
-                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(() =>
+                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(_estimator, () =>
                 {
                     _binding.BindInput("x", _xHost.Value);
                     _binding.BindInput("t", _tHost.Value);
