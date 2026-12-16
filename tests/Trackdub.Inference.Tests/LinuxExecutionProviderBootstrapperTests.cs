@@ -251,7 +251,7 @@ public sealed class LinuxExecutionProviderBootstrapperTests
 
         Assert.False(result.Succeeded);
         Assert.Equal(ExecutionProviderKind.Cpu, result.SelectedProvider);
-        Assert.Contains("CUDA fallback was not verified", result.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("CUDA is not usable either", result.Detail, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
