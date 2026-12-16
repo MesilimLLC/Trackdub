@@ -1041,8 +1041,9 @@ public sealed class ExportStageHandlerTests
         var loudnessNormalizer = new FakeLoudnessNormalizer();
         var exportRenderer = new FakeExportRenderer();
         var stageRunStore = new FakeProjectStageRunStore();
+        var artifactStore = new FakeArtifactStore(temp.Path);
         ExportStageHandler handler = CreateHandler(
-            new FakeArtifactStore(temp.Path),
+            artifactStore,
             mixRenderer,
             loudnessNormalizer,
             exportRenderer,
@@ -1059,7 +1060,8 @@ public sealed class ExportStageHandlerTests
         Assert.NotEmpty(mixRenderer.Calls);
         Assert.NotEmpty(exportRenderer.Calls);
         Assert.Equal(StageRunStatus.Completed, Assert.Single(stageRunStore.All).Status);
-        Assert.Contains(result.Warnings, warning => warning.Contains("past the end of the source audio", StringComparison.Ordinal));
+        MixPlan savedPlan = (await new MixPlanStore(artifactStore).LoadAsync(TestContext.Current.CancellationToken))!;
+        AssertSingleOverhangWarning(result.Warnings, savedPlan);
     }
 
     [Fact]
@@ -1166,7 +1168,8 @@ public sealed class ExportStageHandlerTests
 
         Assert.Empty(stretchService.StretchRatios);
         Assert.NotEmpty(mixRenderer.Calls);
-        Assert.Contains(result.Warnings, warning => warning.Contains("past the end of the source audio", StringComparison.Ordinal));
+        MixPlan savedPlan = (await new MixPlanStore(artifactStore).LoadAsync(TestContext.Current.CancellationToken))!;
+        AssertSingleOverhangWarning(result.Warnings, savedPlan);
     }
 
     [Fact]
@@ -1259,6 +1262,13 @@ public sealed class ExportStageHandlerTests
         File.WriteAllBytes(path, [1, 2, 3, 4]);
     }
 
+    private static void AssertSingleOverhangWarning(IReadOnlyList<string> resultWarnings, MixPlan savedPlan)
+    {
+        Assert.Single(resultWarnings, warning => warning.Contains("past the end of the source audio", StringComparison.Ordinal));
+        MixPlanWarning persisted = Assert.Single(savedPlan.Warnings, warning => warning.Code == MixPlanWarningCode.TakeExceedsSourceAudio);
+        Assert.Contains(resultWarnings, warning => warning.Contains(persisted.Message, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(null, 0d, "export-error")]
     public async Task ExportAsync_probes_missing_take_duration_before_rendering(
@@ -1309,7 +1319,8 @@ public sealed class ExportStageHandlerTests
         // The probed source is 0.5s: the 1.0s take overruns it even when moved back to 0.
         var probe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(0.5d) };
         var renderer = new FakeMixRenderer { SourceAudioDurationSeconds = 0.5d };
-        ExportStageHandler handler = CreateHandler(new FakeArtifactStore(temp.Path), renderer,
+        var artifactStore = new FakeArtifactStore(temp.Path);
+        ExportStageHandler handler = CreateHandler(artifactStore, renderer,
             new FakeLoudnessNormalizer(), new FakeExportRenderer(), probe,
             new FakeMediaAssetRepository(), new FakeProjectStageRunStore());
         string outputPath = Path.Join(temp.Path, "delivery", "dub.mp4");
@@ -1321,7 +1332,8 @@ public sealed class ExportStageHandlerTests
         Assert.True(File.Exists(outputPath));
         Assert.Contains(probe.Calls, call => call.EndsWith("normalized_audio.wav", StringComparison.Ordinal));
         Assert.NotEmpty(renderer.Calls);
-        Assert.Contains(result.Warnings, warning => warning.Contains("past the end of the source audio", StringComparison.Ordinal));
+        MixPlan savedPlan = (await new MixPlanStore(artifactStore).LoadAsync(TestContext.Current.CancellationToken))!;
+        AssertSingleOverhangWarning(result.Warnings, savedPlan);
     }
 
     [Fact]

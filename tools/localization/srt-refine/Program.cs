@@ -235,8 +235,21 @@ internal static class Program
     {
         var cues = new List<SrtCue>();
         // Anchored at line start: subtitle text that happens to contain a timestamp range must
-        // not be mistaken for a timing line. Trailing position/style settings stay allowed.
+        // not be mistaken for a timing line. Trailing position/style settings stay allowed, but
+        // only in the recognized key:number form -- arbitrary trailing text is cue text.
         var timing = new Regex(@"^(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)");
+        var settings = new Regex(@"^[A-Za-z]{1,4}\d*:[0-9]+(?:[.,][0-9]+)?(\s+[A-Za-z]{1,4}\d*:[0-9]+(?:[.,][0-9]+)?)*$");
+        bool IsTimingLine(string line)
+        {
+            Match match = timing.Match(line);
+            if (!match.Success)
+            {
+                return false;
+            }
+
+            string remainder = line[match.Length..].Trim();
+            return remainder.Length == 0 || settings.IsMatch(remainder);
+        }
         // Normalize CRLF/CR to LF first: a blank-line split on raw text can mistake the \r and \n
         // of a single CRLF ending for two separators, and CR-only files have no \n to split on.
         var lines = File.ReadAllText(path)
@@ -272,7 +285,7 @@ internal static class Program
         foreach (List<string> block in blocks)
         {
             int[] timingLines = Enumerable.Range(0, block.Count)
-                .Where(index => timing.IsMatch(block[index]))
+                .Where(index => IsTimingLine(block[index]))
                 .ToArray();
             if (timingLines.Length == 0)
             {

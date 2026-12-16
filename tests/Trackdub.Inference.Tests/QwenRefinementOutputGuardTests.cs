@@ -363,4 +363,76 @@ public sealed class QwenRefinementOutputGuardTests
         Assert.False(result.Accepted);
         Assert.Contains(TextRefinementCorrectionCodes.FormatGuardTriggered, result.AppliedCorrections);
     }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_does_not_read_draft_function_words_as_names()
+    {
+        // The repair draft may be in any language; its capitalized function words ("El")
+        // must not be protected as names merely because they are not English stopwords.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "El costo total es alto", "the total cost is high", "en");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("the total cost is high", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_protects_names_when_the_target_language_is_unmapped()
+    {
+        // "it" maps to no function-word profile; the union fallback would read "Les" as the
+        // French article and let its deletion pass. Unmapped targets keep capitalized
+        // tokens name-protected unless they are closed in every profiled language.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "Les è arrivato oggi", "è arrivato oggi", "it");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.NameNumberGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_french_output_with_ambiguous_auxiliaries()
+    {
+        // "as" exists in English and French and "tu" in Spanish and French, so neither
+        // can vote; the output abstains instead of being misread as English.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "Vous avez faim", "Tu as faim", "fr");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("Tu as faim", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_rejects_mixed_script_output_for_a_cjk_target()
+    {
+        // こんにちは is kana and 世界 is CJK; zh accepts CJK but not kana, so the mixed
+        // mask fails the subset check rather than passing on the CJK bit alone.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "the meeting is at noon", "こんにちは世界", "zh");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_honors_a_latin_script_subtag()
+    {
+        // "sr-Latn" requires Latin output even though bare "sr" defaults to Cyrillic.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "dobar dan", "Dobar dan.", "sr-Latn");
+
+        Assert.True(result.Accepted);
+        Assert.Equal("Dobar dan.", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_a_negation_flip_with_a_curly_apostrophe()
+    {
+        // WordTokenRegex accepts the typographic apostrophe; the negation lookup must fold
+        // it to the straight form stored in NegationWords or "don't" reads as no negation.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "I don’t agree with the plan", "I agree with the plan", "en");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
 }

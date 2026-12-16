@@ -102,7 +102,20 @@ public static partial class QwenRefinementOutputGuard
             return Fallback(originalText, TextRefinementCorrectionCodes.LengthGuardTriggered);
         }
 
-        if (TriggersNameNumberGuard(originalText, cleaned, languageProfile))
+        // Name filtering needs a per-text profile: the repair draft may be in a different
+        // language than the target, and an explicitly unmapped target must not borrow another
+        // language's stopwords ("Les" is French, but a perfectly good name elsewhere). The
+        // repair draft keeps the union fallback (-1) because its language is unknown; an
+        // unmapped non-empty target gets the shared-only set (-2). A null target keeps the
+        // union too: callers that never specified a language get the lenient historical
+        // behavior rather than suddenly protecting every capitalized word.
+        int targetNameProfile = languageProfile >= 0
+            ? languageProfile
+            : string.IsNullOrWhiteSpace(targetLanguage) ? UnknownLanguageProfile : UnmappedTargetProfile;
+        int originalNameProfile = policy == GuardPolicy.TranslationRepair
+            ? UnknownLanguageProfile
+            : targetNameProfile;
+        if (TriggersNameNumberGuard(originalText, cleaned, originalNameProfile, targetNameProfile))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.NameNumberGuardTriggered);
         }
@@ -228,7 +241,7 @@ public static partial class QwenRefinementOutputGuard
     private static string NormalizeForEditDistance(string text) =>
         string.Join(" ", WordTokenRegex().Matches(text).Select(match => match.Value)).ToLowerInvariant();
 
-    private static bool TriggersNameNumberGuard(string originalText, string cleaned, int languageProfile)
+    private static bool TriggersNameNumberGuard(string originalText, string cleaned, int originalProfile, int cleanedProfile)
     {
         IReadOnlyList<string> originalNumbers = ExtractNumericTokens(originalText);
         IReadOnlyList<string> cleanedNumbers = ExtractNumericTokens(cleaned);
@@ -240,8 +253,8 @@ public static partial class QwenRefinementOutputGuard
         // Capitalization is a requested correction, not evidence of a new name.
         // Protect name-like words from either text by comparing their occurrences
         // against all words in the other text, independent of capitalization.
-        HashSet<string> protectedNames = ExtractNameLikeTokens(originalText, languageProfile)
-            .Concat(ExtractNameLikeTokens(cleaned, languageProfile))
+        HashSet<string> protectedNames = ExtractNameLikeTokens(originalText, originalProfile)
+            .Concat(ExtractNameLikeTokens(cleaned, cleanedProfile))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> originalNames = WordTokenRegex().Matches(originalText)
             .Select(match => match.Value).Where(protectedNames.Contains);
@@ -345,7 +358,20 @@ public static partial class QwenRefinementOutputGuard
         "han", "hay", "había", "habían", "tiene", "tienen", "tener", "tienes", "hace", "hacen",
         "hacer", "voy", "vas", "va", "vamos", "van", "fui", "fuiste", "fuimos", "fueron",
         "ido", "vista", "visto", "dicho", "hecho", "puesto", "quiere", "quieren", "querer",
-        "puede", "pueden", "poder", "debe", "deben", "deber", "sabe", "saben", "saber"
+        "puede", "pueden", "poder", "debe", "deben", "deber", "sabe", "saben", "saber",
+        // Imperfect, future and subjunctive stems of ser/estar/haber so valid output is not
+        // outvoted by stray forms that collide with English words ("as" is French too).
+        "estoy", "estás", "estaba", "estabas", "estábamos", "estabais", "estaban",
+        "estuve", "estuviste", "estuvo", "estuvimos", "estuvisteis", "estuvieron",
+        "estaré", "estarás", "estará", "estaremos", "estaréis", "estarán",
+        "estaría", "estarías", "estaríamos", "estaríais", "estarían",
+        "estés", "estemos", "estéis", "estando", "sido", "siendo",
+        "seré", "serás", "será", "seremos", "seréis", "serán", "sería", "serían",
+        "haya", "hayas", "hayamos", "hayáis", "hayan", "habría", "habrían",
+        "hubiera", "hubieras", "hubiéramos", "hubierais", "hubieran",
+        "hube", "hubiste", "hubo", "hubimos", "hubisteis", "hubieron",
+        "habré", "habrás", "habrá", "habremos", "habréis", "habrán",
+        "habría", "habrías", "habríamos", "habríais"
     };
 
     private static readonly HashSet<string> FrenchFunctionWords = new(StringComparer.Ordinal)
@@ -360,7 +386,24 @@ public static partial class QwenRefinementOutputGuard
         "plusieurs", "quel", "quelle", "quels", "quelles", "ici", "là", "maintenant", "ensuite",
         "après", "avant", "puis", "alors", "déjà", "encore", "comme", "suivant", "selon", "voici",
         "voilà", "non", "oui", "si", "y", "lorsque", "puisque", "quoique", "afin", "enfin", "soit",
-        "vers", "durant", "malgré", "hors"
+        "vers", "durant", "malgré", "hors",
+        // High-frequency verb forms; words shared with other profiles (as, a, es, son, va)
+        // are filtered out of the exclusive vote sets automatically.
+        "ai", "as", "a", "avons", "avez", "ont", "avais", "avait", "avions", "aviez",
+        "avaient", "aurai", "auras", "aura", "aurons", "aurez", "auront", "aurais",
+        "aurait", "aurions", "auriez", "auraient", "suis", "es", "sommes", "êtes",
+        "étais", "était", "étions", "étiez", "étaient", "serai", "seras", "sera",
+        "serons", "serez", "seront", "serais", "serait", "serions", "seriez", "seraient",
+        "peux", "peut", "pouvons", "pouvez", "peuvent", "pouvais", "pouvait",
+        "pouvions", "pouviez", "pouvaient", "veux", "veut", "voulons", "voulez",
+        "veulent", "voulais", "voulait", "voudrais", "voudrait", "doit", "devons",
+        "devez", "doivent", "devais", "devait", "sais", "sait", "savons", "savez",
+        "savent", "savais", "savait", "viens", "vient", "venons", "venez", "viennent",
+        "vais", "vas", "va", "allons", "allez", "vont", "fais", "fait", "faisons",
+        "faites", "font", "fallait", "fallu", "dû", "due", "dus", "dues", "pu", "pus",
+        "put", "pûmes", "purent", "vu", "vue", "vus", "vues", "dit", "dite", "dits",
+        "dites", "mis", "mise", "mises", "pris", "prise", "prises", "su", "sue", "sues",
+        "lu", "lue", "lues", "cru", "crue", "crues", "vécu", "vécue", "vécus", "vécues"
     };
 
     private static readonly HashSet<string> GermanFunctionWords = new(StringComparer.Ordinal)
@@ -401,8 +444,24 @@ public static partial class QwenRefinementOutputGuard
             .Concat(GermanFunctionWords),
         StringComparer.Ordinal);
 
-    private static HashSet<string> NameGuardStopwordsFor(int languageProfile) =>
-        languageProfile >= 0 ? NameGuardStopwordsByProfile[languageProfile] : NameGuardStopwordsAll;
+    // Words closed in every profiled language: the only safe exclusions when the target
+    // language itself is unmapped and no single profile can be trusted.
+    private static readonly HashSet<string> NameGuardStopwordsShared = new(
+        EnglishFunctionWords
+            .Intersect(SpanishFunctionWords)
+            .Intersect(FrenchFunctionWords)
+            .Intersect(GermanFunctionWords),
+        StringComparer.Ordinal);
+
+    private const int UnknownLanguageProfile = -1;
+    private const int UnmappedTargetProfile = -2;
+
+    private static HashSet<string> NameGuardStopwordsFor(int languageProfile) => languageProfile switch
+    {
+        >= 0 => NameGuardStopwordsByProfile[languageProfile],
+        UnmappedTargetProfile => NameGuardStopwordsShared,
+        _ => NameGuardStopwordsAll
+    };
 
     // Negation words are stored folded (diacritic-stripped, lowercase) because HasNegation
     // folds tokens before lookup. They are function words, so they also join every profile's
@@ -515,6 +574,10 @@ public static partial class QwenRefinementOutputGuard
     private const int DevanagariScript = 32;
     private const int ThaiScript = 64;
 
+    // Sentinel for ExpectedScriptMaskFor: the target uses Latin script, so any non-Latin
+    // script bit in the output is drift (en/es/fr/de and explicit -Latn subtags).
+    private const int LatinScriptMask = -1;
+
     // Condensation must not silently change language or message: reject output whose script
     // profile differs from the draft in either direction (en -> zh, zh -> en), whose dominant
     // function-word language differs (es -> en even when cognates survive), or that shares
@@ -574,7 +637,7 @@ public static partial class QwenRefinementOutputGuard
         int[] scores = new int[ExclusiveFunctionWordProfiles.Length];
         foreach (Match match in WordTokenRegex().Matches(text))
         {
-            string word = StripDiacritics(match.Value).ToLowerInvariant();
+            string word = FoldLookupToken(match.Value);
             for (int index = 0; index < ExclusiveFunctionWordProfiles.Length; index++)
             {
                 if (ExclusiveFunctionWordProfiles[index].Contains(word))
@@ -620,14 +683,23 @@ public static partial class QwenRefinementOutputGuard
             }
         }
 
+        int mask = ScriptMask(cleaned);
         int expectedMask = ExpectedScriptMaskFor(targetLanguage);
-        return expectedMask != 0 && (ScriptMask(cleaned) & expectedMask) == 0;
+        if (expectedMask == LatinScriptMask)
+        {
+            return mask != 0;
+        }
+
+        // The output's script set must be a non-empty subset of the target's: an empty mask
+        // means the target script was lost entirely, and extra bits mean the output carries
+        // a script the target does not use (kana inside a zh repair).
+        return expectedMask != 0 && (mask == 0 || (mask & ~expectedMask) != 0);
     }
 
     private static int FunctionWordProfileIndex(string? targetLanguage)
     {
-        string? language = NormalizeLanguageTag(targetLanguage);
-        return language switch
+        string primary = PrimaryLanguageSubtag(targetLanguage);
+        return primary switch
         {
             "en" => 0,
             "es" => 1,
@@ -639,9 +711,41 @@ public static partial class QwenRefinementOutputGuard
 
     private static int ExpectedScriptMaskFor(string? targetLanguage)
     {
-        string? language = NormalizeLanguageTag(targetLanguage);
-        return language switch
+        string? tag = NormalizeLanguageTag(targetLanguage);
+        if (tag is null)
         {
+            return 0;
+        }
+
+        // A BCP-47 script subtag (four letters) wins over the primary language's default
+        // script, so "sr-Latn" requires Latin output while bare "sr" defaults to Cyrillic.
+        string[] parts = tag.Split('-');
+        for (int index = 1; index < parts.Length; index++)
+        {
+            if (parts[index].Length == 4 && parts[index].All(static c => c is >= 'a' and <= 'z'))
+            {
+                int? scripted = parts[index] switch
+                {
+                    "latn" => LatinScriptMask,
+                    "cyrl" => CyrillicScript,
+                    "hans" or "hant" => CjkScript,
+                    "jpan" => CjkScript | KanaScript,
+                    "kore" => HangulScript,
+                    "arab" => ArabicScript,
+                    "deva" => DevanagariScript,
+                    "thai" => ThaiScript,
+                    _ => null
+                };
+                if (scripted.HasValue)
+                {
+                    return scripted.Value;
+                }
+            }
+        }
+
+        return PrimaryLanguageSubtag(targetLanguage) switch
+        {
+            "en" or "es" or "fr" or "de" => LatinScriptMask,
             "zh" => CjkScript,
             "ja" => CjkScript | KanaScript,
             "ko" => HangulScript,
@@ -653,6 +757,18 @@ public static partial class QwenRefinementOutputGuard
         };
     }
 
+    private static string PrimaryLanguageSubtag(string? targetLanguage)
+    {
+        string? tag = NormalizeLanguageTag(targetLanguage);
+        if (tag is null)
+        {
+            return string.Empty;
+        }
+
+        int separator = tag.IndexOf('-');
+        return separator >= 0 ? tag[..separator] : tag;
+    }
+
     private static string? NormalizeLanguageTag(string? targetLanguage)
     {
         if (string.IsNullOrWhiteSpace(targetLanguage))
@@ -660,14 +776,7 @@ public static partial class QwenRefinementOutputGuard
             return null;
         }
 
-        string language = targetLanguage.Trim().ToLowerInvariant();
-        int separator = language.IndexOf('-');
-        if (separator < 0)
-        {
-            separator = language.IndexOf('_');
-        }
-
-        return separator >= 0 ? language[..separator] : language;
+        return targetLanguage.Trim().ToLowerInvariant().Replace('_', '-');
     }
 
     private static bool TriggersNegationFlip(string draftText, string cleaned) =>
@@ -677,7 +786,7 @@ public static partial class QwenRefinementOutputGuard
     {
         foreach (Match match in WordTokenRegex().Matches(text))
         {
-            if (NegationWords.Contains(StripDiacritics(match.Value).ToLowerInvariant()))
+            if (NegationWords.Contains(FoldLookupToken(match.Value)))
             {
                 return true;
             }
@@ -780,12 +889,17 @@ public static partial class QwenRefinementOutputGuard
 
     private static void AddContentWord(string word, HashSet<string> stopwords, HashSet<string> words)
     {
-        string folded = StripDiacritics(word).ToLowerInvariant();
+        string folded = FoldLookupToken(word);
         if (folded.Length > 1 && !stopwords.Contains(folded))
         {
             words.Add(folded);
         }
     }
+
+    // WordTokenRegex accepts typographic apostrophes (don’t) while the stopword/negation sets
+    // store straight ones; fold both to the same form before any set lookup.
+    private static string FoldLookupToken(string token) =>
+        StripDiacritics(token).Replace('’', '\'').Replace('‘', '\'').ToLowerInvariant();
 
     private static bool ContainsWideScriptChar(string token) => token.Any(static c => IsWideScriptChar(c));
 
