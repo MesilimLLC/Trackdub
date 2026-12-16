@@ -34,7 +34,7 @@ internal static class Program
         string inputPath = args[0];
         string outputDir = args[1];
         string targetLanguage = args[2];
-        string? modelAlias = args.Length > 3 ? args[3] : null;
+        string? modelAlias = NormalizeAlias(args.Length > 3 ? args[3] : null);
         string? sourceLanguage = args.Length > 5 ? args[5] : null;
         Directory.CreateDirectory(outputDir);
 
@@ -123,7 +123,7 @@ internal static class Program
         string clipsPath = args[1];
         string outputDir = args[2];
         string targetLanguage = args[3];
-        string? modelAlias = args.Length > 4 ? args[4] : null;
+        string? modelAlias = NormalizeAlias(args.Length > 4 ? args[4] : null);
         Directory.CreateDirectory(outputDir);
 
         using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(clipsPath));
@@ -185,6 +185,9 @@ internal static class Program
         return 0;
     }
 
+    private static string? NormalizeAlias(string? raw) =>
+        string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+
     private static void PrintEngineSummary(QwenTextRefinementEngine engine)
     {
         StageRuntimeExecutionSummary? summary = engine.LastExecutionSummary;
@@ -231,7 +234,9 @@ internal static class Program
     private static List<SrtCue> ParseSrt(string path)
     {
         var cues = new List<SrtCue>();
-        var timing = new Regex(@"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)");
+        // Anchored at line start: subtitle text that happens to contain a timestamp range must
+        // not be mistaken for a timing line. Trailing position/style settings stay allowed.
+        var timing = new Regex(@"^(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)");
         // Normalize CRLF/CR to LF first: a blank-line split on raw text can mistake the \r and \n
         // of a single CRLF ending for two separators, and CR-only files have no \n to split on.
         var lines = File.ReadAllText(path)
@@ -281,6 +286,16 @@ internal static class Program
             {
                 int timingIndex = timingLines[cueIndex];
                 int textEnd = cueIndex + 1 < timingLines.Length ? timingLines[cueIndex + 1] : block.Count;
+                // In a merged block the next cue's index line sits immediately before its timing
+                // line; keep it out of this cue's text.
+                if (cueIndex + 1 < timingLines.Length
+                    && textEnd > timingIndex + 1
+                    && block[textEnd - 1].Length > 0
+                    && block[textEnd - 1].All(char.IsDigit))
+                {
+                    textEnd--;
+                }
+
                 Match m = timing.Match(block[timingIndex]);
                 double start = Seconds(m.Groups[1].Value, m.Groups[2].Value, m.Groups[3].Value, m.Groups[4].Value);
                 double end = Seconds(m.Groups[5].Value, m.Groups[6].Value, m.Groups[7].Value, m.Groups[8].Value);

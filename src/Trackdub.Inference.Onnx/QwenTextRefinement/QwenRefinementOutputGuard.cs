@@ -109,6 +109,12 @@ public static partial class QwenRefinementOutputGuard
             return Fallback(originalText, TextRefinementCorrectionCodes.LexicalDriftGuardTriggered);
         }
 
+        if (policy == GuardPolicy.TranslationRepair
+            && (TriggersScriptDrift(originalText, cleaned) || TriggersFunctionLanguageDrift(originalText, cleaned)))
+        {
+            return Fallback(originalText, TextRefinementCorrectionCodes.LexicalDriftGuardTriggered);
+        }
+
         if (string.Equals(NormalizeWhitespace(originalText), NormalizeWhitespace(cleaned), StringComparison.Ordinal))
         {
             return new QwenRefinementGuardResult(
@@ -298,10 +304,9 @@ public static partial class QwenRefinementOutputGuard
     // Closed-class words are never names, but sentence-initial capitalization makes them look
     // name-like ("The total..." -> "Total..."). Filtering them keeps dropped articles and
     // conjunctions from reading as name changes. Modal verbs that double as names (will, may,
-    // can) stay out on purpose.
-    private static readonly HashSet<string> NameGuardStopwords = new(StringComparer.Ordinal)
+    // can) stay out on purpose. The per-language sets also feed the condensation drift vote.
+    private static readonly HashSet<string> EnglishFunctionWords = new(StringComparer.Ordinal)
     {
-        // English
         "the", "a", "an", "and", "but", "or", "nor", "so", "yet", "for", "to", "of", "in", "on",
         "at", "by", "with", "from", "as", "is", "are", "was", "were", "be", "been", "being", "am",
         "it", "its", "this", "that", "these", "those", "there", "here", "i", "you", "he", "she",
@@ -313,8 +318,11 @@ public static partial class QwenRefinementOutputGuard
         "shall", "now", "also", "about", "into", "over", "after", "before", "between", "under",
         "again", "once", "out", "up", "down", "off", "above", "below", "against", "during",
         "without", "within", "upon", "toward", "towards", "per", "via", "whether", "either",
-        "neither", "lest", "unto",
-        // Spanish
+        "neither", "lest", "unto"
+    };
+
+    private static readonly HashSet<string> SpanishFunctionWords = new(StringComparer.Ordinal)
+    {
         "el", "la", "los", "las", "un", "una", "unos", "unas", "de", "del", "en", "y", "o", "u",
         "por", "para", "con", "sin", "sobre", "bajo", "entre", "hasta", "desde", "hacia", "según",
         "cada", "que", "se", "lo", "le", "les", "me", "te", "nos", "os", "mi", "mis", "tu", "tus",
@@ -327,7 +335,18 @@ public static partial class QwenRefinementOutputGuard
         "además", "así", "aún", "aun", "ya", "cuando", "donde", "quien", "cual", "cuanto",
         "cuanta", "cuántos", "cuántas", "cuyo", "cuya", "cuyos", "cuyas", "quizá", "quizás",
         "acaso", "apenas", "siquiera", "incluso",
-        // French
+        // Copula and high-frequency auxiliaries; words shared with other profiles (es, son, ha)
+        // are filtered out of the exclusive vote sets automatically.
+        "es", "son", "está", "están", "esté", "estén", "sea", "sean", "ser", "estar", "soy",
+        "eres", "somos", "sois", "fue", "fueron", "era", "eran", "he", "has", "ha", "hemos",
+        "han", "hay", "había", "habían", "tiene", "tienen", "tener", "tienes", "hace", "hacen",
+        "hacer", "voy", "vas", "va", "vamos", "van", "fui", "fuiste", "fuimos", "fueron",
+        "ido", "vista", "visto", "dicho", "hecho", "puesto", "quiere", "quieren", "querer",
+        "puede", "pueden", "poder", "debe", "deben", "deber", "sabe", "saben", "saber"
+    };
+
+    private static readonly HashSet<string> FrenchFunctionWords = new(StringComparer.Ordinal)
+    {
         "le", "la", "les", "un", "une", "des", "du", "au", "aux", "en", "et", "ou", "mais", "donc",
         "car", "ni", "que", "qui", "quoi", "dont", "où", "quand", "comment", "pourquoi", "combien",
         "avec", "sans", "sous", "dans", "sur", "chez", "jusque", "ce", "cet", "cette", "ces",
@@ -338,8 +357,11 @@ public static partial class QwenRefinementOutputGuard
         "plusieurs", "quel", "quelle", "quels", "quelles", "ici", "là", "maintenant", "ensuite",
         "après", "avant", "puis", "alors", "déjà", "encore", "comme", "suivant", "selon", "voici",
         "voilà", "non", "oui", "si", "y", "lorsque", "puisque", "quoique", "afin", "enfin", "soit",
-        "vers", "durant", "malgré", "hors",
-        // German
+        "vers", "durant", "malgré", "hors"
+    };
+
+    private static readonly HashSet<string> GermanFunctionWords = new(StringComparer.Ordinal)
+    {
         "der", "die", "das", "den", "dem", "ein", "eine", "einer", "eines", "einem", "kein",
         "keine", "keinen", "keiner", "keinem", "keines", "und", "oder", "aber", "denn", "sondern",
         "als", "wenn", "weil", "dass", "ob", "wie", "wo", "wann", "warum", "wer", "wen", "wem",
@@ -356,6 +378,13 @@ public static partial class QwenRefinementOutputGuard
         "dennoch", "allerdings", "übrigens", "insofern", "demnach", "folglich", "somit", "dazu",
         "dabei", "davon", "dafür", "dagegen", "daneben", "darunter", "darüber", "davor", "dahinter"
     };
+
+    private static readonly HashSet<string> NameGuardStopwords = new(
+        EnglishFunctionWords
+            .Concat(SpanishFunctionWords)
+            .Concat(FrenchFunctionWords)
+            .Concat(GermanFunctionWords),
+        StringComparer.Ordinal);
 
     // Content words for the condensation drift check: the name-guard function words plus modal
     // verbs (safe here because this set never feeds name detection) and a few low-information
@@ -375,6 +404,43 @@ public static partial class QwenRefinementOutputGuard
         "ok", "okay", "welcome", "goodbye", "bye", "hmm", "uh", "um", "oh", "ah", "well"
     };
 
+    // ContentWords folds diacritics before lookup, so the stopword sets need folded copies or
+    // accented entries (además, für, très) would count as content.
+    private static readonly HashSet<string> ContentStopwordsFolded = FoldStopwords(ContentStopwords);
+
+    // Words shared across profiles (no, si, es, la, en) carry no language signal, so each
+    // profile keeps only its exclusive words before voting.
+    private static readonly HashSet<string>[] ExclusiveFunctionWordProfiles = BuildExclusiveFunctionWordProfiles();
+
+    private static HashSet<string> FoldStopwords(HashSet<string> words) =>
+        new(words.Select(static word => StripDiacritics(word).ToLowerInvariant()), StringComparer.Ordinal);
+
+    private static HashSet<string>[] BuildExclusiveFunctionWordProfiles()
+    {
+        HashSet<string>[] folded =
+        [
+            FoldStopwords(EnglishFunctionWords),
+            FoldStopwords(SpanishFunctionWords),
+            FoldStopwords(FrenchFunctionWords),
+            FoldStopwords(GermanFunctionWords)
+        ];
+        var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (HashSet<string> profile in folded)
+        {
+            foreach (string word in profile)
+            {
+                occurrences[word] = occurrences.TryGetValue(word, out int count) ? count + 1 : 1;
+            }
+        }
+
+        for (int index = 0; index < folded.Length; index++)
+        {
+            folded[index].RemoveWhere(word => occurrences[word] > 1);
+        }
+
+        return folded;
+    }
+
     private const double MinimumContentWordOverlap = 0.3;
 
     private const int CjkScript = 1;
@@ -385,26 +451,80 @@ public static partial class QwenRefinementOutputGuard
     private const int DevanagariScript = 32;
     private const int ThaiScript = 64;
 
-    // Condensation must not silently change language or message: reject output that introduces a
-    // script family absent from the draft (en -> zh, es -> ru) or shares almost no content words
-    // with it (es -> en, where both sides are Latin script).
+    // Condensation must not silently change language or message: reject output whose script
+    // profile differs from the draft in either direction (en -> zh, zh -> en), whose dominant
+    // function-word language differs (es -> en even when cognates survive), or that shares
+    // almost no content words with the draft.
     private static bool TriggersLexicalDriftGuard(string draftText, string cleaned)
     {
-        if ((ScriptMask(cleaned) & ~ScriptMask(draftText)) != 0)
+        if (TriggersScriptDrift(draftText, cleaned) || TriggersFunctionLanguageDrift(draftText, cleaned))
         {
             return true;
         }
 
         HashSet<string> draftWords = ContentWords(draftText);
-        if (draftWords.Count < 3)
+        HashSet<string> outputWords = ContentWords(cleaned);
+        if (draftWords.Count == 0 && outputWords.Count == 0)
         {
             return false;
         }
 
-        HashSet<string> outputWords = ContentWords(cleaned);
         int shared = draftWords.Count(word => outputWords.Contains(word));
+        if (draftWords.Count < 3)
+        {
+            return shared == 0;
+        }
+
         int required = Math.Max(2, (int)Math.Ceiling(draftWords.Count * MinimumContentWordOverlap));
         return shared < required;
+    }
+
+    private static bool TriggersScriptDrift(string draftText, string cleaned) =>
+        ScriptMask(draftText) != ScriptMask(cleaned);
+
+    // Function words carry a language signature that content overlap cannot: cognates like
+    // "hospital"/"central" survive an es -> en rewrite, but "el"/"de" do not become "the"/"of".
+    // Only profile-exclusive words vote; shared words (no, si, es, la) and ties abstain.
+    private static bool TriggersFunctionLanguageDrift(string draftText, string cleaned)
+    {
+        int draftLanguage = DominantFunctionWordIndex(draftText);
+        int outputLanguage = DominantFunctionWordIndex(cleaned);
+        return draftLanguage >= 0 && outputLanguage >= 0 && draftLanguage != outputLanguage;
+    }
+
+    private static int DominantFunctionWordIndex(string text)
+    {
+        int[] scores = new int[ExclusiveFunctionWordProfiles.Length];
+        foreach (Match match in WordTokenRegex().Matches(text))
+        {
+            string word = StripDiacritics(match.Value).ToLowerInvariant();
+            for (int index = 0; index < ExclusiveFunctionWordProfiles.Length; index++)
+            {
+                if (ExclusiveFunctionWordProfiles[index].Contains(word))
+                {
+                    scores[index]++;
+                }
+            }
+        }
+
+        int best = -1;
+        int bestScore = 0;
+        bool tied = false;
+        for (int index = 0; index < scores.Length; index++)
+        {
+            if (scores[index] > bestScore)
+            {
+                best = index;
+                bestScore = scores[index];
+                tied = false;
+            }
+            else if (scores[index] == bestScore && scores[index] > 0)
+            {
+                tied = true;
+            }
+        }
+
+        return tied ? -1 : best;
     }
 
     private static int ScriptMask(string text)
@@ -455,7 +575,7 @@ public static partial class QwenRefinementOutputGuard
         foreach (Match match in WordTokenRegex().Matches(text))
         {
             string word = StripDiacritics(match.Value).ToLowerInvariant();
-            if (word.Length > 1 && !ContentStopwords.Contains(word))
+            if (word.Length > 1 && !ContentStopwordsFolded.Contains(word))
             {
                 words.Add(word);
             }

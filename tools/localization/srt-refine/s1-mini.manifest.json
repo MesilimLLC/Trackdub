@@ -36,7 +36,7 @@
         "s1-mini",
         "s1-mini-refiner"
       ],
-      "root_path": "../../../../models/s1-mini-onnx",
+      "root_path": "../s1-mini-onnx",
       "benchmark_entry": "genai_config.json",
       "download_files": [
         "genai_config.json",

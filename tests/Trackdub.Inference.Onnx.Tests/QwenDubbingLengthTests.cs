@@ -103,6 +103,16 @@ public sealed class QwenDubbingLengthTests
     }
 
     [Fact]
+    public void Pass_2_prompt_counts_cjk_units_not_characters()
+    {
+        string prompt = QwenInstructPromptBuilder.BuildCondensationPrompt(
+            "源文本。", "你好，世界。", "zh", targetBudget: 8, hardMax: 10);
+
+        // "你好，世界。" is 6 chars but only 4 spoken units; a raw-length regression would print 6.
+        Assert.Contains("Draft (4 units):", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Condensation_with_no_segments_returns_empty_without_a_model()
     {
         var request = new CondensationRequest([], "es");

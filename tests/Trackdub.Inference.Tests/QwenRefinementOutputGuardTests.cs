@@ -195,12 +195,71 @@ public sealed class QwenRefinementOutputGuardTests
     }
 
     [Fact]
+    public void EvaluateForCondensation_treats_accented_stopwords_as_stopwords()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "además, también dijo que sí", "dijo que sí");
+
+        Assert.True(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_cognate_heavy_language_switch()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "el presidente visita el hospital central", "the president visits the central hospital");
+
+        Assert.False(result.Accepted);
+        Assert.Equal("el presidente visita el hospital central", result.DisplayedText);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_losing_the_only_script()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "会议在中午举行", "noon");
+
+        Assert.False(result.Accepted);
+        Assert.Equal("会议在中午举行", result.DisplayedText);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_short_draft_with_zero_overlap()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation("big dog", "cat");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_keeps_a_short_draft_anchor_word()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation("big dog", "dog");
+
+        Assert.True(result.Accepted);
+    }
+
+    [Fact]
     public void EvaluateForTranslationRepair_accepts_a_source_backed_correction()
     {
         QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair("no", "sí");
 
         Assert.True(result.Accepted);
         Assert.Equal("sí", result.DisplayedText);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_rejects_output_in_another_language()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "el costo total es alto", "the total cost is high");
+
+        Assert.False(result.Accepted);
+        Assert.Equal("el costo total es alto", result.DisplayedText);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
     }
 
     [Fact]
