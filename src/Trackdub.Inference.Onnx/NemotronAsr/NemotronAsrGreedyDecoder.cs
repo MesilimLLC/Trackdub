@@ -1,5 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 
@@ -27,12 +28,6 @@ internal sealed class NemotronAsrGreedyDecoder(
     internal float LastEncodedAbsSum { get; private set; }
 
     internal int LastEncodedLength { get; private set; }
-
-    // RunWithBindingAndNames pairs these names positionally with OrtIoBinding.GetOutputValues(),
-    // which returns only bound outputs, in bind order. Must match the BindOutput* order in
-    // BindEncoderInputs exactly.
-    private static readonly string[] EncoderBoundOutputNames =
-        ["encoded", "encoded_len", "cache_last_channel_len_next", "cache_last_channel_next", "cache_last_time_next"];
 
     public IReadOnlyList<int> Decode(float[,] mel, long promptIndex, CancellationToken cancellationToken = default)
     {
@@ -126,26 +121,36 @@ internal sealed class NemotronAsrGreedyDecoder(
                 // provider and shared device allocators. Its pinned inputs keep stable addresses
                 // for CUDA graph replay; CPU and DML use managed NamedOnnxValue inputs below.
                 encoderRun!.Load(chunkData, chunkLength);
-                encoderRun.CopyInputsToDevice();
-                using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> encoderResults =
-                    sessionLease.EncoderSession.RunWithBindingAndNamesRetry(
-                        encoderRun.RunOptions,
-                        encoderRun.Binding,
-                        EncoderBoundOutputNames,
-                        cancellationToken: cancellationToken,
-                        provider: providerHint);
+                sessionLease.EncoderSession.RunWithBindingRetry(
+                    encoderRun.RunOptions,
+                    encoderRun.Binding,
+                    cancellationToken: cancellationToken,
+                    provider: providerHint,
+                    beforeRun: encoderRun.CopyInputsToDevice);
 
-                Tensor<float> encoded = GetTensor<float>(encoderResults, "encoded");
-                int encodedLength = (int)GetTensor<long>(encoderResults, "encoded_len").FirstOrDefault();
-                Tensor<float> cacheChannelNext = GetTensor<float>(encoderResults, "cache_last_channel_next");
-                Tensor<float> cacheTimeNext = GetTensor<float>(encoderResults, "cache_last_time_next");
-                long cacheLengthNext = GetTensor<long>(encoderResults, "cache_last_channel_len_next").FirstOrDefault();
-                LastEncodedAbsSum = SumAbs(encoded);
-                LastEncodedLength = encodedLength;
+                OrtValue[] encoderOutputs = [.. encoderRun.Binding.GetOutputValues()];
+                try
+                {
+                    ReadOnlySpan<float> encodedSpan = encoderOutputs[0].GetTensorDataAsSpan<float>();
+                    long[] encodedDimsLong = encoderOutputs[0].GetTensorTypeAndShape().Shape;
+                    int[] encodedDims = Array.ConvertAll(encodedDimsLong, static d => (int)d);
+                    var encoded = new DenseTensor<float>(encodedSpan.ToArray(), encodedDims);
+                    int encodedLength = (int)encoderOutputs[1].GetTensorDataAsSpan<long>()[0];
+                    long cacheLengthNext = encoderOutputs[2].GetTensorDataAsSpan<long>()[0];
+                    LastEncodedAbsSum = SumAbs(encoded);
+                    LastEncodedLength = encodedLength;
 
-                DecodeEncoderFrames(
-                    encoded, encodedLength, allTokens, decoderRun!, ref lastToken, cancellationToken);
-                encoderRun.CommitCaches(cacheChannelNext, cacheTimeNext, cacheLengthNext);
+                    DecodeEncoderFrames(
+                        encoded, encodedLength, allTokens, decoderRun!, ref lastToken, cancellationToken);
+                    encoderRun.CommitCaches(encoderOutputs[3], encoderOutputs[4], cacheLengthNext);
+                }
+                finally
+                {
+                    foreach (OrtValue value in encoderOutputs)
+                    {
+                        value.Dispose();
+                    }
+                }
             }
             else
             {
@@ -213,27 +218,36 @@ internal sealed class NemotronAsrGreedyDecoder(
             DenseTensor<float> frame = NemotronAsrEncodedTensorLayout.SliceFrame(encoded, layout, frameIndex);
             for (int symbol = 0; symbol < MaxSymbolsPerStep; symbol++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 decoderRun.Load(frame, lastToken);
-                decoderRun.CopyInputsToDevice();
-                using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> decoderResults =
-                    sessionLease.DecoderJointSession.RunWithBindingAndNamesRetry(
-                        decoderRun.RunOptions,
-                        decoderRun.Binding,
-                        DecoderBoundOutputNames,
-                        cancellationToken: cancellationToken,
-                        provider: providerHint);
+                sessionLease.DecoderJointSession.RunWithBindingRetry(
+                    decoderRun.RunOptions,
+                    decoderRun.Binding,
+                    cancellationToken: cancellationToken,
+                    provider: providerHint,
+                    beforeRun: decoderRun.CopyInputsToDevice);
 
-                Tensor<float> logits = GetTensor<float>(decoderResults, "outputs");
-                int nextToken = ArgMax(logits);
-                if (nextToken == config.BlankId)
+                int nextToken;
+                OrtValue[] decoderOutputs = [.. decoderRun.Binding.GetOutputValues()];
+                try
                 {
-                    // RNNT: blank consumes no token, so the predictor state must not advance.
-                    break;
+                    nextToken = ArgMax(decoderOutputs[0].GetTensorDataAsSpan<float>());
+                    if (nextToken == config.BlankId)
+                    {
+                        // RNNT: blank consumes no token, so the predictor state must not advance.
+                        break;
+                    }
+
+                    decoderRun.CommitStates(decoderOutputs[2], decoderOutputs[3]);
+                }
+                finally
+                {
+                    foreach (OrtValue value in decoderOutputs)
+                    {
+                        value.Dispose();
+                    }
                 }
 
-                decoderRun.CommitStates(
-                    GetTensor<float>(decoderResults, "output_states_1"),
-                    GetTensor<float>(decoderResults, "output_states_2"));
                 lastToken = nextToken;
                 tokens.Add(nextToken);
             }
@@ -399,11 +413,6 @@ internal sealed class NemotronAsrGreedyDecoder(
         [1, NemotronAsrMelFeatureExtractor.MelBins, NemotronAsrMelFeatureExtractor.ChunkInputFrames];
     private static readonly long[] ScalarShape = [1];
 
-    // Same positional-pairing rule as EncoderBoundOutputNames: order matches the decoder's
-    // BindOutputToDevice order in DecoderRun.
-    private static readonly string[] DecoderBoundOutputNames =
-        ["outputs", "prednet_lengths", "output_states_1", "output_states_2"];
-
     private void ResetState(out int lastToken)
     {
         // NeMo RNNT seeds the predictor with blank_id from config.json — not token 0.
@@ -411,18 +420,35 @@ internal sealed class NemotronAsrGreedyDecoder(
         DetectedLanguage = null;
     }
 
+    // CopyTensors copies the source byte count without checking destination capacity,
+    // so an incompatible local export must be rejected here instead of writing past the
+    // device allocation — the managed path used to fail safely at the array boundary.
+    private static void ValidateSameTensorLayout(OrtValue source, OrtValue destination, string name)
+    {
+        OrtTensorTypeAndShapeInfo srcInfo = source.GetTensorTypeAndShape();
+        OrtTensorTypeAndShapeInfo dstInfo = destination.GetTensorTypeAndShape();
+        if (srcInfo.ElementDataType != dstInfo.ElementDataType ||
+            !srcInfo.Shape.AsSpan().SequenceEqual(dstInfo.Shape))
+        {
+            throw new InvalidOperationException(
+                $"Nemotron {name} output layout [{string.Join(',', srcInfo.Shape)}] " +
+                $"({srcInfo.ElementDataType}) does not match the device input buffer " +
+                $"[{string.Join(',', dstInfo.Shape)}] ({dstInfo.ElementDataType}).");
+        }
+    }
+
     /// <summary>
-    /// Persistent encoder binding: every input and cache output is a pinned host OrtValue whose
-    /// address never changes across the chunk loop, which is the CUDA-graph replay precondition.
-    /// The streaming caches use separate input/output buffers (ORT must not alias a kernel's own
-    /// input and output within one run) with a post-run copy-back replacing the old ping-pong swap.
+    /// Persistent encoder binding: every input and cache output has a fixed device address across
+    /// the chunk loop (CUDA-graph replay precondition). Streaming caches (<c>cache_last_channel</c>,
+    /// <c>cache_last_time</c>) stay on the GPU across chunks via separate fixed input/output device
+    /// buffers and a device-to-device <see cref="OrtEnv.CopyTensors"/> commit.
     /// </summary>
     private sealed class EncoderRun : IDisposable
     {
         private readonly DeviceBoundTensor<float> signal;
         private readonly DeviceBoundTensor<long> signalLength;
-        private readonly DeviceBoundTensor<float> cacheChannelIn;
-        private readonly DeviceBoundTensor<float> cacheTimeIn;
+        private readonly OrtValue cacheChannelInDevice;
+        private readonly OrtValue cacheTimeInDevice;
         private readonly DeviceBoundTensor<long> cacheChannelLength;
         private readonly DeviceBoundTensor<long>? promptIndex;
         private readonly OrtValue[] hostInputs;
@@ -431,50 +457,65 @@ internal sealed class NemotronAsrGreedyDecoder(
         private EncoderRun(
             InferenceSession session,
             OrtAllocator allocator,
+            OrtMemoryInfo deviceMemoryInfo,
+            OrtAllocator? pinnedHost,
             NemotronAsrModelConfig config,
             long promptIndexValue,
             int[] cacheChannelShape,
             int[] cacheTimeShape)
         {
-            Binding = session.CreateIoBinding();
-            RunOptions = new RunOptions();
-            signal = new DeviceBoundTensor<float>(allocator, ProcessedSignalShape);
-            signalLength = new DeviceBoundTensor<long>(allocator, ScalarShape);
-            long[] chShape = Array.ConvertAll(cacheChannelShape, static d => (long)d);
-            long[] tmShape = Array.ConvertAll(cacheTimeShape, static d => (long)d);
-            cacheChannelIn = new DeviceBoundTensor<float>(allocator, chShape);
-            cacheTimeIn = new DeviceBoundTensor<float>(allocator, tmShape);
-            cacheChannelLength = new DeviceBoundTensor<long>(allocator, ScalarShape);
-            if (config.HasPromptInput)
+            try
             {
-                promptIndex = new DeviceBoundTensor<long>(allocator, ScalarShape);
-                promptIndex.Backing[0] = promptIndexValue;
-            }
+                Binding = session.CreateIoBinding();
+                RunOptions = new RunOptions();
+                signal = new DeviceBoundTensor<float>(allocator, ProcessedSignalShape, pinnedHost);
+                signalLength = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
+                long[] chShape = Array.ConvertAll(cacheChannelShape, static d => (long)d);
+                long[] tmShape = Array.ConvertAll(cacheTimeShape, static d => (long)d);
 
-            Binding.BindInput("processed_signal", signal.Device);
-            Binding.BindInput("processed_signal_length", signalLength.Device);
-            Binding.BindInput("cache_last_channel", cacheChannelIn.Device);
-            Binding.BindInput("cache_last_time", cacheTimeIn.Device);
-            Binding.BindInput("cache_last_channel_len", cacheChannelLength.Device);
-            if (promptIndex is not null)
+                cacheChannelInDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, chShape);
+                cacheTimeInDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, tmShape);
+                ZeroInitializeDevicePair(cacheChannelInDevice, chShape, cacheTimeInDevice, tmShape);
+
+                cacheChannelLength = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
+                if (config.HasPromptInput)
+                {
+                    promptIndex = new DeviceBoundTensor<long>(allocator, ScalarShape, pinnedHost);
+                    promptIndex.Span[0] = promptIndexValue;
+                }
+
+                Binding.BindInput("processed_signal", signal.Device);
+                Binding.BindInput("processed_signal_length", signalLength.Device);
+                Binding.BindInput("cache_last_channel", cacheChannelInDevice);
+                Binding.BindInput("cache_last_time", cacheTimeInDevice);
+                Binding.BindInput("cache_last_channel_len", cacheChannelLength.Device);
+                if (promptIndex is not null)
+                {
+                    Binding.BindInput("prompt_index", promptIndex.Device);
+                }
+
+                // Host-bound outputs stay at indices 0..2; streaming caches stay device-resident at 3..4.
+                Binding.BindOutputToDevice("encoded", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("encoded_len", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("cache_last_channel_len_next", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("cache_last_channel_next", deviceMemoryInfo);
+                Binding.BindOutputToDevice("cache_last_time_next", deviceMemoryInfo);
+
+                hostInputs = promptIndex is null
+                    ? [signal.Host, signalLength.Host, cacheChannelLength.Host]
+                    : [signal.Host, signalLength.Host, cacheChannelLength.Host, promptIndex.Host];
+                deviceInputs = promptIndex is null
+                    ? [signal.Device, signalLength.Device, cacheChannelLength.Device]
+                    : [signal.Device, signalLength.Device, cacheChannelLength.Device, promptIndex.Device];
+            }
+            catch
             {
-                Binding.BindInput("prompt_index", promptIndex.Device);
+                // A failed setup must not leave device memory allocated behind an object the
+                // caller never receives: VRAM freed only by finalization can arrive too late
+                // for the next transcription attempt.
+                Dispose();
+                throw;
             }
-
-            // Output-bind order must match EncoderBoundOutputNames. Host-bound BindOutput
-            // targets stay zeroed on TRT-RTX, so every output is device-bound and fetched.
-            Binding.BindOutputToDevice("encoded", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("encoded_len", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("cache_last_channel_len_next", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("cache_last_channel_next", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("cache_last_time_next", OrtMemoryInfo.DefaultInstance);
-
-            hostInputs = promptIndex is null
-                ? [signal.Host, signalLength.Host, cacheChannelIn.Host, cacheTimeIn.Host, cacheChannelLength.Host]
-                : [signal.Host, signalLength.Host, cacheChannelIn.Host, cacheTimeIn.Host, cacheChannelLength.Host, promptIndex.Host];
-            deviceInputs = promptIndex is null
-                ? [signal.Device, signalLength.Device, cacheChannelIn.Device, cacheTimeIn.Device, cacheChannelLength.Device]
-                : [signal.Device, signalLength.Device, cacheChannelIn.Device, cacheTimeIn.Device, cacheChannelLength.Device, promptIndex.Device];
         }
 
         internal OrtIoBinding Binding { get; }
@@ -489,113 +530,137 @@ internal sealed class NemotronAsrGreedyDecoder(
                 [config.NumEncoderLayers, 1, config.LeftContext, config.HiddenDim]);
             int[] tmShape = ResolveCacheShape(meta, "cache_last_time",
                 [config.NumEncoderLayers, 1, config.HiddenDim, config.ConvContext]);
+            OrtAllocator allocator = RequireDeviceAllocator(session, out OrtMemoryInfo deviceMemoryInfo);
             return new EncoderRun(
-                session, RequireDeviceAllocator(session), config, promptIndexValue, chShape, tmShape);
+                session,
+                allocator,
+                deviceMemoryInfo,
+                PinnedHostAllocatorResolver.TryResolve(session),
+                config,
+                promptIndexValue,
+                chShape,
+                tmShape);
         }
 
         internal void Load(float[] chunkData, int chunkLength)
         {
-            if (chunkData.Length > signal.Backing.Length)
+            if (chunkData.Length > signal.Length)
             {
                 throw new InvalidOperationException(
-                    $"Nemotron encoder chunk {chunkData.Length} floats exceeds pinned buffer {signal.Backing.Length}.");
+                    $"Nemotron encoder chunk {chunkData.Length} floats exceeds pinned buffer {signal.Length}.");
             }
 
-            chunkData.CopyTo(signal.Backing, 0);
-            if (signal.Backing.Length > chunkData.Length)
+            chunkData.AsSpan().CopyTo(signal.Span);
+            if (signal.Length > chunkData.Length)
             {
-                Array.Clear(signal.Backing, chunkData.Length, signal.Backing.Length - chunkData.Length);
+                signal.Span[chunkData.Length..].Clear();
             }
 
-            signalLength.Backing[0] = chunkLength;
+            signalLength.Span[0] = chunkLength;
         }
 
         internal void CopyInputsToDevice() =>
             OrtEnv.Instance().CopyTensors(hostInputs, deviceInputs, default);
 
-        internal void CommitCaches(Tensor<float> cacheChannelNext, Tensor<float> cacheTimeNext, long cacheLengthNext)
+        internal void CommitCaches(OrtValue cacheChannelNextDevice, OrtValue cacheTimeNextDevice, long cacheLengthNext)
         {
-            CopyTensor(cacheChannelNext, cacheChannelIn.Backing);
-            CopyTensor(cacheTimeNext, cacheTimeIn.Backing);
-            cacheChannelLength.Backing[0] = cacheLengthNext;
+            ValidateSameTensorLayout(cacheChannelNextDevice, cacheChannelInDevice, "cache_last_channel");
+            ValidateSameTensorLayout(cacheTimeNextDevice, cacheTimeInDevice, "cache_last_time");
+            OrtEnv.Instance().CopyTensors(
+                [cacheChannelNextDevice, cacheTimeNextDevice],
+                [cacheChannelInDevice, cacheTimeInDevice],
+                default);
+            cacheChannelLength.Span[0] = cacheLengthNext;
         }
 
         public void Dispose()
         {
-            Binding.Dispose();
-            RunOptions.Dispose();
-            signal.Dispose();
-            signalLength.Dispose();
-            cacheChannelIn.Dispose();
-            cacheTimeIn.Dispose();
-            cacheChannelLength.Dispose();
+            Binding?.Dispose();
+            RunOptions?.Dispose();
+            signal?.Dispose();
+            signalLength?.Dispose();
+            cacheChannelInDevice?.Dispose();
+            cacheTimeInDevice?.Dispose();
+            cacheChannelLength?.Dispose();
             promptIndex?.Dispose();
         }
     }
 
     /// <summary>
-    /// Persistent decoder_joint binding: encoder frame, token, and LSTM-state inputs all sit in
-    /// pinned host buffers; the predictor states are copied back into their input buffers only
-    /// when a non-blank token advances the RNNT predictor.
+    /// Persistent decoder_joint binding: encoder frame and token inputs sit in fixed buffers;
+    /// constant <c>target_length</c> is uploaded once, and RNNT predictor states stay on the GPU
+    /// via device-to-device <see cref="OrtEnv.CopyTensors"/> when a non-blank token advances.
     /// </summary>
     private sealed class DecoderRun : IDisposable
     {
         private readonly DeviceBoundTensor<float> encoderOutputs;
         private readonly DeviceBoundTensor<long>? targets64;
         private readonly DeviceBoundTensor<int>? targets32;
-        private readonly DeviceBoundTensor<long>? targetLength64;
-        private readonly DeviceBoundTensor<int>? targetLength32;
-        private readonly DeviceBoundTensor<float> state1In;
-        private readonly DeviceBoundTensor<float> state2In;
+        private readonly OrtValue targetLengthDevice;
+        private readonly OrtValue state1InDevice;
+        private readonly OrtValue state2InDevice;
         private readonly OrtValue[] hostInputs;
         private readonly OrtValue[] deviceInputs;
 
         private DecoderRun(
             InferenceSession session,
             OrtAllocator allocator,
+            OrtMemoryInfo deviceMemoryInfo,
+            OrtAllocator? pinnedHost,
             int encoderHiddenDim,
             int decoderLayers,
             int decoderDim,
             bool int32Tokens)
         {
-            Binding = session.CreateIoBinding();
-            RunOptions = new RunOptions();
-            encoderOutputs = new DeviceBoundTensor<float>(allocator, [1, encoderHiddenDim, 1]);
-            long[] stateShape = [decoderLayers, 1, decoderDim];
-            state1In = new DeviceBoundTensor<float>(allocator, stateShape);
-            state2In = new DeviceBoundTensor<float>(allocator, stateShape);
-            if (int32Tokens)
+            try
             {
-                targets32 = new DeviceBoundTensor<int>(allocator, [1, 1]);
-                targetLength32 = new DeviceBoundTensor<int>(allocator, [1]);
-                targetLength32.Backing[0] = 1;
+                Binding = session.CreateIoBinding();
+                RunOptions = new RunOptions();
+                encoderOutputs = new DeviceBoundTensor<float>(allocator, [1, encoderHiddenDim, 1], pinnedHost);
+                long[] stateShape = [decoderLayers, 1, decoderDim];
+                state1InDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
+                state2InDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, stateShape);
+                ZeroInitializeDevicePair(state1InDevice, stateShape, state2InDevice, stateShape);
+
+                if (int32Tokens)
+                {
+                    targets32 = new DeviceBoundTensor<int>(allocator, [1, 1], pinnedHost);
+                    using var targetLength = new DeviceBoundTensor<int>(allocator, [1], pinnedHost);
+                    targetLength.Span[0] = 1;
+                    targetLengthDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Int32, [1]);
+                    OrtEnv.Instance().CopyTensors([targetLength.Host], [targetLengthDevice], default);
+                }
+                else
+                {
+                    targets64 = new DeviceBoundTensor<long>(allocator, [1, 1], pinnedHost);
+                    using var targetLength = new DeviceBoundTensor<long>(allocator, [1], pinnedHost);
+                    targetLength.Span[0] = 1;
+                    targetLengthDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Int64, [1]);
+                    OrtEnv.Instance().CopyTensors([targetLength.Host], [targetLengthDevice], default);
+                }
+
+                Binding.BindInput("encoder_outputs", encoderOutputs.Device);
+                Binding.BindInput("targets", (targets64?.Device ?? targets32!.Device));
+                Binding.BindInput("target_length", targetLengthDevice);
+                Binding.BindInput("input_states_1", state1InDevice);
+                Binding.BindInput("input_states_2", state2InDevice);
+
+                // Outputs: index 0 = logits (host), index 1 = prednet_lengths (host), indices 2..3 = device states.
+                Binding.BindOutputToDevice("outputs", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("prednet_lengths", OrtMemoryInfo.DefaultInstance);
+                Binding.BindOutputToDevice("output_states_1", deviceMemoryInfo);
+                Binding.BindOutputToDevice("output_states_2", deviceMemoryInfo);
+
+                OrtValue targetsDevice = targets64?.Device ?? targets32!.Device;
+                OrtValue targetsHost = targets64?.Host ?? targets32!.Host;
+                hostInputs = [encoderOutputs.Host, targetsHost];
+                deviceInputs = [encoderOutputs.Device, targetsDevice];
             }
-            else
+            catch
             {
-                targets64 = new DeviceBoundTensor<long>(allocator, [1, 1]);
-                targetLength64 = new DeviceBoundTensor<long>(allocator, [1]);
-                targetLength64.Backing[0] = 1;
+                Dispose();
+                throw;
             }
-
-            Binding.BindInput("encoder_outputs", encoderOutputs.Device);
-            Binding.BindInput("targets", (targets64?.Device ?? targets32!.Device));
-            Binding.BindInput("target_length", (targetLength64?.Device ?? targetLength32!.Device));
-            Binding.BindInput("input_states_1", state1In.Device);
-            Binding.BindInput("input_states_2", state2In.Device);
-
-            // Output-bind order must match DecoderBoundOutputNames. Host-bound BindOutput
-            // targets stay zeroed on TRT-RTX, so every output is device-bound and fetched.
-            Binding.BindOutputToDevice("outputs", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("prednet_lengths", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("output_states_1", OrtMemoryInfo.DefaultInstance);
-            Binding.BindOutputToDevice("output_states_2", OrtMemoryInfo.DefaultInstance);
-
-            OrtValue targetsDevice = targets64?.Device ?? targets32!.Device;
-            OrtValue targetLengthDevice = targetLength64?.Device ?? targetLength32!.Device;
-            OrtValue targetsHost = targets64?.Host ?? targets32!.Host;
-            OrtValue targetLengthHost = targetLength64?.Host ?? targetLength32!.Host;
-            hostInputs = [encoderOutputs.Host, targetsHost, targetLengthHost, state1In.Host, state2In.Host];
-            deviceInputs = [encoderOutputs.Device, targetsDevice, targetLengthDevice, state1In.Device, state2In.Device];
         }
 
         internal OrtIoBinding Binding { get; }
@@ -610,50 +675,69 @@ internal sealed class NemotronAsrGreedyDecoder(
                     && targetsMeta.ElementDataType is TensorElementType.Int32)
                 || (meta.TryGetValue("target_length", out NodeMetadata? lengthMeta)
                     && lengthMeta.ElementDataType is TensorElementType.Int32);
+            OrtAllocator allocator = RequireDeviceAllocator(session, out OrtMemoryInfo deviceMemoryInfo);
             return new DecoderRun(
-                session, RequireDeviceAllocator(session),
-                config.HiddenDim, config.DecoderLstmLayers, config.DecoderLstmDim, int32Tokens);
+                session,
+                allocator,
+                deviceMemoryInfo,
+                PinnedHostAllocatorResolver.TryResolve(session),
+                config.HiddenDim,
+                config.DecoderLstmLayers,
+                config.DecoderLstmDim,
+                int32Tokens);
         }
 
         internal void Load(DenseTensor<float> frame, int lastToken)
         {
-            int index = 0;
-            foreach (float value in frame)
-            {
-                encoderOutputs.Backing[index++] = value;
-            }
+            frame.Buffer.Span.CopyTo(encoderOutputs.Span);
 
             if (targets64 is not null)
             {
-                targets64.Backing[0] = lastToken;
+                targets64.Span[0] = lastToken;
             }
             else
             {
-                targets32!.Backing[0] = lastToken;
+                targets32!.Span[0] = lastToken;
             }
         }
 
         internal void CopyInputsToDevice() =>
             OrtEnv.Instance().CopyTensors(hostInputs, deviceInputs, default);
 
-        internal void CommitStates(Tensor<float> state1Next, Tensor<float> state2Next)
+        internal void CommitStates(OrtValue state1NextDevice, OrtValue state2NextDevice)
         {
-            CopyTensor(state1Next, state1In.Backing);
-            CopyTensor(state2Next, state2In.Backing);
+            ValidateSameTensorLayout(state1NextDevice, state1InDevice, "predictor state 1");
+            ValidateSameTensorLayout(state2NextDevice, state2InDevice, "predictor state 2");
+            OrtEnv.Instance().CopyTensors(
+                [state1NextDevice, state2NextDevice],
+                [state1InDevice, state2InDevice],
+                default);
         }
 
         public void Dispose()
         {
-            Binding.Dispose();
-            RunOptions.Dispose();
-            encoderOutputs.Dispose();
+            Binding?.Dispose();
+            RunOptions?.Dispose();
+            encoderOutputs?.Dispose();
             targets64?.Dispose();
             targets32?.Dispose();
-            targetLength64?.Dispose();
-            targetLength32?.Dispose();
-            state1In.Dispose();
-            state2In.Dispose();
+            targetLengthDevice?.Dispose();
+            state1InDevice?.Dispose();
+            state2InDevice?.Dispose();
         }
+    }
+
+    private static void ZeroInitializeDevicePair(
+        OrtValue firstDevice,
+        long[] firstShape,
+        OrtValue secondDevice,
+        long[] secondShape)
+    {
+        var firstZeros = new float[checked((int)firstShape.Aggregate(1L, static (a, b) => a * b))];
+        var secondZeros = new float[checked((int)secondShape.Aggregate(1L, static (a, b) => a * b))];
+        using var firstHost = OrtValue.CreateTensorValueFromMemory(firstZeros, firstShape);
+        using var secondHost = OrtValue.CreateTensorValueFromMemory(secondZeros, secondShape);
+        OrtEnv.Instance().CopyTensors([firstHost, secondHost], [firstDevice, secondDevice], default);
     }
 
     // sessionLease.SelectedProvider is the formatted label of the *effective* provider the
@@ -715,7 +799,22 @@ internal sealed class NemotronAsrGreedyDecoder(
         where T : unmanaged =>
         results.Single(result => string.Equals(result.Name, name, StringComparison.Ordinal)).AsTensor<T>();
 
-    private static OrtAllocator RequireDeviceAllocator(InferenceSession session)
+    private static void CopyTensor<T>(Tensor<T> source, T[] destination) where T : unmanaged
+    {
+        if (source is DenseTensor<T> dense)
+        {
+            dense.Buffer.Span.CopyTo(destination);
+            return;
+        }
+
+        int index = 0;
+        foreach (T value in source)
+        {
+            destination[index++] = value;
+        }
+    }
+
+    private static OrtAllocator RequireDeviceAllocator(InferenceSession session, out OrtMemoryInfo deviceMemoryInfo)
     {
         OrtMemoryInfo? deviceMemInfo = session.GetMemoryInfosForInputs()
             .FirstOrDefault(mi => !mi.Equals(OrtMemoryInfo.DefaultInstance));
@@ -732,16 +831,8 @@ internal sealed class NemotronAsrGreedyDecoder(
                 $"No shared allocator registered for '{deviceMemInfo.Name}'.");
         }
 
+        deviceMemoryInfo = deviceMemInfo;
         return allocator;
-    }
-
-    private static void CopyTensor<T>(Tensor<T> source, T[] destination) where T : unmanaged
-    {
-        int index = 0;
-        foreach (T value in source)
-        {
-            destination[index++] = value;
-        }
     }
 
     /// <summary>Span loop instead of a whole-tensor LINQ Select/Sum over the encoder output.</summary>
@@ -766,8 +857,30 @@ internal sealed class NemotronAsrGreedyDecoder(
         return sum;
     }
 
+    private static int ArgMax(ReadOnlySpan<float> logits)
+    {
+        int bestIndex = 0;
+        float bestValue = float.NegativeInfinity;
+        for (int index = 0; index < logits.Length; index++)
+        {
+            float value = logits[index];
+            if (value > bestValue)
+            {
+                bestValue = value;
+                bestIndex = index;
+            }
+        }
+
+        return bestIndex;
+    }
+
     private static int ArgMax(Tensor<float> logits)
     {
+        if (logits is DenseTensor<float> dense)
+        {
+            return ArgMax(dense.Buffer.Span);
+        }
+
         int bestIndex = 0;
         float bestValue = float.NegativeInfinity;
         int index = 0;
