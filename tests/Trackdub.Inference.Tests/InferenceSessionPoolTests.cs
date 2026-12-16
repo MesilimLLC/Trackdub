@@ -2415,6 +2415,8 @@ public sealed class InferenceSessionPoolTests
     private sealed class MutableBlockingProcessGpuMemoryReader(long? bytes) : IProcessGpuMemoryReader
     {
         private long current = bytes ?? -1;
+        private long drainedValue;
+        private int hotReads = int.MaxValue;
         private int blockNextRead;
         private readonly TaskCompletionSource blockingReadEntered =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -2425,15 +2427,28 @@ public sealed class InferenceSessionPoolTests
 
         public Task BlockingReadEntered => blockingReadEntered.Task;
 
-        public void Set(long? value) => Volatile.Write(ref current, value ?? -1);
+        public void Set(long? value)
+        {
+            Volatile.Write(ref current, value ?? -1);
+            Volatile.Write(ref hotReads, int.MaxValue);
+        }
 
         public void BlockNextRead() => Volatile.Write(ref blockNextRead, 1);
+
+        public void ArmDrain(int reads, long drainedBytes)
+        {
+            Volatile.Write(ref drainedValue, drainedBytes);
+            Volatile.Write(ref hotReads, reads);
+        }
 
         public void ReleaseBlockingRead() => releaseBlockingRead.TrySetResult();
 
         public long? ReadDedicatedGpuMemoryBytes()
         {
-            long value = Volatile.Read(ref current);
+            int readsRemaining = Interlocked.Decrement(ref hotReads);
+            long value = readsRemaining < 0
+                ? Volatile.Read(ref drainedValue)
+                : Volatile.Read(ref current);
             if (Interlocked.Exchange(ref blockNextRead, 0) == 1)
             {
                 blockingReadEntered.TrySetResult();
@@ -3752,7 +3767,7 @@ public sealed class InferenceSessionPoolTests
     [Fact]
     public async Task AdmissionWait_does_not_reshrink_an_entry_already_shrunk_by_the_same_wait()
     {
-        var reader = new MutableDrainGpuReader();
+        var reader = new MutableBlockingProcessGpuMemoryReader(null);
         using var shrinkNotifications = new SemaphoreSlim(0);
         int shrinkCount = 0;
         int restoreCount = 0;
@@ -3767,7 +3782,8 @@ public sealed class InferenceSessionPoolTests
                 {
                     Interlocked.Increment(ref shrinkCount);
                     reader.Set(230L * 1024 * 1024);
-                    reader.ArmDrain(1, 100L * 1024 * 1024);
+                    reader.ArmDrain(2, 100L * 1024 * 1024);
+                    reader.BlockNextRead();
                     shrinkNotifications.Release();
                 }
                 else
@@ -3818,6 +3834,8 @@ public sealed class InferenceSessionPoolTests
                 CancellationToken.None);
 
             await shrinkNotifications.WaitAsync(TimeSpan.FromSeconds(5));
+            await reader.BlockingReadEntered.AwaitWithHangGuard(
+                "the admission wait did not reach its gated re-observation");
             using (SessionLease restoredA = await pool.GetLeaseAsync(
                        keyA,
                        _ => Task.FromResult(CreateMinimalSession()),
@@ -3826,6 +3844,7 @@ public sealed class InferenceSessionPoolTests
                 reader.Set(500L * 1024 * 1024);
                 reader.ArmDrain(1, 100L * 1024 * 1024);
             }
+            reader.ReleaseBlockingRead();
 
             using SessionLeaseBundle bundle = await bundleTask.AwaitWithHangGuard(
                 "bundle admission did not evict after the already-shrunk session was restored");
@@ -3835,6 +3854,7 @@ public sealed class InferenceSessionPoolTests
         }
         finally
         {
+            reader.ReleaseBlockingRead();
             InferenceSessionPool.ObservedBlockFailFastPasses = previousFailFastBound;
             InferenceSessionPool.ObservedBlockBusyFailFastPasses = previousBusyFailFastBound;
         }
