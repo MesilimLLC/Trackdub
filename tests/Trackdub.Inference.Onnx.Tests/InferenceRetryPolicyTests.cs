@@ -372,6 +372,117 @@ public sealed class InferenceRetryPolicyTests
         Assert.Equal("tts", timing.FirstInferenceStageName);
     }
 
+    [Fact]
+    public void RetryOnTransient_returns_result_after_transient_failure()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var terminated = new RunOptions { Terminate = true };
+        int calls = 0;
+
+        int result = InferenceRetryPolicy.RetryOnTransient(() =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                // A pre-terminated run fails with [ErrorCode:Fail], which the policy retries.
+                session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
+            }
+
+            return calls;
+        }, session, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, result);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_propagates_after_exhausting_attempts()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var terminated = new RunOptions { Terminate = true };
+        int calls = 0;
+
+        Assert.Throws<OnnxRuntimeException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
+        {
+            calls++;
+            session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
+            return calls;
+        }, session, maxAttempts: 2, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_does_not_retry_permanent_failures()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        int calls = 0;
+
+        // An input name the graph does not declare fails with [ErrorCode:InvalidArgument],
+        // which is permanent and must surface on the first attempt.
+        Assert.Throws<OnnxRuntimeException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
+        {
+            calls++;
+            session.Run([NamedOnnxValue.CreateFromTensor("missing", new DenseTensor<float>(new[] { 1f }, [1]))])
+                .Dispose();
+            return calls;
+        }, session, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_cancellation_during_backoff_throws_operation_canceled()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var terminated = new RunOptions { Terminate = true };
+        using var cts = new CancellationTokenSource();
+        using var attemptFailed = new ManualResetEventSlim();
+        int calls = 0;
+
+        // Cancel once the first transient failure has been classified and the policy is
+        // inside its 50 ms backoff wait — the throw-to-filter path is synchronous, so a
+        // short delay after the signal lands the cancellation inside the wait window.
+        var canceller = new Thread(() =>
+        {
+            attemptFailed.Wait();
+            Thread.Sleep(20);
+            cts.Cancel();
+        })
+        {
+            IsBackground = true
+        };
+        canceller.Start();
+
+        Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                attemptFailed.Set();
+            }
+
+            session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
+            return calls;
+        }, session, cancellationToken: cts.Token));
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_pre_cancelled_token_never_invokes_action()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        int calls = 0;
+
+        Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient(
+            () => { calls++; return calls; }, session, cancellationToken: cts.Token));
+
+        Assert.Equal(0, calls);
+    }
+
     private sealed class FakeOutputs : IDisposableReadOnlyCollection<DisposableNamedOnnxValue>
     {
         public int DisposeCount { get; private set; }
