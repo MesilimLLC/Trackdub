@@ -173,8 +173,10 @@ public sealed class TrackdubConfigTests
             {
               "defaultSourceLanguage": "en",
               "defaultSourceLanguage": "fr",
+              "DefaultSourceLanguage": "it",
               "defaultTargetLanguage": "es",
               "defaultTargetLanguage": "de",
+              "DefaultTargetLanguage": "it",
               "modelTierPreference": "fast",
               "modelTierPreference": "balanced",
               "recentProjects": [],

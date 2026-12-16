@@ -203,19 +203,28 @@ public static class TrackdubConfig
 
     private static bool TryGetProperty(JsonElement obj, string name, out JsonElement value)
     {
-        bool found = false;
+        // JsonStudioSettingsService deserializes settings case-sensitively. Prefer exact-case
+        // matches, with the last duplicate winning like JsonSerializer, and use a case-insensitive
+        // match only when no exact-case property exists.
+        bool foundExact = false;
+        bool foundIgnoreCase = false;
         value = default;
         foreach (JsonProperty property in obj.EnumerateObject())
         {
-            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(property.Name, name, StringComparison.Ordinal))
             {
                 value = property.Value;
-                found = true;
+                foundExact = true;
+            }
+            else if (!foundExact
+                && string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                foundIgnoreCase = true;
             }
         }
 
-        // Match JsonSerializer's last-value-wins behavior for duplicate JSON properties.
-        return found;
+        return foundExact || foundIgnoreCase;
     }
 
     private sealed record PersistedSettingsSnapshot(
