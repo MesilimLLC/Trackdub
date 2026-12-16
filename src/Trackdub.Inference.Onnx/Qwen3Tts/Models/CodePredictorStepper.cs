@@ -171,47 +171,50 @@ internal sealed class CodePredictorStepper : IDisposable
 
         try
         {
-            binding.ClearBoundInputs();
-            binding.ClearBoundOutputs();
-
-            if (_deviceInputAllocator is not null)
+            TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(_session, () =>
             {
-                devEmbeds = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, [1, seqLen, _inputDim]);
-                devGenStep = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Int64, [1]);
+                binding.ClearBoundInputs();
+                binding.ClearBoundOutputs();
 
-                if (_pastKeys is null)
+                if (_deviceInputAllocator is not null)
                 {
-                    devEmptyKeys = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
-                    devEmptyValues = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
-                    OrtEnv.Instance().CopyTensors(
-                        [embedsHost, genStepHost, emptyPastKeys!, emptyPastValues!],
-                        [devEmbeds, devGenStep, devEmptyKeys, devEmptyValues],
-                        default);
+                    devEmbeds = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, [1, seqLen, _inputDim]);
+                    devGenStep = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Int64, [1]);
+
+                    if (_pastKeys is null)
+                    {
+                        devEmptyKeys = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
+                        devEmptyValues = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
+                        OrtEnv.Instance().CopyTensors(
+                            [embedsHost, genStepHost, emptyPastKeys!, emptyPastValues!],
+                            [devEmbeds, devGenStep, devEmptyKeys, devEmptyValues],
+                            default);
+                    }
+                    else
+                    {
+                        OrtEnv.Instance().CopyTensors(
+                            [embedsHost, genStepHost],
+                            [devEmbeds, devGenStep],
+                            default);
+                    }
+
+                    binding.BindInput("inputs_embeds", devEmbeds);
+                    binding.BindInput("generation_steps", devGenStep);
+                    binding.BindInput("past_keys", _pastKeys ?? devEmptyKeys!);
+                    binding.BindInput("past_values", _pastValues ?? devEmptyValues!);
                 }
                 else
                 {
-                    OrtEnv.Instance().CopyTensors(
-                        [embedsHost, genStepHost],
-                        [devEmbeds, devGenStep],
-                        default);
+                    binding.BindInput("inputs_embeds", embedsHost);
+                    binding.BindInput("generation_steps", genStepHost);
+                    binding.BindInput("past_keys", _pastKeys ?? emptyPastKeys!);
+                    binding.BindInput("past_values", _pastValues ?? emptyPastValues!);
                 }
 
-                binding.BindInput("inputs_embeds", devEmbeds);
-                binding.BindInput("generation_steps", devGenStep);
-                binding.BindInput("past_keys", _pastKeys ?? devEmptyKeys!);
-                binding.BindInput("past_values", _pastValues ?? devEmptyValues!);
-            }
-            else
-            {
-                binding.BindInput("inputs_embeds", embedsHost);
-                binding.BindInput("generation_steps", genStepHost);
-                binding.BindInput("past_keys", _pastKeys ?? emptyPastKeys!);
-                binding.BindInput("past_values", _pastValues ?? emptyPastValues!);
-            }
-
-            binding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
-            binding.BindOutputToDevice(PresentKeysName, _cacheMemory!);
-            binding.BindOutputToDevice("present_values", _cacheMemory!);
+                binding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
+                binding.BindOutputToDevice(PresentKeysName, _cacheMemory!);
+                binding.BindOutputToDevice("present_values", _cacheMemory!);
+            });
 
             _session.RunWithBindingRetry(_runOptions!, binding);
 

@@ -173,40 +173,56 @@ internal sealed class Qwen3AsrKvStepper : IDisposable
             throw new InvalidOperationException("RunInit must be called before RunStep.");
         }
 
-        _stepBinding.ClearBoundInputs();
-        _stepBinding.ClearBoundOutputs();
-
+        // The embedding copy is a pure managed write into the pinned host buffer, so it runs
+        // eagerly — tokenEmbedding is a ref-like span the retried lambda cannot capture. The
+        // native staging (CopyTensors) and rebinding run inside the retried attempt: a
+        // transient allocation failure there gets the same backoff-and-retry the run itself
+        // gets, and a retry re-copies the same host buffer contents.
         if (_stepRequiresDeviceInputs)
         {
             _stepEmbedsDevice!.CopyFrom(tokenEmbedding);
             _stepPositionDevice!.Span[0] = position;
-            OrtEnv.Instance().CopyTensors(
-                [_stepEmbedsDevice.Host, _stepPositionDevice.Host],
-                [_stepEmbedsDevice.Device, _stepPositionDevice.Device],
-                default);
-            _stepBinding.BindInput("input_embeds", _stepEmbedsDevice.Device);
-            _stepBinding.BindInput("position_ids", _stepPositionDevice.Device);
         }
         else
         {
             tokenEmbedding.CopyTo(_stepEmbedsHostBuffer!);
             _stepPositionHostBuffer![0] = position;
-            _stepBinding.BindInput("input_embeds", _stepEmbedsHostValue!);
-            _stepBinding.BindInput("position_ids", _stepPositionHostValue!);
         }
 
-        for (int i = 0; i < _pastNames.Length; i++)
+        void StageInputs()
         {
-            _stepBinding.BindInput(_pastNames[i], _pastKv[i]);
+            _stepBinding.ClearBoundInputs();
+            _stepBinding.ClearBoundOutputs();
+
+            if (_stepRequiresDeviceInputs)
+            {
+                OrtEnv.Instance().CopyTensors(
+                    [_stepEmbedsDevice!.Host, _stepPositionDevice!.Host],
+                    [_stepEmbedsDevice.Device, _stepPositionDevice.Device],
+                    default);
+                _stepBinding.BindInput("input_embeds", _stepEmbedsDevice.Device);
+                _stepBinding.BindInput("position_ids", _stepPositionDevice.Device);
+            }
+            else
+            {
+                _stepBinding.BindInput("input_embeds", _stepEmbedsHostValue!);
+                _stepBinding.BindInput("position_ids", _stepPositionHostValue!);
+            }
+
+            for (int i = 0; i < _pastNames.Length; i++)
+            {
+                _stepBinding.BindInput(_pastNames[i], _pastKv[i]);
+            }
+
+            _stepBinding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
+            for (int i = 0; i < _presentNames.Length; i++)
+            {
+                _stepBinding.BindOutputToDevice(_presentNames[i], _cacheMemory);
+            }
         }
 
-        _stepBinding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
-        for (int i = 0; i < _presentNames.Length; i++)
-        {
-            _stepBinding.BindOutputToDevice(_presentNames[i], _cacheMemory);
-        }
-
-        _stepSession.RunWithBindingRetry(_stepRunOptions, _stepBinding, cancellationToken: cancellationToken);
+        _stepSession.RunWithBindingRetry(
+            _stepRunOptions, _stepBinding, cancellationToken: cancellationToken, beforeRun: StageInputs);
 
         return CaptureKvAndSelectNextToken(_stepBinding);
     }

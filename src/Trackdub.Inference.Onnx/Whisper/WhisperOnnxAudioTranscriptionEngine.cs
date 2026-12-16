@@ -1208,21 +1208,34 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         {
             cancellationToken.ThrowIfCancellationRequested();
             EnsureEncoderBound(features);
-            CopyTensorValues(features, inputFeatures!.Span);
-            CopyInputToDevice(inputFeatures!);
+            DeviceBoundTensor<float> featuresTensor = inputFeatures!;
 
             encoderSession.RunWithBindingRetry(
                 encoderRunOptions!,
                 encoderBinding!,
                 cancellationToken: cancellationToken,
-                provider: ExecutionProviderKind.TensorRTRtx);
+                provider: ExecutionProviderKind.TensorRTRtx,
+                beforeRun: () =>
+                {
+                    CopyTensorValues(features, featuresTensor.Span);
+                    CopyInputToDevice(featuresTensor);
+                });
 
             OrtValue[] outputs = [.. encoderBinding!.GetOutputValues()];
             try
             {
                 OrtValue hiddenDeviceOut = outputs[encoderHiddenOutputIndex];
-                long[] hiddenShape = hiddenDeviceOut.GetTensorTypeAndShape().Shape;
-                EnsureDecoderBound(hiddenShape);
+                OrtTensorTypeAndShapeInfo hiddenInfo = hiddenDeviceOut.GetTensorTypeAndShape();
+                // CopyTensors moves raw bytes without conversion, so a non-Float hidden state
+                // (e.g. a Float16 local export beside a Float decoder) must be rejected here —
+                // the managed path failed safely inside AsTensor<float>.
+                if (hiddenInfo.ElementDataType != TensorElementType.Float)
+                {
+                    throw new InvalidOperationException(
+                        $"Whisper encoder hidden state is {hiddenInfo.ElementDataType}, expected Float.");
+                }
+
+                EnsureDecoderBound(hiddenInfo.Shape);
                 OrtEnv.Instance().CopyTensors([hiddenDeviceOut], [encoderHiddenDevice!], default);
             }
             finally
@@ -1276,17 +1289,17 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             WhisperManagedDecoder.WritePaddedTokens(tokens, padToken, inputIds.Span);
 
             // encoder_hidden_states is already GPU-resident from RunEncoder; only copy input_ids.
-            OrtEnv.Instance().CopyTensors(
-                [inputIds.Host],
-                [inputIds.Device],
-                default);
             using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results =
                 decoderSession.RunWithBindingAndNamesRetry(
                     decoderRunOptions!,
                     decoderBinding,
                     decoderOutputNames,
                     cancellationToken: cancellationToken,
-                    provider: ExecutionProviderKind.TensorRTRtx);
+                    provider: ExecutionProviderKind.TensorRTRtx,
+                    beforeRun: () => OrtEnv.Instance().CopyTensors(
+                        [inputIds!.Host],
+                        [inputIds.Device],
+                        default));
             Tensor<float> logits = results
                 .Single(static result => string.Equals(result.Name, "logits", StringComparison.Ordinal))
                 .AsTensor<float>();

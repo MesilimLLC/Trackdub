@@ -121,12 +121,12 @@ internal sealed class NemotronAsrGreedyDecoder(
                 // provider and shared device allocators. Its pinned inputs keep stable addresses
                 // for CUDA graph replay; CPU and DML use managed NamedOnnxValue inputs below.
                 encoderRun!.Load(chunkData, chunkLength);
-                encoderRun.CopyInputsToDevice();
                 sessionLease.EncoderSession.RunWithBindingRetry(
                     encoderRun.RunOptions,
                     encoderRun.Binding,
                     cancellationToken: cancellationToken,
-                    provider: providerHint);
+                    provider: providerHint,
+                    beforeRun: encoderRun.CopyInputsToDevice);
 
                 OrtValue[] encoderOutputs = [.. encoderRun.Binding.GetOutputValues()];
                 try
@@ -220,12 +220,12 @@ internal sealed class NemotronAsrGreedyDecoder(
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 decoderRun.Load(frame, lastToken);
-                decoderRun.CopyInputsToDevice();
                 sessionLease.DecoderJointSession.RunWithBindingRetry(
                     decoderRun.RunOptions,
                     decoderRun.Binding,
                     cancellationToken: cancellationToken,
-                    provider: providerHint);
+                    provider: providerHint,
+                    beforeRun: decoderRun.CopyInputsToDevice);
 
                 int nextToken;
                 OrtValue[] decoderOutputs = [.. decoderRun.Binding.GetOutputValues()];
@@ -426,6 +426,23 @@ internal sealed class NemotronAsrGreedyDecoder(
     /// <c>cache_last_time</c>) stay on the GPU across chunks via separate fixed input/output device
     /// buffers and a device-to-device <see cref="OrtEnv.CopyTensors"/> commit.
     /// </summary>
+    // CopyTensors copies the source byte count without checking destination capacity,
+    // so an incompatible local export must be rejected here instead of writing past the
+    // device allocation — the managed path used to fail safely at the array boundary.
+    private static void ValidateSameTensorLayout(OrtValue source, OrtValue destination, string name)
+    {
+        OrtTensorTypeAndShapeInfo srcInfo = source.GetTensorTypeAndShape();
+        OrtTensorTypeAndShapeInfo dstInfo = destination.GetTensorTypeAndShape();
+        if (srcInfo.ElementDataType != dstInfo.ElementDataType ||
+            !srcInfo.Shape.AsSpan().SequenceEqual(dstInfo.Shape))
+        {
+            throw new InvalidOperationException(
+                $"Nemotron {name} output layout [{string.Join(',', srcInfo.Shape)}] " +
+                $"({srcInfo.ElementDataType}) does not match the device input buffer " +
+                $"[{string.Join(',', dstInfo.Shape)}] ({dstInfo.ElementDataType}).");
+        }
+    }
+
     private sealed class EncoderRun : IDisposable
     {
         private readonly DeviceBoundTensor<float> signal;
@@ -547,6 +564,8 @@ internal sealed class NemotronAsrGreedyDecoder(
 
         internal void CommitCaches(OrtValue cacheChannelNextDevice, OrtValue cacheTimeNextDevice, long cacheLengthNext)
         {
+            ValidateSameTensorLayout(cacheChannelNextDevice, cacheChannelInDevice, "cache_last_channel");
+            ValidateSameTensorLayout(cacheTimeNextDevice, cacheTimeInDevice, "cache_last_time");
             OrtEnv.Instance().CopyTensors(
                 [cacheChannelNextDevice, cacheTimeNextDevice],
                 [cacheChannelInDevice, cacheTimeInDevice],
@@ -685,11 +704,15 @@ internal sealed class NemotronAsrGreedyDecoder(
         internal void CopyInputsToDevice() =>
             OrtEnv.Instance().CopyTensors(hostInputs, deviceInputs, default);
 
-        internal void CommitStates(OrtValue state1NextDevice, OrtValue state2NextDevice) =>
+        internal void CommitStates(OrtValue state1NextDevice, OrtValue state2NextDevice)
+        {
+            ValidateSameTensorLayout(state1NextDevice, state1InDevice, "predictor state 1");
+            ValidateSameTensorLayout(state2NextDevice, state2InDevice, "predictor state 2");
             OrtEnv.Instance().CopyTensors(
                 [state1NextDevice, state2NextDevice],
                 [state1InDevice, state2InDevice],
                 default);
+        }
 
         public void Dispose()
         {

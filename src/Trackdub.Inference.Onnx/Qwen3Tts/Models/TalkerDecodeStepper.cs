@@ -174,49 +174,52 @@ internal sealed class TalkerDecodeStepper : IDisposable
 
         try
         {
-            if (_deviceInputAllocator is not null)
+            TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(_session, () =>
             {
-                devEmbeds = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, [1, 1, _hiddenSize]);
-                devMask = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Int64, [1, maskLength]);
-                devPositions = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Int64, [3, 1, 1]);
-
-                if (_pastKeys is null)
+                if (_deviceInputAllocator is not null)
                 {
-                    devPrefillKeys = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
-                    devPrefillValues = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
-                    OrtEnv.Instance().CopyTensors(
-                        [embeds, mask, positions, prefillKeys!, prefillValues!],
-                        [devEmbeds, devMask, devPositions, devPrefillKeys, devPrefillValues],
-                        default);
+                    devEmbeds = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, [1, 1, _hiddenSize]);
+                    devMask = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Int64, [1, maskLength]);
+                    devPositions = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Int64, [3, 1, 1]);
+
+                    if (_pastKeys is null)
+                    {
+                        devPrefillKeys = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
+                        devPrefillValues = OrtValue.CreateAllocatedTensorValue(_deviceInputAllocator, TensorElementType.Float, pastShape);
+                        OrtEnv.Instance().CopyTensors(
+                            [embeds, mask, positions, prefillKeys!, prefillValues!],
+                            [devEmbeds, devMask, devPositions, devPrefillKeys, devPrefillValues],
+                            default);
+                    }
+                    else
+                    {
+                        OrtEnv.Instance().CopyTensors(
+                            [embeds, mask, positions],
+                            [devEmbeds, devMask, devPositions],
+                            default);
+                    }
+
+                    binding.BindInput("inputs_embeds", devEmbeds);
+                    binding.BindInput("attention_mask", devMask);
+                    binding.BindInput("position_ids", devPositions);
+                    binding.BindInput("past_keys", _pastKeys ?? devPrefillKeys!);
+                    binding.BindInput("past_values", _pastValues ?? devPrefillValues!);
                 }
                 else
                 {
-                    OrtEnv.Instance().CopyTensors(
-                        [embeds, mask, positions],
-                        [devEmbeds, devMask, devPositions],
-                        default);
+                    binding.BindInput("inputs_embeds", embeds);
+                    binding.BindInput("attention_mask", mask);
+                    binding.BindInput("position_ids", positions);
+                    binding.BindInput("past_keys", _pastKeys ?? prefillKeys!);
+                    binding.BindInput("past_values", _pastValues ?? prefillValues!);
                 }
 
-                binding.BindInput("inputs_embeds", devEmbeds);
-                binding.BindInput("attention_mask", devMask);
-                binding.BindInput("position_ids", devPositions);
-                binding.BindInput("past_keys", _pastKeys ?? devPrefillKeys!);
-                binding.BindInput("past_values", _pastValues ?? devPrefillValues!);
-            }
-            else
-            {
-                binding.BindInput("inputs_embeds", embeds);
-                binding.BindInput("attention_mask", mask);
-                binding.BindInput("position_ids", positions);
-                binding.BindInput("past_keys", _pastKeys ?? prefillKeys!);
-                binding.BindInput("past_values", _pastValues ?? prefillValues!);
-            }
-
-            // GetOutputValues returns values in this binding order.
-            binding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
-            binding.BindOutputToDevice("hidden_states", OrtMemoryInfo.DefaultInstance);
-            binding.BindOutputToDevice(PresentKeysName, _cacheMemory!);
-            binding.BindOutputToDevice("present_values", _cacheMemory!);
+                // GetOutputValues returns values in this binding order.
+                binding.BindOutputToDevice("logits", OrtMemoryInfo.DefaultInstance);
+                binding.BindOutputToDevice("hidden_states", OrtMemoryInfo.DefaultInstance);
+                binding.BindOutputToDevice(PresentKeysName, _cacheMemory!);
+                binding.BindOutputToDevice("present_values", _cacheMemory!);
+            });
 
             _session.RunWithBindingRetry(_runOptions!, binding);
 

@@ -158,20 +158,27 @@ internal static class InferenceRetryPolicy
     /// The execution provider the session was created with, if known. Narrows retry of an
     /// unclassified "[ErrorCode:RuntimeException]" — see remarks on <see cref="InferenceRetryPolicy"/>.
     /// </param>
+    /// <param name="beforeRun">
+    /// Optional staging performed inside every attempt immediately before the native run — input
+    /// writes, tensor copies, or (re)binds that can fail transiently under memory pressure. Keeping
+    /// staging inside the retried attempt preserves the pre-binding semantics where inputs were
+    /// staged inside the retried run lambda; it must be idempotent across attempts.
+    /// </param>
     public static void RunWithBindingRetry(
         this InferenceSession session,
         RunOptions runOptions,
         OrtIoBinding binding,
         int maxAttempts = DefaultMaxAttempts,
         CancellationToken cancellationToken = default,
-        ExecutionProviderKind? provider = null)
+        ExecutionProviderKind? provider = null,
+        Action? beforeRun = null)
     {
         int attempt = 0;
         while (true)
         {
             try
             {
-                RunBoundOnce(session, runOptions, binding, cancellationToken, provider);
+                RunBoundOnce(session, runOptions, binding, cancellationToken, provider, beforeRun);
                 return;
             }
             catch (OnnxRuntimeException ex) when (!cancellationToken.IsCancellationRequested &&
@@ -189,7 +196,8 @@ internal static class InferenceRetryPolicy
         RunOptions runOptions,
         OrtIoBinding binding,
         CancellationToken cancellationToken,
-        ExecutionProviderKind? provider)
+        ExecutionProviderKind? provider,
+        Action? beforeRun = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var inference = BenchmarkPhaseCapture.Start("onnx-inference");
@@ -207,6 +215,7 @@ internal static class InferenceRetryPolicy
                 static state => ((RunOptions)state!).Terminate = true, runOptions);
             try
             {
+                beforeRun?.Invoke();
                 session.RunWithBinding(runOptions, binding);
                 ColdStartCapture.MarkInferenceCompleted(Source);
                 cancellationToken.ThrowIfCancellationRequested();
@@ -245,11 +254,13 @@ internal static class InferenceRetryPolicy
         string[] outputNames,
         int maxAttempts = DefaultMaxAttempts,
         CancellationToken cancellationToken = default,
-        ExecutionProviderKind? provider = null) =>
+        ExecutionProviderKind? provider = null,
+        Action? beforeRun = null) =>
         Execute(
             () =>
             {
                 using IDisposable? permit = CpuExecutionAdmission.Shared.Acquire(session, provider, cancellationToken);
+                beforeRun?.Invoke();
                 return session.RunWithBindingAndNames(runOptions, binding, outputNames);
             },
             maxAttempts,

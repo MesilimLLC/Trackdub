@@ -43,6 +43,7 @@ internal static class CosyVoiceFlowMatching
         var mask = new float[melLength];
         Array.Fill(mask, 1f);
 
+        cancellationToken.ThrowIfCancellationRequested();
         using var binding = FlowEstimatorBinding.Create(
             estimator, channels, melLength, mask, mu, cond, speakerEmbedding);
 
@@ -260,40 +261,47 @@ internal static class CosyVoiceFlowMatching
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            if (_xDevice is not null && _tDevice is not null)
+            // Staging runs inside the retried attempt: a transient allocation failure while
+            // copying inputs or rebinding gets the same backoff-and-retry the run itself gets,
+            // and a retry simply rewrites the same x/t values before copying again.
+            void StageInputs()
             {
-                Span<float> xSpan = _xDevice.Span;
-                x.AsSpan(0, _slice).CopyTo(xSpan[.._slice]);
-                x.AsSpan(0, _slice).CopyTo(xSpan.Slice(_slice, _slice));
-                Span<float> tSpan = _tDevice.Span;
-                tSpan[0] = t;
-                tSpan[1] = t;
-                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(_estimator, () =>
-                    OrtEnv.Instance().CopyTensors(
-                        [_xDevice.Host, _tDevice.Host],
-                        [_xDevice.Device, _tDevice.Device],
-                        default));
-            }
-            else
-            {
-                Span<float> xSpan = _xHost!.Backing.AsSpan();
-                x.AsSpan(0, _slice).CopyTo(xSpan[.._slice]);
-                x.AsSpan(0, _slice).CopyTo(xSpan.Slice(_slice, _slice));
-                _tHost!.Backing[0] = t;
-                _tHost.Backing[1] = t;
-
-                // A device-resident session without a shared allocator stages host-bound inputs
-                // through a copy made when the input is bound, so the initial binding in Create
-                // would replay the same noise and timestep on every Euler step. Rebind after the
-                // writes; on a plain CPU session this re-records the same pointers at no cost.
-                TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(_estimator, () =>
+                if (_xDevice is not null && _tDevice is not null)
                 {
-                    _binding.BindInput("x", _xHost.Value);
-                    _binding.BindInput("t", _tHost.Value);
-                });
+                    Span<float> xSpan = _xDevice.Span;
+                    x.AsSpan(0, _slice).CopyTo(xSpan[.._slice]);
+                    x.AsSpan(0, _slice).CopyTo(xSpan.Slice(_slice, _slice));
+                    Span<float> tSpan = _tDevice.Span;
+                    tSpan[0] = t;
+                    tSpan[1] = t;
+                    TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(_estimator, () =>
+                        OrtEnv.Instance().CopyTensors(
+                            [_xDevice.Host, _tDevice.Host],
+                            [_xDevice.Device, _tDevice.Device],
+                            default));
+                }
+                else
+                {
+                    Span<float> xSpan = _xHost!.Backing.AsSpan();
+                    x.AsSpan(0, _slice).CopyTo(xSpan[.._slice]);
+                    x.AsSpan(0, _slice).CopyTo(xSpan.Slice(_slice, _slice));
+                    _tHost!.Backing[0] = t;
+                    _tHost.Backing[1] = t;
+
+                    // A device-resident session without a shared allocator stages host-bound inputs
+                    // through a copy made when the input is bound, so the initial binding in Create
+                    // would replay the same noise and timestep on every Euler step. Rebind after the
+                    // writes; on a plain CPU session this re-records the same pointers at no cost.
+                    TensorRtRtx.TensorRtRtxTeardownGuard.InvokeWithOomPoisoning(_estimator, () =>
+                    {
+                        _binding.BindInput("x", _xHost.Value);
+                        _binding.BindInput("t", _tHost.Value);
+                    });
+                }
             }
 
-            _estimator.RunWithBindingRetry(_runOptions, _binding, cancellationToken: cancellationToken);
+            _estimator.RunWithBindingRetry(
+                _runOptions, _binding, cancellationToken: cancellationToken, beforeRun: StageInputs);
 
             OrtValue[] outputs = [.. _binding.GetOutputValues()];
             try

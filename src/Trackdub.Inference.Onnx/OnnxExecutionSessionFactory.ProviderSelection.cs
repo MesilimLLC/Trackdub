@@ -192,7 +192,7 @@ internal static partial class OnnxExecutionSessionFactory
         if (selectedProviderKind is ExecutionProviderKind.Cuda)
         {
             return SessionPoolKey.HashOptions(
-                new Dictionary<string, string>(BuildCudaOptions(additionalTrtOptions), StringComparer.Ordinal));
+                new Dictionary<string, string>(BuildCudaOptions(null), StringComparer.Ordinal));
         }
 
         if (ShouldIncludePolicyInFingerprint(devicePolicy, selectedProviderKind))
@@ -353,7 +353,10 @@ internal static partial class OnnxExecutionSessionFactory
         SessionOptionsRequest request) =>
         request.Provider switch
         {
-            ExecutionProviderKind.Cuda when !OperatingSystem.IsMacOS() => CreateCudaSelection(options, request.AdditionalTrtOptions),
+            // AdditionalTrtOptions is a TensorRT-scoped contract (ResidentModelSpec.ProviderOptions
+            // promises non-TensorRT providers ignore it); CUDA sessions take only BuildCudaOptions
+            // defaults plus the explicit graph opt-in.
+            ExecutionProviderKind.Cuda when !OperatingSystem.IsMacOS() => CreateCudaSelection(options),
             ExecutionProviderKind.TensorRt when !OperatingSystem.IsMacOS() => CreateTensorRtSelection(options, request.AdditionalTrtOptions, request.TrtModelPath),
 #if LINML
             ExecutionProviderKind.OpenVino when OperatingSystem.IsLinux() => CreateLinuxOpenVinoSelection(options),
@@ -444,12 +447,10 @@ internal static partial class OnnxExecutionSessionFactory
         return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl);
     }
 
-    private static SessionOptionsSelection CreateCudaSelection(
-        SessionOptions options,
-        IReadOnlyDictionary<string, string>? additionalOptions = null)
+    private static SessionOptionsSelection CreateCudaSelection(SessionOptions options)
     {
         using var cudaProviderOptions = new OrtCUDAProviderOptions();
-        IReadOnlyDictionary<string, string> resolved = BuildCudaOptions(additionalOptions);
+        IReadOnlyDictionary<string, string> resolved = BuildCudaOptions(null);
         cudaProviderOptions.UpdateOptions(new Dictionary<string, string>(resolved, StringComparer.Ordinal));
         options.AppendExecutionProvider_CUDA(cudaProviderOptions);
         return new SessionOptionsSelection(options, ExecutionProviderKind.Cuda);

@@ -110,6 +110,7 @@ internal static class PinnedHostAllocatorResolver
     }
 
     private static readonly object CudaPinnedRegistrationLock = new();
+    private static readonly HashSet<int> CudaPinnedRegisteredDevices = new();
 
     private static OrtAllocator? TryResolveCudaPinned(OrtEnv env, int deviceId)
     {
@@ -127,30 +128,29 @@ internal static class PinnedHostAllocatorResolver
         // Sessions created through the classic AppendExecutionProvider_CUDA path never surface in
         // GetEpDevices, so the EP-device walk above cannot see them — and nothing ever registers a
         // pinned allocator in the environment on their behalf (a CUDA session's pinned allocator is
-        // per-session). GetSharedAllocator is a pure lookup, so without this creation step the
-        // fallback always misses and every native CUDA session silently loses pinned staging. The
-        // environment-owned registration lives for the process lifetime and is shared by later
-        // sessions; callers must not dispose it. Lookup-then-create is serialized because the
-        // OrtEnv registration is process-global: an unlucky loser of a first-use race must still
-        // observe the winner's allocator instead of failing the registration and disabling pinned
-        // staging for its session.
+        // per-session). Register one through CreateAndRegisterAllocatorV2 so later sessions resolve
+        // it through Environment::GetRegisteredSharedAllocator instead of each building a private
+        // pinned pool. Two ORT registry details shape this path: the V2 registration lands in
+        // shared_allocators_ (the session-facing registry), while GetSharedAllocator only reads
+        // shared_ort_allocators_ (the OrtAllocator* API populated by CreateSharedAllocator, which
+        // needs an OrtEpDevice classic CUDA sessions never expose). There is therefore no C# path
+        // to an OrtAllocator* for this allocator — callers keep the managed pinned-array fallback —
+        // but the registration itself is still worthwhile for session-internal sharing. The
+        // registration is process-global, so it is serialized and attempted once per device.
         lock (CudaPinnedRegistrationLock)
         {
-            allocator = env.GetSharedAllocator(cudaPinned);
-            if (allocator is not null && !allocator.IsInvalid)
+            if (!CudaPinnedRegisteredDevices.Contains(deviceId))
             {
-                return allocator;
+                using var arenaCfg = new OrtArenaCfg(0, -1, -1, -1);
+                env.CreateAndRegisterAllocator(
+                    "CUDAExecutionProvider",
+                    cudaPinned,
+                    arenaCfg,
+                    new Dictionary<string, string>(StringComparer.Ordinal));
+                CudaPinnedRegisteredDevices.Add(deviceId);
             }
-
-            using var arenaCfg = new OrtArenaCfg(0, -1, -1, -1);
-            env.CreateAndRegisterAllocator(
-                "CUDAExecutionProvider",
-                cudaPinned,
-                arenaCfg,
-                new Dictionary<string, string>(StringComparer.Ordinal));
-
-            allocator = env.GetSharedAllocator(cudaPinned);
-            return allocator is not null && !allocator.IsInvalid ? allocator : null;
         }
+
+        return null;
     }
 }
