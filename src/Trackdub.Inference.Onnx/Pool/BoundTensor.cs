@@ -5,8 +5,9 @@ namespace Trackdub.Inference.Onnx.Pool;
 
 /// <summary>
 /// A device-resident input tensor for providers whose sessions report device memory
-/// (TensorRT-RTX). <c>SynchronizeBoundInputs</c> is a no-op for host-bound OrtValues
-/// on TRT-RTX, so inputs are staged in <see cref="Backing"/>, then copied host-to-device with
+/// (TensorRT-RTX / CUDA). <c>SynchronizeBoundInputs</c> is a no-op for host-bound OrtValues
+/// on TRT-RTX, so inputs are staged in <see cref="Host"/> (OS page-locked when a pinned host
+/// allocator is available, otherwise a managed array), then copied host-to-device with
 /// <see cref="OrtEnv.CopyTensors"/> into <see cref="Device"/>, the OrtValue actually bound to
 /// the session. The device allocation address is fixed for the object's lifetime, which is
 /// the CUDA-graph replay precondition.
@@ -14,16 +15,42 @@ namespace Trackdub.Inference.Onnx.Pool;
 internal sealed class DeviceBoundTensor<T> : IDisposable
     where T : unmanaged
 {
-    public DeviceBoundTensor(OrtAllocator allocator, long[] shape)
-        : this(allocator, shape, checked((int)shape.Aggregate(1L, static (a, d) => a * d)))
+    private readonly T[]? backing;
+
+    public DeviceBoundTensor(OrtAllocator allocator, long[] shape, OrtAllocator? pinnedHostAllocator = null)
+        : this(allocator, shape, checked((int)shape.Aggregate(1L, static (a, d) => a * d)), pinnedHostAllocator)
     {
     }
 
-    public DeviceBoundTensor(OrtAllocator allocator, long[] shape, int count)
+    public DeviceBoundTensor(OrtAllocator allocator, long[] shape, int count, OrtAllocator? pinnedHostAllocator = null)
     {
-        Backing = new T[count];
-        Host = OrtValue.CreateTensorValueFromMemory(Backing, shape);
-        Device = OrtValue.CreateAllocatedTensorValue(allocator, ElementType, shape);
+        Length = count;
+        if (pinnedHostAllocator is not null && !pinnedHostAllocator.IsInvalid)
+        {
+            Host = OrtValue.CreateAllocatedTensorValue(pinnedHostAllocator, ElementType, shape);
+            IsPageLockedHost = true;
+
+            // Native allocator memory is uninitialized, unlike the managed array below: zero it
+            // so a fresh tensor behaves the same on either path even if it is uploaded before
+            // the first write (a streaming cache length, for example).
+            Host.GetTensorMutableDataAsSpan<T>().Clear();
+        }
+        else
+        {
+            backing = new T[count];
+            Host = OrtValue.CreateTensorValueFromMemory(backing, shape);
+            IsPageLockedHost = false;
+        }
+
+        try
+        {
+            Device = OrtValue.CreateAllocatedTensorValue(allocator, ElementType, shape);
+        }
+        catch
+        {
+            Host.Dispose();
+            throw;
+        }
     }
 
     public static TensorElementType ElementType =>
@@ -33,10 +60,29 @@ internal sealed class DeviceBoundTensor<T> : IDisposable
         : typeof(T) == typeof(long) ? TensorElementType.Int64
         : throw new NotSupportedException(typeof(T).Name);
 
-    /// <summary>Host staging storage; update this then copy via <c>DeviceIoSync</c>.</summary>
-    public T[] Backing { get; }
+    /// <summary>True when <see cref="Host"/> is backed by an OS page-locked allocator.</summary>
+    public bool IsPageLockedHost { get; }
 
-    /// <summary>Pinned host view of <see cref="Backing"/>, the source of each H2D copy.</summary>
+    /// <summary>Number of elements in the tensor.</summary>
+    public int Length { get; }
+
+    /// <summary>
+    /// Host staging storage when allocated as a managed array; throws if <see cref="IsPageLockedHost"/>
+    /// is true (use <see cref="Span"/> instead).
+    /// </summary>
+    public T[] Backing => backing
+        ?? throw new InvalidOperationException("Page-locked DeviceBoundTensor has no managed Backing array; use Span.");
+
+    /// <summary>Writable view over the host staging buffer (managed or OS page-locked).</summary>
+    public Span<T> Span => backing is not null ? backing.AsSpan() : Host.GetTensorMutableDataAsSpan<T>();
+
+    /// <summary>Zeroes the host staging buffer.</summary>
+    public void Clear() => Span.Clear();
+
+    /// <summary>Copies <paramref name="source"/> into the host staging buffer.</summary>
+    public void CopyFrom(ReadOnlySpan<T> source) => source.CopyTo(Span);
+
+    /// <summary>Host view of the staging buffer, the source of each H2D copy.</summary>
     public OrtValue Host { get; }
 
     /// <summary>Device-resident OrtValue bound to the session.</summary>

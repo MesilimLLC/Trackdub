@@ -50,6 +50,32 @@ internal static class TensorRtRtxTeardownGuard
     }
 
     /// <summary>
+    /// Runs an ONNX Runtime staging operation — input uploads, tensor copies, or (re)binding —
+    /// and poisons the runtime first when it escapes as a CUDA out-of-memory failure from a
+    /// session tracked as TensorRT-RTX. Staging copies can allocate device memory outside any
+    /// run call, so they need the same poisoning the inference retry path applies; without it a
+    /// later session teardown can enter the poisoned native path. Sessions that are not tracked
+    /// as TensorRT-RTX never poison, matching
+    /// <see cref="InferenceRetryPolicy"/>'s provider-gated classification.
+    /// </summary>
+    internal static void InvokeWithOomPoisoning(InferenceSession session, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (OnnxRuntimeException ex)
+        {
+            if (IsTracked(session))
+            {
+                MarkPoisonedIfCudaOutOfMemory(ex);
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Marks the runtime poisoned when <paramref name="failure"/> is a CUDA allocation failure.
     /// </summary>
     /// <returns><see langword="true"/> when the failure poisoned the runtime.</returns>

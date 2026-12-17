@@ -19,7 +19,7 @@ internal sealed class Vocoder : IDisposable
 
     public int SampleRate => 24000;
 
-    /// <summary>Number of PCM samples per code frame (24000 Hz / 12 Hz = 1920).</summary>
+    /// <summary>Number of PCM samples per code frame (24000 Hz / 12.5 Hz = 1920).</summary>
     public const int SamplesPerFrame = 1920;
 
     /// <summary>
@@ -61,12 +61,98 @@ internal sealed class Vocoder : IDisposable
         return _session;
     }
 
+    /// <summary>Code frames decoded per vocoder run, as in the upstream Qwen3-TTS tokenizer's chunked decode.</summary>
+    internal const int DecodeChunkFrames = 300;
+
+    /// <summary>Earlier code frames fed ahead of each chunk so it starts from the same decoder state; their samples are dropped.</summary>
+    internal const int DecodeLeftContextFrames = 25;
+
     /// <summary>
     /// Decode audio codes to waveform.
     /// </summary>
+    /// <remarks>
+    /// Long takes are decoded in chunks of <see cref="DecodeChunkFrames"/> frames with
+    /// <see cref="DecodeLeftContextFrames"/> frames of left context, so the decoder's
+    /// activation memory stays bounded however long the take is. A single run over a long
+    /// take can ask the GPU arena for close to 1 GB in one allocation.
+    /// </remarks>
     /// <param name="codes">Audio codes of shape (1, 16, T) where T is the number of timesteps.</param>
     /// <returns>PCM waveform samples at 24 kHz, values in [-1, 1].</returns>
     public float[] Decode(long[,,] codes)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+
+        // Call-scoped pooled lease: the gate is held for this decode only, never for the
+        // engine lifetime; residency still comes from the pin.
+        using var pooledLease = _pooledSession?.AcquireAsync(CancellationToken.None).GetAwaiter().GetResult();
+        InferenceSession session = pooledLease?.Session ?? GetDirectSession();
+        _inputName ??= session.InputMetadata.Keys.FirstOrDefault() ?? "codes";
+
+        return DecodeInChunks(codes, window => DecodeWindow(session, window));
+    }
+
+    /// <summary>
+    /// Decodes <paramref name="codes"/> window by window and joins the results, dropping the
+    /// samples of each window's left context.
+    /// </summary>
+    internal static float[] DecodeInChunks(
+        long[,,] codes,
+        Func<long[,,], float[]> decodeWindow,
+        int chunkFrames = DecodeChunkFrames,
+        int leftContextFrames = DecodeLeftContextFrames)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+        ArgumentNullException.ThrowIfNull(decodeWindow);
+        ArgumentOutOfRangeException.ThrowIfLessThan(chunkFrames, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(leftContextFrames);
+
+        int timesteps = codes.GetLength(2);
+        if (timesteps == 0)
+        {
+            throw new ArgumentException("Codes must contain at least one frame.", nameof(codes));
+        }
+
+        if (timesteps <= chunkFrames)
+        {
+            return decodeWindow(codes);
+        }
+
+        var waveform = new float[checked(timesteps * SamplesPerFrame)];
+        int written = 0;
+        for (int start = 0; start < timesteps; start += chunkFrames)
+        {
+            int end = Math.Min(start + chunkFrames, timesteps);
+            int context = start - leftContextFrames > 0 ? leftContextFrames : start;
+            float[] windowSamples = decodeWindow(SliceFrames(codes, start - context, end));
+
+            int skip = context * SamplesPerFrame;
+            int keep = (end - start) * SamplesPerFrame;
+            if (windowSamples.Length != skip + keep)
+            {
+                throw new InvalidOperationException(
+                    $"Vocoder chunk output mismatch: expected {skip + keep} samples, got {windowSamples.Length}.");
+            }
+
+            Array.Copy(windowSamples, skip, waveform, written, keep);
+            written += keep;
+        }
+
+        return waveform;
+    }
+
+    private static long[,,] SliceFrames(long[,,] codes, int start, int end)
+    {
+        int batch = codes.GetLength(0);
+        int quantizers = codes.GetLength(1);
+        var slice = new long[batch, quantizers, end - start];
+        for (int b = 0; b < batch; b++)
+            for (int q = 0; q < quantizers; q++)
+                for (int t = start; t < end; t++)
+                    slice[b, q, t - start] = codes[b, q, t];
+        return slice;
+    }
+
+    private float[] DecodeWindow(InferenceSession session, long[,,] codes)
     {
         int batch = codes.GetLength(0);      // 1
         int quantizers = codes.GetLength(1);  // 16
@@ -78,12 +164,6 @@ internal sealed class Vocoder : IDisposable
             for (int q = 0; q < quantizers; q++)
                 for (int t = 0; t < timesteps; t++)
                     tensor[b, q, t] = codes[b, q, t];
-
-        // Call-scoped pooled lease: the gate is held for this decode only, never for the
-        // engine lifetime; residency still comes from the pin.
-        using var pooledLease = _pooledSession?.AcquireAsync(CancellationToken.None).GetAwaiter().GetResult();
-        InferenceSession session = pooledLease?.Session ?? GetDirectSession();
-        _inputName ??= session.InputMetadata.Keys.FirstOrDefault() ?? "codes";
 
         var inputs = new List<NamedOnnxValue>
         {

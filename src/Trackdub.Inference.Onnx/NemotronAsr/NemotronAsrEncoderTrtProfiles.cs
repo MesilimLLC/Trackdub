@@ -36,21 +36,29 @@ internal static class NemotronAsrEncoderTrtProfiles
         };
     }
 
-    // Profile options stay free of enable_cuda_graph so each caller chooses: production and smoke follow
-    // the session default (capture on), and EpContextTrtProfiles.Resolve hands this dict to the
-    // benchmark path where the session flag must follow the benchmark's own cuda-graph mode.
-    // Earlier notes here kept capture off because the decoder can fall back to managed feeds when
-    // shared device allocators are unavailable and its bound buffers are scoped to a decode. NVIDIA's
-    // native capture recaptures when buffer locations change, so that is a performance question, not a
-    // correctness one; add enable_cuda_graph = 0 to opt this model out if a measurement shows a loss.
+    // BuildOptions stays free of enable_cuda_graph so EpContextTrtProfiles and explicit benchmark
+    // harnesses control capture mode. BuildRuntimeOptions opts both encoder and decoder out of
+    // TRT-RTX CUDA graph capture ("enable_cuda_graph" = "0"): compute-sanitizer --tool memcheck
+    // --track-stream-ordered-races all on RTX 5070 / TRT-RTX 1.7 caught a use-before-alloc
+    // stream-ordered allocation race in cuGraphLaunch and a 0xC0000005 crash inside
+    // NemotronAsrGreedyDecoder.Decode -> RunWithBinding with capture enabled, whereas
+    // enable_cuda_graph = "0" passes both memcheck and initcheck with 0 errors.
 
     internal static SessionOptions BuildRuntimeOptions(string encoderModelPath) =>
         BuildRuntimeOptions(EncoderHasPromptInput(encoderModelPath));
 
-    internal static SessionOptions BuildRuntimeOptions(bool hasPromptInput) =>
-        new(
-            new Dictionary<string, string>(BuildOptions(hasPromptInput), StringComparer.Ordinal),
-            new Dictionary<string, string>(StringComparer.Ordinal));
+    internal static SessionOptions BuildRuntimeOptions(bool hasPromptInput)
+    {
+        var encoder = new Dictionary<string, string>(BuildOptions(hasPromptInput), StringComparer.Ordinal)
+        {
+            ["enable_cuda_graph"] = "0",
+        };
+        var decoder = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["enable_cuda_graph"] = "0",
+        };
+        return new SessionOptions(encoder, decoder);
+    }
 
     internal sealed record SessionOptions(
         IReadOnlyDictionary<string, string> Encoder,

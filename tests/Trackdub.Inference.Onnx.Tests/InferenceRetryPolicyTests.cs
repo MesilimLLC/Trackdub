@@ -1,8 +1,10 @@
+using System.Reflection;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
+using Trackdub.Inference.Onnx.TensorRtRtx;
 
 namespace Trackdub.Inference.Onnx.Tests;
 
@@ -288,6 +290,351 @@ public sealed class InferenceRetryPolicyTests
         // never require a capture.
         using var outputs = InferenceRetryPolicy.RunOnce(
             () => new FakeOutputs(), runOptions: null, CancellationToken.None);
+    }
+
+    [Fact]
+    public void Binding_retry_run_produces_output_and_leaves_run_options_reusable()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions();
+        using OrtIoBinding binding = session.CreateIoBinding();
+        using OrtValue input = OrtValue.CreateTensorValueFromMemory(new[] { 4f }, new long[] { 1 });
+        binding.BindInput("x", input);
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+
+        session.RunWithBindingRetry(runOptions, binding, cancellationToken: CancellationToken.None);
+
+        OrtValue[] outputs = [.. binding.GetOutputValues()];
+        try
+        {
+            Assert.Equal(4f, outputs[0].GetTensorDataAsSpan<float>()[0]);
+        }
+        finally
+        {
+            foreach (OrtValue output in outputs) output.Dispose();
+        }
+
+        Assert.False(runOptions.Terminate);
+    }
+
+    [Fact]
+    public void Binding_retry_pre_cancelled_token_throws_operation_canceled()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions();
+        using OrtIoBinding binding = session.CreateIoBinding();
+        using OrtValue input = OrtValue.CreateTensorValueFromMemory(new[] { 1f }, new long[] { 1 });
+        binding.BindInput("x", input);
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        Assert.Throws<OperationCanceledException>(
+            () => session.RunWithBindingRetry(runOptions, binding, cancellationToken: cts.Token));
+        Assert.False(runOptions.Terminate);
+    }
+
+    [Fact]
+    public void Binding_retry_pre_terminated_run_options_survives_without_releasing_a_success()
+    {
+        // Same invariant as the names variant: a transient [ErrorCode:Fail] from the terminated
+        // first attempt must not be retried into a success the caller asked to terminate.
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions { Terminate = true };
+        using OrtIoBinding binding = session.CreateIoBinding();
+        using OrtValue input = OrtValue.CreateTensorValueFromMemory(new[] { 2f }, new long[] { 1 });
+        binding.BindInput("x", input);
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+
+        Assert.Throws<OnnxRuntimeException>(
+            () => session.RunWithBindingRetry(runOptions, binding, cancellationToken: CancellationToken.None));
+
+        Assert.True(runOptions.Terminate);
+    }
+
+    [Fact]
+    public void Binding_retry_completed_run_reports_cold_start_evidence()
+    {
+        var capture = new ColdStartCapture();
+        using (ColdStartCapture.Activate(capture))
+        using (ColdStartCapture.EnterPhase(ColdStartPhase.Stage, "tts"))
+        using (var session = new InferenceSession(IdentityOnnxModel))
+        {
+            using var runOptions = new RunOptions();
+            using OrtIoBinding binding = session.CreateIoBinding();
+            using OrtValue input = OrtValue.CreateTensorValueFromMemory(new[] { 1f }, new long[] { 1 });
+            binding.BindInput("x", input);
+            binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+
+            session.RunWithBindingRetry(runOptions, binding, cancellationToken: CancellationToken.None);
+        }
+
+        PipelineColdStartTiming timing = capture.BuildTiming();
+        Assert.Equal(InferenceRetryPolicy.Source, timing.FirstInferenceSource);
+        Assert.Equal("tts", timing.FirstInferenceStageName);
+    }
+
+    [Fact]
+    public void Binding_retry_retries_transient_staging_failure()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions();
+        using OrtIoBinding binding = session.CreateIoBinding();
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+        using OrtValue staged = OrtValue.CreateTensorValueFromMemory(new[] { 7f }, new long[] { 1 });
+        int stagingCalls = 0;
+
+        // Staging runs inside the retried attempt: the first beforeRun throws a transient
+        // ORT error, the second binds the known input, and the run must consume it.
+        session.RunWithBindingRetry(
+            runOptions,
+            binding,
+            cancellationToken: CancellationToken.None,
+            beforeRun: () =>
+            {
+                stagingCalls++;
+                if (stagingCalls == 1)
+                {
+                    throw CreateOnnxRuntimeException("transient staging failure");
+                }
+
+                binding.BindInput("x", staged);
+            });
+
+        Assert.Equal(2, stagingCalls);
+
+        OrtValue[] outputs = [.. binding.GetOutputValues()];
+        try
+        {
+            Assert.Equal(7f, outputs[0].GetTensorDataAsSpan<float>()[0]);
+        }
+        finally
+        {
+            foreach (OrtValue output in outputs) output.Dispose();
+        }
+    }
+
+    [Fact]
+    public void Binding_names_retry_retries_transient_staging_failure()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var runOptions = new RunOptions();
+        using OrtIoBinding binding = session.CreateIoBinding();
+        binding.BindOutputToDevice("y", OrtMemoryInfo.DefaultInstance);
+        using OrtValue staged = OrtValue.CreateTensorValueFromMemory(new[] { 9f }, new long[] { 1 });
+        int stagingCalls = 0;
+
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs =
+            session.RunWithBindingAndNamesRetry(
+                runOptions,
+                binding,
+                ["y"],
+                cancellationToken: CancellationToken.None,
+                beforeRun: () =>
+                {
+                    stagingCalls++;
+                    if (stagingCalls == 1)
+                    {
+                        throw CreateOnnxRuntimeException("transient staging failure");
+                    }
+
+                    binding.BindInput("x", staged);
+                });
+
+        Assert.Equal(2, stagingCalls);
+        Assert.Equal(9f, outputs.First().AsTensor<float>()[0]);
+    }
+
+    [Fact]
+    public void RetryOnTransient_returns_result_after_transient_failure()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var terminated = new RunOptions { Terminate = true };
+        int calls = 0;
+
+        int result = InferenceRetryPolicy.RetryOnTransient(() =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                // A pre-terminated run fails with [ErrorCode:Fail], which the policy retries.
+                session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
+            }
+
+            return calls;
+        }, session, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, result);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_propagates_after_exhausting_attempts()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var terminated = new RunOptions { Terminate = true };
+        int calls = 0;
+
+        Assert.Throws<OnnxRuntimeException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
+        {
+            calls++;
+            session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
+            return calls;
+        }, session, maxAttempts: 2, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_does_not_retry_permanent_failures()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        int calls = 0;
+
+        // An input name the graph does not declare fails with [ErrorCode:InvalidArgument],
+        // which is permanent and must surface on the first attempt.
+        Assert.Throws<OnnxRuntimeException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
+        {
+            calls++;
+            session.Run([NamedOnnxValue.CreateFromTensor("missing", new DenseTensor<float>(new[] { 1f }, [1]))])
+                .Dispose();
+            return calls;
+        }, session, cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_cancellation_during_backoff_throws_operation_canceled()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var terminated = new RunOptions { Terminate = true };
+        using var cts = new CancellationTokenSource();
+        using var attemptFailed = new ManualResetEventSlim();
+        int calls = 0;
+
+        // Whichever side of the backoff the cancellation lands on, the contract is the
+        // same: OperationCanceledException. A second attempt that starts before the
+        // cancel is observed parks on the token, so a starved canceller thread cannot
+        // race the 50 ms backoff window into an extra completed attempt.
+        var canceller = new Thread(() =>
+        {
+            attemptFailed.Wait();
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        })
+        {
+            IsBackground = true
+        };
+        canceller.Start();
+
+        try
+        {
+            Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
+            {
+                calls++;
+                if (calls == 1)
+                {
+                    attemptFailed.Set();
+                    session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
+                }
+
+                // Reached only by a successful attempt: if the backoff expired before the
+                // cancel landed, wait for it instead of reporting success past the window.
+                cts.Token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
+                cts.Token.ThrowIfCancellationRequested();
+                return calls;
+            }, session, cancellationToken: cts.Token));
+        }
+        finally
+        {
+            // The worker must finish before the token source is disposed, even when the
+            // assertion above fails.
+            canceller.Join();
+        }
+
+        Assert.InRange(calls, 1, 2);
+    }
+
+    [Fact]
+    public void RetryOnTransient_pre_cancelled_token_never_invokes_action()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        int calls = 0;
+
+        Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient(
+            () => { calls++; return calls; }, session, cancellationToken: cts.Token));
+
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_failure_after_cancellation_surfaces_as_operation_canceled()
+    {
+        using var session = new InferenceSession(IdentityOnnxModel);
+        using var terminated = new RunOptions { Terminate = true };
+        using var cts = new CancellationTokenSource();
+        int calls = 0;
+
+        // The action cancels and then fails transiently; the coincident failure must surface
+        // as OperationCanceledException, never as a retried or leaked OnnxRuntimeException.
+        Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient(() =>
+        {
+            calls++;
+            cts.Cancel();
+            session.Run([IdentityInput(1f)], session.OutputNames, terminated).Dispose();
+            return calls;
+        }, session, cancellationToken: cts.Token));
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void RetryOnTransient_cuda_oom_after_cancellation_poisons_before_translating()
+    {
+        TensorRtRtxTeardownGuard.ResetForTests();
+        try
+        {
+            using var session = new InferenceSession(IdentityOnnxModel);
+            TensorRtRtxTeardownGuard.Track(session);
+            using var cts = new CancellationTokenSource();
+            int calls = 0;
+
+            // Cancellation racing a CUDA OOM on a tracked TensorRT-RTX session must poison
+            // the runtime before the failure is translated to OperationCanceledException.
+            Assert.Throws<OperationCanceledException>(() => InferenceRetryPolicy.RetryOnTransient<int>(() =>
+            {
+                calls++;
+                cts.Cancel();
+                throw CreateOnnxRuntimeException("CUDA error: out of memory");
+            }, session, cancellationToken: cts.Token));
+
+            Assert.Equal(1, calls);
+            Assert.True(TensorRtRtxTeardownGuard.IsPoisoned);
+        }
+        finally
+        {
+            TensorRtRtxTeardownGuard.ResetForTests();
+        }
+    }
+
+    // OnnxRuntimeException has only an internal (ErrorCode, string) constructor; invoke it so
+    // the policy's catch filters see the exact production type with a controlled message.
+    private static OnnxRuntimeException CreateOnnxRuntimeException(string message)
+    {
+        Type errorCodeType = typeof(OnnxRuntimeException).Assembly
+            .GetType("Microsoft.ML.OnnxRuntime.ErrorCode")!;
+        object errorCode = Enum.Parse(errorCodeType, "RuntimeException");
+        ConstructorInfo constructor = typeof(OnnxRuntimeException).GetConstructors(
+            BindingFlags.Instance | BindingFlags.NonPublic).Single();
+        return (OnnxRuntimeException)constructor.Invoke([errorCode, message]);
     }
 
     private sealed class FakeOutputs : IDisposableReadOnlyCollection<DisposableNamedOnnxValue>

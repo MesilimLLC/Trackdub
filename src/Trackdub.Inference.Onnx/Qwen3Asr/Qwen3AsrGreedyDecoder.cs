@@ -26,11 +26,65 @@ internal static class Qwen3AsrGreedyDecoder
             Enumerable.Range(0, promptLength).Select(static id => (long)id).ToArray(),
             [1, promptLength]);
 
+        using Qwen3AsrInputSet initInputs = usesInputIds
+            ? BuildDecoderInitInputIds(audioFeatures, promptIds, positionIds)
+            : BuildDecoderInitInputEmbeds(embedTokens, audioFeatures, promptIds, positionIds);
+
+        using Qwen3AsrKvStepper? kvStepper = Qwen3AsrKvStepper.TryCreate(
+            sessionLease.DecoderInitSession,
+            sessionLease.DecoderStepSession,
+            embedTokens.HiddenSize);
+        if (kvStepper is not null)
+        {
+            return DecodeWithBoundKv(kvStepper, embedTokens, initInputs, maxTokens, promptLength, cancellationToken);
+        }
+
+        return DecodeHostFallback(sessionLease, embedTokens, initInputs, maxTokens, promptLength, cancellationToken);
+    }
+
+    private static IReadOnlyList<int> DecodeWithBoundKv(
+        Qwen3AsrKvStepper kvStepper,
+        Qwen3AsrEmbedTokens embedTokens,
+        Qwen3AsrInputSet initInputs,
+        int maxTokens,
+        int promptLength,
+        CancellationToken cancellationToken)
+    {
+        int nextToken = kvStepper.RunInit(initInputs.Values, cancellationToken);
+        var outputTokens = new List<int> { nextToken };
+        if (IsEos(nextToken))
+        {
+            return outputTokens;
+        }
+
+        int position = promptLength;
+        var tokenEmbedding = new float[embedTokens.HiddenSize];
+        for (int step = 1; step < maxTokens; step++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            embedTokens.Lookup(nextToken, tokenEmbedding.AsSpan());
+            nextToken = kvStepper.RunStep(tokenEmbedding.AsSpan(), position, cancellationToken);
+            outputTokens.Add(nextToken);
+            position++;
+            if (IsEos(nextToken))
+            {
+                break;
+            }
+        }
+
+        return outputTokens;
+    }
+
+    private static IReadOnlyList<int> DecodeHostFallback(
+        OnnxExecutionSessionFactory.Qwen3AsrSessionLease sessionLease,
+        Qwen3AsrEmbedTokens embedTokens,
+        Qwen3AsrInputSet initInputs,
+        int maxTokens,
+        int promptLength,
+        CancellationToken cancellationToken)
+    {
         IReadOnlyList<NamedOnnxValue> kvState;
         Tensor<float> logits;
-        using (Qwen3AsrInputSet initInputs = usesInputIds
-                   ? BuildDecoderInitInputIds(audioFeatures, promptIds, positionIds)
-                   : BuildDecoderInitInputEmbeds(embedTokens, audioFeatures, promptIds, positionIds))
         using (IDisposableReadOnlyCollection<DisposableNamedOnnxValue> initResults =
                sessionLease.DecoderInitSession.RunWithRetry(initInputs.Values, cancellationToken: cancellationToken))
         {
@@ -239,7 +293,7 @@ internal static class Qwen3AsrGreedyDecoder
         foreach (NamedOnnxValue state in kvState)
         {
             string inputName = state.Name.Replace("present_", "past_", StringComparison.Ordinal);
-            values.Add(CloneValueAsInput(inputName, state));
+            values.Add(NamedOnnxValue.CreateFromTensor(inputName, state.AsTensor<float>()));
         }
 
         return new Qwen3AsrInputSet(values);
