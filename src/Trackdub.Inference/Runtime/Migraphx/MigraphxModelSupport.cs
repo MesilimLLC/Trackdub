@@ -7,6 +7,15 @@ namespace Trackdub.Inference.Runtime.Migraphx;
 /// </summary>
 public static class MigraphxModelSupport
 {
+    private static readonly HashSet<string> UnsupportedEngineFamilies = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "whisper-genai",
+        "phi-genai",
+        "qwen-genai",
+        "gemma-genai",
+        "qwen-instruct"
+    };
+
     private static readonly string[] UnsupportedModelAliasFragments =
     [
         "genai",
@@ -17,6 +26,12 @@ public static class MigraphxModelSupport
 
     public static bool SupportsModel(string? modelAlias, string? engineFamily)
     {
+        if (!string.IsNullOrWhiteSpace(engineFamily) &&
+            UnsupportedEngineFamilies.Contains(engineFamily.Trim()))
+        {
+            return false;
+        }
+
         if (ContainsUnsupportedFragment(modelAlias) || ContainsUnsupportedFragment(engineFamily))
         {
             return false;
@@ -31,6 +46,19 @@ public static class MigraphxModelSupport
         if (!SupportsModel(entry.ModelId, entry.EngineFamily))
         {
             return false;
+        }
+
+        if (IsGenAiConfigPath(entry.DefaultBenchmarkEntryPath))
+        {
+            return false;
+        }
+
+        foreach (BundledModelManifestVariant variant in entry.Variants)
+        {
+            if (IsGenAiConfigPath(variant.EntryPath))
+            {
+                return false;
+            }
         }
 
         foreach (string alias in entry.Aliases)
@@ -62,4 +90,8 @@ public static class MigraphxModelSupport
 
         return false;
     }
+
+    private static bool IsGenAiConfigPath(string? entryPath) =>
+        !string.IsNullOrEmpty(entryPath) &&
+        entryPath.EndsWith("genai_config.json", StringComparison.OrdinalIgnoreCase);
 }

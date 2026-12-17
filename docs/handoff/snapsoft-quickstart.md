@@ -84,12 +84,13 @@ suggested fix where one is known.
 ## 5. Known failures
 
 | Verdict contains | Cause | Fix |
-|---|---|---|
-| `FAILED at export: Dubbed take extends … s past the end` | TTS overran the source. Images that include #683 compress the overhanging take by its overhang plus 50 ms, up to 1.25x; older images fail on any overhang. The exporter never truncates | Add `--pipeline-args "--tts-auto-stretch-to-limit"` if the run did not use it, or shorten the translation for that clip |
+| --- | --- | --- |
+| Export warnings contain `Dubbed take extends … s past the end` | TTS overran the source. Fitting is #683: images that include it compress the overhanging take by its overhang plus 50 ms when that needs at most 1.25x and skip compression above that. This change makes export warning-only: a take that still overhangs is rendered anyway, the part past the end of the source is cut, and the warning is recorded instead of failing the export. An image with #683 but without this change still fails on any overhang the fitter could not remove; older images fail on any overhang. Other mix-plan warnings still fail | Add `--pipeline-args "--tts-auto-stretch-to-limit"` if the run did not use it, or shorten the translation for that clip |
 | `FAILED at input: could not download` | S3 read failed | Check the object exists under `input/`, rerun the launch for that clip |
 | `UPLOAD FAILED` | Results could not reach S3 after 3 tries | Results are only on the instance; the data volume is deleted at termination. Open an incident before relaunching |
 | `NO RESULT` | The pipeline exited before writing `result.json` | Read `run.log` and the clip's `progress.jsonl` |
 | `FAILED at tts` with `exceeds its admission budget`, or `STALLED` and `in stage 'tts'` with GPU at 0% | PR #669 preflights the full Qwen3-TTS graph set before pinning and rejects it immediately if its combined reservation exceeds the budget. If current GPU use blocks admission, the pool logs the wait and fails after a bounded retry (about 5 s when no entries can be freed, or about 60 s while live entries may turn over). A 12-minute AWS watchdog stall on an image with #669 points to another TTS issue. On an L4, images without #678 cannot admit Qwen3-TTS within the detected budget. | On an L4, use an image that includes #678 (merge commit `ae5cb0d`); on any GPU, one that includes #669. Check `run.log` for the admission error, confirm available VRAM, free competing GPU use, or switch to `g6e` (L40S). Raise `--vram-budget-mb` only if the GPU can support it; do not use the old 30000 MB override on an L4. |
+| `FAILED at tts` with `BFCArena::AllocateRawInternal … Failed to allocate memory` on node `/decoder.…/Conv` | The Qwen3-TTS vocoder decoded a whole take in one run, so a long take asked the GPU arena for close to 1 GB at once. Seen on a 30-minute clip on `g6.xlarge` after 108 minutes | Use an image built after the chunked Qwen3-TTS vocoder decode merged. On older images, run long clips on `g6e` and give the job more than 2 hours |
 | Launcher: `No subnet had capacity` | No g6/g6e capacity in any of the five zones | Retry later, or use another instance type |
 
 The export fit from #683 (merge commit `b8ea789`) has not been verified on an AWS run.
@@ -124,7 +125,7 @@ the default Spleeter separator and the stock AMI.
 Both runs used `--tts-auto-stretch-to-limit` and passed. They differ in target language and VRAM budget as well as GPU:
 
 | Instance | Run | VRAM budget | Host ready after boot | Clip total | Translation | TTS |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | `g6.xlarge` (L4, 23 GB) | en→es, `poc-server-es-qwen-v1` | 30000 MB override | 384 s | 361 s | 34 s | 166 s |
 | `g6e.xlarge` (L40S, 46 GB) | en→zh, `poc-server-zh-v1` | detected | 261 s | 361 s | 95 s | 149 s |
 
@@ -150,7 +151,7 @@ default 125 MiB/s and 3000 IOPS, restored from a snapshot with about 97 GB of da
 no initialization rate:
 
 | Job on the same instance | Total | Session creation (20 sessions) | Inference |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | First (`01a23b94…`) | 1470 s | 1116 s | 59 s |
 | Second (`01a23bf3…`) | 367 s | 198 s | 56 s |
 

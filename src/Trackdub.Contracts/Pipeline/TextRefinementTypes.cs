@@ -31,4 +31,5 @@ public static class TextRefinementCorrectionCodes
     public const string NameNumberGuardTriggered = "NAME_NUMBER_GUARD_TRIGGERED";
     public const string ExplanationOutputRejected = "EXPLANATION_OUTPUT_REJECTED";
     public const string FormatGuardTriggered = "FORMAT_GUARD_TRIGGERED";
+    public const string LexicalDriftGuardTriggered = "LEXICAL_DRIFT_GUARD_TRIGGERED";
 }

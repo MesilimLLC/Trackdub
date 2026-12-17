@@ -19,7 +19,7 @@ To run a batch, use [snapsoft-quickstart.md](snapsoft-quickstart.md).
   Four failed at export because the dubbed take ran 0.68 s to 2.212 s past the end of the source. The run bucket does
   not record their pipeline flags.
 - A further export fix is merged. Export now compresses an overhanging take by its overhang plus 50 ms, up to 1.25x,
-  and still fails beyond that (#683). It is tested with a fake stretch service only, and the run bucket has no run log
+  and, on images without the warning-only export change, still fails beyond that (#683). With that change, a take that still overhangs exports with a warning and is cut at the source end. It is tested with a fake stretch service only, and the run bucket has no run log
   from an image with it. The first published server image with the fix is
   `ghcr.io/mesilimllc/trackdub:sha-b8ea789810001232ce78f157edc7c46d19f0bcc5-server`
   (`sha256:c393fec21f84efeadd9aa12aa5a83c30123edbae14819c5a3a884cb981e82fdd`).

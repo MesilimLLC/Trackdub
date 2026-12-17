@@ -45,6 +45,9 @@ public sealed class GenAiTensorRtExclusionTests
         Assert.DoesNotContain(ExecutionProviderKind.TensorRt, allowed);
         // The bundled GenAI exports are not DirectML exports (Whisper crashes the host on DirectML).
         Assert.DoesNotContain(ExecutionProviderKind.DirectMl, allowed);
+        // Windows ML MIGraphX does not support GenAI; AMDGPU is unvalidated for these exports.
+        Assert.DoesNotContain(ExecutionProviderKind.Migraphx, allowed);
+        Assert.DoesNotContain(ExecutionProviderKind.AmdGpu, allowed);
         Assert.Contains(ExecutionProviderKind.Cpu, allowed);
     }
 
