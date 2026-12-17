@@ -132,7 +132,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             {
                 EngineFamily = ParakeetTdtOnnxAudioTranscriptionEngine.EngineFamilyName,
                 Provider = request.ExecutionProvider,
-                HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider,
+                HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+                RequireProvider = request.RequirePreferredExecutionProvider,
                 CancellationToken = cancellationToken,
                 ModelId = request.ModelId,
                 Variant = request.Variant,

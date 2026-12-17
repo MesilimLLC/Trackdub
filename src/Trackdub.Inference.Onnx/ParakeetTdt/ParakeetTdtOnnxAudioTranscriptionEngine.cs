@@ -187,7 +187,8 @@ public sealed class ParakeetTdtOnnxAudioTranscriptionEngine(
             {
                 EngineFamily = EngineFamilyName,
                 Provider = plan.ExecutionProvider.Value,
-                HasExplicitProviderPreference = plan.HasExplicitProviderPreference, RequireProvider = plan.RequirePreferredExecutionProvider,
+                HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
+                RequireProvider = plan.RequirePreferredExecutionProvider,
                 CancellationToken = cancellationToken,
                 ModelId = plan.ModelId,
                 Variant = plan.Variant,

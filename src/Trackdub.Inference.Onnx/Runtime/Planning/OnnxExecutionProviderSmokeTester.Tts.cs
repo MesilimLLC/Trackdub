@@ -163,7 +163,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         {
             EngineFamily = "chatterbox",
             Provider = ExecutionProviderKind.Cpu,
-            HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider,
+            HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+            RequireProvider = request.RequirePreferredExecutionProvider,
             AllowTrtInitFallback = !request.RequirePreferredExecutionProvider,
             CancellationToken = cancellationToken,
             ModelId = request.ModelId,
