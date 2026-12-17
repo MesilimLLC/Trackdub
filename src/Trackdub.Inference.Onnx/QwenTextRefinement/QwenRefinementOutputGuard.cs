@@ -36,8 +36,14 @@ public static partial class QwenRefinementOutputGuard
         "<|user|>"
     ];
 
-    public static QwenRefinementGuardResult Evaluate(string originalText, string modelOutput, string? targetLanguage = null) =>
-        EvaluateCore(originalText, modelOutput, GuardPolicy.Polish, targetLanguage);
+    /// <param name="textLanguage">Language of <paramref name="originalText"/>. Used to pick the name-filter
+    /// profile when no target language is given; unknown or unmapped languages fall back to the union.</param>
+    public static QwenRefinementGuardResult Evaluate(
+        string originalText,
+        string modelOutput,
+        string? targetLanguage = null,
+        string? textLanguage = null) =>
+        EvaluateCore(originalText, originalText, modelOutput, GuardPolicy.Polish, targetLanguage, textLanguage);
 
     /// <summary>
     /// Pass-2 condensation guard: keeps the format, length and name/number checks but replaces the
@@ -45,7 +51,7 @@ public static partial class QwenRefinementOutputGuard
     /// requested operation and must not be rejected for changing most of the draft's wording.
     /// </summary>
     public static QwenRefinementGuardResult EvaluateForCondensation(string draftText, string modelOutput, string? targetLanguage = null) =>
-        EvaluateCore(draftText, modelOutput, GuardPolicy.Condensation, targetLanguage);
+        EvaluateCore(draftText, draftText, modelOutput, GuardPolicy.Condensation, targetLanguage, textLanguage: null);
 
     /// <summary>
     /// Source-referenced translation repair guard: the source line can legitimately require wording
@@ -54,8 +60,20 @@ public static partial class QwenRefinementOutputGuard
     /// and the drift check verifies the output lands in the target language rather than comparing
     /// it to the draft, which may itself be in the wrong language.
     /// </summary>
-    public static QwenRefinementGuardResult EvaluateForTranslationRepair(string draftText, string modelOutput, string? targetLanguage = null) =>
-        EvaluateCore(draftText, modelOutput, GuardPolicy.TranslationRepair, targetLanguage);
+    /// <param name="sourceText">When given, numbers and names are checked against the source rather than
+    /// the draft: the draft is the text being repaired, so its numbers and names may be the wrong ones.</param>
+    public static QwenRefinementGuardResult EvaluateForTranslationRepair(
+        string draftText,
+        string modelOutput,
+        string? targetLanguage = null,
+        string? sourceText = null) =>
+        EvaluateCore(
+            draftText,
+            string.IsNullOrWhiteSpace(sourceText) ? draftText : sourceText,
+            modelOutput,
+            GuardPolicy.TranslationRepair,
+            targetLanguage,
+            textLanguage: null);
 
     private enum GuardPolicy
     {
@@ -64,7 +82,13 @@ public static partial class QwenRefinementOutputGuard
         TranslationRepair
     }
 
-    private static QwenRefinementGuardResult EvaluateCore(string originalText, string modelOutput, GuardPolicy policy, string? targetLanguage)
+    private static QwenRefinementGuardResult EvaluateCore(
+        string originalText,
+        string referenceText,
+        string modelOutput,
+        GuardPolicy policy,
+        string? targetLanguage,
+        string? textLanguage)
     {
         ArgumentNullException.ThrowIfNull(originalText);
         ArgumentNullException.ThrowIfNull(modelOutput);
@@ -109,13 +133,16 @@ public static partial class QwenRefinementOutputGuard
         // unmapped non-empty target gets the shared-only set (-2). A null target keeps the
         // union too: callers that never specified a language get the lenient historical
         // behavior rather than suddenly protecting every capitalized word.
+        int textNameProfile = FunctionWordProfileIndex(textLanguage);
         int targetNameProfile = languageProfile >= 0
             ? languageProfile
-            : string.IsNullOrWhiteSpace(targetLanguage) ? UnknownLanguageProfile : UnmappedTargetProfile;
+            : string.IsNullOrWhiteSpace(targetLanguage)
+                ? (textNameProfile >= 0 ? textNameProfile : UnknownLanguageProfile)
+                : UnmappedTargetProfile;
         int originalNameProfile = policy == GuardPolicy.TranslationRepair
             ? UnknownLanguageProfile
             : targetNameProfile;
-        if (TriggersNameNumberGuard(originalText, cleaned, originalNameProfile, targetNameProfile))
+        if (TriggersNameNumberGuard(referenceText, cleaned, originalNameProfile, targetNameProfile))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.NameNumberGuardTriggered);
         }
@@ -531,6 +558,13 @@ public static partial class QwenRefinementOutputGuard
     private static HashSet<string> ContentStopwordsFor(int languageProfile) =>
         languageProfile >= 0 ? ContentStopwordsByProfile[languageProfile] : ContentStopwordsAll;
 
+    // French verb forms that are also ordinary English words. They are not English function words,
+    // so the occurrence check alone would leave them voting French.
+    private static readonly HashSet<string> EnglishHomographs = new(StringComparer.Ordinal)
+    {
+        "font", "aura", "due", "dues", "put", "sue", "pus"
+    };
+
     // Words shared across profiles (no, si, es, la, en) carry no language signal, so each
     // profile keeps only its exclusive words before voting.
     private static readonly HashSet<string>[] ExclusiveFunctionWordProfiles = BuildExclusiveFunctionWordProfiles();
@@ -558,7 +592,7 @@ public static partial class QwenRefinementOutputGuard
 
         for (int index = 0; index < folded.Length; index++)
         {
-            folded[index].RemoveWhere(word => occurrences[word] > 1);
+            folded[index].RemoveWhere(word => occurrences[word] > 1 || EnglishHomographs.Contains(word));
         }
 
         return folded;

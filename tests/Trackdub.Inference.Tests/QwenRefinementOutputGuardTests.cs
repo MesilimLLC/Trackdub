@@ -473,4 +473,76 @@ public sealed class QwenRefinementOutputGuardTests
 
         Assert.True(result.Accepted);
     }
+
+    [Theory]
+    [InlineData("The total cost is high.", "Total cost is high.", "en")]
+    [InlineData("además, también dijo que sí", "dijo que sí", "es")]
+    [InlineData("会议在中午举行", "中午开会", "zh")]
+    public void EvaluateForCondensation_accepts_valid_shortenings(string draft, string output, string target)
+    {
+        Assert.True(QwenRefinementOutputGuard.EvaluateForCondensation(draft, output, target).Accepted);
+    }
+
+    [Theory]
+    [InlineData("会议在中午举行", "noon", "en")]
+    [InlineData("el presidente visita el hospital central", "the president visits the central hospital", "es")]
+    [InlineData("Les è arrivato oggi", "è arrivato oggi", "it")]
+    public void EvaluateForCondensation_rejects_drift_and_polarity_flips(string draft, string output, string target)
+    {
+        Assert.False(QwenRefinementOutputGuard.EvaluateForCondensation(draft, output, target).Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_correction_into_target_language()
+    {
+        Assert.True(QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "el costo total es alto", "the total cost is high", "en").Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_capitalized_spanish_draft()
+    {
+        Assert.True(QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "El costo total es alto", "the total cost is high", "en").Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_a_source_backed_number_correction()
+    {
+        Assert.True(QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "take 50 mg daily", "take 15 mg daily", "en", sourceText: "take 15 mg daily").Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_a_wrong_language_draft_repaired_to_target()
+    {
+        Assert.True(QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "el tipo de letra", "font", "en").Accepted);
+        Assert.True(QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "you are hungry", "Tu as faim", "fr").Accepted);
+    }
+
+    [Theory]
+    [InlineData("the meeting is at noon", "会议在中午举行", "en")]
+    [InlineData("hello world", "こんにちは世界", "zh")]
+    [InlineData("the meeting", "the καλημέρα", "en")]
+    public void EvaluateForTranslationRepair_rejects_output_in_another_script(string draft, string output, string target)
+    {
+        Assert.False(QwenRefinementOutputGuard.EvaluateForTranslationRepair(draft, output, target).Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_latin_serbian_for_sr_latn()
+    {
+        Assert.True(QwenRefinementOutputGuard.EvaluateForTranslationRepair("Dobar dan", "Dobar dan.", "sr-Latn").Accepted);
+    }
+
+    [Fact]
+    public void Evaluate_protects_a_name_when_the_source_language_is_known_and_target_is_null()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.Evaluate(
+            "Les arrived early today", "arrived early today", targetLanguage: null, textLanguage: "en");
+
+        Assert.False(result.Accepted);
+    }
 }
