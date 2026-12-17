@@ -527,6 +527,37 @@ public static partial class QwenRefinementOutputGuard
         EnglishNegationWords.Concat(SpanishNegationWords).Concat(FrenchNegationWords).Concat(GermanNegationWords),
         StringComparer.Ordinal);
 
+    // Coordinating and contrastive words end a negator's clause even without punctuation:
+    // "sin incluir el vehiculo pero con siete anos" negates only "incluir el vehiculo".
+    private static readonly HashSet<string> EnglishClauseBreaks = new(StringComparer.Ordinal)
+    {
+        "but", "and", "or", "while", "whereas", "however", "although", "though", "yet"
+    };
+
+    private static readonly HashSet<string> SpanishClauseBreaks = new(StringComparer.Ordinal)
+    {
+        "pero", "aunque", "sino", "mientras", "y", "o"
+    };
+
+    private static readonly HashSet<string> FrenchClauseBreaks = new(StringComparer.Ordinal)
+    {
+        "mais", "et", "ou", "pourtant", "cependant", "sauf"
+    };
+
+    private static readonly HashSet<string> GermanClauseBreaks = new(StringComparer.Ordinal)
+    {
+        "aber", "sondern", "und", "oder", "doch", "obwohl"
+    };
+
+    private static readonly HashSet<string>[] ClauseBreaksByProfile =
+    [
+        EnglishClauseBreaks, SpanishClauseBreaks, FrenchClauseBreaks, GermanClauseBreaks
+    ];
+
+    private static readonly HashSet<string> AllClauseBreaks = new(
+        EnglishClauseBreaks.Concat(SpanishClauseBreaks).Concat(FrenchClauseBreaks).Concat(GermanClauseBreaks),
+        StringComparer.Ordinal);
+
     // Content words for the condensation drift check: modal verbs (safe here because this set
     // never feeds name detection), low-information adverbs, greetings and fillers. Everything
     // else counts as content. Applied on top of each language's function-word profile.
@@ -841,14 +872,13 @@ public static partial class QwenRefinementOutputGuard
     }
 
     private const string ClauseBoundaries = ".,;:!?()。，；：！？";
-    private const int NegationScopeTokens = 3;
 
     private static bool TriggersNegationFlip(string draftText, string cleaned, int languageProfile)
     {
-        HashSet<string> negators = NegatorsFor(DominantFunctionWordIndex(draftText));
+        HashSet<string> negators = NegatorsFor(languageProfile);
         bool outputNegated = HasNegation(cleaned, negators);
-        List<string> draftScopes = NegationScopes(draftText, negators);
-        if (draftScopes.Count == 0)
+        List<HashSet<string>> governed = NegatedContentWords(draftText, negators, languageProfile);
+        if (governed.Count == 0)
         {
             return outputNegated;
         }
@@ -859,11 +889,7 @@ public static partial class QwenRefinementOutputGuard
         }
 
         HashSet<string> outputWords = ContentWords(cleaned, languageProfile);
-        return draftScopes.Any(scope =>
-        {
-            HashSet<string> scopeWords = ContentWords(scope, languageProfile);
-            return scopeWords.Count == 0 || scopeWords.Overlaps(outputWords);
-        });
+        return governed.Any(words => words.Count == 0 || words.Overlaps(outputWords));
     }
 
     private static HashSet<string> NegatorsFor(int draftLanguage) =>
@@ -882,12 +908,35 @@ public static partial class QwenRefinementOutputGuard
         return false;
     }
 
-    // A negator governs the next few words up to a clause boundary, so "do not open the main
-    // door" scopes over "open the main". A clause-final negator has an empty scope and is
-    // always load-bearing.
-    private static List<string> NegationScopes(string text, HashSet<string> negators)
+    private static HashSet<string> ClauseBreaksFor(int languageProfile) =>
+        languageProfile >= 0 ? ClauseBreaksByProfile[languageProfile] : AllClauseBreaks;
+
+    // Keeps the tokens up to the first clause break, so a negator governs only its own phrase.
+    private static string GovernedSpan(IEnumerable<string> tokens, HashSet<string> clauseBreaks) =>
+        string.Join(' ', tokens.TakeWhile(token => !clauseBreaks.Contains(FoldLookupToken(token))));
+
+    // Each negator governs its own clause: the content after it up to a clause boundary, or
+    // the content before it when it ends the clause. Words that also occur in another clause
+    // are dropped because they survive regardless of the negated clause: in "do not open the
+    // main door, open the side door" only "main" is governed.
+    private static List<HashSet<string>> NegatedContentWords(string text, HashSet<string> negators, int languageProfile)
     {
-        var scopes = new List<string>();
+        var clauses = new List<(int Start, int End)>();
+        int clauseStart = 0;
+        for (int index = 0; index <= text.Length; index++)
+        {
+            if (index == text.Length || ClauseBoundaries.IndexOf(text[index]) >= 0)
+            {
+                clauses.Add((clauseStart, index));
+                clauseStart = index + 1;
+            }
+        }
+
+        List<HashSet<string>> clauseWords = clauses
+            .Select(clause => ContentWords(text[clause.Start..clause.End], languageProfile))
+            .ToList();
+
+        var result = new List<HashSet<string>>();
         foreach (Match match in WordTokenRegex().Matches(text))
         {
             if (!negators.Contains(FoldLookupToken(match.Value)))
@@ -895,20 +944,35 @@ public static partial class QwenRefinementOutputGuard
                 continue;
             }
 
-            int start = match.Index + match.Length;
-            int end = start;
-            while (end < text.Length && ClauseBoundaries.IndexOf(text[end]) < 0)
+            int clauseIndex = clauses.FindIndex(clause => match.Index >= clause.Start && match.Index < clause.End);
+            (int start, int end) = clauses[clauseIndex];
+            HashSet<string> clauseBreaks = ClauseBreaksFor(languageProfile);
+            string after = GovernedSpan(
+                WordTokenRegex().Matches(text[(match.Index + match.Length)..end]).Select(word => word.Value),
+                clauseBreaks);
+            HashSet<string> governed = ContentWords(after, languageProfile);
+            if (governed.Count == 0)
             {
-                end++;
+                string before = GovernedSpan(
+                    WordTokenRegex().Matches(text[start..match.Index]).Select(word => word.Value).Reverse(),
+                    clauseBreaks);
+                governed = ContentWords(before, languageProfile);
             }
 
-            IEnumerable<string> words = WordTokenRegex().Matches(text[start..end])
-                .Take(NegationScopeTokens)
-                .Select(word => word.Value);
-            scopes.Add(string.Join(' ', words));
+            var otherWords = new HashSet<string>(StringComparer.Ordinal);
+            for (int index = 0; index < clauseWords.Count; index++)
+            {
+                if (index != clauseIndex)
+                {
+                    otherWords.UnionWith(clauseWords[index]);
+                }
+            }
+
+            var distinct = new HashSet<string>(governed.Where(word => !otherWords.Contains(word)), StringComparer.Ordinal);
+            result.Add(distinct.Count > 0 ? distinct : governed);
         }
 
-        return scopes;
+        return result;
     }
 
     private static bool ContainsLatinLetter(string text) =>
