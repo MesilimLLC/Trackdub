@@ -189,6 +189,12 @@ internal static partial class OnnxExecutionSessionFactory
             return SessionPoolKey.HashOptions(combinedOptions);
         }
 
+        if (selectedProviderKind is ExecutionProviderKind.Cuda)
+        {
+            return SessionPoolKey.HashOptions(
+                new Dictionary<string, string>(BuildCudaOptions(null), StringComparer.Ordinal));
+        }
+
         if (ShouldIncludePolicyInFingerprint(devicePolicy, selectedProviderKind))
         {
             return SessionPoolKey.HashOptions(new Dictionary<string, string>(StringComparer.Ordinal)
@@ -347,6 +353,9 @@ internal static partial class OnnxExecutionSessionFactory
         SessionOptionsRequest request) =>
         request.Provider switch
         {
+            // AdditionalTrtOptions is a TensorRT-scoped contract (ResidentModelSpec.ProviderOptions
+            // promises non-TensorRT providers ignore it); CUDA sessions take only BuildCudaOptions
+            // defaults plus the explicit graph opt-in.
             ExecutionProviderKind.Cuda when !OperatingSystem.IsMacOS() => CreateCudaSelection(options),
             ExecutionProviderKind.TensorRt when !OperatingSystem.IsMacOS() => CreateTensorRtSelection(options, request.AdditionalTrtOptions, request.TrtModelPath),
 #if LINML
@@ -440,7 +449,10 @@ internal static partial class OnnxExecutionSessionFactory
 
     private static SessionOptionsSelection CreateCudaSelection(SessionOptions options)
     {
-        options.AppendExecutionProvider_CUDA(deviceId: 0);
+        using var cudaProviderOptions = new OrtCUDAProviderOptions();
+        IReadOnlyDictionary<string, string> resolved = BuildCudaOptions(null);
+        cudaProviderOptions.UpdateOptions(new Dictionary<string, string>(resolved, StringComparer.Ordinal));
+        options.AppendExecutionProvider_CUDA(cudaProviderOptions);
         return new SessionOptionsSelection(options, ExecutionProviderKind.Cuda);
     }
 

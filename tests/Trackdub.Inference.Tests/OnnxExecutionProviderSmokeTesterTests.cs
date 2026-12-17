@@ -568,6 +568,29 @@ public sealed partial class OnnxExecutionProviderSmokeTesterTests
         Assert.Equal(expected, OnnxExecutionProviderSmokeTester.UsesOrtGenAiTranslationSmoke(engineFamily));
     }
 
+    [Theory]
+    [InlineData(ExecutionProviderKind.AmdGpu)]
+    [InlineData(ExecutionProviderKind.Migraphx)]
+    public async Task SmokeTest_AmdGenAiProviders_FailWithoutTouchingNativeCode(
+        ExecutionProviderKind provider)
+    {
+        var request = new ExecutionProviderSmokeTestRequest(
+            RuntimeStage.TextRefinement,
+            "model-id",
+            "alias",
+            "qwen-instruct",
+            "default",
+            provider,
+            ModelRootPath: "does-not-exist",
+            EntryPath: "does-not-exist/model.onnx");
+
+        ExecutionProviderSmokeTestResult result = await new OnnxExecutionProviderSmokeTester()
+            .SmokeTestAsync(request, CancellationToken.None);
+
+        Assert.False(result.Passed);
+        Assert.Contains("GenAI", result.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task SmokeTestAsync_whisper_genai_looks_for_nested_genai_config()
     {

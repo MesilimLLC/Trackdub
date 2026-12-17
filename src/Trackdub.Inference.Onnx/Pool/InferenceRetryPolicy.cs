@@ -126,14 +126,135 @@ internal static class InferenceRetryPolicy
                 using IDisposable? permit = await CpuExecutionAdmission.Shared
                     .AcquireAsync(session, provider, cancellationToken)
                     .ConfigureAwait(false);
-                return RunOnce(() => session.Run(inputs, session.OutputNames, runOptions), runOptions, cancellationToken);
+                return RunOnce(() => session.Run(inputs, session.OutputNames, runOptions), runOptions, cancellationToken, provider, session);
             }
-            catch (OnnxRuntimeException ex) when (!cancellationToken.IsCancellationRequested &&
-                                                  !runOptions.Terminate &&
-                                                  IsTransient(ex, provider, session) && ++attempt < maxAttempts)
+            catch (OnnxRuntimeException ex)
             {
-                await Task.Delay(BackoffFor(attempt), cancellationToken).ConfigureAwait(false);
+                // One handler for every ONNX Runtime failure: mark a qualifying CUDA OOM
+                // first — even when cancellation or a pre-terminated RunOptions blocks the
+                // retry — then surface cancellation, then decide whether another attempt
+                // is permitted. Splitting this across exception filters leaves a window
+                // where a cancellation landing between filters leaks the raw ORT error.
+                MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!runOptions.Terminate &&
+                    IsTransient(ex, provider, session) && ++attempt < maxAttempts)
+                {
+                    await Task.Delay(BackoffFor(attempt), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                throw;
             }
+        }
+    }
+
+    /// <summary>
+    /// IoBinding variant of <see cref="RunWithRetry"/> for sessions invoked via
+    /// <see cref="InferenceSession.RunWithBinding"/>, where the caller
+    /// reads results from the binding afterwards instead of receiving them as return values.
+    /// A retry re-runs the same <paramref name="binding"/> unchanged, so it is safe only when the
+    /// caller has not yet consumed/swapped any bound output buffers for this attempt — the same
+    /// input/output pointers are simply replayed.
+    /// </summary>
+    /// <remarks>
+    /// Cancellation sets <see cref="RunOptions.Terminate"/>; a run ORT terminates mid-flight
+    /// surfaces as <see cref="OperationCanceledException"/> whether ORT reports it as an error or
+    /// completes the run before observing the flag. Transient failures are retried like
+    /// <see cref="RunWithRetry"/>, and the TensorRT-RTX teardown guard still observes a CUDA
+    /// out-of-memory failure before it escapes. The caller-owned <paramref name="runOptions"/>
+    /// keeps its initial <see cref="RunOptions.Terminate"/> value, so it stays reusable across
+    /// the repeated steps of a decode loop.
+    /// </remarks>
+    /// <param name="provider">
+    /// The execution provider the session was created with, if known. Narrows retry of an
+    /// unclassified "[ErrorCode:RuntimeException]" — see remarks on <see cref="InferenceRetryPolicy"/>.
+    /// </param>
+    /// <param name="beforeRun">
+    /// Optional staging performed inside every attempt immediately before the native run — input
+    /// writes, tensor copies, or (re)binds that can fail transiently under memory pressure. Keeping
+    /// staging inside the retried attempt preserves the pre-binding semantics where inputs were
+    /// staged inside the retried run lambda; it must be idempotent across attempts.
+    /// </param>
+    public static void RunWithBindingRetry(
+        this InferenceSession session,
+        RunOptions runOptions,
+        OrtIoBinding binding,
+        int maxAttempts = DefaultMaxAttempts,
+        CancellationToken cancellationToken = default,
+        ExecutionProviderKind? provider = null,
+        Action? beforeRun = null)
+    {
+        int attempt = 0;
+        while (true)
+        {
+            try
+            {
+                RunBoundOnce(session, runOptions, binding, cancellationToken, provider, beforeRun);
+                return;
+            }
+            catch (OnnxRuntimeException ex)
+            {
+                // Same ordering as the other loops: poison a qualifying CUDA OOM before
+                // cancellation or the pre-terminated flag can short-circuit the retry.
+                MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!runOptions.Terminate &&
+                    IsTransient(ex, provider, session) && ++attempt < maxAttempts)
+                {
+                    cancellationToken.WaitHandle.WaitOne(BackoffFor(attempt));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    continue;
+                }
+
+                throw;
+            }
+        }
+    }
+
+    private static void RunBoundOnce(
+        InferenceSession session,
+        RunOptions runOptions,
+        OrtIoBinding binding,
+        CancellationToken cancellationToken,
+        ExecutionProviderKind? provider,
+        Action? beforeRun = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var inference = BenchmarkPhaseCapture.Start("onnx-inference");
+        using IDisposable? permit = CpuExecutionAdmission.Shared.Acquire(session, provider, cancellationToken);
+
+        // Same Terminate capture/restore discipline as RunOnce: the retry filters evaluate
+        // before this finally and observe the cancellation-set flag, while the restore keeps a
+        // caller-owned RunOptions reusable for the next step or attempt.
+        bool initialTerminate = runOptions.Terminate;
+        try
+        {
+            // Disposing the registration waits for an in-flight callback, so a late callback
+            // cannot set Terminate after the restore in the outer finally below.
+            using CancellationTokenRegistration registration = cancellationToken.UnsafeRegister(
+                static state => ((RunOptions)state!).Terminate = true, runOptions);
+            try
+            {
+                beforeRun?.Invoke();
+                session.RunWithBinding(runOptions, binding);
+                ColdStartCapture.MarkInferenceCompleted(Source);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            catch (OnnxRuntimeException ex) when (cancellationToken.IsCancellationRequested)
+            {
+                // The IsTransient retry filter below never runs for a cancelled run, so this is
+                // the only chance to poison the runtime when ORT reports a CUDA OOM after the
+                // token fired.
+                MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
+                throw new OperationCanceledException(cancellationToken);
+            }
+        }
+        finally
+        {
+            runOptions.Terminate = initialTerminate;
         }
     }
 
@@ -156,11 +277,13 @@ internal static class InferenceRetryPolicy
         string[] outputNames,
         int maxAttempts = DefaultMaxAttempts,
         CancellationToken cancellationToken = default,
-        ExecutionProviderKind? provider = null) =>
+        ExecutionProviderKind? provider = null,
+        Action? beforeRun = null) =>
         Execute(
             () =>
             {
                 using IDisposable? permit = CpuExecutionAdmission.Shared.Acquire(session, provider, cancellationToken);
+                beforeRun?.Invoke();
                 return session.RunWithBindingAndNames(runOptions, binding, outputNames);
             },
             maxAttempts,
@@ -168,6 +291,52 @@ internal static class InferenceRetryPolicy
             provider,
             runOptions,
             session);
+
+    /// <summary>
+    /// Retries an arbitrary setup or staging action on transient <see cref="OnnxRuntimeException"/>
+    /// failures, for work that must succeed before a bound run can start — for example building an
+    /// <see cref="OrtIoBinding"/> and uploading constant inputs. Each attempt runs
+    /// <paramref name="action"/> from scratch, so the action must rebuild whatever it allocated
+    /// on failure. Transient classification also marks a tracked TensorRT-RTX session poisoned on
+    /// a CUDA out-of-memory, exactly like the run paths.
+    /// </summary>
+    /// <param name="provider">
+    /// The execution provider the session was created with, if known. Narrows retry of an
+    /// unclassified "[ErrorCode:RuntimeException]" — see remarks on <see cref="InferenceRetryPolicy"/>.
+    /// </param>
+    internal static TResult RetryOnTransient<TResult>(
+        Func<TResult> action,
+        InferenceSession session,
+        ExecutionProviderKind? provider = null,
+        CancellationToken cancellationToken = default,
+        int maxAttempts = DefaultMaxAttempts)
+    {
+        int attempt = 0;
+        while (true)
+        {
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return action();
+            }
+            catch (OnnxRuntimeException ex)
+            {
+                // Poison before either gate: a CUDA OOM on a tracked session must mark the
+                // runtime even when cancellation or exhaustion ends the retry loop here.
+                MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (IsTransient(ex, provider, session) && ++attempt < maxAttempts)
+                {
+                    cancellationToken.WaitHandle.WaitOne(BackoffFor(attempt));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    continue;
+                }
+
+                throw;
+            }
+        }
+    }
 
     internal static IDisposableReadOnlyCollection<DisposableNamedOnnxValue> Execute(
         Func<IDisposableReadOnlyCollection<DisposableNamedOnnxValue>> run,
@@ -182,14 +351,27 @@ internal static class InferenceRetryPolicy
         {
             try
             {
-                return RunOnce(run, runOptions, cancellationToken);
+                return RunOnce(run, runOptions, cancellationToken, provider, session);
             }
-            catch (OnnxRuntimeException ex) when (!cancellationToken.IsCancellationRequested &&
-                                                  !(runOptions?.Terminate ?? false) &&
-                                                  IsTransient(ex, provider, session) && ++attempt < maxAttempts)
+            catch (OnnxRuntimeException ex)
             {
-                cancellationToken.WaitHandle.WaitOne(BackoffFor(attempt));
+                // One handler for every ONNX Runtime failure: poison a qualifying CUDA OOM
+                // first — even when cancellation or a pre-terminated RunOptions blocks the
+                // retry — then surface cancellation, then decide whether another attempt
+                // is permitted. Splitting this across exception filters leaves a window
+                // where a cancellation landing between filters leaks the raw ORT error.
+                MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
                 cancellationToken.ThrowIfCancellationRequested();
+
+                if (!(runOptions?.Terminate ?? false) &&
+                    IsTransient(ex, provider, session) && ++attempt < maxAttempts)
+                {
+                    cancellationToken.WaitHandle.WaitOne(BackoffFor(attempt));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    continue;
+                }
+
+                throw;
             }
         }
     }
@@ -197,7 +379,9 @@ internal static class InferenceRetryPolicy
     internal static IDisposableReadOnlyCollection<DisposableNamedOnnxValue> RunOnce(
         Func<IDisposableReadOnlyCollection<DisposableNamedOnnxValue>> run,
         RunOptions? runOptions,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ExecutionProviderKind? provider = null,
+        InferenceSession? session = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var inference = BenchmarkPhaseCapture.Start("onnx-inference");
@@ -237,8 +421,9 @@ internal static class InferenceRetryPolicy
 
                 return outputs;
             }
-            catch (OnnxRuntimeException) when (cancellationToken.IsCancellationRequested)
+            catch (OnnxRuntimeException ex) when (cancellationToken.IsCancellationRequested)
             {
+                MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
                 throw new OperationCanceledException(cancellationToken);
             }
         }
@@ -253,6 +438,15 @@ internal static class InferenceRetryPolicy
 
     private static bool IsTransient(OnnxRuntimeException ex, ExecutionProviderKind? provider, InferenceSession? session)
     {
+        MarkTensorRtRtxPoisonedIfCudaOutOfMemory(ex, provider, session);
+        return IsTransientMessage(ex.Message, provider);
+    }
+
+    private static void MarkTensorRtRtxPoisonedIfCudaOutOfMemory(
+        OnnxRuntimeException ex,
+        ExecutionProviderKind? provider,
+        InferenceSession? session)
+    {
         // Callers often omit the provider hint, so a session tracked as TensorRT-RTX also counts:
         // an unpoisoned OOM would let the session's later disposal hit the native teardown crash.
         if (provider is ExecutionProviderKind.TensorRTRtx
@@ -260,8 +454,6 @@ internal static class InferenceRetryPolicy
         {
             TensorRtRtxTeardownGuard.MarkPoisonedIfCudaOutOfMemory(ex);
         }
-
-        return IsTransientMessage(ex.Message, provider);
     }
 
     internal static bool IsTransientMessage(string message, ExecutionProviderKind? provider = null)

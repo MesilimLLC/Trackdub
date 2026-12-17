@@ -132,6 +132,20 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     // is not supported in this build"), so both TensorRT kinds stay refused here.
     private static void ThrowIfGenAiTensorRtProvider(ExecutionProviderKind provider)
     {
+        if (provider is ExecutionProviderKind.AmdGpu)
+        {
+            throw new NotSupportedException(
+                "Bundled GenAI exports are not validated on AMDGPU. Keep this route disabled until "
+                + "an AMDGPU-targeted GenAI export passes isolated-process smoke on Radeon hardware.");
+        }
+
+        if (provider is ExecutionProviderKind.Migraphx)
+        {
+            throw new NotSupportedException(
+                "MIGraphX does not support GenAI scenarios on any platform. Use cpu, cuda, or another "
+                + "validated GenAI provider.");
+        }
+
         if (provider is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt)
         {
             throw new NotSupportedException(

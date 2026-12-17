@@ -26,6 +26,9 @@ internal sealed class LanguageModel : IDisposable
     private readonly string _modelDir;
     private readonly Func<SessionOptions> _sessionOptionsFactory;
 
+    /// <summary>Default cap on generated codec frames: 2048 frames at 12.5 per second is about 164 s of audio.</summary>
+    internal const int DefaultMaxNewTokens = 2048;
+
     // Dimensions from config — set once after EmbeddingStore loads config.json
     private readonly int _hiddenSize;       // talker hidden_size (1024 for 0.6B, 2048 for 1.7B)
     private readonly int _textHiddenSize;   // text embedding dim (2048 for both)
@@ -106,7 +109,7 @@ internal sealed class LanguageModel : IDisposable
         holder?.AcquireAsync(CancellationToken.None).GetAwaiter().GetResult();
 
     public long[,,] Generate(int[] tokenIds, string speaker, string language,
-                             int maxNewTokens = 2048, float temperature = 0.9f,
+                             int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
                              int topK = 50, float topP = 1.0f,
                              float repetitionPenalty = 1.05f)
     {
@@ -119,7 +122,7 @@ internal sealed class LanguageModel : IDisposable
     /// from the codec prefix (used by the Base model where voice identity comes from a speaker embedding).
     /// </summary>
     public long[,,] GenerateWithSpeakerId(int[] tokenIds, int speakerId, string language,
-                             int maxNewTokens = 2048, float temperature = 0.9f,
+                             int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
                              int topK = 50, float topP = 1.0f,
                              float repetitionPenalty = 1.05f)
     {
@@ -133,7 +136,7 @@ internal sealed class LanguageModel : IDisposable
     /// replacing the preset speaker token lookup. Used for voice cloning with the Base model.
     /// </summary>
     public long[,,] GenerateWithSpeakerEmbedding(int[] tokenIds, float[] speakerEmbedding, string language,
-                             int maxNewTokens = 2048, float temperature = 0.9f,
+                             int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
                              int topK = 50, float topP = 1.0f,
                              float repetitionPenalty = 1.05f)
     {
@@ -160,7 +163,7 @@ internal sealed class LanguageModel : IDisposable
     public long[,,] GenerateWithSpeakerEmbeddingAndRefText(
         int[] tokenIds, float[] speakerEmbedding, string language,
         int[]? refTokenIds = null, long[,,]? refAudioCodes = null,
-        int maxNewTokens = 2048, float temperature = 0.9f,
+        int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
         int topK = 50, float topP = 1.0f,
         float repetitionPenalty = 1.05f)
     {
@@ -222,14 +225,6 @@ internal sealed class LanguageModel : IDisposable
         var kvKeys = ArrayPool<float>.Shared.Rent(kvElementCountPerPosition * kvCapacityPositions);
         var kvValues = ArrayPool<float>.Shared.Rent(kvElementCountPerPosition * kvCapacityPositions);
 
-        // The code-predictor cache resets every generated frame and grows only across groups 1..15
-        // (2 + 14 positions), so it is sized for 16 rather than for the whole generation. Sizing it
-        // by kvCapacityPositions would hold tens of MB of unused rent live across the prefill.
-        int cpKvElementCountPerPosition = _cpNumLayers * _cpNumKvHeads * _cpHeadDim;
-        const int cpKvCapacityPositions = 16;
-        var cpKvKeys = ArrayPool<float>.Shared.Rent(cpKvElementCountPerPosition * cpKvCapacityPositions);
-        var cpKvValues = ArrayPool<float>.Shared.Rent(cpKvElementCountPerPosition * cpKvCapacityPositions);
-
         bool prefillSucceeded = false;
         try
         {
@@ -268,8 +263,6 @@ internal sealed class LanguageModel : IDisposable
             {
                 ArrayPool<float>.Shared.Return(kvKeys);
                 ArrayPool<float>.Shared.Return(kvValues);
-                ArrayPool<float>.Shared.Return(cpKvKeys);
-                ArrayPool<float>.Shared.Return(cpKvValues);
             }
         }
 
@@ -307,6 +300,8 @@ internal sealed class LanguageModel : IDisposable
         {
             using var talkerDecoder = new TalkerDecodeStepper(
                 decodeSession, _hiddenSize, _numLayers, _numKvHeads, _headDim, kvKeys, kvValues, prefillLen);
+            using var cpStepper = new CodePredictorStepper(
+                cpSession, _cpNumLayers, _cpNumKvHeads, _cpHeadDim, cpInputDim);
 
             for (int step = 0; step < maxNewTokens; step++)
             {
@@ -352,71 +347,37 @@ internal sealed class LanguageModel : IDisposable
                     BuildCpPrefillDirect(pooledCpInputs, hiddenStates.AsSpan(), hOffset, group0EmbedBuf, cpInputDim);
                 }
 
-                // The CP prefill starts with an empty cache and grows in the reserved buffer.
-                int cpPastLen = 0;
+                cpStepper.ResetForFrame();
 
                 for (int groupIdx = 1; groupIdx < 16; groupIdx++)
                 {
                     int cpInputSeqLen = groupIdx == 1 ? 2 : 1;
                     int flatCpSize = cpInputSeqLen * cpInputDim;
 
-                    var flatCpEmbeds = ArrayPool<float>.Shared.Rent(flatCpSize);
-                    try
+                    ReadOnlySpan<float> cpLogits = cpStepper.Step(
+                        pooledCpInputs.AsSpan(0, flatCpSize),
+                        cpInputSeqLen,
+                        groupIdx - 1);
+                    ColdStartCapture.MarkInferenceCompleted(CodePredictorRunSource);
+                    var cpToken = SampleTokenSimple(cpLogits, temperature);
+                    codes[groupIdx] = cpToken;
+
+                    // Next input
+                    if (groupIdx < 15)
                     {
-                        Debug.Assert(flatCpSize <= flatCpEmbeds.Length, "flatCpSize exceeds rented buffer");
-                        Buffer.BlockCopy(pooledCpInputs, 0, flatCpEmbeds, 0, flatCpSize * sizeof(float));
-
-                        var cpInputsList = new List<NamedOnnxValue>
+                        Debug.Assert(cpInputDim <= pooledCpInputs.Length, "cpInputDim exceeds pooled buffer for next input");
+                        if (_embeddings.HasCpProjection)
                         {
-                            NamedOnnxValue.CreateFromTensor("inputs_embeds", new DenseTensor<float>(flatCpEmbeds.AsMemory(0, flatCpSize), [1, cpInputSeqLen, cpInputDim])),
-                            NamedOnnxValue.CreateFromTensor("generation_steps", new DenseTensor<long>(new long[] { groupIdx - 1 }, [1])),
-                            NamedOnnxValue.CreateFromTensor("past_keys", new DenseTensor<float>(cpKvKeys.AsMemory(0, cpKvElementCountPerPosition * cpPastLen), [_cpNumLayers, 1, _cpNumKvHeads, cpPastLen, _cpHeadDim])),
-                            NamedOnnxValue.CreateFromTensor("past_values", new DenseTensor<float>(cpKvValues.AsMemory(0, cpKvElementCountPerPosition * cpPastLen), [_cpNumLayers, 1, _cpNumKvHeads, cpPastLen, _cpHeadDim]))
-                        };
-
-                        using var cpOutputs = cpSession.Run(cpInputsList);
-                        ColdStartCapture.MarkInferenceCompleted(CodePredictorRunSource);
-                        var cpLogits = cpOutputs.First(x => x.Name == "logits").AsEnumerable<float>().ToArray();
-                        var cpToken = SampleTokenSimple(cpLogits, temperature);
-                        codes[groupIdx] = cpToken;
-
-                        // Update CP KV
-                        cpPastLen += cpInputSeqLen;
-                        Debug.Assert(
-                            cpPastLen <= cpKvCapacityPositions,
-                            "Code-predictor cache exceeded its reserved 16 positions.");
-                        // Same in-place growth as the talker: the CP cache also gains only new
-                        // positions, so copy into the reserved buffer rather than reallocating.
-                        CopyTensorInto(
-                            cpOutputs.First(x => x.Name == "present_keys").AsTensor<float>(),
-                            cpKvKeys,
-                            cpKvElementCountPerPosition * cpPastLen);
-                        CopyTensorInto(
-                            cpOutputs.First(x => x.Name == "present_values").AsTensor<float>(),
-                            cpKvValues,
-                            cpKvElementCountPerPosition * cpPastLen);
-
-                        // Next input
-                        if (groupIdx < 15)
-                        {
-                            Debug.Assert(cpInputDim <= pooledCpInputs.Length, "cpInputDim exceeds pooled buffer for next input");
-                            if (_embeddings.HasCpProjection)
-                            {
-                                // Use pre-projected embedding (computed at init, avoids per-step matrix multiply)
-                                _embeddings.ProjectedCpCodecEmbedding(groupIdx - 1, cpToken, new Span<float>(pooledCpInputs, 0, cpInputDim));
-                            }
-                            else
-                            {
-                                // No projection needed (0.6B: embedding dim matches CP input dim)
-                                _embeddings.CpCodecEmbedding(groupIdx - 1, cpToken, cpEmbedBuf);
-                                for (int i = 0; i < cpInputDim; i++)
-                                    pooledCpInputs[i] = i < _cpHiddenSize ? cpEmbedBuf[i] : 0f;
-                            }
+                            // Use pre-projected embedding (computed at init, avoids per-step matrix multiply)
+                            _embeddings.ProjectedCpCodecEmbedding(groupIdx - 1, cpToken, new Span<float>(pooledCpInputs, 0, cpInputDim));
                         }
-                    }
-                    finally
-                    {
-                        ArrayPool<float>.Shared.Return(flatCpEmbeds);
+                        else
+                        {
+                            // No projection needed (0.6B: embedding dim matches CP input dim)
+                            _embeddings.CpCodecEmbedding(groupIdx - 1, cpToken, cpEmbedBuf);
+                            for (int i = 0; i < cpInputDim; i++)
+                                pooledCpInputs[i] = i < _cpHiddenSize ? cpEmbedBuf[i] : 0f;
+                        }
                     }
                 }
 
@@ -457,8 +418,6 @@ internal sealed class LanguageModel : IDisposable
             ArrayPool<float>.Shared.Return(pooledCpInputs);
             ArrayPool<float>.Shared.Return(kvKeys);
             ArrayPool<float>.Shared.Return(kvValues);
-            ArrayPool<float>.Shared.Return(cpKvKeys);
-            ArrayPool<float>.Shared.Return(cpKvValues);
         }
 
         // Convert to (1, 16, T)
@@ -815,14 +774,14 @@ internal sealed class LanguageModel : IDisposable
         }
     }
 
-    private int SampleTokenSimple(float[] logits, float temperature, int topK = 50)
+    private int SampleTokenSimple(ReadOnlySpan<float> logits, float temperature, int topK = 50)
     {
         var vocabSize = _embeddings.Config.code_predictor.vocab_size;
         var probs = ArrayPool<float>.Shared.Rent(vocabSize);
 
         try
         {
-            Array.Copy(logits, logits.Length - vocabSize, probs, 0, vocabSize);
+            logits[^vocabSize..].CopyTo(probs.AsSpan(0, vocabSize));
 
             // Top-k filtering (subtalker_top_k=50 from Python generation_config.json).
             // The cutoff is the k-th largest logit found by partial selection; entries
