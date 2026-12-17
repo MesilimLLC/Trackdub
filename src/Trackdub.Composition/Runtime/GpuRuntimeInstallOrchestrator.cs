@@ -19,7 +19,8 @@ public sealed class GpuRuntimeInstallOrchestrator(
     IVitisAiCatalogReadinessProbe? vitisAiReadinessProbe = null,
     IMigraphxReadinessProbe? migraphxReadinessProbe = null,
     IAmdGpuCatalogEpInstaller? amdGpuInstaller = null,
-    IAmdGpuCatalogReadinessProbe? amdGpuReadinessProbe = null) : IGpuRuntimeInstallOrchestrator
+    IAmdGpuCatalogReadinessProbe? amdGpuReadinessProbe = null,
+    IStudioSettingsService? studioSettings = null) : IGpuRuntimeInstallOrchestrator
 {
     // Invalidates the shared (process-wide singleton) readiness cache for a probe after a
     // state-changing install so a later status/list/verification re-probe observes the freshly
@@ -226,14 +227,26 @@ public sealed class GpuRuntimeInstallOrchestrator(
                 FailureDetail: "AMD GPU installer is unavailable in this build.");
         }
 
+        if (studioSettings is not null)
+        {
+            StudioSettings settings = await studioSettings.LoadAsync(cancellationToken).ConfigureAwait(false);
+            if (!settings.AmdGpuLicenseAccepted)
+            {
+                return new GpuRuntimeInstallResult(
+                    Succeeded: false,
+                    FailureDetail: "AMD GPU license acceptance (AmdGpuLicenseAccepted) is required before installing AMDGPU.");
+            }
+        }
+
         progress.Report("Installing AMD GPU runtime from the Windows ML catalog…");
         WinMlCatalogEpInstallResult result = await amdGpuInstaller
             .EnsureInstalledAsync(progress, cancellationToken)
             .ConfigureAwait(false);
 
+        // A pending or failed attempt can still change catalog state; re-probe on the next query.
+        InvalidateReadinessCache(amdGpuReadinessProbe);
         if (result.Succeeded)
         {
-            InvalidateReadinessCache(amdGpuReadinessProbe);
             return new GpuRuntimeInstallResult(Succeeded: true, Detail: "AMD GPU runtime is installed.");
         }
 

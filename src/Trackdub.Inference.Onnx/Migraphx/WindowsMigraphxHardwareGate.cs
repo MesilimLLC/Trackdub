@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Microsoft.Win32;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Runtime.Migraphx;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 
 namespace Trackdub.Inference.Onnx.Migraphx;
 
@@ -29,8 +30,7 @@ internal static class WindowsMigraphxHardwareGate
             return (false, MigraphxReadinessBlocker.GpuVendorMismatch, "No AMD discrete GPU detected for MIGraphX.");
         }
 
-        string normalized = NormalizeDriverVersion(driverVersion);
-        if (!TryParseDriverVersion(normalized, out Version? actual))
+        if (!AmdDriverVersion.TryParse(driverVersion, out Version? actual))
         {
             return (
                 false,
@@ -39,31 +39,19 @@ internal static class WindowsMigraphxHardwareGate
                 $"MIGraphX requires driver {MigraphxProviderConstants.WindowsRequiredAmdDriverVersion} or later.");
         }
 
-        if (actual < MigraphxProviderConstants.WindowsRequiredAmdDriverVersionParsed)
+        if (!AmdDriverVersion.MeetsMinimum(
+                actual,
+                MigraphxProviderConstants.WindowsRequiredAmdDriverVersionParsed,
+                MigraphxProviderConstants.WindowsRequiredAmdDriverStoreVersionParsed))
         {
             return (
                 false,
                 MigraphxReadinessBlocker.DriverVersionMismatch,
-                $"AMD driver '{normalized}' on '{adapterName}' is below required " +
+                $"AMD driver '{driverVersion}' on '{adapterName}' is below required " +
                 $"{MigraphxProviderConstants.WindowsRequiredAmdDriverVersion} or later.");
         }
 
         return (true, MigraphxReadinessBlocker.None, $"AMD GPU '{adapterName}' meets MIGraphX hardware gates.");
-    }
-
-    private static bool TryParseDriverVersion(string normalized, out Version? version)
-    {
-        // Windows registry DriverVersion is a dotted four-part value ("25.10.13.09"), sometimes
-        // carrying a trailing comma-separated suffix already stripped by NormalizeDriverVersion.
-        // Version.TryParse handles 2-4 components and compares each numeric component.
-        if (Version.TryParse(normalized, out Version? parsed))
-        {
-            version = parsed;
-            return true;
-        }
-
-        version = null;
-        return false;
     }
 
     private static bool TryGetPrimaryAmdAdapter(out string? adapterName, out string? driverVersion)
@@ -113,20 +101,4 @@ internal static class WindowsMigraphxHardwareGate
         }
     }
 
-    private static string NormalizeDriverVersion(string? version)
-    {
-        if (string.IsNullOrWhiteSpace(version))
-        {
-            return string.Empty;
-        }
-
-        string trimmed = version.Trim();
-        int comma = trimmed.IndexOf(',', StringComparison.Ordinal);
-        if (comma >= 0)
-        {
-            trimmed = trimmed[..comma];
-        }
-
-        return trimmed;
-    }
 }

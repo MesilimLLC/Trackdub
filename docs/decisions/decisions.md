@@ -268,10 +268,10 @@ ORT native load order prefers the managed ONNX Runtime package before app-base D
 Vendor EPs and plugin bundles carry third-party licenses that require explicit user acceptance before installation/registration. The following policy is now enforced:
 
 - **License families:** Five families gate the certified EP/plugin families — `AmdGpu` (AMDGPU Windows ML catalog EP), `AmdRyzenAi` (MIGraphX + VitisAI), `NvidiaTensorRtRtx`, `IntelOpenVino`, `QualcommQnn`.
-- **One-time per-machine acceptance** is persisted in `StudioSettings` (flags `AmdRyzenAiLicenseAccepted`, `NvidiaTensorRtRtxLicenseAccepted`, `IntelOpenVinoLicenseAccepted`, `QualcommQnnLicenseAccepted`).
+- **One-time per-machine acceptance** is persisted in `StudioSettings` (flags `AmdGpuLicenseAccepted`, `AmdRyzenAiLicenseAccepted`, `NvidiaTensorRtRtxLicenseAccepted`, `IntelOpenVinoLicenseAccepted`, `QualcommQnnLicenseAccepted`).
 - **`ILicenseConsentService`** (`Trackdub.Application.Runtime`) is the app-layer contract. The Avalonia shell provides `AvaloniaLicenseConsentService`, which shows `EpVendorLicenseDialog` on the UI thread and persists acceptance on confirmation.
 - **Per-EP install commands** in `ModelManagerViewModel` call `EnsureAcceptedAsync` before beginning installation. If the user declines, the install aborts and a status message is shown.
-- **Bulk install** (`InstallAllCertifiedCatalogAsync`) iterates all four families and requires each to be accepted before proceeding.
+- **Bulk install** (`InstallAllCertifiedCatalogAsync`) iterates the four bulk families (`AmdRyzenAi`, `NvidiaTensorRtRtx`, `IntelOpenVino`, `QualcommQnn`) and requires each to be accepted before proceeding. `AmdGpu` is a dedicated opt-in install path (AMDGPU is excluded from bulk catalog registration).
 - **"View license" commands** (`ViewMigraphxLicenseCommand`, `ViewTensorRtRtxLicenseCommand`, `ViewOpenVinoLicenseCommand`, `ViewQnnLicenseCommand`, `ViewVitisAiLicenseCommand`) open the dialog in informational mode without modifying stored flags.
 - License metadata and external links are provided by `LicenseMetadataProvider` (in `EpVendorLicenseDialog.axaml.cs`). Third-party notices are documented in `THIRD_PARTY_NOTICES.md`.
 

@@ -141,8 +141,7 @@ public sealed class StarterPackGpuSetupAdvisor(
                 await CanInstallMigraphxAsync(cancellationToken).ConfigureAwait(false) ||
                 await CanInstallCatalogAsync(openVinoReadiness, cancellationToken).ConfigureAwait(false) ||
                 await CanInstallCatalogAsync(qnnReadiness, cancellationToken).ConfigureAwait(false) ||
-                await CanInstallCatalogAsync(vitisAiReadiness, cancellationToken).ConfigureAwait(false) ||
-                await CanInstallCatalogAsync(amdGpuReadiness, cancellationToken).ConfigureAwait(false),
+                await CanInstallCatalogAsync(vitisAiReadiness, cancellationToken).ConfigureAwait(false),
             _ => false,
         };
     }

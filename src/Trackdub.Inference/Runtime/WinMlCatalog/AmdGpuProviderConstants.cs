@@ -11,13 +11,21 @@ public static class AmdGpuProviderConstants
     public const string MinimumAdrenalinVersion = "24.12.1";
 
     /// <summary>
-    /// Minimum AMD driver version string (the registry DriverVersion value) for Adrenalin 24.12.1:
-    /// AMD package version 24.20.33.01 (Windows Driver Store version 32.0.12033.1030).
+    /// Minimum AMD display-driver (package) version for Adrenalin 24.12.1: 24.20.33.01.
     /// </summary>
     public const string WindowsMinimumDriverVersion = "24.20.33.01";
 
-    /// <summary>Parsed <see cref="WindowsMinimumDriverVersion"/> for version comparisons.</summary>
+    /// <summary>Parsed <see cref="WindowsMinimumDriverVersion"/> (package namespace).</summary>
     public static readonly Version WindowsMinimumDriverVersionParsed = new(24, 20, 33, 1);
+
+    /// <summary>
+    /// Minimum Windows Driver Store version for Adrenalin 24.12.1: 32.0.12033.1030.
+    /// Real Windows registries report this namespace as DriverVersion.
+    /// </summary>
+    public const string WindowsMinimumDriverStoreVersion = "32.0.12033.1030";
+
+    /// <summary>Parsed <see cref="WindowsMinimumDriverStoreVersion"/> (Driver Store namespace).</summary>
+    public static readonly Version WindowsMinimumDriverStoreVersionParsed = new(32, 0, 12033, 1030);
 
     /// <summary>Detail for the legacy explicit hardware probe path (kept for callers that probe only).</summary>
     public const string HardwareProbeOnlyDetail =

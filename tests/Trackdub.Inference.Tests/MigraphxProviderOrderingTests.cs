@@ -93,6 +93,18 @@ public sealed class MigraphxProviderOrderingTests
     }
 
     [Fact]
+    public void ApplyAmdGpuFirst_PreservesOrder_WhenAmdGpuAlreadyAheadOfDirectMl()
+    {
+        IReadOnlyList<ExecutionProviderKind> ordered =
+            [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.DirectMl, ExecutionProviderKind.Cpu];
+
+        IReadOnlyList<ExecutionProviderKind> result =
+            AmdGpuProviderOrdering.ApplyAmdGpuFirst(ordered, preferAmdGpuOnWindowsAmd: true);
+
+        Assert.Equal(ordered, result);
+    }
+
+    [Fact]
     public void ApplyAmdGpuFirst_LeavesOrder_WhenNotWindowsAmd()
     {
         IReadOnlyList<ExecutionProviderKind> ordered =

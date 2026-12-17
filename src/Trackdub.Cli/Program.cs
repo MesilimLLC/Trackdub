@@ -118,8 +118,8 @@ internal static class Program
 
         var preferGpuOption = new Option<bool>("--prefer-gpu")
         {
-            Description = "Prefer GPU inference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → migraphx, "
-                + "Intel → openvino-catalog; Linux NVIDIA → cuda), then DirectML, then CPU. "
+            Description = "Prefer GPU inference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → amdgpu, "
+                + "Intel → openvino-catalog; Linux NVIDIA → cuda, AMD → migraphx), then DirectML, then CPU. "
                 + "Soft preference — stages may still fall through when the engine family forbids the EP or GPU is unavailable. "
                 + "Explicit --execution-provider wins over this flag.",
             Recursive = true,
@@ -140,7 +140,7 @@ internal static class Program
                 + $"{WindowsMlExecutionDevicePolicySettings.FormatSupportedKeys()}. "
                 + "Explicit keeps Trackdub's own catalog device selection; other values "
                 + "delegate device choice to ONNX Runtime's SetEpSelectionPolicy. "
-                + "Applies to WinML catalog EPs (migraphx, qnn, vitisai, openvino-catalog). "
+                + "Applies to WinML catalog EPs (amdgpu, migraphx, qnn, vitisai, openvino-catalog). "
                 + "Ignored for cpu, directml, trt-rtx, cuda, tensorrt. "
                 + "When omitted, uses the host settings.json windowsMlExecutionDevicePolicy value.",
             Recursive = true,

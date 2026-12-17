@@ -1,4 +1,6 @@
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx.WinMlCatalog;
 
 namespace Trackdub.Inference.Onnx.WindowsMl;
 
@@ -20,6 +22,7 @@ public sealed class WindowsMlProviderRegistrationPolicy
 {
     private readonly Func<CancellationToken, Task<WindowsMlBootstrapResult>> _registerInstalledCertifiedAsync;
     private readonly Func<CancellationToken, Task<WindowsMlBootstrapResult>> _ensureAndRegisterCertifiedAsync;
+    private readonly Func<bool, CancellationToken, Task<WinMlCatalogBootstrapResult>> _registerAmdGpuAsync;
     // A partial success (some providers failed or are still preparing) is reused only briefly, so
     // sessions do not each rerun a multi-minute catalog bootstrap, yet a provider that finishes
     // preparing is still picked up without an explicit Invalidate().
@@ -42,10 +45,27 @@ public sealed class WindowsMlProviderRegistrationPolicy
 
     public WindowsMlProviderRegistrationPolicy(
         Func<CancellationToken, Task<WindowsMlBootstrapResult>> registerInstalledCertifiedAsync,
-        Func<CancellationToken, Task<WindowsMlBootstrapResult>> ensureAndRegisterCertifiedAsync)
+        Func<CancellationToken, Task<WindowsMlBootstrapResult>> ensureAndRegisterCertifiedAsync,
+        Func<bool, CancellationToken, Task<WinMlCatalogBootstrapResult>>? registerAmdGpuAsync = null)
     {
         _registerInstalledCertifiedAsync = registerInstalledCertifiedAsync;
         _ensureAndRegisterCertifiedAsync = ensureAndRegisterCertifiedAsync;
+        _registerAmdGpuAsync = registerAmdGpuAsync ?? DefaultRegisterAmdGpuAsync;
+    }
+
+    private static Task<WinMlCatalogBootstrapResult> DefaultRegisterAmdGpuAsync(
+        bool allowProviderDownloads,
+        CancellationToken cancellationToken)
+    {
+#if WINDOWS
+        return WindowsMlAmdGpuCatalog.EnsureRegisteredAsync(allowProviderDownloads, cancellationToken);
+#else
+        return Task.FromResult(new WinMlCatalogBootstrapResult(
+            Succeeded: false,
+            ProviderId: null,
+            Blocker: WinMlCatalogReadinessBlocker.PlatformUnsupported,
+            Detail: "AMDGPU catalog route is Windows-only."));
+#endif
     }
 
     public Task<WindowsMlProviderRegistrationResult> RegisterForReadinessAsync(
@@ -100,6 +120,20 @@ public sealed class WindowsMlProviderRegistrationPolicy
                 Mode: null,
                 RegistrationSucceeded: false,
                 Detail: "TensorRT RTX uses the standalone ORT EP ABI plugin route; Windows ML catalog registration is skipped.");
+        }
+
+        if (provider is ExecutionProviderKind.AmdGpu)
+        {
+            // AMDGPU is excluded from bulk catalog registration, so it has its own per-provider
+            // catalog registration path instead of the shared bulk bootstrap.
+            WinMlCatalogBootstrapResult amdGpu = await _registerAmdGpuAsync(allowProviderDownloads, cancellationToken)
+                .ConfigureAwait(false);
+            return new WindowsMlProviderRegistrationResult(
+                provider,
+                WindowsMlProviderRegistrationRoute.CatalogExecutionProvider,
+                WindowsMlBootstrapMode.RegisterInstalledCertified,
+                amdGpu.Succeeded,
+                amdGpu.Detail);
         }
 
         WindowsMlProviderRegistrationRequest request = ResolveRequest(provider, allowProviderDownloads);
@@ -279,8 +313,7 @@ public sealed class WindowsMlProviderRegistrationPolicy
             ExecutionProviderKind.DirectMl => new WindowsMlProviderRegistrationRequest(
                 WindowsMlProviderRegistrationRoute.PackagedDirectMl,
                 WindowsMlBootstrapMode.RegisterInstalledCertified),
-            ExecutionProviderKind.Qnn or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.VitisAi
-                or ExecutionProviderKind.AmdGpu =>
+            ExecutionProviderKind.Qnn or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.VitisAi =>
                 new WindowsMlProviderRegistrationRequest(
                     WindowsMlProviderRegistrationRoute.CatalogExecutionProvider,
                     // Per-provider registration (Model Manager / catalog services) owns downloads.

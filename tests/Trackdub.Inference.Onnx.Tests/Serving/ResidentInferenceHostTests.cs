@@ -238,17 +238,25 @@ public sealed class ResidentInferenceHostTests : IDisposable
     }
 
     [Fact]
-    public void AutomaticResidentWarmup_IncludesAmdGpuInProbeOrder()
+    public void AutomaticResidentWarmup_IncludesAmdGpuInProbeOrderOnWindowsOnly()
     {
         IReadOnlyList<ExecutionProviderKind> available = ExecutionProviderProbeOrder.InProcessAvailable(
             [new(ExecutionProviderKind.AmdGpu, true), new(ExecutionProviderKind.Cpu, true)]);
 
-        Assert.Equal([ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu], available);
+        IReadOnlyList<ExecutionProviderKind> expected = OperatingSystem.IsWindows()
+            ? [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu]
+            : [ExecutionProviderKind.Cpu];
+        Assert.Equal(expected, available);
     }
 
     [Fact]
     public async Task AutoProvider_RequestsAmdGpuAndFallsBackWhenItIsNotPlaced()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
         using ResidentInferenceHost host = CreateHost(
             available: [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu]);
 
@@ -256,9 +264,11 @@ public sealed class ResidentInferenceHostTests : IDisposable
             new ResidentModelSpec("id", modelPath), TestContext.Current.CancellationToken);
 
         Assert.Equal("amdgpu", info.RequestedProvider);
-        // On a host without a registered AMDGPU EP, ORT reports no AMDGPU input placement;
-        // the host must report that honestly and settle on CPU instead of claiming AMDGPU.
-        Assert.Equal("cpu", info.SelectedProvider);
+        // On a host without a registered AMDGPU EP, the host reports that honestly and falls
+        // back to DirectML on the Windows target (CPU on non-Windows targets) instead of
+        // claiming AMDGPU.
+        Assert.NotEqual("amdgpu", info.SelectedProvider);
+        Assert.Contains(info.SelectedProvider, new[] { "dml", "cpu" });
         Assert.Contains(info.FallbackChain, step => step.Provider == "amdgpu");
     }
 

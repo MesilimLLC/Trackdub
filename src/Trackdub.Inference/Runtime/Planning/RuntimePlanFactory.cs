@@ -572,21 +572,22 @@ internal sealed class RuntimePlanFactory
         // before an expensive TensorRT RTX compile for Qwen ASR).
         var availableProviders = allowedProviders
             .Where(provider => Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider))
-            .Where(provider => Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows));
+            .Where(provider => provider == preferredExecutionProvider ||
+                               Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows));
 
-        IReadOnlyList<ExecutionProviderKind> ordered = availableProviders
-            .OrderByDescending(provider => provider == preferredExecutionProvider)
-            .ToArray();
-
+        IReadOnlyList<ExecutionProviderKind> allowedList = availableProviders.ToArray();
         IReadOnlyList<ExecutionProviderKind> amdOrdered = isWindows
             ? AmdGpuProviderOrdering.ApplyAmdGpuFirst(
-                ordered,
+                allowedList,
                 AmdGpuProviderOrdering.IsAmdGpuHardware(hardwareProfile))
             : MigraphxProviderOrdering.ApplyAmdMigraphxFirst(
-                ordered,
+                allowedList,
                 isLinux && preferMigraphxOnAmdGpu);
+        IReadOnlyList<ExecutionProviderKind> ordered = amdOrdered
+            .OrderByDescending(provider => provider == preferredExecutionProvider)
+            .ToArray();
         return QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
-            amdOrdered,
+            ordered,
             QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(hardwareProfile, devices),
             preferredExecutionProvider);
     }
@@ -650,7 +651,8 @@ internal sealed class RuntimePlanFactory
             : preferredModelVariantAlias.Trim();
         IReadOnlyList<string> preferredAliases = provider switch
         {
-            ExecutionProviderKind.DirectMl or ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.Migraphx
+            ExecutionProviderKind.DirectMl or ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.AmdGpu
+                or ExecutionProviderKind.Migraphx
                 or ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt or ExecutionProviderKind.OpenVino
                 or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.Qnn or ExecutionProviderKind.VitisAi
                 or ExecutionProviderKind.CoreMl =>

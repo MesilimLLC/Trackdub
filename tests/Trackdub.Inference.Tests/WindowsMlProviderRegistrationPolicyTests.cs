@@ -633,8 +633,7 @@ public sealed class WindowsMlProviderRegistrationPolicyTests
         Assert.Equal(1, installedCertifiedCalls);
         Assert.Equal(0, ensureAllCalls);
         Assert.True(result.RegistrationSucceeded);
-        Assert.NotNull(result.Session);
-        Assert.Equal(WindowsMlProviderRegistrationRoute.CatalogExecutionProvider, result.Session!.Route);
+        Assert.Equal(WindowsMlProviderRegistrationRoute.CatalogExecutionProvider, result.Route);
     }
 
     private static WindowsMlProviderRegistrationPolicy CreateFailingDirectMlCatalogPolicy() =>

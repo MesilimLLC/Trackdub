@@ -23,11 +23,17 @@ public static class AmdGpuProviderOrdering
             return orderedProviders;
         }
 
+        int amdGpuIndex = orderedProviders.ToList().IndexOf(ExecutionProviderKind.AmdGpu);
+        int directMlIndex = orderedProviders.ToList().IndexOf(ExecutionProviderKind.DirectMl);
+        if (amdGpuIndex < directMlIndex)
+        {
+            return orderedProviders;
+        }
+
         var reordered = orderedProviders
             .Where(provider => provider != ExecutionProviderKind.AmdGpu)
             .ToList();
-        int directMlIndex = reordered.IndexOf(ExecutionProviderKind.DirectMl);
-        reordered.Insert(directMlIndex, ExecutionProviderKind.AmdGpu);
+        reordered.Insert(reordered.IndexOf(ExecutionProviderKind.DirectMl), ExecutionProviderKind.AmdGpu);
         return reordered;
     }
 

@@ -309,6 +309,25 @@ public sealed class WindowsExecutionProviderBootstrapper : IExecutionProviderBoo
         }
 
         WinMlCatalogBootstrapResult bootstrap = await registration.ConfigureAwait(false);
+        if (!bootstrap.Succeeded && provider is ExecutionProviderKind.AmdGpu)
+        {
+            var registrationResult = new WindowsMlProviderRegistrationResult(
+                provider,
+                WindowsMlProviderRegistrationRoute.CatalogExecutionProvider,
+                WindowsMlBootstrapMode.RegisterInstalledCertified,
+                RegistrationSucceeded: false,
+                Detail: bootstrap.Detail);
+            ExecutionProviderKind fallback = await DetermineFallbackProviderAsync(
+                registrationResult,
+                cancellationToken).ConfigureAwait(false);
+            return new ExecutionProviderBootstrapResult(
+                provider,
+                fallback,
+                Succeeded: false,
+                Detail: $"{bootstrap.Detail} Verified fallback: {fallback}.",
+                FailureReason: bootstrap.Detail);
+        }
+
         return new ExecutionProviderBootstrapResult(
             provider,
             provider,

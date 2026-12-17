@@ -25,6 +25,10 @@ public static class ExecutionProviderProbeOrder
             .Where(static item => item.IsAvailable && item.EngineFamilies is null)
             .Select(static item => item.Provider)
             .ToHashSet();
-        return Global.Where(usable.Contains).ToList();
+        bool isWindows = OperatingSystem.IsWindows();
+        return Global
+            .Where(usable.Contains)
+            .Where(provider => Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows))
+            .ToList();
     }
 }

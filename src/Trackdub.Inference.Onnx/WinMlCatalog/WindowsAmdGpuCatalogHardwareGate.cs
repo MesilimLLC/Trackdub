@@ -31,8 +31,7 @@ internal static class WindowsAmdGpuCatalogHardwareGate
                 "No AMD GPU detected for the Windows ML AMDGPU catalog EP.");
         }
 
-        string normalized = NormalizeDriverVersion(driverVersion);
-        if (!Version.TryParse(normalized, out Version? actual))
+        if (!AmdDriverVersion.TryParse(driverVersion, out Version? actual))
         {
             return (
                 false,
@@ -41,12 +40,15 @@ internal static class WindowsAmdGpuCatalogHardwareGate
                 $"AMDGPU requires Adrenalin {AmdGpuProviderConstants.MinimumAdrenalinVersion} or later.");
         }
 
-        if (actual < AmdGpuProviderConstants.WindowsMinimumDriverVersionParsed)
+        if (!AmdDriverVersion.MeetsMinimum(
+                actual,
+                AmdGpuProviderConstants.WindowsMinimumDriverVersionParsed,
+                AmdGpuProviderConstants.WindowsMinimumDriverStoreVersionParsed))
         {
             return (
                 false,
                 WinMlCatalogReadinessBlocker.DriverVersionMismatch,
-                $"AMD driver '{normalized}' on '{adapterName}' is below required Adrenalin " +
+                $"AMD driver '{driverVersion}' on '{adapterName}' is below required Adrenalin " +
                 $"{AmdGpuProviderConstants.MinimumAdrenalinVersion} or later.");
         }
 
@@ -54,22 +56,5 @@ internal static class WindowsAmdGpuCatalogHardwareGate
             true,
             WinMlCatalogReadinessBlocker.None,
             $"AMD GPU '{adapterName}' meets the Windows ML AMDGPU catalog hardware gates.");
-    }
-
-    private static string NormalizeDriverVersion(string? version)
-    {
-        if (string.IsNullOrWhiteSpace(version))
-        {
-            return string.Empty;
-        }
-
-        string trimmed = version.Trim();
-        int comma = trimmed.IndexOf(',', StringComparison.Ordinal);
-        if (comma >= 0)
-        {
-            trimmed = trimmed[..comma];
-        }
-
-        return trimmed;
     }
 }
