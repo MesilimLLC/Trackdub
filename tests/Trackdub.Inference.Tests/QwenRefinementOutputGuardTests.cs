@@ -456,6 +456,15 @@ public sealed class QwenRefinementOutputGuardTests
     }
 
     [Fact]
+    public void EvaluateForTranslationRepair_rejects_mixed_script_output_for_a_latin_target()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "the meeting", "the καλημέρα", "en");
+
+        Assert.False(result.Accepted);
+    }
+
+    [Fact]
     public void EvaluateForTranslationRepair_accepts_cyrillic_output_for_a_private_use_latin_subtag()
     {
         // "x-latn" is private-use data, not a script subtag: bare "sr" (Cyrillic) applies.
