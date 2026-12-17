@@ -31,7 +31,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         string modelPath = ResolveTtsProbeModelPath(request);
         TtsSmokePoolRequest poolRequest = ResolveTtsPoolRequest(request);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolRequest.EngineFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = poolRequest.AllowTrtInitFallback, ModelId = poolRequest.ModelId, Variant = poolRequest.Variant }, modelPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolRequest.EngineFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider, CancellationToken = cancellationToken, AllowTrtInitFallback = poolRequest.AllowTrtInitFallback, ModelId = poolRequest.ModelId, Variant = poolRequest.Variant }, modelPath)
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequestedWithBootstrap(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
 
@@ -122,7 +122,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             }
 
             using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-                .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "cosyvoice", Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = false, ModelId = request.ModelId, Variant = request.Variant }, graphPath)
+                .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "cosyvoice", Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider, CancellationToken = cancellationToken, AllowTrtInitFallback = false, ModelId = request.ModelId, Variant = request.Variant }, graphPath)
                 .ConfigureAwait(false);
             EnsureSelectedProviderMatchesRequestedWithBootstrap(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
         }
@@ -163,7 +163,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         {
             EngineFamily = "chatterbox",
             Provider = ExecutionProviderKind.Cpu,
-            HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+            HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider,
             AllowTrtInitFallback = !request.RequirePreferredExecutionProvider,
             CancellationToken = cancellationToken,
             ModelId = request.ModelId,

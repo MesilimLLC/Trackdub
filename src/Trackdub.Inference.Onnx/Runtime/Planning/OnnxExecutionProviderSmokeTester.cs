@@ -302,7 +302,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         try
         {
             using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-                .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = SileroVadPoolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
+                .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = SileroVadPoolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
                 .ConfigureAwait(false);
             try
             {
@@ -334,7 +334,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     {
         string poolFamily = ResolveGenericPoolFamily(request);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequestedWithBootstrap(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
 

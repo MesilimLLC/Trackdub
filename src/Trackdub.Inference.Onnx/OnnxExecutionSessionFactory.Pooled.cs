@@ -533,6 +533,7 @@ internal static partial class OnnxExecutionSessionFactory
                 Pool = request.Pool ?? InferenceSessionPool.Shared,
                 CancellationToken = request.CancellationToken,
                 SessionFactory = request.SessionFactory,
+                RequireProvider = request.RequireProvider,
             }).ConfigureAwait(false);
     }
 

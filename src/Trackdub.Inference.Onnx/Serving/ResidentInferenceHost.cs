@@ -250,7 +250,7 @@ internal sealed class ResidentInferenceHost : IResidentInferenceHost
             OnnxExecutionSessionFactory.PooledSingleSessionPin pin;
             try
             {
-                pin = await OnnxExecutionSessionFactory.PinPooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = EngineFamily, Provider = candidate, CancellationToken = cancellationToken, Pool = pool, ModelId = spec.Name, AdditionalTrtOptions = spec.ProviderOptions, SessionFactory = sessionFactory, AllowTrtInitFallback = !spec.RequireProvider }, spec.ModelPath).ConfigureAwait(false);
+                pin = await OnnxExecutionSessionFactory.PinPooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = EngineFamily, Provider = candidate, CancellationToken = cancellationToken, Pool = pool, ModelId = spec.Name, AdditionalTrtOptions = spec.ProviderOptions, SessionFactory = sessionFactory, AllowTrtInitFallback = !spec.RequireProvider, RequireProvider = spec.RequireProvider }, spec.ModelPath).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

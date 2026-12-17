@@ -81,6 +81,12 @@ internal static partial class OnnxExecutionSessionFactory
         public Func<string, SessionOptions, InferenceSession>? SessionFactory { get; init; }
         public bool AllowTrtInitFallback { get; init; } = true;
         public bool HasExplicitProviderPreference { get; init; }
+
+        /// <summary>
+        /// True when the caller requires the requested provider (<c>require:true</c>). Unlike
+        /// <see cref="HasExplicitProviderPreference"/>, this is a hard requirement.
+        /// </summary>
+        public bool RequireProvider { get; init; }
     }
 
     /// <summary>The four LatentSync diffusion graphs, in bundle order.</summary>
@@ -154,6 +160,7 @@ internal static partial class OnnxExecutionSessionFactory
         public required InferenceSessionPool Pool { get; init; }
         public required CancellationToken CancellationToken { get; init; }
         public Func<string, SessionOptions, InferenceSession>? SessionFactory { get; init; }
+        public bool RequireProvider { get; init; }
     }
 
     /// <summary>One graph's key/path/selection triple inside a multi-graph bundle.</summary>
@@ -202,12 +209,14 @@ internal static partial class OnnxExecutionSessionFactory
             pair.EncoderSession,
             pair.Selections.Encoder.SelectedProvider,
             ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Encoder.SelectedProvider),
-            pair.Selections.Encoder.CpuFallbackDisabled);
+            pair.Selections.Encoder.CpuFallbackDisabled,
+            pair.RequireProvider);
         EffectiveProviderResolution decoderResolution = ResolveEffectiveProviderSelectionFromSession(
             pair.DecoderSession,
             pair.Selections.Decoder.SelectedProvider,
             ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Decoder.SelectedProvider),
-            pair.Selections.Decoder.CpuFallbackDisabled);
+            pair.Selections.Decoder.CpuFallbackDisabled,
+            pair.RequireProvider);
         ExecutionProviderKind encoderEffective = encoderResolution.Provider;
         ExecutionProviderKind decoderEffective = decoderResolution.Provider;
         ExecutionProviderKind resolvedSelectedProvider = ResolveSharedSelectedProvider(
@@ -233,6 +242,7 @@ internal static partial class OnnxExecutionSessionFactory
         public required DualOptionsSelections Selections { get; init; }
         public required InferenceSession EncoderSession { get; init; }
         public required InferenceSession DecoderSession { get; init; }
+        public bool RequireProvider { get; init; }
     }
 
     private static async Task<(SessionPoolKey EncoderKey, SessionPoolKey DecoderKey)> BuildDualPooledKeysAsync(
@@ -306,6 +316,7 @@ internal static partial class OnnxExecutionSessionFactory
                     Selections = request.Selections,
                     EncoderSession = bundle.LeaseAt(0).Session,
                     DecoderSession = bundle.LeaseAt(1).Session,
+                    RequireProvider = request.RequireProvider,
                 });
             TrackLeasedSession(bundle.LeaseAt(0), metadata.EncoderProvider);
             TrackLeasedSession(bundle.LeaseAt(1), metadata.DecoderProvider);
@@ -544,6 +555,11 @@ internal static partial class OnnxExecutionSessionFactory
         public required CancellationToken CancellationToken { get; init; }
         public IReadOnlyDictionary<string, string>? AdditionalTrtEncoderOptions { get; init; }
         public IReadOnlyDictionary<string, string>? AdditionalTrtDecoderOptions { get; init; }
+
+        /// <summary>
+        /// True when the caller requires the requested provider (<c>require:true</c>).
+        /// </summary>
+        public bool RequireProvider { get; init; }
     }
 
     public static async Task<WhisperSessionLease> CreateWhisperAsync(
@@ -619,6 +635,7 @@ internal static partial class OnnxExecutionSessionFactory
                     Selections = selections,
                     EncoderSession = encoderSession,
                     DecoderSession = decoderSession,
+                    RequireProvider = request.RequireProvider,
                 });
             TrackCreatedSession(encoderSession, metadata.EncoderProvider);
             TrackCreatedSession(decoderSession, metadata.DecoderProvider);

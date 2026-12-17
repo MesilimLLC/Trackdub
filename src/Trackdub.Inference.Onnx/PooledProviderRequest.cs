@@ -12,14 +12,16 @@ internal readonly record struct PooledProviderRequest(
     bool AllowTrtInitFallback = true,
     bool HasExplicitProviderPreference = false,
     string? ModelId = null,
-    string? Variant = null)
+    string? Variant = null,
+    bool RequireProvider = false)
 {
     public static PooledProviderRequest ForPlan(StageRuntimePlan plan) => new(
         plan.ExecutionProvider ?? ExecutionProviderKind.Cpu,
         !plan.RequirePreferredExecutionProvider,
         plan.HasExplicitProviderPreference,
         plan.ModelId,
-        plan.Variant);
+        plan.Variant,
+        plan.RequirePreferredExecutionProvider);
 
     public OnnxExecutionSessionFactory.PooledSessionRequest ToSessionRequest(
         string engineFamily,
@@ -31,6 +33,7 @@ internal readonly record struct PooledProviderRequest(
             CancellationToken = cancellationToken,
             AllowTrtInitFallback = AllowTrtInitFallback,
             HasExplicitProviderPreference = HasExplicitProviderPreference,
+            RequireProvider = RequireProvider,
             ModelId = ModelId,
             Variant = Variant,
         };

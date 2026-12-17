@@ -76,7 +76,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         string decoderInitPath = Path.Join(root, "decoder_init.onnx");
         string decoderStepPath = Path.Join(root, "decoder_step.onnx");
         using OnnxExecutionSessionFactory.Qwen3AsrSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledQwen3AsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "qwen3-asr", Provider = provider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, ModelId = request.ModelId, Variant = request.Variant, AdditionalTrtEncoderOptions = Qwen3AsrTrtProfiles.Encoder, AdditionalTrtDecoderOptions = Qwen3AsrTrtProfiles.Decoder }, new OnnxExecutionSessionFactory.QwenAsrModelPaths(encoderModelPath, decoderInitPath, decoderStepPath))
+            .CreatePooledQwen3AsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "qwen3-asr", Provider = provider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider, CancellationToken = cancellationToken, ModelId = request.ModelId, Variant = request.Variant, AdditionalTrtEncoderOptions = Qwen3AsrTrtProfiles.Encoder, AdditionalTrtDecoderOptions = Qwen3AsrTrtProfiles.Decoder }, new OnnxExecutionSessionFactory.QwenAsrModelPaths(encoderModelPath, decoderInitPath, decoderStepPath))
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequestedWithBootstrap(provider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
 
@@ -100,7 +100,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         // modelId/variant must match NemotronAsrOnnxAudioTranscriptionEngine or the stage
         // misses this pooled session and pays cold load again.
         using OnnxExecutionSessionFactory.NemotronAsrSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "nemotron-asr", Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, ModelId = request.ModelId, Variant = request.Variant, AdditionalTrtEncoderOptions = sessionOptions.Encoder, AdditionalTrtDecoderOptions = sessionOptions.Decoder }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderJointPath })
+            .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "nemotron-asr", Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider, CancellationToken = cancellationToken, ModelId = request.ModelId, Variant = request.Variant, AdditionalTrtEncoderOptions = sessionOptions.Encoder, AdditionalTrtDecoderOptions = sessionOptions.Decoder }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderJointPath })
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequestedWithBootstrap(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
 
@@ -132,7 +132,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             {
                 EngineFamily = ParakeetTdtOnnxAudioTranscriptionEngine.EngineFamilyName,
                 Provider = request.ExecutionProvider,
-                HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+                HasExplicitProviderPreference = request.HasExplicitProviderPreference, RequireProvider = request.RequirePreferredExecutionProvider,
                 CancellationToken = cancellationToken,
                 ModelId = request.ModelId,
                 Variant = request.Variant,

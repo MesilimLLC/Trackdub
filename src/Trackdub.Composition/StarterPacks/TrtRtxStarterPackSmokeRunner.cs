@@ -116,31 +116,35 @@ public static class TrtRtxStarterPackSmokeRunner
             cancellationToken.ThrowIfCancellationRequested();
 
             BenchmarkModelCandidate candidate;
-            try
-            {
-                candidate = resolver.ResolveSingle(target.ModelReference, target.Variant);
-            }
-            catch (FileNotFoundException ex)
-            {
-                skipped++;
-                AddResult(new TrtRtxStarterPackSmokeTargetResult(
-                    target.Label,
-                    target.ModelReference,
-                    TrtRtxStarterPackSmokeTargetStatus.Skipped,
-                    ex.Message));
-                continue;
-            }
-
-            // Matrix discovery resolves the cached artifact; do not let ResolveSingle switch
-            // back to a source-tree copy of the same variant.
             if (!string.IsNullOrWhiteSpace(target.CachedModelPath)
                 && File.Exists(target.CachedModelPath))
             {
-                candidate = candidate with
+                // Matrix discovery resolves the cached artifact; do not let ResolveSingle
+                // switch back to a source-tree copy of the same variant.
+                candidate = new BenchmarkModelCandidate(
+                    CandidateKey: $"cached:{target.CachedModelPath}",
+                    DisplayName: target.Label,
+                    ModelPath: target.CachedModelPath,
+                    VariantAlias: target.Variant ?? "default",
+                    ResolutionNote: $"Resolved cached target '{target.Label}' from the local cache.",
+                    RootDirectory: target.CachedRootDirectory);
+            }
+            else
+            {
+                try
                 {
-                    ModelPath = target.CachedModelPath,
-                    RootDirectory = target.CachedRootDirectory ?? candidate.RootDirectory,
-                };
+                    candidate = resolver.ResolveSingle(target.ModelReference, target.Variant);
+                }
+                catch (FileNotFoundException ex)
+                {
+                    skipped++;
+                    AddResult(new TrtRtxStarterPackSmokeTargetResult(
+                        target.Label,
+                        target.ModelReference,
+                        TrtRtxStarterPackSmokeTargetStatus.Skipped,
+                        ex.Message));
+                    continue;
+                }
             }
 
             BundledModelManifestEntry? entry = registry!.Entries.FirstOrDefault(

@@ -23,7 +23,10 @@ if (-not $OutputRoot) {
 }
 
 $OutputRoot = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputRoot)
-$OutputRoot = $OutputRoot.TrimEnd([char[]]@([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar))
+$outputRootPathRoot = [System.IO.Path]::GetPathRoot($OutputRoot)
+if ($OutputRoot.Length -gt $outputRootPathRoot.Length) {
+    $OutputRoot = $OutputRoot.TrimEnd([char[]]@([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar))
+}
 if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
     throw "-OutputRoot is invalid."
 }
