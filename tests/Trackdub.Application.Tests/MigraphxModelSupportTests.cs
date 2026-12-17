@@ -23,6 +23,14 @@ public sealed class MigraphxModelSupportTests
         Assert.Equal(expected, MigraphxModelSupport.SupportsModel(alias, engineFamily));
 
     [Fact]
+    public void SupportsEntry_rejects_qwen_instruct_genai_benchmark() =>
+        Assert.False(MigraphxModelSupport.SupportsEntry(CreateEntry(
+            "tonythethompson/Qwen2.5-1.5B-Instruct",
+            "qwen-instruct",
+            ["qwen2.5-1.5b-instruct"],
+            "genai_config.json")));
+
+    [Fact]
     public void SupportsEntry_rejects_genai_benchmark_with_neutral_family_and_alias() =>
         Assert.False(MigraphxModelSupport.SupportsEntry(CreateEntry(
             "example/neutral-model",

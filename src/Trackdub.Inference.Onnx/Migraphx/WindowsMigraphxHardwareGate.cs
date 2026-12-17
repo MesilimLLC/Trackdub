@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Microsoft.Win32;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Runtime.Migraphx;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 
 namespace Trackdub.Inference.Onnx.Migraphx;
 
@@ -29,16 +30,24 @@ internal static class WindowsMigraphxHardwareGate
             return (false, MigraphxReadinessBlocker.GpuVendorMismatch, "No AMD discrete GPU detected for MIGraphX.");
         }
 
-        if (!string.Equals(
-                NormalizeDriverVersion(driverVersion),
-                MigraphxProviderConstants.WindowsRequiredAmdDriverVersion,
-                StringComparison.Ordinal))
+        if (!AmdDriverVersion.TryParse(driverVersion, out Version? actual))
         {
             return (
                 false,
                 MigraphxReadinessBlocker.DriverVersionMismatch,
-                $"AMD driver '{driverVersion ?? "unknown"}' on '{adapterName}' does not match required " +
-                $"{MigraphxProviderConstants.WindowsRequiredAmdDriverVersion}.");
+                $"AMD driver '{driverVersion ?? "unknown"}' on '{adapterName}' could not be parsed; " +
+                $"MIGraphX requires driver {MigraphxProviderConstants.WindowsRequiredAmdDriverVersion} or later.");
+        }
+
+        if (!AmdDriverVersion.MeetsDriverStoreMinimum(
+                actual,
+                MigraphxProviderConstants.WindowsRequiredAmdDriverStoreVersionParsed))
+        {
+            return (
+                false,
+                MigraphxReadinessBlocker.DriverVersionMismatch,
+                $"AMD driver '{driverVersion}' on '{adapterName}' is below required " +
+                $"{MigraphxProviderConstants.WindowsRequiredAmdDriverVersion} or later.");
         }
 
         return (true, MigraphxReadinessBlocker.None, $"AMD GPU '{adapterName}' meets MIGraphX hardware gates.");
@@ -89,22 +98,5 @@ internal static class WindowsMigraphxHardwareGate
         {
             return false;
         }
-    }
-
-    private static string NormalizeDriverVersion(string? version)
-    {
-        if (string.IsNullOrWhiteSpace(version))
-        {
-            return string.Empty;
-        }
-
-        string trimmed = version.Trim();
-        int comma = trimmed.IndexOf(',', StringComparison.Ordinal);
-        if (comma >= 0)
-        {
-            trimmed = trimmed[..comma];
-        }
-
-        return trimmed;
     }
 }

@@ -36,7 +36,7 @@ Inferred from this repository, not confirmed.
 Inferred from README.md, AGENTS.md, and the docs tree, not confirmed.
 
 - .NET 11. Domain depends on nothing. Portable APIs by default.
-- Local-first inference, with fallback across TensorRT-RTX, DirectML, Windows ML, MIGraphX, and CPU on the desktop, and CUDA plus classic TensorRT on Linux datacenter GPUs. Unsupported acceleration must not block a workflow, and the app must explain the fallback.
+- Local-first inference, with fallback across TensorRT-RTX, DirectML, Windows ML (AMDGPU on AMD, MIGraphX as explicit legacy), and CPU on the desktop, and CUDA plus classic TensorRT on Linux datacenter GPUs. Unsupported acceleration must not block a workflow, and the app must explain the fallback.
 - Only ONNX models with a verified commercial license. An unknown license is unsafe and blocked. Bundled inventory: src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json.
 - No end-user runtime dependency on Python, Conda, Docker, or the CUDA Toolkit, except the Rust-supervised inference worker under ADR-0016.
 - Completed stages are not recomputed. A skipped or failed stage keeps prior artifacts and records an explicit reason.

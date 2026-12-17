@@ -1246,7 +1246,7 @@ Mapping: `WindowsMlExecutionDevicePolicyMapper` in `Trackdub.Inference.Onnx` (`#
 ## Rules
 
 1. **Mutual exclusion:** Per session, either policy mode **or** explicit append  -  never both.
-2. **Catalog only:** Policy applies to Windows ML catalog routes (`DirectMl`, `MIGraphX`). It does **not** select TensorRT RTX  -  TRT RTX uses the standalone EP ABI plugin (`trackdub providers trt-rtx`, Model Manager Install, or `Fetch-TrtRtxEp.ps1`).
+2. **Catalog only:** Policy applies to Windows ML catalog routes (`DirectMl`, `AMDGPU`, `MIGraphX`). It does **not** select TensorRT RTX  -  TRT RTX uses the standalone EP ABI plugin (`trackdub providers trt-rtx`, Model Manager Install, or `Fetch-TrtRtxEp.ps1`). `AMDGPU` is the promoted Windows AMD route; `MIGraphX` is deprecated and explicit legacy on Windows.
 3. **CPU / Kokoro:** CPU sessions never set policy; Kokoro CPU-only override unchanged.
 4. **Planner / smoke:** Unchanged  -  `RuntimePlanFactory` and `OnnxExecutionProviderSmokeTester` still gate readiness.
 5. **Fingerprint:** `BuildSessionOptionsFingerprint` includes policy key so pooled sessions do not mix explicit vs policy options.
@@ -1263,11 +1263,11 @@ Mapping: `WindowsMlExecutionDevicePolicyMapper` in `Trackdub.Inference.Onnx` (`#
 After explicit matrix baseline on hardware:
 
 1. `Explicit`  -  no regression vs Phase 2.
-2. `MaxPerformance`  -  one VAD or ASR run on a **catalog** EP (`dml` / `migraphx`); log actual EP from benchmark or session metadata. Do not use this step to validate TRT RTX (see TRT RTX plugin smoke table in the stage matrix).
+2. `MaxPerformance`  -  one VAD or ASR run on a **catalog** EP (`dml` / `amdgpu` / `migraphx`); log actual EP from benchmark or session metadata. Do not use this step to validate TRT RTX (see TRT RTX plugin smoke table in the stage matrix).
 3. `PreferNpu` / `MaxEfficiency`  -  on Copilot+ PC if available; else N/A in matrix.
 4. Change policy → restart → confirm new fingerprint / sessions.
 
-**Benchmark harness:** `Trackdub.Benchmarks.DevHost --windows-ml-device-policy <name>` configures `OnnxModelBenchmarkRunner`. For Windows ML catalog/device-policy routes (`dml`, `migraphx`, `auto`), non-`Explicit` policies use `SetEpSelectionPolicy` only (no explicit catalog-device append). `trt-rtx` uses the standalone EP ABI plugin and ignores Windows ML device policy. CPU and native CUDA/TensorRT benchmark routes also never apply device policy.
+**Benchmark harness:** `Trackdub.Benchmarks.DevHost --windows-ml-device-policy <name>` configures `OnnxModelBenchmarkRunner`. For Windows ML catalog/device-policy routes (`dml`, `amdgpu`, `migraphx`, `auto`), non-`Explicit` policies use `SetEpSelectionPolicy` only (no explicit catalog-device append). `trt-rtx` uses the standalone EP ABI plugin and ignores Windows ML device policy. CPU and native CUDA/TensorRT benchmark routes also never apply device policy.
 
 ## References
 
@@ -1336,7 +1336,7 @@ Update [windows-ml-stage-provider-matrix.md](windows-ml-stage-provider-matrix.md
 
 # Windows ML Phase 5: catalog EP expansion (OpenVINO, QNN)
 
-Internal checklist for Intel OpenVINO, Qualcomm QNN, AMD MIGraphX, and AMD VitisAI **Windows ML catalog** routes. TensorRT RTX is not a Windows ML catalog route anymore; it uses the standalone ORT EP ABI plugin documented in [tensorrt-rtx-ep-abi-plugin.md](tensorrt-rtx-ep-abi-plugin.md).
+Internal checklist for Intel OpenVINO, Qualcomm QNN, AMD AMDGPU (promoted Windows AMD route), AMD MIGraphX (deprecated; explicit legacy on Windows), and AMD VitisAI **Windows ML catalog** routes. TensorRT RTX is not a Windows ML catalog route anymore; it uses the standalone ORT EP ABI plugin documented in [tensorrt-rtx-ep-abi-plugin.md](tensorrt-rtx-ep-abi-plugin.md).
 
 ## Relationship to existing paths
 
@@ -1408,7 +1408,7 @@ Internal audit companion for [ADR-0002](../decisions/ADR-0002-windows-ml-provide
 
 Phase 2+ sets default stage allow-lists to `StageRuntimeRequirementsCatalog.DefaultOnnxStageAllowedProviders` (same sequence as milestone probe order) for ONNX spine stages. **`kokoro` engine-family override remains CPU-only** (ConvTranspose mechanical block).
 
-Milestone probe order (2026-06): `TensorRTRtx` → `Migraphx` → `OpenVinoCatalog` → `Qnn` → `VitisAi` → `TensorRt` → `Cuda` → `OpenVino` → `DirectMl` → `Cpu`. Catalog EPs are in the intersection list; discovery + smoke-test gating still determine whether a route becomes `Verified`.
+Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto route) → `Migraphx` (Linux auto route; explicit legacy pin on Windows) → `OpenVinoCatalog` → `Qnn` → `VitisAi` → `TensorRt` → `Cuda` → `OpenVino` → `CoreMl` → `DirectMl` → `Dnnl` → `Cpu`. Catalog EPs are in the intersection list; discovery + smoke-test gating still determine whether a route becomes `Verified`.
 
 ## Stage defaults (current)
 
@@ -1432,7 +1432,7 @@ Run on a machine with the relevant catalog EP installed before claiming GPU read
 
 |Stage|Representative model|Catalog EP to exercise|Kokoro / CPU guard|
 |-|-|-|-|
-|VAD|`silero-vad`|TensorRT RTX (NVIDIA) or MIGraphX (AMD)| - |
+|VAD|`silero-vad`|TensorRT RTX (NVIDIA) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux)| - |
 |Diarization|Sortformer 4spk v2.1|Same| - |
 |Translation|Any bundled `opus-*` ONNX pair|Same| - |
 |TTS|`chatterbox-*`|Same|**Kokoro plan must stay CPU**|

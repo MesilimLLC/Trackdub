@@ -21,6 +21,12 @@ internal static class VitisAiOrtProbe
         WinMlCatalogOrtProbeCore.IsListed(VitisAiProviderConstants.OrtExecutionProviderName);
 }
 
+internal static class AmdGpuOrtProbe
+{
+    public static bool IsProviderListed() =>
+        WinMlCatalogOrtProbeCore.IsListed(AmdGpuProviderConstants.OrtExecutionProviderName);
+}
+
 internal static class WinMlCatalogOrtProbeCore
 {
     public static bool IsListed(string ortExecutionProviderName)

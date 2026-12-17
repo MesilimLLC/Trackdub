@@ -55,7 +55,7 @@ providers only with explicit consent and disclosure.
   are used. Unknown or non-commercial licenses are treated as unsafe and blocked. The
   bundled manifest is the single source of truth for model inventory.
 - **Hardware-aware inference.** The runtime probes and falls back across TensorRT-RTX,
-  DirectML, Windows ML, MIGraphX, and CPU on the desktop, and CUDA plus classic
+  DirectML, Windows ML (AMDGPU on AMD), and CPU on the desktop, and CUDA plus classic
   TensorRT on Linux datacenter GPUs. Unsupported acceleration never blocks a workflow;
   the app explains the fallback.
 - **Cross-platform desktop shell.** Avalonia on .NET 11, with Windows, macOS, and

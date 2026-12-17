@@ -238,26 +238,46 @@ public sealed class ResidentInferenceHostTests : IDisposable
     }
 
     [Fact]
-    public void AutomaticResidentWarmup_ExcludesOptInAmdGpu()
+    public void AutomaticResidentWarmup_IncludesAmdGpuInProbeOrderOnWindowsOnly()
     {
         IReadOnlyList<ExecutionProviderKind> available = ExecutionProviderProbeOrder.InProcessAvailable(
             [new(ExecutionProviderKind.AmdGpu, true), new(ExecutionProviderKind.Cpu, true)]);
 
-        Assert.Equal([ExecutionProviderKind.Cpu], available);
+        IReadOnlyList<ExecutionProviderKind> expected = OperatingSystem.IsWindows()
+            ? [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu]
+            : [ExecutionProviderKind.Cpu];
+        Assert.Equal(expected, available);
     }
 
     [Fact]
-    public async Task AutoProvider_DoesNotSelectAnAvailableOptInAmdGpu()
+    public async Task AutoProvider_RequestsAmdGpuAndFallsBackWhenItIsNotPlaced()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        int factoryCalls = 0;
         using ResidentInferenceHost host = CreateHost(
-            available: [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu]);
+            available: [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu],
+            sessionFactory: (path, options) =>
+            {
+                if (Interlocked.Increment(ref factoryCalls) == 1)
+                {
+                    throw new InvalidOperationException("AMDGPU placement failed.");
+                }
+
+                return new InferenceSession(path);
+            });
 
         ResidentModelInfo info = await host.LoadAsync(
             new ResidentModelSpec("id", modelPath), TestContext.Current.CancellationToken);
 
-        Assert.Equal("cpu", info.RequestedProvider);
+        Assert.Equal("amdgpu", info.RequestedProvider);
+        // The injected factory fails the AMDGPU placement, so the outcome no longer depends on
+        // whether this host has a registered AMDGPU EP: the host moves to the next candidate (CPU).
         Assert.Equal("cpu", info.SelectedProvider);
-        Assert.Empty(info.FallbackChain);
+        Assert.Contains(info.FallbackChain, step => step.Provider == "amdgpu");
     }
 
     [Fact]
@@ -343,15 +363,17 @@ public sealed class ResidentInferenceHostTests : IDisposable
         Assert.Equal(data, roundTripped.Data);
     }
 
-    private ResidentInferenceHost CreateHost(IReadOnlyList<ExecutionProviderKind>? available = null) =>
+    private ResidentInferenceHost CreateHost(
+        IReadOnlyList<ExecutionProviderKind>? available = null,
+        Func<string, SessionOptions, InferenceSession>? sessionFactory = null) =>
         new(
             available is null ? null : _ => Task.FromResult(available),
             pool,
-            (path, options) =>
+            sessionFactory ?? ((path, options) =>
             {
                 Interlocked.Increment(ref sessionsCreated);
                 return new InferenceSession(path, options);
-            });
+            }));
 
     private ResidentModelSpec Spec(ExecutionProviderKind provider, bool require = false) =>
         new("id", modelPath, provider, require);

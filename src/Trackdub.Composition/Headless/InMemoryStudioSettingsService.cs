@@ -61,6 +61,7 @@ public sealed class InMemoryStudioSettingsService : IStudioSettingsService
                 || persisted.NvidiaTensorRtRtxLicenseAccepted
                 || licenseAcceptedByEnvironment,
             AmdRyzenAiLicenseAccepted = persisted.AmdRyzenAiLicenseAccepted,
+            AmdGpuLicenseAccepted = options.AmdGpuLicenseAccepted || persisted.AmdGpuLicenseAccepted,
             IntelOpenVinoLicenseAccepted = persisted.IntelOpenVinoLicenseAccepted,
             QualcommQnnLicenseAccepted = persisted.QualcommQnnLicenseAccepted,
             NvidiaRuntimeLicenseAccepted = persisted.NvidiaRuntimeLicenseAccepted,

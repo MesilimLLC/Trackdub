@@ -69,6 +69,9 @@ internal static class CliGpuPreference
 
     /// <summary>
     /// Vendor GPU EP first, then DirectML as the universal Windows GPU fallback.
+    /// Windows AMD maps to the promoted Windows ML catalog AMDGPU route; Linux AMD keeps
+    /// the LinML MIGraphX route. An explicit <c>--execution-provider migraphx</c> pin still
+    /// reaches the legacy Windows MIGraphX path.
     /// </summary>
     internal static ExecutionProviderKind ResolvePreferredGpuKind()
     {
@@ -77,12 +80,24 @@ internal static class CliGpuPreference
         {
             GpuVendor.Nvidia when OperatingSystem.IsWindows() => ExecutionProviderKind.TensorRTRtx,
             GpuVendor.Nvidia => ExecutionProviderKind.Cuda,
-            GpuVendor.Amd => ExecutionProviderKind.Migraphx,
+            GpuVendor.Amd => ResolveAmdGpuKind(OperatingSystem.IsWindows(), useLegacyWindowsMigraphx: false),
             GpuVendor.Intel when OperatingSystem.IsWindows() => ExecutionProviderKind.OpenVinoCatalog,
             GpuVendor.Intel => ExecutionProviderKind.OpenVino,
             _ => ExecutionProviderKind.DirectMl,
         };
     }
+
+    /// <summary>
+    /// Windows AMD policy helper: AMDGPU is the promoted route; MIGraphX is only selected
+    /// on Windows when the caller explicitly opts into the legacy path. Linux always maps to
+    /// MIGraphX (LinML catalog plugin EP).
+    /// </summary>
+    internal static ExecutionProviderKind ResolveAmdGpuKind(bool isWindows, bool useLegacyWindowsMigraphx) =>
+        !isWindows
+            ? ExecutionProviderKind.Migraphx
+            : useLegacyWindowsMigraphx
+                ? ExecutionProviderKind.Migraphx
+                : ExecutionProviderKind.AmdGpu;
 
     internal static GpuVendor DetectVendor()
     {

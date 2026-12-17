@@ -210,7 +210,7 @@ Each entry should include:
 - commercial use allowed? yes, subject to Windows App SDK license terms
 - redistribution allowed? yes, via Windows App SDK runtime; Trackdub does not redistribute the runtime outside normal Windows App SDK servicing
 - attribution required? yes (link to NuGet page and Windows App SDK ML docs in this notice and/or app documentation)
-- notes: Provides Windows App SDK integration and servicing for Windows ML execution providers on Windows 11 24H2+ devices. Trackdub uses it for catalog-delivered EPs (MIGraphX, NvTensorRtRtx, OpenVINO, QNN, VitisAI).
+- notes: Provides Windows App SDK integration and servicing for Windows ML execution providers on Windows 11 24H2+ devices. Trackdub uses it for catalog-delivered EPs (AMDGPU, MIGraphX, NvTensorRtRtx, OpenVINO, QNN, VitisAI). Windows ML 2.5.96 and later acquire catalog EPs through the Microsoft Store (earlier releases used Windows Update).
 
 ## ONNX Runtime and DirectML (included in Windows ML)
 
@@ -223,16 +223,27 @@ Each entry should include:
 - attribution required? yes (link to ONNX Runtime site and Windows ML distribution docs in this notice and/or app documentation)
 - notes: Windows ML is composed of `Microsoft.Windows.AI.MachineLearning.dll`, `onnxruntime.dll`, and `DirectML.dll` (~41 MB total). Trackdub uses the ONNX Runtime instance embedded in Windows ML; DirectML.dll serves as the included legacy GPU EP.
 
-## MIGraphX (AMD Windows ML execution provider)
+## AMDGPU (AMD Windows ML execution provider — promoted Windows AMD route)
+
+- name: AMDGPUExecutionProvider (AMD GPU execution provider via Windows ML catalog)
+- version / revision: catalog-delivered; requires Windows ML 2.5.96 or later and Adrenalin Edition 24.12.1 or later
+- source URL: https://learn.microsoft.com/windows/ai/new-windows-ml/supported-execution-providers
+- license: AMD third-party license terms as listed in Microsoft Learn's Windows ML third-party notices (see https://learn.microsoft.com/windows/ai/new-windows-ml/third-party-notices)
+- commercial use allowed? subject to AMD's license terms; confirm against the third-party notices page before shipping
+- redistribution allowed? yes, via Windows ML catalog; Trackdub does not bundle AMDGPU binaries directly and relies on Microsoft Store acquisition for Windows ML 2.5.96+
+- attribution required? yes (link to Microsoft Learn Windows ML third-party notices in this notice and/or app documentation)
+- notes: AMDGPU is the promoted forward AMD route on Windows 11 24H2+ (build 26100+). Trackdub keeps a dedicated `AmdGpuLicenseAccepted` acknowledgement separate from `AmdRyzenAiLicenseAccepted`; no download/install occurs without explicit consent. Hardware validation on Radeon hardware is pending until evidence is recorded. Not in GenAI provider lists.
+
+## MIGraphX (AMD Windows ML execution provider — deprecated, explicit legacy on Windows)
 
 - name: MIGraphXExecutionProvider (AMD GPU execution provider via Windows ML catalog)
-- version / revision: catalog-delivered; current MSIX `1.8.55.0` on Windows ML 1.8.x / 2.x at time of writing
+- version / revision: catalog-delivered; deprecated in Windows ML 2.x; planned for retirement with a new Windows ML major release
 - source URL: https://onnxruntime.ai/docs/execution-providers/MIGraphX-ExecutionProvider.html
 - license: AMD Ryzen AI Licensing Information (see https://ryzenai.docs.amd.com/en/latest/licenses.html)
 - commercial use allowed? yes, subject to AMD Ryzen AI license terms
-- redistribution allowed? yes, via Windows ML catalog; Trackdub does not bundle MIGraphX binaries directly and relies on Windows Update for deployment
+- redistribution allowed? yes, via Windows ML catalog; Trackdub does not bundle MIGraphX binaries directly and relies on Microsoft Store acquisition for Windows ML 2.5.96+ (Windows Update for earlier releases)
 - attribution required? yes (link to AMD MIGraphX / Ryzen AI docs and license in this notice and/or app documentation)
-- notes: MIGraphX EP accelerates inference on supported AMD GPUs. It is delivered as a Windows ML catalog EP on Windows 11 24H2+ systems and is marked as “not supported for GenAI scenarios today” in Microsoft’s documentation. Trackdub exposes a Model Manager “Install provider” flow that presents the AMD Ryzen AI license link before installation.
+- notes: MIGraphX EP accelerates inference on supported AMD GPUs. It is delivered as a Windows ML catalog EP on Windows 11 24H2+ systems and is marked as “not supported for GenAI scenarios today” in Microsoft’s documentation. On Windows it is an explicit legacy pin only (not an automatic AMD route); on Linux it remains the AMD route through LinML. Trackdub exposes a Model Manager “Install provider” flow that presents the AMD Ryzen AI license link before installation.
 
 ## NvTensorRTRTXExecutionProvider (NVIDIA TensorRT RTX EP ABI plugin)
 

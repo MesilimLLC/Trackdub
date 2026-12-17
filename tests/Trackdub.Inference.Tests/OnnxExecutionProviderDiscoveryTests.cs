@@ -127,6 +127,35 @@ public sealed class OnnxExecutionProviderDiscoveryTests
         Assert.Contains(availabilities, a => a.Provider == ExecutionProviderKind.Qnn);
         Assert.Contains(availabilities, a => a.Provider == ExecutionProviderKind.OpenVinoCatalog);
         Assert.Contains(availabilities, a => a.Provider == ExecutionProviderKind.VitisAi);
+        Assert.Contains(availabilities, a => a.Provider == ExecutionProviderKind.AmdGpu);
+    }
+
+    [Fact]
+    public async Task DiscoverAsync_Windows_AmdGpuUsesTheCatalogProbeNotAProbeOnlyPlaceholder()
+    {
+        var amdGpuProbe = new StubWinMlCatalogReadinessProbe();
+        var discovery = new OnnxExecutionProviderDiscovery(
+            new StubOpenVinoProvider(false),
+            new StubLinuxNativeGpuRuntimeProbe(nvidiaDriverLoaded: false, nativeTensorRtAvailable: false),
+            new StubNativeCudaTensorRtWindowsPolicy(allowed: false),
+            new StubMigraphxReadinessProbe(),
+            new StubDnnlReadinessProbe(isReady: false),
+            new StubTensorRtRtxReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            amdGpuCatalogReadinessProbe: amdGpuProbe);
+
+        IReadOnlyList<ExecutionProviderAvailability> availabilities = await discovery.DiscoverAsync(
+            new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "AMD Radeon RX 7900 XTX"),
+            CancellationToken.None);
+
+        if (OnnxRuntimeBuildCapabilities.SupportsWindowsMlRoutes)
+        {
+            Assert.Equal(1, amdGpuProbe.CallCount);
+        }
+
+        Assert.Contains(availabilities, a => a.Provider == ExecutionProviderKind.AmdGpu);
     }
 
     [Theory]
@@ -397,7 +426,8 @@ public sealed class OnnxExecutionProviderDiscoveryTests
     private sealed class StubWinMlCatalogReadinessProbe :
         IOpenVinoCatalogReadinessProbe,
         IQnnCatalogReadinessProbe,
-        IVitisAiCatalogReadinessProbe
+        IVitisAiCatalogReadinessProbe,
+        IAmdGpuCatalogReadinessProbe
     {
         public int CallCount { get; private set; }
 

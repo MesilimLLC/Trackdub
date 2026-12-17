@@ -17,7 +17,10 @@ public sealed class GpuRuntimeInstallOrchestrator(
     IOpenVinoCatalogReadinessProbe? openVinoReadinessProbe = null,
     IQnnCatalogReadinessProbe? qnnReadinessProbe = null,
     IVitisAiCatalogReadinessProbe? vitisAiReadinessProbe = null,
-    IMigraphxReadinessProbe? migraphxReadinessProbe = null) : IGpuRuntimeInstallOrchestrator
+    IMigraphxReadinessProbe? migraphxReadinessProbe = null,
+    IAmdGpuCatalogEpInstaller? amdGpuInstaller = null,
+    IAmdGpuCatalogReadinessProbe? amdGpuReadinessProbe = null,
+    IStudioSettingsService? studioSettings = null) : IGpuRuntimeInstallOrchestrator
 {
     // Invalidates the shared (process-wide singleton) readiness cache for a probe after a
     // state-changing install so a later status/list/verification re-probe observes the freshly
@@ -63,6 +66,8 @@ public sealed class GpuRuntimeInstallOrchestrator(
             StarterPackGpuRuntimeKind.QualcommQnn => await InstallQnnAsync(progress, cancellationToken)
                 .ConfigureAwait(false),
             StarterPackGpuRuntimeKind.AmdVitisAi => await InstallVitisAiAsync(progress, cancellationToken)
+                .ConfigureAwait(false),
+            StarterPackGpuRuntimeKind.AmdGpu => await InstallAmdGpuAsync(progress, cancellationToken)
                 .ConfigureAwait(false),
             StarterPackGpuRuntimeKind.WindowsMlCatalogBundle => await InstallCertifiedCatalogBundleAsync(
                 progress,
@@ -209,6 +214,56 @@ public sealed class GpuRuntimeInstallOrchestrator(
         return new GpuRuntimeInstallResult(
             Succeeded: false,
             FailureDetail: result.FailureDetail ?? "AMD VitisAI install failed.");
+    }
+
+    private async Task<GpuRuntimeInstallResult> InstallAmdGpuAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        if (amdGpuInstaller is null)
+        {
+            return new GpuRuntimeInstallResult(
+                Succeeded: false,
+                FailureDetail: "AMD GPU installer is unavailable in this build.");
+        }
+
+        if (studioSettings is null)
+        {
+            return new GpuRuntimeInstallResult(
+                Succeeded: false,
+                FailureDetail: "AMD GPU license acceptance cannot be verified without studio settings, so AMDGPU is not installed.");
+        }
+
+        StudioSettings settings = await studioSettings.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (!settings.AmdGpuLicenseAccepted)
+        {
+            return new GpuRuntimeInstallResult(
+                Succeeded: false,
+                FailureDetail: "AMD GPU license acceptance (AmdGpuLicenseAccepted) is required before installing AMDGPU.");
+        }
+
+        progress.Report("Installing AMD GPU runtime from the Windows ML catalog…");
+        WinMlCatalogEpInstallResult result;
+        try
+        {
+            result = await amdGpuInstaller
+                .EnsureInstalledAsync(progress, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            // A pending, failed, or canceled attempt can still change catalog state; re-probe on the next query.
+            InvalidateReadinessCache(amdGpuReadinessProbe);
+        }
+
+        if (result.Succeeded)
+        {
+            return new GpuRuntimeInstallResult(Succeeded: true, Detail: "AMD GPU runtime is installed.");
+        }
+
+        return new GpuRuntimeInstallResult(
+            Succeeded: false,
+            FailureDetail: result.FailureDetail ?? "AMD GPU install failed.");
     }
 
     private async Task<GpuRuntimeInstallResult> InstallCertifiedCatalogBundleAsync(

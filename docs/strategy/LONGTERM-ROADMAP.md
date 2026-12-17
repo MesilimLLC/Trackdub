@@ -210,7 +210,7 @@ Long-term intent:
 
 Status: long-term architecture seam.
 
-Primary Windows route is **Windows ML** (ONNX Runtime integration, catalog EP registration, explicit device selection). Prefer catalog execution providers where model-compatible (for example TensorRT RTX on NVIDIA RTX, MIGraphX on AMD). **DirectML** is supported legacy GPU fallback—not the forward acceleration centerpiece. Linux/macOS use native ORT paths (CUDA/TensorRT, CoreML) per platform policy. CUDA on Windows exists only when advanced settings enable native ORT providers and must not create fake readiness.
+Primary Windows route is **Windows ML** (ONNX Runtime integration, catalog EP registration, explicit device selection). Prefer catalog execution providers where model-compatible (for example TensorRT RTX on NVIDIA RTX, AMDGPU on Windows AMD; MIGraphX is deprecated and explicit legacy on Windows, and remains the AMD route on Linux). **DirectML** is supported legacy GPU fallback—not the forward acceleration centerpiece. Linux/macOS use native ORT paths (CUDA/TensorRT, CoreML) per platform policy. CUDA on Windows exists only when advanced settings enable native ORT providers and must not create fake readiness.
 
 Acceptance posture:
 

@@ -606,6 +606,80 @@ public sealed class WindowsMlProviderRegistrationPolicyTests
         Assert.Equal(WindowsMlBootstrapMode.EnsureAllCertifiedCatalog, bulk.Mode);
     }
 
+    [Fact]
+    public async Task RegisterForReadinessAsync_AmdGpuRoutesToDedicatedCatalogRegistration()
+    {
+        int installedCertifiedCalls = 0;
+        int ensureAllCalls = 0;
+        int amdGpuCalls = 0;
+        bool? amdGpuAllowDownloads = null;
+        var policy = new WindowsMlProviderRegistrationPolicy(
+            registerInstalledCertifiedAsync: _ =>
+            {
+                installedCertifiedCalls++;
+                return Task.FromResult(new WindowsMlBootstrapResult(
+                    WindowsMlBootstrapMode.RegisterInstalledCertified,
+                    Succeeded: true,
+                    FailureReason: null));
+            },
+            ensureAndRegisterCertifiedAsync: _ =>
+            {
+                ensureAllCalls++;
+                return Task.FromResult(new WindowsMlBootstrapResult(
+                    WindowsMlBootstrapMode.EnsureAllCertifiedCatalog,
+                    Succeeded: true,
+                    FailureReason: null));
+            },
+            registerAmdGpuAsync: (allowDownloads, _) =>
+            {
+                amdGpuCalls++;
+                amdGpuAllowDownloads = allowDownloads;
+                return Task.FromResult(new WinMlCatalogBootstrapResult(
+                    Succeeded: true,
+                    ProviderId: "AMDGPUExecutionProvider",
+                    Blocker: null,
+                    Detail: "registered"));
+            });
+
+        WindowsMlProviderRegistrationResult result = await policy
+            .RegisterForReadinessAsync(ExecutionProviderKind.AmdGpu, CancellationToken.None);
+
+        Assert.Equal(1, amdGpuCalls);
+        Assert.False(amdGpuAllowDownloads);
+        Assert.Equal(0, installedCertifiedCalls);
+        Assert.Equal(0, ensureAllCalls);
+        Assert.True(result.RegistrationSucceeded);
+        Assert.Equal(WindowsMlProviderRegistrationRoute.CatalogExecutionProvider, result.Route);
+    }
+
+    [Fact]
+    public async Task RegisterForSessionAsync_AmdGpuNeverAllowsDownloads()
+    {
+        bool? amdGpuAllowDownloads = null;
+        var policy = new WindowsMlProviderRegistrationPolicy(
+            registerInstalledCertifiedAsync: _ => Task.FromResult(new WindowsMlBootstrapResult(
+                WindowsMlBootstrapMode.RegisterInstalledCertified,
+                Succeeded: true,
+                FailureReason: null)),
+            ensureAndRegisterCertifiedAsync: _ => Task.FromResult(new WindowsMlBootstrapResult(
+                WindowsMlBootstrapMode.EnsureAllCertifiedCatalog,
+                Succeeded: true,
+                FailureReason: null)),
+            registerAmdGpuAsync: (allowDownloads, _) =>
+            {
+                amdGpuAllowDownloads = allowDownloads;
+                return Task.FromResult(new WinMlCatalogBootstrapResult(
+                    Succeeded: true,
+                    ProviderId: "AMDGPUExecutionProvider",
+                    Blocker: null,
+                    Detail: "registered"));
+            });
+
+        await policy.RegisterForSessionAsync(ExecutionProviderKind.AmdGpu, CancellationToken.None);
+
+        Assert.False(amdGpuAllowDownloads);
+    }
+
     private static WindowsMlProviderRegistrationPolicy CreateFailingDirectMlCatalogPolicy() =>
         new(
             registerInstalledCertifiedAsync: _ =>

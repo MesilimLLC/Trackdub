@@ -175,7 +175,8 @@ public static partial class CompositionRoot
                         .LoadAsync(cancellationToken)
                         .ConfigureAwait(false))
                     .NvidiaTensorRtRtxLicenseAccepted,
-                workerClient: sp.GetService<IInferenceWorkerClient>()));
+                workerClient: sp.GetService<IInferenceWorkerClient>(),
+                amdGpuCatalogReadinessProbe: sp.GetRequiredService<IAmdGpuCatalogReadinessProbe>()));
         services.TryAddSingleton<IExecutionProviderSmokeTester, OnnxExecutionProviderSmokeTester>();
         services.TryAddSingleton<ISmokeVerdictStore>(sp =>
             new FileSmokeVerdictStore(Path.Join(

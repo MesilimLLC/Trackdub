@@ -10,7 +10,8 @@ Tier 3 pointers. This file says where to look, not what is true. Read the file i
 | Catalog bootstrap: per-provider ensure and register | `src/Trackdub.Inference.Onnx/WindowsMl/WindowsMlExecutionProviderBootstrapper.Windows.cs` |
 | Which provider uses which registration route; no bulk download on hot paths | `src/Trackdub.Inference.Onnx/WindowsMl/WindowsMlProviderRegistrationPolicy.cs` |
 | Single catalog EP registration | `src/Trackdub.Inference.Onnx/WinMlCatalog/WindowsMlCatalogEpRegistration.cs` |
-| MIGraphX via the catalog | `src/Trackdub.Inference.Onnx/Migraphx/WindowsMlMigraphxCatalogService.cs` |
+| AMDGPU via the catalog (promoted Windows AMD route) | `src/Trackdub.Inference.Onnx/WinMlCatalog/WindowsMlAmdGpuCatalog.cs`, `WindowsAmdGpuCatalogHardwareGate.cs`, `AmdGpuCatalogReadinessProbe` (in `WinMlCatalogReadinessProbeCore.cs`) |
+| MIGraphX via the catalog (deprecated, explicit legacy on Windows; Linux route) | `src/Trackdub.Inference.Onnx/Migraphx/WindowsMlMigraphxCatalogService.cs` |
 | TRT-RTX bring-your-own plugin registration | `src/Trackdub.Inference.Onnx/TensorRtRtx/TensorRtRtxPluginService.cs` |
 | GenAI native ORT/GenAI pairing verification | `src/Trackdub.Inference.Onnx/Runtime/GenAiNativeRuntimeSelection.cs`, `build/Trackdub.NativePair.targets`, `tools/Trackdub.GenAiProbe/Invoke-Probe.ps1` |
 | Per-stage, per-engine provider allow-lists (product decisions) | `src/Trackdub.Inference/Runtime/Planning/StageRuntimeRequirements.cs` |

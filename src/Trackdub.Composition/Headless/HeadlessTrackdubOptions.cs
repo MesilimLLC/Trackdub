@@ -34,5 +34,11 @@ public sealed record HeadlessTrackdubOptions
     /// </summary>
     public bool NvidiaTensorRtRtxLicenseAccepted { get; init; }
 
+    /// <summary>
+    /// When true, the Windows ML AMDGPU execution provider is permitted even if disk settings
+    /// have not accepted the AMDGPU license family yet. Disk remains the source of truth.
+    /// </summary>
+    public bool AmdGpuLicenseAccepted { get; init; }
+
     public string? TensorRtRtxPluginDirectory { get; init; }
 }

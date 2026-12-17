@@ -36,3 +36,10 @@ public interface IVitisAiCatalogRuntimeReadinessService
         bool allowProviderDownloads,
         CancellationToken cancellationToken = default);
 }
+
+public interface IAmdGpuCatalogRuntimeReadinessService
+{
+    Task<WinMlCatalogRuntimeReadinessSnapshot> ProbeAsync(
+        bool allowProviderDownloads,
+        CancellationToken cancellationToken = default);
+}

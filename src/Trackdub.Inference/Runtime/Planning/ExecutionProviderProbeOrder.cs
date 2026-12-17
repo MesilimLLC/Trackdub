@@ -8,9 +8,10 @@ namespace Trackdub.Inference.Runtime.Planning;
 /// </summary>
 public static class ExecutionProviderProbeOrder
 {
-    // AMDGPU is available to explicit pins, not to automatic resident serving or warmup.
+    // AMDGPU is the promoted Windows AMD route (discovery reports it unavailable until the
+    // catalog EP is installed and registered); MIGraphX stays available as an explicit legacy pin.
     public static IReadOnlyList<ExecutionProviderKind> Global { get; } =
-        [.. Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Where(static provider => provider is not ExecutionProviderKind.AmdGpu)];
+        Milestone5PlanningPolicy.SupportedProvidersThisMilestone;
 
     /// <summary>
     /// Discovered providers that this process can use for any model, in <see cref="Global"/>
@@ -24,6 +25,10 @@ public static class ExecutionProviderProbeOrder
             .Where(static item => item.IsAvailable && item.EngineFamilies is null)
             .Select(static item => item.Provider)
             .ToHashSet();
-        return Global.Where(usable.Contains).ToList();
+        bool isWindows = OperatingSystem.IsWindows();
+        return Global
+            .Where(usable.Contains)
+            .Where(provider => Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows))
+            .ToList();
     }
 }
