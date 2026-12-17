@@ -305,7 +305,7 @@
           "Microsoft.Extensions.Http": "[11.0.1, )",
           "Microsoft.ML.OnnxRuntime.Gpu": "[1.32.0, )",
           "Microsoft.ML.OnnxRuntimeGenAI": "[0.20.0, )",
-          "Microsoft.Windows.AI.MachineLearning": "[2.5.96, )",
+          "Microsoft.Windows.AI.MachineLearning": "[2.6.93, )",
           "Trackdub.Application": "[1.0.0, )",
           "Trackdub.Inference": "[1.0.0, )",
           "Trackdub.Inference.Onnx": "[1.0.0, )",
@@ -585,9 +585,9 @@
       },
       "Microsoft.Windows.AI.MachineLearning": {
         "type": "CentralTransitive",
-        "requested": "[2.5.96, )",
-        "resolved": "2.5.96",
-        "contentHash": "nEigqZy0jJu0G0qTcqjOXJ1LtooPJvHt+w3NxrSInAmIYHiMqtUX9oRIVBllqZWR2omOYrwYRfMmvaYpgP3U0A=="
+        "requested": "[2.6.93, )",
+        "resolved": "2.6.93",
+        "contentHash": "XpDG/zboTM4eLA0qgbrSMD8oDrsmH61NncqyE7vLAyHv4LnBlkB9Hx1yZ/qPxU5WWzKfAgRa6dAE/fsg7GcP7w=="
       },
       "SQLitePCLRaw.bundle_e_sqlite3": {
         "type": "CentralTransitive",
@@ -927,7 +927,7 @@
           "MathNet.Numerics": "[5.0.0, )",
           "Microsoft.ML.OnnxRuntimeGenAI.WinML": "[0.20.0, )",
           "Microsoft.ML.Tokenizers": "[3.0.0-preview.26561.3, )",
-          "Microsoft.Windows.AI.MachineLearning": "[2.5.96, )",
+          "Microsoft.Windows.AI.MachineLearning": "[2.6.93, )",
           "System.Numerics.Tensors": "[11.0.1, )",
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )",
