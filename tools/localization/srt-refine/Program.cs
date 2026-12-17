@@ -282,6 +282,7 @@ internal static class Program
         }
 
         int skippedBlocks = 0;
+        int ambiguousNumericLines = 0;
         foreach (List<string> block in blocks)
         {
             int[] timingLines = Enumerable.Range(0, block.Count)
@@ -295,19 +296,28 @@ internal static class Program
 
             // A block can hold several cues when the blank separator line is missing; every
             // timing line starts a new cue and the lines before the first one are cue numbers.
+            // A numeric line before a later timing line is treated as that cue's index only when
+            // this block carries its own leading index, so numeric cue text survives.
+            bool blockIsIndexed = timingLines[0] > 0
+                && int.TryParse(block[0], out int firstCueIndex)
+                && firstCueIndex == cues.Count + 1;
             for (int cueIndex = 0; cueIndex < timingLines.Length; cueIndex++)
             {
                 int timingIndex = timingLines[cueIndex];
                 int textEnd = cueIndex + 1 < timingLines.Length ? timingLines[cueIndex + 1] : block.Count;
-                // In a merged block the next cue's index line sits immediately before its timing
-                // line; keep it out of this cue's text. Only strip when the line matches the
-                // expected sequential cue number -- a missing index must not eat real text.
                 if (cueIndex + 1 < timingLines.Length
                     && textEnd > timingIndex + 1
                     && int.TryParse(block[textEnd - 1], out int nextCueIndex)
                     && nextCueIndex == cues.Count + 2)
                 {
-                    textEnd--;
+                    if (blockIsIndexed)
+                    {
+                        textEnd--;
+                    }
+                    else
+                    {
+                        ambiguousNumericLines++;
+                    }
                 }
 
                 Match m = timing.Match(block[timingIndex]);
@@ -322,6 +332,11 @@ internal static class Program
         if (skippedBlocks > 0)
         {
             Console.Error.WriteLine($"warning: skipped {skippedBlocks} malformed SRT block(s) without a timing line");
+        }
+
+        if (ambiguousNumericLines > 0)
+        {
+            Console.Error.WriteLine($"warning: kept {ambiguousNumericLines} numeric line(s) before a merged cue as text; no index evidence in their block");
         }
 
         return cues;
