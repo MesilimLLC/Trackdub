@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Trackdub.Contracts.Benchmarking;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Audio;
@@ -1134,11 +1135,13 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
 
     /// <summary>
     /// Persistent fixed-shape bindings for the whisper encoder + decoder under TRT-RTX, satisfying
-    /// the CUDA-graph replay precondition: every input OrtValue lives in a pinned host buffer for
-    /// the whole region decode, and input_ids is always fed at the padded 448-token context width
-    /// with the real prefix left-aligned. Causal self-attention keeps trailing pad positions from
-    /// influencing real positions (only their logits are ignored), so a single graph replays every
-    /// step instead of recapturing per sequence length.
+    /// the CUDA-graph replay precondition: every input OrtValue lives in a fixed buffer for
+    /// the whole region decode, <c>encoder_hidden_states</c> stays resident on the GPU across the
+    /// entire chunk decode (copied device-to-device once per chunk), and <c>input_ids</c> is always
+    /// fed at the padded 448-token context width with the real prefix left-aligned. Causal
+    /// self-attention keeps trailing pad positions from influencing real positions (only their
+    /// logits are ignored), so a single graph replays every step instead of recapturing per
+    /// sequence length.
     /// </summary>
     private sealed class WhisperTrtRtxRun : IDisposable
     {
@@ -1151,8 +1154,10 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         private OrtIoBinding? encoderBinding;
         private RunOptions? encoderRunOptions;
         private string[]? encoderOutputNames;
+        private int encoderHiddenOutputIndex = -1;
         private DeviceBoundTensor<long>? inputIds;
-        private DeviceBoundTensor<float>? encoderHidden;
+        private OrtValue? encoderHiddenDevice;
+        private long[]? encoderHiddenShape;
         private OrtIoBinding? decoderBinding;
         private RunOptions? decoderRunOptions;
         private string[]? decoderOutputNames;
@@ -1198,24 +1203,48 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             return new WhisperTrtRtxRun(lease.EncoderSession, lease.DecoderSession, tokenizer);
         }
 
-        /// <summary>Runs the encoder and stages its hidden state into the decoder's bound input.</summary>
+        /// <summary>Runs the encoder and copies its device-resident hidden state to the decoder once per chunk.</summary>
         internal void RunEncoder(DenseTensor<float> features, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             EnsureEncoderBound(features);
-            CopyTensorValues(features, inputFeatures!.Backing);
-            CopyInputToDevice(inputFeatures!);
-            using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results =
-                encoderSession.RunWithBindingAndNamesRetry(
-                    encoderRunOptions!,
-                    encoderBinding!,
-                    encoderOutputNames!,
-                    cancellationToken: cancellationToken,
-                    provider: ExecutionProviderKind.TensorRTRtx);
-            Tensor<float> hidden = results
-                .Single(static result => string.Equals(result.Name, "last_hidden_state", StringComparison.Ordinal))
-                .AsTensor<float>();
-            EnsureDecoderBound(hidden);
-            CopyTensorValues(hidden, encoderHidden!.Backing);
+            DeviceBoundTensor<float> featuresTensor = inputFeatures!;
+
+            encoderSession.RunWithBindingRetry(
+                encoderRunOptions!,
+                encoderBinding!,
+                cancellationToken: cancellationToken,
+                provider: ExecutionProviderKind.TensorRTRtx,
+                beforeRun: () =>
+                {
+                    CopyTensorValues(features, featuresTensor.Span);
+                    CopyInputToDevice(featuresTensor);
+                });
+
+            OrtValue[] outputs = [.. encoderBinding!.GetOutputValues()];
+            try
+            {
+                OrtValue hiddenDeviceOut = outputs[encoderHiddenOutputIndex];
+                OrtTensorTypeAndShapeInfo hiddenInfo = hiddenDeviceOut.GetTensorTypeAndShape();
+                // CopyTensors moves raw bytes without conversion, so a non-Float hidden state
+                // (e.g. a Float16 local export beside a Float decoder) must be rejected here —
+                // the managed path failed safely inside AsTensor<float>.
+                if (hiddenInfo.ElementDataType != TensorElementType.Float)
+                {
+                    throw new InvalidOperationException(
+                        $"Whisper encoder hidden state is {hiddenInfo.ElementDataType}, expected Float.");
+                }
+
+                EnsureDecoderBound(hiddenInfo.Shape);
+                OrtEnv.Instance().CopyTensors([hiddenDeviceOut], [encoderHiddenDevice!], default);
+            }
+            finally
+            {
+                foreach (OrtValue value in outputs)
+                {
+                    value.Dispose();
+                }
+            }
         }
 
         /// <summary>Language-token probe matching <see cref="DetectLanguageToken"/> on the bound path.</summary>
@@ -1257,19 +1286,20 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                 throw new InvalidOperationException("Whisper decoder bindings must be staged by RunEncoder first.");
             }
 
-            WhisperManagedDecoder.WritePaddedTokens(tokens, padToken, inputIds.Backing);
+            WhisperManagedDecoder.WritePaddedTokens(tokens, padToken, inputIds.Span);
 
-            OrtEnv.Instance().CopyTensors(
-                [inputIds.Host, encoderHidden!.Host],
-                [inputIds.Device, encoderHidden.Device],
-                default);
+            // encoder_hidden_states is already GPU-resident from RunEncoder; only copy input_ids.
             using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> results =
                 decoderSession.RunWithBindingAndNamesRetry(
                     decoderRunOptions!,
                     decoderBinding,
                     decoderOutputNames,
                     cancellationToken: cancellationToken,
-                    provider: ExecutionProviderKind.TensorRTRtx);
+                    provider: ExecutionProviderKind.TensorRTRtx,
+                    beforeRun: () => OrtEnv.Instance().CopyTensors(
+                        [inputIds!.Host],
+                        [inputIds.Device],
+                        default));
             Tensor<float> logits = results
                 .Single(static result => string.Equals(result.Name, "logits", StringComparison.Ordinal))
                 .AsTensor<float>();
@@ -1284,40 +1314,64 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             }
 
             long[] shape = Array.ConvertAll(features.Dimensions.ToArray(), static dim => (long)dim);
-            inputFeatures = new DeviceBoundTensor<float>(RequireDeviceAllocator(encoderSession), shape);
+            OrtAllocator deviceAllocator = RequireDeviceAllocator(encoderSession, out OrtMemoryInfo deviceMemInfo);
+            OrtAllocator? pinnedHost = PinnedHostAllocatorResolver.TryResolve(encoderSession);
+            inputFeatures = new DeviceBoundTensor<float>(deviceAllocator, shape, pinnedHost);
             encoderBinding = encoderSession.CreateIoBinding();
             encoderRunOptions = new RunOptions();
             encoderBinding.BindInput("input_features", inputFeatures.Device);
             encoderOutputNames = encoderSession.OutputMetadata.Keys.ToArray();
-            foreach (string name in encoderOutputNames)
+            for (int index = 0; index < encoderOutputNames.Length; index++)
             {
-                encoderBinding.BindOutputToDevice(name, OrtMemoryInfo.DefaultInstance);
+                string name = encoderOutputNames[index];
+                if (string.Equals(name, "last_hidden_state", StringComparison.Ordinal))
+                {
+                    encoderHiddenOutputIndex = index;
+                    encoderBinding.BindOutputToDevice(name, deviceMemInfo);
+                }
+                else
+                {
+                    encoderBinding.BindOutputToDevice(name, OrtMemoryInfo.DefaultInstance);
+                }
+            }
+
+            if (encoderHiddenOutputIndex < 0)
+            {
+                throw new InvalidOperationException("Whisper encoder metadata is missing 'last_hidden_state'.");
             }
         }
 
-        private void EnsureDecoderBound(Tensor<float> hiddenStates)
+        private void EnsureDecoderBound(long[] hiddenShape)
         {
-            if (decoderBinding is not null)
+            if (decoderBinding is not null &&
+                encoderHiddenShape is not null &&
+                encoderHiddenShape.AsSpan().SequenceEqual(hiddenShape))
             {
                 return;
             }
 
-            long[] hiddenShape = Array.ConvertAll(hiddenStates.Dimensions.ToArray(), static dim => (long)dim);
-            OrtAllocator allocator = RequireDeviceAllocator(decoderSession);
-            encoderHidden = new DeviceBoundTensor<float>(allocator, hiddenShape);
-            inputIds = new DeviceBoundTensor<long>(allocator, [1, MaxDecoderContextTokens]);
-            decoderBinding = decoderSession.CreateIoBinding();
-            decoderRunOptions = new RunOptions();
-            decoderBinding.BindInput("input_ids", inputIds.Device);
-            decoderBinding.BindInput("encoder_hidden_states", encoderHidden.Device);
-            decoderOutputNames = decoderSession.OutputMetadata.Keys.ToArray();
-            foreach (string name in decoderOutputNames)
+            OrtAllocator allocator = RequireDeviceAllocator(decoderSession, out _);
+            if (decoderBinding is null)
             {
-                decoderBinding.BindOutputToDevice(name, OrtMemoryInfo.DefaultInstance);
+                OrtAllocator? pinnedHost = PinnedHostAllocatorResolver.TryResolve(decoderSession);
+                inputIds = new DeviceBoundTensor<long>(allocator, [1, MaxDecoderContextTokens], pinnedHost);
+                decoderBinding = decoderSession.CreateIoBinding();
+                decoderRunOptions = new RunOptions();
+                decoderBinding.BindInput("input_ids", inputIds.Device);
+                decoderOutputNames = decoderSession.OutputMetadata.Keys.ToArray();
+                foreach (string name in decoderOutputNames)
+                {
+                    decoderBinding.BindOutputToDevice(name, OrtMemoryInfo.DefaultInstance);
+                }
             }
+
+            encoderHiddenDevice?.Dispose();
+            encoderHiddenDevice = OrtValue.CreateAllocatedTensorValue(allocator, TensorElementType.Float, hiddenShape);
+            encoderHiddenShape = (long[])hiddenShape.Clone();
+            decoderBinding.BindInput("encoder_hidden_states", encoderHiddenDevice);
         }
 
-        private static OrtAllocator RequireDeviceAllocator(InferenceSession session)
+        private static OrtAllocator RequireDeviceAllocator(InferenceSession session, out OrtMemoryInfo deviceMemoryInfo)
         {
             OrtMemoryInfo? deviceMemInfo = session.GetMemoryInfosForInputs()
                 .FirstOrDefault(mi => !mi.Equals(OrtMemoryInfo.DefaultInstance));
@@ -1334,6 +1388,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                     $"No shared allocator registered for '{deviceMemInfo.Name}'.");
             }
 
+            deviceMemoryInfo = deviceMemInfo;
             return allocator;
         }
 
@@ -1341,9 +1396,15 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             where T : unmanaged =>
             OrtEnv.Instance().CopyTensors([tensor.Host], [tensor.Device], default);
 
-        private static void CopyTensorValues<T>(Tensor<T> source, T[] destination)
+        private static void CopyTensorValues<T>(Tensor<T> source, Span<T> destination)
             where T : unmanaged
         {
+            if (source is DenseTensor<T> dense)
+            {
+                dense.Buffer.Span.CopyTo(destination);
+                return;
+            }
+
             int index = 0;
             foreach (T value in source)
             {
@@ -1359,7 +1420,7 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
             decoderBinding?.Dispose();
             decoderRunOptions?.Dispose();
             inputIds?.Dispose();
-            encoderHidden?.Dispose();
+            encoderHiddenDevice?.Dispose();
         }
     }
 

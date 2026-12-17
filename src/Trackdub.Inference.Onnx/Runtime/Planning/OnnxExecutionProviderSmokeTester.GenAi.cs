@@ -139,10 +139,10 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
                 + "an AMDGPU-targeted GenAI export passes isolated-process smoke on Radeon hardware.");
         }
 
-        if (provider is ExecutionProviderKind.Migraphx && OperatingSystem.IsWindows())
+        if (provider is ExecutionProviderKind.Migraphx)
         {
             throw new NotSupportedException(
-                "Windows ML MIGraphX does not support GenAI scenarios. Use cpu, cuda, or another "
+                "MIGraphX does not support GenAI scenarios on any platform. Use cpu, cuda, or another "
                 + "validated GenAI provider.");
         }
 

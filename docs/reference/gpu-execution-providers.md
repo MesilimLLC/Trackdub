@@ -227,9 +227,11 @@ CosyVoice graph up front).
 
 Because a fatal crash cannot be caught and reported as a smoke failure, the
 smoke tester also **refuses** the combinations outright before touching native
-code: `ThrowIfGenAiTensorRtProvider` for ORT GenAI model loads, and
-`ThrowIfFatalTensorRtFamily` for `opus-mt` encoder-decoder session construction. The smoke sweep bypasses stage allow-lists by design, so these
-guards live at the point of danger; affected targets report `FAIL` in
+code: `ThrowIfGenAiTensorRtProvider` refuses ORT GenAI model loads on TensorRT, TensorRT RTX,
+DirectML, AMDGPU, and MIGraphX (on every OS; the name predates the non-TensorRT refusals),
+and `ThrowIfFatalTensorRtFamily` refuses the `qwen3-asr` export on classic TensorRT.
+The smoke sweep bypasses stage allow-lists by design, so these guards live at the point of danger;
+affected targets report `FAIL` in
 `trackdub providers trt-rtx smoke` rather than attempting the load.
 
 ## Verifying GPU execution

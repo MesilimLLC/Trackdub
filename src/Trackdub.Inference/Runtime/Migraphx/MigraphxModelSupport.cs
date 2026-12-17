@@ -32,12 +32,7 @@ public static class MigraphxModelSupport
             return false;
         }
 
-        if (ContainsGenAiFragment(engineFamily))
-        {
-            return false;
-        }
-
-        if (ContainsUnsupportedFragment(modelAlias))
+        if (ContainsUnsupportedFragment(modelAlias) || ContainsUnsupportedFragment(engineFamily))
         {
             return false;
         }
@@ -53,11 +48,18 @@ public static class MigraphxModelSupport
             return false;
         }
 
-        if (entry.DefaultBenchmarkEntryPath.EndsWith("genai_config.json", StringComparison.OrdinalIgnoreCase))
+        if (IsGenAiConfigPath(entry.DefaultBenchmarkEntryPath))
         {
             return false;
         }
 
+        foreach (BundledModelManifestVariant variant in entry.Variants)
+        {
+            if (IsGenAiConfigPath(variant.EntryPath))
+            {
+                return false;
+            }
+        }
         foreach (string alias in entry.Aliases)
         {
             if (!SupportsModel(alias, entry.EngineFamily))
@@ -88,13 +90,7 @@ public static class MigraphxModelSupport
         return false;
     }
 
-    private static bool ContainsGenAiFragment(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        return value.Trim().Contains("genai", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsGenAiConfigPath(string? entryPath) =>
+        !string.IsNullOrEmpty(entryPath) &&
+        entryPath.EndsWith("genai_config.json", StringComparison.OrdinalIgnoreCase);
 }

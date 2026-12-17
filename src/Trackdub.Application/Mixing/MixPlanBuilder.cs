@@ -74,8 +74,8 @@ public sealed class MixPlanBuilder(IArtifactStore? artifactStore = null)
         var warnings = new List<MixPlanWarning>();
         double duckingGainDb = ResolveDuckingGainDb(request.DuckingGainDb, sourceArtifact.Kind);
         // The mix renderer clamps output to the source audio duration, so a take that extends
-        // past it would be silently truncated at export. Detect that here and fail loudly
-        // instead of dropping speech without a trace.
+        // past it is cut at the source end at export. That overhang is recorded as a warning
+        // (TakeExceedsSourceAudio); other mix-plan warnings still fail the export.
         double? sourceAudioEndSeconds = sourceArtifact.DurationSeconds is double sourceDuration &&
                                         double.IsFinite(sourceDuration) &&
                                         sourceDuration > 0d
@@ -162,7 +162,7 @@ public sealed class MixPlanBuilder(IArtifactStore? artifactStore = null)
     /// <summary>
     /// Pulls takes that would run past the end of the source audio earlier, into time the preceding
     /// takes leave unused. The renderer cuts output at the source end, so without this a take that
-    /// fits the clip overall still fails export when the last segment runs long.
+    /// fits the clip overall overhangs the source end and is exported with a warning.
     /// </summary>
     /// <remarks>
     /// Walks back from the last take: each moved take sets the latest end for the one before it, which

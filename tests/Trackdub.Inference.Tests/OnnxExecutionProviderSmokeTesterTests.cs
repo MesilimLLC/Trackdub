@@ -574,11 +574,6 @@ public sealed partial class OnnxExecutionProviderSmokeTesterTests
     public async Task SmokeTest_AmdGenAiProviders_FailWithoutTouchingNativeCode(
         ExecutionProviderKind provider)
     {
-        if (provider is ExecutionProviderKind.Migraphx && !OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         var request = new ExecutionProviderSmokeTestRequest(
             RuntimeStage.TextRefinement,
             "model-id",
