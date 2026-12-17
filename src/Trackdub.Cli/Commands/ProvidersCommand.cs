@@ -33,6 +33,8 @@ internal static class ProvidersCommand
             """);
 
         providersCommand.Add(CreateListCommand());
+        providersCommand.Add(CreateMatrixCommand());
+        providersCommand.Add(CreatePrepareCommand());
 
         var trtRtxCommand = new Command("trt-rtx", "TensorRT RTX EP ABI plugin (Windows/Linux NVIDIA GPU).");
         trtRtxCommand.Add(CreateStatusCommand());
@@ -99,6 +101,197 @@ internal static class ProvidersCommand
                         factory,
                         provider,
                         parseResult.GetValue(modelFilterOption),
+                        Console.Out,
+                        Console.Error,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        });
+
+        return command;
+    }
+
+    private static Command CreateMatrixCommand()
+    {
+        var command = new Command("matrix", """
+            Run cached-model smoke tests across one or more execution providers.
+
+            Examples:
+              trackdub providers matrix --provider directml --provider qnn
+              trackdub providers matrix --provider trt-rtx --model whisper --variant fp16
+              trackdub providers matrix --list-targets
+            """);
+
+        var providerOption = new Option<string[]>("--provider")
+        {
+            Description = "Execution provider tag (repeatable).",
+            AllowMultipleArgumentsPerToken = true,
+        };
+        var modelFilterOption = new Option<string[]>("--model")
+        {
+            Description = "Limit targets to model ids or aliases containing this value (repeatable).",
+            AllowMultipleArgumentsPerToken = true,
+        };
+        var variantFilterOption = new Option<string[]>("--variant")
+        {
+            Description = "Limit targets to variant aliases (repeatable).",
+            AllowMultipleArgumentsPerToken = true,
+        };
+        var listTargetsOption = new Option<bool>("--list-targets")
+        {
+            Description = "List cached manifest targets and exit without running smoke tests.",
+            DefaultValueFactory = _ => false,
+        };
+
+        command.Options.Add(providerOption);
+        command.Options.Add(modelFilterOption);
+        command.Options.Add(variantFilterOption);
+        command.Options.Add(listTargetsOption);
+
+        command.SetAction(async (ParseResult parseResult, CancellationToken cancellationToken) =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            bool listTargets = parseResult.GetValue(listTargetsOption);
+            string[] providerTokens = parseResult.GetValue(providerOption) ?? [];
+            var providers = new List<ExecutionProviderKind>();
+
+            foreach (string token in providerTokens)
+            {
+                if (!CliParseHelpers.TryParseExecutionProvider(token, out ExecutionProviderKind? kind, out string? warning))
+                {
+                    if (!string.IsNullOrWhiteSpace(warning))
+                    {
+                        await Console.Error.WriteLineAsync(warning).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await Console.Error.WriteLineAsync(
+                                $"Unknown execution provider '{token}'. Expected one of: {CliParseHelpers.FormatSupportedExecutionProviders()}.")
+                            .ConfigureAwait(false);
+                    }
+
+                    return Program.ExitArgumentError;
+                }
+
+                if (!string.IsNullOrWhiteSpace(warning))
+                {
+                    await Console.Error.WriteLineAsync(warning).ConfigureAwait(false);
+                }
+
+                if (kind is ExecutionProviderKind parsed && !providers.Contains(parsed))
+                {
+                    providers.Add(parsed);
+                }
+            }
+
+            if (!listTargets && providers.Count == 0)
+            {
+                await Console.Error.WriteLineAsync(
+                        "At least one --provider is required unless --list-targets is used.")
+                    .ConfigureAwait(false);
+                return Program.ExitArgumentError;
+            }
+
+            TrackdubSessionFactory? factory = CliParseHelpers.TryBuildFactory(parseResult, out int buildExitCode);
+            if (factory is null)
+            {
+                return buildExitCode;
+            }
+
+            using (factory)
+            {
+                return await ProviderSmokeMatrixHandler
+                    .MatrixAsync(
+                        factory,
+                        providers,
+                        parseResult.GetValue(modelFilterOption),
+                        parseResult.GetValue(variantFilterOption),
+                        listTargets,
+                        Console.Out,
+                        Console.Error,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+            }
+        });
+
+        return command;
+    }
+
+    private static Command CreatePrepareCommand()
+    {
+        var command = new Command("prepare", """
+            Install and register a vendor execution provider after explicit license acceptance.
+
+            Examples:
+              trackdub providers prepare --provider qnn --accept-license
+              trackdub providers prepare --provider trt-rtx --accept-license
+              trackdub providers prepare --provider openvino-catalog --accept-license
+            """);
+
+        var providerOption = new Option<string>("--provider")
+        {
+            Description = "Provider tag: trt-rtx, qnn, openvino-catalog, vitisai, migraphx, directml, or cpu.",
+            Required = true,
+        };
+        var acceptLicenseOption = new Option<bool>("--accept-license")
+        {
+            Description = "Accept the vendor license and persist acceptance for this machine.",
+            DefaultValueFactory = _ => false,
+        };
+
+        command.Options.Add(providerOption);
+        command.Options.Add(acceptLicenseOption);
+
+        command.SetAction(async (ParseResult parseResult, CancellationToken cancellationToken) =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            string token = parseResult.GetValue(providerOption)!;
+            if (!CliParseHelpers.TryParseExecutionProvider(token, out ExecutionProviderKind? kind, out string? warning))
+            {
+                if (!string.IsNullOrWhiteSpace(warning))
+                {
+                    await Console.Error.WriteLineAsync(warning).ConfigureAwait(false);
+                }
+                else
+                {
+                    await Console.Error.WriteLineAsync(
+                            $"Unknown execution provider '{token}'. Expected one of: {CliParseHelpers.FormatSupportedExecutionProviders()}.")
+                        .ConfigureAwait(false);
+                }
+
+                return Program.ExitArgumentError;
+            }
+
+            if (!string.IsNullOrWhiteSpace(warning))
+            {
+                await Console.Error.WriteLineAsync(warning).ConfigureAwait(false);
+            }
+
+            if (kind is not ExecutionProviderKind provider)
+            {
+                await Console.Error.WriteLineAsync(
+                        "A specific --provider is required; 'auto' is not valid for providers prepare.")
+                    .ConfigureAwait(false);
+                return Program.ExitArgumentError;
+            }
+
+            bool acceptLicense = parseResult.GetValue(acceptLicenseOption);
+
+            TrackdubSessionFactory? factory = CliParseHelpers.TryBuildFactory(parseResult, out int buildExitCode);
+            if (factory is null)
+            {
+                return buildExitCode;
+            }
+
+            using (factory)
+            {
+                return await ProviderPrepareHandler
+                    .PrepareAsync(
+                        factory,
+                        provider,
+                        acceptLicense,
                         Console.Out,
                         Console.Error,
                         cancellationToken)

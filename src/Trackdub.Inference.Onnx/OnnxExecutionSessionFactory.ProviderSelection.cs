@@ -383,11 +383,12 @@ internal static partial class OnnxExecutionSessionFactory
                 $"Requested dnnl but AppendExecutionProvider_Dnnl failed: {failureReason ?? "unknown failure"}");
         }
 
-        // Legacy ORT builds do not expose per-session input-device metadata. Disabling CPU
-        // fallback makes a successfully-created oneDNN session evidence that unsupported
-        // nodes were not silently placed on CPU.
-        options.AddSessionConfigEntry("session.disable_cpu_ep_fallback", "1");
-        return new SessionOptionsSelection(options, selectedProvider) { CpuFallbackDisabled = true };
+        // oneDNN is a partial CPU-side execution provider: ORT may leave unsupported graph
+        // nodes on the default CPU EP. Disabling CPU fallback makes real model session creation
+        // fail with "fallback to CPU EP has been explicitly disabled". Keep ORT CPU fallback for
+        // pooled/model sessions. DNNL EP availability and MatMul execution are still proven by
+        // the strict readiness probe, which keeps fallback disabled for its tiny fully-DNNL graph.
+        return new SessionOptionsSelection(options, selectedProvider) { CpuFallbackDisabled = false };
     }
 
     private static SessionOptionsSelection CreateTensorRtRtxSelection(

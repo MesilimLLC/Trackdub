@@ -67,6 +67,24 @@ public static class HeadlessPersistedEpLicenses
             settings => settings with { QualcommQnnLicenseAccepted = true },
             cancellationToken);
 
+    public static Task PersistAmdRyzenAiAcceptanceAsync(
+        IAppStoragePaths storagePaths,
+        CancellationToken cancellationToken) =>
+        PersistAcceptanceAsync(
+            storagePaths,
+            settings => settings.AmdRyzenAiLicenseAccepted,
+            settings => settings with { AmdRyzenAiLicenseAccepted = true },
+            cancellationToken);
+
+    public static Task PersistIntelOpenVinoAcceptanceAsync(
+        IAppStoragePaths storagePaths,
+        CancellationToken cancellationToken) =>
+        PersistAcceptanceAsync(
+            storagePaths,
+            settings => settings.IntelOpenVinoLicenseAccepted,
+            settings => settings with { IntelOpenVinoLicenseAccepted = true },
+            cancellationToken);
+
     public static Task PersistNvidiaRuntimeAcceptanceAsync(
         IAppStoragePaths storagePaths,
         CancellationToken cancellationToken) =>

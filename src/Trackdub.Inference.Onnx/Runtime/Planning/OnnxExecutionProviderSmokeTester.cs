@@ -493,7 +493,12 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
                 selectedProvider,
                 FormatProviderLabel(ExecutionProviderKind.Cpu),
                 StringComparison.OrdinalIgnoreCase);
-        if (matchesRequestedProvider || isAllowedPolicySelection)
+        bool isExpectedDnnlCpuFallback = requestedProvider == ExecutionProviderKind.Dnnl &&
+            string.Equals(
+                selectedProvider,
+                FormatProviderLabel(ExecutionProviderKind.Cpu),
+                StringComparison.OrdinalIgnoreCase);
+        if (matchesRequestedProvider || isAllowedPolicySelection || isExpectedDnnlCpuFallback)
         {
             SelectedProvidersForSmoke.Value?.Add(selectedProvider);
             return;

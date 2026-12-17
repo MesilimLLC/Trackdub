@@ -3,12 +3,19 @@ param(
     [string]$OnnxRuntimeVersion,
     [ValidateSet("win-x64", "linux-x64", "osx-x64")]
     [string]$RuntimeIdentifier,
-    [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path,
+    [ValidateRange(1, 64)]
+    [int]$ParallelJobs = 4,
+    [string]$RepoRoot,
     [string]$SourceRoot = (Join-Path $env:TEMP "trackdub-onnxruntime-dnnl-src"),
     [string]$ArtifactsRoot = (Join-Path $env:TEMP "trackdub-onnxruntime-dnnl-artifacts")
 )
 
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($RepoRoot)) {
+    $scriptRoot = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
+    $RepoRoot = (Resolve-Path (Join-Path $scriptRoot "..\..")).Path
+}
 
 $hostArchitecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture
 if ($hostArchitecture -ne [System.Runtime.InteropServices.Architecture]::X64) {
@@ -57,7 +64,7 @@ try {
 
     if ($RuntimeIdentifier -eq "win-x64") {
         try {
-            .\build.bat --config Release --build_shared_lib --parallel --use_dnnl --skip_tests --compile_no_warning_as_error
+            .\build.bat --config Release --build_shared_lib --parallel $ParallelJobs --use_dnnl --skip_tests --compile_no_warning_as_error
         } finally {
             $env:CMAKE_POLICY_VERSION_MINIMUM = $previousPolicy
         }
@@ -104,11 +111,22 @@ try {
     }
 
     $sha = @{}
-    Get-ChildItem -LiteralPath $nativeOut -File |
-        Where-Object { $_.Name -ne ".gitkeep" } |
-        ForEach-Object {
-            $sha[$_.Name] = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
-        }
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        Get-ChildItem -LiteralPath $nativeOut -File |
+            Where-Object { $_.Name -ne ".gitkeep" } |
+            ForEach-Object {
+                $stream = [System.IO.File]::OpenRead($_.FullName)
+                try {
+                    $hashBytes = $sha256.ComputeHash($stream)
+                } finally {
+                    $stream.Dispose()
+                }
+                $sha[$_.Name] = ([BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
+            }
+    } finally {
+        $sha256.Dispose()
+    }
 
     $provenance = [ordered]@{
         package_id = "Trackdub.OnnxRuntime.Dnnl.Native"
