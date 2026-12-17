@@ -51,7 +51,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
                 .ConfigureAwait(false);
             try
             {
-                EnsureSelectedProviderMatchesRequested(provider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
+                EnsureSelectedProviderMatchesRequestedWithBootstrap(provider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
             }
             catch (InvalidOperationException ex)
             {

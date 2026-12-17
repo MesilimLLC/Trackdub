@@ -306,7 +306,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
                 .ConfigureAwait(false);
             try
             {
-                EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
+                EnsureSelectedProviderMatchesRequestedWithBootstrap(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
             }
             catch (InvalidOperationException ex)
             {
@@ -336,7 +336,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
             .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
             .ConfigureAwait(false);
-        EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
+        EnsureSelectedProviderMatchesRequestedWithBootstrap(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
 
         using var inputs = CreateMetadataDrivenInputs(sessionLease.Session.InputMetadata);
         using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> _ = sessionLease.Session.RunWithRetry(inputs.Values, maxAttempts: 1, cancellationToken: cancellationToken, provider: request.ExecutionProvider);
@@ -481,8 +481,18 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     private static void EnsureSelectedProviderMatchesRequested(
         ExecutionProviderKind requestedProvider,
         string selectedProvider,
-        bool allowPolicyProviderSelection = false,
-        string? bootstrapDetail = null)
+        bool allowPolicyProviderSelection = false) =>
+        EnsureSelectedProviderMatchesRequestedWithBootstrap(
+            requestedProvider,
+            selectedProvider,
+            allowPolicyProviderSelection,
+            bootstrapDetail: null);
+
+    private static void EnsureSelectedProviderMatchesRequestedWithBootstrap(
+        ExecutionProviderKind requestedProvider,
+        string selectedProvider,
+        bool allowPolicyProviderSelection,
+        string? bootstrapDetail)
     {
         string requestedProviderLabel = FormatProviderLabel(requestedProvider);
         bool isDnnlAppendFailure = requestedProvider == ExecutionProviderKind.Dnnl &&
