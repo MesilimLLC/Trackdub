@@ -281,7 +281,7 @@ public static partial class QwenRefinementOutputGuard
         // Capitalization is a requested correction, not evidence of a new name.
         // Protect name-like words from either text by comparing their occurrences
         // against all words in the other text, independent of capitalization.
-        HashSet<string> protectedNames = ExtractNameLikeTokens(originalText, originalProfile, cleaned)
+        HashSet<string> protectedNames = ExtractNameLikeTokens(originalText, originalProfile, otherText: null)
             .Concat(ExtractNameLikeTokens(cleaned, cleanedProfile, originalText))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> originalNames = WordTokenRegex().Matches(originalText)
@@ -328,7 +328,7 @@ public static partial class QwenRefinementOutputGuard
             .Replace(" ", string.Empty, StringComparison.Ordinal)
             .TrimEnd('.', ';', ':');
 
-    private static IReadOnlyList<string> ExtractNameLikeTokens(string text, int languageProfile, string otherText)
+    private static IReadOnlyList<string> ExtractNameLikeTokens(string text, int languageProfile, string? otherText)
     {
         MatchCollection matches = NameLikeTokenRegex().Matches(text);
         HashSet<string> stopwords = NameGuardStopwordsFor(languageProfile);
@@ -341,9 +341,10 @@ public static partial class QwenRefinementOutputGuard
                 continue;
             }
 
-            // A capitalized word that opens a sentence is not evidence of a name when the same
-            // word appears in the other text: "Open the side door." restates "open the side door".
-            if (IsSentenceInitial(text, match.Index) && WordAppears(otherText, normalized))
+            // Only the output may restate a sentence-initial capital as an ordinary word: "Open the
+            // side door." restates "open the side door". The draft's capitals still count as names,
+            // so "Mark arrived early. I mark calendars." keeps "Mark" protected.
+            if (otherText is not null && IsSentenceInitial(text, match.Index) && WordAppears(otherText, normalized))
             {
                 continue;
             }
@@ -730,13 +731,25 @@ public static partial class QwenRefinementOutputGuard
     }
 
     // A shortening may drop a script the draft used (kana removed from Japanese), but it must
-    // not introduce one and must keep at least one script the draft used.
+    // not introduce one and must keep at least one script the draft used. Dropping a script also
+    // needs evidence that the output is still the draft's language: every Han character left must
+    // come from the draft, because a Chinese rewrite of Japanese uses simplified forms the draft
+    // never had.
     private static bool TriggersScriptDrift(string draftText, string cleaned)
     {
         int draftMask = ScriptMask(draftText);
         int outputMask = ScriptMask(cleaned);
-        return (outputMask == 0 && draftMask != 0) || (outputMask & ~draftMask) != 0;
+        if ((outputMask == 0 && draftMask != 0) || (outputMask & ~draftMask) != 0)
+        {
+            return true;
+        }
+
+        return outputMask != draftMask
+            && cleaned.Any(character => IsHanCharacter(character) && !draftText.Contains(character));
     }
+
+    private static bool IsHanCharacter(char character) =>
+        (character >= '\u4E00' && character <= '\u9FFF') || (character >= '\u3400' && character <= '\u4DBF');
 
     // Function words carry a language signature that content overlap cannot: cognates like
     // "hospital"/"central" survive an es -> en rewrite, but "el"/"de" do not become "the"/"of".

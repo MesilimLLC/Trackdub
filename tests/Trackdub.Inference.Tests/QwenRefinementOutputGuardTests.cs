@@ -337,6 +337,25 @@ public sealed class QwenRefinementOutputGuardTests
     }
 
     [Fact]
+    public void EvaluateForCondensation_keeps_a_name_that_is_also_an_ordinary_word()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "Mark arrived early. I mark calendars.", "I mark calendars.", "en");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.NameNumberGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_a_chinese_rewrite_of_a_japanese_draft()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "会議は明日の正午", "会议明天中午开", "ja");
+
+        Assert.False(result.Accepted);
+    }
+
+    [Fact]
     public void EvaluateForCondensation_accepts_a_sentence_initial_word_that_restates_the_draft()
     {
         QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
