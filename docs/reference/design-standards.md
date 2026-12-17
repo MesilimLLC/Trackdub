@@ -78,6 +78,18 @@ The site uses **Tailwind CSS v4** with `@theme inline` and CSS custom properties
 | `--gold` | `oklch(0.86 0.15 82)` | | soft gold accent |
 | `--cream` | `oklch(0.965 0.024 78)` | | text on dark chapters |
 
+#### Brand mark palette
+
+The canonical Trackdub logo, app icons, favicon, and exported marks use the current maroon-forward palette. These are the source colors for `assets/branding/trackdub-logo.svg`, `assets/icon.svg`, and `assets/favicon.svg`; marketing/theme tokens above remain separate UI tokens.
+
+| Color | Hex | Role |
+|---|---|---|
+| Trackdub maroon | `#610808` | logo/icon background and primary brand red |
+| Signal orange | `#ED9235` | logo “T” accent |
+| Warm cream | `#FDF2E2` | logo wordmark, cutout, and light mark details |
+
+The previous dark ash/charcoal mark background (`#24150E`) is superseded by maroon for shipped icons and brand marks.
+
 #### Default (paper) semantic tokens
 
 | Token | Value | Role |

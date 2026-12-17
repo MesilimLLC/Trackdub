@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
-  <title id="title">Trackdub</title>
-  <!-- Autumn Harvest ash and cream; amber chroma reduced from 0.17 to 0.15. -->
-  <rect width="512" height="512" rx="112" fill="#24150E"/>
-  <path fill="#ED9235" d="M30 82H258V138H181V430H123V138H30Z"/>
+  <!-- Trackdub mark palette: maroon/red #610808, orange #ED9235, cream #FDF2E2; Autumn Harvest maroon and cream; mark background #610808; amber chroma reduced from 0.17 to 0.15. -->
   <!-- 10-unit clearance on both sides of the stepped notch. -->
-  <path fill="#FDF2E2" fill-rule="evenodd" d="M268 82H355C435 82 482 151 482 256S435 430 355 430H229V148H268Z M305 138V374H342C395 374 424 327 424 256S395 138 342 138Z"/>
+  <title id="title">Trackdub</title>
+  <rect width="512" height="512" rx="112" fill="#610808" />
+  <path fill="#ED9235" d="M37 68H283V128H191V444H129V128H37Z" />
+  <path fill="#FDF2E2" d="M294 68H338C424 68 475 143 475 256S424 444 338 444H202V139H264V384H324C381 384 413 333 413 256S381 128 324 128H294Z" />
 </svg>
