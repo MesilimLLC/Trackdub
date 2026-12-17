@@ -32,7 +32,7 @@ if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
 }
 $zip = "$OutputRoot.zip"
 
-$nativeDir = [System.IO.Path]::Combine($RepoRoot, "src", "Trackdub.OnnxRuntime.Dnnl.Native", "runtimes", $RuntimeIdentifier, "native")
+$nativeDir = [System.IO.Path]::Combine([System.IO.Path]::Combine($RepoRoot, "src", "Trackdub.OnnxRuntime.Dnnl.Native", "runtimes"), $RuntimeIdentifier, "native")
 if (-not (Test-Path $nativeDir)) {
     throw "DNNL native directory not found: $nativeDir. Run Build-OnnxRuntimeDnnlNativePackage.ps1 first."
 }
