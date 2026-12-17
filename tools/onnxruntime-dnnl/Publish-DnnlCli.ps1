@@ -105,7 +105,13 @@ finally {
 
 $zip = "$OutputRoot.zip"
 if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
-Compress-Archive -Path (Join-Path $OutputRoot "*") -DestinationPath $zip -Force
+$archiveInputs = @(Get-ChildItem -LiteralPath $OutputRoot -Force |
+    Where-Object { $_.Name -ne ".trackdub-dnnl-publish" } |
+    ForEach-Object { $_.FullName })
+if ($archiveInputs.Count -eq 0) {
+    throw "Publish output is empty: $OutputRoot"
+}
+Compress-Archive -LiteralPath $archiveInputs -DestinationPath $zip -Force
 
 Write-Output "DNNL publish output: $OutputRoot"
 Write-Output "DNNL publish zip: $zip"

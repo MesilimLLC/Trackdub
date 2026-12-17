@@ -81,14 +81,16 @@ internal static partial class OnnxExecutionSessionFactory
         InferenceSession session,
         SessionOptionsSelection selection,
         bool usedCatalogDevicePolicy,
-        bool requireExplicitProvider = false)
+        bool requireExplicitProvider = false,
+        string? modelPath = null)
     {
         if (selection.SelectedProvider is ExecutionProviderKind.Dnnl)
         {
             ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(
                 session,
                 selection,
-                requireExplicitProvider);
+                requireExplicitProvider,
+                modelPath);
             return new(effective, effective == ExecutionProviderKind.Cpu
                 ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
                 : null);
@@ -117,7 +119,8 @@ internal static partial class OnnxExecutionSessionFactory
         ExecutionProviderKind optionsSelectedProvider,
         bool usedCatalogDevicePolicy,
         bool cpuFallbackDisabled = false,
-        bool requireExplicitProvider = false)
+        bool requireExplicitProvider = false,
+        string? modelPath = null)
     {
         // DNNL can append successfully while ORT places unsupported graph nodes on CPU.
         if (optionsSelectedProvider is ExecutionProviderKind.Dnnl)
@@ -125,7 +128,8 @@ internal static partial class OnnxExecutionSessionFactory
             ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(
                 session,
                 cpuFallbackDisabled,
-                requireExplicitProvider);
+                requireExplicitProvider,
+                modelPath);
             return new(effective, effective == ExecutionProviderKind.Cpu
                 ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
                 : null);
@@ -207,11 +211,12 @@ internal static partial class OnnxExecutionSessionFactory
     private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(
         InferenceSession session,
         SessionOptionsSelection selection,
-        bool requireExplicitProvider)
+        bool requireExplicitProvider,
+        string? modelPath)
     {
         if (requireExplicitProvider && !selection.CpuFallbackDisabled)
         {
-            return ResolveRequiredDnnlPlacement(session);
+            return ResolveRequiredDnnlPlacement(session, modelPath);
         }
 
         return ResolveDnnlPlacement(
@@ -223,11 +228,12 @@ internal static partial class OnnxExecutionSessionFactory
     private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(
         InferenceSession session,
         bool cpuFallbackDisabled,
-        bool requireExplicitProvider)
+        bool requireExplicitProvider,
+        string? modelPath)
     {
         if (requireExplicitProvider && !cpuFallbackDisabled)
         {
-            return ResolveRequiredDnnlPlacement(session);
+            return ResolveRequiredDnnlPlacement(session, modelPath);
         }
 
         return ResolveDnnlPlacement(
@@ -236,17 +242,30 @@ internal static partial class OnnxExecutionSessionFactory
             cpuFallbackDisabled);
     }
 
-    private static ExecutionProviderKind ResolveRequiredDnnlPlacement(InferenceSession session)
+    private static ExecutionProviderKind ResolveRequiredDnnlPlacement(
+        InferenceSession session,
+        string? modelPath)
     {
         IReadOnlyList<string?>? inputDevices = ReadDnnlInputDeviceEpNames(session);
-        if (inputDevices is null || (inputDevices.Count > 0 && inputDevices.All(static name => name is null)))
+        if (inputDevices is not null && inputDevices.Count > 0
+            && inputDevices.Any(DnnlOrtProbe.IsDnnlExecutionProviderName))
         {
-            return DnnlReadinessProbe.IsNodePlacementVerified()
-                ? ExecutionProviderKind.Dnnl
-                : ExecutionProviderKind.Cpu;
+            return ExecutionProviderKind.Dnnl;
         }
 
-        return inputDevices.Any(DnnlOrtProbe.IsDnnlExecutionProviderName)
+        if (inputDevices is not null
+            && inputDevices.Count > 0
+            && inputDevices.All(static name => name is not null))
+        {
+            return ExecutionProviderKind.Cpu;
+        }
+
+        // Metadata is unavailable for this build/graph. The process-wide probe proves the
+        // provider works; the target model must additionally be loadable with CPU fallback
+        // disabled before a required DNNL load can claim it.
+        return !string.IsNullOrWhiteSpace(modelPath)
+            && DnnlReadinessProbe.IsNodePlacementVerified()
+            && DnnlReadinessProbe.IsModelNodePlacementVerified(modelPath)
             ? ExecutionProviderKind.Dnnl
             : ExecutionProviderKind.Cpu;
     }

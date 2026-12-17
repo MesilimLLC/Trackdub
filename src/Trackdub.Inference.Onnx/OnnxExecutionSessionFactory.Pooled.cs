@@ -98,7 +98,8 @@ internal static partial class OnnxExecutionSessionFactory
                 optionsSelection.Tuning);
             key = WithWeightStreamingBudget(key, optionsSelection.SelectedProvider, weightStreamingBudget);
 
-            if (request.AllowTrtInitFallback && optionsSelection.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
+            if (request.AllowTrtInitFallback && !request.RequireProvider &&
+                optionsSelection.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
             {
                 // TRT RTX init can still fall back to DirectML/CPU inside the pool factory, after this
                 // key is admitted; reserve for the fallback provider, not TRT RTX's measured factor.
@@ -162,7 +163,7 @@ internal static partial class OnnxExecutionSessionFactory
                                     DevicePolicy = devicePolicy,
                                     AdditionalTrtOptions = request.AdditionalTrtOptions,
                                     SessionFactory = request.SessionFactory,
-                                    AllowTrtInitFallback = request.AllowTrtInitFallback,
+                                    AllowTrtInitFallback = request.AllowTrtInitFallback && !request.RequireProvider,
                                 },
                                 ct);
                         leaseSelection = selection;
@@ -188,7 +189,8 @@ internal static partial class OnnxExecutionSessionFactory
                 poolLease.Session,
                 leaseSelection,
                 useCatalogDevicePolicy,
-                request.HasExplicitProviderPreference).Provider;
+                request.RequireProvider,
+                create.ModelPath).Provider;
             string selectedProvider = ProviderNames.FormatProviderLabel(effectiveProvider);
             string? epFallbackReason = BuildSessionOptionsFallbackReason(request.Provider, effectiveProvider, leaseSelection);
             string? bootstrapDetail = FormatBootstrapDetail(create.BootstrapResult.Detail, epFallbackReason);
@@ -356,7 +358,8 @@ internal static partial class OnnxExecutionSessionFactory
         // errors) after the pre-flight passed. Walk the same DirectML (Windows) then CPU chain the
         // single-session path uses, recording why each provider was abandoned.
         List<ExecutionProviderKind> attempts = [selectedProviderKind];
-        if (request.AllowTrtInitFallback && selectedProviderKind is ExecutionProviderKind.TensorRTRtx)
+        if (request.AllowTrtInitFallback && !request.RequireProvider &&
+            selectedProviderKind is ExecutionProviderKind.TensorRTRtx)
         {
             attempts.AddRange(EnumerateTrtInitFallbackProviders());
         }

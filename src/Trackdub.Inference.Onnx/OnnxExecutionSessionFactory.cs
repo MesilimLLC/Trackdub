@@ -210,13 +210,15 @@ internal static partial class OnnxExecutionSessionFactory
             pair.Selections.Encoder.SelectedProvider,
             ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Encoder.SelectedProvider),
             pair.Selections.Encoder.CpuFallbackDisabled,
-            pair.RequireProvider);
+            pair.RequireProvider,
+            pair.EncoderModelPath);
         EffectiveProviderResolution decoderResolution = ResolveEffectiveProviderSelectionFromSession(
             pair.DecoderSession,
             pair.Selections.Decoder.SelectedProvider,
             ProviderNames.ShouldUseCatalogDevicePolicy(pair.Bootstrap.DevicePolicy, pair.Selections.Decoder.SelectedProvider),
             pair.Selections.Decoder.CpuFallbackDisabled,
-            pair.RequireProvider);
+            pair.RequireProvider,
+            pair.DecoderModelPath);
         ExecutionProviderKind encoderEffective = encoderResolution.Provider;
         ExecutionProviderKind decoderEffective = decoderResolution.Provider;
         ExecutionProviderKind resolvedSelectedProvider = ResolveSharedSelectedProvider(
@@ -243,6 +245,8 @@ internal static partial class OnnxExecutionSessionFactory
         public required InferenceSession EncoderSession { get; init; }
         public required InferenceSession DecoderSession { get; init; }
         public bool RequireProvider { get; init; }
+        public string? EncoderModelPath { get; init; }
+        public string? DecoderModelPath { get; init; }
     }
 
     private static async Task<(SessionPoolKey EncoderKey, SessionPoolKey DecoderKey)> BuildDualPooledKeysAsync(

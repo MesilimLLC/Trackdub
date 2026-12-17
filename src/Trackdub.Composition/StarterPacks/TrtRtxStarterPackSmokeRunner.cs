@@ -116,9 +116,19 @@ public static class TrtRtxStarterPackSmokeRunner
             cancellationToken.ThrowIfCancellationRequested();
 
             BenchmarkModelCandidate candidate;
-            if (!string.IsNullOrWhiteSpace(target.CachedModelPath)
-                && File.Exists(target.CachedModelPath))
+            if (!string.IsNullOrWhiteSpace(target.CachedModelPath))
             {
+                if (!File.Exists(target.CachedModelPath))
+                {
+                    skipped++;
+                    AddResult(new TrtRtxStarterPackSmokeTargetResult(
+                        target.Label,
+                        target.ModelReference,
+                        TrtRtxStarterPackSmokeTargetStatus.Skipped,
+                        $"Cached artifact '{target.CachedModelPath}' is no longer available."));
+                    continue;
+                }
+
                 // Matrix discovery resolves the cached artifact; do not let ResolveSingle
                 // switch back to a source-tree copy of the same variant.
                 candidate = new BenchmarkModelCandidate(
@@ -127,7 +137,7 @@ public static class TrtRtxStarterPackSmokeRunner
                     ModelPath: target.CachedModelPath,
                     VariantAlias: target.Variant ?? "default",
                     ResolutionNote: $"Resolved cached target '{target.Label}' from the local cache.",
-                    RootDirectory: target.CachedRootDirectory);
+                    RootDirectory: target.CachedRootDirectory ?? modelCacheDirectory);
             }
             else
             {

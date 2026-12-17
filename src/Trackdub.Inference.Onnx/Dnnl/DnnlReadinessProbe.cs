@@ -71,6 +71,34 @@ public sealed class DnnlReadinessProbe : IDnnlReadinessProbe
     /// </summary>
     internal static bool IsNodePlacementVerified() => nodePlacementVerified.Value;
 
+    /// <summary>
+    /// Creates the requested target model with CPU EP fallback disabled. Success is target-specific
+    /// evidence that oneDNN can host the graph; failure means the graph needs CPU fallback (or the
+    /// provider is unavailable). Used only when ORT exposes no input-device metadata.
+    /// </summary>
+    internal static bool IsModelNodePlacementVerified(string modelPath)
+    {
+        try
+        {
+            using var options = new SessionOptions();
+            if (!DnnlSessionOptionsExtensions.TryAppendDnnlProvider(options, out _))
+            {
+                return false;
+            }
+
+            options.AddSessionConfigEntry("session.disable_cpu_ep_fallback", "1");
+            using var session = new InferenceSession(modelPath, options);
+            return true;
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException
+            or InvalidOperationException
+            or DllNotFoundException
+            or EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
     private static bool ComputeNodePlacementVerified()
     {
         try
