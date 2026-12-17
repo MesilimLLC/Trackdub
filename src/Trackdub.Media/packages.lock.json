@@ -40,6 +40,7 @@
       "trackdub.licensing": {
         "type": "Project"
       }
-    }
+    },
+    "net11.0/win-x64": {}
   }
 }
