@@ -77,7 +77,8 @@ public sealed class DnnlReadinessProbe : IDnnlReadinessProbe
     /// evidence that oneDNN can host the graph; failure means the graph needs CPU fallback (or the
     /// provider is unavailable). Used only when ORT exposes no input-device metadata.
     /// </summary>
-    private static readonly ConcurrentDictionary<string, bool> modelNodePlacementVerified = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, bool> modelNodePlacementVerified = new(
+        OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     internal static bool IsModelNodePlacementVerified(string modelPath)
     {
