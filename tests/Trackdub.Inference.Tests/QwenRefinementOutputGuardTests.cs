@@ -349,6 +349,7 @@ public sealed class QwenRefinementOutputGuardTests
     [Theory]
     [InlineData("Do not smoke, drink water daily.", "Do not drink water.")]
     [InlineData("Do not open the door, close the door, open the window.", "Open the door.")]
+    [InlineData("Do not open the main door. The main door is open.", "Open the main door.")]
     public void EvaluateForCondensation_rejects_a_candidate_that_reintroduces_a_negated_action(string draft, string output)
     {
         QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(draft, output, "en");

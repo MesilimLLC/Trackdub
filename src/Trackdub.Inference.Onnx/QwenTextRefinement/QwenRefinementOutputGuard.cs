@@ -970,8 +970,11 @@ public static partial class QwenRefinementOutputGuard
         // Polarity is judged per output clause: a negator elsewhere in the output does not keep
         // this clause's negation, and a clause that drops its negator while restating the
         // negated content is a flip.
-        List<(HashSet<string> Words, bool Negated)> outputClauses = SplitClauses(cleaned, clauseBreaks, subjects)
-            .Select(clause => (ContentWords(string.Join(' ', clause), languageProfile), clause.Any(word => negators.Contains(word))))
+        List<(HashSet<string> Words, bool Negated, List<string> Tokens)> outputClauses = SplitClauses(cleaned, clauseBreaks, subjects)
+            .Select(clause => (ContentWords(string.Join(' ', clause), languageProfile), clause.Any(word => negators.Contains(word)), clause))
+            .ToList();
+        List<List<string>> draftAffirmativeClauses = SplitClauses(draftText, clauseBreaks, subjects)
+            .Where(clause => !clause.Any(negators.Contains))
             .ToList();
         List<HashSet<string>> draftAffirmative = SplitClauses(draftText, clauseBreaks, subjects)
             .Where(clause => !clause.Any(negators.Contains))
@@ -991,7 +994,7 @@ public static partial class QwenRefinementOutputGuard
             if (scope.Governed.Count >= 2
                 && outputClauses.Any(clause => !clause.Negated
                     && clause.Words.IsSupersetOf(scope.Governed)
-                    && !draftAffirmative.Any(words => clause.Words.IsSubsetOf(words))))
+                    && !RetainsDraftClause(draftAffirmativeClauses, clause.Tokens)))
             {
                 return true;
             }
@@ -1014,6 +1017,21 @@ public static partial class QwenRefinementOutputGuard
         }
 
         return false;
+    }
+
+    // Exempts only wording the draft actually kept: the output's tokens must appear contiguously in
+    // a draft affirmative clause. Matching word sets alone would accept an imperative reversal
+    // ("Open the main door.") of "The main door is open.".
+    private static bool RetainsDraftClause(List<List<string>> draftClauses, List<string> outputTokens)
+    {
+        if (outputTokens.Count == 0)
+        {
+            return false;
+        }
+
+        return draftClauses.Any(draft =>
+            Enumerable.Range(0, Math.Max(0, draft.Count - outputTokens.Count + 1))
+                .Any(start => draft.Skip(start).Take(outputTokens.Count).SequenceEqual(outputTokens)));
     }
 
     // The target language and the draft's dominant language both contribute. A draft in the
