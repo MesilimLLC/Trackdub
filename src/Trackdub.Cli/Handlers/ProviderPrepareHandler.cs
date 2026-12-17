@@ -120,6 +120,7 @@ internal static class ProviderPrepareHandler
             ExecutionProviderKind.Qnn => settings.QualcommQnnLicenseAccepted,
             ExecutionProviderKind.OpenVinoCatalog => settings.IntelOpenVinoLicenseAccepted,
             ExecutionProviderKind.VitisAi or ExecutionProviderKind.Migraphx => settings.AmdRyzenAiLicenseAccepted,
+            ExecutionProviderKind.AmdGpu => settings.AmdGpuLicenseAccepted,
             _ => false,
         };
 
@@ -132,6 +133,7 @@ internal static class ProviderPrepareHandler
                 ExecutionProviderKind.OpenVinoCatalog => settings with { IntelOpenVinoLicenseAccepted = true },
                 ExecutionProviderKind.VitisAi or ExecutionProviderKind.Migraphx =>
                     settings with { AmdRyzenAiLicenseAccepted = true },
+                ExecutionProviderKind.AmdGpu => settings with { AmdGpuLicenseAccepted = true },
                 _ => settings,
             };
             await settingsService.SaveAsync(settings, cancellationToken).ConfigureAwait(false);
@@ -148,6 +150,7 @@ internal static class ProviderPrepareHandler
         ExecutionProviderKind.OpenVinoCatalog => StarterPackGpuRuntimeKind.IntelOpenVino,
         ExecutionProviderKind.VitisAi => StarterPackGpuRuntimeKind.AmdVitisAi,
         ExecutionProviderKind.Migraphx => StarterPackGpuRuntimeKind.AmdMigraphx,
+        ExecutionProviderKind.AmdGpu => StarterPackGpuRuntimeKind.AmdGpu,
         _ => null,
     };
 
@@ -164,6 +167,8 @@ internal static class ProviderPrepareHandler
                 HeadlessPersistedEpLicenses.PersistIntelOpenVinoAcceptanceAsync(storagePaths, cancellationToken),
             ExecutionProviderKind.VitisAi or ExecutionProviderKind.Migraphx =>
                 HeadlessPersistedEpLicenses.PersistAmdRyzenAiAcceptanceAsync(storagePaths, cancellationToken),
+            ExecutionProviderKind.AmdGpu =>
+                HeadlessPersistedEpLicenses.PersistAmdGpuAcceptanceAsync(storagePaths, cancellationToken),
             _ => Task.CompletedTask,
         };
 

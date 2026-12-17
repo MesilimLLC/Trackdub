@@ -55,7 +55,7 @@ public sealed class CachedModelSmokeCatalogTests : IDisposable
               "benchmark_entry": "onnx/model.onnx",
               "variants": [
                 { "alias": "fp16", "entry_path": "onnx/model_fp16.onnx", "supported_providers": ["cpu"] },
-                { "alias": "fp16-default", "entry_path": "onnx/model.onnx", "is_default": true }
+                { "alias": "fp16-default", "entry_path": "onnx/model.onnx", "is_default": true, "supported_providers": ["cpu"] }
               ]
             },
             {
@@ -177,6 +177,29 @@ public sealed class CachedModelSmokeCatalogTests : IDisposable
         IReadOnlyList<TrtRtxSmokeCatalog.Target> noMatch =
             CachedModelSmokeCatalog.Discover(registry, _cacheDirectory, modelFilter: ["does-not-match"]);
         Assert.Empty(noMatch);
+
+        IReadOnlyList<TrtRtxSmokeCatalog.Target> sharedPathAlias =
+            CachedModelSmokeCatalog.Discover(registry, _cacheDirectory, variantFilter: ["fp16-default"]);
+        TrtRtxSmokeCatalog.Target sharedPathTarget = Assert.Single(sharedPathAlias);
+        Assert.Equal("fp16-default", sharedPathTarget.Variant);
+    }
+
+    [Fact]
+    public void DiscoverForProvider_AppliesIsDefaultVariantSupportToSyntheticDefault()
+    {
+        BundledModelManifestRegistry registry = BundledModelManifestRegistry.Load(_manifestPath);
+
+        IReadOnlyList<CachedSmokeProviderTarget> trtTargets =
+            CachedModelSmokeCatalog.DiscoverForProvider(
+                registry,
+                _cacheDirectory,
+                ExecutionProviderKind.TensorRTRtx);
+
+        CachedSmokeProviderTarget defaultTarget = Assert.Single(
+            trtTargets,
+            target => target.Target.Variant is null);
+        Assert.NotNull(defaultTarget.SkipReason);
+        Assert.Contains("tensorrt", defaultTarget.SkipReason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

@@ -131,6 +131,18 @@ public static class TrtRtxStarterPackSmokeRunner
                 continue;
             }
 
+            // Matrix discovery resolves the cached artifact; do not let ResolveSingle switch
+            // back to a source-tree copy of the same variant.
+            if (!string.IsNullOrWhiteSpace(target.CachedModelPath)
+                && File.Exists(target.CachedModelPath))
+            {
+                candidate = candidate with
+                {
+                    ModelPath = target.CachedModelPath,
+                    RootDirectory = target.CachedRootDirectory ?? candidate.RootDirectory,
+                };
+            }
+
             BundledModelManifestEntry? entry = registry!.Entries.FirstOrDefault(
                 model => model.ModelId.Equals(target.ModelReference, StringComparison.OrdinalIgnoreCase));
             if (entry is null)

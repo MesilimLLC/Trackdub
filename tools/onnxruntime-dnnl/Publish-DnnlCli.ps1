@@ -22,7 +22,11 @@ if (-not $OutputRoot) {
     $OutputRoot = Join-Path ([System.IO.Path]::GetTempPath()) "trackdub-dnnl-$RuntimeIdentifier"
 }
 
-$OutputRoot = [System.IO.Path]::GetFullPath($OutputRoot)
+$OutputRoot = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutputRoot)
+$OutputRoot = $OutputRoot.TrimEnd([char[]]@([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar))
+if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
+    throw "-OutputRoot is invalid."
+}
 $zip = "$OutputRoot.zip"
 
 $nativeDir = Join-Path $RepoRoot "src\Trackdub.OnnxRuntime.Dnnl.Native\runtimes\$RuntimeIdentifier\native"
@@ -47,10 +51,30 @@ elseif (-not (Get-ChildItem -LiteralPath $nativeDir -File -ErrorAction SilentlyC
     throw "DNNL native directory is empty: $nativeDir"
 }
 
+if (Test-Path -LiteralPath $OutputRoot -PathType Leaf) {
+    throw "-OutputRoot exists and is not a directory: $OutputRoot"
+}
+
+$outputRootMarker = Join-Path $OutputRoot ".trackdub-dnnl-publish"
 if (Test-Path -LiteralPath $OutputRoot) {
+    $resolvedOutputRoot = (Resolve-Path -LiteralPath $OutputRoot).Path
+    $resolvedOutputRoot = $resolvedOutputRoot.TrimEnd([char[]]@([System.IO.Path]::DirectorySeparatorChar, [System.IO.Path]::AltDirectorySeparatorChar))
+    $pathRoot = [System.IO.Path]::GetPathRoot($resolvedOutputRoot)
+    $homeFull = [System.IO.Path]::GetFullPath($HOME)
+    $repoFull = [System.IO.Path]::GetFullPath($RepoRoot)
+    if ($resolvedOutputRoot -eq $pathRoot -or $resolvedOutputRoot -eq $homeFull) {
+        throw "-OutputRoot must not be a filesystem root or the home directory."
+    }
+    if ($resolvedOutputRoot -eq $repoFull -or $repoFull.StartsWith($resolvedOutputRoot + [System.IO.Path]::DirectorySeparatorChar)) {
+        throw "-OutputRoot must not be or contain the repository."
+    }
+    if (-not (Test-Path -LiteralPath $outputRootMarker -PathType Leaf)) {
+        throw "-OutputRoot exists but is not a previous DNNL publish directory. Choose another path or delete it manually."
+    }
     Remove-Item -LiteralPath $OutputRoot -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
+New-Item -ItemType File -Force -Path $outputRootMarker | Out-Null
 
 $publishArgs = @(
     "publish",
@@ -95,7 +119,7 @@ function Assert-SafeRemotePath([string]$Name, [string]$Value) {
     if ([string]::IsNullOrWhiteSpace($Value)) {
         throw "-Deploy requires -RemoteDir and -RemoteZip."
     }
-    if ($Value -match '[&|;<>^"`$%]') {
+    if ($Value -match '[&|;<>^"`$%!\x00-\x1F\x7F]') {
         throw "$Name contains characters that are not allowed in a remote CMD path."
     }
 }

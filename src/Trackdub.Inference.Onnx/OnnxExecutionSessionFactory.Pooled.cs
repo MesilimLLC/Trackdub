@@ -187,7 +187,8 @@ internal static partial class OnnxExecutionSessionFactory
             ExecutionProviderKind effectiveProvider = ResolveEffectiveProviderSelectionFromSession(
                 poolLease.Session,
                 leaseSelection,
-                useCatalogDevicePolicy).Provider;
+                useCatalogDevicePolicy,
+                request.HasExplicitProviderPreference).Provider;
             string selectedProvider = ProviderNames.FormatProviderLabel(effectiveProvider);
             string? epFallbackReason = BuildSessionOptionsFallbackReason(request.Provider, effectiveProvider, leaseSelection);
             string? bootstrapDetail = FormatBootstrapDetail(create.BootstrapResult.Detail, epFallbackReason);

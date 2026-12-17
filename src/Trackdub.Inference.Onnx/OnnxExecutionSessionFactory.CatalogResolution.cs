@@ -80,11 +80,15 @@ internal static partial class OnnxExecutionSessionFactory
     internal static EffectiveProviderResolution ResolveEffectiveProviderSelectionFromSession(
         InferenceSession session,
         SessionOptionsSelection selection,
-        bool usedCatalogDevicePolicy)
+        bool usedCatalogDevicePolicy,
+        bool requireExplicitProvider = false)
     {
         if (selection.SelectedProvider is ExecutionProviderKind.Dnnl)
         {
-            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(session, selection);
+            ExecutionProviderKind effective = ResolveDnnlEffectiveProviderFromSession(
+                session,
+                selection,
+                requireExplicitProvider);
             return new(effective, effective == ExecutionProviderKind.Cpu
                 ? "oneDNN placement was not confirmed by ORT input-device metadata or the oneDNN node-placement smoke; reporting CPU conservatively."
                 : null);
@@ -198,11 +202,32 @@ internal static partial class OnnxExecutionSessionFactory
 
     private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(
         InferenceSession session,
-        SessionOptionsSelection selection) =>
-        ResolveDnnlPlacement(
-            ReadDnnlInputDeviceEpNames(session),
+        SessionOptionsSelection selection,
+        bool requireExplicitProvider)
+    {
+        IReadOnlyList<string?>? inputDevices = ReadDnnlInputDeviceEpNames(session);
+        if (requireExplicitProvider && !selection.CpuFallbackDisabled)
+        {
+            // A required DNNL load must not be rejected just because this legacy build exposes
+            // no input-device metadata. The strict oneDNN node-placement smoke is the only
+            // available evidence there, so honor it instead of reporting a confirmed CPU.
+            if (inputDevices is null || (inputDevices.Count > 0 && inputDevices.All(static name => name is null)))
+            {
+                return DnnlReadinessProbe.IsNodePlacementVerified()
+                    ? ExecutionProviderKind.Dnnl
+                    : ExecutionProviderKind.Cpu;
+            }
+
+            return inputDevices.Any(DnnlOrtProbe.IsDnnlExecutionProviderName)
+                ? ExecutionProviderKind.Dnnl
+                : ExecutionProviderKind.Cpu;
+        }
+
+        return ResolveDnnlPlacement(
+            inputDevices,
             DnnlReadinessProbe.IsNodePlacementVerified,
             selection);
+    }
 
     /// <summary>
     /// EP names ORT reports for the graph inputs. Null means this build exposes no usable input-device

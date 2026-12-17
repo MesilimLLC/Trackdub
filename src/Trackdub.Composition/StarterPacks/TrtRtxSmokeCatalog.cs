@@ -11,7 +11,12 @@ public static class TrtRtxSmokeCatalog
 {
     public const string ScopeName = "trt-rtx-smoke";
 
-    public sealed record Target(string ModelReference, string? Variant, string Label);
+    public sealed record Target(
+    string ModelReference,
+    string? Variant,
+    string Label,
+    string? CachedModelPath = null,
+    string? CachedRootDirectory = null);
 
     /// <summary>
     /// Starter-pack GPU models where TRT RTX smoke is worth attempting.

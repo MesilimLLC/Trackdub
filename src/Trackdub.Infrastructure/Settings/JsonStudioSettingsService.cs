@@ -44,6 +44,31 @@ public sealed class JsonStudioSettingsService(
         }
     }
 
+    /// <summary>
+    /// Atomically reads, modifies, and publishes settings while holding the shared settings file
+    /// lock across the whole operation. Use this for read-modify-write updates (such as license
+    /// acceptance) so concurrent processes cannot overwrite each other's changes.
+    /// </summary>
+    public async Task<StudioSettings> UpdateAsync(
+        Func<StudioSettings, StudioSettings> update,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+
+        using FileStream saveLock = await LocalModelCacheRecordStore.AcquireFileLockAsync(
+            storagePaths.SettingsPath + ".lock", cancellationToken).ConfigureAwait(false);
+        Directory.CreateDirectory(storagePaths.RootDirectory);
+
+        StudioSettings current = await LoadAndPublishAsync(cancellationToken).ConfigureAwait(false);
+        StudioSettings updated = Normalize(update(current));
+        updated = updated with
+        {
+            DefaultModelCacheDirectory = ResolveSavedModelCacheDirectory(updated.DefaultModelCacheDirectory),
+        };
+        await SaveUnderLockAsync(updated, cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
     private async Task<StudioSettings> LoadAndPublishAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(storagePaths.SettingsPath))
@@ -84,8 +109,12 @@ public sealed class JsonStudioSettingsService(
         // interleave: each publishes its own content after its matching migration.
         using FileStream saveLock = await LocalModelCacheRecordStore.AcquireFileLockAsync(
             storagePaths.SettingsPath + ".lock", cancellationToken).ConfigureAwait(false);
-        Directory.CreateDirectory(storagePaths.RootDirectory);
+        await SaveUnderLockAsync(normalized, cancellationToken).ConfigureAwait(false);
+    }
 
+    private async Task SaveUnderLockAsync(StudioSettings normalized, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(storagePaths.RootDirectory);
         string tempPath = $"{storagePaths.SettingsPath}.{Guid.NewGuid():N}.tmp";
         try
         {

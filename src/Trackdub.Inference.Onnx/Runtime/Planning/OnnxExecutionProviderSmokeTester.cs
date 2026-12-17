@@ -496,10 +496,6 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     {
         string requestedProviderLabel = FormatProviderLabel(requestedProvider);
         bool isDnnlAppendFailure = requestedProvider == ExecutionProviderKind.Dnnl &&
-            string.Equals(
-                selectedProvider,
-                FormatProviderLabel(ExecutionProviderKind.Cpu),
-                StringComparison.OrdinalIgnoreCase) &&
             bootstrapDetail?.Contains("AppendExecutionProvider_Dnnl failed", StringComparison.OrdinalIgnoreCase) == true;
         if (isDnnlAppendFailure)
         {

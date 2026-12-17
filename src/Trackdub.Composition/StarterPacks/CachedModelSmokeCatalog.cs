@@ -67,13 +67,6 @@ public static class CachedModelSmokeCatalog
                     continue;
                 }
 
-                // The cache resolver inserts the declared default first; keep it when a
-                // manifest variant points at the same artifact.
-                if (!seenPaths.Add(candidate.ModelPath))
-                {
-                    continue;
-                }
-
                 string variant = string.IsNullOrWhiteSpace(candidate.VariantAlias)
                     ? "default"
                     : candidate.VariantAlias;
@@ -82,21 +75,44 @@ public static class CachedModelSmokeCatalog
                     continue;
                 }
 
-                string? skipReason = null;
-                if (provider is ExecutionProviderKind providerKind
-                    && variantsByAlias.TryGetValue(variant, out BundledModelManifestVariant? manifestVariant)
-                    && !RuntimeProviderTokenCompatibility.IsVariantSupportedForProvider(
-                        manifestVariant.SupportedProviders,
-                        providerKind))
+                // The cache resolver inserts the declared default first; keep it when a
+                // manifest variant points at the same artifact. Filtering first ensures a
+                // requested alias sharing the default's path can still be selected.
+                if (!seenPaths.Add(candidate.ModelPath))
                 {
-                    skipReason = $"variant '{variant}' is not supported by provider '{providerKind}'";
+                    continue;
+                }
+
+                string? skipReason = null;
+                if (provider is ExecutionProviderKind providerKind)
+                {
+                    BundledModelManifestVariant? manifestVariant = null;
+                    if (variantsByAlias.TryGetValue(variant, out BundledModelManifestVariant? namedVariant))
+                    {
+                        manifestVariant = namedVariant;
+                    }
+                    else if (variant == "default")
+                    {
+                        manifestVariant = entry.Variants.FirstOrDefault(candidateVariant =>
+                            candidateVariant.IsDefault);
+                    }
+
+                    if (manifestVariant is not null
+                        && !RuntimeProviderTokenCompatibility.IsVariantSupportedForProvider(
+                            manifestVariant.SupportedProviders,
+                            providerKind))
+                    {
+                        skipReason = $"variant '{variant}' is not supported by provider '{providerKind}'";
+                    }
                 }
 
                 targets.Add(new CachedSmokeProviderTarget(
                     new TrtRtxSmokeCatalog.Target(
                         entry.ModelId,
                         variant == "default" ? null : variant,
-                        $"{entry.ModelId}@{variant}"),
+                        $"{entry.ModelId}@{variant}",
+                        candidate.ModelPath,
+                        candidate.RootDirectory),
                     skipReason));
             }
         }
