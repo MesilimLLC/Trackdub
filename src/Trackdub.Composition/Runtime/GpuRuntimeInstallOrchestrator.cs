@@ -17,7 +17,9 @@ public sealed class GpuRuntimeInstallOrchestrator(
     IOpenVinoCatalogReadinessProbe? openVinoReadinessProbe = null,
     IQnnCatalogReadinessProbe? qnnReadinessProbe = null,
     IVitisAiCatalogReadinessProbe? vitisAiReadinessProbe = null,
-    IMigraphxReadinessProbe? migraphxReadinessProbe = null) : IGpuRuntimeInstallOrchestrator
+    IMigraphxReadinessProbe? migraphxReadinessProbe = null,
+    IAmdGpuCatalogEpInstaller? amdGpuInstaller = null,
+    IAmdGpuCatalogReadinessProbe? amdGpuReadinessProbe = null) : IGpuRuntimeInstallOrchestrator
 {
     // Invalidates the shared (process-wide singleton) readiness cache for a probe after a
     // state-changing install so a later status/list/verification re-probe observes the freshly
@@ -63,6 +65,8 @@ public sealed class GpuRuntimeInstallOrchestrator(
             StarterPackGpuRuntimeKind.QualcommQnn => await InstallQnnAsync(progress, cancellationToken)
                 .ConfigureAwait(false),
             StarterPackGpuRuntimeKind.AmdVitisAi => await InstallVitisAiAsync(progress, cancellationToken)
+                .ConfigureAwait(false),
+            StarterPackGpuRuntimeKind.AmdGpu => await InstallAmdGpuAsync(progress, cancellationToken)
                 .ConfigureAwait(false),
             StarterPackGpuRuntimeKind.WindowsMlCatalogBundle => await InstallCertifiedCatalogBundleAsync(
                 progress,
@@ -209,6 +213,33 @@ public sealed class GpuRuntimeInstallOrchestrator(
         return new GpuRuntimeInstallResult(
             Succeeded: false,
             FailureDetail: result.FailureDetail ?? "AMD VitisAI install failed.");
+    }
+
+    private async Task<GpuRuntimeInstallResult> InstallAmdGpuAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken)
+    {
+        if (amdGpuInstaller is null)
+        {
+            return new GpuRuntimeInstallResult(
+                Succeeded: false,
+                FailureDetail: "AMD GPU installer is unavailable in this build.");
+        }
+
+        progress.Report("Installing AMD GPU runtime from the Windows ML catalog…");
+        WinMlCatalogEpInstallResult result = await amdGpuInstaller
+            .EnsureInstalledAsync(progress, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (result.Succeeded)
+        {
+            InvalidateReadinessCache(amdGpuReadinessProbe);
+            return new GpuRuntimeInstallResult(Succeeded: true, Detail: "AMD GPU runtime is installed.");
+        }
+
+        return new GpuRuntimeInstallResult(
+            Succeeded: false,
+            FailureDetail: result.FailureDetail ?? "AMD GPU install failed.");
     }
 
     private async Task<GpuRuntimeInstallResult> InstallCertifiedCatalogBundleAsync(

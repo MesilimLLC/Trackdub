@@ -606,6 +606,37 @@ public sealed class WindowsMlProviderRegistrationPolicyTests
         Assert.Equal(WindowsMlBootstrapMode.EnsureAllCertifiedCatalog, bulk.Mode);
     }
 
+    [Fact]
+    public async Task RegisterForReadinessAsync_AmdGpuRoutesToCatalogExecutionProvider()
+    {
+        int installedCertifiedCalls = 0;
+        int ensureAllCalls = 0;
+        var policy = new WindowsMlProviderRegistrationPolicy(
+            registerInstalledCertifiedAsync: _ =>
+            {
+                installedCertifiedCalls++;
+                return Task.FromResult(new WindowsMlBootstrapResult(
+                    WindowsMlBootstrapMode.RegisterInstalledCertified,
+                    Succeeded: true));
+            },
+            ensureAndRegisterCertifiedAsync: _ =>
+            {
+                ensureAllCalls++;
+                return Task.FromResult(new WindowsMlBootstrapResult(
+                    WindowsMlBootstrapMode.EnsureAllCertifiedCatalog,
+                    Succeeded: true));
+            });
+
+        WindowsMlProviderRegistrationResult result = await policy
+            .RegisterForReadinessAsync(ExecutionProviderKind.AmdGpu, CancellationToken.None);
+
+        Assert.Equal(1, installedCertifiedCalls);
+        Assert.Equal(0, ensureAllCalls);
+        Assert.True(result.RegistrationSucceeded);
+        Assert.NotNull(result.Session);
+        Assert.Equal(WindowsMlProviderRegistrationRoute.CatalogExecutionProvider, result.Session!.Route);
+    }
+
     private static WindowsMlProviderRegistrationPolicy CreateFailingDirectMlCatalogPolicy() =>
         new(
             registerInstalledCertifiedAsync: _ =>

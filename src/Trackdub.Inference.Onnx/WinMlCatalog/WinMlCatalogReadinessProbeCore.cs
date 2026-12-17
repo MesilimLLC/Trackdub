@@ -263,3 +263,38 @@ public sealed class VitisAiCatalogReadinessProbe : IVitisAiCatalogReadinessProbe
             IsRegisteredWithOrt: false,
             Detail: "Vitis AI catalog EP is supported on Windows only.");
 }
+
+public sealed class AmdGpuCatalogReadinessProbe : IAmdGpuCatalogReadinessProbe
+{
+    public Task<WinMlCatalogReadinessReport> ProbeAsync(
+        bool allowProviderDownloads,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+#if WINDOWS
+        if (OperatingSystem.IsWindows())
+        {
+            return WinMlCatalogReadinessProbeCore.ProbeWindowsAsync(
+                AmdGpuProviderIds.WinMl,
+                WindowsAmdGpuCatalogHardwareGate.Evaluate,
+                AmdGpuOrtProbe.IsProviderListed,
+                WindowsMlAmdGpuCatalog.EnsureRegisteredAsync,
+                allowProviderDownloads,
+                cancellationToken);
+        }
+#endif
+
+        return Task.FromResult(Unsupported());
+    }
+
+    private static WinMlCatalogReadinessReport Unsupported() =>
+        new(
+            AmdGpuProviderIds.WinMl,
+            WinMlCatalogPlatformRoute.None,
+            WinMlCatalogReadinessBlocker.PlatformUnsupported,
+            IsHardwareEligible: false,
+            IsOrtProviderListed: false,
+            IsRegisteredWithOrt: false,
+            Detail: "AMDGPU catalog EP is supported on Windows only.");
+}

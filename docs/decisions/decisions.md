@@ -151,6 +151,7 @@ Rejected because Trackdub is local-first and should not require a separate datab
 - Status: Accepted
 - Date: 2026-05-23
 - Supersedes in part: [ADR-0001](ADR-0001-winui3-windows-ml.md) (DirectML-as-baseline wording only)
+- Decision update (2026-12-17): **Windows AMD route is now `AMDGPUExecutionProvider`** via the Windows ML catalog (Windows 11 24H2+, Adrenalin 24.12.1+, Windows ML 2.5.96+). `AMDGPU` is added to `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` and `ExecutionProviderProbeOrder.Global`; `RuntimePlanFactory` orders it ahead of DirectML on Windows AMD hardware. Windows `MIGraphX` is now an **explicit legacy pin only** and remains the automatic AMD route on Linux only. Neither is in any GenAI provider family. `AMDGPU` has its own license family (`AmdGpu`, `AmdGpuLicenseAccepted`); hardware validation on Radeon hardware is pending until evidence is recorded.
 
 ## Context
 
@@ -168,7 +169,7 @@ On Windows, Trackdub treats **Windows ML as the ONNX integration surface**, not 
 
 2. **TensorRT RTX plugin route** — `ExecutionProviderKind.TensorRTRtx` is the standalone ORT EP ABI plugin route on Windows. Trackdub locates a bundle containing `onnxruntime_providers_nv_tensorrt_rtx.dll`, `tensorrt_rtx_1_7.dll`, and `tensorrt_onnxparser_rtx_1_7.dll`; registers the plugin with `OrtEnv.RegisterExecutionProviderLibrary`; enumerates `OrtEnv.GetEpDevices()`; and appends the `NvTensorRTRTXExecutionProvider` GPU device explicitly. It does not call Windows ML `ExecutionProvider.TryRegister`, `EnsureAndRegisterCertifiedAsync`, or `SetEpSelectionPolicy` for TRT RTX.
 
-3. **Preferred acceleration** — Where a model and stage allow it, prefer **TensorRT RTX plugin** or certified catalog execution providers (for example `Migraphx`) before generic GPU fallback. Global milestone probe order in `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` reflects this: TensorRT RTX → MIGraphX → native TensorRT/CUDA (Linux or advanced Windows) → DirectML → CPU.
+3. **Preferred acceleration** — Where a model and stage allow it, prefer **TensorRT RTX plugin** or certified catalog execution providers before generic GPU fallback. Global milestone probe order in `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` reflects this: TensorRT RTX → AMDGPU (Windows AMD auto route) → MIGraphX (Linux auto route; explicit legacy pin on Windows) → native TensorRT/CUDA (Linux or advanced Windows) → DirectML → CPU.
 
 4. **DirectML as legacy GPU fallback** — `ExecutionProviderKind.DirectMl` uses the Windows ML **packaged DirectML route** (`WindowsMlProviderRegistrationRoute.PackagedDirectMl`). It is a supported compatibility fallback when catalog/plugin/vendor EPs are unavailable or fail smoke tests—not the primary forward acceleration strategy.
 
@@ -266,7 +267,7 @@ ORT native load order prefers the managed ONNX Runtime package before app-base D
 
 Vendor EPs and plugin bundles carry third-party licenses that require explicit user acceptance before installation/registration. The following policy is now enforced:
 
-- **License families:** Four families gate the certified EP/plugin families — `AmdRyzenAi` (MIGraphX + VitisAI), `NvidiaTensorRtRtx`, `IntelOpenVino`, `QualcommQnn`.
+- **License families:** Five families gate the certified EP/plugin families — `AmdGpu` (AMDGPU Windows ML catalog EP), `AmdRyzenAi` (MIGraphX + VitisAI), `NvidiaTensorRtRtx`, `IntelOpenVino`, `QualcommQnn`.
 - **One-time per-machine acceptance** is persisted in `StudioSettings` (flags `AmdRyzenAiLicenseAccepted`, `NvidiaTensorRtRtxLicenseAccepted`, `IntelOpenVinoLicenseAccepted`, `QualcommQnnLicenseAccepted`).
 - **`ILicenseConsentService`** (`Trackdub.Application.Runtime`) is the app-layer contract. The Avalonia shell provides `AvaloniaLicenseConsentService`, which shows `EpVendorLicenseDialog` on the UI thread and persists acceptance on confirmation.
 - **Per-EP install commands** in `ModelManagerViewModel` call `EnsureAcceptedAsync` before beginning installation. If the user declines, the install aborts and a status message is shown.

@@ -11,7 +11,8 @@ public sealed class StarterPackGpuSetupAdvisor(
     IMigraphxRuntimeReadinessService? migraphxReadiness = null,
     IOpenVinoCatalogRuntimeReadinessService? openVinoReadiness = null,
     IQnnCatalogRuntimeReadinessService? qnnReadiness = null,
-    IVitisAiCatalogRuntimeReadinessService? vitisAiReadiness = null)
+    IVitisAiCatalogRuntimeReadinessService? vitisAiReadiness = null,
+    IAmdGpuCatalogRuntimeReadinessService? amdGpuReadiness = null)
 {
     public async Task<StarterPackGpuSetupHint?> ResolveAsync(
         StarterPackCompatibilityReport? compatibilityReport,
@@ -93,14 +94,23 @@ public sealed class StarterPackGpuSetupAdvisor(
             };
         }
 
+        if (requestedProviders.Contains("amdgpu"))
+        {
+            return StarterPackGpuRuntimeKind.AmdGpu;
+        }
+
         if (requestedProviders.Contains("migraphx"))
         {
             return StarterPackGpuRuntimeKind.AmdMigraphx;
         }
 
+        bool isWindows = hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
         return vendor switch
         {
             GpuHardwareVendor.Nvidia => StarterPackGpuRuntimeKind.NvidiaTensorRtRtx,
+            // Windows AMD is the promoted AMDGPU Windows ML catalog route; Linux AMD keeps the
+            // LinML MIGraphX plugin EP route.
+            GpuHardwareVendor.Amd when isWindows => StarterPackGpuRuntimeKind.AmdGpu,
             GpuHardwareVendor.Amd => StarterPackGpuRuntimeKind.AmdMigraphx,
             GpuHardwareVendor.Intel => StarterPackGpuRuntimeKind.IntelOpenVino,
             GpuHardwareVendor.Qualcomm => StarterPackGpuRuntimeKind.QualcommQnn,
@@ -124,12 +134,15 @@ public sealed class StarterPackGpuSetupAdvisor(
                 await CanInstallCatalogAsync(qnnReadiness, cancellationToken).ConfigureAwait(false),
             StarterPackGpuRuntimeKind.AmdVitisAi =>
                 await CanInstallCatalogAsync(vitisAiReadiness, cancellationToken).ConfigureAwait(false),
+            StarterPackGpuRuntimeKind.AmdGpu =>
+                await CanInstallCatalogAsync(amdGpuReadiness, cancellationToken).ConfigureAwait(false),
             StarterPackGpuRuntimeKind.WindowsMlCatalogBundle =>
                 await CanInstallTensorRtRtxAsync(cancellationToken).ConfigureAwait(false) ||
                 await CanInstallMigraphxAsync(cancellationToken).ConfigureAwait(false) ||
                 await CanInstallCatalogAsync(openVinoReadiness, cancellationToken).ConfigureAwait(false) ||
                 await CanInstallCatalogAsync(qnnReadiness, cancellationToken).ConfigureAwait(false) ||
-                await CanInstallCatalogAsync(vitisAiReadiness, cancellationToken).ConfigureAwait(false),
+                await CanInstallCatalogAsync(vitisAiReadiness, cancellationToken).ConfigureAwait(false) ||
+                await CanInstallCatalogAsync(amdGpuReadiness, cancellationToken).ConfigureAwait(false),
             _ => false,
         };
     }
@@ -200,6 +213,23 @@ public sealed class StarterPackGpuSetupAdvisor(
 
     private static async Task<bool> CanInstallCatalogAsync(
         IVitisAiCatalogRuntimeReadinessService? readiness,
+        CancellationToken cancellationToken)
+    {
+        if (readiness is null)
+        {
+            return false;
+        }
+
+        WinMlCatalogRuntimeReadinessSnapshot snapshot = await readiness
+            .ProbeAsync(allowProviderDownloads: false, cancellationToken)
+            .ConfigureAwait(false);
+        return snapshot.IsSupportedPlatform &&
+               snapshot.IsHardwareEligible &&
+               snapshot.CanInstallWinMlProvider;
+    }
+
+    private static async Task<bool> CanInstallCatalogAsync(
+        IAmdGpuCatalogRuntimeReadinessService? readiness,
         CancellationToken cancellationToken)
     {
         if (readiness is null)

@@ -96,7 +96,10 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             // File existence cache scoped to this planning call: avoids redundant File.Exists calls
             // across the two TryResolvePlanFromEntriesAsync passes, but stays fresh across calls.
             new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase),
-            MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu(snapshot.HardwareProfile),
+            // MIGraphX ordering is the Linux automatic AMD route; on Windows MIGraphX is an
+            // explicit legacy pin and AMDGPU is the promoted automatic route.
+            snapshot.HardwareProfile.OperatingSystem.Equals("linux", StringComparison.OrdinalIgnoreCase) &&
+                MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu(snapshot.HardwareProfile),
             snapshot.Devices,
             snapshot.EffectiveExclusions,
             planEntries);

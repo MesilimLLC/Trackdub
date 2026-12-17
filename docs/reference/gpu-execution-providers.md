@@ -11,7 +11,7 @@ on Windows:
 | Target framework | Providers that can actually create sessions |
 |------------------|---------------------------------------------|
 | `net10.0` (portable, every OS) | CPU, **TensorRT RTX** (EP ABI plugin, Windows/Linux NVIDIA) |
-| `net10.0-windows10.0.19041.0` | CPU, TensorRT RTX, **DirectML**, Windows ML catalog EPs (MIGraphX, OpenVINO catalog, QNN, VitisAI) |
+| `net10.0-windows10.0.19041.0` | CPU, TensorRT RTX, **DirectML**, Windows ML catalog EPs (**AMDGPU** (promoted Windows AMD route), MIGraphX (deprecated, explicit legacy pin), OpenVINO catalog, QNN, VitisAI) |
 | Linux `net10.0` | CPU, native CUDA/TensorRT (system ORT GPU build), and the plugin EPs **TensorRT RTX**, **OpenVINO** and **MIGraphX**, all via [LinML.Catalog](https://github.com/Mesililm-LLC/LinML) |
 
 The portable `net10.0` build compiles the Linux and macOS code paths on every build host and
@@ -57,6 +57,18 @@ Opt-in end-to-end check on an Intel host:
 TRACKDUB_LINML_OPENVINO_MODEL=/path/to/small-model.onnx \
   dotnet test tests/Trackdub.Inference.Tests -f net10.0 --filter LinuxOpenVinoSessionE2ETests
 ```
+
+### AMDGPU on Windows (promoted AMD route)
+
+`ExecutionProviderKind.AmdGpu` is the promoted forward AMD route on Windows, delivered as
+the `AMDGPUExecutionProvider` catalog EP. It requires Windows 11 24H2 (build 26100+),
+Adrenalin 24.12.1+, and Windows ML 2.5.96+. Discovery reports it unavailable until the
+catalog EP is installed and registered; install requires explicit `AmdGpuLicenseAccepted`
+consent (separate from `AmdRyzenAiLicenseAccepted`), and `AmdGpuCatalogHardwareGate`
+classifies OS, AMD-vendor, and driver-version mismatches distinctly. Hardware validation
+on Radeon hardware is pending until evidence is recorded. AMDGPU is not in any GenAI
+provider family. On Windows AMD hardware the planner orders `AmdGpu` ahead of DirectML;
+Windows `MIGraphX` is an explicit legacy pin only (not an automatic candidate).
 
 ### MIGraphX on Linux
 

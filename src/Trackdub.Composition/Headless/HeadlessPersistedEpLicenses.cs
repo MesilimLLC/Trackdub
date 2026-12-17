@@ -67,6 +67,15 @@ public static class HeadlessPersistedEpLicenses
             settings => settings with { QualcommQnnLicenseAccepted = true },
             cancellationToken);
 
+    public static Task PersistAmdGpuAcceptanceAsync(
+        IAppStoragePaths storagePaths,
+        CancellationToken cancellationToken) =>
+        PersistAcceptanceAsync(
+            storagePaths,
+            settings => settings.AmdGpuLicenseAccepted,
+            settings => settings with { AmdGpuLicenseAccepted = true },
+            cancellationToken);
+
     public static Task PersistNvidiaRuntimeAcceptanceAsync(
         IAppStoragePaths storagePaths,
         CancellationToken cancellationToken) =>

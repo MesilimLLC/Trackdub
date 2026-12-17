@@ -29,7 +29,7 @@ public sealed class StarterPackGpuSetupAdvisorTests
     }
 
     [Fact]
-    public void ResolveRecommendedRuntimeKind_prefers_migraphx_for_amd_hardware()
+    public void ResolveRecommendedRuntimeKind_prefers_amdgpu_for_windows_amd_hardware()
     {
         var hardware = new HardwareProfile(
             "windows",
@@ -40,6 +40,46 @@ public sealed class StarterPackGpuSetupAdvisorTests
         var stages = new[]
         {
             CreateStage("vad", "directml", "cpu"),
+        };
+
+        StarterPackGpuRuntimeKind kind =
+            StarterPackGpuSetupAdvisor.ResolveRecommendedRuntimeKind(hardware, stages);
+
+        Assert.Equal(StarterPackGpuRuntimeKind.AmdGpu, kind);
+    }
+
+    [Fact]
+    public void ResolveRecommendedRuntimeKind_prefers_migraphx_for_linux_amd_hardware()
+    {
+        var hardware = new HardwareProfile(
+            "linux",
+            "x64",
+            HasGpu: true,
+            GpuDescription: "AMD Radeon RX 7900 XTX");
+
+        var stages = new[]
+        {
+            CreateStage("vad", "directml", "cpu"),
+        };
+
+        StarterPackGpuRuntimeKind kind =
+            StarterPackGpuSetupAdvisor.ResolveRecommendedRuntimeKind(hardware, stages);
+
+        Assert.Equal(StarterPackGpuRuntimeKind.AmdMigraphx, kind);
+    }
+
+    [Fact]
+    public void ResolveRecommendedRuntimeKind_keeps_explicit_migraphx_pin_as_legacy()
+    {
+        var hardware = new HardwareProfile(
+            "windows",
+            "x64",
+            HasGpu: true,
+            GpuDescription: "AMD Radeon RX 7900 XTX");
+
+        var stages = new[]
+        {
+            CreateStage("vad", "migraphx", "cpu"),
         };
 
         StarterPackGpuRuntimeKind kind =

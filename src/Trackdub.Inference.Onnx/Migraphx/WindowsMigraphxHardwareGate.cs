@@ -29,19 +29,41 @@ internal static class WindowsMigraphxHardwareGate
             return (false, MigraphxReadinessBlocker.GpuVendorMismatch, "No AMD discrete GPU detected for MIGraphX.");
         }
 
-        if (!string.Equals(
-                NormalizeDriverVersion(driverVersion),
-                MigraphxProviderConstants.WindowsRequiredAmdDriverVersion,
-                StringComparison.Ordinal))
+        string normalized = NormalizeDriverVersion(driverVersion);
+        if (!TryParseDriverVersion(normalized, out Version? actual))
         {
             return (
                 false,
                 MigraphxReadinessBlocker.DriverVersionMismatch,
-                $"AMD driver '{driverVersion ?? "unknown"}' on '{adapterName}' does not match required " +
-                $"{MigraphxProviderConstants.WindowsRequiredAmdDriverVersion}.");
+                $"AMD driver '{driverVersion ?? "unknown"}' on '{adapterName}' could not be parsed; " +
+                $"MIGraphX requires driver {MigraphxProviderConstants.WindowsRequiredAmdDriverVersion} or later.");
+        }
+
+        if (actual < MigraphxProviderConstants.WindowsRequiredAmdDriverVersionParsed)
+        {
+            return (
+                false,
+                MigraphxReadinessBlocker.DriverVersionMismatch,
+                $"AMD driver '{normalized}' on '{adapterName}' is below required " +
+                $"{MigraphxProviderConstants.WindowsRequiredAmdDriverVersion} or later.");
         }
 
         return (true, MigraphxReadinessBlocker.None, $"AMD GPU '{adapterName}' meets MIGraphX hardware gates.");
+    }
+
+    private static bool TryParseDriverVersion(string normalized, out Version? version)
+    {
+        // Windows registry DriverVersion is a dotted four-part value ("25.10.13.09"), sometimes
+        // carrying a trailing comma-separated suffix already stripped by NormalizeDriverVersion.
+        // Version.TryParse handles 2-4 components and compares each numeric component.
+        if (Version.TryParse(normalized, out Version? parsed))
+        {
+            version = parsed;
+            return true;
+        }
+
+        version = null;
+        return false;
     }
 
     private static bool TryGetPrimaryAmdAdapter(out string? adapterName, out string? driverVersion)

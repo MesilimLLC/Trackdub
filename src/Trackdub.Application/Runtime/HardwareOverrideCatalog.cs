@@ -27,7 +27,7 @@ public static class HardwareOverrideCatalog
         new(ExecutionProviderKind.Cpu, "CPU"),
         new(ExecutionProviderKind.Dnnl, "Intel oneDNN (CPU)"),
         new(ExecutionProviderKind.DirectMl, "DirectML (legacy GPU)"),
-        new(ExecutionProviderKind.AmdGpu, "AMD GPU (Windows ML)"),
+        new(ExecutionProviderKind.AmdGpu, "AMD GPU (Windows ML, promoted)"),
         new(ExecutionProviderKind.Migraphx, "MIGraphX (AMD)"),
         new(ExecutionProviderKind.OpenVinoCatalog, "OpenVINO (Windows ML catalog)"),
         new(ExecutionProviderKind.Qnn, "QNN (Windows ML catalog)"),
@@ -57,6 +57,16 @@ public static class HardwareOverrideCatalog
         {
             return ProviderChoices
                 .Where(static c => c.Provider is not ExecutionProviderKind.TensorRTRtx and not ExecutionProviderKind.TensorRt)
+                .ToArray();
+        }
+
+        // GenAI stages exclude AMDGPU and MIGraphX: the bundled GenAI exports are not validated
+        // on AMDGPU, and Windows ML MIGraphX does not support GenAI scenarios.
+        if (string.Equals(stageKey, "AsrGenAi", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(stageKey, "TextRefinement", StringComparison.OrdinalIgnoreCase))
+        {
+            return ProviderChoices
+                .Where(static c => c.Provider is not ExecutionProviderKind.AmdGpu and not ExecutionProviderKind.Migraphx)
                 .ToArray();
         }
 

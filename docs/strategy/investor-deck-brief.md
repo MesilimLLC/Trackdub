@@ -48,7 +48,7 @@ The product philosophy: a reliable workstation where every pipeline stage produc
 - **Local-first by default:** Media and inference run on the user's hardware. Cloud lanes exist but are gated by explicit consent and disclosure.
 - **Stage-aware workflow:** Each stage has defined inputs, outputs, status, warnings, and artifacts. Projects are resumable and inspectable.
 - **Model manifest governance:** Every real model or provider route is described in a machine-readable manifest with fields for model_id, provider_id, task, format, expected runtime, input/output contracts, and commercial/noncommercial permissions. 40 bundled ONNX models are tracked in `bundled-models.manifest.json`.
-- **Hardware-aware inference:** The runtime stack probes and falls back across TensorRT-RTX, DirectML, Windows ML, MIGraphX, and CPU. Unsupported acceleration does not block a workflow; the app explains the fallback.
+- **Hardware-aware inference:** The runtime stack probes and falls back across TensorRT-RTX, DirectML, Windows ML (AMDGPU on AMD, MIGraphX as explicit legacy), and CPU. Unsupported acceleration does not block a workflow; the app explains the fallback.
 - **License-aware by design:** Only ONNX models with verified commercial licenses are used. Unknown or non-commercial licenses are treated as unsafe and blocked.
 - **Cross-platform desktop shell:** Avalonia on .NET 10, with Windows, macOS, and Linux as first-class targets.
 - **Testable architecture:** Fake-backed application tests, clean dependency direction (Domain depends on nothing), and immutable execution snapshots for pipeline stages.

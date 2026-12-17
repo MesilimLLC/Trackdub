@@ -78,17 +78,36 @@ public sealed class RuntimeProviderTokenCompatibilityTests
     }
 
     [Fact]
-    public void AmdGpuIsReservedForHardwareValidationAndNotAllowedForAnyStage()
+    public void AmdGpuIsAllowedForNonGenAiStagesAndExcludedFromGenAiFamilies()
     {
         foreach (StageRuntimeRequirements stage in StageRuntimeRequirementsCatalog.All.Values)
         {
-            Assert.DoesNotContain(ExecutionProviderKind.AmdGpu, stage.AllowedProvidersThisMilestone);
+            Assert.Contains(ExecutionProviderKind.AmdGpu, stage.AllowedProvidersThisMilestone);
             if (stage.AllowedProvidersByEngineFamily is { } families)
             {
-                Assert.All(families.Values, providers => Assert.DoesNotContain(ExecutionProviderKind.AmdGpu, providers));
+                foreach (string genAiFamily in new[] { "whisper-genai", "phi-genai", "qwen-genai", "gemma-genai", "qwen-instruct" })
+                {
+                    if (families.TryGetValue(genAiFamily, out IReadOnlyList<ExecutionProviderKind>? providers))
+                    {
+                        Assert.DoesNotContain(ExecutionProviderKind.AmdGpu, providers);
+                        Assert.DoesNotContain(ExecutionProviderKind.Migraphx, providers);
+                    }
+                }
             }
         }
     }
+
+    [Theory]
+    [InlineData(ExecutionProviderKind.AmdGpu, true)]
+    [InlineData(ExecutionProviderKind.Migraphx, false)]
+    public void AutomaticProviderForPlatform_routesAmdOnWindows(ExecutionProviderKind provider, bool expected) =>
+        Assert.Equal(expected, Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows: true));
+
+    [Theory]
+    [InlineData(ExecutionProviderKind.AmdGpu, false)]
+    [InlineData(ExecutionProviderKind.Migraphx, true)]
+    public void AutomaticProviderForPlatform_routesAmdOnLinux(ExecutionProviderKind provider, bool expected) =>
+        Assert.Equal(expected, Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows: false));
 
     [Fact]
     public void Milestone5PlanningPolicy_listsCatalogProvidersInProbeOrder()
@@ -98,6 +117,7 @@ public sealed class RuntimeProviderTokenCompatibilityTests
         Assert.Equal(
         [
             ExecutionProviderKind.TensorRTRtx,
+            ExecutionProviderKind.AmdGpu,
             ExecutionProviderKind.Migraphx,
             ExecutionProviderKind.OpenVinoCatalog,
             ExecutionProviderKind.Qnn,

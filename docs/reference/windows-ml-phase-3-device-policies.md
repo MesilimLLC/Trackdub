@@ -28,7 +28,7 @@ Mapping: `WindowsMlExecutionDevicePolicyMapper` in `Trackdub.Inference.Onnx` (`#
 ## Rules
 
 1. **Mutual exclusion:** Per session, either policy mode **or** explicit append — never both.
-2. **Catalog only:** Policy applies to Windows ML catalog routes (`DirectMl`, `MIGraphX`). It does **not** select TensorRT RTX — TRT RTX uses the standalone EP ABI plugin (`trackdub providers trt-rtx`, Model Manager Install, or `Fetch-TrtRtxEp.ps1`).
+2. **Catalog only:** Policy applies to Windows ML catalog routes (`DirectMl`, `AMDGPU`, `MIGraphX`). It does **not** select TensorRT RTX — TRT RTX uses the standalone EP ABI plugin (`trackdub providers trt-rtx`, Model Manager Install, or `Fetch-TrtRtxEp.ps1`). `AMDGPU` is the promoted Windows AMD route; `MIGraphX` is deprecated and explicit legacy on Windows.
 3. **CPU / Kokoro:** CPU sessions never set policy; Kokoro CPU-only override unchanged.
 4. **Planner / smoke:** Unchanged — `RuntimePlanFactory` and `OnnxExecutionProviderSmokeTester` still gate readiness.
 5. **Fingerprint:** `BuildSessionOptionsFingerprint` includes policy key so pooled sessions do not mix explicit vs policy options.
@@ -45,11 +45,11 @@ Mapping: `WindowsMlExecutionDevicePolicyMapper` in `Trackdub.Inference.Onnx` (`#
 After explicit matrix baseline on hardware:
 
 1. `Explicit` — no regression vs Phase 2.
-2. `MaxPerformance` — one VAD or ASR run on a **catalog** EP (`dml` / `migraphx`); log actual EP from benchmark or session metadata. Do not use this step to validate TRT RTX (see TRT RTX plugin smoke table in the stage matrix).
+2. `MaxPerformance` — one VAD or ASR run on a **catalog** EP (`dml` / `amdgpu` / `migraphx`); log actual EP from benchmark or session metadata. Do not use this step to validate TRT RTX (see TRT RTX plugin smoke table in the stage matrix).
 3. `PreferNpu` / `MaxEfficiency` — on Copilot+ PC if available; else N/A in matrix.
 4. Change policy → restart → confirm new fingerprint / sessions.
 
-**Benchmark harness:** `Trackdub.Benchmarks.DevHost --windows-ml-device-policy <name>` configures `OnnxModelBenchmarkRunner`. For Windows ML catalog/device-policy routes (`dml`, `migraphx`, `auto`), non-`Explicit` policies use `SetEpSelectionPolicy` only (no explicit catalog-device append). `trt-rtx` uses the standalone EP ABI plugin and ignores Windows ML device policy. CPU and native CUDA/TensorRT benchmark routes also never apply device policy.
+**Benchmark harness:** `Trackdub.Benchmarks.DevHost --windows-ml-device-policy <name>` configures `OnnxModelBenchmarkRunner`. For Windows ML catalog/device-policy routes (`dml`, `amdgpu`, `migraphx`, `auto`), non-`Explicit` policies use `SetEpSelectionPolicy` only (no explicit catalog-device append). `trt-rtx` uses the standalone EP ABI plugin and ignores Windows ML device policy. CPU and native CUDA/TensorRT benchmark routes also never apply device policy.
 
 ## References
 

@@ -67,6 +67,9 @@ internal static class WinMlCatalogEpInstallerCore
                 VitisAiOrtProbe.IsProviderListed,
                 allowProviderDownloads,
                 cancellationToken),
+            ExecutionProviderKind.AmdGpu => WindowsMlAmdGpuCatalog.EnsureRegisteredAsync(
+                allowProviderDownloads,
+                cancellationToken),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(provider),
                 provider,

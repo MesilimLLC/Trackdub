@@ -4,6 +4,7 @@ using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Migraphx;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.TensorRtRtx;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 
 namespace Trackdub.Inference.Runtime.Planning;
 
@@ -564,17 +565,26 @@ internal sealed class RuntimePlanFactory
             return [];
         }
 
+        bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
+        bool isLinux = hardwareProfile.OperatingSystem.Equals("linux", StringComparison.OrdinalIgnoreCase);
+
         // Family overrides may intentionally change priority (for example, DirectML
         // before an expensive TensorRT RTX compile for Qwen ASR).
-        var availableProviders = allowedProviders.Where(provider =>
-            Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider));
+        var availableProviders = allowedProviders
+            .Where(provider => Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider))
+            .Where(provider => Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows));
 
         IReadOnlyList<ExecutionProviderKind> ordered = availableProviders
             .OrderByDescending(provider => provider == preferredExecutionProvider)
             .ToArray();
 
-        IReadOnlyList<ExecutionProviderKind> amdOrdered =
-            MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu);
+        IReadOnlyList<ExecutionProviderKind> amdOrdered = isWindows
+            ? AmdGpuProviderOrdering.ApplyAmdGpuFirst(
+                ordered,
+                AmdGpuProviderOrdering.IsAmdGpuHardware(hardwareProfile))
+            : MigraphxProviderOrdering.ApplyAmdMigraphxFirst(
+                ordered,
+                isLinux && preferMigraphxOnAmdGpu);
         return QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
             amdOrdered,
             QualcommAdrenoProviderOrdering.ShouldPreferCpuOverDirectMl(hardwareProfile, devices),

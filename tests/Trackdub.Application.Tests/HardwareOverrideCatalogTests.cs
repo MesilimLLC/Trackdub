@@ -135,4 +135,16 @@ public sealed class HardwareOverrideCatalogTests
         Assert.DoesNotContain(choices, choice => choice.Provider is ExecutionProviderKind.TensorRTRtx);
         Assert.DoesNotContain(choices, choice => choice.Provider is ExecutionProviderKind.TensorRt);
     }
+
+    [Theory]
+    [InlineData("AsrGenAi")]
+    [InlineData("TextRefinement")]
+    public void GetProviderChoicesForStage_GenAi_omits_amdgpu_and_migraphx(string stageKey)
+    {
+        HardwareOverrideProviderChoice[] choices =
+            HardwareOverrideCatalog.GetProviderChoicesForStage(stageKey).ToArray();
+
+        Assert.DoesNotContain(choices, choice => choice.Provider is ExecutionProviderKind.AmdGpu);
+        Assert.DoesNotContain(choices, choice => choice.Provider is ExecutionProviderKind.Migraphx);
+    }
 }

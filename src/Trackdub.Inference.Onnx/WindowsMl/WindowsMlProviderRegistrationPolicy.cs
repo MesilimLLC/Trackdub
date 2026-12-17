@@ -279,7 +279,8 @@ public sealed class WindowsMlProviderRegistrationPolicy
             ExecutionProviderKind.DirectMl => new WindowsMlProviderRegistrationRequest(
                 WindowsMlProviderRegistrationRoute.PackagedDirectMl,
                 WindowsMlBootstrapMode.RegisterInstalledCertified),
-            ExecutionProviderKind.Qnn or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.VitisAi =>
+            ExecutionProviderKind.Qnn or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.VitisAi
+                or ExecutionProviderKind.AmdGpu =>
                 new WindowsMlProviderRegistrationRequest(
                     WindowsMlProviderRegistrationRoute.CatalogExecutionProvider,
                     // Per-provider registration (Model Manager / catalog services) owns downloads.

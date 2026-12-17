@@ -18,6 +18,7 @@ public sealed partial record StudioSettings
     public static IReadOnlyList<string> ExternallyAcceptedLicenseFlagNames { get; } =
     [
         nameof(AmdRyzenAiLicenseAccepted),
+        nameof(AmdGpuLicenseAccepted),
         nameof(NvidiaTensorRtRtxLicenseAccepted),
         nameof(IntelOpenVinoLicenseAccepted),
         nameof(QualcommQnnLicenseAccepted),
@@ -34,6 +35,7 @@ public sealed partial record StudioSettings
         return this with
         {
             AmdRyzenAiLicenseAccepted = live.AmdRyzenAiLicenseAccepted,
+            AmdGpuLicenseAccepted = live.AmdGpuLicenseAccepted,
             NvidiaTensorRtRtxLicenseAccepted = live.NvidiaTensorRtRtxLicenseAccepted,
             IntelOpenVinoLicenseAccepted = live.IntelOpenVinoLicenseAccepted,
             QualcommQnnLicenseAccepted = live.QualcommQnnLicenseAccepted,

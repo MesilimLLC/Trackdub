@@ -238,16 +238,16 @@ public sealed class ResidentInferenceHostTests : IDisposable
     }
 
     [Fact]
-    public void AutomaticResidentWarmup_ExcludesOptInAmdGpu()
+    public void AutomaticResidentWarmup_IncludesAmdGpuInProbeOrder()
     {
         IReadOnlyList<ExecutionProviderKind> available = ExecutionProviderProbeOrder.InProcessAvailable(
             [new(ExecutionProviderKind.AmdGpu, true), new(ExecutionProviderKind.Cpu, true)]);
 
-        Assert.Equal([ExecutionProviderKind.Cpu], available);
+        Assert.Equal([ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu], available);
     }
 
     [Fact]
-    public async Task AutoProvider_DoesNotSelectAnAvailableOptInAmdGpu()
+    public async Task AutoProvider_RequestsAmdGpuAndFallsBackWhenItIsNotPlaced()
     {
         using ResidentInferenceHost host = CreateHost(
             available: [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu]);
@@ -255,9 +255,11 @@ public sealed class ResidentInferenceHostTests : IDisposable
         ResidentModelInfo info = await host.LoadAsync(
             new ResidentModelSpec("id", modelPath), TestContext.Current.CancellationToken);
 
-        Assert.Equal("cpu", info.RequestedProvider);
+        Assert.Equal("amdgpu", info.RequestedProvider);
+        // On a host without a registered AMDGPU EP, ORT reports no AMDGPU input placement;
+        // the host must report that honestly and settle on CPU instead of claiming AMDGPU.
         Assert.Equal("cpu", info.SelectedProvider);
-        Assert.Empty(info.FallbackChain);
+        Assert.Contains(info.FallbackChain, step => step.Provider == "amdgpu");
     }
 
     [Fact]

@@ -10,7 +10,7 @@ Internal audit companion for [ADR-0002](../decisions/ADR-0002-windows-ml-provide
 
 Phase 2+ sets default stage allow-lists to `StageRuntimeRequirementsCatalog.DefaultOnnxStageAllowedProviders` (same sequence as milestone probe order) for ONNX spine stages. **`kokoro` engine-family override remains CPU-only** (ConvTranspose mechanical block).
 
-Milestone probe order (2026-06): `TensorRTRtx` → `Migraphx` → `OpenVinoCatalog` → `Qnn` → `VitisAi` → `TensorRt` → `Cuda` → `OpenVino` → `CoreMl` → `DirectMl` → `Cpu`. Catalog EPs are in the intersection list; discovery + smoke-test gating still determine whether a route becomes `Verified`.
+Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto route) → `Migraphx` (Linux auto route; explicit legacy pin on Windows) → `OpenVinoCatalog` → `Qnn` → `VitisAi` → `TensorRt` → `Cuda` → `OpenVino` → `CoreMl` → `DirectMl` → `Dnnl` → `Cpu`. Catalog EPs are in the intersection list; discovery + smoke-test gating still determine whether a route becomes `Verified`.
 
 ## Stage defaults (current)
 
@@ -34,7 +34,7 @@ Run on a machine with the relevant catalog EP installed before claiming GPU read
 
 |Stage|Representative model|Catalog EP to exercise|Kokoro / CPU guard|
 |-|-|-|-|
-|VAD|`silero-vad`|TensorRT RTX (NVIDIA) or MIGraphX (AMD)|—|
+|VAD|`silero-vad`|TensorRT RTX (NVIDIA) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux)|—|
 |Diarization|Sortformer 4spk v2.1|Same|—|
 |Translation|Any bundled `opus-*` ONNX pair|Same|—|
 |TTS|`chatterbox-*`|Same|**Kokoro plan must stay CPU**|

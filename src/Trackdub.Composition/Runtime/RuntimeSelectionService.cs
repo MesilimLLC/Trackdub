@@ -105,6 +105,10 @@ public sealed class RuntimeSelectionService(
                      hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase)),
                 ExecutionProviderKind.Migraphx =>
                     hardware.GpuDescription?.Contains("AMD", StringComparison.OrdinalIgnoreCase) ?? false,
+                ExecutionProviderKind.AmdGpu =>
+                    hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+                    ((hardware.GpuDescription?.Contains("AMD", StringComparison.OrdinalIgnoreCase) ?? false) ||
+                     (hardware.GpuDescription?.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ?? false)),
                 _ => false
             },
             // RuntimePackageInstalled reflects whether the EP runtime package is present. Discovery

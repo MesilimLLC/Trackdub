@@ -9,5 +9,6 @@ public static class SmokeVerdictPolicy
         provider is ExecutionProviderKind.Qnn
             or ExecutionProviderKind.VitisAi
             or ExecutionProviderKind.OpenVinoCatalog
-            or ExecutionProviderKind.Migraphx;
+            or ExecutionProviderKind.Migraphx
+            or ExecutionProviderKind.AmdGpu;
 }
