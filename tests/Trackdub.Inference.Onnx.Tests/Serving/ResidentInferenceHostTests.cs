@@ -275,9 +275,13 @@ public sealed class ResidentInferenceHostTests : IDisposable
 
         Assert.Equal("amdgpu", info.RequestedProvider);
         // The injected factory fails the AMDGPU placement, so the outcome no longer depends on
-        // whether this host has a registered AMDGPU EP: the host moves to the next candidate (CPU).
-        Assert.Equal("cpu", info.SelectedProvider);
+        // whether this host has a registered AMDGPU EP. DirectML is the next candidate after AMDGPU:
+        // it is either selected, or recorded as a failed step when this host cannot bootstrap it.
+        Assert.NotEqual("amdgpu", info.SelectedProvider);
         Assert.Contains(info.FallbackChain, step => step.Provider == "amdgpu");
+        Assert.True(
+            info.SelectedProvider == "dml" || info.FallbackChain.Any(step => step.Provider == "dml"),
+            "DirectML must be attempted before CPU after AMDGPU fails.");
     }
 
     [Fact]

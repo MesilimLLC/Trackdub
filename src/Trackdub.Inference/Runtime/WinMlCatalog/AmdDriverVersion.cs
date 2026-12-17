@@ -3,16 +3,14 @@ using System.Diagnostics.CodeAnalysis;
 namespace Trackdub.Inference.Runtime.WinMlCatalog;
 
 /// <summary>
-/// Compares AMD Windows driver versions against a minimum across the two numbering
-/// namespaces AMD reports: the display-driver (package) version (e.g. 24.20.33.01) and the
-/// Windows Driver Store version (e.g. 32.0.12033.1030). The registry DriverVersion value on
-/// real machines is the Driver Store version, while AMD release notes list both. Values with a
-/// major component below 30 are treated as package versions; 30+ as Driver Store versions.
+/// Parses and compares the AMD display-class registry <c>DriverVersion</c>, which Windows reports
+/// as the Driver Store version (for example 32.0.12033.1030). AMD release notes list a separate
+/// package version (for example 24.20.33.01) that is not comparable with it, and Driver Store
+/// values can have a major component below 30, so the numbering namespace is never inferred:
+/// callers compare against the Driver Store minimum only, and a package-style value fails closed.
 /// </summary>
 public static class AmdDriverVersion
 {
-    private const int DriverStoreMajorThreshold = 30;
-
     public static bool TryParse(string? value, [NotNullWhen(true)] out Version? version)
     {
         version = null;
@@ -37,12 +35,10 @@ public static class AmdDriverVersion
         return true;
     }
 
-    public static bool MeetsMinimum(
-        Version actual,
-        Version packageMinimum,
-        Version driverStoreMinimum)
+    public static bool MeetsDriverStoreMinimum(Version actual, Version driverStoreMinimum)
     {
-        Version minimum = actual.Major >= DriverStoreMajorThreshold ? driverStoreMinimum : packageMinimum;
-        return actual >= minimum;
+        ArgumentNullException.ThrowIfNull(actual);
+        ArgumentNullException.ThrowIfNull(driverStoreMinimum);
+        return actual >= driverStoreMinimum;
     }
 }

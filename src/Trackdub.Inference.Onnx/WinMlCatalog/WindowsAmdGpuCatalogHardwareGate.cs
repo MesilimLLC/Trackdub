@@ -40,9 +40,8 @@ internal static class WindowsAmdGpuCatalogHardwareGate
                 $"AMDGPU requires Adrenalin {AmdGpuProviderConstants.MinimumAdrenalinVersion} or later.");
         }
 
-        if (!AmdDriverVersion.MeetsMinimum(
+        if (!AmdDriverVersion.MeetsDriverStoreMinimum(
                 actual,
-                AmdGpuProviderConstants.WindowsMinimumDriverVersionParsed,
                 AmdGpuProviderConstants.WindowsMinimumDriverStoreVersionParsed))
         {
             return (

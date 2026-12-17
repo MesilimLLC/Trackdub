@@ -20,20 +20,21 @@ public sealed class AmdGpuDriverRequirementTests
     }
 
     [Theory]
-    [InlineData("24.20.33.01", true)]
-    [InlineData("24.20.33.5", true)]
-    [InlineData("24.30.31.03", true)]
-    [InlineData("24.20.33.00", false)]
-    [InlineData("24.10.99.99", false)]
-    public void DriverVersion_or_later_comparison_package_namespace(string candidate, bool expected)
+    [InlineData("24.20.33.01")]
+    [InlineData("24.30.31.03")]
+    [InlineData("27.20.14501.18003")]
+    [InlineData("30.0.15002.1004")]
+    public void DriverVersion_below_the_driver_store_minimum_fails_closed(string candidate)
     {
         Assert.True(AmdDriverVersion.TryParse(candidate, out Version? actual));
-        Assert.Equal(
-            expected,
-            AmdDriverVersion.MeetsMinimum(
+        Assert.False(
+            AmdDriverVersion.MeetsDriverStoreMinimum(
                 actual!,
-                AmdGpuProviderConstants.WindowsMinimumDriverVersionParsed,
                 AmdGpuProviderConstants.WindowsMinimumDriverStoreVersionParsed));
+        Assert.False(
+            AmdDriverVersion.MeetsDriverStoreMinimum(
+                actual!,
+                MigraphxProviderConstants.WindowsRequiredAmdDriverStoreVersionParsed));
     }
 
     [Theory]
@@ -46,9 +47,8 @@ public sealed class AmdGpuDriverRequirementTests
         Assert.True(AmdDriverVersion.TryParse(candidate, out Version? actual));
         Assert.Equal(
             expected,
-            AmdDriverVersion.MeetsMinimum(
+            AmdDriverVersion.MeetsDriverStoreMinimum(
                 actual!,
-                AmdGpuProviderConstants.WindowsMinimumDriverVersionParsed,
                 AmdGpuProviderConstants.WindowsMinimumDriverStoreVersionParsed));
     }
 

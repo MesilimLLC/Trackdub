@@ -119,7 +119,8 @@ internal static class Program
         var preferGpuOption = new Option<bool>("--prefer-gpu")
         {
             Description = "Prefer GPU inference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → amdgpu, "
-                + "Intel → openvino-catalog; Linux NVIDIA → cuda, AMD → migraphx), then DirectML, then CPU. "
+                + "Intel → openvino-catalog), then DirectML, then CPU. GPU vendor detection is Windows-only; "
+                + "on Linux pin the provider with --execution-provider. "
                 + "Soft preference — stages may still fall through when the engine family forbids the EP or GPU is unavailable. "
                 + "Explicit --execution-provider wins over this flag.",
             Recursive = true,

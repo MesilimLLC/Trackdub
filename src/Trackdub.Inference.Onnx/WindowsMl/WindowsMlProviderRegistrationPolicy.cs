@@ -125,8 +125,9 @@ public sealed class WindowsMlProviderRegistrationPolicy
         if (provider is ExecutionProviderKind.AmdGpu)
         {
             // AMDGPU is excluded from bulk catalog registration, so it has its own per-provider
-            // catalog registration path instead of the shared bulk bootstrap.
-            WinMlCatalogBootstrapResult amdGpu = await _registerAmdGpuAsync(allowProviderDownloads, cancellationToken)
+            // catalog registration path instead of the shared bulk bootstrap. Registration here is
+            // installed-only: downloads stay in the consent-gated install orchestrator.
+            WinMlCatalogBootstrapResult amdGpu = await _registerAmdGpuAsync(false, cancellationToken)
                 .ConfigureAwait(false);
             return new WindowsMlProviderRegistrationResult(
                 provider,

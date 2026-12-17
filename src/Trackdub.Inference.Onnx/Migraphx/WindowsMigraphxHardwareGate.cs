@@ -39,9 +39,8 @@ internal static class WindowsMigraphxHardwareGate
                 $"MIGraphX requires driver {MigraphxProviderConstants.WindowsRequiredAmdDriverVersion} or later.");
         }
 
-        if (!AmdDriverVersion.MeetsMinimum(
+        if (!AmdDriverVersion.MeetsDriverStoreMinimum(
                 actual,
-                MigraphxProviderConstants.WindowsRequiredAmdDriverVersionParsed,
                 MigraphxProviderConstants.WindowsRequiredAmdDriverStoreVersionParsed))
         {
             return (

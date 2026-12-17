@@ -186,7 +186,7 @@ to the next provider. Provider registration alone never counts as readiness.
 
 | Flag | Behavior |
 |------|----------|
-| `--prefer-gpu` | Soft preference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → amdgpu, Intel → openvino-catalog; Linux NVIDIA → cuda, AMD → migraphx), then DirectML, then CPU. |
+| `--prefer-gpu` | Soft preference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → amdgpu, Intel → openvino-catalog), then DirectML, then CPU. GPU vendor detection is Windows-only; on Linux pin the provider with `--execution-provider`. |
 | `--require-gpu` | Same resolution but hard-requires the preferred EP where the stage allows it. |
 | `--execution-provider <kind>` | Soft pin to a specific provider; falls through on family exclusion or smoke failure. Native `cuda`/`tensorrt` are Linux-only; on Windows they are rejected with remediation — use `trt-rtx` for NVIDIA acceleration. (The legacy SDK `ExecutionProviderPreference.Cuda` and starter-pack `cuda` tokens still map to `trt-rtx` on Windows.) |
 | `--require-execution-provider` | Hard pin: no fallthrough when the stage allows the provider. |
