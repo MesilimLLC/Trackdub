@@ -227,15 +227,19 @@ public sealed class GpuRuntimeInstallOrchestrator(
                 FailureDetail: "AMD GPU installer is unavailable in this build.");
         }
 
-        if (studioSettings is not null)
+        if (studioSettings is null)
         {
-            StudioSettings settings = await studioSettings.LoadAsync(cancellationToken).ConfigureAwait(false);
-            if (!settings.AmdGpuLicenseAccepted)
-            {
-                return new GpuRuntimeInstallResult(
-                    Succeeded: false,
-                    FailureDetail: "AMD GPU license acceptance (AmdGpuLicenseAccepted) is required before installing AMDGPU.");
-            }
+            return new GpuRuntimeInstallResult(
+                Succeeded: false,
+                FailureDetail: "AMD GPU license acceptance cannot be verified without studio settings, so AMDGPU is not installed.");
+        }
+
+        StudioSettings settings = await studioSettings.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (!settings.AmdGpuLicenseAccepted)
+        {
+            return new GpuRuntimeInstallResult(
+                Succeeded: false,
+                FailureDetail: "AMD GPU license acceptance (AmdGpuLicenseAccepted) is required before installing AMDGPU.");
         }
 
         progress.Report("Installing AMD GPU runtime from the Windows ML catalog…");

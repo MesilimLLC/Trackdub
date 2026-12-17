@@ -311,20 +311,13 @@ public sealed class WindowsExecutionProviderBootstrapper : IExecutionProviderBoo
         WinMlCatalogBootstrapResult bootstrap = await registration.ConfigureAwait(false);
         if (!bootstrap.Succeeded && provider is ExecutionProviderKind.AmdGpu)
         {
-            var registrationResult = new WindowsMlProviderRegistrationResult(
-                provider,
-                WindowsMlProviderRegistrationRoute.CatalogExecutionProvider,
-                WindowsMlBootstrapMode.RegisterInstalledCertified,
-                RegistrationSucceeded: false,
-                Detail: bootstrap.Detail);
-            ExecutionProviderKind fallback = await DetermineFallbackProviderAsync(
-                registrationResult,
-                cancellationToken).ConfigureAwait(false);
+            // Packaged DirectML does not depend on catalog registration, so a failed bulk bootstrap
+            // must not drop it; session creation proves the append.
             return new ExecutionProviderBootstrapResult(
                 provider,
-                fallback,
+                ExecutionProviderKind.DirectMl,
                 Succeeded: false,
-                Detail: $"{bootstrap.Detail} Verified fallback: {fallback}.",
+                Detail: $"{bootstrap.Detail} Falling back to packaged DirectML; session creation will prove the append.",
                 FailureReason: bootstrap.Detail);
         }
 
