@@ -58,6 +58,14 @@ public static class MigraphxModelSupport
             return false;
         }
 
+        foreach (BundledModelManifestVariant variant in entry.Variants)
+        {
+            if (IsGenAiConfigPath(variant.EntryPath))
+            {
+                return false;
+            }
+        }
+
         foreach (string alias in entry.Aliases)
         {
             if (!SupportsModel(alias, entry.EngineFamily))

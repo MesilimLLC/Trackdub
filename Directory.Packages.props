@@ -61,8 +61,7 @@
     <PackageVersion Include="Microsoft.ML.OnnxRuntime.Gpu" Version="$(OnnxRuntimeVersion)" />
     <!-- Native CUDA/TensorRT payload for the out-of-process worker. Not a compile reference. -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime.Gpu.Windows" Version="$(OnnxRuntimeVersion)" />
-<!-- Windows ML 2.6 ships ONNX Runtime 1.30.1 with DirectML. -->
-
+    <!-- Windows ML 2.6 ships ONNX Runtime 1.30.1 with DirectML. -->
     <PackageVersion Include="Microsoft.Windows.AI.MachineLearning" Version="2.6.93" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />

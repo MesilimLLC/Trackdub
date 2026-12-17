@@ -11,6 +11,7 @@ public sealed class MigraphxModelSupportTests
     [InlineData("kokoro-onnx", "kokoro", true)]
     [InlineData("phi-4-mini", "phi-onnx", false)]
     [InlineData("phi-4-mini", "phi-genai", false)]
+    [InlineData("neutral-alias", "phi-onnx", false)]
     [InlineData("qwen2.5-1.5b-instruct", "qwen-instruct", false)]
     [InlineData("Qwen2.5-1.5B-Instruct", "qwen-genai", false)]
     [InlineData("gemma-3-1b-it", "gemma-genai", false)]
@@ -22,12 +23,24 @@ public sealed class MigraphxModelSupportTests
         Assert.Equal(expected, MigraphxModelSupport.SupportsModel(alias, engineFamily));
 
     [Fact]
-    public void SupportsEntry_rejects_qwen_instruct_genai_benchmark() =>
+    public void SupportsEntry_rejects_genai_benchmark_with_neutral_family_and_alias() =>
         Assert.False(MigraphxModelSupport.SupportsEntry(CreateEntry(
-            "tonythethompson/Qwen2.5-1.5B-Instruct",
-            "qwen-instruct",
-            ["qwen2.5-1.5b-instruct"],
+            "example/neutral-model",
+            "whisper-onnx",
+            ["neutral-alias"],
             "genai_config.json")));
+
+    [Fact]
+    public void SupportsEntry_rejects_genai_variant_behind_onnx_default() =>
+        Assert.False(MigraphxModelSupport.SupportsEntry(CreateEntry(
+            "example/neutral-model",
+            "whisper-onnx",
+            ["neutral-alias"],
+            "onnx/encoder_model.onnx",
+            [new BundledModelManifestVariant(
+                "genai",
+                Path.Join("variants", "genai", "genai_config.json"),
+                [])])));
 
     [Fact]
     public void SupportsEntry_allows_ordinary_onnx_entry() =>
@@ -41,7 +54,8 @@ public sealed class MigraphxModelSupportTests
         string modelId,
         string engineFamily,
         string[] aliases,
-        string benchmarkEntry)
+        string benchmarkEntry,
+        BundledModelManifestVariant[]? variants = null)
     {
         string root = Path.Join(Path.GetTempPath(), "migraphx-support-test", Guid.NewGuid().ToString("N"));
         return new BundledModelManifestEntry(
@@ -68,6 +82,6 @@ public sealed class MigraphxModelSupportTests
             aliases,
             root,
             Path.GetFullPath(Path.Join(root, benchmarkEntry)),
-            []);
+            variants ?? []);
     }
 }

@@ -57,6 +57,7 @@ public sealed class QwenTextRefinementEngine(
                     PreferredExecutionProvider: ExecutionProviderRequest.ParsePreferredExecutionProvider(
                         request.PreferredExecutionProvider,
                         request.RequirePreferredExecutionProvider),
+                    RequirePreferredModelAlias: request.RequirePreferredModelAlias,
                     RequirePreferredExecutionProvider: request.RequirePreferredExecutionProvider,
                     PreferredModelVariantAlias: request.PreferredModelVariantAlias),
                 runtimePlanningPreferences,
@@ -75,18 +76,149 @@ public sealed class QwenTextRefinementEngine(
             request,
             modelKey.Provider,
             token => GenAiModelPool.Shared.GetLeaseAsync(modelKey, token),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            RequiresThinkingPrefill(plan.ModelId)).ConfigureAwait(false);
 
         LastExecutionSummary = CreateExecutionSummary(plan, "ONNX Runtime GenAI Qwen text refinement.");
         return refinedSegments;
     }
+
+    /// <summary>Pass 2: condenses cleaned segments that overrun their dubbing slot, using the source text as a drift check.</summary>
+    public async Task<IReadOnlyList<CondensedTextSegment>> CondenseAsync(
+        CondensationRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Segments);
+
+        if (request.Segments.Count == 0)
+        {
+            LastExecutionSummary = null;
+            return [];
+        }
+
+        StageRuntimePlan plan = await runtimePlanner.PlanAsync(
+            await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(
+                new StageRuntimePlanningRequest(
+                    RuntimeStage.TextRefinement,
+                    PreferredModelAlias: request.PreferredModelAlias,
+                    RequirePreferredModelAlias: request.RequirePreferredModelAlias),
+                runtimePlanningPreferences,
+                cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+
+        EnsurePlanReady(plan, RuntimeStage.TextRefinement);
+
+        string modelRootPath = PlannedRuntimeModelResolver.ResolveModelRootPath(plan, modelPathResolver);
+        EnsureGenAiModelRoot(modelRootPath);
+
+        GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
+            modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
+            plan.ModelRevisionHash, cancellationToken, engineFamily: EngineFamilyName).ConfigureAwait(false);
+        IReadOnlyList<CondensedTextSegment> condensed = await CondenseWithLeaseAsync(
+            request,
+            modelKey.Provider,
+            token => GenAiModelPool.Shared.GetLeaseAsync(modelKey, token),
+            cancellationToken,
+            RequiresThinkingPrefill(plan.ModelId)).ConfigureAwait(false);
+
+        LastExecutionSummary = CreateExecutionSummary(plan, "ONNX Runtime GenAI Qwen dubbing condensation.");
+        return condensed;
+    }
+
+    internal static async Task<IReadOnlyList<CondensedTextSegment>> CondenseWithLeaseAsync(
+        CondensationRequest request,
+        ExecutionProviderKind provider,
+        Func<CancellationToken, Task<GenAiModelLease>> acquireLease,
+        CancellationToken cancellationToken,
+        bool disableThinking = false)
+    {
+        var condensed = new List<CondensedTextSegment>(request.Segments.Count);
+        if (request.Segments.Count == 0)
+        {
+            return condensed;
+        }
+
+        try
+        {
+            using GenAiModelLease modelLease = await acquireLease(cancellationToken).ConfigureAwait(false);
+            using IDisposable? executionAdmission = await CpuExecutionAdmission.Shared
+                .AcquireAsync(provider, cancellationToken).ConfigureAwait(false);
+            Model model = modelLease.Model;
+            Tokenizer tokenizer = modelLease.Tokenizer;
+
+            foreach (CondensationInputSegment segment in request.Segments.OrderBy(static s => s.Index))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                condensed.Add(CondenseSegment(model, tokenizer, request, segment, cancellationToken, disableThinking));
+            }
+        }
+        catch (Exception ex) when (IsNativeRuntimeFailure(ex))
+        {
+            throw WrapNativeFailure(ex);
+        }
+
+        return condensed;
+    }
+
+    private static CondensedTextSegment CondenseSegment(
+        Model model,
+        Tokenizer tokenizer,
+        CondensationRequest request,
+        CondensationInputSegment segment,
+        CancellationToken cancellationToken,
+        bool disableThinking)
+    {
+        string prompt = QwenInstructPromptBuilder.BuildCondensationPrompt(
+            segment.SourceText,
+            segment.DraftText,
+            request.TargetLanguage,
+            segment.TargetBudget,
+            segment.HardMax,
+            disableThinking);
+        string modelOutput = GenerateSegmentText(model, tokenizer, prompt, cancellationToken);
+        return EvaluateCondensation(request, segment, modelOutput);
+    }
+
+    // Split from generation so the hard-max fallback can be tested without a native model.
+    internal static CondensedTextSegment EvaluateCondensation(
+        CondensationRequest request,
+        CondensationInputSegment segment,
+        string modelOutput)
+    {
+        QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.EvaluateForCondensation(segment.DraftText, modelOutput, request.TargetLanguage);
+
+        if (guardResult.Accepted
+            && (DubbingLengthPlanner.CountUnits(guardResult.CleanedOutput, request.TargetLanguage ?? string.Empty) > segment.HardMax
+                || DubbingLengthPlanner.CountUnits(guardResult.CleanedOutput, request.TargetLanguage ?? string.Empty)
+                    >= DubbingLengthPlanner.CountUnits(segment.DraftText, request.TargetLanguage ?? string.Empty)))
+        {
+            return new CondensedTextSegment(
+                segment.Index,
+                segment.DraftText,
+                Accepted: false,
+                TextRefinementGuardStatus.Rejected,
+                [TextRefinementCorrectionCodes.FallbackUnchanged, TextRefinementCorrectionCodes.LengthGuardTriggered]);
+        }
+
+        return new CondensedTextSegment(
+            segment.Index,
+            guardResult.DisplayedText,
+            guardResult.Accepted,
+            guardResult.GuardStatus,
+            guardResult.AppliedCorrections);
+    }
+
+    internal static bool RequiresThinkingPrefill(string? modelId) =>
+        modelId is not null && modelId.StartsWith("superwhisper/s1", StringComparison.OrdinalIgnoreCase);
 
     // The lease factory is a seam so the native-failure handling can be tested without a native model.
     internal static async Task<IReadOnlyList<RefinedTextSegment>> RefineWithLeaseAsync(
         TextRefinementRequest request,
         ExecutionProviderKind provider,
         Func<CancellationToken, Task<GenAiModelLease>> acquireLease,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool disableThinking = false)
     {
         var refinedSegments = new List<RefinedTextSegment>(request.Segments.Count);
         try
@@ -100,7 +232,7 @@ public sealed class QwenTextRefinementEngine(
             foreach (TextRefinementInputSegment segment in request.Segments.OrderBy(static s => s.Index))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                refinedSegments.Add(RefineSegment(model, tokenizer, request, segment, cancellationToken));
+                refinedSegments.Add(RefineSegment(model, tokenizer, request, segment, cancellationToken, disableThinking));
             }
         }
         catch (Exception ex) when (IsNativeRuntimeFailure(ex))
@@ -133,7 +265,8 @@ public sealed class QwenTextRefinementEngine(
         Tokenizer tokenizer,
         TextRefinementRequest request,
         TextRefinementInputSegment segment,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool disableThinking)
     {
         string originalText = segment.Text;
         if (string.IsNullOrWhiteSpace(originalText))
@@ -150,13 +283,20 @@ public sealed class QwenTextRefinementEngine(
                 [TextRefinementCorrectionCodes.FallbackUnchanged]);
         }
 
-        string prompt = QwenInstructPromptBuilder.BuildPrompt(
-            request.Scope,
-            originalText,
-            request.SourceLanguage,
-            request.TargetLanguage);
+        bool usesSourceReference = request.Scope == TextRefinementScope.Translation
+            && !string.IsNullOrWhiteSpace(segment.SourceText);
+        string prompt = usesSourceReference
+            ? QwenInstructPromptBuilder.BuildTranslationReferencePrompt(segment.SourceText!, originalText, request.TargetLanguage, request.SourceLanguage, disableThinking)
+            : QwenInstructPromptBuilder.BuildPrompt(
+                request.Scope,
+                originalText,
+                request.SourceLanguage,
+                request.TargetLanguage,
+                disableThinking);
         string modelOutput = GenerateSegmentText(model, tokenizer, prompt, cancellationToken);
-        QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.Evaluate(originalText, modelOutput);
+        QwenRefinementGuardResult guardResult = usesSourceReference
+            ? QwenRefinementOutputGuard.EvaluateForTranslationRepair(originalText, modelOutput, request.TargetLanguage, segment.SourceText, request.SourceLanguage)
+            : QwenRefinementOutputGuard.Evaluate(originalText, modelOutput, request.TargetLanguage, request.SourceLanguage);
 
         return new RefinedTextSegment(
             segment.Index,

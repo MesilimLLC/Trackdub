@@ -1,7 +1,7 @@
-using Trackdub.Contracts;
 using Trackdub.Application.Mixing;
 using Trackdub.Application.Projects;
 using Trackdub.Application.Transcripts;
+using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Domain.Artifacts;
@@ -1024,7 +1024,7 @@ public sealed class ExportStageHandlerTests
     }
 
     [Fact]
-    public async Task ExportAsync_reports_take_exceeding_source_audio_before_rendering()
+    public async Task ExportAsync_renders_a_take_exceeding_source_audio_and_reports_the_overhang()
     {
         using var temp = new TempDirectory();
         TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 6.0d);
@@ -1041,8 +1041,9 @@ public sealed class ExportStageHandlerTests
         var loudnessNormalizer = new FakeLoudnessNormalizer();
         var exportRenderer = new FakeExportRenderer();
         var stageRunStore = new FakeProjectStageRunStore();
+        var artifactStore = new FakeArtifactStore(temp.Path);
         ExportStageHandler handler = CreateHandler(
-            new FakeArtifactStore(temp.Path),
+            artifactStore,
             mixRenderer,
             loudnessNormalizer,
             exportRenderer,
@@ -1051,19 +1052,16 @@ public sealed class ExportStageHandlerTests
             stageRunStore);
         string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
 
-        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() =>
-            handler.ExportAsync(
-                state,
-                new ExportStageRequest(context.Project.Id, outputPath, []),
-                TestContext.Current.CancellationToken));
+        ExportStageResult result = await handler.ExportAsync(
+            state,
+            new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
 
-        ExportFailureCause cause = Assert.Single(exception.Report.Causes);
-        Assert.Equal("take-exceeds-source-audio", cause.Code);
-        Assert.Contains("past the end", cause.Message);
-        Assert.Empty(mixRenderer.Calls);
-        Assert.Empty(loudnessNormalizer.Calls);
-        Assert.Empty(exportRenderer.Calls);
-        Assert.Equal(StageRunStatus.Failed, Assert.Single(stageRunStore.All).Status);
+        Assert.NotEmpty(mixRenderer.Calls);
+        Assert.NotEmpty(exportRenderer.Calls);
+        Assert.Equal(StageRunStatus.Completed, Assert.Single(stageRunStore.All).Status);
+        MixPlan savedPlan = (await new MixPlanStore(artifactStore).LoadAsync(TestContext.Current.CancellationToken))!;
+        AssertSingleOverhangWarning(result.Warnings, savedPlan);
     }
 
     [Fact]
@@ -1163,15 +1161,15 @@ public sealed class ExportStageHandlerTests
             tailOverhangFitter: new TailOverhangFitter(stretchService, artifactStore));
         string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
 
-        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() =>
-            handler.ExportAsync(
-                state,
-                new ExportStageRequest(context.Project.Id, outputPath, []),
-                TestContext.Current.CancellationToken));
+        ExportStageResult result = await handler.ExportAsync(
+            state,
+            new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
 
-        Assert.Equal("take-exceeds-source-audio", Assert.Single(exception.Report.Causes).Code);
         Assert.Empty(stretchService.StretchRatios);
-        Assert.Empty(mixRenderer.Calls);
+        Assert.NotEmpty(mixRenderer.Calls);
+        MixPlan savedPlan = (await new MixPlanStore(artifactStore).LoadAsync(TestContext.Current.CancellationToken))!;
+        AssertSingleOverhangWarning(result.Warnings, savedPlan);
     }
 
     [Fact]
@@ -1197,14 +1195,16 @@ public sealed class ExportStageHandlerTests
             tailOverhangFitter: new TailOverhangFitter(new FakeAudioTimeStretchService(), artifactStore));
         string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
 
-        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() => handler.ExportAsync(
+        ExportStageResult result = await handler.ExportAsync(
             state,
             new ExportStageRequest(context.Project.Id, outputPath, []),
-            TestContext.Current.CancellationToken));
+            TestContext.Current.CancellationToken);
 
-        Assert.Equal("take-exceeds-source-audio", Assert.Single(exception.Report.Causes).Code);
-        Assert.EndsWith("take-0002.wav", Assert.Single(probe.Calls));
-        Assert.Empty(mixRenderer.Calls);
+        Assert.Contains(probe.Calls, call => call.EndsWith("take-0002.wav", StringComparison.Ordinal));
+        Assert.NotEmpty(mixRenderer.Calls);
+        MixPlan savedPlan = (await new MixPlanStore(artifactStore).LoadAsync(TestContext.Current.CancellationToken))!;
+        Assert.Contains(savedPlan.SpeechClips, clip => clip.TakeDurationSeconds == 6.0d);
+        AssertSingleOverhangWarning(result.Warnings, savedPlan);
     }
 
     private static TranscriptProjectState WithUnknownDurationSecondTake(
@@ -1265,9 +1265,14 @@ public sealed class ExportStageHandlerTests
         File.WriteAllBytes(path, [1, 2, 3, 4]);
     }
 
+    private static void AssertSingleOverhangWarning(IReadOnlyList<string> resultWarnings, MixPlan savedPlan)
+    {
+        Assert.Single(resultWarnings, warning => warning.Contains("past the end of the source audio", StringComparison.Ordinal));
+        MixPlanWarning persisted = Assert.Single(savedPlan.Warnings, warning => warning.Code == MixPlanWarningCode.TakeExceedsSourceAudio);
+        Assert.Contains(resultWarnings, warning => warning.Contains(persisted.Message, StringComparison.Ordinal));
+    }
+
     [Theory]
-    [InlineData(null, 7.5d, "take-exceeds-source-audio")]
-    [InlineData(0d, 7.5d, "take-exceeds-source-audio")]
     [InlineData(null, 0d, "export-error")]
     public async Task ExportAsync_probes_missing_take_duration_before_rendering(
         double? storedDuration, double probedDuration, string failureCode)
@@ -1316,18 +1321,22 @@ public sealed class ExportStageHandlerTests
         };
         // The probed source is 0.5s: the 1.0s take overruns it even when moved back to 0.
         var probe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(0.5d) };
-        var renderer = new FakeMixRenderer();
-        ExportStageHandler handler = CreateHandler(new FakeArtifactStore(temp.Path), renderer,
+        var renderer = new FakeMixRenderer { SourceAudioDurationSeconds = 0.5d };
+        var artifactStore = new FakeArtifactStore(temp.Path);
+        ExportStageHandler handler = CreateHandler(artifactStore, renderer,
             new FakeLoudnessNormalizer(), new FakeExportRenderer(), probe,
             new FakeMediaAssetRepository(), new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "dub.mp4");
 
-        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() => handler.ExportAsync(
-            state, new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "dub.mp4"), []),
-            TestContext.Current.CancellationToken));
+        ExportStageResult result = await handler.ExportAsync(
+            state, new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
 
-        Assert.Equal("take-exceeds-source-audio", Assert.Single(exception.Report.Causes).Code);
-        Assert.EndsWith("normalized_audio.wav", Assert.Single(probe.Calls));
-        Assert.Empty(renderer.Calls);
+        Assert.True(File.Exists(outputPath));
+        Assert.Contains(probe.Calls, call => call.EndsWith("normalized_audio.wav", StringComparison.Ordinal));
+        Assert.NotEmpty(renderer.Calls);
+        MixPlan savedPlan = (await new MixPlanStore(artifactStore).LoadAsync(TestContext.Current.CancellationToken))!;
+        AssertSingleOverhangWarning(result.Warnings, savedPlan);
     }
 
     [Fact]
@@ -1405,6 +1414,60 @@ public sealed class ExportStageHandlerTests
             exception.Report.StageRunId,
             ".mp4"))));
         Assert.Equal(StageRunStatus.Failed, Assert.Single(stageRunStore.All).Status);
+    }
+
+    [Fact]
+    public async Task ExportAsync_accepts_output_that_ends_with_a_source_audio_track_shorter_than_the_video()
+    {
+        // Same 0.522 s gap as a field clip whose audio track ends before its video.
+        const double VideoSeconds = 6.522d;
+        const double AudioSeconds = 6.0d;
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: VideoSeconds);
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = AudioSeconds },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            new FakeMediaProbe { Snapshot = CreateProbeSnapshot(AudioSeconds) },
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
+
+        ExportStageResult result = await handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(File.Exists(outputPath));
+        Assert.Contains(result.Warnings, warning => warning.Contains("source audio ends 0.522 s before the video", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ExportAsync_fails_when_output_is_shorter_than_the_dubbed_audio()
+    {
+        const double VideoSeconds = 6.522d;
+        const double AudioSeconds = 6.0d;
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: VideoSeconds);
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = AudioSeconds },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            new FakeMediaProbe { Snapshot = CreateProbeSnapshot(AudioSeconds - 1d) },
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
+
+        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() =>
+            handler.ExportAsync(
+                context.State,
+                new ExportStageRequest(context.Project.Id, outputPath, []),
+                TestContext.Current.CancellationToken));
+
+        ExportFailureCause cause = Assert.Single(exception.Report.Causes);
+        Assert.Equal("duration-tolerance-exceeded", cause.Code);
     }
 
     [Fact]
