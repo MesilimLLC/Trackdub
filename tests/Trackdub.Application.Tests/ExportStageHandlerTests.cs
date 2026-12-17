@@ -1195,13 +1195,16 @@ public sealed class ExportStageHandlerTests
             tailOverhangFitter: new TailOverhangFitter(new FakeAudioTimeStretchService(), artifactStore));
         string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
 
-        await handler.ExportAsync(
+        ExportStageResult result = await handler.ExportAsync(
             state,
             new ExportStageRequest(context.Project.Id, outputPath, []),
             TestContext.Current.CancellationToken);
 
         Assert.Contains(probe.Calls, call => call.EndsWith("take-0002.wav", StringComparison.Ordinal));
         Assert.NotEmpty(mixRenderer.Calls);
+        MixPlan savedPlan = (await new MixPlanStore(artifactStore).LoadAsync(TestContext.Current.CancellationToken))!;
+        Assert.Contains(savedPlan.SpeechClips, clip => clip.TakeDurationSeconds == 6.0d);
+        AssertSingleOverhangWarning(result.Warnings, savedPlan);
     }
 
     private static TranscriptProjectState WithUnknownDurationSecondTake(

@@ -12,9 +12,9 @@ using Trackdub.Inference.Runtime.Planning;
 // segments that overrun their dubbing slot (Pass 2), using the stretch-first planner.
 //   srt-refine <input.srt> <output-dir> <target-language> [model-alias] [source-segments.json] [source-language]
 //   srt-refine condense <clips.json> <output-dir> <target-language> [model-alias]
-// s1-mini is registered eval-only: copy tools/localization/srt-refine/s1-mini.manifest.json to
-// <repo>/models/manifest-fragments/ so the planner can resolve the alias (models/ is gitignored
-// and never ships). Without it, pass another alias or let the planner pick its default.
+// s1-mini is registered eval-only: its fragment lives in tools/localization/srt-refine/eval-fragments/
+// and is loaded only by this tool, never by the app's default registry. Stage its weights in
+// tools/localization/srt-refine/s1-mini-onnx/ (gitignored). Without them, pass another alias.
 internal static class Program
 {
     private static async Task<int> Main(string[] args)
@@ -57,12 +57,16 @@ internal static class Program
                     sourceText);
             })
             .ToList();
-        if (sources.Count > 0)
+        if (args.Length > 4 && sources.Count == 0)
         {
-            int unmatched = cues.Count(cue => sourceMatches[cue.Index] != 1);
-            if (unmatched > 0)
+            Console.Error.WriteLine("warning: source segments file is empty; every cue will be polished without the source reference");
+        }
+        else if (sources.Count > 0)
+        {
+            int unreferenced = segments.Count(segment => string.IsNullOrWhiteSpace(segment.SourceText));
+            if (unreferenced > 0)
             {
-                Console.Error.WriteLine($"warning: {unmatched}/{cues.Count} cues had no unique source segment and will be polished without the source reference");
+                Console.Error.WriteLine($"warning: {unreferenced}/{cues.Count} cues had no unique, nonblank source segment and will be polished without the source reference");
             }
         }
         var request = new TextRefinementRequest(
@@ -185,6 +189,20 @@ internal static class Program
         return 0;
     }
 
+    private static string? FindUpward(string start, string relativePath)
+    {
+        for (string? dir = start; dir is not null; dir = Path.GetDirectoryName(dir))
+        {
+            string candidate = Path.Join(dir, relativePath);
+            if (File.Exists(candidate) || Directory.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
     private static string? NormalizeAlias(string? raw) =>
         string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 
@@ -200,17 +218,21 @@ internal static class Program
 
     private static QwenTextRefinementEngine CreateEngine()
     {
-        if (!BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? manifestError))
+        string? bundledManifest = FindUpward(AppContext.BaseDirectory, Path.Join("src", "Trackdub.Inference", "Runtime", "ModelManifest", "bundled-models.manifest.json"));
+        string? evalFragments = FindUpward(AppContext.BaseDirectory, Path.Join("tools", "localization", "srt-refine", "eval-fragments"));
+        if (bundledManifest is null || evalFragments is null)
         {
-            throw new InvalidOperationException($"Failed to load bundled model manifest: {manifestError}");
+            throw new InvalidOperationException("Bundled model manifest or srt-refine eval-fragments directory was not found.");
         }
 
+        // Only the eval fragments are added: the app's models/manifest-fragments are deliberately not loaded.
+        BundledModelManifestRegistry registry = BundledModelManifestRegistry.LoadWithFragments(bundledManifest, evalFragments);
         var runtimePlanner = new RuntimePlanner(
-            registry!,
+            registry,
             new MachineHardwareProfileProvider(),
             new OnnxExecutionProviderDiscovery(),
             new OnnxExecutionProviderSmokeTester(),
-            new BundledManifestModelCacheInventory(registry!));
+            new BundledManifestModelCacheInventory(registry));
         BenchmarkModelPathResolver modelPathResolver = BenchmarkModelPathResolver.CreateDefault();
         return new QwenTextRefinementEngine(runtimePlanner, modelPathResolver);
     }
