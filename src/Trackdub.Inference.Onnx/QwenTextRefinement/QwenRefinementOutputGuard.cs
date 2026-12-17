@@ -1229,7 +1229,6 @@ public static partial class QwenRefinementOutputGuard
         return false;
     }
 
-
     private static bool HasLetter(string text) =>
         text.EnumerateRunes().Any(static rune => System.Text.Rune.IsLetter(rune));
 
