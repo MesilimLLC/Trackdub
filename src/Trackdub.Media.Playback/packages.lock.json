@@ -35,7 +35,6 @@
         "type": "Project"
       }
     },
-    "net11.0/win-x64": {},
     "net11.0-windows10.0.19041": {
       "LibVLCSharp": {
         "type": "Direct",
@@ -69,7 +68,6 @@
       "trackdub.licensing": {
         "type": "Project"
       }
-    },
-    "net11.0-windows10.0.19041/win-x64": {}
+    }
   }
 }

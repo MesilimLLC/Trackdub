@@ -606,70 +606,6 @@
         "contentHash": "uPSmX+cg54OfWRVcMgadiGC7UaZ4GE06YraiR0AFKbwafCq95qCJq+apW7BU2cgN3CDp4jJhKNCStTukRSeX9Q=="
       }
     },
-    "net11.0/win-x64": {
-      "Microsoft.ML.OnnxRuntime.Gpu.Linux": {
-        "type": "Transitive",
-        "resolved": "1.32.0",
-        "contentHash": "aaehsAak4GLDAZ8qhoHq7YYqYbk7Qd6o0H98ly3/e2eTak96tA+rfKXNyuxpmOWA7vXbrihmOKgWMv6FizdA9w==",
-        "dependencies": {
-          "Microsoft.ML.OnnxRuntime.Managed": "1.32.0"
-        }
-      },
-      "SQLite": {
-        "type": "Transitive",
-        "resolved": "3.53.4",
-        "contentHash": "KN7jeWqgUPeBRe1FlcpZURzxomuKKEKHmBBQfg+Nx7NkY1LjKhzHvH+3ASkNvhayESE34nMBinL9CV21JfPRJw=="
-      },
-      "System.Diagnostics.EventLog": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "Wv979ZuULHO6tPZKue5W5BHfDUQ5CraE5R5YlcFyzruqTssOT4ePSmo1Y6aTCHZu3WF6LukqeXQ+OOKwsgvxXg=="
-      },
-      "Microsoft.ML.OnnxRuntime": {
-        "type": "CentralTransitive",
-        "requested": "[1.32.0, )",
-        "resolved": "1.32.0",
-        "contentHash": "3O3isLjl6ChjMvzZMt3in+uUymFxQK5+vd1UuSShmbUjHezHXgcze6KF5NquC/uPuL/++0CpI7qUBRrf+g1ezg==",
-        "dependencies": {
-          "Microsoft.ML.OnnxRuntime.Managed": "1.32.0"
-        }
-      },
-      "Microsoft.ML.OnnxRuntime.Gpu.Windows": {
-        "type": "CentralTransitive",
-        "requested": "[1.32.0, )",
-        "resolved": "1.32.0",
-        "contentHash": "UBlnHKb6QebhsL6EqQ59OteK09Vfsnw2RuyGHtZt+bmtE05By/ZG26MsQFMOSwjSiNez9U+qO3TPn+Sz00JhAA==",
-        "dependencies": {
-          "Microsoft.ML.OnnxRuntime.Managed": "1.32.0"
-        }
-      },
-      "Microsoft.ML.OnnxRuntimeGenAI": {
-        "type": "CentralTransitive",
-        "requested": "[0.20.0, )",
-        "resolved": "0.20.0",
-        "contentHash": "1qm2kcEPGXHiZtYMBFJvV+hdnusqZ9KKoFA+ZiuZiiYCy12t0BQQv9W81U5WeE0Ow02iK0AgpcoCK7Htw7Wchw==",
-        "dependencies": {
-          "Microsoft.ML.OnnxRuntime": "1.32.0",
-          "Microsoft.ML.OnnxRuntimeGenAI.Managed": "0.20.0"
-        }
-      },
-      "Microsoft.ML.OnnxRuntimeGenAI.Cuda": {
-        "type": "CentralTransitive",
-        "requested": "[0.20.0, )",
-        "resolved": "0.20.0",
-        "contentHash": "9547Fe5cJ5rRT93TdHgPRZ0D6VGDDx2kwQzuWqd4oLqF856PpvowWdBJnNrUxYbRvgWtI3Bt/Jy+goFA/0sWxw==",
-        "dependencies": {
-          "Microsoft.ML.OnnxRuntime.Gpu": "1.32.0",
-          "Microsoft.ML.OnnxRuntimeGenAI.Managed": "0.20.0"
-        }
-      },
-      "Microsoft.Windows.AI.MachineLearning": {
-        "type": "CentralTransitive",
-        "requested": "[2.5.96, )",
-        "resolved": "2.5.96",
-        "contentHash": "nEigqZy0jJu0G0qTcqjOXJ1LtooPJvHt+w3NxrSInAmIYHiMqtUX9oRIVBllqZWR2omOYrwYRfMmvaYpgP3U0A=="
-      }
-    },
     "net11.0-windows10.0.19041": {
       "Microsoft.CodeAnalysis.BannedApiAnalyzers": {
         "type": "Direct",
@@ -959,6 +895,7 @@
           "Microsoft.Extensions.DependencyInjection": "[11.0.1, )",
           "Microsoft.Extensions.Hosting": "[11.0.1, )",
           "Microsoft.Extensions.Http": "[11.0.1, )",
+          "Microsoft.ML.OnnxRuntimeGenAI.WinML": "[0.20.0, )",
           "Trackdub.Application": "[1.0.0, )",
           "Trackdub.Inference": "[1.0.0, )",
           "Trackdub.Inference.Onnx": "[1.0.0, )",
@@ -988,7 +925,6 @@
         "type": "Project",
         "dependencies": {
           "MathNet.Numerics": "[5.0.0, )",
-          "Microsoft.ML.OnnxRuntime.Managed": "[1.32.0, )",
           "Microsoft.ML.OnnxRuntimeGenAI.WinML": "[0.20.0, )",
           "Microsoft.ML.Tokenizers": "[3.0.0-preview.26561.3, )",
           "Microsoft.Windows.AI.MachineLearning": "[2.5.96, )",
@@ -1151,15 +1087,6 @@
           "Microsoft.Extensions.Logging": "11.0.1"
         }
       },
-      "Microsoft.ML.OnnxRuntime.Managed": {
-        "type": "CentralTransitive",
-        "requested": "[1.32.0, )",
-        "resolved": "1.32.0",
-        "contentHash": "ApCfJdeUnrO4v+9KWtxnm/Uk3UlzdbNqGb64uBXh85RToxYbW1COJM/avDj3INNTwfEE6LUIWaJIxov0YWNa1g==",
-        "dependencies": {
-          "System.Numerics.Tensors": "9.0.0"
-        }
-      },
       "Microsoft.ML.OnnxRuntimeGenAI.Managed": {
         "type": "CentralTransitive",
         "requested": "[0.20.0, )",
@@ -1200,28 +1127,6 @@
         "requested": "[11.0.1, )",
         "resolved": "11.0.1",
         "contentHash": "uPSmX+cg54OfWRVcMgadiGC7UaZ4GE06YraiR0AFKbwafCq95qCJq+apW7BU2cgN3CDp4jJhKNCStTukRSeX9Q=="
-      }
-    },
-    "net11.0-windows10.0.19041/win-x64": {
-      "SQLite": {
-        "type": "Transitive",
-        "resolved": "3.53.4",
-        "contentHash": "KN7jeWqgUPeBRe1FlcpZURzxomuKKEKHmBBQfg+Nx7NkY1LjKhzHvH+3ASkNvhayESE34nMBinL9CV21JfPRJw=="
-      },
-      "System.Diagnostics.EventLog": {
-        "type": "Transitive",
-        "resolved": "11.0.1",
-        "contentHash": "Wv979ZuULHO6tPZKue5W5BHfDUQ5CraE5R5YlcFyzruqTssOT4ePSmo1Y6aTCHZu3WF6LukqeXQ+OOKwsgvxXg=="
-      },
-      "Microsoft.ML.OnnxRuntimeGenAI.WinML": {
-        "type": "CentralTransitive",
-        "requested": "[0.20.0, )",
-        "resolved": "0.20.0",
-        "contentHash": "SEfYY78ckIf5dDkYjeGwdm1tom34g6/XFoIVRcNevqVNUro42OEgyV/y8earMxcWdYJmgaQ6WKRAZUIYJYOr6g==",
-        "dependencies": {
-          "Microsoft.ML.OnnxRuntimeGenAI.Managed": "0.20.0",
-          "Microsoft.Windows.AI.MachineLearning": "2.1.1"
-        }
       }
     }
   }
