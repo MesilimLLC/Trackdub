@@ -321,6 +321,8 @@ internal static partial class OnnxExecutionSessionFactory
                     EncoderSession = bundle.LeaseAt(0).Session,
                     DecoderSession = bundle.LeaseAt(1).Session,
                     RequireProvider = request.RequireProvider,
+                    EncoderModelPath = request.EncoderModelPath,
+                    DecoderModelPath = request.DecoderModelPath,
                 });
             TrackLeasedSession(bundle.LeaseAt(0), metadata.EncoderProvider);
             TrackLeasedSession(bundle.LeaseAt(1), metadata.DecoderProvider);
@@ -640,6 +642,8 @@ internal static partial class OnnxExecutionSessionFactory
                     EncoderSession = encoderSession,
                     DecoderSession = decoderSession,
                     RequireProvider = request.RequireProvider,
+                    EncoderModelPath = encoderModelPath,
+                    DecoderModelPath = decoderModelPath,
                 });
             TrackCreatedSession(encoderSession, metadata.EncoderProvider);
             TrackCreatedSession(decoderSession, metadata.DecoderProvider);
