@@ -326,14 +326,8 @@ internal sealed class ResidentInferenceHost : IResidentInferenceHost
             first = ExecutionProviderProbeOrder.Global.FirstOrDefault(available.Contains, ExecutionProviderKind.Cpu);
         }
 
-        if (spec.RequireProvider || first is ExecutionProviderKind.Cpu)
-        {
-            return [first];
-        }
-
-        // DirectML is the supported Windows GPU fallback when AMDGPU cannot place the model.
-        return first is ExecutionProviderKind.AmdGpu
-            ? [first, ExecutionProviderKind.DirectMl, ExecutionProviderKind.Cpu]
+        return spec.RequireProvider || first is ExecutionProviderKind.Cpu
+            ? [first]
             : [first, ExecutionProviderKind.Cpu];
     }
 
