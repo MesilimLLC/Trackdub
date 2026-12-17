@@ -690,8 +690,8 @@ public static partial class QwenRefinementOutputGuard
         if (expectedMask == LatinScriptMask)
         {
             // ScriptMask does not track Greek or other scripts, so an untracked output reads as
-            // mask 0. A Latin target therefore needs positive Latin letter evidence.
-            return mask != 0 || !ContainsLatinLetter(cleaned);
+            // mask 0. A Latin target therefore needs Latin letters and no letters from other scripts.
+            return mask != 0 || !ContainsLatinLetter(cleaned) || ContainsNonLatinLetter(cleaned);
         }
 
         // The output's script set must be a non-empty subset of the target's: an empty mask
@@ -807,7 +807,14 @@ public static partial class QwenRefinementOutputGuard
     }
 
     private static bool ContainsLatinLetter(string text) =>
-        text.Any(static c => char.IsLetter(c) && c < '\u0250');
+        text.Any(static c => char.IsLetter(c) && IsLatinLetter(c));
+
+    private static bool ContainsNonLatinLetter(string text) =>
+        text.Any(static c => char.IsLetter(c) && !IsLatinLetter(c));
+
+    // Basic and Latin-1 Supplement, Latin Extended-A/B, and Latin Extended Additional (Vietnamese).
+    private static bool IsLatinLetter(char c) =>
+        c < '\u0250' || (c >= '\u1E00' && c <= '\u1EFF');
 
     private static int ScriptMask(string text)
     {
