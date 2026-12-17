@@ -292,8 +292,8 @@ public sealed class QwenTextRefinementEngine(
                 disableThinking);
         string modelOutput = GenerateSegmentText(model, tokenizer, prompt, cancellationToken);
         QwenRefinementGuardResult guardResult = usesSourceReference
-            ? QwenRefinementOutputGuard.EvaluateForTranslationRepair(originalText, modelOutput, request.TargetLanguage)
-            : QwenRefinementOutputGuard.Evaluate(originalText, modelOutput, request.TargetLanguage);
+            ? QwenRefinementOutputGuard.EvaluateForTranslationRepair(originalText, modelOutput, request.TargetLanguage, segment.SourceText)
+            : QwenRefinementOutputGuard.Evaluate(originalText, modelOutput, request.TargetLanguage, request.SourceLanguage);
 
         return new RefinedTextSegment(
             segment.Index,
