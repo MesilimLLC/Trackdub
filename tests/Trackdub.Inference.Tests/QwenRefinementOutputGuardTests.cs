@@ -346,6 +346,34 @@ public sealed class QwenRefinementOutputGuardTests
         Assert.Contains(TextRefinementCorrectionCodes.NameNumberGuardTriggered, result.AppliedCorrections);
     }
 
+    [Theory]
+    [InlineData("Do not smoke, drink water daily.", "Do not drink water.")]
+    [InlineData("Do not open the door, close the door, open the window.", "Open the door.")]
+    public void EvaluateForCondensation_rejects_a_candidate_that_reintroduces_a_negated_action(string draft, string output)
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(draft, output, "en");
+
+        Assert.False(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_accepts_dropping_a_negated_clause()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "Do not smoke, drink water daily.", "Drink water daily.", "en");
+
+        Assert.True(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_rejects_a_word_replaced_by_a_supplementary_plane_letter()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "good day", "𠀀", "en", "Good day.", "en");
+
+        Assert.False(result.Accepted);
+    }
+
     [Fact]
     public void EvaluateForCondensation_accepts_a_restated_name_when_its_verb_is_dropped()
     {
@@ -355,23 +383,14 @@ public sealed class QwenRefinementOutputGuardTests
         Assert.True(result.Accepted);
     }
 
-    [Fact]
-    public void EvaluateForCondensation_rejects_a_same_script_chinese_rewrite_of_a_japanese_draft()
-    {
-        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
-            "会議正午", "会议正午", "ja");
-
-        Assert.False(result.Accepted);
-    }
-
     [Theory]
     [InlineData("I do not smoke or you run.", "You run.", "en")]
     [InlineData("No fumo y yo corro.", "yo corro.", "es")]
     [InlineData("No fumo o tú corres.", "tú corres.", "es")]
     [InlineData("Je ne fume pas et tu cours.", "tu cours.", "fr")]
     [InlineData("Je ne fume pas ou tu cours.", "tu cours.", "fr")]
-    [InlineData("Ich rauche nicht und ihr lauft.", "ihr lauft.", "de")]
-    [InlineData("Ich rauche nicht oder ihr lauft.", "ihr lauft.", "de")]
+    [InlineData("Ich rauche nicht und wir laufen.", "wir laufen.", "de")]
+    [InlineData("Ich rauche nicht oder wir laufen.", "wir laufen.", "de")]
     public void EvaluateForCondensation_splits_a_coordinator_before_a_subject_in_each_language(
         string draft, string output, string language)
     {

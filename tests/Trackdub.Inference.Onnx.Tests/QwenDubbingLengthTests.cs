@@ -171,11 +171,11 @@ public sealed class QwenDubbingLengthTests
     public void Condensation_output_over_hard_max_falls_back_to_the_draft()
     {
         const string draft = "el costo total de la mision sin incluir el vehiculo de lanzamiento pero con siete anos de operaciones";
-        var segment = new CondensationInputSegment(0, draft, "the total cost of the mission", HardMax: 50, TargetBudget: 40);
+        var segment = new CondensationInputSegment(0, draft, "the total cost of the mission", HardMax: 30, TargetBudget: 25);
         var request = new CondensationRequest([segment], "es");
 
         CondensedTextSegment result = QwenTextRefinementEngine.EvaluateCondensation(
-            request, segment, "costo total de la mision sin incluir el vehiculo de lanzamiento y siete anos de operaciones completas y verificadas");
+            request, segment, "costo total de la mision con siete anos");
 
         Assert.False(result.Accepted);
         Assert.Equal(draft, result.Text);

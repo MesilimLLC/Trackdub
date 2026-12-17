@@ -44,10 +44,11 @@ internal static class Program
         QwenTextRefinementEngine engine = CreateEngine();
         List<(double Start, string Text)> sources = args.Length > 4 ? LoadSourceSegments(args[4]) : [];
         var sourceMatches = new Dictionary<int, int>();
+        Dictionary<int, (int Matches, string? Text)> assigned = AssignSources(cues, sources);
         var segments = cues
             .Select(cue =>
             {
-                (int matches, string? sourceText) = SourceFor(sources, cue.Start);
+                (int matches, string? sourceText) = assigned[cue.Index];
                 sourceMatches[cue.Index] = matches;
                 return new TextRefinementInputSegment(
                     cue.Index,
@@ -137,6 +138,12 @@ internal static class Program
             e.GetProperty("source").GetString() ?? string.Empty,
             e.GetProperty("allowed").GetDouble(),
             e.GetProperty("actual").GetDouble())).ToList();
+        IEnumerable<int> repeatedIndexes = clips.GroupBy(c => c.Index).Where(g => g.Count() > 1).Select(g => g.Key);
+        if (repeatedIndexes.Any())
+        {
+            Console.Error.WriteLine($"error: clip index repeated in {clipsPath}: {string.Join(", ", repeatedIndexes)}; each clip needs a unique index");
+            return 2;
+        }
 
         var plans = clips.ToDictionary(
             c => c.Index,
@@ -245,10 +252,38 @@ internal static class Program
             .ToList();
     }
 
-    private static (int Matches, string? Text) SourceFor(List<(double Start, string Text)> sources, double start)
+    // A source row anchors at most one cue: when several cues claim the same row, the nearest keeps
+    // it and the others are left unreferenced rather than sharing a reference.
+    private static Dictionary<int, (int Matches, string? Text)> AssignSources(List<SrtCue> cues, List<(double Start, string Text)> sources)
     {
-        var match = sources.Where(src => Math.Abs(src.Start - start) < 0.05).ToList();
-        return (match.Count, match.Count == 1 ? match[0].Text : null);
+        var assigned = new Dictionary<int, (int Matches, string? Text)>();
+        var claims = new Dictionary<int, List<(int CueIndex, double Distance)>>();
+        foreach (SrtCue cue in cues)
+        {
+            List<int> candidates = Enumerable.Range(0, sources.Count)
+                .Where(row => Math.Abs(sources[row].Start - cue.Start) < 0.05)
+                .ToList();
+            assigned[cue.Index] = (candidates.Count, null);
+            if (candidates.Count == 1)
+            {
+                int row = candidates[0];
+                if (!claims.TryGetValue(row, out List<(int CueIndex, double Distance)>? list))
+                {
+                    list = [];
+                    claims[row] = list;
+                }
+
+                list.Add((cue.Index, Math.Abs(sources[row].Start - cue.Start)));
+            }
+        }
+
+        foreach (KeyValuePair<int, List<(int CueIndex, double Distance)>> claim in claims)
+        {
+            (int cueIndex, _) = claim.Value.OrderBy(entry => entry.Distance).First();
+            assigned[cueIndex] = (1, sources[claim.Key].Text);
+        }
+
+        return assigned;
     }
 
     private sealed record SrtCue(int Index, int Number, double Start, double End, string TimeLine, string Text);
@@ -305,6 +340,8 @@ internal static class Program
 
         int skippedBlocks = 0;
         int ambiguousNumericLines = 0;
+        int splitMergedCues = 0;
+        int previousInputNumber = 0;
         foreach (List<string> block in blocks)
         {
             int[] timingLines = Enumerable.Range(0, block.Count)
@@ -320,23 +357,27 @@ internal static class Program
             // timing line always opens a cue; a later one opens another only when the numeric line
             // before it is the number that cue carries. That line is the independent boundary
             // evidence: a timing-shaped payload line has no such number, so it stays cue text.
+            // Continuity runs against the input's own cue numbers, not the count of parsed cues.
+            int firstCueIndex = 0;
+            bool blockIsIndexed = timingLines[0] > 0
+                && int.TryParse(block[0], out firstCueIndex)
+                && firstCueIndex == previousInputNumber + 1;
+            int lastInputNumber = blockIsIndexed ? firstCueIndex : previousInputNumber + 1;
             var cueStarts = new List<int> { timingLines[0] };
             foreach (int timingLine in timingLines.Skip(1))
             {
-                int expectedNumber = cues.Count + cueStarts.Count + 1;
+                int expectedNumber = lastInputNumber + 1;
                 if (timingLine > 0
                     && int.TryParse(block[timingLine - 1], out int headerNumber)
                     && headerNumber == expectedNumber)
                 {
                     cueStarts.Add(timingLine);
+                    lastInputNumber = expectedNumber;
+                    splitMergedCues++;
                 }
             }
 
-            // A numeric line before a later timing line is treated as that cue's index only when
-            // this block carries its own leading index, so numeric cue text survives.
-            bool blockIsIndexed = timingLines[0] > 0
-                && int.TryParse(block[0], out int firstCueIndex)
-                && firstCueIndex == cues.Count + 1;
+            previousInputNumber = lastInputNumber;
             for (int cueIndex = 0; cueIndex < cueStarts.Count; cueIndex++)
             {
                 int timingIndex = cueStarts[cueIndex];
@@ -365,6 +406,11 @@ internal static class Program
         if (skippedBlocks > 0)
         {
             Console.Error.WriteLine($"warning: skipped {skippedBlocks} malformed SRT block(s) without a timing line");
+        }
+
+        if (splitMergedCues > 0)
+        {
+            Console.Error.WriteLine($"warning: split {splitMergedCues} cue boundar(y/ies) at a numeric line matching the next cue number; a subtitle line can repeat a cue number, so verify these cues");
         }
 
         if (ambiguousNumericLines > 0)

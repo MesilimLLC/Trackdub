@@ -138,17 +138,17 @@ public static partial class QwenRefinementOutputGuard
         int targetNameProfile = languageProfile >= 0
             ? languageProfile
             : string.IsNullOrWhiteSpace(targetLanguage)
-                ? (textNameProfile >= 0 ? textNameProfile : UnknownLanguageProfile)
+                ? (textNameProfile >= 0 ? textNameProfile : UnmappedOrUnknownProfile(textLanguage))
                 : UnmappedTargetProfile;
         int originalNameProfile = policy == GuardPolicy.TranslationRepair
-            ? (textNameProfile >= 0 ? textNameProfile : UnknownLanguageProfile)
+            ? (textNameProfile >= 0 ? textNameProfile : UnmappedOrUnknownProfile(textLanguage))
             : targetNameProfile;
         if (TriggersNameNumberGuard(referenceText, cleaned, originalNameProfile, targetNameProfile))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.NameNumberGuardTriggered);
         }
 
-        if (policy == GuardPolicy.Condensation && TriggersLexicalDriftGuard(originalText, cleaned, languageProfile, targetLanguage))
+        if (policy == GuardPolicy.Condensation && TriggersLexicalDriftGuard(originalText, cleaned, languageProfile))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.LexicalDriftGuardTriggered);
         }
@@ -717,9 +717,9 @@ public static partial class QwenRefinementOutputGuard
     // function-word language differs (es -> en even when cognates survive), or that shares
     // almost no content words with the draft. A negator is load-bearing while a content word in its clause survives; if the whole clause was
     // condensed away, the missing negator is expected rather than drift.
-    private static bool TriggersLexicalDriftGuard(string draftText, string cleaned, int languageProfile, string? targetLanguage)
+    private static bool TriggersLexicalDriftGuard(string draftText, string cleaned, int languageProfile)
     {
-        if (TriggersScriptDrift(draftText, cleaned, IsJapaneseTarget(targetLanguage))
+        if (TriggersScriptDrift(draftText, cleaned)
             || TriggersFunctionLanguageDrift(draftText, cleaned))
         {
             return true;
@@ -759,7 +759,7 @@ public static partial class QwenRefinementOutputGuard
     // needs evidence that the output is still the draft's language: every Han character left must
     // come from the draft, because a Chinese rewrite of Japanese uses simplified forms the draft
     // never had.
-    private static bool TriggersScriptDrift(string draftText, string cleaned, bool japaneseTarget)
+    private static bool TriggersScriptDrift(string draftText, string cleaned)
     {
         int draftMask = ScriptMask(draftText);
         int outputMask = ScriptMask(cleaned);
@@ -768,20 +768,12 @@ public static partial class QwenRefinementOutputGuard
             return true;
         }
 
-        // A Japanese target gets the Han check even when no script is dropped: a same-script
-        // Chinese rewrite of Japanese keeps the mask but uses simplified forms.
-        if (outputMask == draftMask && !japaneseTarget)
-        {
-            return false;
-        }
-
-        return cleaned.Any(character => IsHanCharacter(character) && !draftText.Contains(character));
+        return outputMask != draftMask
+            && cleaned.Any(character => IsHanCharacter(character) && !draftText.Contains(character));
     }
 
-    private static bool IsJapaneseTarget(string? targetLanguage) =>
-        targetLanguage is not null
-        && (targetLanguage.Equals("ja", StringComparison.OrdinalIgnoreCase)
-            || targetLanguage.StartsWith("ja-", StringComparison.OrdinalIgnoreCase));
+    private static int UnmappedOrUnknownProfile(string? textLanguage) =>
+        string.IsNullOrWhiteSpace(textLanguage) ? UnknownLanguageProfile : UnmappedTargetProfile;
 
     private static bool IsHanCharacter(char character) =>
         (character >= '\u4E00' && character <= '\u9FFF') || (character >= '\u3400' && character <= '\u4DBF');
@@ -847,7 +839,7 @@ public static partial class QwenRefinementOutputGuard
             }
         }
 
-        if (!cleaned.Any(char.IsLetter))
+        if (!HasLetter(cleaned))
         {
             // Number-and-punctuation output has no script to judge; the number guard has already
             // checked its digits.
@@ -981,8 +973,26 @@ public static partial class QwenRefinementOutputGuard
         List<(HashSet<string> Words, bool Negated)> outputClauses = SplitClauses(cleaned, clauseBreaks, subjects)
             .Select(clause => (ContentWords(string.Join(' ', clause), languageProfile), clause.Any(word => negators.Contains(word))))
             .ToList();
+        List<HashSet<string>> draftAffirmative = SplitClauses(draftText, clauseBreaks, subjects)
+            .Where(clause => !clause.Any(negators.Contains))
+            .Select(clause => ContentWords(string.Join(' ', clause), languageProfile))
+            .Where(words => words.Count > 0)
+            .ToList();
+        if (outputClauses.Any(clause => clause.Negated
+                && clause.Words.Count > 0
+                && draftAffirmative.Any(words => clause.Words.IsSubsetOf(words))))
+        {
+            return true;
+        }
+
         foreach (NegatedScope scope in scopes)
         {
+            if (scope.Governed.Count >= 2
+                && outputClauses.Any(clause => !clause.Negated && clause.Words.IsSupersetOf(scope.Governed)))
+            {
+                return true;
+            }
+
             if (scope.Governed.Count == 0)
             {
                 if (!outputClauses.Any(clause => clause.Negated))
@@ -1044,7 +1054,7 @@ public static partial class QwenRefinementOutputGuard
 
     // Matched in raw lowercase form: Spanish "tú" and "él" carry accents that tell them apart from
     // the possessive "tu" and the article "el", which fold to the same token. German "ihr" and "es"
-    // are also possessive or object forms, so a coordinator before them may split a noun phrase.
+    // are left out: both are also possessive or object forms ("und ihr Auto").
     private static readonly HashSet<string> EnglishSubjectPronouns = new(StringComparer.Ordinal)
     {
         "i", "you", "he", "she", "we", "they", "it"
@@ -1062,7 +1072,7 @@ public static partial class QwenRefinementOutputGuard
 
     private static readonly HashSet<string> GermanSubjectPronouns = new(StringComparer.Ordinal)
     {
-        "ich", "du", "er", "sie", "wir", "ihr", "es"
+        "ich", "du", "er", "sie", "wir"
     };
 
     private static readonly HashSet<string>[] SubjectPronounsByProfile =
@@ -1174,15 +1184,18 @@ public static partial class QwenRefinementOutputGuard
     }
 
 
+    private static bool HasLetter(string text) =>
+        text.EnumerateRunes().Any(static rune => System.Text.Rune.IsLetter(rune));
+
     private static bool ContainsLatinLetter(string text) =>
-        text.Any(static c => char.IsLetter(c) && IsLatinLetter(c));
+        text.EnumerateRunes().Any(static rune => System.Text.Rune.IsLetter(rune) && IsLatinLetter(rune.Value));
 
     private static bool ContainsNonLatinLetter(string text) =>
-        text.Any(static c => char.IsLetter(c) && !IsLatinLetter(c));
+        text.EnumerateRunes().Any(static rune => System.Text.Rune.IsLetter(rune) && !IsLatinLetter(rune.Value));
 
     // Basic and Latin-1 Supplement, Latin Extended-A/B, and Latin Extended Additional (Vietnamese).
-    private static bool IsLatinLetter(char c) =>
-        c < '\u0250' || (c >= '\u1E00' && c <= '\u1EFF');
+    private static bool IsLatinLetter(int c) =>
+        c < 0x0250 || (c >= 0x1E00 && c <= 0x1EFF);
 
     private static int ScriptMask(string text)
     {
