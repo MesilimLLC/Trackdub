@@ -79,8 +79,16 @@ public sealed class DnnlReadinessProbe : IDnnlReadinessProbe
     /// </summary>
     private static readonly ConcurrentDictionary<string, bool> modelNodePlacementVerified = new(StringComparer.OrdinalIgnoreCase);
 
-    internal static bool IsModelNodePlacementVerified(string modelPath) =>
-        modelNodePlacementVerified.GetOrAdd(Path.GetFullPath(modelPath), ComputeModelNodePlacementVerified);
+    internal static bool IsModelNodePlacementVerified(string modelPath)
+    {
+        // Key includes size and mtime so replacing the model file at the same path re-probes it.
+        string fullPath = Path.GetFullPath(modelPath);
+        var info = new FileInfo(fullPath);
+        string key = info.Exists
+            ? $"{fullPath}|{info.Length}|{info.LastWriteTimeUtc.Ticks}"
+            : fullPath;
+        return modelNodePlacementVerified.GetOrAdd(key, _ => ComputeModelNodePlacementVerified(fullPath));
+    }
 
     private static bool ComputeModelNodePlacementVerified(string modelPath)
     {

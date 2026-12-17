@@ -16,7 +16,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $scriptRoot = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-$RepoRoot = (Resolve-Path (Join-Path $scriptRoot ".." "..")).Path
+$RepoRoot = (Resolve-Path ([System.IO.Path]::Combine($scriptRoot, "..", ".."))).Path
 
 if (-not $OutputRoot) {
     $OutputRoot = Join-Path ([System.IO.Path]::GetTempPath()) "trackdub-dnnl-$RuntimeIdentifier"
@@ -32,7 +32,7 @@ if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
 }
 $zip = "$OutputRoot.zip"
 
-$nativeDir = Join-Path $RepoRoot "src" "Trackdub.OnnxRuntime.Dnnl.Native" "runtimes" $RuntimeIdentifier "native"
+$nativeDir = [System.IO.Path]::Combine($RepoRoot, "src", "Trackdub.OnnxRuntime.Dnnl.Native", "runtimes", $RuntimeIdentifier, "native")
 if (-not (Test-Path $nativeDir)) {
     throw "DNNL native directory not found: $nativeDir. Run Build-OnnxRuntimeDnnlNativePackage.ps1 first."
 }

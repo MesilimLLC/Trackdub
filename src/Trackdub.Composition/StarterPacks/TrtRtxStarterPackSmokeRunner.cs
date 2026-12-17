@@ -131,13 +131,29 @@ public static class TrtRtxStarterPackSmokeRunner
 
                 // Matrix discovery resolves the cached artifact; do not let ResolveSingle
                 // switch back to a source-tree copy of the same variant.
+                string rootDirectory;
+                try
+                {
+                    rootDirectory = target.CachedRootDirectory ?? resolver.ResolveModelRootDirectory(target.ModelReference);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    skipped++;
+                    AddResult(new TrtRtxStarterPackSmokeTargetResult(
+                        target.Label,
+                        target.ModelReference,
+                        TrtRtxStarterPackSmokeTargetStatus.Skipped,
+                        ex.Message));
+                    continue;
+                }
+
                 candidate = new BenchmarkModelCandidate(
                     CandidateKey: $"cached:{target.CachedModelPath}",
                     DisplayName: target.Label,
                     ModelPath: target.CachedModelPath,
                     VariantAlias: target.Variant ?? "default",
                     ResolutionNote: $"Resolved cached target '{target.Label}' from the local cache.",
-                    RootDirectory: target.CachedRootDirectory ?? resolver.ResolveModelRootDirectory(target.ModelReference));
+                    RootDirectory: rootDirectory);
             }
             else
             {

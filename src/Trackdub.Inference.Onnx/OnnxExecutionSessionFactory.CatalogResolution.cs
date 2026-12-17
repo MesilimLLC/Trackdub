@@ -247,6 +247,15 @@ internal static partial class OnnxExecutionSessionFactory
         string? modelPath)
     {
         IReadOnlyList<string?>? inputDevices = ReadDnnlInputDeviceEpNames(session);
+        if (inputDevices is not null
+            && inputDevices.Any(static name => name is null)
+            && !inputDevices.Any(DnnlOrtProbe.IsDnnlExecutionProviderName))
+        {
+            // Partially unnamed metadata is not proof of CPU placement; treat it as unavailable
+            // so the process probe and per-model check decide instead.
+            inputDevices = null;
+        }
+
         if (inputDevices is not null)
         {
             if (inputDevices.Count == 0)
