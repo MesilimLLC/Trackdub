@@ -356,6 +356,16 @@ public sealed class QwenRefinementOutputGuardTests
         Assert.False(result.Accepted);
     }
 
+    [Theory]
+    [InlineData("Do not open the door. The door is open.", "Do not open the door.")]
+    [InlineData("Do not open the door. The door is open.", "The door is open.")]
+    public void EvaluateForCondensation_accepts_keeping_one_clause_of_a_negated_and_affirmative_pair(string draft, string output)
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(draft, output, "en");
+
+        Assert.True(result.Accepted);
+    }
+
     [Fact]
     public void EvaluateForCondensation_accepts_dropping_a_negated_clause()
     {

@@ -980,6 +980,7 @@ public static partial class QwenRefinementOutputGuard
             .ToList();
         if (outputClauses.Any(clause => clause.Negated
                 && clause.Words.Count > 0
+                && !scopes.Any(scope => clause.Words.IsSubsetOf(scope.Governed))
                 && draftAffirmative.Any(words => clause.Words.IsSubsetOf(words))))
         {
             return true;
@@ -988,7 +989,9 @@ public static partial class QwenRefinementOutputGuard
         foreach (NegatedScope scope in scopes)
         {
             if (scope.Governed.Count >= 2
-                && outputClauses.Any(clause => !clause.Negated && clause.Words.IsSupersetOf(scope.Governed)))
+                && outputClauses.Any(clause => !clause.Negated
+                    && clause.Words.IsSupersetOf(scope.Governed)
+                    && !draftAffirmative.Any(words => clause.Words.IsSubsetOf(words))))
             {
                 return true;
             }
