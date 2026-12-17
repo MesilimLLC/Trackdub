@@ -257,18 +257,26 @@ public sealed class ResidentInferenceHostTests : IDisposable
             return;
         }
 
+        int factoryCalls = 0;
         using ResidentInferenceHost host = CreateHost(
-            available: [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu]);
+            available: [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu],
+            sessionFactory: (path, options) =>
+            {
+                if (Interlocked.Increment(ref factoryCalls) == 1)
+                {
+                    throw new InvalidOperationException("AMDGPU placement failed.");
+                }
+
+                return new InferenceSession(path);
+            });
 
         ResidentModelInfo info = await host.LoadAsync(
             new ResidentModelSpec("id", modelPath), TestContext.Current.CancellationToken);
 
         Assert.Equal("amdgpu", info.RequestedProvider);
-        // On a host without a registered AMDGPU EP, the host reports that honestly and falls
-        // back to DirectML on the Windows target (CPU on non-Windows targets) instead of
-        // claiming AMDGPU.
-        Assert.NotEqual("amdgpu", info.SelectedProvider);
-        Assert.Contains(info.SelectedProvider, new[] { "dml", "cpu" });
+        // The injected factory fails the AMDGPU placement, so the outcome no longer depends on
+        // whether this host has a registered AMDGPU EP: the host moves to the next candidate (CPU).
+        Assert.Equal("cpu", info.SelectedProvider);
         Assert.Contains(info.FallbackChain, step => step.Provider == "amdgpu");
     }
 
@@ -355,15 +363,17 @@ public sealed class ResidentInferenceHostTests : IDisposable
         Assert.Equal(data, roundTripped.Data);
     }
 
-    private ResidentInferenceHost CreateHost(IReadOnlyList<ExecutionProviderKind>? available = null) =>
+    private ResidentInferenceHost CreateHost(
+        IReadOnlyList<ExecutionProviderKind>? available = null,
+        Func<string, SessionOptions, InferenceSession>? sessionFactory = null) =>
         new(
             available is null ? null : _ => Task.FromResult(available),
             pool,
-            (path, options) =>
+            sessionFactory ?? ((path, options) =>
             {
                 Interlocked.Increment(ref sessionsCreated);
                 return new InferenceSession(path, options);
-            });
+            }));
 
     private ResidentModelSpec Spec(ExecutionProviderKind provider, bool require = false) =>
         new("id", modelPath, provider, require);

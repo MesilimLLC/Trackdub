@@ -239,12 +239,19 @@ public sealed class GpuRuntimeInstallOrchestrator(
         }
 
         progress.Report("Installing AMD GPU runtime from the Windows ML catalog…");
-        WinMlCatalogEpInstallResult result = await amdGpuInstaller
-            .EnsureInstalledAsync(progress, cancellationToken)
-            .ConfigureAwait(false);
+        WinMlCatalogEpInstallResult result;
+        try
+        {
+            result = await amdGpuInstaller
+                .EnsureInstalledAsync(progress, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            // A pending, failed, or canceled attempt can still change catalog state; re-probe on the next query.
+            InvalidateReadinessCache(amdGpuReadinessProbe);
+        }
 
-        // A pending or failed attempt can still change catalog state; re-probe on the next query.
-        InvalidateReadinessCache(amdGpuReadinessProbe);
         if (result.Succeeded)
         {
             return new GpuRuntimeInstallResult(Succeeded: true, Detail: "AMD GPU runtime is installed.");
