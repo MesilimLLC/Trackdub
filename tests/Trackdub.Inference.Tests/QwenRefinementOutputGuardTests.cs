@@ -290,6 +290,72 @@ public sealed class QwenRefinementOutputGuardTests
     }
 
     [Fact]
+    public void EvaluateForCondensation_accepts_a_japanese_shortening_that_drops_kana()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "会議は明日の正午", "会議、明日正午", "ja");
+
+        Assert.True(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_a_japanese_to_latin_switch()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "会議は明日の正午", "meeting tomorrow noon", "ja");
+
+        Assert.False(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_a_negation_dropped_from_a_retained_clause()
+    {
+        // The first clause keeps its content but loses its negator; the second clause's
+        // negation must not be read as covering it.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "do not open the door, do not close the window", "open the door, do not close the window", "en");
+
+        Assert.False(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_keeps_coordinated_actions_under_the_negator()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "do not open the door or touch the window", "touch the window", "en");
+
+        Assert.False(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForCondensation_accepts_a_sentence_initial_word_that_restates_the_draft()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "Do not open the main door, open the side door.", "Open the side door.", "en");
+
+        Assert.True(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_protects_a_name_using_the_source_language()
+    {
+        // "Les" is an English capitalized word here, so dropping it is name drift.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "Les llegó temprano hoy", "llegó temprano hoy", "es", "Les arrived early today", "en");
+
+        Assert.False(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_a_number_only_correction()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "42", "42.", "en", "42");
+
+        Assert.True(result.Accepted);
+    }
+
+    [Fact]
     public void EvaluateForTranslationRepair_accepts_a_source_backed_correction()
     {
         QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair("no", "sí");

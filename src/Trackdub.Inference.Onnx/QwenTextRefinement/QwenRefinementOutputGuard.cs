@@ -66,14 +66,15 @@ public static partial class QwenRefinementOutputGuard
         string draftText,
         string modelOutput,
         string? targetLanguage = null,
-        string? sourceText = null) =>
+        string? sourceText = null,
+        string? sourceLanguage = null) =>
         EvaluateCore(
             draftText,
             string.IsNullOrWhiteSpace(sourceText) ? draftText : sourceText,
             modelOutput,
             GuardPolicy.TranslationRepair,
             targetLanguage,
-            textLanguage: null);
+            textLanguage: sourceLanguage);
 
     private enum GuardPolicy
     {
@@ -140,7 +141,7 @@ public static partial class QwenRefinementOutputGuard
                 ? (textNameProfile >= 0 ? textNameProfile : UnknownLanguageProfile)
                 : UnmappedTargetProfile;
         int originalNameProfile = policy == GuardPolicy.TranslationRepair
-            ? UnknownLanguageProfile
+            ? (textNameProfile >= 0 ? textNameProfile : UnknownLanguageProfile)
             : targetNameProfile;
         if (TriggersNameNumberGuard(referenceText, cleaned, originalNameProfile, targetNameProfile))
         {
@@ -280,8 +281,8 @@ public static partial class QwenRefinementOutputGuard
         // Capitalization is a requested correction, not evidence of a new name.
         // Protect name-like words from either text by comparing their occurrences
         // against all words in the other text, independent of capitalization.
-        HashSet<string> protectedNames = ExtractNameLikeTokens(originalText, originalProfile)
-            .Concat(ExtractNameLikeTokens(cleaned, cleanedProfile))
+        HashSet<string> protectedNames = ExtractNameLikeTokens(originalText, originalProfile, cleaned)
+            .Concat(ExtractNameLikeTokens(cleaned, cleanedProfile, originalText))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> originalNames = WordTokenRegex().Matches(originalText)
             .Select(match => match.Value).Where(protectedNames.Contains);
@@ -327,7 +328,7 @@ public static partial class QwenRefinementOutputGuard
             .Replace(" ", string.Empty, StringComparison.Ordinal)
             .TrimEnd('.', ';', ':');
 
-    private static IReadOnlyList<string> ExtractNameLikeTokens(string text, int languageProfile)
+    private static IReadOnlyList<string> ExtractNameLikeTokens(string text, int languageProfile, string otherText)
     {
         MatchCollection matches = NameLikeTokenRegex().Matches(text);
         HashSet<string> stopwords = NameGuardStopwordsFor(languageProfile);
@@ -335,14 +336,39 @@ public static partial class QwenRefinementOutputGuard
         foreach (Match match in matches)
         {
             string normalized = NormalizeNameToken(match.Value);
-            if (!stopwords.Contains(normalized))
+            if (stopwords.Contains(normalized))
             {
-                tokens.Add(normalized);
+                continue;
             }
+
+            // A capitalized word that opens a sentence is not evidence of a name when the same
+            // word appears in the other text: "Open the side door." restates "open the side door".
+            if (IsSentenceInitial(text, match.Index) && WordAppears(otherText, normalized))
+            {
+                continue;
+            }
+
+            tokens.Add(normalized);
         }
 
         return tokens;
     }
+
+    private static bool IsSentenceInitial(string text, int index)
+    {
+        for (int position = index - 1; position >= 0; position--)
+        {
+            if (!char.IsWhiteSpace(text[position]))
+            {
+                return ".!?。！？".IndexOf(text[position]) >= 0;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool WordAppears(string text, string word) =>
+        WordTokenRegex().Matches(text).Any(match => string.Equals(NormalizeNameToken(match.Value), word, StringComparison.OrdinalIgnoreCase));
 
     // Closed-class words are never names, but sentence-initial capitalization makes them look
     // name-like ("The total..." -> "Total..."). Filtering them keeps dropped articles and
@@ -703,8 +729,14 @@ public static partial class QwenRefinementOutputGuard
         return TriggersNegationFlip(draftText, cleaned, languageProfile);
     }
 
-    private static bool TriggersScriptDrift(string draftText, string cleaned) =>
-        ScriptMask(draftText) != ScriptMask(cleaned);
+    // A shortening may drop a script the draft used (kana removed from Japanese), but it must
+    // not introduce one and must keep at least one script the draft used.
+    private static bool TriggersScriptDrift(string draftText, string cleaned)
+    {
+        int draftMask = ScriptMask(draftText);
+        int outputMask = ScriptMask(cleaned);
+        return (outputMask == 0 && draftMask != 0) || (outputMask & ~draftMask) != 0;
+    }
 
     // Function words carry a language signature that content overlap cannot: cognates like
     // "hospital"/"central" survive an es -> en rewrite, but "el"/"de" do not become "the"/"of".
@@ -765,6 +797,13 @@ public static partial class QwenRefinementOutputGuard
             {
                 return true;
             }
+        }
+
+        if (!cleaned.Any(char.IsLetter))
+        {
+            // Number-and-punctuation output has no script to judge; the number guard has already
+            // checked its digits.
+            return false;
         }
 
         int mask = ScriptMask(cleaned);
@@ -880,22 +919,39 @@ public static partial class QwenRefinementOutputGuard
     {
         int draftLanguage = DominantFunctionWordIndex(draftText);
         HashSet<string> negators = NegatorsFor(languageProfile, draftLanguage);
-        bool outputNegated = HasNegation(cleaned, negators);
-        List<NegatedScope> scopes = NegatedScopes(
-            draftText, negators, ClauseBreaksFor(languageProfile, draftLanguage), languageProfile);
+        HashSet<string> clauseBreaks = ClauseBreaksFor(languageProfile, draftLanguage);
+        List<NegatedScope> scopes = NegatedScopes(draftText, negators, clauseBreaks, languageProfile);
         if (scopes.Count == 0)
         {
-            return outputNegated;
+            return HasNegation(cleaned, negators);
         }
 
-        if (outputNegated)
+        // Polarity is judged per output clause: a negator elsewhere in the output does not keep
+        // this clause's negation, and a clause that drops its negator while restating the
+        // negated content is a flip.
+        List<(HashSet<string> Words, bool Negated)> outputClauses = SplitClauses(cleaned, clauseBreaks)
+            .Select(clause => (ContentWords(string.Join(' ', clause), languageProfile), clause.Any(word => negators.Contains(word))))
+            .ToList();
+        foreach (NegatedScope scope in scopes)
         {
-            return false;
+            if (scope.Governed.Count == 0)
+            {
+                if (!outputClauses.Any(clause => clause.Negated))
+                {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if (scope.Distinct.Count > 0
+                && outputClauses.Any(clause => !clause.Negated && clause.Words.Overlaps(scope.Distinct)))
+            {
+                return true;
+            }
         }
 
-        HashSet<string> outputWords = ContentWords(cleaned, languageProfile);
-        return scopes.Any(scope => scope.Governed.Count == 0
-            || (scope.Distinct.Count > 0 && scope.Distinct.Overlaps(outputWords)));
+        return false;
     }
 
     // The target language and the draft's dominant language both contribute. A draft in the

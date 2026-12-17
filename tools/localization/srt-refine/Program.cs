@@ -316,21 +316,32 @@ internal static class Program
                 continue;
             }
 
-            // A block can hold several cues when the blank separator line is missing; every
-            // timing line starts a new cue and the lines before the first one are cue numbers.
+            // A block can hold several cues when the blank separator line is missing. The first
+            // timing line always opens a cue; a later one opens another only when the numeric line
+            // before it is the number that cue carries. That line is the independent boundary
+            // evidence: a timing-shaped payload line has no such number, so it stays cue text.
+            var cueStarts = new List<int> { timingLines[0] };
+            foreach (int timingLine in timingLines.Skip(1))
+            {
+                int expectedNumber = cues.Count + cueStarts.Count + 1;
+                if (timingLine > 0
+                    && int.TryParse(block[timingLine - 1], out int headerNumber)
+                    && headerNumber == expectedNumber)
+                {
+                    cueStarts.Add(timingLine);
+                }
+            }
+
             // A numeric line before a later timing line is treated as that cue's index only when
             // this block carries its own leading index, so numeric cue text survives.
             bool blockIsIndexed = timingLines[0] > 0
                 && int.TryParse(block[0], out int firstCueIndex)
                 && firstCueIndex == cues.Count + 1;
-            for (int cueIndex = 0; cueIndex < timingLines.Length; cueIndex++)
+            for (int cueIndex = 0; cueIndex < cueStarts.Count; cueIndex++)
             {
-                int timingIndex = timingLines[cueIndex];
-                int textEnd = cueIndex + 1 < timingLines.Length ? timingLines[cueIndex + 1] : block.Count;
-                if (cueIndex + 1 < timingLines.Length
-                    && textEnd > timingIndex + 1
-                    && int.TryParse(block[textEnd - 1], out int nextCueIndex)
-                    && nextCueIndex == cues.Count + 2)
+                int timingIndex = cueStarts[cueIndex];
+                int textEnd = cueIndex + 1 < cueStarts.Count ? cueStarts[cueIndex + 1] : block.Count;
+                if (cueIndex + 1 < cueStarts.Count && textEnd > timingIndex + 1)
                 {
                     if (blockIsIndexed)
                     {

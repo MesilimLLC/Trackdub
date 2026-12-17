@@ -188,7 +188,10 @@ public sealed class QwenTextRefinementEngine(
     {
         QwenRefinementGuardResult guardResult = QwenRefinementOutputGuard.EvaluateForCondensation(segment.DraftText, modelOutput, request.TargetLanguage);
 
-        if (guardResult.Accepted && DubbingLengthPlanner.CountUnits(guardResult.CleanedOutput, request.TargetLanguage ?? string.Empty) > segment.HardMax)
+        if (guardResult.Accepted
+            && (DubbingLengthPlanner.CountUnits(guardResult.CleanedOutput, request.TargetLanguage ?? string.Empty) > segment.HardMax
+                || DubbingLengthPlanner.CountUnits(guardResult.CleanedOutput, request.TargetLanguage ?? string.Empty)
+                    >= DubbingLengthPlanner.CountUnits(segment.DraftText, request.TargetLanguage ?? string.Empty)))
         {
             return new CondensedTextSegment(
                 segment.Index,
@@ -292,7 +295,7 @@ public sealed class QwenTextRefinementEngine(
                 disableThinking);
         string modelOutput = GenerateSegmentText(model, tokenizer, prompt, cancellationToken);
         QwenRefinementGuardResult guardResult = usesSourceReference
-            ? QwenRefinementOutputGuard.EvaluateForTranslationRepair(originalText, modelOutput, request.TargetLanguage, segment.SourceText)
+            ? QwenRefinementOutputGuard.EvaluateForTranslationRepair(originalText, modelOutput, request.TargetLanguage, segment.SourceText, request.SourceLanguage)
             : QwenRefinementOutputGuard.Evaluate(originalText, modelOutput, request.TargetLanguage, request.SourceLanguage);
 
         return new RefinedTextSegment(

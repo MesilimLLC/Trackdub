@@ -142,6 +142,32 @@ public sealed class QwenDubbingLengthTests
     }
 
     [Fact]
+    public void Condensation_output_that_keeps_the_unit_count_is_rejected()
+    {
+        const string draft = "costo total de la mision";
+        var segment = new CondensationInputSegment(0, draft, "the total cost of the mission", HardMax: 100, TargetBudget: 50);
+        var request = new CondensationRequest([segment], "es");
+
+        CondensedTextSegment result = QwenTextRefinementEngine.EvaluateCondensation(
+            request, segment, "costo total de la misión");
+
+        Assert.False(result.Accepted);
+    }
+
+    [Fact]
+    public void Condensation_output_that_drops_a_unit_within_the_hard_max_is_accepted()
+    {
+        const string draft = "costo total";
+        var segment = new CondensationInputSegment(0, draft, "the total cost", HardMax: 6, TargetBudget: 5);
+        var request = new CondensationRequest([segment], "es");
+
+        CondensedTextSegment result = QwenTextRefinementEngine.EvaluateCondensation(
+            request, segment, "costo");
+
+        Assert.True(result.Accepted);
+    }
+
+    [Fact]
     public void Condensation_output_over_hard_max_falls_back_to_the_draft()
     {
         const string draft = "el costo total de la mision sin incluir el vehiculo de lanzamiento pero con siete anos de operaciones";
