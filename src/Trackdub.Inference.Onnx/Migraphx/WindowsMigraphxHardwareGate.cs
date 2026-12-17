@@ -100,5 +100,4 @@ internal static class WindowsMigraphxHardwareGate
             return false;
         }
     }
-
 }
