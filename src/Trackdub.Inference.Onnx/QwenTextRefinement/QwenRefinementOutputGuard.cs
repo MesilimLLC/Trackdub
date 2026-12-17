@@ -973,9 +973,7 @@ public static partial class QwenRefinementOutputGuard
         List<(HashSet<string> Words, bool Negated, List<string> Tokens)> outputClauses = SplitClauses(cleaned, clauseBreaks, subjects)
             .Select(clause => (ContentWords(string.Join(' ', clause), languageProfile), clause.Any(word => negators.Contains(word)), clause))
             .ToList();
-        List<List<string>> draftAffirmativeClauses = SplitClauses(draftText, clauseBreaks, subjects)
-            .Where(clause => !clause.Any(negators.Contains))
-            .ToList();
+        List<List<string>> draftAffirmativeRuns = AffirmativeRuns(SplitClauses(draftText, clauseBreaks, subjects), negators);
         List<HashSet<string>> draftAffirmative = SplitClauses(draftText, clauseBreaks, subjects)
             .Where(clause => !clause.Any(negators.Contains))
             .Select(clause => ContentWords(string.Join(' ', clause), languageProfile))
@@ -994,7 +992,7 @@ public static partial class QwenRefinementOutputGuard
             if (scope.Governed.Count >= 2
                 && outputClauses.Any(clause => !clause.Negated
                     && clause.Words.IsSupersetOf(scope.Governed)
-                    && !RetainsDraftClause(draftAffirmativeClauses, clause.Tokens)))
+                    && !RetainsDraftClause(draftAffirmativeRuns, clause.Tokens)))
             {
                 return true;
             }
@@ -1017,6 +1015,33 @@ public static partial class QwenRefinementOutputGuard
         }
 
         return false;
+    }
+
+    // Consecutive affirmative fragments form one run, so wording split by punctuation or a
+    // contrastive word ("The main door, however, is open.") still matches. A negated fragment
+    // ends the run, so retained wording never spans a negated clause.
+    private static List<List<string>> AffirmativeRuns(List<List<string>> clauses, HashSet<string> negators)
+    {
+        var runs = new List<List<string>>();
+        List<string>? current = null;
+        foreach (List<string> clause in clauses)
+        {
+            if (clause.Any(negators.Contains))
+            {
+                current = null;
+                continue;
+            }
+
+            if (current is null)
+            {
+                current = [];
+                runs.Add(current);
+            }
+
+            current.AddRange(clause);
+        }
+
+        return runs;
     }
 
     // Exempts only wording the draft actually kept: the output's tokens must appear contiguously in

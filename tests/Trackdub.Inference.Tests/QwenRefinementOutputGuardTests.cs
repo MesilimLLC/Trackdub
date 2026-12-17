@@ -359,6 +359,7 @@ public sealed class QwenRefinementOutputGuardTests
 
     [Theory]
     [InlineData("Do not open the door. The door is open.", "Do not open the door.")]
+    [InlineData("Do not open the main door. The main door, however, is open.", "The main door is open.")]
     [InlineData("Do not open the door. The door is open.", "The door is open.")]
     public void EvaluateForCondensation_accepts_keeping_one_clause_of_a_negated_and_affirmative_pair(string draft, string output)
     {
