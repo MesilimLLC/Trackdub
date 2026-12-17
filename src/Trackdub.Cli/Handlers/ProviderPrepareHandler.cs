@@ -111,17 +111,17 @@ internal static class ProviderPrepareHandler
         IAppStoragePaths storagePaths,
         ExecutionProviderKind provider,
         CancellationToken cancellationToken) => provider switch
-    {
-        ExecutionProviderKind.TensorRTRtx =>
-            HeadlessPersistedEpLicenses.PersistNvidiaTensorRtRtxAcceptanceAsync(storagePaths, cancellationToken),
-        ExecutionProviderKind.Qnn =>
-            HeadlessPersistedEpLicenses.PersistQualcommQnnAcceptanceAsync(storagePaths, cancellationToken),
-        ExecutionProviderKind.OpenVinoCatalog =>
-            HeadlessPersistedEpLicenses.PersistIntelOpenVinoAcceptanceAsync(storagePaths, cancellationToken),
-        ExecutionProviderKind.VitisAi or ExecutionProviderKind.Migraphx =>
-            HeadlessPersistedEpLicenses.PersistAmdRyzenAiAcceptanceAsync(storagePaths, cancellationToken),
-        _ => Task.CompletedTask,
-    };
+        {
+            ExecutionProviderKind.TensorRTRtx =>
+                HeadlessPersistedEpLicenses.PersistNvidiaTensorRtRtxAcceptanceAsync(storagePaths, cancellationToken),
+            ExecutionProviderKind.Qnn =>
+                HeadlessPersistedEpLicenses.PersistQualcommQnnAcceptanceAsync(storagePaths, cancellationToken),
+            ExecutionProviderKind.OpenVinoCatalog =>
+                HeadlessPersistedEpLicenses.PersistIntelOpenVinoAcceptanceAsync(storagePaths, cancellationToken),
+            ExecutionProviderKind.VitisAi or ExecutionProviderKind.Migraphx =>
+                HeadlessPersistedEpLicenses.PersistAmdRyzenAiAcceptanceAsync(storagePaths, cancellationToken),
+            _ => Task.CompletedTask,
+        };
 
     private sealed class ConsoleProgress(TextWriter writer) : IProgress<string>
     {
