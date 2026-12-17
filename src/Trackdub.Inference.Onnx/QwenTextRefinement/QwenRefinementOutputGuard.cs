@@ -148,7 +148,7 @@ public static partial class QwenRefinementOutputGuard
             return Fallback(originalText, TextRefinementCorrectionCodes.NameNumberGuardTriggered);
         }
 
-        if (policy == GuardPolicy.Condensation && TriggersLexicalDriftGuard(originalText, cleaned, languageProfile))
+        if (policy == GuardPolicy.Condensation && TriggersLexicalDriftGuard(originalText, cleaned, languageProfile, targetLanguage))
         {
             return Fallback(originalText, TextRefinementCorrectionCodes.LexicalDriftGuardTriggered);
         }
@@ -284,11 +284,35 @@ public static partial class QwenRefinementOutputGuard
         HashSet<string> protectedNames = ExtractNameLikeTokens(originalText, originalProfile, otherText: null)
             .Concat(ExtractNameLikeTokens(cleaned, cleanedProfile, originalText))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<string> originalNames = WordTokenRegex().Matches(originalText)
-            .Select(match => match.Value).Where(protectedNames.Contains);
-        IEnumerable<string> cleanedNames = WordTokenRegex().Matches(cleaned)
-            .Select(match => match.Value).Where(protectedNames.Contains);
+        IEnumerable<string> originalNames = NameOccurrences(originalText, protectedNames);
+        IEnumerable<string> cleanedNames = NameOccurrences(cleaned, protectedNames);
         return !originalNames.SequenceEqual(cleanedNames, StringComparer.OrdinalIgnoreCase);
+    }
+
+    // A lowercase word right after a subject pronoun is a verb ("I mark calendars"), not an
+    // occurrence of a name that shares its spelling. Capitalized occurrences still count.
+    private static List<string> NameOccurrences(string text, HashSet<string> protectedNames)
+    {
+        MatchCollection matches = WordTokenRegex().Matches(text);
+        var names = new List<string>();
+        for (int index = 0; index < matches.Count; index++)
+        {
+            string word = matches[index].Value;
+            if (!protectedNames.Contains(word))
+            {
+                continue;
+            }
+
+            bool verbAfterSubject = char.IsLower(word[0])
+                && index > 0
+                && AllSubjectPronouns.Contains(matches[index - 1].Value.ToLowerInvariant());
+            if (!verbAfterSubject)
+            {
+                names.Add(word);
+            }
+        }
+
+        return names;
     }
 
     private static IReadOnlyList<string> ExtractNumericTokens(string text)
@@ -693,9 +717,9 @@ public static partial class QwenRefinementOutputGuard
     // function-word language differs (es -> en even when cognates survive), or that shares
     // almost no content words with the draft. A negator is load-bearing while a content word in its clause survives; if the whole clause was
     // condensed away, the missing negator is expected rather than drift.
-    private static bool TriggersLexicalDriftGuard(string draftText, string cleaned, int languageProfile)
+    private static bool TriggersLexicalDriftGuard(string draftText, string cleaned, int languageProfile, string? targetLanguage)
     {
-        if (TriggersScriptDrift(draftText, cleaned)
+        if (TriggersScriptDrift(draftText, cleaned, IsJapaneseTarget(targetLanguage))
             || TriggersFunctionLanguageDrift(draftText, cleaned))
         {
             return true;
@@ -735,7 +759,7 @@ public static partial class QwenRefinementOutputGuard
     // needs evidence that the output is still the draft's language: every Han character left must
     // come from the draft, because a Chinese rewrite of Japanese uses simplified forms the draft
     // never had.
-    private static bool TriggersScriptDrift(string draftText, string cleaned)
+    private static bool TriggersScriptDrift(string draftText, string cleaned, bool japaneseTarget)
     {
         int draftMask = ScriptMask(draftText);
         int outputMask = ScriptMask(cleaned);
@@ -744,9 +768,20 @@ public static partial class QwenRefinementOutputGuard
             return true;
         }
 
-        return outputMask != draftMask
-            && cleaned.Any(character => IsHanCharacter(character) && !draftText.Contains(character));
+        // A Japanese target gets the Han check even when no script is dropped: a same-script
+        // Chinese rewrite of Japanese keeps the mask but uses simplified forms.
+        if (outputMask == draftMask && !japaneseTarget)
+        {
+            return false;
+        }
+
+        return cleaned.Any(character => IsHanCharacter(character) && !draftText.Contains(character));
     }
+
+    private static bool IsJapaneseTarget(string? targetLanguage) =>
+        targetLanguage is not null
+        && (targetLanguage.Equals("ja", StringComparison.OrdinalIgnoreCase)
+            || targetLanguage.StartsWith("ja-", StringComparison.OrdinalIgnoreCase));
 
     private static bool IsHanCharacter(char character) =>
         (character >= '\u4E00' && character <= '\u9FFF') || (character >= '\u3400' && character <= '\u4DBF');
@@ -933,7 +968,8 @@ public static partial class QwenRefinementOutputGuard
         int draftLanguage = DominantFunctionWordIndex(draftText);
         HashSet<string> negators = NegatorsFor(languageProfile, draftLanguage);
         HashSet<string> clauseBreaks = ClauseBreaksFor(languageProfile, draftLanguage);
-        List<NegatedScope> scopes = NegatedScopes(draftText, negators, clauseBreaks, languageProfile);
+        HashSet<string> subjects = SubjectPronounsFor(languageProfile, draftLanguage);
+        List<NegatedScope> scopes = NegatedScopes(draftText, negators, clauseBreaks, subjects, languageProfile);
         if (scopes.Count == 0)
         {
             return HasNegation(cleaned, negators);
@@ -942,7 +978,7 @@ public static partial class QwenRefinementOutputGuard
         // Polarity is judged per output clause: a negator elsewhere in the output does not keep
         // this clause's negation, and a clause that drops its negator while restating the
         // negated content is a flip.
-        List<(HashSet<string> Words, bool Negated)> outputClauses = SplitClauses(cleaned, clauseBreaks)
+        List<(HashSet<string> Words, bool Negated)> outputClauses = SplitClauses(cleaned, clauseBreaks, subjects)
             .Select(clause => (ContentWords(string.Join(' ', clause), languageProfile), clause.Any(word => negators.Contains(word))))
             .ToList();
         foreach (NegatedScope scope in scopes)
@@ -1000,24 +1036,50 @@ public static partial class QwenRefinementOutputGuard
 
     // A coordinator followed by a clause subject starts an independent clause ("I do not smoke and
     // I run"), so the negator must not reach it. A coordinator before a predicate ("do not open the
-    // door or touch the window") keeps the shared negator. Possessives that share a form with a
-    // subject are left out ("ihr" is "her" as often as "you").
+    // door or touch the window") keeps the shared negator.
     private static readonly HashSet<string> CoordinatingWords = new(StringComparer.Ordinal)
     {
         "and", "or", "y", "o", "et", "ou", "und", "oder"
     };
 
-    private static readonly HashSet<string> ClauseSubjectPronouns = new(StringComparer.Ordinal)
+    // Matched in raw lowercase form: Spanish "tú" and "él" carry accents that tell them apart from
+    // the possessive "tu" and the article "el", which fold to the same token. German "ihr" and "es"
+    // are also possessive or object forms, so a coordinator before them may split a noun phrase.
+    private static readonly HashSet<string> EnglishSubjectPronouns = new(StringComparer.Ordinal)
     {
-        "i", "you", "he", "she", "we", "they", "it",
-        "yo", "nosotros", "ellos", "ellas", "usted", "ustedes",
-        "je", "il", "elle", "nous", "vous", "ils", "elles", "on",
-        "ich", "du", "er", "sie", "wir"
+        "i", "you", "he", "she", "we", "they", "it"
     };
+
+    private static readonly HashSet<string> SpanishSubjectPronouns = new(StringComparer.Ordinal)
+    {
+        "yo", "tú", "él", "ella", "nosotros", "nosotras", "ellos", "ellas", "usted", "ustedes"
+    };
+
+    private static readonly HashSet<string> FrenchSubjectPronouns = new(StringComparer.Ordinal)
+    {
+        "je", "tu", "il", "elle", "nous", "vous", "ils", "elles", "on"
+    };
+
+    private static readonly HashSet<string> GermanSubjectPronouns = new(StringComparer.Ordinal)
+    {
+        "ich", "du", "er", "sie", "wir", "ihr", "es"
+    };
+
+    private static readonly HashSet<string>[] SubjectPronounsByProfile =
+    [
+        EnglishSubjectPronouns, SpanishSubjectPronouns, FrenchSubjectPronouns, GermanSubjectPronouns
+    ];
+
+    private static readonly HashSet<string> AllSubjectPronouns = new(
+        EnglishSubjectPronouns.Concat(SpanishSubjectPronouns).Concat(FrenchSubjectPronouns).Concat(GermanSubjectPronouns),
+        StringComparer.Ordinal);
+
+    private static HashSet<string> SubjectPronounsFor(int targetLanguage, int draftLanguage) =>
+        LanguageSetUnion(SubjectPronounsByProfile, AllSubjectPronouns, targetLanguage, draftLanguage);
 
     // Splits at punctuation and contrastive words, so a negator never reaches across a clause
     // break to a word in a different clause.
-    private static List<List<string>> SplitClauses(string text, HashSet<string> clauseBreaks)
+    private static List<List<string>> SplitClauses(string text, HashSet<string> clauseBreaks, HashSet<string> clauseSubjects)
     {
         MatchCollection matches = WordTokenRegex().Matches(text);
         var clauses = new List<List<string>> { new() };
@@ -1030,7 +1092,7 @@ public static partial class QwenRefinementOutputGuard
             bool contrastive = clauseBreaks.Contains(folded);
             bool coordinatedSubject = CoordinatingWords.Contains(folded)
                 && index + 1 < matches.Count
-                && ClauseSubjectPronouns.Contains(FoldLookupToken(matches[index + 1].Value));
+                && clauseSubjects.Contains(matches[index + 1].Value.ToLowerInvariant());
             if ((punctuationBefore || contrastive || coordinatedSubject) && clauses[^1].Count > 0)
             {
                 clauses.Add(new List<string>());
@@ -1054,9 +1116,9 @@ public static partial class QwenRefinementOutputGuard
     // counted, since that clause keeps them whatever happens to the negated one. Words shared
     // between negated clauses still count, so a repeated negation cannot hide a flip.
     private static List<NegatedScope> NegatedScopes(
-        string text, HashSet<string> negators, HashSet<string> clauseBreaks, int languageProfile)
+        string text, HashSet<string> negators, HashSet<string> clauseBreaks, HashSet<string> clauseSubjects, int languageProfile)
     {
-        List<List<string>> clauses = SplitClauses(text, clauseBreaks);
+        List<List<string>> clauses = SplitClauses(text, clauseBreaks, clauseSubjects);
         List<HashSet<string>> clauseWords = clauses
             .Select(clause => ContentWords(string.Join(' ', clause), languageProfile))
             .ToList();
