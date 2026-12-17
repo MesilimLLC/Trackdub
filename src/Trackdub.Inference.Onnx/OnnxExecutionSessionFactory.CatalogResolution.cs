@@ -247,17 +247,16 @@ internal static partial class OnnxExecutionSessionFactory
         string? modelPath)
     {
         IReadOnlyList<string?>? inputDevices = ReadDnnlInputDeviceEpNames(session);
-        if (inputDevices is not null && inputDevices.Count > 0
-            && inputDevices.Any(DnnlOrtProbe.IsDnnlExecutionProviderName))
+        if (inputDevices is not null)
         {
-            return ExecutionProviderKind.Dnnl;
-        }
+            if (inputDevices.Count == 0)
+            {
+                return ExecutionProviderKind.Cpu;
+            }
 
-        if (inputDevices is not null
-            && inputDevices.Count > 0
-            && inputDevices.All(static name => name is not null))
-        {
-            return ExecutionProviderKind.Cpu;
+            return inputDevices.Any(DnnlOrtProbe.IsDnnlExecutionProviderName)
+                ? ExecutionProviderKind.Dnnl
+                : ExecutionProviderKind.Cpu;
         }
 
         // Metadata is unavailable for this build/graph. The process-wide probe proves the

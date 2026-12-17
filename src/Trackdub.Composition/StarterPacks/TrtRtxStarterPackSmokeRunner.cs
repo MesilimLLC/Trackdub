@@ -137,7 +137,7 @@ public static class TrtRtxStarterPackSmokeRunner
                     ModelPath: target.CachedModelPath,
                     VariantAlias: target.Variant ?? "default",
                     ResolutionNote: $"Resolved cached target '{target.Label}' from the local cache.",
-                    RootDirectory: target.CachedRootDirectory ?? modelCacheDirectory);
+                    RootDirectory: target.CachedRootDirectory ?? resolver.ResolveModelRootDirectory(target.ModelReference));
             }
             else
             {

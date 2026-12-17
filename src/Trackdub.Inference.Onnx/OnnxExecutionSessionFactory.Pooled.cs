@@ -77,7 +77,7 @@ internal static partial class OnnxExecutionSessionFactory
             TrtModelPath: modelPath));
 
         string optionsFingerprint =
-            $"{BuildSessionOptionsFingerprintForTuning(optionsSelection.SelectedProvider, devicePolicy, request.AdditionalTrtOptions, tuning: optionsSelection.Tuning)}|trt-init-fallback:{request.AllowTrtInitFallback}";
+            $"{BuildSessionOptionsFingerprintForTuning(optionsSelection.SelectedProvider, devicePolicy, request.AdditionalTrtOptions, tuning: optionsSelection.Tuning)}|trt-init-fallback:{request.AllowTrtInitFallback && !request.RequireProvider}";
         SessionPoolKey key;
         try
         {
@@ -349,10 +349,13 @@ internal static partial class OnnxExecutionSessionFactory
         CancellationToken cancellationToken = request.CancellationToken;
 
         string requestedProvider = ProviderNames.FormatProviderLabel(request.Provider);
-        ExecutionProviderKind selectedProviderKind = DowngradeTrtRtxForUnsupportedGraphs(
-            request.Provider,
-            [paths.Encoder, paths.Decoder],
-            out string? graphFallbackReason);
+        string? graphFallbackReason = null;
+        ExecutionProviderKind selectedProviderKind = request.RequireProvider
+            ? request.Provider
+            : DowngradeTrtRtxForUnsupportedGraphs(
+                request.Provider,
+                [paths.Encoder, paths.Decoder],
+                out graphFallbackReason);
 
         // TensorRT RTX can fail a Whisper session at engine build or load (CUDA OOM, importer
         // errors) after the pre-flight passed. Walk the same DirectML (Windows) then CPU chain the

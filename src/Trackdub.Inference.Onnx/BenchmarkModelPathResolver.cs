@@ -127,6 +127,20 @@ public sealed class BenchmarkModelPathResolver(
     }
 
     /// <summary>
+    /// Resolves the cache-relative model root directory for a manifest model id.
+    /// </summary>
+    public string ResolveModelRootDirectory(string modelId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
+        if (string.IsNullOrWhiteSpace(_modelCacheDirectory))
+        {
+            throw new InvalidOperationException("Model cache directory is not configured.");
+        }
+
+        return ResolveModelCacheRootDirectory(_modelCacheDirectory, modelId);
+    }
+
+    /// <summary>
     /// Cache-only manifest discovery: returns the manifest-declared default and variant entry
     /// paths that exist under the model cache. Unlike <see cref="Discover"/>, this never prefers
     /// source-tree candidates and never enumerates arbitrary directory files.

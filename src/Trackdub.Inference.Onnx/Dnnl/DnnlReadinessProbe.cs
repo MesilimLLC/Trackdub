@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -76,7 +77,12 @@ public sealed class DnnlReadinessProbe : IDnnlReadinessProbe
     /// evidence that oneDNN can host the graph; failure means the graph needs CPU fallback (or the
     /// provider is unavailable). Used only when ORT exposes no input-device metadata.
     /// </summary>
-    internal static bool IsModelNodePlacementVerified(string modelPath)
+    private static readonly ConcurrentDictionary<string, bool> modelNodePlacementVerified = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static bool IsModelNodePlacementVerified(string modelPath) =>
+        modelNodePlacementVerified.GetOrAdd(Path.GetFullPath(modelPath), ComputeModelNodePlacementVerified);
+
+    private static bool ComputeModelNodePlacementVerified(string modelPath)
     {
         try
         {
