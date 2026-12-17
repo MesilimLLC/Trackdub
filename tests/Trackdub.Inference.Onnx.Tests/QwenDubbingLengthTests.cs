@@ -149,7 +149,7 @@ public sealed class QwenDubbingLengthTests
         var request = new CondensationRequest([segment], "es");
 
         CondensedTextSegment result = QwenTextRefinementEngine.EvaluateCondensation(
-            request, segment, "costo total de la mision incluyendo el vehiculo y siete anos de operaciones completas");
+            request, segment, "costo total de la mision sin incluir el vehiculo de lanzamiento y siete anos de operaciones completas y verificadas");
 
         Assert.False(result.Accepted);
         Assert.Equal(draft, result.Text);

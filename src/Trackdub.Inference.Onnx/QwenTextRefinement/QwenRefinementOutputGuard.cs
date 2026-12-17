@@ -490,25 +490,42 @@ public static partial class QwenRefinementOutputGuard
         _ => NameGuardStopwordsAll
     };
 
-    // Negation words are stored folded (diacritic-stripped, lowercase) because HasNegation
-    // folds tokens before lookup. They are function words, so they also join every profile's
-    // content stopwords: a dropped negator must not count as lost content.
-    private static readonly HashSet<string> NegationWords = new(StringComparer.Ordinal)
+    // Negator sets are keyed by the draft's dominant function-word language, in the same order as
+    // FunctionWordProfileIndex. Every negator also joins each profile's content stopwords (see
+    // BuildContentStopwordsByProfile) so that a dropped negator never counts as lost content.
+    private static readonly HashSet<string> EnglishNegationWords = new(StringComparer.Ordinal)
     {
-        // English
         "no", "not", "never", "none", "nobody", "nothing", "neither", "nor", "without",
         "cannot", "can't", "don't", "doesn't", "didn't", "won't", "wouldn't", "shouldn't",
         "couldn't", "isn't", "aren't", "wasn't", "weren't", "haven't", "hasn't", "hadn't",
-        "mustn't", "needn't", "ain't", "hardly", "scarcely", "barely", "seldom", "rarely",
-        // Spanish
-        "nunca", "jamas", "ni", "tampoco", "sin", "ningun", "ninguna", "ninguno", "ningunos",
-        "ningunas", "nada", "nadie",
-        // French
-        "ne", "pas", "non", "jamais", "rien", "personne", "aucun", "aucune", "guere",
-        // German
+        "mustn't", "needn't", "ain't", "hardly", "scarcely", "barely", "seldom", "rarely"
+    };
+
+    private static readonly HashSet<string> SpanishNegationWords = new(StringComparer.Ordinal)
+    {
+        "no", "nunca", "jamas", "ni", "tampoco", "sin", "ningun", "ninguna", "ninguno", "ningunos",
+        "ningunas", "nada", "nadie"
+    };
+
+    private static readonly HashSet<string> FrenchNegationWords = new(StringComparer.Ordinal)
+    {
+        "ne", "pas", "non", "jamais", "rien", "personne", "aucun", "aucune", "guere"
+    };
+
+    private static readonly HashSet<string> GermanNegationWords = new(StringComparer.Ordinal)
+    {
         "nicht", "kein", "keine", "keinen", "keiner", "keinem", "keines", "nie", "niemals",
         "ohne", "weder", "kaum", "selten"
     };
+
+    private static readonly HashSet<string>[] NegationWordsByProfile =
+    [
+        EnglishNegationWords, SpanishNegationWords, FrenchNegationWords, GermanNegationWords
+    ];
+
+    private static readonly HashSet<string> NegationWords = new(
+        EnglishNegationWords.Concat(SpanishNegationWords).Concat(FrenchNegationWords).Concat(GermanNegationWords),
+        StringComparer.Ordinal);
 
     // Content words for the condensation drift check: modal verbs (safe here because this set
     // never feeds name detection), low-information adverbs, greetings and fillers. Everything
@@ -615,9 +632,8 @@ public static partial class QwenRefinementOutputGuard
     // Condensation must not silently change language or message: reject output whose script
     // profile differs from the draft in either direction (en -> zh, zh -> en), whose dominant
     // function-word language differs (es -> en even when cognates survive), or that shares
-    // almost no content words with the draft. A negation flip is only unambiguous when every
-    // draft content word survives: if the negated clause itself was condensed away, the
-    // missing negator is expected rather than drift.
+    // almost no content words with the draft. A negator is load-bearing while a content word in its clause survives; if the whole clause was
+    // condensed away, the missing negator is expected rather than drift.
     private static bool TriggersLexicalDriftGuard(string draftText, string cleaned, int languageProfile)
     {
         if (TriggersScriptDrift(draftText, cleaned)
@@ -632,7 +648,7 @@ public static partial class QwenRefinementOutputGuard
         {
             // Polarity still matters when every word is a stopword: "No, no." -> "Yes." has no
             // content words on either side, but it reverses the answer.
-            return TriggersNegationFlip(draftText, cleaned);
+            return TriggersNegationFlip(draftText, cleaned, languageProfile);
         }
 
         int shared = draftWords.Count(word => outputWords.Contains(word));
@@ -652,7 +668,7 @@ public static partial class QwenRefinementOutputGuard
             }
         }
 
-        return shared == draftWords.Count && TriggersNegationFlip(draftText, cleaned);
+        return TriggersNegationFlip(draftText, cleaned, languageProfile);
     }
 
     private static bool TriggersScriptDrift(string draftText, string cleaned) =>
@@ -824,20 +840,75 @@ public static partial class QwenRefinementOutputGuard
         return targetLanguage.Trim().ToLowerInvariant().Replace('_', '-');
     }
 
-    private static bool TriggersNegationFlip(string draftText, string cleaned) =>
-        HasNegation(draftText) != HasNegation(cleaned);
+    private const string ClauseBoundaries = ".,;:!?()。，；：！？";
+    private const int NegationScopeTokens = 3;
 
-    private static bool HasNegation(string text)
+    private static bool TriggersNegationFlip(string draftText, string cleaned, int languageProfile)
+    {
+        HashSet<string> negators = NegatorsFor(DominantFunctionWordIndex(draftText));
+        bool outputNegated = HasNegation(cleaned, negators);
+        List<string> draftScopes = NegationScopes(draftText, negators);
+        if (draftScopes.Count == 0)
+        {
+            return outputNegated;
+        }
+
+        if (outputNegated)
+        {
+            return false;
+        }
+
+        HashSet<string> outputWords = ContentWords(cleaned, languageProfile);
+        return draftScopes.Any(scope =>
+        {
+            HashSet<string> scopeWords = ContentWords(scope, languageProfile);
+            return scopeWords.Count == 0 || scopeWords.Overlaps(outputWords);
+        });
+    }
+
+    private static HashSet<string> NegatorsFor(int draftLanguage) =>
+        draftLanguage >= 0 ? NegationWordsByProfile[draftLanguage] : NegationWords;
+
+    private static bool HasNegation(string text, HashSet<string> negators)
     {
         foreach (Match match in WordTokenRegex().Matches(text))
         {
-            if (NegationWords.Contains(FoldLookupToken(match.Value)))
+            if (negators.Contains(FoldLookupToken(match.Value)))
             {
                 return true;
             }
         }
 
         return false;
+    }
+
+    // A negator governs the next few words up to a clause boundary, so "do not open the main
+    // door" scopes over "open the main". A clause-final negator has an empty scope and is
+    // always load-bearing.
+    private static List<string> NegationScopes(string text, HashSet<string> negators)
+    {
+        var scopes = new List<string>();
+        foreach (Match match in WordTokenRegex().Matches(text))
+        {
+            if (!negators.Contains(FoldLookupToken(match.Value)))
+            {
+                continue;
+            }
+
+            int start = match.Index + match.Length;
+            int end = start;
+            while (end < text.Length && ClauseBoundaries.IndexOf(text[end]) < 0)
+            {
+                end++;
+            }
+
+            IEnumerable<string> words = WordTokenRegex().Matches(text[start..end])
+                .Take(NegationScopeTokens)
+                .Select(word => word.Value);
+            scopes.Add(string.Join(' ', words));
+        }
+
+        return scopes;
     }
 
     private static bool ContainsLatinLetter(string text) =>

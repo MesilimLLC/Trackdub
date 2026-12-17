@@ -478,6 +478,8 @@ public sealed class QwenRefinementOutputGuardTests
     [InlineData("The total cost is high.", "Total cost is high.", "en")]
     [InlineData("además, también dijo que sí", "dijo que sí", "es")]
     [InlineData("会议在中午举行", "中午开会", "zh")]
+    [InlineData("The meeting is not in the hall, it is in the office.", "The meeting is in the office.", "en")]
+    [InlineData("Sin incluir el vehículo, el precio es alto.", "El precio es alto.", "es")]
     public void EvaluateForCondensation_accepts_valid_shortenings(string draft, string output, string target)
     {
         Assert.True(QwenRefinementOutputGuard.EvaluateForCondensation(draft, output, target).Accepted);
@@ -487,6 +489,10 @@ public sealed class QwenRefinementOutputGuardTests
     [InlineData("会议在中午举行", "noon", "en")]
     [InlineData("el presidente visita el hospital central", "the president visits the central hospital", "es")]
     [InlineData("Les è arrivato oggi", "è arrivato oggi", "it")]
+    [InlineData("do not open the main door", "open the door", "en")]
+    [InlineData("Do not open the main door.", "Open the door.", "en")]
+    [InlineData("no es el tren de las seis", "es el tren de las seis", "es")]
+    [InlineData("il ne vient pas demain", "il vient demain", "fr")]
     public void EvaluateForCondensation_rejects_drift_and_polarity_flips(string draft, string output, string target)
     {
         Assert.False(QwenRefinementOutputGuard.EvaluateForCondensation(draft, output, target).Accepted);
