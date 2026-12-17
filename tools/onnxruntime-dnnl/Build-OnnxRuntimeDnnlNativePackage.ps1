@@ -73,7 +73,7 @@ try {
         $nativeNames = @($assetName, "onnxruntime_providers_shared.dll", "onnxruntime_providers_dnnl.dll", "dnnl.dll")
     } else {
         try {
-            ./build.sh --config Release --build_shared_lib --parallel --use_dnnl --skip_tests --compile_no_warning_as_error
+            ./build.sh --config Release --build_shared_lib --parallel $ParallelJobs --use_dnnl --skip_tests --compile_no_warning_as_error
         } finally {
             $env:CMAKE_POLICY_VERSION_MINIMUM = $previousPolicy
         }

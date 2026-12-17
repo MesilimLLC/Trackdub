@@ -115,7 +115,13 @@ public sealed partial record StudioSettings(
     /// LipSync model language: "generic" (default), "es", "de" or "fr". Overrides
     /// TRACKDUB_MAXINE_LIPSYNC_LANGUAGE when set.
     /// </summary>
-    string? MaxineLipSyncLanguage = null)
+    string? MaxineLipSyncLanguage = null,
+    /// <summary>
+    /// User accepted the AMD GPU (Windows ML catalog AMDGPU) license family. Required before
+    /// installing or downloading the AMDGPU execution provider. Separate from
+    /// <see cref="AmdRyzenAiLicenseAccepted"/> (MIGraphX/VitisAI).
+    /// </summary>
+    bool AmdGpuLicenseAccepted = false)
 {
     public const double DefaultTranscriptConfidenceThreshold = 0.75d;
 

@@ -179,6 +179,8 @@ public static partial class CompositionRoot
             new CachingQnnCatalogReadinessProbe(new QnnCatalogReadinessProbe()));
         services.TryAddSingleton<IVitisAiCatalogReadinessProbe>(_ =>
             new CachingVitisAiCatalogReadinessProbe(new VitisAiCatalogReadinessProbe()));
+        services.TryAddSingleton<IAmdGpuCatalogReadinessProbe>(_ =>
+            new CachingAmdGpuCatalogReadinessProbe(new AmdGpuCatalogReadinessProbe()));
         services.TryAddSingleton<IDiagnosticsRuntimeInfo, DiagnosticsRuntimeInfoProvider>();
     }
 
@@ -224,10 +226,12 @@ public static partial class CompositionRoot
         services.TryAddSingleton<IOpenVinoCatalogRuntimeReadinessService, OpenVinoCatalogRuntimeReadinessService>();
         services.TryAddSingleton<IQnnCatalogRuntimeReadinessService, QnnCatalogRuntimeReadinessService>();
         services.TryAddSingleton<IVitisAiCatalogRuntimeReadinessService, VitisAiCatalogRuntimeReadinessService>();
+        services.TryAddSingleton<IAmdGpuCatalogRuntimeReadinessService, AmdGpuCatalogRuntimeReadinessService>();
         services.TryAddSingleton<IWindowsMlCertifiedCatalogInstaller, WindowsMlCertifiedCatalogInstaller>();
         services.TryAddSingleton<IOpenVinoCatalogEpInstaller, OpenVinoCatalogEpInstaller>();
         services.TryAddSingleton<IQnnCatalogEpInstaller, QnnCatalogEpInstaller>();
         services.TryAddSingleton<IVitisAiCatalogEpInstaller, VitisAiCatalogEpInstaller>();
+        services.TryAddSingleton<IAmdGpuCatalogEpInstaller, AmdGpuCatalogEpInstaller>();
         services.TryAddSingleton<StarterPackGpuSetupAdvisor>();
         services.TryAddSingleton<IGpuRuntimeInstallOrchestrator, GpuRuntimeInstallOrchestrator>();
     }

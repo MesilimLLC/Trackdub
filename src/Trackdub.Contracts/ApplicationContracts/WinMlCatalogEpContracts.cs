@@ -18,6 +18,11 @@ public static class VitisAiProviderIds
     public const string WinMl = "vitisai-winml";
 }
 
+public static class AmdGpuProviderIds
+{
+    public const string WinMl = "amdgpu-winml";
+}
+
 public enum WinMlCatalogReadinessBlocker
 {
     None = 0,
@@ -75,6 +80,13 @@ public interface IQnnCatalogReadinessProbe
 }
 
 public interface IVitisAiCatalogReadinessProbe
+{
+    Task<WinMlCatalogReadinessReport> ProbeAsync(
+        bool allowProviderDownloads,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IAmdGpuCatalogReadinessProbe
 {
     Task<WinMlCatalogReadinessReport> ProbeAsync(
         bool allowProviderDownloads,

@@ -23,6 +23,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
     private readonly IOpenVinoCatalogReadinessProbe _openVinoCatalogReadinessProbe;
     private readonly IQnnCatalogReadinessProbe _qnnCatalogReadinessProbe;
     private readonly IVitisAiCatalogReadinessProbe _vitisAiCatalogReadinessProbe;
+    private readonly IAmdGpuCatalogReadinessProbe? _amdGpuCatalogReadinessProbe;
     private readonly ITensorRtRtxReadinessProbe _tensorRtRtxReadinessProbe;
     private readonly Func<CancellationToken, Task<bool>> _isTensorRtRtxEnabled;
     private readonly Func<string?> _directMlUnavailableReason;
@@ -87,7 +88,8 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         Func<CancellationToken, Task<bool>>? isTensorRtRtxEnabled = null,
         Func<string?>? directMlUnavailableReason = null,
         IInferenceWorkerClient? workerClient = null,
-        ExecutionProviders.LinMl.ILinuxOpenVinoCatalog? linuxOpenVinoCatalog = null)
+        ExecutionProviders.LinMl.ILinuxOpenVinoCatalog? linuxOpenVinoCatalog = null,
+        IAmdGpuCatalogReadinessProbe? amdGpuCatalogReadinessProbe = null)
     {
         _openVino = openVino ?? throw new ArgumentNullException(nameof(openVino));
         _linuxOpenVinoCatalog = linuxOpenVinoCatalog ?? DefaultLinuxOpenVinoCatalog();
@@ -103,6 +105,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
             ?? throw new ArgumentNullException(nameof(qnnCatalogReadinessProbe));
         _vitisAiCatalogReadinessProbe = vitisAiCatalogReadinessProbe
             ?? throw new ArgumentNullException(nameof(vitisAiCatalogReadinessProbe));
+        _amdGpuCatalogReadinessProbe = amdGpuCatalogReadinessProbe;
         _isTensorRtRtxEnabled = isTensorRtRtxEnabled ?? (static _ => Task.FromResult(false));
         _directMlUnavailableReason = directMlUnavailableReason ?? DirectMlRuntimeProbe.GetUnavailableReason;
         _workerClient = workerClient;
@@ -280,8 +283,13 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         List<ExecutionProviderAvailability> availabilities, HardwareProfile hardwareProfile, CancellationToken cancel)
     {
         bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
-        availabilities.Add(new(ExecutionProviderKind.AmdGpu, false,
-            AmdGpuProviderConstants.HardwareProbeOnlyDetail));
+        Func<bool, CancellationToken, Task<WinMlCatalogReadinessReport>>? amdGpuProbe =
+            _amdGpuCatalogReadinessProbe is { } amdGpuProbeInstance ? amdGpuProbeInstance.ProbeAsync : null;
+        availabilities.Add(await ResolveWinMlCatalogEpAvailabilityAsync(
+            ExecutionProviderKind.AmdGpu,
+            isWindows,
+            amdGpuProbe,
+            cancel).ConfigureAwait(false));
         availabilities.Add(await ResolveWinMlCatalogEpAvailabilityAsync(
             ExecutionProviderKind.OpenVinoCatalog,
             isWindows,
@@ -479,14 +487,9 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
                 "MIGraphX requires the net11.0-windows10.0.19041.0 build on Windows, or Linux with ROCm and MIGraphX 2.17 or newer.");
         }
 
-        if (isWindows && !isAmdGpu)
-        {
-            return new(
-                ExecutionProviderKind.Migraphx,
-                false,
-                "MIGraphX WinML route requires an AMD GPU with the documented driver version.");
-        }
-
+        // On Windows, MIGraphX is an explicit legacy pin: its own readiness probe applies the
+        // Windows MIGraphX hardware gate (OS build, AMD vendor and driver minimum). Do not
+        // pre-gate it on the Windows AMD auto-route vendor heuristic here.
         if (isLinux && !isAmdGpu)
         {
             return new(
@@ -508,7 +511,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
     private static async Task<ExecutionProviderAvailability> ResolveWinMlCatalogEpAvailabilityAsync(
         ExecutionProviderKind provider,
         bool isWindows,
-        Func<bool, CancellationToken, Task<WinMlCatalogReadinessReport>> probeAsync,
+        Func<bool, CancellationToken, Task<WinMlCatalogReadinessReport>>? probeAsync,
         CancellationToken cancellationToken)
     {
         if (!isWindows)
@@ -520,6 +523,11 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         {
             return new(provider, false,
                 $"{provider} requires the net11.0-windows10.0.19041.0 build for the Windows ML catalog route.");
+        }
+
+        if (probeAsync is null)
+        {
+            return new(provider, false, $"{provider} readiness probe is unavailable in this build.");
         }
 
         WinMlCatalogReadinessReport report = await probeAsync(false, cancellationToken).ConfigureAwait(false);

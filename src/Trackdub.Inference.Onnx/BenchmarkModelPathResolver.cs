@@ -126,6 +126,78 @@ public sealed class BenchmarkModelPathResolver(
             "Model path or scope did not resolve to an ONNX model.");
     }
 
+    /// <summary>
+    /// Cache-only manifest discovery: returns the manifest-declared default and variant entry
+    /// paths that exist under the model cache. Unlike <see cref="Discover"/>, this never prefers
+    /// source-tree candidates and never enumerates arbitrary directory files.
+    /// </summary>
+    public BenchmarkModelResolutionResult DiscoverCachedManifestEntries(string reference)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reference);
+
+        if (manifestRegistry is null)
+        {
+            return new BenchmarkModelResolutionResult(
+                reference,
+                "cache:",
+                [],
+                null,
+                "Bundled model manifest is not available.");
+        }
+
+        string alias = reference;
+        int variantSeparatorIndex = reference.IndexOf('@');
+        if (variantSeparatorIndex >= 0)
+        {
+            alias = reference[..variantSeparatorIndex];
+        }
+
+        if (!manifestRegistry.TryResolve(alias, out BundledModelManifestResolution? resolution))
+        {
+            return new BenchmarkModelResolutionResult(
+                reference,
+                "manifest:",
+                [],
+                null,
+                $"Model alias '{alias}' is not declared in the bundled manifest.");
+        }
+
+        if (string.IsNullOrWhiteSpace(_modelCacheDirectory))
+        {
+            return new BenchmarkModelResolutionResult(
+                reference,
+                $"cache:{alias}",
+                [],
+                null,
+                "Model cache directory is not configured.");
+        }
+
+        string cachedRootDirectory = ResolveModelCacheRootDirectory(
+            _modelCacheDirectory,
+            resolution!.Entry.ModelId);
+        if (!Directory.Exists(cachedRootDirectory))
+        {
+            return new BenchmarkModelResolutionResult(
+                reference,
+                $"cache:{alias}",
+                [],
+                null,
+                $"No cached model files for '{alias}'.");
+        }
+
+        IReadOnlyList<BenchmarkModelCandidate> candidates = DiscoverCachedManifestVariantCandidates(
+            reference,
+            cachedRootDirectory,
+            resolution.Entry);
+        string? defaultKey = candidates.Any(candidate =>
+            candidate.CandidateKey.Equals("variant:default", StringComparison.OrdinalIgnoreCase))
+            ? "variant:default"
+            : candidates.Count > 0
+                ? candidates[0].CandidateKey
+                : null;
+        return new BenchmarkModelResolutionResult(reference, $"cache:{alias}", candidates, defaultKey);
+    }
+
     public BenchmarkModelCandidate ResolveSingle(
         string reference,
         string? explicitVariantAlias = null,

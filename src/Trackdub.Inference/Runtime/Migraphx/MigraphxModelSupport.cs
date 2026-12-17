@@ -60,7 +60,6 @@ public static class MigraphxModelSupport
                 return false;
             }
         }
-
         foreach (string alias in entry.Aliases)
         {
             if (!SupportsModel(alias, entry.EngineFamily))

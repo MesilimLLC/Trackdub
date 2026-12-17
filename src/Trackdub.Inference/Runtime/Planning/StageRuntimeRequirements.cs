@@ -21,6 +21,7 @@ internal static class Milestone5PlanningPolicy
     public static IReadOnlyList<ExecutionProviderKind> SupportedProvidersThisMilestone { get; } =
     [
         ExecutionProviderKind.TensorRTRtx,
+        ExecutionProviderKind.AmdGpu,
         ExecutionProviderKind.Migraphx,
         ExecutionProviderKind.OpenVinoCatalog,
         ExecutionProviderKind.Qnn,
@@ -33,6 +34,19 @@ internal static class Milestone5PlanningPolicy
         ExecutionProviderKind.Dnnl,
         ExecutionProviderKind.Cpu
     ];
+
+    /// <summary>
+    /// True when <paramref name="provider"/> is eligible for automatic selection on the current
+    /// platform. AMDGPU is the promoted Windows AMD route; MIGraphX remains an explicit legacy
+    /// pin on Windows and the automatic AMD route on Linux only. Explicit pins bypass this filter.
+    /// </summary>
+    public static bool IsAutomaticProviderForPlatform(ExecutionProviderKind provider, bool isWindows) =>
+        provider switch
+        {
+            ExecutionProviderKind.AmdGpu => isWindows,
+            ExecutionProviderKind.Migraphx => !isWindows,
+            _ => true,
+        };
 }
 
 internal static class StageRuntimeRequirementsCatalog

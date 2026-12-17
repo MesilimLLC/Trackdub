@@ -1,6 +1,7 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Migraphx;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 
 namespace Trackdub.Inference.Tests;
 
@@ -75,5 +76,64 @@ public sealed class MigraphxProviderOrderingTests
         var profile = new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "Radeon RX 7900 XTX");
 
         Assert.True(MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu(profile));
+    }
+
+    [Fact]
+    public void ApplyAmdGpuFirst_MovesAmdGpuBeforeDirectMl_OnWindowsAmd()
+    {
+        IReadOnlyList<ExecutionProviderKind> ordered =
+            [ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.DirectMl, ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu];
+
+        IReadOnlyList<ExecutionProviderKind> result =
+            AmdGpuProviderOrdering.ApplyAmdGpuFirst(ordered, preferAmdGpuOnWindowsAmd: true);
+
+        Assert.Equal(
+            [ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.AmdGpu, ExecutionProviderKind.DirectMl, ExecutionProviderKind.Cpu],
+            result);
+    }
+
+    [Fact]
+    public void ApplyAmdGpuFirst_PreservesOrder_WhenAmdGpuAlreadyAheadOfDirectMl()
+    {
+        IReadOnlyList<ExecutionProviderKind> ordered =
+            [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.DirectMl, ExecutionProviderKind.Cpu];
+
+        IReadOnlyList<ExecutionProviderKind> result =
+            AmdGpuProviderOrdering.ApplyAmdGpuFirst(ordered, preferAmdGpuOnWindowsAmd: true);
+
+        Assert.Equal(ordered, result);
+    }
+
+    [Fact]
+    public void ApplyAmdGpuFirst_LeavesOrder_WhenNotWindowsAmd()
+    {
+        IReadOnlyList<ExecutionProviderKind> ordered =
+            [ExecutionProviderKind.DirectMl, ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu];
+
+        IReadOnlyList<ExecutionProviderKind> result =
+            AmdGpuProviderOrdering.ApplyAmdGpuFirst(ordered, preferAmdGpuOnWindowsAmd: false);
+
+        Assert.Equal(ordered, result);
+    }
+
+    [Fact]
+    public void ApplyAmdGpuFirst_LeavesOrder_WhenAmdGpuOrDirectMlMissing()
+    {
+        IReadOnlyList<ExecutionProviderKind> noDirectMl = [ExecutionProviderKind.AmdGpu, ExecutionProviderKind.Cpu];
+        IReadOnlyList<ExecutionProviderKind> noAmdGpu = [ExecutionProviderKind.DirectMl, ExecutionProviderKind.Cpu];
+
+        Assert.Equal(noDirectMl, AmdGpuProviderOrdering.ApplyAmdGpuFirst(noDirectMl, preferAmdGpuOnWindowsAmd: true));
+        Assert.Equal(noAmdGpu, AmdGpuProviderOrdering.ApplyAmdGpuFirst(noAmdGpu, preferAmdGpuOnWindowsAmd: true));
+    }
+
+    [Fact]
+    public void IsAmdGpuHardware_DetectsAmdAndRadeon()
+    {
+        Assert.True(AmdGpuProviderOrdering.IsAmdGpuHardware(
+            new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "AMD Radeon RX 7900 XTX")));
+        Assert.True(AmdGpuProviderOrdering.IsAmdGpuHardware(
+            new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "Radeon RX 7900 XTX")));
+        Assert.False(AmdGpuProviderOrdering.IsAmdGpuHardware(
+            new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "NVIDIA RTX 5080")));
     }
 }

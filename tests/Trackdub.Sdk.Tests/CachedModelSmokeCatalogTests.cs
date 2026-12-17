@@ -1,6 +1,7 @@
 using System.Text.Json;
 
 using Trackdub.Composition.StarterPacks;
+using Trackdub.Domain;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Runtime.ModelManifest;
 
@@ -28,6 +29,7 @@ public sealed class CachedModelSmokeCatalogTests : IDisposable
 
         File.WriteAllText(Path.Join(cacheModelDirectory, "model.onnx"), "");
         File.WriteAllText(Path.Join(cacheModelDirectory, "model_fp16.onnx"), "");
+        File.WriteAllText(Path.Join(cacheModelDirectory, "model_extra.onnx"), "");
 
         File.WriteAllText(_manifestPath, """
         {
@@ -52,7 +54,8 @@ public sealed class CachedModelSmokeCatalogTests : IDisposable
               "root_path": "../models/whisper",
               "benchmark_entry": "onnx/model.onnx",
               "variants": [
-                { "alias": "fp16", "entry_path": "onnx/model_fp16.onnx" }
+                { "alias": "fp16", "entry_path": "onnx/model_fp16.onnx", "supported_providers": ["cpu"] },
+                { "alias": "fp16-default", "entry_path": "onnx/model.onnx", "is_default": true }
               ]
             },
             {
@@ -110,6 +113,51 @@ public sealed class CachedModelSmokeCatalogTests : IDisposable
         Assert.Contains(targets, target =>
             target.ModelReference == "whisper" && target.Variant == "fp16");
         Assert.DoesNotContain(targets, target => target.ModelReference == "uncached-model");
+        Assert.DoesNotContain(targets, target => target.Variant == "fp16-default");
+    }
+
+    [Fact]
+    public void Discover_UsesCacheManifestEntriesWhenSourceFilesAlsoExist()
+    {
+        string sourceDirectory = Path.Join(_root, "models", "whisper", "onnx");
+        Directory.CreateDirectory(sourceDirectory);
+        File.WriteAllText(Path.Join(sourceDirectory, "model.onnx"), "");
+        File.WriteAllText(Path.Join(sourceDirectory, "model_fp16.onnx"), "");
+
+        BundledModelManifestRegistry registry = BundledModelManifestRegistry.Load(_manifestPath);
+
+        IReadOnlyList<TrtRtxSmokeCatalog.Target> targets =
+            CachedModelSmokeCatalog.Discover(registry, _cacheDirectory);
+
+        Assert.Equal(2, targets.Count);
+        Assert.Contains(targets, target =>
+            target.ModelReference == "whisper" && target.Variant is null);
+        Assert.Contains(targets, target =>
+            target.ModelReference == "whisper" && target.Variant == "fp16");
+    }
+
+    [Fact]
+    public void DiscoverForProvider_ReportsUnsupportedVariantsAsSkipped()
+    {
+        BundledModelManifestRegistry registry = BundledModelManifestRegistry.Load(_manifestPath);
+
+        IReadOnlyList<CachedSmokeProviderTarget> cpuTargets =
+            CachedModelSmokeCatalog.DiscoverForProvider(
+                registry,
+                _cacheDirectory,
+                ExecutionProviderKind.Cpu);
+        Assert.All(cpuTargets, target => Assert.Null(target.SkipReason));
+
+        IReadOnlyList<CachedSmokeProviderTarget> trtTargets =
+            CachedModelSmokeCatalog.DiscoverForProvider(
+                registry,
+                _cacheDirectory,
+                ExecutionProviderKind.TensorRTRtx);
+        CachedSmokeProviderTarget fp16 = Assert.Single(
+            trtTargets,
+            target => target.Target.Variant == "fp16");
+        Assert.NotNull(fp16.SkipReason);
+        Assert.Contains("tensorrt", fp16.SkipReason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -138,7 +186,9 @@ public sealed class CachedModelSmokeCatalogTests : IDisposable
         var resolver = new BenchmarkModelPathResolver(registry, _cacheDirectory);
 
         BenchmarkModelResolutionResult discovery = resolver.Discover("whisper");
-        Assert.Equal(2, discovery.Candidates.Count);
+        // Resolver discovery also exposes directory-discovered ONNX files; the smoke catalog
+        // filters those out, but the raw resolver intentionally reports them.
+        Assert.Equal(4, discovery.Candidates.Count);
 
         BenchmarkModelCandidate fp16 = resolver.ResolveSingle("whisper", "fp16");
         Assert.Equal("fp16", fp16.VariantAlias);

@@ -11,7 +11,7 @@ on Windows:
 | Target framework | Providers that can actually create sessions |
 |------------------|---------------------------------------------|
 | `net10.0` (portable, every OS) | CPU, **TensorRT RTX** (EP ABI plugin, Windows/Linux NVIDIA) |
-| `net10.0-windows10.0.19041.0` | CPU, TensorRT RTX, **DirectML**, Windows ML catalog EPs (MIGraphX, OpenVINO catalog, QNN, VitisAI) |
+| `net10.0-windows10.0.19041.0` | CPU, TensorRT RTX, **DirectML**, Windows ML catalog EPs (**AMDGPU** (promoted Windows AMD route), MIGraphX (deprecated, explicit legacy pin), OpenVINO catalog, QNN, VitisAI) |
 | Linux `net10.0` | CPU, native CUDA/TensorRT (system ORT GPU build), and the plugin EPs **TensorRT RTX**, **OpenVINO** and **MIGraphX**, all via [LinML.Catalog](https://github.com/Mesililm-LLC/LinML) |
 
 The portable `net10.0` build compiles the Linux and macOS code paths on every build host and
@@ -57,6 +57,18 @@ Opt-in end-to-end check on an Intel host:
 TRACKDUB_LINML_OPENVINO_MODEL=/path/to/small-model.onnx \
   dotnet test tests/Trackdub.Inference.Tests -f net10.0 --filter LinuxOpenVinoSessionE2ETests
 ```
+
+### AMDGPU on Windows (promoted AMD route)
+
+`ExecutionProviderKind.AmdGpu` is the promoted forward AMD route on Windows, delivered as
+the `AMDGPUExecutionProvider` catalog EP. It requires Windows 11 24H2 (build 26100+),
+Adrenalin 24.12.1+, and Windows ML 2.5.96+. Discovery reports it unavailable until the
+catalog EP is installed and registered; install requires explicit `AmdGpuLicenseAccepted`
+consent (separate from `AmdRyzenAiLicenseAccepted`), and `AmdGpuCatalogHardwareGate`
+classifies OS, AMD-vendor, and driver-version mismatches distinctly. Hardware validation
+on Radeon hardware is pending until evidence is recorded. AMDGPU is not in any GenAI
+provider family. On Windows AMD hardware the planner orders `AmdGpu` ahead of DirectML;
+Windows `MIGraphX` is an explicit legacy pin only (not an automatic candidate).
 
 ### MIGraphX on Linux
 
@@ -164,7 +176,7 @@ TensorRT RTX (EP ABI plugin) → DirectML → CPU
 ```
 
 More precisely, `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` orders
-all providers (`TensorRTRtx → Migraphx → OpenVinoCatalog → Qnn → VitisAi →
+all providers (`TensorRTRtx → AmdGpu → Migraphx → OpenVinoCatalog → Qnn → VitisAi →
 TensorRt → Cuda → OpenVino → CoreMl → DirectMl → Dnnl → Cpu`), and each stage intersects
 that with its own allow-list. The planner picks the first provider that is
 discovered **and** passes the per-model smoke test; smoke failure falls through
@@ -174,7 +186,7 @@ to the next provider. Provider registration alone never counts as readiness.
 
 | Flag | Behavior |
 |------|----------|
-| `--prefer-gpu` | Soft preference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → migraphx, Intel → openvino-catalog; Linux NVIDIA → cuda), then DirectML, then CPU. |
+| `--prefer-gpu` | Soft preference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → amdgpu, Intel → openvino-catalog), then DirectML, then CPU. GPU vendor detection is Windows-only; on Linux pin the provider with `--execution-provider`. |
 | `--require-gpu` | Same resolution but hard-requires the preferred EP where the stage allows it. |
 | `--execution-provider <kind>` | Soft pin to a specific provider; falls through on family exclusion or smoke failure. Native `cuda`/`tensorrt` are Linux-only; on Windows they are rejected with remediation — use `trt-rtx` for NVIDIA acceleration. (The legacy SDK `ExecutionProviderPreference.Cuda` and starter-pack `cuda` tokens still map to `trt-rtx` on Windows.) |
 | `--require-execution-provider` | Hard pin: no fallthrough when the stage allows the provider. |
@@ -312,26 +324,26 @@ trackdub run pipeline --media in.mp4 --source-language es --target-language en  
 - [windows-ml-stage-provider-matrix.md](windows-ml-stage-provider-matrix.md): per-stage allow-lists and smoke history
 - [ADR-0002](../decisions/ADR-0002-windows-ml-provider-strategy.md): provider strategy
 
-### AMD GPU hardware probe on Windows (experimental)
+### AMD GPU hardware evidence probe on Windows
 
 `amdgpu` names the Windows ML catalog's `AMDGPUExecutionProvider`; it does not
 alias `migraphx` or `rocm`. On Linux, keep using `migraphx` for the existing
-MIGraphX/ROCm routes. On Windows, this provider is currently available only
-through the hardware probe below, not as a dubbing route. Do not pin it for a
-pipeline stage: AMDGPU is excluded from every stage allow-list, and an explicit
-pin is blocked until representative Radeon stage smoke results meet
-[ADR-0002](../decisions/ADR-0002-windows-ml-provider-strategy.md).
+MIGraphX/ROCm routes. On Windows, AMDGPU is the promoted forward AMD route
+(see "AMDGPU on Windows (promoted AMD route)" above):
+discovery reports it via the catalog probe, the planner orders it ahead of
+DirectML on AMD hardware, and it is included in non-GenAI stage allow-lists.
+Bundled GenAI exports are excluded from AMDGPU. Hardware validation on Radeon
+hardware is pending until evidence is recorded; install requires explicit
+`AmdGpuLicenseAccepted` consent.
 
 Use the Windows build on Windows 11 24H2 or later with a supported AMD GPU and
 driver. See [Microsoft's AMD GPU catalog requirements](https://learn.microsoft.com/windows/ai/new-windows-ml/supported-execution-providers#amd-gpu-amd).
-Trackdub does not register AMDGPU during app or CLI discovery, so automatic
-Windows ML device policies cannot select it. `amdgpu` is reserved for the
-hardware probe below, which explicitly selects an AMDGPU GPU device rather than
-applying an automatic Windows ML device policy. Bundled GenAI exports are not
-part of this probe's initial scope.
+Install goes through the Windows ML catalog (Microsoft Store for Windows ML
+2.5.96+); `Trackdub.GenAiProbe`-style explicit device selection is not required
+for the promoted route.
 
 To collect hardware evidence from this checkout, run the opt-in FP32 MatMul
-probe. Review [AMD's license terms](https://ryzenai.docs.amd.com/en/latest/licenses.html)
+probe. Review [AMD's license terms](https://learn.microsoft.com/windows/ai/new-windows-ml/third-party-notices)
 before setting the acceptance flag; omit
 that flag to require an already-installed catalog provider.
 

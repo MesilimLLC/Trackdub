@@ -9,8 +9,8 @@ param(
     [string]$SshKey,
     [string]$JumpHost,
     [string]$TargetHost,
-    [string]$RemoteDir = "C:\Users\devcloud\trackdub-dnnl",
-    [string]$RemoteZip = "C:\Users\devcloud\trackdub-dnnl.zip"
+    [string]$RemoteDir,
+    [string]$RemoteZip
 )
 
 $ErrorActionPreference = "Stop"
@@ -19,8 +19,11 @@ $scriptRoot = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $My
 $RepoRoot = (Resolve-Path (Join-Path $scriptRoot "..\..")).Path
 
 if (-not $OutputRoot) {
-    $OutputRoot = Join-Path $env:TEMP "trackdub-dnnl-$RuntimeIdentifier"
+    $OutputRoot = Join-Path ([System.IO.Path]::GetTempPath()) "trackdub-dnnl-$RuntimeIdentifier"
 }
+
+$OutputRoot = [System.IO.Path]::GetFullPath($OutputRoot)
+$zip = "$OutputRoot.zip"
 
 $nativeDir = Join-Path $RepoRoot "src\Trackdub.OnnxRuntime.Dnnl.Native\runtimes\$RuntimeIdentifier\native"
 if (-not (Test-Path $nativeDir)) {
@@ -44,6 +47,9 @@ elseif (-not (Get-ChildItem -LiteralPath $nativeDir -File -ErrorAction SilentlyC
     throw "DNNL native directory is empty: $nativeDir"
 }
 
+if (Test-Path -LiteralPath $OutputRoot) {
+    Remove-Item -LiteralPath $OutputRoot -Recurse -Force
+}
 New-Item -ItemType Directory -Force -Path $OutputRoot | Out-Null
 
 $publishArgs = @(
@@ -85,10 +91,31 @@ if (-not $SshKey -or -not $JumpHost -or -not $TargetHost) {
     throw "-Deploy requires -SshKey, -JumpHost, and -TargetHost."
 }
 
+function Assert-SafeRemotePath([string]$Name, [string]$Value) {
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        throw "-Deploy requires -RemoteDir and -RemoteZip."
+    }
+    if ($Value -match '[&|;<>^"`$%]') {
+        throw "$Name contains characters that are not allowed in a remote CMD path."
+    }
+}
+
+function Assert-SafeSshTarget([string]$Name, [string]$Value) {
+    if ($Value.StartsWith("-") -or $Value -match '[\s&|;<>^"`$%]') {
+        throw "$Name is not a valid SSH target."
+    }
+}
+
+Assert-SafeSshTarget "JumpHost" $JumpHost
+Assert-SafeSshTarget "TargetHost" $TargetHost
+Assert-SafeRemotePath "RemoteDir" $RemoteDir
+Assert-SafeRemotePath "RemoteZip" $RemoteZip
+
 $sshOpts = @(
     "-o", "BatchMode=yes",
     "-o", "IdentitiesOnly=yes",
-    "-o", "StrictHostKeyChecking=accept-new",
+    # Deployment requires a pre-registered host key in known_hosts.
+    "-o", "StrictHostKeyChecking=yes",
     "-i", $SshKey,
     "-J", $JumpHost
 )

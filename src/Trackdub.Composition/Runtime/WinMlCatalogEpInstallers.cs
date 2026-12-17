@@ -101,3 +101,25 @@ internal sealed class VitisAiCatalogEpInstaller : IVitisAiCatalogEpInstaller
         WinMlCatalogEpInstallerCore.Unsupported(progress, cancellationToken);
 #endif
 }
+
+internal sealed class AmdGpuCatalogEpInstaller : IAmdGpuCatalogEpInstaller
+{
+#if WINDOWS
+    public async Task<WinMlCatalogEpInstallResult> EnsureInstalledAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(progress);
+        return await WinMlCatalogEpInstallerCore.EnsureCoreAsync(
+            ExecutionProviderKind.AmdGpu,
+            "AMD GPU (WinML catalog)",
+            progress,
+            cancellationToken).ConfigureAwait(false);
+    }
+#else
+    public Task<WinMlCatalogEpInstallResult> EnsureInstalledAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken = default) =>
+        WinMlCatalogEpInstallerCore.Unsupported(progress, cancellationToken);
+#endif
+}

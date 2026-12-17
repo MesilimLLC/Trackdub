@@ -27,6 +27,7 @@ public sealed class WindowsMlCatalogProviderFilterTests
     [InlineData(ExecutionProviderKind.VitisAi, true)]
     [InlineData(ExecutionProviderKind.OpenVinoCatalog, true)]
     [InlineData(ExecutionProviderKind.Migraphx, true)]
+    [InlineData(ExecutionProviderKind.AmdGpu, true)]
     [InlineData(ExecutionProviderKind.DirectMl, false)]
     [InlineData(ExecutionProviderKind.Cuda, false)]
     public void Windows_ml_policy_dependent_providers_use_the_shared_classification(

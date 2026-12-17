@@ -219,3 +219,17 @@ public sealed class CachingVitisAiCatalogReadinessProbe(IVitisAiCatalogReadiness
         CancellationToken cancellationToken = default) =>
         ProbeCachedAsync(allowProviderDownloads, cancellationToken);
 }
+
+/// <summary>Caching decorator for <see cref="IAmdGpuCatalogReadinessProbe"/>.</summary>
+public sealed class CachingAmdGpuCatalogReadinessProbe(IAmdGpuCatalogReadinessProbe inner)
+    : CachingReadinessProbe<WinMlCatalogReadinessReport>(
+        (allowProviderDownloads, cancellationToken) =>
+            (inner ?? throw new ArgumentNullException(nameof(inner)))
+                .ProbeAsync(allowProviderDownloads, cancellationToken)),
+        IAmdGpuCatalogReadinessProbe
+{
+    public Task<WinMlCatalogReadinessReport> ProbeAsync(
+        bool allowProviderDownloads,
+        CancellationToken cancellationToken = default) =>
+        ProbeCachedAsync(allowProviderDownloads, cancellationToken);
+}

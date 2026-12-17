@@ -101,6 +101,35 @@ internal static class WindowsCatalogHardwareProbe
         }
     }
 
+    /// <summary>
+    /// Finds the first AMD/Radeon display adapter in the display class key and returns its
+    /// description and DriverVersion value. Returns false when no AMD adapter is present.
+    /// </summary>
+    public static bool TryGetPrimaryAmdAdapter(out string? adapterName, out string? driverVersion)
+    {
+        string? foundName = null;
+        string? foundDriver = null;
+        bool found = RegistryDisplayClassContains(deviceKey =>
+        {
+            string? provider = deviceKey.GetValue("ProviderName") as string;
+            string? desc = deviceKey.GetValue("DriverDesc") as string;
+            string haystack = $"{provider} {desc}";
+            if (!haystack.Contains("AMD", StringComparison.OrdinalIgnoreCase) &&
+                !haystack.Contains("Radeon", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            foundName = desc ?? provider;
+            foundDriver = deviceKey.GetValue("DriverVersion") as string;
+            return true;
+        });
+
+        adapterName = foundName;
+        driverVersion = foundDriver;
+        return found;
+    }
+
     public static void ForEachIntelDisplayAdapter(Action<string?, string?> visit)
     {
         RegistryDisplayClassContains(deviceKey =>

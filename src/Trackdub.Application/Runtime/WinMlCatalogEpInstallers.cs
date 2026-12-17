@@ -27,3 +27,10 @@ public interface IVitisAiCatalogEpInstaller
         IProgress<string> progress,
         CancellationToken cancellationToken = default);
 }
+
+public interface IAmdGpuCatalogEpInstaller
+{
+    Task<WinMlCatalogEpInstallResult> EnsureInstalledAsync(
+        IProgress<string> progress,
+        CancellationToken cancellationToken = default);
+}

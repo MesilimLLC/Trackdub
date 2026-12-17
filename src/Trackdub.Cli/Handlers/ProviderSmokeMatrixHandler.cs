@@ -126,6 +126,36 @@ internal static class ProviderSmokeMatrixHandler
                 continue;
             }
 
+            IReadOnlyList<CachedSmokeProviderTarget> providerTargets =
+                CachedModelSmokeCatalog.DiscoverForProvider(
+                    registry!,
+                    storagePaths.ModelCacheDirectory,
+                    provider,
+                    modelFilter,
+                    variantFilter);
+
+            var runnableTargets = new List<TrtRtxSmokeCatalog.Target>();
+            var targetOutputs = new List<TargetResultOutput>();
+            int providerSkipped = 0;
+            foreach (CachedSmokeProviderTarget providerTarget in providerTargets)
+            {
+                if (providerTarget.SkipReason is not null)
+                {
+                    providerSkipped++;
+                    targetOutputs.Add(new TargetResultOutput
+                    {
+                        Label = providerTarget.Target.Label,
+                        ModelReference = providerTarget.Target.ModelReference,
+                        Variant = providerTarget.Target.Variant ?? "default",
+                        Status = "skipped",
+                        Detail = providerTarget.SkipReason,
+                    });
+                    continue;
+                }
+
+                runnableTargets.Add(providerTarget.Target);
+            }
+
             var progress = new MatrixTargetProgress(progressOutput, providerTag);
             TrtRtxStarterPackSmokeReport report;
 
@@ -135,7 +165,7 @@ internal static class ProviderSmokeMatrixHandler
                     .RunAsync(
                         storagePaths.ModelCacheDirectory,
                         smokeTester,
-                        targets,
+                        runnableTargets,
                         progress,
                         cancellationToken,
                         provider)
@@ -154,8 +184,11 @@ internal static class ProviderSmokeMatrixHandler
                     Ready = true,
                     Detail = ex.Message,
                     Failed = 1,
+                    Skipped = providerSkipped,
+                    Targets = targetOutputs.ToArray(),
                 });
                 totalFailed++;
+                totalSkipped += providerSkipped;
                 continue;
             }
             finally
@@ -172,16 +205,21 @@ internal static class ProviderSmokeMatrixHandler
                 }
             }
 
-            TargetResultOutput[] targetOutputs = report.Targets
-                .Select((target, index) => new TargetResultOutput
-                {
-                    Label = target.Label,
-                    ModelReference = target.ModelReference,
-                    Variant = index < targets.Count ? targets[index].Variant ?? "default" : "default",
-                    Status = target.Status.ToString().ToLowerInvariant(),
-                    Detail = target.Detail,
-                })
-                .ToArray();
+            Dictionary<string, string> variantsByLabel = providerTargets.ToDictionary(
+                target => target.Target.Label,
+                target => target.Target.Variant ?? "default",
+                StringComparer.OrdinalIgnoreCase);
+
+            targetOutputs.AddRange(report.Targets.Select(target => new TargetResultOutput
+            {
+                Label = target.Label,
+                ModelReference = target.ModelReference,
+                Variant = variantsByLabel.TryGetValue(target.Label, out string? variant)
+                    ? variant
+                    : "default",
+                Status = target.Status.ToString().ToLowerInvariant(),
+                Detail = target.Detail,
+            }));
 
             providerResults.Add(new ProviderMatrixOutput
             {
@@ -190,19 +228,19 @@ internal static class ProviderSmokeMatrixHandler
                 Attempted = report.Attempted,
                 Passed = report.Passed,
                 Failed = report.Failed,
-                Skipped = report.Skipped,
-                Targets = targetOutputs,
+                Skipped = report.Skipped + providerSkipped,
+                Targets = targetOutputs.ToArray(),
             });
 
             totalAttempted += report.Attempted;
             totalPassed += report.Passed;
             totalFailed += report.Failed;
-            totalSkipped += report.Skipped;
+            totalSkipped += report.Skipped + providerSkipped;
         }
 
         var payload = new MatrixOutput
         {
-            Ready = true,
+            Ready = providerResults.All(result => result.Ready),
             Attempted = totalAttempted,
             Passed = totalPassed,
             Failed = totalFailed,
@@ -213,8 +251,10 @@ internal static class ProviderSmokeMatrixHandler
         await output.WriteLineAsync(JsonSerializer.Serialize(payload, JsonOptions)).ConfigureAwait(false);
 
         bool anyFailed = providerResults.Any(result => result.Failed > 0);
+        bool anyNotReady = providerResults.Any(result => !result.Ready);
         bool anyAttempted = providerResults.Any(result => result.Attempted > 0);
-        return anyFailed || !anyAttempted
+        bool anyTargets = targets.Count > 0;
+        return anyFailed || anyNotReady || (anyTargets && !anyAttempted)
             ? Program.ExitPipelineFailure
             : Program.ExitSuccess;
     }

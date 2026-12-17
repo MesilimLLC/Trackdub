@@ -32,7 +32,8 @@ internal static class ProviderPrepareHandler
     {
         string providerTag = ExecutionProviderTokens.ToCanonicalTag(provider);
 
-        if (provider is ExecutionProviderKind.Cpu or ExecutionProviderKind.DirectMl)
+        if (provider is ExecutionProviderKind.Cpu ||
+            (provider is ExecutionProviderKind.DirectMl && OperatingSystem.IsWindows()))
         {
             var included = new PrepareOutput
             {
@@ -58,7 +59,13 @@ internal static class ProviderPrepareHandler
             return Program.ExitPipelineFailure;
         }
 
-        if (!acceptLicense)
+        IStudioSettingsService settingsService = factory.GetRequiredService<IStudioSettingsService>();
+        bool licenseAccepted = await ResolveLicenseAcceptedAsync(
+            settingsService,
+            provider,
+            acceptLicense,
+            cancellationToken).ConfigureAwait(false);
+        if (!licenseAccepted)
         {
             var licenseRequired = new PrepareOutput
             {
@@ -73,7 +80,10 @@ internal static class ProviderPrepareHandler
         }
 
         IAppStoragePaths storagePaths = factory.GetRequiredService<IAppStoragePaths>();
-        await PersistLicenseAsync(storagePaths, provider, cancellationToken).ConfigureAwait(false);
+        if (acceptLicense)
+        {
+            await PersistLicenseAsync(storagePaths, provider, cancellationToken).ConfigureAwait(false);
+        }
 
         IGpuRuntimeInstallOrchestrator orchestrator =
             factory.GetRequiredService<IGpuRuntimeInstallOrchestrator>();
@@ -95,6 +105,40 @@ internal static class ProviderPrepareHandler
 
         await output.WriteLineAsync(JsonSerializer.Serialize(payload, JsonOptions)).ConfigureAwait(false);
         return result.Succeeded ? Program.ExitSuccess : Program.ExitPipelineFailure;
+    }
+
+    private static async Task<bool> ResolveLicenseAcceptedAsync(
+        IStudioSettingsService settingsService,
+        ExecutionProviderKind provider,
+        bool acceptLicense,
+        CancellationToken cancellationToken)
+    {
+        StudioSettings settings = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+        bool accepted = provider switch
+        {
+            ExecutionProviderKind.TensorRTRtx => settings.NvidiaTensorRtRtxLicenseAccepted,
+            ExecutionProviderKind.Qnn => settings.QualcommQnnLicenseAccepted,
+            ExecutionProviderKind.OpenVinoCatalog => settings.IntelOpenVinoLicenseAccepted,
+            ExecutionProviderKind.VitisAi or ExecutionProviderKind.Migraphx => settings.AmdRyzenAiLicenseAccepted,
+            _ => false,
+        };
+
+        if (!accepted && acceptLicense)
+        {
+            settings = provider switch
+            {
+                ExecutionProviderKind.TensorRTRtx => settings with { NvidiaTensorRtRtxLicenseAccepted = true },
+                ExecutionProviderKind.Qnn => settings with { QualcommQnnLicenseAccepted = true },
+                ExecutionProviderKind.OpenVinoCatalog => settings with { IntelOpenVinoLicenseAccepted = true },
+                ExecutionProviderKind.VitisAi or ExecutionProviderKind.Migraphx =>
+                    settings with { AmdRyzenAiLicenseAccepted = true },
+                _ => settings,
+            };
+            await settingsService.SaveAsync(settings, cancellationToken).ConfigureAwait(false);
+            accepted = true;
+        }
+
+        return accepted;
     }
 
     private static StarterPackGpuRuntimeKind? MapRuntimeKind(ExecutionProviderKind provider) => provider switch

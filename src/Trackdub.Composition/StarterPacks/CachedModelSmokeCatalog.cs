@@ -1,7 +1,11 @@
+using Trackdub.Domain;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Runtime.ModelManifest;
+using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Composition.StarterPacks;
+
+public sealed record CachedSmokeProviderTarget(TrtRtxSmokeCatalog.Target Target, string? SkipReason);
 
 /// <summary>
 /// Enumerates manifest-declared model variants that are actually present in the local cache,
@@ -12,6 +16,16 @@ public static class CachedModelSmokeCatalog
     public static IReadOnlyList<TrtRtxSmokeCatalog.Target> Discover(
         BundledModelManifestRegistry registry,
         string? modelCacheDirectory,
+        IReadOnlyList<string>? modelFilter = null,
+        IReadOnlyList<string>? variantFilter = null) =>
+        DiscoverForProvider(registry, modelCacheDirectory, provider: null, modelFilter, variantFilter)
+            .Select(target => target.Target)
+            .ToArray();
+
+    public static IReadOnlyList<CachedSmokeProviderTarget> DiscoverForProvider(
+        BundledModelManifestRegistry registry,
+        string? modelCacheDirectory,
+        ExecutionProviderKind? provider,
         IReadOnlyList<string>? modelFilter = null,
         IReadOnlyList<string>? variantFilter = null)
     {
@@ -24,7 +38,7 @@ public static class CachedModelSmokeCatalog
 
         string cacheRoot = Path.GetFullPath(modelCacheDirectory);
         var resolver = new BenchmarkModelPathResolver(registry, cacheRoot);
-        var targets = new List<TrtRtxSmokeCatalog.Target>();
+        var targets = new List<CachedSmokeProviderTarget>();
 
         foreach (BundledModelManifestEntry entry in registry.Entries)
         {
@@ -36,18 +50,16 @@ public static class CachedModelSmokeCatalog
             BenchmarkModelResolutionResult resolution;
             try
             {
-                resolution = resolver.Discover(entry.ModelId);
+                resolution = resolver.DiscoverCachedManifestEntries(entry.ModelId);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileNotFoundException or InvalidOperationException)
             {
                 continue;
             }
 
-            if (resolution.Candidates.Count == 0)
-            {
-                continue;
-            }
-
+            Dictionary<string, BundledModelManifestVariant> variantsByAlias = entry.Variants
+                .ToDictionary(variant => variant.Alias, StringComparer.OrdinalIgnoreCase);
+            var seenPaths = new HashSet<string>(PathComparer);
             foreach (BenchmarkModelCandidate candidate in resolution.Candidates)
             {
                 if (!IsUnderCache(candidate.ModelPath, cacheRoot))
@@ -55,31 +67,54 @@ public static class CachedModelSmokeCatalog
                     continue;
                 }
 
+                // The cache resolver inserts the declared default first; keep it when a
+                // manifest variant points at the same artifact.
+                if (!seenPaths.Add(candidate.ModelPath))
+                {
+                    continue;
+                }
+
                 string variant = string.IsNullOrWhiteSpace(candidate.VariantAlias)
                     ? "default"
                     : candidate.VariantAlias;
-
                 if (!MatchesVariantFilter(variant, variantFilter))
                 {
                     continue;
                 }
 
-                string label = $"{entry.ModelId}@{variant}";
-                targets.Add(new TrtRtxSmokeCatalog.Target(
-                    entry.ModelId,
-                    variant == "default" ? null : variant,
-                    label));
+                string? skipReason = null;
+                if (provider is ExecutionProviderKind providerKind
+                    && variantsByAlias.TryGetValue(variant, out BundledModelManifestVariant? manifestVariant)
+                    && !RuntimeProviderTokenCompatibility.IsVariantSupportedForProvider(
+                        manifestVariant.SupportedProviders,
+                        providerKind))
+                {
+                    skipReason = $"variant '{variant}' is not supported by provider '{providerKind}'";
+                }
+
+                targets.Add(new CachedSmokeProviderTarget(
+                    new TrtRtxSmokeCatalog.Target(
+                        entry.ModelId,
+                        variant == "default" ? null : variant,
+                        $"{entry.ModelId}@{variant}"),
+                    skipReason));
             }
         }
 
         return targets
             .GroupBy(
-                target => $"{target.ModelReference}|{target.Variant ?? "default"}",
+                target => target.Target.Label,
                 StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
-            .OrderBy(target => target.Label, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(target => target.Target.Label, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
+
+    private static bool PathCaseInsensitive { get; } = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
+
+    private static StringComparer PathComparer { get; } = PathCaseInsensitive
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
 
     private static bool MatchesModelFilter(
         BundledModelManifestEntry entry,
@@ -120,6 +155,8 @@ public static class CachedModelSmokeCatalog
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
             + Path.DirectorySeparatorChar;
 
-        return fullPath.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase);
+        return fullPath.StartsWith(
+            rootWithSeparator,
+            PathCaseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 }

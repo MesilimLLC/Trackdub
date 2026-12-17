@@ -30,6 +30,15 @@ public sealed class VitisAiCatalogRuntimeReadinessService(IVitisAiCatalogReadine
         "Download the Windows ML Vitis AI execution provider package, then refresh.";
 }
 
+public sealed class AmdGpuCatalogRuntimeReadinessService(IAmdGpuCatalogReadinessProbe readinessProbe)
+    : WinMlCatalogRuntimeReadinessServiceBase(readinessProbe), IAmdGpuCatalogRuntimeReadinessService
+{
+    protected override string RouteLabel => "Windows (WinML catalog)";
+
+    protected override string InstallHint =>
+        "Download the Windows ML AMDGPU execution provider package, then refresh.";
+}
+
 public abstract class WinMlCatalogRuntimeReadinessServiceBase
 {
     private readonly Func<bool, CancellationToken, Task<WinMlCatalogReadinessReport>> _probeAsync;
@@ -47,6 +56,12 @@ public abstract class WinMlCatalogRuntimeReadinessServiceBase
     }
 
     protected WinMlCatalogRuntimeReadinessServiceBase(IVitisAiCatalogReadinessProbe probe)
+    {
+        ArgumentNullException.ThrowIfNull(probe);
+        _probeAsync = probe.ProbeAsync;
+    }
+
+    protected WinMlCatalogRuntimeReadinessServiceBase(IAmdGpuCatalogReadinessProbe probe)
     {
         ArgumentNullException.ThrowIfNull(probe);
         _probeAsync = probe.ProbeAsync;

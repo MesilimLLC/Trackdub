@@ -12,6 +12,7 @@ public enum StarterPackGpuRuntimeKind
     QualcommQnn,
     AmdVitisAi,
     WindowsMlCatalogBundle,
+    AmdGpu,
 }
 
 /// <summary>

@@ -3,6 +3,7 @@ using Trackdub.Contracts;
 using Trackdub.Application.Runtime;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 
 namespace Trackdub.Composition.Runtime;
 
@@ -105,6 +106,9 @@ public sealed class RuntimeSelectionService(
                      hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase)),
                 ExecutionProviderKind.Migraphx =>
                     hardware.GpuDescription?.Contains("AMD", StringComparison.OrdinalIgnoreCase) ?? false,
+                ExecutionProviderKind.AmdGpu =>
+                    hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+                    AmdGpuProviderOrdering.IsAmdGpuHardware(hardware),
                 _ => false
             },
             // RuntimePackageInstalled reflects whether the EP runtime package is present. Discovery

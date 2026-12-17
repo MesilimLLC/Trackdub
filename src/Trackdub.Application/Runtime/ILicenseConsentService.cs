@@ -7,8 +7,14 @@ namespace Trackdub.Application.Runtime;
 /// </summary>
 public enum EpVendorLicense
 {
-    /// <summary>AMD — covers MIGraphX (GPU) and VitisAI (XDNA NPU).</summary>
+    /// <summary>AMD — covers MIGraphX (GPU, legacy) and VitisAI (XDNA NPU).</summary>
     AmdRyzenAi,
+
+    /// <summary>
+    /// AMD GPU (Windows ML catalog AMDGPUExecutionProvider, promoted Windows AMD route).
+    /// Requires Windows 11 24H2+ and Adrenalin 24.12.1+; separate from the Ryzen AI license family.
+    /// </summary>
+    AmdGpu,
 
     /// <summary>NVIDIA — covers NvTensorRtRtx.</summary>
     NvidiaTensorRtRtx,
