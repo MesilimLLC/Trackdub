@@ -596,7 +596,9 @@ public static partial class QwenRefinementOutputGuard
         HashSet<string> outputWords = ContentWords(cleaned, languageProfile);
         if (draftWords.Count == 0 && outputWords.Count == 0)
         {
-            return false;
+            // Polarity still matters when every word is a stopword: "No, no." -> "Yes." has no
+            // content words on either side, but it reverses the answer.
+            return TriggersNegationFlip(draftText, cleaned);
         }
 
         int shared = draftWords.Count(word => outputWords.Contains(word));
@@ -687,7 +689,9 @@ public static partial class QwenRefinementOutputGuard
         int expectedMask = ExpectedScriptMaskFor(targetLanguage);
         if (expectedMask == LatinScriptMask)
         {
-            return mask != 0;
+            // ScriptMask does not track Greek or other scripts, so an untracked output reads as
+            // mask 0. A Latin target therefore needs positive Latin letter evidence.
+            return mask != 0 || !ContainsLatinLetter(cleaned);
         }
 
         // The output's script set must be a non-empty subset of the target's: an empty mask
@@ -722,6 +726,13 @@ public static partial class QwenRefinementOutputGuard
         string[] parts = tag.Split('-');
         for (int index = 1; index < parts.Length; index++)
         {
+            // A single-character subtag starts an extension or private-use section ("x-latn" is
+            // private data), and the script subtag must come before it.
+            if (parts[index].Length == 1)
+            {
+                break;
+            }
+
             if (parts[index].Length == 4 && parts[index].All(static c => c is >= 'a' and <= 'z'))
             {
                 int? scripted = parts[index] switch
@@ -794,6 +805,9 @@ public static partial class QwenRefinementOutputGuard
 
         return false;
     }
+
+    private static bool ContainsLatinLetter(string text) =>
+        text.Any(static c => char.IsLetter(c) && c < '\u0250');
 
     private static int ScriptMask(string text)
     {

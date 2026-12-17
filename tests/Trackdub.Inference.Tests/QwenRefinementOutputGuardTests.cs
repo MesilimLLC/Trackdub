@@ -435,4 +435,33 @@ public sealed class QwenRefinementOutputGuardTests
         Assert.False(result.Accepted);
         Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
     }
+
+    [Fact]
+    public void EvaluateForCondensation_rejects_a_polarity_reversal_when_every_word_is_a_stopword()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation("No, no.", "Yes.", "en");
+
+        Assert.False(result.Accepted);
+        Assert.Contains(TextRefinementCorrectionCodes.LexicalDriftGuardTriggered, result.AppliedCorrections);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_rejects_non_latin_output_for_a_latin_script_target()
+    {
+        // Greek is not a tracked script, so only the Latin letter check catches this.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "dobar dan", "καλημέρα", "sr-Latn");
+
+        Assert.False(result.Accepted);
+    }
+
+    [Fact]
+    public void EvaluateForTranslationRepair_accepts_cyrillic_output_for_a_private_use_latin_subtag()
+    {
+        // "x-latn" is private-use data, not a script subtag: bare "sr" (Cyrillic) applies.
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForTranslationRepair(
+            "добар дан", "добар дан.", "sr-x-latn");
+
+        Assert.True(result.Accepted);
+    }
 }
