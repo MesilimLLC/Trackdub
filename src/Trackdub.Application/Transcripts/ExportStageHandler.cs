@@ -338,7 +338,7 @@ public sealed class ExportStageHandler(
         // Save the plan as built. A fitted plan references files that a failed export rolls back, so it is
         // published only after the export has succeeded (see PublishFittedMixPlanAsync).
         await mixPlanStore.SaveAsync(builtPlan, cancellationToken).ConfigureAwait(false);
-        if (mixPlan.Warnings.Count > 0)
+        if (mixPlan.Warnings.Any(static warning => warning.Code != MixPlanWarningCode.TakeExceedsSourceAudio))
         {
             await FailWithReportAsync(
                 currentState,

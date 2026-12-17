@@ -25,7 +25,8 @@ public sealed record TextRefinementInputSegment(
     int Index,
     double StartSeconds,
     double EndSeconds,
-    string Text);
+    string Text,
+    string? SourceText = null);
 
 public sealed record RefinedTextSegment(
     int Index,
