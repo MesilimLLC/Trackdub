@@ -328,6 +328,15 @@ public sealed class QwenRefinementOutputGuardTests
     }
 
     [Fact]
+    public void EvaluateForCondensation_does_not_extend_a_negation_into_an_independent_clause()
+    {
+        QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(
+            "I do not smoke and I run.", "I run.", "en");
+
+        Assert.True(result.Accepted);
+    }
+
+    [Fact]
     public void EvaluateForCondensation_accepts_a_sentence_initial_word_that_restates_the_draft()
     {
         QwenRefinementGuardResult result = QwenRefinementOutputGuard.EvaluateForCondensation(

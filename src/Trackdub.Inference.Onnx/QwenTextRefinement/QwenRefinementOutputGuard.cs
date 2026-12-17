@@ -985,23 +985,45 @@ public static partial class QwenRefinementOutputGuard
         return union;
     }
 
+    // A coordinator followed by a clause subject starts an independent clause ("I do not smoke and
+    // I run"), so the negator must not reach it. A coordinator before a predicate ("do not open the
+    // door or touch the window") keeps the shared negator. Possessives that share a form with a
+    // subject are left out ("ihr" is "her" as often as "you").
+    private static readonly HashSet<string> CoordinatingWords = new(StringComparer.Ordinal)
+    {
+        "and", "or", "y", "o", "et", "ou", "und", "oder"
+    };
+
+    private static readonly HashSet<string> ClauseSubjectPronouns = new(StringComparer.Ordinal)
+    {
+        "i", "you", "he", "she", "we", "they", "it",
+        "yo", "nosotros", "ellos", "ellas", "usted", "ustedes",
+        "je", "il", "elle", "nous", "vous", "ils", "elles", "on",
+        "ich", "du", "er", "sie", "wir"
+    };
+
     // Splits at punctuation and contrastive words, so a negator never reaches across a clause
     // break to a word in a different clause.
     private static List<List<string>> SplitClauses(string text, HashSet<string> clauseBreaks)
     {
+        MatchCollection matches = WordTokenRegex().Matches(text);
         var clauses = new List<List<string>> { new() };
         int previousEnd = 0;
-        foreach (Match match in WordTokenRegex().Matches(text))
+        for (int index = 0; index < matches.Count; index++)
         {
+            Match match = matches[index];
             bool punctuationBefore = text.IndexOfAny(ClauseBoundaryChars, previousEnd, match.Index - previousEnd) >= 0;
             string folded = FoldLookupToken(match.Value);
             bool contrastive = clauseBreaks.Contains(folded);
-            if ((punctuationBefore || contrastive) && clauses[^1].Count > 0)
+            bool coordinatedSubject = CoordinatingWords.Contains(folded)
+                && index + 1 < matches.Count
+                && ClauseSubjectPronouns.Contains(FoldLookupToken(matches[index + 1].Value));
+            if ((punctuationBefore || contrastive || coordinatedSubject) && clauses[^1].Count > 0)
             {
                 clauses.Add(new List<string>());
             }
 
-            if (!contrastive)
+            if (!contrastive && !coordinatedSubject)
             {
                 clauses[^1].Add(folded);
             }
