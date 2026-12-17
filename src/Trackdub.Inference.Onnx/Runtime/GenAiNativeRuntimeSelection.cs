@@ -47,7 +47,7 @@ internal static class GenAiNativeRuntimeSelection
 
     private static bool IsKnownWindowsMlOrt(NativePairManifest pair) =>
         pair.OrtFlavor == "WindowsML" && (pair.OrtPackageVersion, pair.OrtVersion) is
-            ("2.4.89", "1.27.1") or ("2.5.96", "1.28.3");
+            ("2.4.89", "1.27.1") or ("2.5.96", "1.28.3") or ("2.6.93", "1.30.1");
 
     internal static string HashFile(string path)
     {

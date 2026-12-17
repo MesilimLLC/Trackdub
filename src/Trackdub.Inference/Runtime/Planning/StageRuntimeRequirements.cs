@@ -52,7 +52,8 @@ internal static class StageRuntimeRequirementsCatalog
     // retested in an isolated process. Do not treat the observation as a provider-wide restriction.
     private static IReadOnlyList<ExecutionProviderKind> GenAiProviders(
         IReadOnlyList<ExecutionProviderKind> providers) =>
-        [.. WithoutTensorRtFamilies(providers).Where(static p => p is not ExecutionProviderKind.DirectMl)];
+        [.. WithoutTensorRtFamilies(providers)
+            .Where(static p => p is not ExecutionProviderKind.DirectMl and not ExecutionProviderKind.Migraphx and not ExecutionProviderKind.AmdGpu)];
 
     private static IReadOnlyList<ExecutionProviderKind> CpuFirst(
         IReadOnlyList<ExecutionProviderKind> providers) =>
