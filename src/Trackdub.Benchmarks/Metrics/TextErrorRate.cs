@@ -54,7 +54,7 @@ internal static class TextErrorRate
     {
         var chars = text
             .ToLowerInvariant()
-            .Select(character => char.IsLetterOrDigit(character) || char.IsWhiteSpace(character) ? character : ' ')
+            .Select(character => char.IsLetterOrDigit(character) ? character : ' ')
             .ToArray();
         return string.Join(' ', new string(chars).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
@@ -62,28 +62,32 @@ internal static class TextErrorRate
     private static int EditDistance<T>(IReadOnlyList<T> reference, IReadOnlyList<T> candidate)
         where T : IEquatable<T>
     {
-        int[,] distances = new int[reference.Count + 1, candidate.Count + 1];
-        for (int i = 0; i <= reference.Count; i++)
+        if (candidate.Count > reference.Count)
         {
-            distances[i, 0] = i;
+            (reference, candidate) = (candidate, reference);
         }
 
+        var previous = new int[candidate.Count + 1];
+        var current = new int[candidate.Count + 1];
         for (int j = 0; j <= candidate.Count; j++)
         {
-            distances[0, j] = j;
+            previous[j] = j;
         }
 
         for (int i = 1; i <= reference.Count; i++)
         {
+            current[0] = i;
             for (int j = 1; j <= candidate.Count; j++)
             {
                 int substitutionCost = reference[i - 1].Equals(candidate[j - 1]) ? 0 : 1;
-                distances[i, j] = Math.Min(
-                    Math.Min(distances[i - 1, j] + 1, distances[i, j - 1] + 1),
-                    distances[i - 1, j - 1] + substitutionCost);
+                current[j] = Math.Min(
+                    Math.Min(previous[j] + 1, current[j - 1] + 1),
+                    previous[j - 1] + substitutionCost);
             }
+
+            (previous, current) = (current, previous);
         }
 
-        return distances[reference.Count, candidate.Count];
+        return previous[candidate.Count];
     }
 }

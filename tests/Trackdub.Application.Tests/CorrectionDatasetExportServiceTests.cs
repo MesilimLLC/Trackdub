@@ -1,7 +1,9 @@
+using System.Text.Json;
 using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Transcripts;
 using Trackdub.Domain;
+using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Transcript;
 using Trackdub.TestDoubles;
 
@@ -17,6 +19,8 @@ public sealed class CorrectionDatasetExportServiceTests
         public required FakeProjectStageRunStore StageRuns { get; init; }
         public required FakeDatasetExportGate Gate { get; init; }
         public required SegmentReviewRecord Review { get; init; }
+        public required TranscriptRevision Revision { get; init; }
+        public required TranscriptSegment Segment { get; init; }
     }
 
     private static async Task<Fixture> SeedAsync()
@@ -28,7 +32,7 @@ public sealed class CorrectionDatasetExportServiceTests
 
         Guid projectId = Guid.NewGuid();
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        StageRunRecord stageRun = StageRunRecord.Start(projectId, "asr", now)
+        StageRunRecord stageRun = StageRunRecord.Start(projectId, StageNames.Asr, now)
             .WithRuntimeInfo("auto", "cpu", modelId: "model-x", benchmarkEvidenceId: "bench-1")
             .Complete(now.AddSeconds(1));
         await stageRuns.CreateAsync(stageRun, TestContext.Current.CancellationToken);
@@ -55,8 +59,41 @@ public sealed class CorrectionDatasetExportServiceTests
             Reviews = reviews,
             StageRuns = stageRuns,
             Gate = gate,
-            Review = review
+            Review = review,
+            Revision = revision,
+            Segment = segment
         };
+    }
+
+    [Fact]
+    public async Task BuildCorrectionPairsAsync_loads_each_source_revision_once()
+    {
+        Fixture fixture = await SeedAsync();
+        TranscriptSegment secondSegment = TranscriptSegment.Create(
+            fixture.Revision.Id, 1, 1.5, 2.5, "World", detectedLanguage: "en");
+        await fixture.Transcripts.SaveRevisionAsync(
+            fixture.Revision,
+            [fixture.Segment, secondSegment],
+            TestContext.Current.CancellationToken);
+        await fixture.Reviews.UpsertAsync(
+            SegmentReviewRecord.Create(
+                fixture.ProjectId,
+                fixture.Revision.Id,
+                secondSegment.Id,
+                SegmentReviewDecision.Accepted,
+                secondSegment.Text,
+                editedText: null,
+                speakerId: null,
+                fixture.Review.StageRunId),
+            TestContext.Current.CancellationToken);
+        var service = new CorrectionDatasetExportService(fixture.Reviews, fixture.Transcripts, fixture.StageRuns, fixture.Gate);
+
+        IReadOnlyList<CorrectionPair> pairs = await service.BuildCorrectionPairsAsync(
+            fixture.ProjectId, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, pairs.Count);
+        Assert.Equal(1, fixture.Transcripts.GetRevisionCallCount);
+        Assert.Equal(1, fixture.Transcripts.GetSegmentsCallCount);
     }
 
     [Fact]
@@ -116,27 +153,32 @@ public sealed class CorrectionDatasetExportServiceTests
     {
         Fixture fixture = await SeedAsync();
         var service = new CorrectionDatasetExportService(fixture.Reviews, fixture.Transcripts, fixture.StageRuns, fixture.Gate);
-        string outputPath = Path.Join(Path.GetTempPath(), $"corrections-{Guid.NewGuid():N}.jsonl");
+        string outputDirectory = Path.Join(Path.GetTempPath(), "Trackdub.Corrections.Tests", Guid.NewGuid().ToString("N"));
+        string outputPath = Path.Join(outputDirectory, "nested", "corrections.jsonl");
 
         try
         {
             DatasetExportResult result = await service.ExportAsync(
-                fixture.ProjectId, outputPath, ["machine_output", "human_edit", "model_id"], TestContext.Current.CancellationToken);
+                fixture.ProjectId, outputPath, ["machine_output", "model_id"], TestContext.Current.CancellationToken);
 
             Assert.Equal(outputPath, result.OutputPath);
             Assert.Equal(1, result.RecordCount);
+            Assert.Equal(new[] { "machine_output", "model_id" }, fixture.Gate.LastContext?.RequestedFields);
             string[] lines = await File.ReadAllLinesAsync(outputPath, TestContext.Current.CancellationToken);
             string line = Assert.Single(lines);
-            Assert.Contains("Hello", line);
-            Assert.Contains("Hello world", line);
-            Assert.Contains("model-x", line);
-            Assert.Contains("bench-1", line);
+            using JsonDocument document = JsonDocument.Parse(line);
+            JsonElement pair = document.RootElement;
+            Assert.Equal(2, pair.EnumerateObject().Count());
+            Assert.Equal("Hello", pair.GetProperty("machine_output").GetString());
+            Assert.Equal("model-x", pair.GetProperty("model_id").GetString());
+            Assert.False(pair.TryGetProperty("human_edit", out _));
+            Assert.False(pair.TryGetProperty("benchmark_evidence_id", out _));
         }
         finally
         {
-            if (File.Exists(outputPath))
+            if (Directory.Exists(outputDirectory))
             {
-                File.Delete(outputPath);
+                Directory.Delete(outputDirectory, recursive: true);
             }
         }
     }

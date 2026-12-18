@@ -59,14 +59,24 @@ public sealed class SqliteDatasetExportConsentService(
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText =
             """
-            INSERT OR REPLACE INTO dataset_export_consents (
+            INSERT INTO dataset_export_consents (
                 id, project_id, granted_at_utc, consent_version, notes, expires_at_utc, revoked_at_utc)
             VALUES (
-                $id, $projectId, $grantedAtUtc, $consentVersion, $notes, $expiresAtUtc, $revokedAtUtc);
+                $id, $projectId, $grantedAtUtc, $consentVersion, $notes, $expiresAtUtc, $revokedAtUtc)
+            ON CONFLICT(project_id) DO UPDATE SET
+                consent_version = excluded.consent_version,
+                notes = excluded.notes,
+                revoked_at_utc = NULL
+            RETURNING id, project_id, granted_at_utc, consent_version, notes, expires_at_utc, revoked_at_utc;
             """;
         BindRecord(command, record);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        return record;
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("Dataset export consent upsert did not return the stored record.");
+        }
+
+        return ReadRecord(reader);
     }
 
     public async Task RevokeConsentAsync(Guid projectId, CancellationToken cancellationToken)

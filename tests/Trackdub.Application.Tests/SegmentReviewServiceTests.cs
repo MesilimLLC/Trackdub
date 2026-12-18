@@ -1,4 +1,7 @@
+using Trackdub.Application.Projects;
 using Trackdub.Application.Transcripts;
+using Trackdub.Contracts;
+using Trackdub.Contracts.Projects;
 using Trackdub.Domain.Transcript;
 using Trackdub.TestDoubles;
 
@@ -86,6 +89,56 @@ public sealed class SegmentReviewServiceTests
         Assert.Equal(first.Id, single.Id);
         Assert.Equal(SegmentReviewDecision.Rejected, single.Decision);
         Assert.Equal(first.Id, repeated.Id);
+    }
+
+    [Fact]
+    public async Task RecordDecisionAsync_uses_segment_provenance_and_updates_it_on_rereview()
+    {
+        var reviewRepository = new FakeSegmentReviewRepository();
+        var transcripts = new FakeTranscriptRepository();
+        var artifactStore = new FakeArtifactStore();
+        Guid revisionStageRunId = Guid.NewGuid();
+        Guid firstSegmentStageRunId = Guid.NewGuid();
+        Guid rereviewStageRunId = Guid.NewGuid();
+        (Guid projectId, TranscriptRevision revision, TranscriptSegment segment) = SeedProject(transcripts, revisionStageRunId);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        await artifactStore.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            new ProjectManifest(
+                projectId,
+                "Review provenance",
+                1,
+                now,
+                now,
+                UiSettings: new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
+                    Asr: new Dictionary<int, Guid> { [segment.SegmentIndex] = firstSegmentStageRunId }))),
+            TestContext.Current.CancellationToken);
+        var service = new SegmentReviewService(reviewRepository, transcripts, artifactStore);
+
+        SegmentReviewRecord first = await service.RecordDecisionAsync(
+            new RecordSegmentReviewRequest(projectId, revision.Id, segment.Id, SegmentReviewDecision.Accepted),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(firstSegmentStageRunId, first.StageRunId);
+        await artifactStore.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            new ProjectManifest(
+                projectId,
+                "Review provenance",
+                1,
+                now,
+                now,
+                UiSettings: new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
+                    Asr: new Dictionary<int, Guid> { [segment.SegmentIndex] = rereviewStageRunId }))),
+            TestContext.Current.CancellationToken);
+
+        SegmentReviewRecord repeated = await service.RecordDecisionAsync(
+            new RecordSegmentReviewRequest(projectId, revision.Id, segment.Id, SegmentReviewDecision.Edited, "Updated"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(first.Id, repeated.Id);
+        Assert.Equal(rereviewStageRunId, repeated.StageRunId);
+        Assert.Equal(SegmentReviewDecision.Edited, repeated.Decision);
     }
 
     [Fact]

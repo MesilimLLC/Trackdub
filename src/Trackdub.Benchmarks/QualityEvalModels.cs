@@ -42,7 +42,11 @@ public sealed record QualityEvalAggregate(
     double? AverageChrF,
     double? AverageWordErrorRateDelta,
     double? AverageCharacterErrorRateDelta,
-    double? AverageChrFDelta);
+    double? AverageChrFDelta)
+{
+    /// <summary>Number of fixtures that contributed at least one primary-profile score.</summary>
+    public int ScoredFixtureCount { get; init; }
+}
 
 public sealed record QualityEvalReport(
     string ManifestPath,

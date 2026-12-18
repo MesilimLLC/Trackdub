@@ -3,7 +3,7 @@ namespace Trackdub.Benchmarks.Metrics;
 /// <summary>
 /// Character n-gram F-score (chrF, Popovic 2015): the average over n-gram orders 1..6 of the
 /// beta=2 F-score computed from multiset n-gram matches. Pure C#, deterministic, case-sensitive.
-/// Orders where both texts have no n-grams are skipped. Identical nonempty texts score 1;
+/// Whitespace is ignored, and orders without reference n-grams are skipped. Identical nonempty texts score 1;
 /// two empty texts score 1; an empty text against a nonempty one scores 0.
 /// </summary>
 internal static class ChrFMetric
@@ -13,6 +13,8 @@ internal static class ChrFMetric
 
     public static double Score(string reference, string candidate)
     {
+        reference = RemoveWhitespace(reference);
+        candidate = RemoveWhitespace(candidate);
         if (reference.Length == 0 || candidate.Length == 0)
         {
             return reference.Length == candidate.Length ? 1d : 0d;
@@ -24,7 +26,7 @@ internal static class ChrFMetric
         {
             string[] referenceGrams = NGrams(reference, order);
             string[] candidateGrams = NGrams(candidate, order);
-            if (referenceGrams.Length == 0 && candidateGrams.Length == 0)
+            if (referenceGrams.Length == 0)
             {
                 continue;
             }
@@ -40,6 +42,9 @@ internal static class ChrFMetric
 
         return counted == 0 ? 1d : total / counted;
     }
+
+    private static string RemoveWhitespace(string text) =>
+        string.Concat(text.Where(character => !char.IsWhiteSpace(character)));
 
     private static string[] NGrams(string text, int order)
     {

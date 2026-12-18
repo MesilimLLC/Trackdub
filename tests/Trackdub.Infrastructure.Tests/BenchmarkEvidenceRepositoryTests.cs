@@ -224,13 +224,13 @@ public sealed class BenchmarkEvidenceRepositoryTests
                 FixtureSha256 = new string('a', 64),
                 Quality = new BenchmarkQualityEvidence
                 {
-                    EvalSetId = @"C:\Users\tonyt\evals\en-es-v1",
+                    EvalSetId = @"C:\Users\Alice Smith\My Documents\evals\en-es-v1",
                     EvalSetSha256 = new string('b', 64),
                     Fixtures =
                     [
                         new BenchmarkQualityFixtureResult
                         {
-                            FixtureId = @"D:\evals\clip-1.mp4",
+                            FixtureId = @"D:\Alice Smith\My Documents\evals\clip-1.mp4",
                             FixtureSha256 = new string('c', 64)
                         }
                     ]
@@ -241,9 +241,18 @@ public sealed class BenchmarkEvidenceRepositoryTests
 
             string jsonPath = Path.Join(Path.GetFullPath(root), "benchmark-reports", $"{runId:N}.json");
             string json = await File.ReadAllTextAsync(jsonPath);
-            Assert.DoesNotContain("tonyt", json);
-            Assert.DoesNotContain(@"D:\evals", json);
+            Assert.DoesNotContain("Alice Smith", json);
+            Assert.DoesNotContain("My Documents", json);
+            Assert.DoesNotContain("clip-1.mp4", json);
             Assert.Contains("[path]", json);
+
+            BenchmarkEvidenceReport? sanitized = await repository.GetAsync(runId);
+            Assert.NotNull(sanitized?.Quality);
+            Assert.Equal("[path]", sanitized.Quality!.EvalSetId);
+            Assert.Equal(new string('b', 64), sanitized.Quality.EvalSetSha256);
+            BenchmarkQualityFixtureResult fixture = Assert.Single(sanitized.Quality.Fixtures);
+            Assert.Equal("[path]", fixture.FixtureId);
+            Assert.Equal(new string('c', 64), fixture.FixtureSha256);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

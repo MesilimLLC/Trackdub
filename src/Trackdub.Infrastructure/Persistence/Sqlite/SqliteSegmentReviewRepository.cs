@@ -19,7 +19,7 @@ public sealed class SqliteSegmentReviewRepository(
         await database.InitializeAsync(cancellationToken).ConfigureAwait(false);
         await using SqliteConnectionLease connectionLease = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         SqliteConnection connection = connectionLease.Connection;
-        await EnsureSourceRevisionExistsAsync(record.SourceRevisionId, connection, cancellationToken).ConfigureAwait(false);
+        await EnsureReviewOwnershipAsync(record, connection, cancellationToken).ConfigureAwait(false);
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText =
             """
@@ -38,11 +38,19 @@ public sealed class SqliteSegmentReviewRepository(
                 speaker_id = excluded.speaker_id,
                 stage_run_id = excluded.stage_run_id,
                 updated_at_utc = excluded.updated_at_utc,
-                schema_version = excluded.schema_version;
+                schema_version = excluded.schema_version
+            RETURNING id, project_id, source_revision_id, segment_id, decision,
+                      original_text, edited_text, speaker_id, stage_run_id,
+                      created_at_utc, updated_at_utc, schema_version;
             """;
         BindRecord(command, record);
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        return record;
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException("Segment review upsert did not return the stored record.");
+        }
+
+        return ReadRecord(reader);
     }
 
     public async Task<IReadOnlyList<SegmentReviewRecord>> ListByRevisionAsync(
@@ -111,8 +119,8 @@ public sealed class SqliteSegmentReviewRepository(
         return records;
     }
 
-    private async Task EnsureSourceRevisionExistsAsync(
-        Guid sourceRevisionId,
+    private async Task EnsureReviewOwnershipAsync(
+        SegmentReviewRecord record,
         SqliteConnection connection,
         CancellationToken cancellationToken)
     {
@@ -120,16 +128,23 @@ public sealed class SqliteSegmentReviewRepository(
         command.CommandText =
             """
             SELECT 1
-            FROM transcript_revisions
-            WHERE id = $sourceRevisionId
+            FROM transcript_revisions revision
+            INNER JOIN transcript_segments segment
+                ON segment.transcript_revision_id = revision.id
+            WHERE revision.id = $sourceRevisionId
+              AND revision.project_id = $projectId
+              AND segment.id = $segmentId
             LIMIT 1;
             """;
-        command.Parameters.AddWithValue("$sourceRevisionId", SqliteValueConverters.ToDbValue(sourceRevisionId));
+        command.Parameters.AddWithValue("$projectId", SqliteValueConverters.ToDbValue(record.ProjectId));
+        command.Parameters.AddWithValue("$sourceRevisionId", SqliteValueConverters.ToDbValue(record.SourceRevisionId));
+        command.Parameters.AddWithValue("$segmentId", SqliteValueConverters.ToDbValue(record.SegmentId));
 
         object? result = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
         if (result is null)
         {
-            throw new InvalidOperationException($"Cannot record a review for missing transcript revision '{sourceRevisionId}'.");
+            throw new InvalidOperationException(
+                $"Cannot record a review for project '{record.ProjectId}', revision '{record.SourceRevisionId}', and segment '{record.SegmentId}' unless the segment belongs to that revision and project.");
         }
     }
 

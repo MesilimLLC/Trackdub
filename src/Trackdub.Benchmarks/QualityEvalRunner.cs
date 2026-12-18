@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Trackdub.Benchmarks.Metrics;
 using Trackdub.Benchmarks.Reports;
 using Trackdub.Contracts.Benchmarking;
+using Trackdub.Infrastructure.Persistence.Repositories;
 
 namespace Trackdub.Benchmarks;
 
@@ -33,7 +34,20 @@ public sealed class QualityEvalRunner
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(options);
-        await using FileStream stream = File.OpenRead(options.ManifestPath);
+        string manifestPath = Path.GetFullPath(options.ManifestPath);
+        string resultsPath = Path.GetFullPath(options.ResultsPath);
+        string evidencePath = Path.GetFullPath(options.EvidencePath);
+        StringComparison pathComparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        if (resultsPath.Equals(evidencePath, pathComparison) ||
+            resultsPath.Equals(manifestPath, pathComparison) ||
+            evidencePath.Equals(manifestPath, pathComparison))
+        {
+            throw new ArgumentException("Quality-eval manifest, results, and evidence paths must be different.", nameof(options));
+        }
+
+        await using FileStream stream = File.OpenRead(manifestPath);
         QualityEvalManifest? manifest = await JsonSerializer.DeserializeAsync<QualityEvalManifest>(
             stream,
             SerializerOptions,
@@ -43,23 +57,27 @@ public sealed class QualityEvalRunner
             throw new InvalidOperationException("Quality eval manifest could not be read.");
         }
 
-        string evalSetSha256 = await ComputeSha256Async(options.ManifestPath, cancellationToken).ConfigureAwait(false);
-        string manifestDirectory = Path.GetDirectoryName(options.ManifestPath) ?? Environment.CurrentDirectory;
+        ValidateManifest(manifest);
+        string evalSetSha256 = await ComputeSha256Async(manifestPath, cancellationToken).ConfigureAwait(false);
+        string manifestDirectory = Path.GetDirectoryName(manifestPath) ?? Environment.CurrentDirectory;
         QualityEvalFixtureReport[] fixtureReports = await Task.WhenAll(
             manifest.Fixtures.Select(fixture => BuildFixtureReport(fixture, manifestDirectory, cancellationToken))).ConfigureAwait(false);
         QualityEvalAggregate aggregate = BuildAggregate(fixtureReports);
 
         var report = new QualityEvalReport(
-            options.ManifestPath,
-            options.ResultsPath,
-            options.EvidencePath,
+            manifestPath,
+            resultsPath,
+            evidencePath,
             fixtureReports,
             aggregate,
             DateTimeOffset.UtcNow);
 
         await WriteResultsAsync(report, cancellationToken).ConfigureAwait(false);
         BenchmarkEvidenceReport evidence = BuildEvidence(manifest, evalSetSha256, fixtureReports, aggregate);
-        await BenchmarkReportExporter.ExportJsonAsync(evidence, options.EvidencePath, cancellationToken).ConfigureAwait(false);
+        await BenchmarkReportExporter.ExportJsonAsync(
+            BenchmarkEvidenceRepository.Sanitize(evidence),
+            evidencePath,
+            cancellationToken).ConfigureAwait(false);
         return report;
     }
 
@@ -69,27 +87,34 @@ public sealed class QualityEvalRunner
         CancellationToken cancellationToken)
     {
         string? fixtureSha256 = fixture.Sha256;
-        if (fixtureSha256 is null && !string.IsNullOrWhiteSpace(fixture.AudioPath))
+        if (!string.IsNullOrWhiteSpace(fixture.AudioPath))
         {
             string audioPath = Path.IsPathRooted(fixture.AudioPath)
                 ? fixture.AudioPath
                 : Path.GetFullPath(Path.Join(manifestDirectory, fixture.AudioPath));
             if (File.Exists(audioPath))
             {
-                fixtureSha256 = await ComputeSha256Async(audioPath, cancellationToken).ConfigureAwait(false);
+                string actualSha256 = await ComputeSha256Async(audioPath, cancellationToken).ConfigureAwait(false);
+                if (fixtureSha256 is not null &&
+                    !fixtureSha256.Equals(actualSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"Fixture '{fixture.Id}' SHA-256 does not match its audio file.");
+                }
+
+                fixtureSha256 = actualSha256;
             }
         }
 
         QualityEvalProfileReport[] profiles = fixture.Results
             .Select(result => new QualityEvalProfileReport(
                 result.ProfileId,
-                string.IsNullOrWhiteSpace(fixture.ReferenceTranscript) || result.Transcript is null
+                fixture.ReferenceTranscript is null || result.Transcript is null
                     ? null
                     : TextErrorRate.WordErrorRate(fixture.ReferenceTranscript, result.Transcript),
-                string.IsNullOrWhiteSpace(fixture.ReferenceTranscript) || result.Transcript is null
+                fixture.ReferenceTranscript is null || result.Transcript is null
                     ? null
                     : TextErrorRate.CharacterErrorRate(fixture.ReferenceTranscript, result.Transcript),
-                string.IsNullOrWhiteSpace(fixture.ReferenceTranslation) || result.Translation is null
+                fixture.ReferenceTranslation is null || result.Translation is null
                     ? null
                     : ChrFMetric.Score(fixture.ReferenceTranslation, result.Translation)))
             .ToArray();
@@ -110,10 +135,8 @@ public sealed class QualityEvalRunner
 
     private static QualityEvalAggregate BuildAggregate(IReadOnlyList<QualityEvalFixtureReport> fixtureReports)
     {
-        string? primaryProfileId = PrimaryProfileId(fixtureReports);
-        QualityEvalProfileReport[] primary = fixtureReports
-            .Select(fixture => fixture.Profiles.FirstOrDefault(profile => profile.ProfileId == primaryProfileId))
-            .OfType<QualityEvalProfileReport>()
+        QualityEvalProfileReport?[] primary = fixtureReports
+            .Select(PrimaryProfile)
             .ToArray();
         QualityEvalComparison[] comparisons = fixtureReports
             .Select(fixture => fixture.Comparison)
@@ -122,12 +145,17 @@ public sealed class QualityEvalRunner
 
         return new QualityEvalAggregate(
             fixtureReports.Count,
-            Average(primary.Select(profile => profile.WordErrorRate)),
-            Average(primary.Select(profile => profile.CharacterErrorRate)),
-            Average(primary.Select(profile => profile.ChrF)),
+            Average(primary.Select(profile => profile?.WordErrorRate)),
+            Average(primary.Select(profile => profile?.CharacterErrorRate)),
+            Average(primary.Select(profile => profile?.ChrF)),
             Average(comparisons.Select(comparison => comparison.WordErrorRateDelta)),
             Average(comparisons.Select(comparison => comparison.CharacterErrorRateDelta)),
-            Average(comparisons.Select(comparison => comparison.ChrFDelta)));
+            Average(comparisons.Select(comparison => comparison.ChrFDelta)))
+        {
+            ScoredFixtureCount = primary.Count(profile =>
+                profile is not null &&
+                (profile.WordErrorRate is not null || profile.CharacterErrorRate is not null || profile.ChrF is not null))
+        };
     }
 
     private static BenchmarkEvidenceReport BuildEvidence(
@@ -136,7 +164,6 @@ public sealed class QualityEvalRunner
         IReadOnlyList<QualityEvalFixtureReport> fixtureReports,
         QualityEvalAggregate aggregate)
     {
-        string? primaryProfileId = PrimaryProfileId(fixtureReports);
         return new BenchmarkEvidenceReport
         {
             RunId = Guid.NewGuid(),
@@ -158,7 +185,7 @@ public sealed class QualityEvalRunner
                 ChrFDelta = aggregate.AverageChrFDelta,
                 Fixtures = fixtureReports.Select(fixture =>
                 {
-                    QualityEvalProfileReport? primary = fixture.Profiles.FirstOrDefault(profile => profile.ProfileId == primaryProfileId);
+                    QualityEvalProfileReport? primary = PrimaryProfile(fixture);
                     return new BenchmarkQualityFixtureResult
                     {
                         FixtureId = fixture.FixtureId,
@@ -172,12 +199,48 @@ public sealed class QualityEvalRunner
         };
     }
 
-    private static string? PrimaryProfileId(IReadOnlyList<QualityEvalFixtureReport> fixtureReports) =>
-        fixtureReports.SelectMany(fixture => fixture.Profiles).Select(profile => profile.ProfileId)
-            .FirstOrDefault(id => id.Equals(ChallengerProfileId, StringComparison.OrdinalIgnoreCase))
-        ?? fixtureReports.SelectMany(fixture => fixture.Profiles).Select(profile => profile.ProfileId)
-            .FirstOrDefault(id => id.Equals(BaselineProfileId, StringComparison.OrdinalIgnoreCase))
-        ?? fixtureReports.SelectMany(fixture => fixture.Profiles).Select(profile => profile.ProfileId).FirstOrDefault();
+    private static QualityEvalProfileReport? PrimaryProfile(QualityEvalFixtureReport fixture) =>
+        fixture.Profiles.FirstOrDefault(profile =>
+            profile.ProfileId.Equals(ChallengerProfileId, StringComparison.OrdinalIgnoreCase))
+        ?? fixture.Profiles.FirstOrDefault(profile =>
+            profile.ProfileId.Equals(BaselineProfileId, StringComparison.OrdinalIgnoreCase))
+        ?? fixture.Profiles.FirstOrDefault();
+
+    private static void ValidateManifest(QualityEvalManifest manifest)
+    {
+        if (string.IsNullOrWhiteSpace(manifest.EvalSetId))
+        {
+            throw new InvalidDataException("Quality eval manifest requires a non-empty evalSetId.");
+        }
+
+        if (manifest.Fixtures is null)
+        {
+            throw new InvalidDataException("Quality eval manifest requires a fixtures collection.");
+        }
+
+        for (int fixtureIndex = 0; fixtureIndex < manifest.Fixtures.Count; fixtureIndex++)
+        {
+            QualityEvalFixture? fixture = manifest.Fixtures[fixtureIndex];
+            if (fixture is null || string.IsNullOrWhiteSpace(fixture.Id))
+            {
+                throw new InvalidDataException($"Quality eval fixture at index {fixtureIndex} requires a non-empty id.");
+            }
+
+            if (fixture.Results is null)
+            {
+                throw new InvalidDataException($"Quality eval fixture '{fixture.Id}' requires a results collection.");
+            }
+
+            for (int resultIndex = 0; resultIndex < fixture.Results.Count; resultIndex++)
+            {
+                QualityEvalResultInput? result = fixture.Results[resultIndex];
+                if (result is null || string.IsNullOrWhiteSpace(result.ProfileId))
+                {
+                    throw new InvalidDataException($"Quality eval fixture '{fixture.Id}' result at index {resultIndex} requires a non-empty profileId.");
+                }
+            }
+        }
+    }
 
     private static async Task WriteResultsAsync(QualityEvalReport report, CancellationToken cancellationToken)
     {

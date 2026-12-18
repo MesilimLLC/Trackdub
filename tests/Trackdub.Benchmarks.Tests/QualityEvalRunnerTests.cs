@@ -40,6 +40,7 @@ public sealed class QualityEvalRunnerTests
             QualityEvalReport report = await runner.RunAsync(options, TestContext.Current.CancellationToken);
 
             Assert.Equal(1, report.Aggregate.FixtureCount);
+            Assert.Equal(1, report.Aggregate.ScoredFixtureCount);
             Assert.Equal(1d / 3d, report.Aggregate.AverageWordErrorRate.GetValueOrDefault(), precision: 10);
             Assert.Equal(1d / 3d, report.Aggregate.AverageWordErrorRateDelta.GetValueOrDefault(), precision: 10);
             Assert.NotNull(report.Aggregate.AverageChrF);
@@ -61,6 +62,255 @@ public sealed class QualityEvalRunnerTests
             Assert.Equal("clip-1", fixture.FixtureId);
             Assert.Equal(string.Empty, fixture.FixtureSha256);
             Assert.Equal(1d / 3d, fixture.WordErrorRate.GetValueOrDefault(), precision: 10);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_selects_a_primary_profile_per_fixture_and_matches_ids_case_insensitively()
+    {
+        const string manifestJson = """
+            {
+              "evalSetId": "mixed-profiles",
+              "fixtures": [
+                {
+                  "id": "upper-challenger",
+                  "referenceTranscript": "same",
+                  "results": [
+                    { "profileId": "baseline", "transcript": "same" },
+                    { "profileId": "Challenger", "transcript": "wrong" }
+                  ]
+                },
+                {
+                  "id": "lower-challenger",
+                  "referenceTranscript": "same",
+                  "results": [
+                    { "profileId": "baseline", "transcript": "wrong" },
+                    { "profileId": "challenger", "transcript": "same" }
+                  ]
+                },
+                {
+                  "id": "baseline-only",
+                  "referenceTranscript": "same",
+                  "results": [
+                    { "profileId": "baseline", "transcript": "same" }
+                  ]
+                }
+              ]
+            }
+            """;
+        (string directory, string manifestPath) = await WriteManifestAsync(manifestJson);
+        try
+        {
+            string resultsPath = Path.Join(directory, "results.jsonl");
+            string evidencePath = Path.Join(directory, "evidence.json");
+
+            QualityEvalReport report = await new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(manifestPath, resultsPath, evidencePath, ShowHelp: false),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(3, report.Aggregate.FixtureCount);
+            Assert.Equal(3, report.Aggregate.ScoredFixtureCount);
+            Assert.Equal(1d / 3d, report.Aggregate.AverageWordErrorRate.GetValueOrDefault(), precision: 10);
+            BenchmarkEvidenceReport? evidence = await BenchmarkReportExporter.LoadEvidenceJsonAsync(evidencePath);
+            Assert.NotNull(evidence?.Quality);
+            Assert.Equal(
+                new[] { 1d, 0d, 0d },
+                evidence.Quality!.Fixtures.Select(fixture => fixture.WordErrorRate.GetValueOrDefault()).ToArray());
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_scores_empty_references()
+    {
+        const string manifestJson = """
+            {
+              "evalSetId": "empty-reference",
+              "fixtures": [
+                {
+                  "id": "empty",
+                  "referenceTranscript": "",
+                  "referenceTranslation": "",
+                  "results": [
+                    { "profileId": "baseline", "transcript": "a", "translation": "a" }
+                  ]
+                }
+              ]
+            }
+            """;
+        (string directory, string manifestPath) = await WriteManifestAsync(manifestJson);
+        try
+        {
+            QualityEvalReport report = await new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(
+                    manifestPath,
+                    Path.Join(directory, "results.jsonl"),
+                    Path.Join(directory, "evidence.json"),
+                    ShowHelp: false),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(1, report.Aggregate.ScoredFixtureCount);
+            Assert.Equal(1d, report.Aggregate.AverageWordErrorRate);
+            Assert.Equal(1d, report.Aggregate.AverageCharacterErrorRate);
+            Assert.Equal(0d, report.Aggregate.AverageChrF.GetValueOrDefault());
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_rejects_identical_output_paths_before_writing()
+    {
+        (string directory, string manifestPath) = await WriteManifestAsync(ManifestJson);
+        try
+        {
+            string outputPath = Path.Join(directory, "same-output.json");
+
+            await Assert.ThrowsAsync<ArgumentException>(() => new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(manifestPath, outputPath, outputPath, ShowHelp: false),
+                TestContext.Current.CancellationToken));
+
+            Assert.False(File.Exists(outputPath));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_validates_required_manifest_values_before_writing()
+    {
+        string[] invalidManifests =
+        [
+            """{"fixtures":[]}""",
+            """{"evalSetId":"set"}""",
+            """{"evalSetId":"set","fixtures":[{"id":"clip"}]}""",
+            """{"evalSetId":"set","fixtures":[{"id":"clip","results":[{"transcript":"text"}]}]}"""
+        ];
+
+        foreach (string invalidManifest in invalidManifests)
+        {
+            (string directory, string manifestPath) = await WriteManifestAsync(invalidManifest);
+            string resultsPath = Path.Join(directory, "results.jsonl");
+            string evidencePath = Path.Join(directory, "evidence.json");
+            try
+            {
+                await Assert.ThrowsAsync<InvalidDataException>(() => new QualityEvalRunner().RunAsync(
+                    new QualityEvalOptions(manifestPath, resultsPath, evidencePath, ShowHelp: false),
+                    TestContext.Current.CancellationToken));
+                Assert.False(File.Exists(resultsPath));
+                Assert.False(File.Exists(evidencePath));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_verifies_supplied_audio_hashes()
+    {
+        (string directory, string manifestPath) = await WriteManifestAsync(ManifestJson);
+        try
+        {
+            string audioPath = Path.Join(directory, "audio.bin");
+            await File.WriteAllTextAsync(audioPath, "audio", TestContext.Current.CancellationToken);
+            string manifestWithPinnedHash = JsonSerializer.Serialize(new QualityEvalManifest(
+                "hash-check",
+                [
+                    new QualityEvalFixture(
+                        "clip",
+                        "audio.bin",
+                        new string('0', 64),
+                        "reference",
+                        null,
+                        null,
+                        [new QualityEvalResultInput("baseline", "candidate", null)])
+                ]));
+            await File.WriteAllTextAsync(manifestPath, manifestWithPinnedHash, TestContext.Current.CancellationToken);
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(
+                    manifestPath,
+                    Path.Join(directory, "results.jsonl"),
+                    Path.Join(directory, "evidence.json"),
+                    ShowHelp: false),
+                TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_sanitizes_path_valued_quality_evidence()
+    {
+        (string directory, string manifestPath) = await WriteManifestAsync(ManifestJson);
+        try
+        {
+            string manifestWithPaths = JsonSerializer.Serialize(new QualityEvalManifest(
+                @"C:\Users\Alice Smith\My Documents\evals",
+                [
+                    new QualityEvalFixture(
+                        @"D:\Media\My Documents\clip-1.wav",
+                        null,
+                        @"C:\Users\Alice Smith\pinned.sha256",
+                        "reference",
+                        null,
+                        null,
+                        [new QualityEvalResultInput("baseline", "candidate", null)])
+                ]));
+            await File.WriteAllTextAsync(manifestPath, manifestWithPaths, TestContext.Current.CancellationToken);
+            string evidencePath = Path.Join(directory, "evidence.json");
+
+            await new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(
+                    manifestPath,
+                    Path.Join(directory, "results.jsonl"),
+                    evidencePath,
+                    ShowHelp: false),
+                TestContext.Current.CancellationToken);
+
+            BenchmarkEvidenceReport? evidence = await BenchmarkReportExporter.LoadEvidenceJsonAsync(evidencePath);
+            Assert.NotNull(evidence?.Quality);
+            Assert.Equal("[path]", evidence.Quality!.EvalSetId);
+            BenchmarkQualityFixtureResult fixture = Assert.Single(evidence.Quality.Fixtures);
+            Assert.Equal("[path]", fixture.FixtureId);
+            Assert.Equal("[path]", fixture.FixtureSha256);
+            string json = await File.ReadAllTextAsync(evidencePath, TestContext.Current.CancellationToken);
+            Assert.DoesNotContain("Alice Smith", json);
+            Assert.DoesNotContain("My Documents", json);
+            Assert.DoesNotContain("clip-1.wav", json);
         }
         finally
         {
@@ -102,5 +352,14 @@ public sealed class QualityEvalRunnerTests
         Assert.Equal("clip-1", fixture.Id);
         Assert.Equal(2, fixture.Results.Count);
         Assert.Equal("../cloud-poc/source.wav", fixture.AudioPath);
+    }
+
+    private static async Task<(string Directory, string ManifestPath)> WriteManifestAsync(string json)
+    {
+        string directory = Path.Join(Path.GetTempPath(), "Trackdub.Benchmarks.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string manifestPath = Path.Join(directory, "manifest.json");
+        await File.WriteAllTextAsync(manifestPath, json, TestContext.Current.CancellationToken);
+        return (directory, manifestPath);
     }
 }

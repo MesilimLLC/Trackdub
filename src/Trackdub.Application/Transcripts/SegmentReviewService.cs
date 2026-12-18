@@ -1,3 +1,6 @@
+using Trackdub.Application.Projects;
+using Trackdub.Contracts;
+using Trackdub.Contracts.Projects;
 using Trackdub.Contracts.Transcripts;
 using Trackdub.Domain.Transcript;
 
@@ -10,7 +13,8 @@ namespace Trackdub.Application.Transcripts;
 /// </summary>
 public sealed class SegmentReviewService(
     ISegmentReviewRepository reviewRepository,
-    ITranscriptRepository transcriptRepository)
+    ITranscriptRepository transcriptRepository,
+    IArtifactStore? artifactStore = null)
 {
     public async Task<SegmentReviewRecord> RecordDecisionAsync(
         RecordSegmentReviewRequest request,
@@ -33,6 +37,20 @@ public sealed class SegmentReviewService(
             throw new InvalidOperationException($"Cannot record a review for missing segment '{request.SegmentId}'.");
         }
 
+        ProjectManifest? manifest = artifactStore is null
+            ? null
+            : await artifactStore.ReadJsonAsync<ProjectManifest>(
+                ProjectArtifactPaths.ManifestRelativePath,
+                cancellationToken).ConfigureAwait(false);
+        SegmentStageRunMap? stageRunMap = manifest?.ProjectId == request.ProjectId
+            ? manifest.UiSettings?.SegmentStageRuns
+            : null;
+        Guid? stageRunId = SegmentStageRunProvenanceStore.ResolveStageRunId(
+            segment.SegmentIndex,
+            stageRunMap,
+            translation: false,
+            sourceRevision.StageRunId);
+
         SegmentReviewRecord? existing = (await reviewRepository.ListByRevisionAsync(
             request.ProjectId,
             request.SourceRevisionId,
@@ -48,8 +66,8 @@ public sealed class SegmentReviewService(
                 segment.Text,
                 request.EditedText,
                 request.SpeakerId,
-                sourceRevision.StageRunId)
-            : existing.WithDecision(request.Decision, segment.Text, request.EditedText, request.SpeakerId);
+                stageRunId)
+            : existing.WithDecision(request.Decision, segment.Text, request.EditedText, request.SpeakerId, stageRunId);
 
         return await reviewRepository.UpsertAsync(record, cancellationToken).ConfigureAwait(false);
     }

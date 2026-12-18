@@ -13,6 +13,10 @@ public sealed class TextErrorRateTests
         Assert.Equal(1d / 3d, TextErrorRate.WordErrorRate("the cat sat", "the dog sat"), precision: 10);
 
     [Fact]
+    public void WordErrorRate_normalizes_all_whitespace_separators() =>
+        Assert.Equal(0d, TextErrorRate.WordErrorRate("hello world", "hello\n\tworld"));
+
+    [Fact]
     public void WordErrorRate_empty_reference_is_defined()
     {
         Assert.Equal(0d, TextErrorRate.WordErrorRate("", ""));

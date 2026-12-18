@@ -24,6 +24,17 @@ public sealed class SqliteSegmentReviewRepositoryTests
         command.Parameters.AddWithValue("$projectId", projectId.ToString());
         command.Parameters.AddWithValue("$createdAtUtc", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
+
+        await using SqliteCommand segmentCommand = connection.CreateCommand();
+        segmentCommand.CommandText =
+            """
+            INSERT INTO transcript_segments (
+                id, transcript_revision_id, segment_index, start_seconds, end_seconds, text)
+            VALUES ($id, $revisionId, 0, 0, 1, 'Test segment');
+            """;
+        segmentCommand.Parameters.AddWithValue("$id", revisionId.ToString());
+        segmentCommand.Parameters.AddWithValue("$revisionId", revisionId.ToString());
+        await segmentCommand.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static SegmentReviewRecord NewRecord(
@@ -33,7 +44,7 @@ public sealed class SqliteSegmentReviewRepositoryTests
         SegmentReviewRecord.Create(
             projectId,
             revisionId,
-            Guid.NewGuid(),
+            revisionId,
             decision,
             originalText: "The train leaves at noon.",
             editedText: decision == SegmentReviewDecision.Edited ? "The train leaves at noon sharp." : null,
@@ -98,17 +109,19 @@ public sealed class SqliteSegmentReviewRepositoryTests
             Guid revisionId = Guid.NewGuid();
             await SeedRevisionAsync(database, project.Id, revisionId);
 
-            Guid segmentId = Guid.NewGuid();
+            Guid segmentId = revisionId;
             SegmentReviewRecord first = SegmentReviewRecord.Create(
                 project.Id, revisionId, segmentId, SegmentReviewDecision.Accepted,
                 "The train leaves at noon.", null, null, null);
-            await repository.UpsertAsync(first, TestContext.Current.CancellationToken);
+            SegmentReviewRecord inserted = await repository.UpsertAsync(first, TestContext.Current.CancellationToken);
+            Assert.Equal(first.Id, inserted.Id);
+            Assert.Equal(first.CreatedAtUtc, inserted.CreatedAtUtc);
 
             SegmentReviewRecord repeated = SegmentReviewRecord.Create(
                 project.Id, revisionId, segmentId, SegmentReviewDecision.Rejected,
                 "The train leaves at noon.", null, null, null);
             Assert.NotEqual(first.Id, repeated.Id);
-            await repository.UpsertAsync(repeated, TestContext.Current.CancellationToken);
+            SegmentReviewRecord updated = await repository.UpsertAsync(repeated, TestContext.Current.CancellationToken);
 
             IReadOnlyList<SegmentReviewRecord> reloaded = await repository.ListByRevisionAsync(
                 project.Id, revisionId, TestContext.Current.CancellationToken);
@@ -118,6 +131,8 @@ public sealed class SqliteSegmentReviewRepositoryTests
             Assert.Equal(first.CreatedAtUtc, reloadedRecord.CreatedAtUtc);
             Assert.Equal(SegmentReviewDecision.Rejected, reloadedRecord.Decision);
             Assert.True(reloadedRecord.UpdatedAtUtc >= first.UpdatedAtUtc);
+            Assert.Equal(reloadedRecord.Id, updated.Id);
+            Assert.Equal(reloadedRecord.CreatedAtUtc, updated.CreatedAtUtc);
         }
         finally
         {
@@ -176,8 +191,8 @@ public sealed class SqliteSegmentReviewRepositoryTests
         {
             var repository = new SqliteSegmentReviewRepository(new SqliteProjectDatabase(projectRoot));
 
-            IReadOnlyList<SegmentReviewRecord> records = await repository.ListByProjectAsync(
-                Guid.NewGuid(), TestContext.Current.CancellationToken);
+            IReadOnlyList<SegmentReviewRecord> records = await repository.ListByRevisionAsync(
+                Guid.NewGuid(), Guid.NewGuid(), TestContext.Current.CancellationToken);
 
             Assert.Empty(records);
         }
@@ -206,6 +221,88 @@ public sealed class SqliteSegmentReviewRepositoryTests
 
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 repository.UpsertAsync(NewRecord(project.Id, Guid.NewGuid()), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            if (Directory.Exists(projectRoot))
+            {
+                Directory.Delete(projectRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task UpsertAsync_rejects_project_and_segment_ownership_mismatches()
+    {
+        string projectRoot = Path.Join(Path.GetTempPath(), "Trackdub.Infrastructure.Tests", Guid.NewGuid().ToString("N"), "Reviews-Ownership.trackdub");
+        try
+        {
+            var database = new SqliteProjectDatabase(projectRoot);
+            var projectRepository = new SqliteProjectRepository(database);
+            var repository = new SqliteSegmentReviewRepository(database);
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var projectA = new TrackdubProject(Guid.NewGuid(), "Reviews-Ownership-A", now, now);
+            var projectB = new TrackdubProject(Guid.NewGuid(), "Reviews-Ownership-B", now, now);
+            await projectRepository.InitializeAsync(projectA, TestContext.Current.CancellationToken);
+            await projectRepository.InitializeAsync(projectB, TestContext.Current.CancellationToken);
+            Guid revisionA = Guid.NewGuid();
+            Guid revisionB = Guid.NewGuid();
+            await SeedRevisionAsync(database, projectA.Id, revisionA);
+            await SeedRevisionAsync(database, projectB.Id, revisionB);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.UpsertAsync(
+                NewRecord(projectB.Id, revisionA),
+                TestContext.Current.CancellationToken));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.UpsertAsync(
+                NewRecord(projectA.Id, revisionA) with { SegmentId = revisionB },
+                TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            if (Directory.Exists(projectRoot))
+            {
+                Directory.Delete(projectRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Segment_reviews_database_constraints_reject_cross_revision_segment()
+    {
+        string projectRoot = Path.Join(Path.GetTempPath(), "Trackdub.Infrastructure.Tests", Guid.NewGuid().ToString("N"), "Reviews-ForeignKeys.trackdub");
+        try
+        {
+            var database = new SqliteProjectDatabase(projectRoot);
+            var projectRepository = new SqliteProjectRepository(database);
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var project = new TrackdubProject(Guid.NewGuid(), "Reviews-ForeignKeys", now, now);
+            await projectRepository.InitializeAsync(project, TestContext.Current.CancellationToken);
+            Guid revisionA = Guid.NewGuid();
+            Guid revisionB = Guid.NewGuid();
+            await SeedRevisionAsync(database, project.Id, revisionA);
+            await SeedRevisionAsync(database, project.Id, revisionB);
+
+            await using SqliteConnection connection = await database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+            await using SqliteCommand command = connection.CreateCommand();
+            command.CommandText =
+                """
+                INSERT INTO segment_reviews (
+                    id, project_id, source_revision_id, segment_id, decision,
+                    original_text, edited_text, speaker_id, stage_run_id,
+                    created_at_utc, updated_at_utc, schema_version)
+                VALUES (
+                    $id, $projectId, $revisionA, $segmentB, 1,
+                    'Test segment', NULL, NULL, NULL,
+                    $createdAtUtc, $createdAtUtc, 1);
+                """;
+            command.Parameters.AddWithValue("$id", Guid.NewGuid().ToString());
+            command.Parameters.AddWithValue("$projectId", project.Id.ToString());
+            command.Parameters.AddWithValue("$revisionA", revisionA.ToString());
+            command.Parameters.AddWithValue("$segmentB", revisionB.ToString());
+            command.Parameters.AddWithValue("$createdAtUtc", now.ToString("O"));
+
+            await Assert.ThrowsAsync<SqliteException>(async () =>
+                await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
         }
         finally
         {

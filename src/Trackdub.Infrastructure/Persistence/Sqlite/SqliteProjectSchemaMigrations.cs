@@ -44,7 +44,8 @@ internal static class SqliteProjectSchemaMigrations
         new(30, "preserve-merged-speaker-history", PreserveMergedSpeakerHistoryAsync),
         new(31, "add-translation-segment-origin", AddTranslationSegmentOriginAsync),
         new(32, "create-segment-reviews", CreateSegmentReviewsAsync),
-        new(33, "create-dataset-export-consents", CreateDatasetExportConsentsAsync)
+        new(33, "create-dataset-export-consents", CreateDatasetExportConsentsAsync),
+        new(34, "enforce-segment-review-ownership", EnforceSegmentReviewOwnershipAsync)
     ];
 
     private static Task AddTranslationSegmentOriginAsync(
@@ -967,6 +968,57 @@ internal static class SqliteProjectSchemaMigrations
             """,
             cancellationToken);
     }
+
+    private static Task EnforceSegmentReviewOwnershipAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken) =>
+        ExecuteNonQueryAsync(
+            connection,
+            transaction,
+            static command => command.CommandText =
+                """
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_transcript_revisions_project_id_id
+                ON transcript_revisions (project_id, id);
+            CREATE UNIQUE INDEX IF NOT EXISTS ux_transcript_segments_revision_id_id
+                ON transcript_segments (transcript_revision_id, id);
+
+            CREATE TABLE segment_reviews_v34 (
+                id TEXT NOT NULL PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                source_revision_id TEXT NOT NULL,
+                segment_id TEXT NOT NULL,
+                decision INTEGER NOT NULL,
+                original_text TEXT NOT NULL,
+                edited_text TEXT NULL,
+                speaker_id TEXT NULL,
+                stage_run_id TEXT NULL,
+                created_at_utc TEXT NOT NULL,
+                updated_at_utc TEXT NOT NULL,
+                schema_version INTEGER NOT NULL DEFAULT 1,
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+                FOREIGN KEY (project_id, source_revision_id)
+                    REFERENCES transcript_revisions(project_id, id) ON DELETE CASCADE,
+                FOREIGN KEY (source_revision_id, segment_id)
+                    REFERENCES transcript_segments(transcript_revision_id, id) ON DELETE CASCADE
+            );
+
+            INSERT INTO segment_reviews_v34 (
+                id, project_id, source_revision_id, segment_id, decision,
+                original_text, edited_text, speaker_id, stage_run_id,
+                created_at_utc, updated_at_utc, schema_version)
+            SELECT
+                id, project_id, source_revision_id, segment_id, decision,
+                original_text, edited_text, speaker_id, stage_run_id,
+                created_at_utc, updated_at_utc, schema_version
+            FROM segment_reviews;
+
+            DROP TABLE segment_reviews;
+            ALTER TABLE segment_reviews_v34 RENAME TO segment_reviews;
+            CREATE UNIQUE INDEX ix_segment_reviews_key
+                ON segment_reviews (project_id, source_revision_id, segment_id);
+            """,
+            cancellationToken);
 
     private static Task CreateLipSyncSegmentsAsync(
         SqliteConnection connection,

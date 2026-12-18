@@ -13,6 +13,14 @@ public sealed class ChrFMetricTests
         Assert.Equal(0.5d, ChrFMetric.Score("ab", "ba"), precision: 10);
 
     [Fact]
+    public void Candidate_only_ngram_orders_do_not_lower_the_score() =>
+        Assert.Equal(5d / 7d, ChrFMetric.Score("a", "abc"), precision: 10);
+
+    [Fact]
+    public void Whitespace_does_not_participate_in_character_ngrams() =>
+        Assert.Equal(1d, ChrFMetric.Score("a b", "ab"));
+
+    [Fact]
     public void Empty_edges_are_defined()
     {
         Assert.Equal(1d, ChrFMetric.Score("", ""));

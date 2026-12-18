@@ -400,6 +400,7 @@ public sealed class SqliteProjectDatabaseMigrationTests
                 await ExecuteNonQueryAsync(connection, """
                     DROP TABLE segment_reviews;
                     DELETE FROM project_schema_versions WHERE version = 32;
+                    DELETE FROM project_schema_versions WHERE version = 34;
                     """);
             }
 
@@ -409,6 +410,7 @@ public sealed class SqliteProjectDatabaseMigrationTests
             Assert.True(await IndexExistsAsync(check, "ix_segment_reviews_key"));
             IReadOnlyList<(int Version, string Name)> versions = await ReadProjectSchemaVersionsAsync(check);
             Assert.Contains((32, "create-segment-reviews"), versions);
+            Assert.Contains((34, "enforce-segment-review-ownership"), versions);
         }
         finally
         {

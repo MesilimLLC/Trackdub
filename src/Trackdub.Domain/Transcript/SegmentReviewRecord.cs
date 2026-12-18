@@ -12,7 +12,7 @@ public enum SegmentReviewDecision
 /// A human review decision on one segment of a transcript revision.
 /// Keyed by (ProjectId, SourceRevisionId, SegmentId): Accepted produces no new revision,
 /// and TranscriptRevision has no parent link, so the source revision is the stable key.
-/// Provenance comes from the source revision's StageRunId -> StageRunRecord.RuntimeInfo.
+/// Provenance prefers the per-segment stage-run map and falls back to the revision's stage run.
 /// </summary>
 public sealed record SegmentReviewRecord(
     Guid Id,
@@ -78,13 +78,15 @@ public sealed record SegmentReviewRecord(
         SegmentReviewDecision decision,
         string originalText,
         string? editedText,
-        Guid? speakerId) =>
+        Guid? speakerId,
+        Guid? stageRunId) =>
         this with
         {
             Decision = decision,
             OriginalText = originalText,
             EditedText = editedText,
             SpeakerId = speakerId,
+            StageRunId = stageRunId,
             UpdatedAtUtc = DateTimeOffset.UtcNow,
         };
 }

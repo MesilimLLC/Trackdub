@@ -131,7 +131,13 @@ public sealed partial class BenchmarkEvidenceRepository(SqliteUserBenchmarkDatab
         }
     }
 
-    private static BenchmarkEvidenceReport Sanitize(BenchmarkEvidenceReport report) => report with
+    public static BenchmarkEvidenceReport Sanitize(BenchmarkEvidenceReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return SanitizeCore(report);
+    }
+
+    private static BenchmarkEvidenceReport SanitizeCore(BenchmarkEvidenceReport report) => report with
     {
         StartedAtUtc = report.StartedAtUtc?.ToUniversalTime(),
         CompletedAtUtc = report.CompletedAtUtc.ToUniversalTime(),
@@ -147,12 +153,12 @@ public sealed partial class BenchmarkEvidenceRepository(SqliteUserBenchmarkDatab
         TimingsMilliseconds = report.TimingsMilliseconds.ToDictionary(x => Scrub(x.Key)!, x => x.Value),
         Quality = report.Quality is null ? null : report.Quality with
         {
-            EvalSetId = Scrub(report.Quality.EvalSetId)!,
-            EvalSetSha256 = Scrub(report.Quality.EvalSetSha256)!,
+            EvalSetId = ScrubQualityValue(report.Quality.EvalSetId)!,
+            EvalSetSha256 = ScrubQualityValue(report.Quality.EvalSetSha256)!,
             Fixtures = report.Quality.Fixtures.Select(fixture => fixture with
             {
-                FixtureId = Scrub(fixture.FixtureId)!,
-                FixtureSha256 = Scrub(fixture.FixtureSha256)!,
+                FixtureId = ScrubQualityValue(fixture.FixtureId)!,
+                FixtureSha256 = ScrubQualityValue(fixture.FixtureSha256)!,
             }).ToArray(),
         },
         LegacyMemoryBytes = report.LegacyMemoryBytes?.ToDictionary(x => Scrub(x.Key)!, x => x.Value),
@@ -198,6 +204,9 @@ public sealed partial class BenchmarkEvidenceRepository(SqliteUserBenchmarkDatab
 
     private static string? Scrub(string? value) => value is null ? null :
         PathPattern().Replace(value, "[path]");
+
+    private static string? ScrubQualityValue(string? value) =>
+        value is null ? null : value.IndexOfAny(['/', '\\']) >= 0 ? "[path]" : Scrub(value);
 
     [GeneratedRegex(@"(?:(?<!\w)[A-Za-z]:[\\/]|\\\\|(?<![\w:/])/)[^\s,;]+", RegexOptions.CultureInvariant)]
     private static partial Regex PathPattern();

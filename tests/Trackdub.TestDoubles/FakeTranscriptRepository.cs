@@ -10,6 +10,10 @@ public sealed class FakeTranscriptRepository : ITranscriptRepository
 
     public IReadOnlyList<TranscriptRevision> Revisions => revisions;
 
+    public int GetRevisionCallCount { get; private set; }
+
+    public int GetSegmentsCallCount { get; private set; }
+
     /// <summary>Seed a revision and its segments without triggering revision-number logic.</summary>
     public void Seed(TranscriptRevision revision, IReadOnlyList<TranscriptSegment>? segments = null)
     {
@@ -26,13 +30,17 @@ public sealed class FakeTranscriptRepository : ITranscriptRepository
         return Task.FromResult(revision);
     }
 
-    public Task<TranscriptRevision?> GetRevisionAsync(Guid revisionId, CancellationToken cancellationToken) =>
-        Task.FromResult(revisions.FirstOrDefault(revision => revision.Id == revisionId));
+    public Task<TranscriptRevision?> GetRevisionAsync(Guid revisionId, CancellationToken cancellationToken)
+    {
+        GetRevisionCallCount++;
+        return Task.FromResult(revisions.FirstOrDefault(revision => revision.Id == revisionId));
+    }
 
     public Task<IReadOnlyList<TranscriptSegment>> GetSegmentsAsync(
         Guid transcriptRevisionId,
         CancellationToken cancellationToken)
     {
+        GetSegmentsCallCount++;
         IReadOnlyList<TranscriptSegment> result = segmentsByRevision.TryGetValue(
             transcriptRevisionId, out List<TranscriptSegment>? segments)
             ? segments
