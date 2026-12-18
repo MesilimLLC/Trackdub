@@ -42,7 +42,8 @@ internal static class SqliteProjectSchemaMigrations
         new(28, "add-translation-model-provenance", AddTranslationModelProvenanceAsync),
         new(29, "add-speaker-assignment-origin", AddSpeakerAssignmentOriginAsync),
         new(30, "preserve-merged-speaker-history", PreserveMergedSpeakerHistoryAsync),
-        new(31, "add-translation-segment-origin", AddTranslationSegmentOriginAsync)
+        new(31, "add-translation-segment-origin", AddTranslationSegmentOriginAsync),
+        new(32, "create-segment-reviews", CreateSegmentReviewsAsync)
     ];
 
     private static Task AddTranslationSegmentOriginAsync(
@@ -905,6 +906,37 @@ internal static class SqliteProjectSchemaMigrations
             );
             CREATE UNIQUE INDEX IF NOT EXISTS ix_voice_clone_consents_speaker
                 ON voice_clone_consents (project_id, speaker_id);
+            """,
+            cancellationToken);
+    }
+
+    private static Task CreateSegmentReviewsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        return ExecuteNonQueryAsync(
+            connection,
+            transaction,
+            static command => command.CommandText =
+                """
+            CREATE TABLE IF NOT EXISTS segment_reviews (
+                id TEXT NOT NULL PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                source_revision_id TEXT NOT NULL,
+                segment_id TEXT NOT NULL,
+                decision INTEGER NOT NULL,
+                original_text TEXT NOT NULL,
+                edited_text TEXT NULL,
+                speaker_id TEXT NULL,
+                stage_run_id TEXT NULL,
+                created_at_utc TEXT NOT NULL,
+                updated_at_utc TEXT NOT NULL,
+                schema_version INTEGER NOT NULL DEFAULT 1,
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS ix_segment_reviews_key
+                ON segment_reviews (project_id, source_revision_id, segment_id);
             """,
             cancellationToken);
     }

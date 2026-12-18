@@ -387,6 +387,35 @@ public sealed class SqliteProjectDatabaseMigrationTests
         }
     }
 
+    [Fact]
+    public async Task Segment_reviews_migration_upgrades_legacy_database()
+    {
+        string projectRoot = CreateProjectRoot("LegacySegmentReviews");
+        var database = new SqliteProjectDatabase(projectRoot);
+        try
+        {
+            await database.InitializeAsync(TestContext.Current.CancellationToken);
+            await using (SqliteConnection connection = await OpenConnectionAsync(database.DatabasePath))
+            {
+                await ExecuteNonQueryAsync(connection, """
+                    DROP TABLE segment_reviews;
+                    DELETE FROM project_schema_versions WHERE version = 32;
+                    """);
+            }
+
+            var reopened = new SqliteProjectDatabase(projectRoot);
+            await reopened.InitializeAsync(TestContext.Current.CancellationToken);
+            await using SqliteConnection check = await OpenConnectionAsync(reopened.DatabasePath);
+            Assert.True(await IndexExistsAsync(check, "ix_segment_reviews_key"));
+            IReadOnlyList<(int Version, string Name)> versions = await ReadProjectSchemaVersionsAsync(check);
+            Assert.Contains((32, "create-segment-reviews"), versions);
+        }
+        finally
+        {
+            DeleteDirectory(projectRoot);
+        }
+    }
+
     private static string CreateProjectRoot(string projectName)
     {
         return Path.Join(
