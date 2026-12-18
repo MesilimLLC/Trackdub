@@ -35,8 +35,8 @@ Windows:
 
 ```text
 onnxruntime_providers_nv_tensorrt_rtx.dll
-tensorrt_rtx_1_7.dll
-tensorrt_onnxparser_rtx_1_7.dll
+tensorrt_rtx_1_8.dll
+tensorrt_onnxparser_rtx_1_8.dll
 ```
 
 Linux (v0.5.0 cu13, installed through LinML.Catalog; SONAME symlinks are preserved on extract):
@@ -58,7 +58,7 @@ Companion libraries such as `tensorrt_plugins.dll` / `libtensorrt_plugins.so` ar
 2. `TRACKDUB_TRT_RTX_EP_DIR`
 3. Default installed bundle under the Trackdub user data root (see below)
 
-If the bundle is missing, use **Install** in Model Manager (downloads v0.5.0 cu13 on Windows; on Linux LinML.Catalog installs its pinned 0.5.0 wheel, persists the studio path, then registers), or run the dev fetch script.
+If the bundle is missing, use **Install** in Model Manager (downloads v0.5.1 cu13 on Windows; on Linux LinML.Catalog installs its pinned 0.5.0 wheel, persists the studio path, then registers), or run the dev fetch script.
 
 ## Fetch script (dev/CI)
 
@@ -74,9 +74,9 @@ Optional `-InstallRoot` or `TRACKDUB_DATA_ROOT` overrides the user data root. Th
 
 Trackdub ships the EP ABI plugin through a pinned manifest, not the Windows ML catalog:
 
-- **Manifest:** `runtime/trt-rtx-ep.manifest.json` (version `0.5.0`, linux-x64 package at the same `0.5.0` as LinML.Catalog's wheel, CUDA `cu13`, `trtRtxRuntimeVersion` `1.7.1` for Windows, per-RID archive URL + SHA-256 + size).
+- **Manifest:** `runtime/trt-rtx-ep.manifest.json` (Windows version `0.5.1` / TensorRT-RTX `1.8.0`; Linux packages remain `0.5.0` / `1.7.1` to match LinML.Catalog; CUDA `cu13`, per-RID archive URL + SHA-256 + size).
 - **Composition copy:** `trt-rtx-ep.manifest.json` next to the app assembly (`Trackdub.Composition` `CopyToOutputDirectory`).
-- **Downloader:** `TrtRtxEpBundleDownloader` verifies checksum/size, extracts required plugin files into `%UserDataRoot%/Providers/trt-rtx/<version>/cu13/<rid>/` (0.5.0 on win-x64 and linux-x64).
+- **Downloader:** `TrtRtxEpBundleDownloader` verifies checksum/size, extracts required plugin files into `%UserDataRoot%/Providers/trt-rtx/<version>/cu13/<rid>/` (0.5.1 on Windows; Linux stays on its LinML.Catalog runtime).
 - **In-app install:** Model Manager **Install** calls `ITrtRtxEpInstaller` after `NvidiaTensorRtRtx` license acceptance, persists `StudioSettings.TensorRtRtxPluginDirectory`, then registers via `ITensorRtRtxProviderBootstrap`.
 - **Inference bootstrap:** registers an already-installed bundle only; it **never** downloads the EP bundle (same policy as WinML catalog EPs during session bootstrap).
 
@@ -123,7 +123,7 @@ Provider binaries and runtime cache are separate.
 Provider bundle (installed by Model Manager or `Fetch-TrtRtxEp.ps1`):
 
 ```text
-%LOCALAPPDATA%\Trackdub\Providers\trt-rtx\0.5.0\cu13\win-x64\   # Windows
+%LOCALAPPDATA%\Trackdub\Providers\trt-rtx\0.5.1\cu13\win-x64\   # Windows
 ~/.local/share/Trackdub/Providers/trt-rtx/0.5.0/cu13/linux-x64/   # Linux
 ```
 
