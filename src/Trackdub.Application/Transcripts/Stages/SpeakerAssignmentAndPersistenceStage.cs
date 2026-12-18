@@ -162,7 +162,7 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
             ResolveTranscriptLanguage(context, asrResult),
             cancellationToken).ConfigureAwait(false);
 
-        await SeedAsrSegmentStageRunsAsync(context, segments, cancellationToken).ConfigureAwait(false);
+        await SeedAsrSegmentStageRunsAsync(context, revision.Id, segments, cancellationToken).ConfigureAwait(false);
 
         return speakerAssignment;
     }
@@ -204,6 +204,7 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
 
     private async Task SeedAsrSegmentStageRunsAsync(
         TranscriptGenerationContext context,
+        Guid transcriptRevisionId,
         TranscriptSegment[] segments,
         CancellationToken cancellationToken)
     {
@@ -223,7 +224,8 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
             manifest.UiSettings,
             segmentIndices,
             segmentIndices.ToHashSet(),
-            asrStageRunId);
+            asrStageRunId,
+            transcriptRevisionId: transcriptRevisionId);
 
         await SegmentStageRunProvenanceStore.PersistUiSettingsAsync(
             artifactStore,

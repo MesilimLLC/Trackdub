@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Trackdub.Benchmarks.Reports;
 using Trackdub.Contracts.Benchmarking;
@@ -84,7 +85,7 @@ public sealed class QualityEvalRunnerTests
                   "referenceTranscript": "same",
                   "results": [
                     { "profileId": "baseline", "transcript": "same" },
-                    { "profileId": "Challenger", "transcript": "wrong" }
+                    { "profileId": " Challenger ", "transcript": "wrong" }
                   ]
                 },
                 {
@@ -223,6 +224,51 @@ public sealed class QualityEvalRunnerTests
                     ShowHelp: false),
                 TestContext.Current.CancellationToken));
             Assert.False(File.Exists(Path.Join(directory, "results.jsonl")));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_treats_a_blank_fixture_hash_as_absent_and_hashes_existing_audio()
+    {
+        string directory = Path.Join(Path.GetTempPath(), "Trackdub.Benchmarks.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            byte[] audio = [1, 3, 5, 7];
+            string audioPath = Path.Join(directory, "audio.wav");
+            await File.WriteAllBytesAsync(audioPath, audio, TestContext.Current.CancellationToken);
+            string manifestPath = Path.Join(directory, "manifest.json");
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(new QualityEvalManifest(
+                "blank-pin",
+                [new QualityEvalFixture(
+                    "fixture",
+                    "audio.wav",
+                    "  ",
+                    "reference",
+                    null,
+                    null,
+                    [new QualityEvalResultInput("baseline", "candidate", null)])])),
+                TestContext.Current.CancellationToken);
+            string evidencePath = Path.Join(directory, "evidence.json");
+
+            await new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(
+                    manifestPath,
+                    Path.Join(directory, "results.jsonl"),
+                    evidencePath,
+                    ShowHelp: false),
+                TestContext.Current.CancellationToken);
+
+            BenchmarkEvidenceReport? evidence = await BenchmarkReportExporter.LoadEvidenceJsonAsync(evidencePath);
+            BenchmarkQualityFixtureResult fixture = Assert.Single(evidence!.Quality!.Fixtures);
+            Assert.Equal(Convert.ToHexString(SHA256.HashData(audio)).ToLowerInvariant(), fixture.FixtureSha256);
         }
         finally
         {

@@ -111,7 +111,8 @@ public sealed class SegmentReviewServiceTests
                 now,
                 now,
                 UiSettings: new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
-                    Asr: new Dictionary<int, Guid> { [segment.SegmentIndex] = firstSegmentStageRunId }))),
+                    Asr: new Dictionary<int, Guid> { [segment.SegmentIndex] = firstSegmentStageRunId },
+                    AsrTranscriptRevisionId: revision.Id))),
             TestContext.Current.CancellationToken);
         var service = new SegmentReviewService(reviewRepository, transcripts, artifactStore);
 
@@ -129,7 +130,8 @@ public sealed class SegmentReviewServiceTests
                 now,
                 now,
                 UiSettings: new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
-                    Asr: new Dictionary<int, Guid> { [segment.SegmentIndex] = rereviewStageRunId }))),
+                    Asr: new Dictionary<int, Guid> { [segment.SegmentIndex] = rereviewStageRunId },
+                    AsrTranscriptRevisionId: revision.Id))),
             TestContext.Current.CancellationToken);
 
         SegmentReviewRecord repeated = await service.RecordDecisionAsync(
@@ -167,7 +169,8 @@ public sealed class SegmentReviewServiceTests
                 now,
                 now,
                 UiSettings: new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
-                    Asr: new Dictionary<int, Guid> { [currentSegment.SegmentIndex] = currentSegmentRunId }))),
+                    Asr: new Dictionary<int, Guid> { [currentSegment.SegmentIndex] = currentSegmentRunId },
+                    AsrTranscriptRevisionId: currentRevision.Id))),
             TestContext.Current.CancellationToken);
         var service = new SegmentReviewService(reviewRepository, transcripts, artifactStore);
 
@@ -176,6 +179,71 @@ public sealed class SegmentReviewServiceTests
             TestContext.Current.CancellationToken);
 
         Assert.Equal(oldRevisionRunId, review.StageRunId);
+    }
+
+    [Fact]
+    public async Task RecordDecisionAsync_rereview_preserves_segment_provenance_when_map_is_unavailable()
+    {
+        var reviewRepository = new FakeSegmentReviewRepository();
+        var transcripts = new FakeTranscriptRepository();
+        var artifactStore = new FakeArtifactStore();
+        Guid segmentStageRunId = Guid.NewGuid();
+        (Guid projectId, TranscriptRevision revision, TranscriptSegment segment) = SeedProject(transcripts, Guid.NewGuid());
+        SegmentReviewRecord existing = SegmentReviewRecord.Create(
+            projectId,
+            revision.Id,
+            segment.Id,
+            SegmentReviewDecision.Accepted,
+            segment.Text,
+            null,
+            null,
+            segmentStageRunId);
+        await reviewRepository.UpsertAsync(existing, TestContext.Current.CancellationToken);
+        var service = new SegmentReviewService(reviewRepository, transcripts, artifactStore);
+
+        SegmentReviewRecord rereview = await service.RecordDecisionAsync(
+            new RecordSegmentReviewRequest(projectId, revision.Id, segment.Id, SegmentReviewDecision.Edited, "Revised"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(segmentStageRunId, rereview.StageRunId);
+    }
+
+    [Fact]
+    public async Task RecordDecisionAsync_ignores_a_segment_map_scoped_to_an_older_revision()
+    {
+        var reviewRepository = new FakeSegmentReviewRepository();
+        var transcripts = new FakeTranscriptRepository();
+        var artifactStore = new FakeArtifactStore();
+        Guid projectId = Guid.NewGuid();
+        Guid oldRevisionRunId = Guid.NewGuid();
+        Guid currentRevisionRunId = Guid.NewGuid();
+        Guid staleSegmentRunId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        TranscriptRevision oldRevision = TranscriptRevision.Create(projectId, oldRevisionRunId, 1, now);
+        TranscriptSegment oldSegment = TranscriptSegment.Create(oldRevision.Id, 4, 0, 1.5, "Old text", detectedLanguage: "en");
+        TranscriptRevision currentRevision = TranscriptRevision.Create(projectId, currentRevisionRunId, 2, now);
+        TranscriptSegment currentSegment = TranscriptSegment.Create(currentRevision.Id, 4, 0, 1.5, "Split segment", detectedLanguage: "en");
+        transcripts.Seed(oldRevision, [oldSegment]);
+        transcripts.Seed(currentRevision, [currentSegment]);
+        await artifactStore.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            new ProjectManifest(
+                projectId,
+                "Stale provenance map",
+                1,
+                now,
+                now,
+                UiSettings: new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
+                    Asr: new Dictionary<int, Guid> { [currentSegment.SegmentIndex] = staleSegmentRunId },
+                    AsrTranscriptRevisionId: oldRevision.Id))),
+            TestContext.Current.CancellationToken);
+        var service = new SegmentReviewService(reviewRepository, transcripts, artifactStore);
+
+        SegmentReviewRecord review = await service.RecordDecisionAsync(
+            new RecordSegmentReviewRequest(projectId, currentRevision.Id, currentSegment.Id, SegmentReviewDecision.Accepted),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(currentRevisionRunId, review.StageRunId);
     }
 
     [Fact]

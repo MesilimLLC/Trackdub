@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 
 namespace Trackdub.Benchmarks.Metrics;
 
@@ -18,14 +19,14 @@ internal static class TextErrorRate
 
     public static double CharacterErrorRate(string reference, string candidate)
     {
-        char[] referenceChars = Normalize(reference).ToCharArray();
-        char[] candidateChars = Normalize(candidate).ToCharArray();
-        if (referenceChars.Length == 0)
+        Rune[] referenceRunes = ToRunes(Normalize(reference));
+        Rune[] candidateRunes = ToRunes(Normalize(candidate));
+        if (referenceRunes.Length == 0)
         {
-            return candidateChars.Length == 0 ? 0d : 1d;
+            return candidateRunes.Length == 0 ? 0d : 1d;
         }
 
-        return EditDistance(referenceChars, candidateChars) / (double)referenceChars.Length;
+        return EditDistance(referenceRunes, candidateRunes) / (double)referenceRunes.Length;
     }
 
     public static double RepetitionRate(string text)
@@ -54,14 +55,29 @@ internal static class TextErrorRate
 
     private static string Normalize(string text)
     {
-        var chars = text
-            .ToLowerInvariant()
-            .Select(character => char.IsLetterOrDigit(character) || char.GetUnicodeCategory(character) is
+        string canonicalText = text.ToLowerInvariant().Normalize(NormalizationForm.FormC);
+        var normalized = new StringBuilder(canonicalText.Length);
+        foreach (Rune rune in canonicalText.EnumerateRunes())
+        {
+            UnicodeCategory category = Rune.GetUnicodeCategory(rune);
+            normalized.Append(Rune.IsLetterOrDigit(rune) || category is
                 UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark
-                    ? character
-                    : ' ')
-            .ToArray();
-        return string.Join(' ', new string(chars).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                    ? rune.ToString()
+                    : " ");
+        }
+
+        return string.Join(' ', normalized.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    private static Rune[] ToRunes(string text)
+    {
+        var runes = new List<Rune>();
+        foreach (Rune rune in text.EnumerateRunes())
+        {
+            runes.Add(rune);
+        }
+
+        return runes.ToArray();
     }
 
     private static int EditDistance<T>(IReadOnlyList<T> reference, IReadOnlyList<T> candidate)

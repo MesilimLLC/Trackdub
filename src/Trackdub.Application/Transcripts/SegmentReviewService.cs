@@ -44,14 +44,18 @@ public sealed class SegmentReviewService(
                 cancellationToken).ConfigureAwait(false);
         TranscriptRevision? currentRevision = await transcriptRepository.GetCurrentRevisionAsync(
             request.ProjectId, cancellationToken).ConfigureAwait(false);
-        SegmentStageRunMap? stageRunMap = manifest?.ProjectId == request.ProjectId && currentRevision?.Id == sourceRevision.Id
+        SegmentStageRunMap? candidateStageRunMap = manifest?.ProjectId == request.ProjectId
             ? manifest.UiSettings?.SegmentStageRuns
             : null;
-        Guid? stageRunId = SegmentStageRunProvenanceStore.ResolveStageRunId(
+        SegmentStageRunMap? stageRunMap = currentRevision?.Id == sourceRevision.Id &&
+            candidateStageRunMap?.AsrTranscriptRevisionId == sourceRevision.Id
+                ? candidateStageRunMap
+                : null;
+        Guid? mappedStageRunId = SegmentStageRunProvenanceStore.ResolveStageRunId(
             segment.SegmentIndex,
             stageRunMap,
             translation: false,
-            sourceRevision.StageRunId);
+            revisionStageRunId: null);
 
         SegmentReviewRecord? existing = (await reviewRepository.ListByRevisionAsync(
             request.ProjectId,
@@ -68,8 +72,13 @@ public sealed class SegmentReviewService(
                 segment.Text,
                 request.EditedText,
                 request.SpeakerId,
-                stageRunId)
-            : existing.WithDecision(request.Decision, segment.Text, request.EditedText, request.SpeakerId, stageRunId);
+                mappedStageRunId ?? sourceRevision.StageRunId)
+            : existing.WithDecision(
+                request.Decision,
+                segment.Text,
+                request.EditedText,
+                request.SpeakerId,
+                mappedStageRunId ?? existing.StageRunId ?? sourceRevision.StageRunId);
 
         return await reviewRepository.UpsertAsync(record, cancellationToken).ConfigureAwait(false);
     }

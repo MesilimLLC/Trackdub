@@ -72,13 +72,17 @@ public sealed record ProjectPipelineSettings
 /// </summary>
 public sealed record SegmentStageRunMap(
     IReadOnlyDictionary<int, Guid>? Translation = null,
-    IReadOnlyDictionary<int, Guid>? Asr = null)
+    IReadOnlyDictionary<int, Guid>? Asr = null,
+    Guid? AsrTranscriptRevisionId = null)
 {
     public SegmentStageRunMap Normalize() =>
         this with
         {
             Translation = NormalizeMap(Translation),
             Asr = NormalizeMap(Asr),
+            AsrTranscriptRevisionId = AsrTranscriptRevisionId is Guid revisionId && revisionId != Guid.Empty
+                ? revisionId
+                : null,
         };
 
     private static IReadOnlyDictionary<int, Guid>? NormalizeMap(IReadOnlyDictionary<int, Guid>? map)

@@ -35,6 +35,15 @@ public sealed class TextErrorRateTests
     }
 
     [Fact]
+    public void Error_rates_normalize_canonically_equivalent_and_supplementary_letters()
+    {
+        Assert.Equal(0d, TextErrorRate.WordErrorRate("é", "e\u0301"));
+        Assert.Equal(0d, TextErrorRate.CharacterErrorRate("é", "e\u0301"));
+        Assert.Equal(1d, TextErrorRate.WordErrorRate("\U00010400", string.Empty));
+        Assert.Equal(1d, TextErrorRate.CharacterErrorRate("\U00010400", string.Empty));
+    }
+
+    [Fact]
     public void RepetitionRate_detects_repeated_tokens()
     {
         Assert.Equal(0d, TextErrorRate.RepetitionRate("hello world"));

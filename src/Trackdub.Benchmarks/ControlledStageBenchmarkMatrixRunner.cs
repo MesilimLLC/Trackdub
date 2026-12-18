@@ -119,6 +119,7 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
                 evidence.Status == BenchmarkEvidenceStatus.Completed && runner.LastProjectRoot is not null &&
                 options.RunCount > 0)
             {
+                ValidateMeasuredFixtureHash(qualityFixtureMatch, evidence.FixtureSha256);
                 // Iterations are 1-based (run_1..run_N) and each iteration project root is a
                 // "project.trackdub" directory holding trackdub.db (see MeasureRunsAsync).
                 string iterationProjectRoot = Path.Join(
@@ -203,6 +204,15 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
                 ]
             }
         });
+
+    internal static void ValidateMeasuredFixtureHash(QualityEvalFixtureMatch match, string? measuredFixtureSha256)
+    {
+        if (!match.Sha256.Equals(measuredFixtureSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException(
+                $"The matrix measured audio SHA-256 '{measuredFixtureSha256 ?? "<missing>"}', which does not match the quality fixture SHA-256 '{match.Sha256}'.");
+        }
+    }
 
     private static async Task<QualityEvalManifest?> LoadQualityManifestAsync(string path, CancellationToken cancellationToken)
     {

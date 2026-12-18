@@ -52,7 +52,8 @@ public static class SegmentStageRunProvenanceStore
         IEnumerable<int> allSegmentIndices,
         IReadOnlySet<int> updatedSegmentIndices,
         Guid stageRunId,
-        Guid? revisionStageRunIdForInheritance = null)
+        Guid? revisionStageRunIdForInheritance = null,
+        Guid? transcriptRevisionId = null)
     {
         ArgumentNullException.ThrowIfNull(allSegmentIndices);
         ArgumentNullException.ThrowIfNull(updatedSegmentIndices);
@@ -81,7 +82,13 @@ public static class SegmentStageRunProvenanceStore
 
         return normalized with
         {
-            SegmentStageRuns = map with { Asr = asr }
+            SegmentStageRuns = map with
+            {
+                Asr = asr,
+                AsrTranscriptRevisionId = transcriptRevisionId is Guid revisionId && revisionId != Guid.Empty
+                    ? revisionId
+                    : null,
+            }
         };
     }
 

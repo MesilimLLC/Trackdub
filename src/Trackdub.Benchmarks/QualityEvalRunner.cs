@@ -83,7 +83,7 @@ public sealed class QualityEvalRunner
         string manifestDirectory,
         CancellationToken cancellationToken)
     {
-        string? fixtureSha256 = fixture.Sha256;
+        string? fixtureSha256 = string.IsNullOrWhiteSpace(fixture.Sha256) ? null : fixture.Sha256.Trim();
         if (!string.IsNullOrWhiteSpace(fixture.AudioPath))
         {
             string audioPath = Path.IsPathRooted(fixture.AudioPath)
@@ -103,17 +103,21 @@ public sealed class QualityEvalRunner
         }
 
         QualityEvalProfileReport[] profiles = fixture.Results
-            .Select(result => new QualityEvalProfileReport(
-                result.ProfileId,
-                fixture.ReferenceTranscript is null || result.Transcript is null
-                    ? null
-                    : TextErrorRate.WordErrorRate(fixture.ReferenceTranscript, result.Transcript),
-                fixture.ReferenceTranscript is null || result.Transcript is null
-                    ? null
-                    : TextErrorRate.CharacterErrorRate(fixture.ReferenceTranscript, result.Transcript),
-                fixture.ReferenceTranslation is null || result.Translation is null
-                    ? null
-                    : ChrFMetric.Score(fixture.ReferenceTranslation, result.Translation)))
+            .Select(result =>
+            {
+                string profileId = result.ProfileId.Trim();
+                return new QualityEvalProfileReport(
+                    profileId,
+                    fixture.ReferenceTranscript is null || result.Transcript is null
+                        ? null
+                        : TextErrorRate.WordErrorRate(fixture.ReferenceTranscript, result.Transcript),
+                    fixture.ReferenceTranscript is null || result.Transcript is null
+                        ? null
+                        : TextErrorRate.CharacterErrorRate(fixture.ReferenceTranscript, result.Transcript),
+                    fixture.ReferenceTranslation is null || result.Translation is null
+                        ? null
+                        : ChrFMetric.Score(fixture.ReferenceTranslation, result.Translation));
+            })
             .ToArray();
 
         QualityEvalProfileReport? baseline = FindProfile(profiles, BaselineProfileId);
@@ -240,8 +244,9 @@ public sealed class QualityEvalRunner
                 throw new InvalidDataException($"Quality eval fixture '{fixture.Id}' requires a results collection.");
             }
 
-            if (!string.IsNullOrWhiteSpace(fixture.Sha256) &&
-                (fixture.Sha256.Length != 64 || !fixture.Sha256.All(Uri.IsHexDigit)))
+            string? sha256 = string.IsNullOrWhiteSpace(fixture.Sha256) ? null : fixture.Sha256.Trim();
+            if (sha256 is not null &&
+                (sha256.Length != 64 || !sha256.All(Uri.IsHexDigit)))
             {
                 throw new InvalidDataException($"Quality eval fixture '{fixture.Id}' sha256 must contain 64 hexadecimal characters.");
             }

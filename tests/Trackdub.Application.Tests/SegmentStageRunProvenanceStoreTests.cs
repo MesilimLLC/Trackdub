@@ -33,15 +33,18 @@ public sealed class SegmentStageRunProvenanceStoreTests
     public void RecordAsrRuns_seeds_all_segment_indices()
     {
         Guid asrRun = Guid.NewGuid();
+        Guid transcriptRevision = Guid.NewGuid();
         ProjectUiSettings updated = SegmentStageRunProvenanceStore.RecordAsrRuns(
             settings: null,
             [0, 1, 2],
             new HashSet<int> { 0, 1, 2 },
-            asrRun);
+            asrRun,
+            transcriptRevisionId: transcriptRevision);
 
         Assert.Equal(asrRun, updated.SegmentStageRuns!.Asr![0]);
         Assert.Equal(asrRun, updated.SegmentStageRuns.Asr[1]);
         Assert.Equal(asrRun, updated.SegmentStageRuns.Asr[2]);
+        Assert.Equal(transcriptRevision, updated.SegmentStageRuns.AsrTranscriptRevisionId);
     }
 
     [Fact]

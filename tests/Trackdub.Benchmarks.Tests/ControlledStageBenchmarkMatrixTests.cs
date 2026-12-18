@@ -36,6 +36,9 @@ public sealed class ControlledStageBenchmarkMatrixTests
             Assert.NotNull(match);
             Assert.Equal(hash, match.Sha256);
             Assert.Equal(hash, match.Fixture.Sha256);
+            ControlledStageBenchmarkMatrixRunner.ValidateMeasuredFixtureHash(match, hash);
+            Assert.Throws<InvalidDataException>(() => ControlledStageBenchmarkMatrixRunner.ValidateMeasuredFixtureHash(
+                match, new string('0', 64)));
 
             BenchmarkEvidenceReport evidence = ControlledStageBenchmarkMatrixRunner.BuildQualityEvidence(
                 new BenchmarkEvidenceReport
