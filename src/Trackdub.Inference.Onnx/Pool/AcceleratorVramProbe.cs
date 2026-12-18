@@ -14,8 +14,10 @@ internal static class AcceleratorVramProbe
 {
 #if WINDOWS
     /// <summary>
-    /// Largest dedicated video memory (MB) across hardware DXGI adapters.
-    /// Windows leg only.
+    /// Largest accelerator memory (MB) across hardware DXGI adapters used to size the
+    /// admission budget. Discrete GPUs report dedicated VRAM only; integrated/UMA GPUs
+    /// with a small pre-allocated aperture report dedicated + system + shared memory so a
+    /// shared-memory Arc/APU is not treated as a 128 MB / 4 GB-floor device. Windows only.
     /// </summary>
     internal static long QueryMaxDedicatedVramMb()
     {
@@ -27,7 +29,8 @@ internal static class AcceleratorVramProbe
 
             try
             {
-                ulong maxBytes = 0;
+                ulong maxDiscreteBytes = 0;
+                ulong maxUmaBytes = 0;
                 for (uint adapterIndex = 0; ; adapterIndex++)
                 {
                     hr = NativeMethods.IDXGIFactory1_EnumAdapters1(factoryPtr, adapterIndex, out nint adapterPtr);
@@ -44,8 +47,27 @@ internal static class AcceleratorVramProbe
                         if ((desc.Flags & NativeMethods.DXGI_ADAPTER_FLAG_SOFTWARE) != 0)
                             continue;
 
-                        if (desc.DedicatedVideoMemory > maxBytes)
-                            maxBytes = desc.DedicatedVideoMemory;
+                        ulong dedicatedVideo = desc.DedicatedVideoMemory;
+                        ulong adapterBudgetBytes = SelectAdapterBudgetBytes(
+                            dedicatedVideo,
+                            desc.DedicatedSystemMemory,
+                            desc.SharedSystemMemory);
+
+                        // Keep UMA shared capacity separate from real VRAM. On a hybrid
+                        // iGPU + discrete system the iGPU's half-RAM shared pool is not
+                        // memory a dGPU EP can allocate, yet the pool applies one default
+                        // budget to every accelerator bucket, so it must not set the dGPU
+                        // ceiling. UMA shared capacity is tracked separately and only used
+                        // when no discrete adapter is present.
+                        if (dedicatedVideo >= IntegratedDedicatedVramThresholdBytes)
+                        {
+                            if (adapterBudgetBytes > maxDiscreteBytes)
+                                maxDiscreteBytes = adapterBudgetBytes;
+                        }
+                        else if (adapterBudgetBytes > maxUmaBytes)
+                        {
+                            maxUmaBytes = adapterBudgetBytes;
+                        }
                     }
                     catch
                     {
@@ -57,7 +79,7 @@ internal static class AcceleratorVramProbe
                     }
                 }
 
-                return (long)(maxBytes / (1024 * 1024));
+                return (long)(SelectHybridSafeBudgetBytes(maxDiscreteBytes, maxUmaBytes) / (1024 * 1024));
             }
             finally
             {
@@ -70,6 +92,37 @@ internal static class AcceleratorVramProbe
         }
     }
 #endif
+
+    /// <summary>Dedicated VRAM at/above this is discrete/real VRAM; below it, an adapter is an integrated/UMA aperture.</summary>
+    internal const ulong IntegratedDedicatedVramThresholdBytes = 1024UL * 1024 * 1024; // 1 GiB
+
+    /// <summary>
+    /// DXGI reports three disjoint memory categories per adapter. Discrete GPUs carry
+    /// multi-GB dedicated VRAM; their WDDM shared system memory is the half-RAM fallback
+    /// and must not inflate the VRAM admission budget. Integrated/UMA GPUs (Intel Arc/Iris
+    /// and AMD APUs) expose only a small pre-allocated dedicated aperture (e.g. 128 MB) and
+    /// run on system memory, so dedicated + dedicated-system + shared is the real pool.
+    /// </summary>
+    internal static ulong SelectAdapterBudgetBytes(
+        ulong dedicatedVideoMemory,
+        ulong dedicatedSystemMemory,
+        ulong sharedSystemMemory)
+    {
+        if (dedicatedVideoMemory >= IntegratedDedicatedVramThresholdBytes)
+            return dedicatedVideoMemory;
+
+        return dedicatedVideoMemory + dedicatedSystemMemory + sharedSystemMemory;
+    }
+
+    /// <summary>
+    /// Global admission ceiling across a hybrid adapter set. Real discrete VRAM wins:
+    /// integrated/UMA shared system memory is not VRAM a discrete-GPU EP can allocate, and
+    /// the pool applies one default budget to every accelerator bucket, so an iGPU shared
+    /// pool must not inflate the dGPU ceiling. UMA shared capacity is the fallback only for
+    /// integrated/APU-only systems with no discrete adapter.
+    /// </summary>
+    internal static ulong SelectHybridSafeBudgetBytes(ulong maxDiscreteBytes, ulong maxUmaBytes) =>
+        maxDiscreteBytes > 0 ? maxDiscreteBytes : maxUmaBytes;
 
     /// <summary>
     /// Largest dedicated video memory (MB) across PCI GPU devices on Linux:

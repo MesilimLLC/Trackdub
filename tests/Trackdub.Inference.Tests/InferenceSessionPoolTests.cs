@@ -2795,6 +2795,102 @@ public sealed class InferenceSessionPoolTests
     }
 
     [Fact]
+    public void SelectAdapterBudgetBytes_DiscreteGpu_UsesDedicatedOnly()
+    {
+        const ulong mb = 1024UL * 1024;
+        const ulong gb = 1024UL * mb;
+
+        // RTX / Arc-discrete class: 24 GB dedicated VRAM plus the WDDM half-RAM
+        // shared fallback. Shared system memory must not inflate the VRAM budget.
+        ulong budget = AcceleratorVramProbe.SelectAdapterBudgetBytes(
+            dedicatedVideoMemory: 24 * gb,
+            dedicatedSystemMemory: 0,
+            sharedSystemMemory: 16 * gb);
+
+        Assert.Equal(24 * gb, budget);
+    }
+
+    [Fact]
+    public void SelectAdapterBudgetBytes_IntegratedUma_IncludesSharedSystemMemory()
+    {
+        const ulong mb = 1024UL * 1024;
+        const ulong gb = 1024UL * mb;
+
+        // Intel Arc 140V / AI PC class: 128 MB pre-allocated aperture, no sideport,
+        // with ~half of 32 GB RAM exposed as shared system memory.
+        ulong budget = AcceleratorVramProbe.SelectAdapterBudgetBytes(
+            dedicatedVideoMemory: 128 * mb,
+            dedicatedSystemMemory: 0,
+            sharedSystemMemory: 16 * gb);
+
+        Assert.Equal((128 * mb) + (16 * gb), budget);
+    }
+
+    [Fact]
+    public void SelectAdapterBudgetBytes_ApuSideport_IncludesDedicatedAndSharedSystem()
+    {
+        const ulong mb = 1024UL * 1024;
+        const ulong gb = 1024UL * mb;
+
+        // AMD APU class: small dedicated aperture plus boot-time dedicated system
+        // memory and the on-demand shared pool are all GPU-accessible.
+        ulong budget = AcceleratorVramProbe.SelectAdapterBudgetBytes(
+            dedicatedVideoMemory: 512 * mb,
+            dedicatedSystemMemory: 2 * gb,
+            sharedSystemMemory: 8 * gb);
+
+        Assert.Equal((512 * mb) + (2 * gb) + (8 * gb), budget);
+    }
+
+    [Fact]
+    public void SelectAdapterBudgetBytes_DedicatedThreshold_IsOneGib()
+    {
+        const ulong mb = 1024UL * 1024;
+        const ulong gb = 1024UL * mb;
+
+        // At/above 1 GiB dedicated the adapter is treated as discrete/real VRAM and
+        // the WDDM shared fallback is excluded; just below it is UMA/system-backed.
+        Assert.Equal(1 * gb, AcceleratorVramProbe.SelectAdapterBudgetBytes(1 * gb, 0, 16 * gb));
+        Assert.Equal(
+            (1 * gb) - 1 + (16 * gb),
+            AcceleratorVramProbe.SelectAdapterBudgetBytes((1 * gb) - 1, 0, 16 * gb));
+    }
+
+    [Fact]
+    public void SelectHybridSafeBudgetBytes_HybridIgpuAndDiscrete_DiscreteWins()
+    {
+        const ulong mb = 1024UL * 1024;
+        const ulong gb = 1024UL * mb;
+
+        // Codex P2 / Kilo: a 128 MB-aperture iGPU with 16 GB shared memory alongside an
+        // 8 GB discrete GPU. The iGPU shared pool must not become the global budget.
+        ulong budget = AcceleratorVramProbe.SelectHybridSafeBudgetBytes(
+            maxDiscreteBytes: 8 * gb,
+            maxUmaBytes: (128 * mb) + (16 * gb));
+
+        Assert.Equal(8 * gb, budget);
+    }
+
+    [Fact]
+    public void SelectHybridSafeBudgetBytes_UmaOnly_UsesSharedCapacity()
+    {
+        const ulong mb = 1024UL * 1024;
+        const ulong gb = 1024UL * mb;
+
+        ulong uma = (128 * mb) + (16 * gb); // Arc 140V AI PC, no discrete adapter
+        Assert.Equal(uma, AcceleratorVramProbe.SelectHybridSafeBudgetBytes(0, uma));
+    }
+
+    [Fact]
+    public void SelectHybridSafeBudgetBytes_DiscreteOnlyAndNone()
+    {
+        const ulong gb = 1024UL * 1024 * 1024;
+
+        Assert.Equal(24 * gb, AcceleratorVramProbe.SelectHybridSafeBudgetBytes(24 * gb, 0));
+        Assert.Equal(0UL, AcceleratorVramProbe.SelectHybridSafeBudgetBytes(0, 0));
+    }
+
+    [Fact]
     public void QueryNvmlMaxDedicatedVramMb_ReturnsZeroOffLinux()
     {
         // The NVML fallback only applies on Linux (containers/EC2). Off-Linux it
