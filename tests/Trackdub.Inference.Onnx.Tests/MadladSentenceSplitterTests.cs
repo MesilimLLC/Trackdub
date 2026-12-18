@@ -65,6 +65,32 @@ public sealed class MadladSentenceSplitterTests
         Assert.DoesNotContain(pieces, static piece => piece.StartsWith('\u201d'));
     }
 
+    [Theory]
+    [InlineData("第一句在这里。\"第二句在这里。\"", "第一句在这里。", "\"第二句在这里。\"")]
+    [InlineData("他说：\"第一句在这里。\"然后我们开始。", "他说：\"第一句在这里。\"", "然后我们开始。")]
+    public void Ascii_quotes_after_a_cjk_terminator_stay_with_the_sentence_they_belong_to(string text, string first, string second) =>
+        Assert.Equal([first, second], MadladSentenceSplitter.Split(text));
+
+    [Theory]
+    [InlineData("“はい。”うん。")]
+    [InlineData("\"はい。\"うん。")]
+    [InlineData("はい。「うん。」")]
+    public void Quoted_short_japanese_sentences_merge_without_inserting_a_space(string text) =>
+        Assert.Equal(text, string.Concat(MadladSentenceSplitter.Split(text)));
+
+    [Theory]
+    [InlineData("The correct answer is A. Now for the next question.")]
+    [InlineData("We should switch to Plan B. Then we can start again.")]
+    [InlineData("Please read all of section C. It explains the process.")]
+    public void Sentence_final_label_ends_the_sentence(string text) =>
+        Assert.Equal(2, MadladSentenceSplitter.Split(text).Count);
+
+    [Theory]
+    [InlineData("The book was written by J. K. Rowling several years ago.")]
+    [InlineData("The speech by John F. Kennedy is still quoted today.")]
+    public void Initials_in_a_name_do_not_split(string text) =>
+        Assert.Single(MadladSentenceSplitter.Split(text));
+
     [Fact]
     public void Short_japanese_sentences_merge_without_inserting_a_space()
     {
