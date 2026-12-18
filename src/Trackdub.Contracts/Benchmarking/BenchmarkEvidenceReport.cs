@@ -36,9 +36,10 @@ public sealed record BenchmarkEvidenceReport
     /// <summary>
     /// Evidence schema version. Bumped to 2 when the legacy string-keyed
     /// <c>MemoryBytes</c> map was replaced by the typed <see cref="ProcessMemory"/> and
-    /// <see cref="StageGarbageCollection"/> records.
+    /// <see cref="StageGarbageCollection"/> records; bumped to 3 when the optional
+    /// <see cref="Quality"/> block was added. Readers accept versions 1, 2, and 3.
     /// </summary>
-    public int SchemaVersion { get; init; } = 2;
+    public int SchemaVersion { get; init; } = 3;
     public required Guid RunId { get; init; }
     public required BenchmarkEvidenceKind Kind { get; init; }
     public required string Scenario { get; init; }

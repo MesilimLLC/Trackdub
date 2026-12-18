@@ -55,6 +55,9 @@
     <Content Include="..\Fixtures\benchmark-evidence-schema-v1.json"
              Link="Fixtures\benchmark-evidence-schema-v1.json"
              CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Fixtures\benchmark-evidence-schema-v3.json"
+             Link="Fixtures\benchmark-evidence-schema-v3.json"
+             CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

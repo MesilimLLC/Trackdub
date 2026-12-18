@@ -248,6 +248,66 @@ public sealed class BenchmarkEvidenceRepositoryTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Fact]
+    public async Task Schema_v3_fixture_reads_and_saves_back_with_quality_intact()
+    {
+        string root = NewRoot();
+        try
+        {
+            var repository = new BenchmarkEvidenceRepository(new SqliteUserBenchmarkDatabase(root));
+            var runId = Guid.Parse("7a2c9b2e-7a4d-4c6f-9b0e-2d5a8c1f4e71");
+            string reportsDirectory = Path.Join(Path.GetFullPath(root), "benchmark-reports");
+            Directory.CreateDirectory(reportsDirectory);
+            string fixture = Path.Join(AppContext.BaseDirectory, "Fixtures", "benchmark-evidence-schema-v3.json");
+            File.Copy(fixture, Path.Join(reportsDirectory, $"{runId:N}.json"), overwrite: true);
+
+            BenchmarkEvidenceReport loaded = Assert.IsType<BenchmarkEvidenceReport>(
+                await repository.GetAsync(runId));
+            Assert.Equal(3, loaded.SchemaVersion);
+            Assert.NotNull(loaded.Quality);
+            Assert.Equal("en-es-v1", loaded.Quality!.EvalSetId);
+
+            await repository.SaveAsync(loaded);
+            BenchmarkEvidenceReport reloaded = Assert.IsType<BenchmarkEvidenceReport>(
+                await repository.GetAsync(runId));
+            Assert.Equal(3, reloaded.SchemaVersion);
+            Assert.NotNull(reloaded.Quality);
+            Assert.Equal(loaded.Quality!.EvalSetId, reloaded.Quality.EvalSetId);
+            Assert.Equal(loaded.Quality.WordErrorRate, reloaded.Quality.WordErrorRate);
+            BenchmarkQualityFixtureResult originalFixture = Assert.Single(loaded.Quality.Fixtures);
+            BenchmarkQualityFixtureResult reloadedFixture = Assert.Single(reloaded.Quality.Fixtures);
+            Assert.Equal(originalFixture, reloadedFixture);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Schema_v2_reports_remain_readable_after_default_flip()
+    {
+        string root = NewRoot();
+        try
+        {
+            var repository = new BenchmarkEvidenceRepository(new SqliteUserBenchmarkDatabase(root));
+            var runId = Guid.NewGuid();
+            var report = new BenchmarkEvidenceReport
+            {
+                RunId = runId,
+                Kind = BenchmarkEvidenceKind.Observation,
+                Scenario = "asr",
+                RunMode = "ordinary-stage",
+                Status = BenchmarkEvidenceStatus.Completed,
+                CompletedAtUtc = DateTimeOffset.UtcNow,
+                SchemaVersion = 2
+            };
+
+            await repository.SaveAsync(report);
+            BenchmarkEvidenceReport loaded = Assert.IsType<BenchmarkEvidenceReport>(await repository.GetAsync(runId));
+            Assert.Equal(2, loaded.SchemaVersion);
+            Assert.Null(loaded.Quality);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private static string NewRoot() => Path.Join(Path.GetTempPath(), "Trackdub.Evidence.Tests", Guid.NewGuid().ToString("N"));
 
     private static BenchmarkEvidenceReport Observation(Guid id, DateTimeOffset completedAt) => new()
