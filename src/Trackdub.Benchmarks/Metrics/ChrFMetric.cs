@@ -50,7 +50,7 @@ internal static class ChrFMetric
         var sanitized = new StringBuilder(text.Length);
         foreach (Rune rune in text.EnumerateRunes())
         {
-            sanitized.Append(rune.ToString());
+            sanitized.Append(rune);
         }
 
         var normalized = new StringBuilder(sanitized.ToString().Normalize(NormalizationForm.FormC));
@@ -79,7 +79,7 @@ internal static class ChrFMetric
             var gram = new StringBuilder();
             for (int runeIndex = index; runeIndex < index + order; runeIndex++)
             {
-                gram.Append(runes[runeIndex].ToString());
+                gram.Append(runes[runeIndex]);
             }
 
             grams[index] = gram.ToString();

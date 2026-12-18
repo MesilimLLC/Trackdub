@@ -58,7 +58,7 @@ internal static class TextErrorRate
         var sanitized = new StringBuilder(text.Length);
         foreach (Rune rune in text.EnumerateRunes())
         {
-            sanitized.Append(rune.ToString());
+            sanitized.Append(rune);
         }
 
         string canonicalText = sanitized.ToString().ToLowerInvariant().Normalize(NormalizationForm.FormC);
