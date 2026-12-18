@@ -284,19 +284,19 @@ public sealed class QualityEvalRunner
             FileSystemInfo entry = Directory.Exists(candidate)
                 ? new DirectoryInfo(candidate)
                 : new FileInfo(candidate);
-            string? linkTarget;
+            FileSystemInfo? linkTarget;
             try
             {
-                linkTarget = entry.LinkTarget;
+                linkTarget = entry.ResolveLinkTarget(returnFinalTarget: true);
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 linkTarget = null;
             }
 
             current = linkTarget is null
                 ? candidate
-                : Path.GetFullPath(Path.IsPathRooted(linkTarget) ? linkTarget : Path.Join(current, linkTarget));
+                : Path.GetFullPath(linkTarget.FullName);
         }
 
         return Path.GetFullPath(current);
