@@ -119,10 +119,8 @@ public sealed class QualityEvalRunner
                     : ChrFMetric.Score(fixture.ReferenceTranslation, result.Translation)))
             .ToArray();
 
-        QualityEvalProfileReport? baseline = profiles.FirstOrDefault(profile =>
-            profile.ProfileId.Equals(BaselineProfileId, StringComparison.OrdinalIgnoreCase));
-        QualityEvalProfileReport? challenger = profiles.FirstOrDefault(profile =>
-            profile.ProfileId.Equals(ChallengerProfileId, StringComparison.OrdinalIgnoreCase));
+        QualityEvalProfileReport? baseline = FindProfile(profiles, BaselineProfileId);
+        QualityEvalProfileReport? challenger = FindProfile(profiles, ChallengerProfileId);
         QualityEvalComparison? comparison = baseline is null || challenger is null
             ? null
             : new QualityEvalComparison(
@@ -200,11 +198,25 @@ public sealed class QualityEvalRunner
     }
 
     private static QualityEvalProfileReport? PrimaryProfile(QualityEvalFixtureReport fixture) =>
-        fixture.Profiles.FirstOrDefault(profile =>
-            profile.ProfileId.Equals(ChallengerProfileId, StringComparison.OrdinalIgnoreCase))
-        ?? fixture.Profiles.FirstOrDefault(profile =>
-            profile.ProfileId.Equals(BaselineProfileId, StringComparison.OrdinalIgnoreCase))
-        ?? fixture.Profiles.FirstOrDefault();
+        FindProfile(fixture.Profiles, ChallengerProfileId)
+        ?? FindProfile(fixture.Profiles, BaselineProfileId)
+        ?? (fixture.Profiles.Count > 0 ? fixture.Profiles[0] : null);
+
+    private static QualityEvalProfileReport? FindProfile(
+        IReadOnlyList<QualityEvalProfileReport> profiles,
+        string profileId)
+    {
+        for (int index = 0; index < profiles.Count; index++)
+        {
+            QualityEvalProfileReport profile = profiles[index];
+            if (profile.ProfileId.Equals(profileId, StringComparison.OrdinalIgnoreCase))
+            {
+                return profile;
+            }
+        }
+
+        return null;
+    }
 
     private static void ValidateManifest(QualityEvalManifest manifest)
     {
