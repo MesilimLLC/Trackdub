@@ -88,9 +88,10 @@ WORKDIR /app
 # (NVIDIA TensorRT 10.13.2 release notes). Network-repo install is NVIDIA's
 # documented method for containers. Do not install TensorRT 11: wrong soname.
 # The digest-pinned noble base still ships glibc 2.39-0ubuntu8.9 (CVE-2026-136270,
-# fixed in 2.39-0ubuntu8.13) and shadow-utils 4.13+dfsg1-4ubuntu3.2
-# (CVE-2026-150246, fixed in 1:4.13+dfsg1-4ubuntu3.4). Upgrade the affected
-# packages from Ubuntu noble instead of moving the pin.
+# fixed in 2.39-0ubuntu8.13) and shadow-utils 1:4.13+dfsg1-4ubuntu3.2
+# (CVE-2026-150246, fixed in 1:4.13+dfsg1-4ubuntu3.4). The current 10.0-noble tag
+# only reaches the older snapshot, so upgrade the affected packages from Ubuntu
+# noble instead of moving the pin.
 RUN apt-get update \
     && apt-get install --no-install-recommends --only-upgrade --yes apt libapt-pkg6.0t64 libc6 libc-bin login passwd \
     && dpkg --compare-versions "$(dpkg-query -W -f '${Version}' libc6)" ge 2.39-0ubuntu8.13 \
