@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Trackdub.Benchmarks.Metrics;
 
 internal static class TextErrorRate
@@ -54,7 +56,10 @@ internal static class TextErrorRate
     {
         var chars = text
             .ToLowerInvariant()
-            .Select(character => char.IsLetterOrDigit(character) ? character : ' ')
+            .Select(character => char.IsLetterOrDigit(character) || char.GetUnicodeCategory(character) is
+                UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark
+                    ? character
+                    : ' ')
             .ToArray();
         return string.Join(' ', new string(chars).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }

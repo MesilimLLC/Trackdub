@@ -28,6 +28,13 @@ public sealed class TextErrorRateTests
         Assert.Equal(0d, TextErrorRate.CharacterErrorRate("abc", "abc"));
 
     [Fact]
+    public void Error_rates_preserve_unicode_combining_marks()
+    {
+        Assert.Equal(1d, TextErrorRate.WordErrorRate("की", "का"));
+        Assert.Equal(0.5d, TextErrorRate.CharacterErrorRate("की", "का"));
+    }
+
+    [Fact]
     public void RepetitionRate_detects_repeated_tokens()
     {
         Assert.Equal(0d, TextErrorRate.RepetitionRate("hello world"));

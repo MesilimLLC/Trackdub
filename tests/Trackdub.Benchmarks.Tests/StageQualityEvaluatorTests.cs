@@ -53,8 +53,39 @@ public sealed class StageQualityEvaluatorTests
             Assert.Null(exact.CharacterErrorRate);
             Assert.Equal(1d, exact.ChrF.GetValueOrDefault(), 6);
 
-            StageQualityScores? otherLanguage = await StageQualityEvaluator.EvaluateAsync(root, StageNames.Translation, fixture, "fr", ct);
-            Assert.Null(otherLanguage);
+            StageQualityScores? differing = await StageQualityEvaluator.EvaluateAsync(
+                root,
+                StageNames.Translation,
+                fixture with { ReferenceTranslation = "el perro" },
+                "es-MX",
+                ct);
+            Assert.NotNull(differing);
+            Assert.NotNull(differing.ChrF);
+            Assert.True(differing.ChrF < 1d);
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => StageQualityEvaluator.EvaluateAsync(
+                root, StageNames.Translation, fixture, "fr", ct));
+        }
+        finally
+        {
+            DeleteTestDir(testDir);
+        }
+    }
+
+    [Fact]
+    public async Task Translation_stage_rejects_a_fixture_with_a_different_target_language()
+    {
+        string testDir = NewTestDir();
+        string root = Path.Join(testDir, "run_0");
+        try
+        {
+            await SeedProjectAsync(root, "the cat sat", "el gato", "es");
+            await Assert.ThrowsAsync<InvalidDataException>(() => StageQualityEvaluator.EvaluateAsync(
+                root,
+                StageNames.Translation,
+                NewFixture() with { TargetLanguage = "fr" },
+                "es",
+                TestContext.Current.CancellationToken));
         }
         finally
         {

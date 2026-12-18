@@ -142,6 +142,43 @@ public sealed class SegmentReviewServiceTests
     }
 
     [Fact]
+    public async Task RecordDecisionAsync_does_not_apply_current_segment_map_to_an_older_revision()
+    {
+        var reviewRepository = new FakeSegmentReviewRepository();
+        var transcripts = new FakeTranscriptRepository();
+        var artifactStore = new FakeArtifactStore();
+        Guid projectId = Guid.NewGuid();
+        Guid oldRevisionRunId = Guid.NewGuid();
+        Guid currentRevisionRunId = Guid.NewGuid();
+        Guid currentSegmentRunId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        TranscriptRevision oldRevision = TranscriptRevision.Create(projectId, oldRevisionRunId, 1, now);
+        TranscriptSegment oldSegment = TranscriptSegment.Create(oldRevision.Id, 0, 0, 1.5, "Old text", detectedLanguage: "en");
+        TranscriptRevision currentRevision = TranscriptRevision.Create(projectId, currentRevisionRunId, 2, now);
+        TranscriptSegment currentSegment = TranscriptSegment.Create(currentRevision.Id, 0, 0, 1.5, "Current text", detectedLanguage: "en");
+        transcripts.Seed(oldRevision, [oldSegment]);
+        transcripts.Seed(currentRevision, [currentSegment]);
+        await artifactStore.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            new ProjectManifest(
+                projectId,
+                "Review provenance",
+                1,
+                now,
+                now,
+                UiSettings: new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
+                    Asr: new Dictionary<int, Guid> { [currentSegment.SegmentIndex] = currentSegmentRunId }))),
+            TestContext.Current.CancellationToken);
+        var service = new SegmentReviewService(reviewRepository, transcripts, artifactStore);
+
+        SegmentReviewRecord review = await service.RecordDecisionAsync(
+            new RecordSegmentReviewRequest(projectId, oldRevision.Id, oldSegment.Id, SegmentReviewDecision.Accepted),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(oldRevisionRunId, review.StageRunId);
+    }
+
+    [Fact]
     public async Task RecordDecisionAsync_unknown_revision_throws()
     {
         var reviewRepository = new FakeSegmentReviewRepository();

@@ -37,12 +37,9 @@ public sealed class QualityEvalRunner
         string manifestPath = Path.GetFullPath(options.ManifestPath);
         string resultsPath = Path.GetFullPath(options.ResultsPath);
         string evidencePath = Path.GetFullPath(options.EvidencePath);
-        StringComparison pathComparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
-        if (resultsPath.Equals(evidencePath, pathComparison) ||
-            resultsPath.Equals(manifestPath, pathComparison) ||
-            evidencePath.Equals(manifestPath, pathComparison))
+        if (PathsResolveToSameFile(resultsPath, evidencePath) ||
+            PathsResolveToSameFile(resultsPath, manifestPath) ||
+            PathsResolveToSameFile(evidencePath, manifestPath))
         {
             throw new ArgumentException("Quality-eval manifest, results, and evidence paths must be different.", nameof(options));
         }
@@ -218,7 +215,7 @@ public sealed class QualityEvalRunner
         return null;
     }
 
-    private static void ValidateManifest(QualityEvalManifest manifest)
+    internal static void ValidateManifest(QualityEvalManifest manifest)
     {
         if (string.IsNullOrWhiteSpace(manifest.EvalSetId))
         {
@@ -243,6 +240,13 @@ public sealed class QualityEvalRunner
                 throw new InvalidDataException($"Quality eval fixture '{fixture.Id}' requires a results collection.");
             }
 
+            if (!string.IsNullOrWhiteSpace(fixture.Sha256) &&
+                (fixture.Sha256.Length != 64 || !fixture.Sha256.All(Uri.IsHexDigit)))
+            {
+                throw new InvalidDataException($"Quality eval fixture '{fixture.Id}' sha256 must contain 64 hexadecimal characters.");
+            }
+
+            var profileIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int resultIndex = 0; resultIndex < fixture.Results.Count; resultIndex++)
             {
                 QualityEvalResultInput? result = fixture.Results[resultIndex];
@@ -250,8 +254,52 @@ public sealed class QualityEvalRunner
                 {
                     throw new InvalidDataException($"Quality eval fixture '{fixture.Id}' result at index {resultIndex} requires a non-empty profileId.");
                 }
+
+                if (!profileIds.Add(result.ProfileId.Trim()))
+                {
+                    throw new InvalidDataException($"Quality eval fixture '{fixture.Id}' contains duplicate profileId '{result.ProfileId}'.");
+                }
             }
         }
+    }
+
+    private static bool PathsResolveToSameFile(string first, string second)
+    {
+        StringComparer comparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        return comparer.Equals(ResolvePathLinks(first), ResolvePathLinks(second));
+    }
+
+    private static string ResolvePathLinks(string path)
+    {
+        string fullPath = Path.GetFullPath(path);
+        string root = Path.GetPathRoot(fullPath) ?? string.Empty;
+        string current = root;
+        foreach (string component in fullPath[root.Length..].Split(
+                     [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+                     StringSplitOptions.RemoveEmptyEntries))
+        {
+            string candidate = Path.Join(current, component);
+            FileSystemInfo entry = Directory.Exists(candidate)
+                ? new DirectoryInfo(candidate)
+                : new FileInfo(candidate);
+            string? linkTarget;
+            try
+            {
+                linkTarget = entry.LinkTarget;
+            }
+            catch (IOException)
+            {
+                linkTarget = null;
+            }
+
+            current = linkTarget is null
+                ? candidate
+                : Path.GetFullPath(Path.IsPathRooted(linkTarget) ? linkTarget : Path.Join(current, linkTarget));
+        }
+
+        return Path.GetFullPath(current);
     }
 
     private static async Task WriteResultsAsync(QualityEvalReport report, CancellationToken cancellationToken)

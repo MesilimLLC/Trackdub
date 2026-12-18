@@ -200,6 +200,40 @@ public sealed class QualityEvalRunnerTests
     }
 
     [Fact]
+    public async Task RunAsync_rejects_output_paths_that_alias_through_a_directory_symlink()
+    {
+        (string directory, string manifestPath) = await WriteManifestAsync(ManifestJson);
+        try
+        {
+            string alias = Path.Join(directory, "alias");
+            try
+            {
+                Directory.CreateSymbolicLink(alias, directory);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                return;
+            }
+
+            await Assert.ThrowsAsync<ArgumentException>(() => new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(
+                    manifestPath,
+                    Path.Join(alias, "results.jsonl"),
+                    Path.Join(directory, "results.jsonl"),
+                    ShowHelp: false),
+                TestContext.Current.CancellationToken));
+            Assert.False(File.Exists(Path.Join(directory, "results.jsonl")));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_validates_required_manifest_values_before_writing()
     {
         string[] invalidManifests =
@@ -207,7 +241,8 @@ public sealed class QualityEvalRunnerTests
             """{"fixtures":[]}""",
             """{"evalSetId":"set"}""",
             """{"evalSetId":"set","fixtures":[{"id":"clip"}]}""",
-            """{"evalSetId":"set","fixtures":[{"id":"clip","results":[{"transcript":"text"}]}]}"""
+            """{"evalSetId":"set","fixtures":[{"id":"clip","results":[{"transcript":"text"}]}]}""",
+            """{"evalSetId":"set","fixtures":[{"id":"clip","results":[{"profileId":"Baseline"},{"profileId":"baseline"}]}]}"""
         ];
 
         foreach (string invalidManifest in invalidManifests)
@@ -284,7 +319,7 @@ public sealed class QualityEvalRunnerTests
                     new QualityEvalFixture(
                         @"D:\Media\My Documents\clip-1.wav",
                         null,
-                        @"C:\Users\Alice Smith\pinned.sha256",
+                        new string('a', 64),
                         "reference",
                         null,
                         null,
@@ -306,7 +341,7 @@ public sealed class QualityEvalRunnerTests
             Assert.Equal("[path]", evidence.Quality!.EvalSetId);
             BenchmarkQualityFixtureResult fixture = Assert.Single(evidence.Quality.Fixtures);
             Assert.Equal("[path]", fixture.FixtureId);
-            Assert.Equal("[path]", fixture.FixtureSha256);
+            Assert.Equal(new string('a', 64), fixture.FixtureSha256);
             string json = await File.ReadAllTextAsync(evidencePath, TestContext.Current.CancellationToken);
             Assert.DoesNotContain("Alice Smith", json);
             Assert.DoesNotContain("My Documents", json);

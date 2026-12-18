@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Trackdub.Application.Dubbing;
+using Trackdub.Application.Transcripts;
 using Trackdub.Benchmarks.Metrics;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Domain.StageRuns;
+using Trackdub.Infrastructure.Persistence.Repositories;
 
 namespace Trackdub.Benchmarks;
 
@@ -45,18 +47,41 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
 
         QualityEvalManifest? qualityManifest = null;
         string? qualityManifestSha = null;
-        QualityEvalFixture? qualityFixture = null;
+        QualityEvalFixtureMatch? qualityFixtureMatch = null;
         if (!string.IsNullOrWhiteSpace(options.QualityEvalSetPath))
         {
             qualityManifest = await LoadQualityManifestAsync(options.QualityEvalSetPath, cancellationToken).ConfigureAwait(false);
+            if (qualityManifest is null)
+            {
+                throw new InvalidDataException("Quality eval set manifest could not be read.");
+            }
+
+            QualityEvalRunner.ValidateManifest(qualityManifest);
             qualityManifestSha = await ComputeFileSha256Async(options.QualityEvalSetPath, cancellationToken).ConfigureAwait(false);
-            qualityFixture = qualityManifest is null
-                ? null
-                : await MatchFixtureAsync(
-                    qualityManifest,
-                    options.FixturePath,
-                    Path.GetDirectoryName(options.QualityEvalSetPath) ?? Environment.CurrentDirectory,
-                    cancellationToken).ConfigureAwait(false);
+            qualityFixtureMatch = await MatchFixtureAsync(
+                qualityManifest,
+                options.FixturePath,
+                Path.GetDirectoryName(Path.GetFullPath(options.QualityEvalSetPath)) ?? Environment.CurrentDirectory,
+                cancellationToken).ConfigureAwait(false);
+            if (qualityFixtureMatch is null)
+            {
+                string fixtureHash = await ComputeFileSha256Async(options.FixturePath, cancellationToken).ConfigureAwait(false);
+                throw new InvalidDataException(
+                    $"Quality eval set '{qualityManifest.EvalSetId}' has no fixture matching audio SHA-256 '{fixtureHash}'.");
+            }
+
+            if (selectedStages.Contains(StageNames.Translation, StringComparer.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(qualityFixtureMatch.Fixture.TargetLanguage))
+            {
+                string fixtureLanguage = qualityFixtureMatch.Fixture.TargetLanguage;
+                string expectedLanguage = TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCode(options.TargetLanguage);
+                string declaredLanguage = TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCode(fixtureLanguage);
+                if (!declaredLanguage.Equals(expectedLanguage, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException(
+                        $"Quality fixture '{qualityFixtureMatch.Fixture.Id}' targets '{declaredLanguage}', but the matrix targets '{expectedLanguage}'.");
+                }
+            }
         }
 
         foreach (string stage in selectedStages)
@@ -90,7 +115,7 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
                     DryRun = options.DryRun,
                 }, cancellationToken).ConfigureAwait(false);
 
-            if (qualityFixture is not null && qualityManifest is not null && !options.Mock && !options.DryRun &&
+            if (qualityFixtureMatch is not null && qualityManifest is not null && !options.Mock && !options.DryRun &&
                 evidence.Status == BenchmarkEvidenceStatus.Completed && runner.LastProjectRoot is not null &&
                 options.RunCount > 0)
             {
@@ -101,31 +126,11 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
                     $"run_{options.RunCount}",
                     "project.trackdub");
                 StageQualityScores? scores = await StageQualityEvaluator.EvaluateAsync(
-                    iterationProjectRoot, stage, qualityFixture, options.TargetLanguage, cancellationToken).ConfigureAwait(false);
+                    iterationProjectRoot, stage, qualityFixtureMatch.Fixture, options.TargetLanguage, cancellationToken).ConfigureAwait(false);
                 if (scores is not null)
                 {
-                    evidence = evidence with
-                    {
-                        Quality = new BenchmarkQualityEvidence
-                        {
-                            EvalSetId = qualityManifest.EvalSetId,
-                            EvalSetSha256 = qualityManifestSha ?? string.Empty,
-                            WordErrorRate = scores.WordErrorRate,
-                            CharacterErrorRate = scores.CharacterErrorRate,
-                            ChrF = scores.ChrF,
-                            Fixtures =
-                            [
-                                new BenchmarkQualityFixtureResult
-                                {
-                                    FixtureId = qualityFixture.Id,
-                                    FixtureSha256 = qualityFixture.Sha256 ?? string.Empty,
-                                    WordErrorRate = scores.WordErrorRate,
-                                    CharacterErrorRate = scores.CharacterErrorRate,
-                                    ChrF = scores.ChrF
-                                }
-                            ]
-                        }
-                    };
+                    evidence = BuildQualityEvidence(evidence, qualityManifest, qualityManifestSha!, qualityFixtureMatch, scores);
+                    await runner.SaveEnrichedEvidenceAsync(evidence, cancellationToken).ConfigureAwait(false);
                 }
             }
 
@@ -170,6 +175,35 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
 
     public void Dispose() => runner.Dispose();
 
+    internal static BenchmarkEvidenceReport BuildQualityEvidence(
+        BenchmarkEvidenceReport evidence,
+        QualityEvalManifest manifest,
+        string manifestSha256,
+        QualityEvalFixtureMatch match,
+        StageQualityScores scores) =>
+        BenchmarkEvidenceRepository.Sanitize(evidence with
+        {
+            Quality = new BenchmarkQualityEvidence
+            {
+                EvalSetId = manifest.EvalSetId,
+                EvalSetSha256 = manifestSha256,
+                WordErrorRate = scores.WordErrorRate,
+                CharacterErrorRate = scores.CharacterErrorRate,
+                ChrF = scores.ChrF,
+                Fixtures =
+                [
+                    new BenchmarkQualityFixtureResult
+                    {
+                        FixtureId = match.Fixture.Id,
+                        FixtureSha256 = match.Sha256,
+                        WordErrorRate = scores.WordErrorRate,
+                        CharacterErrorRate = scores.CharacterErrorRate,
+                        ChrF = scores.ChrF
+                    }
+                ]
+            }
+        });
+
     private static async Task<QualityEvalManifest?> LoadQualityManifestAsync(string path, CancellationToken cancellationToken)
     {
         await using FileStream stream = File.OpenRead(path);
@@ -188,7 +222,7 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
 
     /// <summary>Matches the matrix fixture to an eval-set fixture by content hash, so quality
     /// is only attached when the benchmarked media is the eval-set media.</summary>
-    private static async Task<QualityEvalFixture?> MatchFixtureAsync(
+    internal static async Task<QualityEvalFixtureMatch?> MatchFixtureAsync(
         QualityEvalManifest manifest,
         string fixturePath,
         string manifestDirectory,
@@ -197,27 +231,32 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
         string fixtureHash = await ComputeFileSha256Async(fixturePath, cancellationToken).ConfigureAwait(false);
         foreach (QualityEvalFixture fixture in manifest.Fixtures)
         {
-            if (!string.IsNullOrWhiteSpace(fixture.Sha256) &&
-                string.Equals(fixture.Sha256, fixtureHash, StringComparison.OrdinalIgnoreCase))
-            {
-                return fixture;
-            }
-
-            if (string.IsNullOrWhiteSpace(fixture.AudioPath))
+            string? declaredHash = string.IsNullOrWhiteSpace(fixture.Sha256) ? null : fixture.Sha256.Trim();
+            if (declaredHash is null && string.IsNullOrWhiteSpace(fixture.AudioPath))
             {
                 continue;
             }
 
-            string audioPath = Path.IsPathRooted(fixture.AudioPath)
-                ? fixture.AudioPath
-                : Path.GetFullPath(Path.Join(manifestDirectory, fixture.AudioPath));
-            if (File.Exists(audioPath))
+            string? audioHash = null;
+            if (!string.IsNullOrWhiteSpace(fixture.AudioPath))
             {
-                string audioHash = await ComputeFileSha256Async(audioPath, cancellationToken).ConfigureAwait(false);
-                if (string.Equals(audioHash, fixtureHash, StringComparison.OrdinalIgnoreCase))
+                string audioPath = Path.IsPathRooted(fixture.AudioPath)
+                    ? fixture.AudioPath
+                    : Path.GetFullPath(Path.Join(manifestDirectory, fixture.AudioPath));
+                if (File.Exists(audioPath))
                 {
-                    return fixture;
+                    audioHash = await ComputeFileSha256Async(audioPath, cancellationToken).ConfigureAwait(false);
+                    if (declaredHash is not null && !declaredHash.Equals(audioHash, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidDataException($"Quality fixture '{fixture.Id}' SHA-256 does not match its audio file.");
+                    }
                 }
+            }
+
+            string? verifiedHash = audioHash ?? declaredHash;
+            if (verifiedHash is not null && verifiedHash.Equals(fixtureHash, StringComparison.OrdinalIgnoreCase))
+            {
+                return new QualityEvalFixtureMatch(fixture with { Sha256 = fixtureHash }, fixtureHash);
             }
         }
 
@@ -248,3 +287,5 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
             .ToArray();
     }
 }
+
+internal sealed record QualityEvalFixtureMatch(QualityEvalFixture Fixture, string Sha256);

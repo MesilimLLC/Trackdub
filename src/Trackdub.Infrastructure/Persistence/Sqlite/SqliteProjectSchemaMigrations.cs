@@ -1011,7 +1011,18 @@ internal static class SqliteProjectSchemaMigrations
                 id, project_id, source_revision_id, segment_id, decision,
                 original_text, edited_text, speaker_id, stage_run_id,
                 created_at_utc, updated_at_utc, schema_version
-            FROM segment_reviews;
+            FROM segment_reviews legacy
+            WHERE EXISTS (
+                    SELECT 1 FROM projects project
+                    WHERE project.id = legacy.project_id)
+              AND EXISTS (
+                    SELECT 1 FROM transcript_revisions revision
+                    WHERE revision.project_id = legacy.project_id
+                      AND revision.id = legacy.source_revision_id)
+              AND EXISTS (
+                    SELECT 1 FROM transcript_segments segment
+                    WHERE segment.transcript_revision_id = legacy.source_revision_id
+                      AND segment.id = legacy.segment_id);
 
             DROP TABLE segment_reviews;
             ALTER TABLE segment_reviews_v34 RENAME TO segment_reviews;

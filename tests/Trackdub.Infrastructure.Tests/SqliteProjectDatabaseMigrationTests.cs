@@ -1,4 +1,7 @@
 using Microsoft.Data.Sqlite;
+using Trackdub.Contracts.Transcripts;
+using Trackdub.Domain.Projects;
+using Trackdub.Domain.Transcript;
 using Trackdub.Infrastructure.Persistence.Sqlite;
 
 namespace Trackdub.Infrastructure.Tests;
@@ -419,6 +422,70 @@ public sealed class SqliteProjectDatabaseMigrationTests
     }
 
     [Fact]
+    public async Task Segment_reviews_ownership_migration_filters_invalid_legacy_rows()
+    {
+        string projectRoot = CreateProjectRoot("LegacyInvalidSegmentReviews");
+        var database = new SqliteProjectDatabase(projectRoot);
+        try
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var project = new TrackdubProject(Guid.NewGuid(), "Legacy reviews", now, now);
+            await new SqliteProjectRepository(database).InitializeAsync(project, TestContext.Current.CancellationToken);
+            var transcripts = new SqliteTranscriptRepository(database);
+            TranscriptRevision firstRevision = TranscriptRevision.Create(project.Id, null, 1, now);
+            TranscriptSegment firstSegment = TranscriptSegment.Create(firstRevision.Id, 0, 0, 1, "Valid legacy review");
+            await transcripts.SaveRevisionAsync(firstRevision, [firstSegment], TestContext.Current.CancellationToken);
+            TranscriptRevision secondRevision = TranscriptRevision.Create(project.Id, null, 2, now);
+            TranscriptSegment secondSegment = TranscriptSegment.Create(secondRevision.Id, 0, 0, 1, "Other revision");
+            await transcripts.SaveRevisionAsync(secondRevision, [secondSegment], TestContext.Current.CancellationToken);
+
+            await using (SqliteConnection connection = await OpenConnectionAsync(database.DatabasePath))
+            {
+                await ExecuteNonQueryAsync(connection, "PRAGMA foreign_keys = OFF; DROP TABLE segment_reviews;");
+                await ExecuteNonQueryAsync(connection, """
+                    CREATE TABLE segment_reviews (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        project_id TEXT NOT NULL,
+                        source_revision_id TEXT NOT NULL,
+                        segment_id TEXT NOT NULL,
+                        decision INTEGER NOT NULL,
+                        original_text TEXT NOT NULL,
+                        edited_text TEXT NULL,
+                        speaker_id TEXT NULL,
+                        stage_run_id TEXT NULL,
+                        created_at_utc TEXT NOT NULL,
+                        updated_at_utc TEXT NOT NULL,
+                        schema_version INTEGER NOT NULL DEFAULT 1,
+                        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+                    );
+                    CREATE UNIQUE INDEX ix_segment_reviews_key
+                        ON segment_reviews (project_id, source_revision_id, segment_id);
+                    DELETE FROM project_schema_versions WHERE version = 34;
+                    """);
+
+                await InsertLegacyReviewAsync(connection, Guid.NewGuid(), project.Id, firstRevision.Id, firstSegment.Id, now);
+                await InsertLegacyReviewAsync(connection, Guid.NewGuid(), project.Id, Guid.NewGuid(), firstSegment.Id, now);
+                await InsertLegacyReviewAsync(connection, Guid.NewGuid(), project.Id, firstRevision.Id, secondSegment.Id, now);
+                await InsertLegacyReviewAsync(connection, Guid.NewGuid(), Guid.NewGuid(), firstRevision.Id, firstSegment.Id, now);
+            }
+
+            var reopened = new SqliteProjectDatabase(projectRoot);
+            await reopened.InitializeAsync(TestContext.Current.CancellationToken);
+            await reopened.InitializeAsync(TestContext.Current.CancellationToken);
+            var repository = new SqliteSegmentReviewRepository(reopened);
+            var reviews = await repository.ListByProjectAsync(project.Id, TestContext.Current.CancellationToken);
+
+            SegmentReviewRecord valid = Assert.Single(reviews);
+            Assert.Equal(firstRevision.Id, valid.SourceRevisionId);
+            Assert.Equal(firstSegment.Id, valid.SegmentId);
+        }
+        finally
+        {
+            DeleteDirectory(projectRoot);
+        }
+    }
+
+    [Fact]
     public async Task Dataset_export_consents_migration_upgrades_legacy_database()
     {
         string projectRoot = CreateProjectRoot("LegacyDatasetExportConsents");
@@ -475,6 +542,31 @@ public sealed class SqliteProjectDatabaseMigrationTests
         await using SqliteCommand command = connection.CreateCommand();
         command.CommandText = sql;
         await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task InsertLegacyReviewAsync(
+        SqliteConnection connection,
+        Guid id,
+        Guid projectId,
+        Guid revisionId,
+        Guid segmentId,
+        DateTimeOffset now)
+    {
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO segment_reviews (
+                id, project_id, source_revision_id, segment_id, decision,
+                original_text, edited_text, speaker_id, stage_run_id,
+                created_at_utc, updated_at_utc, schema_version)
+            VALUES ($id, $projectId, $revisionId, $segmentId, 1,
+                    'legacy review', NULL, NULL, NULL, $createdAtUtc, $createdAtUtc, 1);
+            """;
+        command.Parameters.AddWithValue("$id", id.ToString("D"));
+        command.Parameters.AddWithValue("$projectId", projectId.ToString("D"));
+        command.Parameters.AddWithValue("$revisionId", revisionId.ToString("D"));
+        command.Parameters.AddWithValue("$segmentId", segmentId.ToString("D"));
+        command.Parameters.AddWithValue("$createdAtUtc", now.ToString("O"));
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 
     private static async Task<IReadOnlyList<(int Version, string Name)>> ReadProjectSchemaVersionsAsync(SqliteConnection connection)

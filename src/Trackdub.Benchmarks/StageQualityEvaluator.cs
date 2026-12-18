@@ -1,3 +1,4 @@
+using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Contracts.Transcripts;
@@ -52,7 +53,7 @@ internal static class StageQualityEvaluator
 
         if (isAsr)
         {
-            if (string.IsNullOrWhiteSpace(fixture.ReferenceTranscript))
+            if (fixture.ReferenceTranscript is null)
             {
                 return null;
             }
@@ -72,13 +73,22 @@ internal static class StageQualityEvaluator
                 null);
         }
 
-        if (string.IsNullOrWhiteSpace(fixture.ReferenceTranslation))
+        if (fixture.ReferenceTranslation is null)
         {
             return null;
         }
 
+        string normalizedTargetLanguage = TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCode(targetLanguage);
+        string? fixtureTargetLanguage = TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCodeOrNull(fixture.TargetLanguage);
+        if (fixtureTargetLanguage is not null &&
+            !fixtureTargetLanguage.Equals(normalizedTargetLanguage, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException(
+                $"Quality fixture '{fixture.Id}' targets '{fixtureTargetLanguage}', but the benchmark targets '{normalizedTargetLanguage}'.");
+        }
+
         var translations = new SqliteTranslationRepository(database);
-        TranslationRevision? translationRevision = await translations.GetCurrentRevisionAsync(project.Id, targetLanguage, cancellationToken).ConfigureAwait(false);
+        TranslationRevision? translationRevision = await translations.GetCurrentRevisionAsync(project.Id, normalizedTargetLanguage, cancellationToken).ConfigureAwait(false);
         if (translationRevision is null)
         {
             return null;

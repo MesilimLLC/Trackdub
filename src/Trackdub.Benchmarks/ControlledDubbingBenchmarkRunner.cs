@@ -61,6 +61,11 @@ public sealed class ControlledDubbingBenchmarkRunner : IDisposable
         _warmHostKey = null;
     }
 
+    internal Task SaveEnrichedEvidenceAsync(
+        BenchmarkEvidenceReport report,
+        CancellationToken cancellationToken) =>
+        _history.SaveAsync(report, cancellationToken);
+
     public async Task<BenchmarkEvidenceReport> RunAsync(
         ControlledDubbingBenchmarkOptions options,
         CancellationToken cancellationToken = default)
