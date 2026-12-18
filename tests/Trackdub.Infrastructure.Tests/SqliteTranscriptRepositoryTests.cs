@@ -204,4 +204,42 @@ public sealed class SqliteTranscriptRepositoryTests
             }
         }
     }
+
+    [Fact]
+    public async Task GetRevisionAsync_round_trips_revision_and_returns_null_for_unknown_id()
+    {
+        string projectRoot = Path.Join(Path.GetTempPath(), "Trackdub.Infrastructure.Tests", Guid.NewGuid().ToString("N"), "Transcript-GetRevision.trackdub");
+        try
+        {
+            var database = new SqliteProjectDatabase(projectRoot);
+            var projectRepository = new SqliteProjectRepository(database);
+            var transcriptRepository = new SqliteTranscriptRepository(database);
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var project = new TrackdubProject(Guid.NewGuid(), "Transcript-GetRevision", now, now);
+
+            await projectRepository.InitializeAsync(project, TestContext.Current.CancellationToken);
+            TranscriptRevision revision = TranscriptRevision.Create(project.Id, stageRunId: null, revisionNumber: 1, now);
+            await transcriptRepository.SaveRevisionAsync(
+                revision,
+                [TranscriptSegment.Create(revision.Id, 0, 0.0, 1.0, "Hello")],
+                TestContext.Current.CancellationToken);
+
+            TranscriptRevision? loaded = await transcriptRepository.GetRevisionAsync(revision.Id, TestContext.Current.CancellationToken);
+            Assert.NotNull(loaded);
+            Assert.Equal(revision.Id, loaded!.Id);
+            Assert.Equal(project.Id, loaded.ProjectId);
+            Assert.Equal(1, loaded.RevisionNumber);
+            Assert.Null(loaded.StageRunId);
+
+            TranscriptRevision? missing = await transcriptRepository.GetRevisionAsync(Guid.NewGuid(), TestContext.Current.CancellationToken);
+            Assert.Null(missing);
+        }
+        finally
+        {
+            if (Directory.Exists(projectRoot))
+            {
+                Directory.Delete(projectRoot, recursive: true);
+            }
+        }
+    }
 }

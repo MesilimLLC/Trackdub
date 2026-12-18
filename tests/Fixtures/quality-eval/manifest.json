@@ -1,0 +1,24 @@
+{
+  "evalSetId": "cloud-poc-en-v1",
+  "fixtures": [
+    {
+      "id": "clip-1",
+      "audioPath": "../cloud-poc/source.wav",
+      "referenceTranscript": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+      "referenceTranslation": "El tren sale al mediodía. Por favor, trae la bolsa azul. Nos reuniremos cerca de la estación.",
+      "targetLanguage": "es",
+      "results": [
+        {
+          "profileId": "baseline",
+          "transcript": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+          "translation": "El tren sale al mediodía. Por favor, trae la bolsa azul. Nos reuniremos cerca de la estación."
+        },
+        {
+          "profileId": "challenger",
+          "transcript": "The train leaves at midnight. Please bring the blue bag. We will meet near the station.",
+          "translation": "El tren sale al mediodía. Por favor, trae la bolsa azul."
+        }
+      ]
+    }
+  ]
+}

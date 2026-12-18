@@ -1,4 +1,5 @@
 using Trackdub.Domain.Transcript;
+using Trackdub.Application.Projects;
 
 namespace Trackdub.Application.Transcripts;
 
@@ -672,6 +673,18 @@ public sealed class SegmentEditingService(
             revisedSegments,
             stageRunId: null,
             provenance,
+            cancellationToken).ConfigureAwait(false);
+
+        TranscriptRevision sourceRevision = TranscriptWorkflowUtilities.GetRequiredTranscriptRevision(currentState);
+        await artifactWriter.UpdateProjectUiSettingsAsync(
+            currentState.ProjectState.Project,
+            currentState.TranscriptLanguage,
+            latest => SegmentStageRunProvenanceStore.RecordEditedRevision(
+                latest,
+                sourceRevision.Id,
+                editedRevision.Id,
+                currentState.TranscriptSegments,
+                revisedSegments),
             cancellationToken).ConfigureAwait(false);
     }
 

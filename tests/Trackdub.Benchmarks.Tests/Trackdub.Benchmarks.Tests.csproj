@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\src\Trackdub.Inference\Trackdub.Inference.csproj" />
     <ProjectReference Include="..\..\src\Trackdub.Inference.Onnx\Trackdub.Inference.Onnx.csproj" />
     <ProjectReference Include="..\..\src\Trackdub.Application\Trackdub.Application.csproj" />
+    <ProjectReference Include="..\..\src\Trackdub.Infrastructure\Trackdub.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Trackdub.Tools\Trackdub.Tools.csproj" />
   </ItemGroup>
 
@@ -54,6 +55,12 @@
   <ItemGroup>
     <Content Include="..\Fixtures\benchmark-evidence-schema-v1.json"
              Link="Fixtures\benchmark-evidence-schema-v1.json"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Fixtures\benchmark-evidence-schema-v3.json"
+             Link="Fixtures\benchmark-evidence-schema-v3.json"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Fixtures\quality-eval\manifest.json"
+             Link="Fixtures\quality-eval\manifest.json"
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

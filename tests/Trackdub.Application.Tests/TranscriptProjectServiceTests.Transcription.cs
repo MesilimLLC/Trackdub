@@ -146,6 +146,50 @@ public partial class TranscriptProjectServiceTests
     }
 
     [Fact]
+    public async Task SaveEditsAsync_carries_segment_asr_provenance_to_the_new_revision()
+    {
+        string tempDirectory = CreateTempDirectory();
+        string sourcePath = Path.Join(tempDirectory, "sample.mp4");
+        await File.WriteAllBytesAsync(sourcePath, [1, 2, 3, 4], TestContext.Current.CancellationToken);
+        FakeServiceScope scope = CreateScope(
+            tempDirectory,
+            transcriptionEngine: new FixedAudioTranscriptionEngine(
+            [
+                new RecognizedTranscriptSegment(0, 0.0, 5.8, "First.", DetectedLanguage: "en"),
+                new RecognizedTranscriptSegment(1, 6.0, 11.8, "Second.", DetectedLanguage: "en"),
+            ]));
+        TranscriptProjectState created = await scope.Service.CreateAsync(
+            new CreateTranscriptProjectRequest("Transcript Demo", sourcePath),
+            TestContext.Current.CancellationToken);
+        Guid sourceRevisionId = created.CurrentTranscriptRevision!.Id;
+        Guid asrRunId = Guid.NewGuid();
+        ProjectManifest manifest = (await scope.ArtifactStore.ReadJsonAsync<ProjectManifest>(
+            ProjectArtifactPaths.ManifestRelativePath,
+            TestContext.Current.CancellationToken))!;
+        await scope.ArtifactStore.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            manifest.WithUiSettings(new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
+                Asr: new Dictionary<int, Guid> { [0] = asrRunId, [1] = asrRunId },
+                AsrTranscriptRevisionId: sourceRevisionId))),
+            TestContext.Current.CancellationToken);
+
+        TranscriptProjectState edited = await scope.Service.SaveEditsAsync(
+            new SaveTranscriptEditsRequest(
+                sourceRevisionId,
+                [new EditedTranscriptSegment(created.TranscriptSegments[0].Id, "Edited first.", created.TranscriptSegments[0].SpeakerId)]),
+            TestContext.Current.CancellationToken);
+
+        ProjectManifest? editedManifest = await scope.ArtifactStore.ReadJsonAsync<ProjectManifest>(
+            ProjectArtifactPaths.ManifestRelativePath,
+            TestContext.Current.CancellationToken);
+        SegmentStageRunMap map = editedManifest!.UiSettings!.SegmentStageRuns!;
+        Assert.Equal(edited.CurrentTranscriptRevision!.Id, map.AsrTranscriptRevisionId);
+        Assert.Equal(asrRunId, map.Asr![0]);
+        Assert.Equal(asrRunId, map.Asr[1]);
+        Assert.Equal(asrRunId, map.GetAsrForRevision(sourceRevisionId)![1]);
+    }
+
+    [Fact]
     public async Task SplitSegmentAsync_creates_two_segments_covering_original_duration()
     {
         string tempDirectory = CreateTempDirectory();

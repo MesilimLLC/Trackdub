@@ -36,9 +36,10 @@ public sealed record BenchmarkEvidenceReport
     /// <summary>
     /// Evidence schema version. Bumped to 2 when the legacy string-keyed
     /// <c>MemoryBytes</c> map was replaced by the typed <see cref="ProcessMemory"/> and
-    /// <see cref="StageGarbageCollection"/> records.
+    /// <see cref="StageGarbageCollection"/> records; bumped to 3 when the optional
+    /// <see cref="Quality"/> block was added. Readers accept versions 1, 2, and 3.
     /// </summary>
-    public int SchemaVersion { get; init; } = 2;
+    public int SchemaVersion { get; init; } = 3;
     public required Guid RunId { get; init; }
     public required BenchmarkEvidenceKind Kind { get; init; }
     public required string Scenario { get; init; }
@@ -55,6 +56,13 @@ public sealed record BenchmarkEvidenceReport
     public IReadOnlyDictionary<string, string> Configuration { get; init; } = new Dictionary<string, string>();
     public IReadOnlyDictionary<string, string> RuntimeVersions { get; init; } = new Dictionary<string, string>();
     public IReadOnlyDictionary<string, double?> TimingsMilliseconds { get; init; } = new Dictionary<string, double?>();
+
+    /// <summary>
+    /// Optional quality evidence (schema v3): which eval set was measured and the
+    /// resulting scores. Null when the run did not include a quality eval.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BenchmarkQualityEvidence? Quality { get; init; }
 
     /// <summary>
     /// Run-level process memory envelope: the start/end working-set samples, the

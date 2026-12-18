@@ -530,6 +530,22 @@ public sealed class BundledModelManifestRegistry
             }
         }
 
+        string[] publishedCandidates =
+        [
+            Path.Join(AppContext.BaseDirectory, "Runtime", "ModelManifest", "bundled-models.manifest.json"),
+            Path.Join(AppContext.BaseDirectory, "ModelManifest", "bundled-models.manifest.json"),
+            Path.Join(AppContext.BaseDirectory, "manifests", "bundled-models.manifest.json"),
+            Path.Join(AppContext.BaseDirectory, "bundled-models.manifest.json"),
+        ];
+
+        foreach (string candidate in publishedCandidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
         return null;
     }
 
