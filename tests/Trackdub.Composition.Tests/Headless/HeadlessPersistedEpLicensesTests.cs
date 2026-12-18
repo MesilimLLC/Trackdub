@@ -36,6 +36,26 @@ public sealed class HeadlessPersistedEpLicensesTests : IDisposable
     }
 
     [Fact]
+    public async Task Concurrent_license_acceptances_preserve_each_other()
+    {
+        var paths = new TrackdubStoragePaths(
+            new TrackdubStorageOptions(_root, _root, SharedAssetRoot: null, IsPortable: false));
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        await Task.WhenAll(
+            HeadlessPersistedEpLicenses.PersistNvidiaTensorRtRtxAcceptanceAsync(paths, cancellationToken),
+            HeadlessPersistedEpLicenses.PersistQualcommQnnAcceptanceAsync(paths, cancellationToken),
+            HeadlessPersistedEpLicenses.PersistAmdGpuAcceptanceAsync(paths, cancellationToken),
+            HeadlessPersistedEpLicenses.PersistNvidiaRuntimeAcceptanceAsync(paths, cancellationToken));
+
+        StudioSettings settings = HeadlessPersistedEpLicenses.Load(paths);
+        Assert.True(settings.NvidiaTensorRtRtxLicenseAccepted);
+        Assert.True(settings.QualcommQnnLicenseAccepted);
+        Assert.True(settings.AmdGpuLicenseAccepted);
+        Assert.True(settings.NvidiaRuntimeLicenseAccepted);
+    }
+
+    [Fact]
     public async Task PersistNvidiaLicense_survives_a_fresh_headless_load()
     {
         var paths = new TrackdubStoragePaths(
