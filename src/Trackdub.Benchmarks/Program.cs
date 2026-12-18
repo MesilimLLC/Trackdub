@@ -28,6 +28,7 @@ public static class Program
             ["provider-matrix"] = RunProviderMatrixAsync,
             ["separation-eval"] = RunSeparationEvalAsync,
             ["audio-prep"] = RunAudioPrepAsync,
+            ["quality-eval"] = RunQualityEvalAsync,
             ["dubbing"] = RunDubbingBenchmarkAsync,
             ["tts-bench"] = RunTtsBenchAsync,
         };
@@ -641,6 +642,42 @@ public static class Program
                    report.Aggregate.AcceptedAutoCount == report.Aggregate.AutoComparisonCount
                 ? 0
                 : 1;
+        }
+        catch (Exception ex)
+        {
+            error.WriteLine(ex.ToString());
+            return 1;
+        }
+    }
+
+    private static async Task<int> RunQualityEvalAsync(
+        string[] args,
+        TextWriter output,
+        TextWriter error,
+        CancellationToken cancellationToken)
+    {
+        if (!QualityEvalOptions.TryParse(args, error, out var options))
+        {
+            error.WriteLine(QualityEvalOptions.Usage);
+            return 1;
+        }
+
+        if (options.ShowHelp)
+        {
+            output.WriteLine(QualityEvalOptions.Usage);
+            return 0;
+        }
+
+        try
+        {
+            var runner = new QualityEvalRunner();
+            QualityEvalReport report = await runner.RunAsync(options, cancellationToken).ConfigureAwait(false);
+            output.WriteLine($"quality-eval: {report.Aggregate.FixtureCount} fixture(s), " +
+                $"WER={report.Aggregate.AverageWordErrorRate?.ToString("0.###") ?? "n/a"}, " +
+                $"chrF={report.Aggregate.AverageChrF?.ToString("0.###") ?? "n/a"}");
+            output.WriteLine($"Results written to: {report.ResultsPath}");
+            output.WriteLine($"Evidence written to: {report.EvidencePath}");
+            return 0;
         }
         catch (Exception ex)
         {

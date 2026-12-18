@@ -159,3 +159,14 @@ Raw stage evidence JSON, per-process TTS JSONL, phase/diagnostic logs, WAVs, val
 ## Evidence schema v3, 2026-12-18
 
 Schema v3 adds the optional typed `Quality` block (`BenchmarkQualityEvidence`) to `BenchmarkEvidenceReport`: the eval set id and SHA-256, aggregate WER/CER/chrF scores with optional baseline deltas, and per-fixture results. New reports default to schema v3; readers accept v1, v2, and v3, and saving a loaded older report preserves its version. `Sanitize` scrubs every quality string field (eval set id, fixture ids and hashes) before persisting, so no local paths leak into `benchmark-reports/*.json`.
+
+## Quality eval set, 2026-12-18
+
+`quality-eval` evaluates a JSON manifest of fixtures with reference transcripts/translations
+and per-profile results (baseline/challenger). It computes WER/CER (ASR) and chrF (translation)
+with pure C# metrics, writes JSONL results, and emits a schema-v3 `BenchmarkEvidenceReport`
+carrying the typed `Quality` block: eval set id + manifest SHA-256, aggregate scores and
+challenger-vs-baseline deltas, and per-fixture results with audio hashes when the media is
+present. The checked-in starter set at `tests/Fixtures/quality-eval/` reuses the CC0
+`cloud-poc` speech fixture and authored references; COMET/DNSMOS remain a deferred opt-in
+dev-tooling lane.
