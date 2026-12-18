@@ -14,8 +14,10 @@ internal static class AcceleratorVramProbe
 {
 #if WINDOWS
     /// <summary>
-    /// Largest dedicated video memory (MB) across hardware DXGI adapters.
-    /// Windows leg only.
+    /// Largest accelerator memory (MB) across hardware DXGI adapters used to size the
+    /// admission budget. Discrete GPUs report dedicated VRAM only; integrated/UMA GPUs
+    /// with a small pre-allocated aperture report dedicated + system + shared memory so a
+    /// shared-memory Arc/APU is not treated as a 128 MB / 4 GB-floor device. Windows only.
     /// </summary>
     internal static long QueryMaxDedicatedVramMb()
     {
@@ -44,8 +46,12 @@ internal static class AcceleratorVramProbe
                         if ((desc.Flags & NativeMethods.DXGI_ADAPTER_FLAG_SOFTWARE) != 0)
                             continue;
 
-                        if (desc.DedicatedVideoMemory > maxBytes)
-                            maxBytes = desc.DedicatedVideoMemory;
+                        ulong adapterBudgetBytes = SelectAdapterBudgetBytes(
+                            desc.DedicatedVideoMemory,
+                            desc.DedicatedSystemMemory,
+                            desc.SharedSystemMemory);
+                        if (adapterBudgetBytes > maxBytes)
+                            maxBytes = adapterBudgetBytes;
                     }
                     catch
                     {
@@ -70,6 +76,26 @@ internal static class AcceleratorVramProbe
         }
     }
 #endif
+
+    /// <summary>
+    /// DXGI reports three disjoint memory categories per adapter. Discrete GPUs carry
+    /// multi-GB dedicated VRAM; their WDDM shared system memory is the half-RAM fallback
+    /// and must not inflate the VRAM admission budget. Integrated/UMA GPUs (Intel Arc/Iris
+    /// and AMD APUs) expose only a small pre-allocated dedicated aperture (e.g. 128 MB) and
+    /// run on system memory, so dedicated + dedicated-system + shared is the real pool.
+    /// </summary>
+    internal static ulong SelectAdapterBudgetBytes(
+        ulong dedicatedVideoMemory,
+        ulong dedicatedSystemMemory,
+        ulong sharedSystemMemory)
+    {
+        const ulong IntegratedDedicatedVramThresholdBytes = 1024UL * 1024 * 1024; // 1 GiB
+
+        if (dedicatedVideoMemory >= IntegratedDedicatedVramThresholdBytes)
+            return dedicatedVideoMemory;
+
+        return dedicatedVideoMemory + dedicatedSystemMemory + sharedSystemMemory;
+    }
 
     /// <summary>
     /// Largest dedicated video memory (MB) across PCI GPU devices on Linux:
