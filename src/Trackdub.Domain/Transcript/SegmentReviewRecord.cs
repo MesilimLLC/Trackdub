@@ -56,6 +56,7 @@ public sealed record SegmentReviewRecord(
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(originalText);
+        ValidateDecision(decision, editedText, nameof(editedText));
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
         return new SegmentReviewRecord(
@@ -79,8 +80,11 @@ public sealed record SegmentReviewRecord(
         string originalText,
         string? editedText,
         Guid? speakerId,
-        Guid? stageRunId) =>
-        this with
+        Guid? stageRunId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(originalText);
+        ValidateDecision(decision, editedText, nameof(editedText));
+        return this with
         {
             Decision = decision,
             OriginalText = originalText,
@@ -89,4 +93,23 @@ public sealed record SegmentReviewRecord(
             StageRunId = stageRunId,
             UpdatedAtUtc = DateTimeOffset.UtcNow,
         };
+    }
+
+    private static void ValidateDecision(SegmentReviewDecision decision, string? editedText, string parameterName)
+    {
+        if (!Enum.IsDefined(decision))
+        {
+            throw new ArgumentOutOfRangeException(nameof(decision), decision, "Review decision is invalid.");
+        }
+
+        if (decision == SegmentReviewDecision.Edited && string.IsNullOrWhiteSpace(editedText))
+        {
+            throw new ArgumentException("An edited review decision requires non-empty edited text.", parameterName);
+        }
+
+        if (decision != SegmentReviewDecision.Edited && !string.IsNullOrWhiteSpace(editedText))
+        {
+            throw new ArgumentException("Only edited review decisions can include edited text.", parameterName);
+        }
+    }
 }

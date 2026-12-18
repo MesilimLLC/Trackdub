@@ -32,7 +32,7 @@ jobs:
             NuGet.config
 
       - name: Restore Dependencies
-        run: dotnet restore Trackdub.slnx -m:1
+        run: dotnet restore Trackdub.slnx -m:1 --locked-mode
 
       - name: Build Benchmarks CLI
         run: dotnet build src/Trackdub.Benchmarks/Trackdub.Benchmarks.csproj -c Release -f net11.0 --no-restore -m:1

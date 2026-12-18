@@ -45,12 +45,11 @@ public sealed class SegmentReviewService(
         SegmentStageRunMap? candidateStageRunMap = manifest?.ProjectId == request.ProjectId
             ? manifest.UiSettings?.SegmentStageRuns
             : null;
-        SegmentStageRunMap? stageRunMap = candidateStageRunMap?.AsrTranscriptRevisionId == sourceRevision.Id
-                ? candidateStageRunMap
-                : null;
         Guid? mappedStageRunId = SegmentStageRunProvenanceStore.ResolveStageRunId(
             segment.SegmentIndex,
-            stageRunMap,
+            candidateStageRunMap is null
+                ? null
+                : candidateStageRunMap with { Asr = candidateStageRunMap.GetAsrForRevision(sourceRevision.Id) },
             translation: false,
             revisionStageRunId: null);
 

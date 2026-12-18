@@ -220,6 +220,95 @@ public sealed class SegmentReviewServiceTests
     }
 
     [Fact]
+    public async Task RecordDecisionAsync_uses_historical_provenance_after_a_later_asr_run()
+    {
+        var reviewRepository = new FakeSegmentReviewRepository();
+        var transcripts = new FakeTranscriptRepository();
+        var artifactStore = new FakeArtifactStore();
+        Guid projectId = Guid.NewGuid();
+        Guid historicalRunId = Guid.NewGuid();
+        Guid currentRunId = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        TranscriptRevision historicalRevision = TranscriptRevision.Create(projectId, historicalRunId, 1, now);
+        TranscriptSegment historicalSegment = TranscriptSegment.Create(historicalRevision.Id, 0, 0, 1, "Historical", detectedLanguage: "en");
+        TranscriptRevision currentRevision = TranscriptRevision.Create(projectId, currentRunId, 2, now);
+        TranscriptSegment currentSegment = TranscriptSegment.Create(currentRevision.Id, 0, 0, 1, "Current", detectedLanguage: "en");
+        transcripts.Seed(historicalRevision, [historicalSegment]);
+        transcripts.Seed(currentRevision, [currentSegment]);
+        await artifactStore.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            new ProjectManifest(
+                projectId,
+                "Historical review provenance",
+                1,
+                now,
+                now,
+                UiSettings: new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
+                    Asr: new Dictionary<int, Guid> { [0] = currentRunId },
+                    AsrTranscriptRevisionId: currentRevision.Id,
+                    AsrByTranscriptRevision: new Dictionary<Guid, IReadOnlyDictionary<int, Guid>>
+                    {
+                        [historicalRevision.Id] = new Dictionary<int, Guid> { [0] = historicalRunId },
+                    }))),
+            TestContext.Current.CancellationToken);
+        var service = new SegmentReviewService(reviewRepository, transcripts, artifactStore);
+
+        SegmentReviewRecord review = await service.RecordDecisionAsync(
+            new RecordSegmentReviewRequest(projectId, historicalRevision.Id, historicalSegment.Id, SegmentReviewDecision.Accepted),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(historicalRunId, review.StageRunId);
+    }
+
+    [Fact]
+    public void SegmentReviewRecord_requires_edit_text_only_for_edited_decisions()
+    {
+        Guid projectId = Guid.NewGuid();
+        Guid revisionId = Guid.NewGuid();
+        Guid segmentId = Guid.NewGuid();
+        SegmentReviewRecord accepted = SegmentReviewRecord.Create(
+            projectId,
+            revisionId,
+            segmentId,
+            SegmentReviewDecision.Accepted,
+            "Original",
+            editedText: null,
+            speakerId: null,
+            stageRunId: null);
+
+        Assert.Throws<ArgumentException>(() => SegmentReviewRecord.Create(
+            projectId,
+            revisionId,
+            segmentId,
+            SegmentReviewDecision.Edited,
+            "Original",
+            editedText: " ",
+            speakerId: null,
+            stageRunId: null));
+        Assert.Throws<ArgumentException>(() => accepted.WithDecision(
+            SegmentReviewDecision.Edited,
+            "Original",
+            editedText: null,
+            speakerId: null,
+            stageRunId: null));
+        Assert.Throws<ArgumentException>(() => accepted.WithDecision(
+            SegmentReviewDecision.Accepted,
+            "Original",
+            editedText: "unrelated edit",
+            speakerId: null,
+            stageRunId: null));
+        Assert.Throws<ArgumentException>(() => SegmentReviewRecord.Create(
+            projectId,
+            revisionId,
+            segmentId,
+            SegmentReviewDecision.Rejected,
+            "Original",
+            editedText: "unrelated edit",
+            speakerId: null,
+            stageRunId: null));
+    }
+
+    [Fact]
     public async Task RecordDecisionAsync_rereview_preserves_segment_provenance_when_map_is_unavailable()
     {
         var reviewRepository = new FakeSegmentReviewRepository();

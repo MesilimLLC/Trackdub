@@ -166,7 +166,9 @@ public sealed class QualityEvalRunnerTests
             Assert.Equal(1, report.Aggregate.ScoredFixtureCount);
             Assert.Equal(1d, report.Aggregate.AverageWordErrorRate);
             Assert.Equal(1d, report.Aggregate.AverageCharacterErrorRate);
-            Assert.Equal(0d, report.Aggregate.AverageChrF.GetValueOrDefault());
+            double? averageChrF = report.Aggregate.AverageChrF;
+            Assert.True(averageChrF.HasValue);
+            Assert.Equal(0d, averageChrF.Value);
         }
         finally
         {
@@ -201,6 +203,78 @@ public sealed class QualityEvalRunnerTests
     }
 
     [Fact]
+    public async Task RunAsync_rejects_empty_or_unscoreable_manifests()
+    {
+        (string directory, string manifestPath) = await WriteManifestAsync("""
+            { "evalSetId": "empty-set", "fixtures": [] }
+            """);
+        try
+        {
+            string resultsPath = Path.Join(directory, "results.jsonl");
+            string evidencePath = Path.Join(directory, "evidence.json");
+            await Assert.ThrowsAsync<InvalidDataException>(() => new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(manifestPath, resultsPath, evidencePath, ShowHelp: false),
+                TestContext.Current.CancellationToken));
+            Assert.False(File.Exists(resultsPath));
+            Assert.False(File.Exists(evidencePath));
+
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(new QualityEvalManifest(
+                "no-scores",
+                [new QualityEvalFixture("empty", null, null, null, null, null, [])])),
+                TestContext.Current.CancellationToken);
+            await Assert.ThrowsAsync<InvalidDataException>(() => new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(manifestPath, resultsPath, evidencePath, ShowHelp: false),
+                TestContext.Current.CancellationToken));
+            Assert.False(File.Exists(resultsPath));
+            Assert.False(File.Exists(evidencePath));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_rejects_output_paths_that_alias_fixture_audio()
+    {
+        string directory = Path.Join(Path.GetTempPath(), "Trackdub.Benchmarks.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string audioPath = Path.Join(directory, "audio.wav");
+            byte[] audio = [1, 2, 3, 4];
+            await File.WriteAllBytesAsync(audioPath, audio, TestContext.Current.CancellationToken);
+            string manifestPath = Path.Join(directory, "manifest.json");
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(new QualityEvalManifest(
+                "audio-collision",
+                [new QualityEvalFixture(
+                    "audio",
+                    "audio.wav",
+                    null,
+                    "reference",
+                    null,
+                    null,
+                    [new QualityEvalResultInput("baseline", "candidate", null)])])),
+                TestContext.Current.CancellationToken);
+
+            await Assert.ThrowsAsync<ArgumentException>(() => new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(manifestPath, audioPath, Path.Join(directory, "evidence.json"), ShowHelp: false),
+                TestContext.Current.CancellationToken));
+            Assert.Equal(audio, await File.ReadAllBytesAsync(audioPath, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task RunAsync_rejects_output_paths_that_alias_through_a_directory_symlink()
     {
         (string directory, string manifestPath) = await WriteManifestAsync(ManifestJson);
@@ -219,7 +293,7 @@ public sealed class QualityEvalRunnerTests
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
             {
-                return;
+                Assert.Skip($"Symbolic links are unavailable on this host: {exception.Message}");
             }
 
             await Assert.ThrowsAsync<ArgumentException>(() => new QualityEvalRunner().RunAsync(

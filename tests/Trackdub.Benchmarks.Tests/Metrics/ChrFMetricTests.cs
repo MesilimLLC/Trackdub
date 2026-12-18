@@ -21,6 +21,14 @@ public sealed class ChrFMetricTests
         Assert.Equal(1d, ChrFMetric.Score("a b", "ab"));
 
     [Fact]
+    public void Canonically_equivalent_text_scores_one() =>
+        Assert.Equal(1d, ChrFMetric.Score("é", "e\u0301"));
+
+    [Fact]
+    public void Distinct_supplementary_characters_do_not_share_utf16_ngrams() =>
+        Assert.Equal(0d, ChrFMetric.Score("\U00010400", "\U00010401"));
+
+    [Fact]
     public void Empty_edges_are_defined()
     {
         Assert.Equal(1d, ChrFMetric.Score("", ""));

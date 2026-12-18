@@ -104,6 +104,59 @@ public sealed class ControlledStageBenchmarkMatrixTests
     }
 
     [Fact]
+    public async Task Matrix_quality_matching_selects_the_stage_reference_for_the_target_language()
+    {
+        string directory = Path.Join(Path.GetTempPath(), "Trackdub.Benchmarks.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string audioPath = Path.Join(directory, "fixture.wav");
+            await File.WriteAllBytesAsync(audioPath, [1, 2, 3, 4], TestContext.Current.CancellationToken);
+            var manifest = new QualityEvalManifest(
+                "multiple-targets",
+                [
+                    new QualityEvalFixture("french", "fixture.wav", null, null, "bonjour", "fr", []),
+                    new QualityEvalFixture("unscored-spanish", "fixture.wav", null, "hola", null, "es-MX", []),
+                    new QualityEvalFixture("spanish", "fixture.wav", null, null, "hola", "es-MX", []),
+                ]);
+
+            QualityEvalFixtureMatch? match = await ControlledStageBenchmarkMatrixRunner.MatchFixtureAsync(
+                manifest,
+                audioPath,
+                directory,
+                TestContext.Current.CancellationToken,
+                "translation",
+                "es-MX");
+
+            Assert.NotNull(match);
+            Assert.Equal("spanish", match.Fixture.Id);
+
+            var ambiguousManifest = manifest with
+            {
+                Fixtures =
+                [
+                    manifest.Fixtures[2],
+                    manifest.Fixtures[2] with { Id = "another-spanish" },
+                ]
+            };
+            await Assert.ThrowsAsync<InvalidDataException>(() => ControlledStageBenchmarkMatrixRunner.MatchFixtureAsync(
+                ambiguousManifest,
+                audioPath,
+                directory,
+                TestContext.Current.CancellationToken,
+                "translation",
+                "es-MX"));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task Matrix_quality_eval_set_rejects_a_manifest_that_does_not_match_the_audio()
     {
         string directory = Path.Join(Path.GetTempPath(), "Trackdub.Benchmarks.Tests", Guid.NewGuid().ToString("N"));

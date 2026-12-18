@@ -1,4 +1,5 @@
 using Trackdub.Application.Projects;
+using Trackdub.Domain.Transcript;
 
 namespace Trackdub.Application.Tests;
 
@@ -99,6 +100,60 @@ public sealed class SegmentStageRunProvenanceStoreTests
         Assert.Equal(inheritedRun, updated.SegmentStageRuns!.Asr![0]);
         Assert.Equal(newRun, updated.SegmentStageRuns.Asr[1]);
         Assert.DoesNotContain(99, updated.SegmentStageRuns.Asr.Keys);
+    }
+
+    [Fact]
+    public void Edited_and_later_asr_revisions_preserve_per_segment_and_historical_provenance()
+    {
+        Guid projectId = Guid.NewGuid();
+        Guid originalRevisionId = Guid.NewGuid();
+        Guid editedRevisionId = Guid.NewGuid();
+        Guid partialRevisionId = Guid.NewGuid();
+        Guid fullRevisionId = Guid.NewGuid();
+        Guid originalRunId = Guid.NewGuid();
+        Guid partialRunId = Guid.NewGuid();
+        Guid fullRunId = Guid.NewGuid();
+        TranscriptSegment[] originalSegments =
+        [
+            TranscriptSegment.Create(originalRevisionId, 0, 0, 1, "First", detectedLanguage: "en"),
+            TranscriptSegment.Create(originalRevisionId, 1, 1, 2, "Second", detectedLanguage: "en"),
+        ];
+        TranscriptSegment[] editedSegments =
+        [
+            TranscriptSegment.Create(editedRevisionId, 0, 0, 1, "Edited first", detectedLanguage: "en"),
+            TranscriptSegment.Create(editedRevisionId, 1, 1, 2, "Second", detectedLanguage: "en"),
+        ];
+        ProjectUiSettings initial = new(
+            SegmentStageRuns: new SegmentStageRunMap(
+                Asr: new Dictionary<int, Guid> { [0] = originalRunId, [1] = originalRunId },
+                AsrTranscriptRevisionId: originalRevisionId));
+
+        ProjectUiSettings edited = SegmentStageRunProvenanceStore.RecordEditedRevision(
+            initial,
+            originalRevisionId,
+            editedRevisionId,
+            originalSegments,
+            editedSegments);
+        ProjectUiSettings partial = SegmentStageRunProvenanceStore.RecordAsrRuns(
+            edited,
+            [0, 1],
+            new HashSet<int> { 0 },
+            partialRunId,
+            transcriptRevisionId: partialRevisionId,
+            sourceTranscriptRevisionId: editedRevisionId);
+        ProjectUiSettings full = SegmentStageRunProvenanceStore.RecordAsrRuns(
+            partial,
+            [0, 1],
+            new HashSet<int> { 0, 1 },
+            fullRunId,
+            transcriptRevisionId: fullRevisionId);
+
+        SegmentStageRunMap map = full.SegmentStageRuns!;
+        Assert.Equal(originalRunId, map.GetAsrForRevision(originalRevisionId)![1]);
+        Assert.Equal(originalRunId, map.GetAsrForRevision(editedRevisionId)![1]);
+        Assert.Equal(partialRunId, map.GetAsrForRevision(partialRevisionId)![0]);
+        Assert.Equal(originalRunId, map.GetAsrForRevision(partialRevisionId)![1]);
+        Assert.Equal(fullRunId, map.GetAsrForRevision(fullRevisionId)![1]);
     }
 
     [Fact]

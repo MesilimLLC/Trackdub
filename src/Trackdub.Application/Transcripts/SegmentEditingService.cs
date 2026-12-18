@@ -1,4 +1,5 @@
 using Trackdub.Domain.Transcript;
+using Trackdub.Application.Projects;
 
 namespace Trackdub.Application.Transcripts;
 
@@ -673,6 +674,22 @@ public sealed class SegmentEditingService(
             stageRunId: null,
             provenance,
             cancellationToken).ConfigureAwait(false);
+
+        TranscriptRevision sourceRevision = TranscriptWorkflowUtilities.GetRequiredTranscriptRevision(currentState);
+        ProjectUiSettings updatedUiSettings = SegmentStageRunProvenanceStore.RecordEditedRevision(
+            currentState.ProjectUiSettings,
+            sourceRevision.Id,
+            editedRevision.Id,
+            currentState.TranscriptSegments,
+            revisedSegments);
+        if (updatedUiSettings.SegmentStageRuns?.AsrTranscriptRevisionId == editedRevision.Id)
+        {
+            await artifactWriter.PersistProjectUiSettingsAsync(
+                currentState.ProjectState.Project,
+                currentState.TranscriptLanguage,
+                updatedUiSettings,
+                cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private sealed record SegmentTimingPart(double StartSeconds, double EndSeconds);

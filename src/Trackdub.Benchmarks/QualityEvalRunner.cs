@@ -55,11 +55,16 @@ public sealed class QualityEvalRunner
         }
 
         ValidateManifest(manifest);
-        string evalSetSha256 = await ComputeSha256Async(manifestPath, cancellationToken).ConfigureAwait(false);
         string manifestDirectory = Path.GetDirectoryName(manifestPath) ?? Environment.CurrentDirectory;
+        ValidateOutputPathsDoNotAliasAudio(resultsPath, evidencePath, manifest, manifestDirectory);
+        string evalSetSha256 = await ComputeSha256Async(manifestPath, cancellationToken).ConfigureAwait(false);
         QualityEvalFixtureReport[] fixtureReports = await Task.WhenAll(
             manifest.Fixtures.Select(fixture => BuildFixtureReport(fixture, manifestDirectory, cancellationToken))).ConfigureAwait(false);
         QualityEvalAggregate aggregate = BuildAggregate(fixtureReports);
+        if (aggregate.ScoredFixtureCount == 0)
+        {
+            throw new InvalidDataException("Quality eval manifest contains no scoreable results.");
+        }
 
         var report = new QualityEvalReport(
             manifestPath,
@@ -231,6 +236,11 @@ public sealed class QualityEvalRunner
             throw new InvalidDataException("Quality eval manifest requires a fixtures collection.");
         }
 
+        if (manifest.Fixtures.Count == 0)
+        {
+            throw new InvalidDataException("Quality eval manifest requires at least one fixture.");
+        }
+
         for (int fixtureIndex = 0; fixtureIndex < manifest.Fixtures.Count; fixtureIndex++)
         {
             QualityEvalFixture? fixture = manifest.Fixtures[fixtureIndex];
@@ -264,6 +274,32 @@ public sealed class QualityEvalRunner
                 {
                     throw new InvalidDataException($"Quality eval fixture '{fixture.Id}' contains duplicate profileId '{result.ProfileId}'.");
                 }
+            }
+        }
+    }
+
+    private static void ValidateOutputPathsDoNotAliasAudio(
+        string resultsPath,
+        string evidencePath,
+        QualityEvalManifest manifest,
+        string manifestDirectory)
+    {
+        foreach (QualityEvalFixture fixture in manifest.Fixtures)
+        {
+            if (string.IsNullOrWhiteSpace(fixture.AudioPath))
+            {
+                continue;
+            }
+
+            string audioPath = Path.IsPathRooted(fixture.AudioPath)
+                ? Path.GetFullPath(fixture.AudioPath)
+                : Path.GetFullPath(Path.Join(manifestDirectory, fixture.AudioPath));
+            if (File.Exists(audioPath) &&
+                (PathsResolveToSameFile(resultsPath, audioPath) || PathsResolveToSameFile(evidencePath, audioPath)))
+            {
+                throw new ArgumentException(
+                    $"Quality-eval output paths must not alias fixture audio '{fixture.Id}'.",
+                    nameof(manifest));
             }
         }
     }

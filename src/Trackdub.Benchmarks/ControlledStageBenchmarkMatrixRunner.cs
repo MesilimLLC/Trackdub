@@ -47,7 +47,7 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
 
         QualityEvalManifest? qualityManifest = null;
         string? qualityManifestSha = null;
-        QualityEvalFixtureMatch? qualityFixtureMatch = null;
+        var qualityFixtureMatches = new Dictionary<string, QualityEvalFixtureMatch>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(options.QualityEvalSetPath))
         {
             qualityManifest = await LoadQualityManifestAsync(options.QualityEvalSetPath, cancellationToken).ConfigureAwait(false);
@@ -58,29 +58,24 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
 
             QualityEvalRunner.ValidateManifest(qualityManifest);
             qualityManifestSha = await ComputeFileSha256Async(options.QualityEvalSetPath, cancellationToken).ConfigureAwait(false);
-            qualityFixtureMatch = await MatchFixtureAsync(
-                qualityManifest,
-                options.FixturePath,
-                Path.GetDirectoryName(Path.GetFullPath(options.QualityEvalSetPath)) ?? Environment.CurrentDirectory,
-                cancellationToken).ConfigureAwait(false);
-            if (qualityFixtureMatch is null)
+            string manifestDirectory = Path.GetDirectoryName(Path.GetFullPath(options.QualityEvalSetPath)) ?? Environment.CurrentDirectory;
+            foreach (string stage in selectedStages.Where(IsQualityScorableStage))
             {
-                string fixtureHash = await ComputeFileSha256Async(options.FixturePath, cancellationToken).ConfigureAwait(false);
-                throw new InvalidDataException(
-                    $"Quality eval set '{qualityManifest.EvalSetId}' has no fixture matching audio SHA-256 '{fixtureHash}'.");
-            }
-
-            if (selectedStages.Contains(StageNames.Translation, StringComparer.OrdinalIgnoreCase) &&
-                !string.IsNullOrWhiteSpace(qualityFixtureMatch.Fixture.TargetLanguage))
-            {
-                string fixtureLanguage = qualityFixtureMatch.Fixture.TargetLanguage;
-                string expectedLanguage = TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCode(options.TargetLanguage);
-                string declaredLanguage = TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCode(fixtureLanguage);
-                if (!declaredLanguage.Equals(expectedLanguage, StringComparison.OrdinalIgnoreCase))
+                QualityEvalFixtureMatch? match = await MatchFixtureAsync(
+                    qualityManifest,
+                    options.FixturePath,
+                    manifestDirectory,
+                    cancellationToken,
+                    stage,
+                    options.TargetLanguage).ConfigureAwait(false);
+                if (match is null)
                 {
+                    string fixtureHash = await ComputeFileSha256Async(options.FixturePath, cancellationToken).ConfigureAwait(false);
                     throw new InvalidDataException(
-                        $"Quality fixture '{qualityFixtureMatch.Fixture.Id}' targets '{declaredLanguage}', but the matrix targets '{expectedLanguage}'.");
+                        $"Quality eval set '{qualityManifest.EvalSetId}' has no fixture matching audio SHA-256 '{fixtureHash}' for stage '{stage}'.");
                 }
+
+                qualityFixtureMatches[stage] = match;
             }
         }
 
@@ -115,6 +110,7 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
                     DryRun = options.DryRun,
                 }, cancellationToken).ConfigureAwait(false);
 
+            qualityFixtureMatches.TryGetValue(stage, out QualityEvalFixtureMatch? qualityFixtureMatch);
             if (qualityFixtureMatch is not null && qualityManifest is not null && !options.Mock && !options.DryRun &&
                 evidence.Status == BenchmarkEvidenceStatus.Completed && runner.LastProjectRoot is not null &&
                 options.RunCount > 0)
@@ -236,9 +232,12 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
         QualityEvalManifest manifest,
         string fixturePath,
         string manifestDirectory,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? stage = null,
+        string? targetLanguage = null)
     {
         string fixtureHash = await ComputeFileSha256Async(fixturePath, cancellationToken).ConfigureAwait(false);
+        var matches = new List<QualityEvalFixtureMatch>();
         foreach (QualityEvalFixture fixture in manifest.Fixtures)
         {
             string? declaredHash = string.IsNullOrWhiteSpace(fixture.Sha256) ? null : fixture.Sha256.Trim();
@@ -266,11 +265,62 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
             string? verifiedHash = audioHash ?? declaredHash;
             if (verifiedHash is not null && verifiedHash.Equals(fixtureHash, StringComparison.OrdinalIgnoreCase))
             {
-                return new QualityEvalFixtureMatch(fixture with { Sha256 = fixtureHash }, fixtureHash);
+                matches.Add(new QualityEvalFixtureMatch(fixture with { Sha256 = fixtureHash }, fixtureHash));
             }
         }
 
-        return null;
+        if (matches.Count == 0 || stage is null)
+        {
+            return SelectUniqueMatch(matches, stage);
+        }
+
+        IEnumerable<QualityEvalFixtureMatch> stageMatches = matches;
+        if (stage.Equals(StageNames.Asr, StringComparison.OrdinalIgnoreCase))
+        {
+            stageMatches = stageMatches.Where(match => match.Fixture.ReferenceTranscript is not null);
+        }
+        else if (stage.Equals(StageNames.Translation, StringComparison.OrdinalIgnoreCase))
+        {
+            stageMatches = stageMatches.Where(match => match.Fixture.ReferenceTranslation is not null);
+            if (!string.IsNullOrWhiteSpace(targetLanguage))
+            {
+                string expectedLanguage = TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCode(targetLanguage);
+                QualityEvalFixtureMatch[] exactLanguageMatches = stageMatches
+                    .Where(match => !string.IsNullOrWhiteSpace(match.Fixture.TargetLanguage) &&
+                        TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCode(match.Fixture.TargetLanguage)
+                            .Equals(expectedLanguage, StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                stageMatches = exactLanguageMatches.Length > 0
+                    ? exactLanguageMatches
+                    : stageMatches.Where(match => string.IsNullOrWhiteSpace(match.Fixture.TargetLanguage));
+            }
+        }
+
+        QualityEvalFixtureMatch[] filteredMatches = stageMatches.ToArray();
+        if (filteredMatches.Length == 0)
+        {
+            throw new InvalidDataException(
+                $"Quality eval set '{manifest.EvalSetId}' matches the audio but has no reference for stage '{stage}'.");
+        }
+
+        return SelectUniqueMatch(filteredMatches, stage);
+    }
+
+    private static bool IsQualityScorableStage(string stage) =>
+        stage.Equals(StageNames.Asr, StringComparison.OrdinalIgnoreCase) ||
+        stage.Equals(StageNames.Translation, StringComparison.OrdinalIgnoreCase);
+
+    private static QualityEvalFixtureMatch? SelectUniqueMatch(
+        IReadOnlyCollection<QualityEvalFixtureMatch> matches,
+        string? stage)
+    {
+        if (matches.Count > 1)
+        {
+            throw new InvalidDataException(
+                $"Multiple quality eval fixtures match the audio for stage '{stage ?? "unspecified"}'; disambiguate the manifest entries.");
+        }
+
+        return matches.FirstOrDefault();
     }
 
     private static IReadOnlyList<string> ResolveStages(IReadOnlyList<string> requested)

@@ -41,6 +41,7 @@ public sealed class TextErrorRateTests
         Assert.Equal(0d, TextErrorRate.CharacterErrorRate("é", "e\u0301"));
         Assert.Equal(1d, TextErrorRate.WordErrorRate("\U00010400", string.Empty));
         Assert.Equal(1d, TextErrorRate.CharacterErrorRate("\U00010400", string.Empty));
+        Assert.Equal(1d, TextErrorRate.CharacterErrorRate("\U00010400", "\U00010401"));
     }
 
     [Fact]
@@ -49,6 +50,7 @@ public sealed class TextErrorRateTests
         string malformed = "\uD800";
         Assert.Equal(1d, TextErrorRate.WordErrorRate(malformed, "x"));
         Assert.Equal(1d, TextErrorRate.CharacterErrorRate(malformed, "x"));
+        Assert.Equal(0d, TextErrorRate.CharacterErrorRate(malformed + "é", malformed + "e\u0301"));
     }
 
     [Fact]

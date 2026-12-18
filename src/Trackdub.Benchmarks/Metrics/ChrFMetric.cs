@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Trackdub.Benchmarks.Metrics;
 
 /// <summary>
@@ -13,19 +15,19 @@ internal static class ChrFMetric
 
     public static double Score(string reference, string candidate)
     {
-        reference = RemoveWhitespace(reference);
-        candidate = RemoveWhitespace(candidate);
-        if (reference.Length == 0 || candidate.Length == 0)
+        Rune[] referenceRunes = Normalize(reference);
+        Rune[] candidateRunes = Normalize(candidate);
+        if (referenceRunes.Length == 0 || candidateRunes.Length == 0)
         {
-            return reference.Length == candidate.Length ? 1d : 0d;
+            return referenceRunes.Length == candidateRunes.Length ? 1d : 0d;
         }
 
         double total = 0d;
         int counted = 0;
         for (int order = 1; order <= MaxOrder; order++)
         {
-            string[] referenceGrams = NGrams(reference, order);
-            string[] candidateGrams = NGrams(candidate, order);
+            string[] referenceGrams = NGrams(referenceRunes, order);
+            string[] candidateGrams = NGrams(candidateRunes, order);
             if (referenceGrams.Length == 0)
             {
                 continue;
@@ -43,20 +45,44 @@ internal static class ChrFMetric
         return counted == 0 ? 1d : total / counted;
     }
 
-    private static string RemoveWhitespace(string text) =>
-        string.Concat(text.Where(character => !char.IsWhiteSpace(character)));
-
-    private static string[] NGrams(string text, int order)
+    private static Rune[] Normalize(string text)
     {
-        if (text.Length < order)
+        var sanitized = new StringBuilder(text.Length);
+        foreach (Rune rune in text.EnumerateRunes())
+        {
+            sanitized.Append(rune.ToString());
+        }
+
+        var normalized = new StringBuilder(sanitized.ToString().Normalize(NormalizationForm.FormC));
+        var runes = new List<Rune>();
+        foreach (Rune rune in normalized.ToString().EnumerateRunes())
+        {
+            if (!Rune.IsWhiteSpace(rune))
+            {
+                runes.Add(rune);
+            }
+        }
+
+        return runes.ToArray();
+    }
+
+    private static string[] NGrams(Rune[] runes, int order)
+    {
+        if (runes.Length < order)
         {
             return [];
         }
 
-        var grams = new string[text.Length - order + 1];
+        var grams = new string[runes.Length - order + 1];
         for (int index = 0; index < grams.Length; index++)
         {
-            grams[index] = text.Substring(index, order);
+            var gram = new StringBuilder();
+            for (int runeIndex = index; runeIndex < index + order; runeIndex++)
+            {
+                gram.Append(runes[runeIndex].ToString());
+            }
+
+            grams[index] = gram.ToString();
         }
 
         return grams;
