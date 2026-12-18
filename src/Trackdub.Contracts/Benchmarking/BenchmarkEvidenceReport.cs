@@ -57,6 +57,13 @@ public sealed record BenchmarkEvidenceReport
     public IReadOnlyDictionary<string, double?> TimingsMilliseconds { get; init; } = new Dictionary<string, double?>();
 
     /// <summary>
+    /// Optional quality evidence (schema v3): which eval set was measured and the
+    /// resulting scores. Null when the run did not include a quality eval.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BenchmarkQualityEvidence? Quality { get; init; }
+
+    /// <summary>
     /// Run-level process memory envelope: the start/end working-set samples, the
     /// continuously-sampled peak, the whole-run managed allocation total, and the GC collection
     /// deltas. Per-stage working set and managed allocation live in <see cref="ResourceTelemetry"/>;
