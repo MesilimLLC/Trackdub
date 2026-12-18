@@ -2891,6 +2891,16 @@ public sealed class InferenceSessionPoolTests
     }
 
     [Fact]
+    public void SelectAdapterBudgetBytes_ZeroDedicated_ReturnsUnknownNotSharedUma()
+    {
+        const ulong gb = 1024UL * 1024 * 1024;
+
+        // DedicatedVideoMemory == 0 is the unknown/driver-anomaly signal, not a UMA carve-out:
+        // it must not inherit ~half of system RAM; the probe returns 0 and the caller floors.
+        Assert.Equal(0UL, AcceleratorVramProbe.SelectAdapterBudgetBytes(0, 0, 16 * gb));
+    }
+
+    [Fact]
     public void QueryNvmlMaxDedicatedVramMb_ReturnsZeroOffLinux()
     {
         // The NVML fallback only applies on Linux (containers/EC2). Off-Linux it

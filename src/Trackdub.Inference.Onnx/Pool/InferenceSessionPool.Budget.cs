@@ -8,7 +8,7 @@ internal sealed partial class InferenceSessionPool
 {
     /// <summary>
     /// Default accelerator (VRAM) admission budget per device when <c>enableMemoryAdmission</c> is on.
-    /// Scaled with detected GPU VRAM (three-quarters of the largest adapter up to 16GB,
+    /// Scaled with detected accelerator memory (dedicated VRAM for discrete GPUs, or dedicated + shared system memory for integrated/UMA on Windows; three-quarters of the largest adapter up to 16GB,
     /// 85% above that for large-memory cards above 16 GiB — a band that includes
     /// consumer cards such as the RTX 4090 (24GB) and RTX 5090 (32GB) as well as
     /// L4/L40S — floor 4GB, cap 64GB) so large bundles such as MADLAD-400 (~6.4GB quantized reservation at 2x, ~8.1GB
