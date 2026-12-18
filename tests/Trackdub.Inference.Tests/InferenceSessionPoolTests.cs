@@ -2823,7 +2823,7 @@ public sealed class InferenceSessionPoolTests
             dedicatedSystemMemory: 0,
             sharedSystemMemory: 16 * gb);
 
-        Assert.Equal(128 * mb + 16 * gb, budget);
+        Assert.Equal((128 * mb) + (16 * gb), budget);
     }
 
     [Fact]
@@ -2839,7 +2839,7 @@ public sealed class InferenceSessionPoolTests
             dedicatedSystemMemory: 2 * gb,
             sharedSystemMemory: 8 * gb);
 
-        Assert.Equal(512 * mb + 2 * gb + 8 * gb, budget);
+        Assert.Equal((512 * mb) + (2 * gb) + (8 * gb), budget);
     }
 
     [Fact]
@@ -2852,7 +2852,7 @@ public sealed class InferenceSessionPoolTests
         // the WDDM shared fallback is excluded; just below it is UMA/system-backed.
         Assert.Equal(1 * gb, AcceleratorVramProbe.SelectAdapterBudgetBytes(1 * gb, 0, 16 * gb));
         Assert.Equal(
-            (1 * gb) - 1 + 16 * gb,
+            (1 * gb) - 1 + (16 * gb),
             AcceleratorVramProbe.SelectAdapterBudgetBytes((1 * gb) - 1, 0, 16 * gb));
     }
 
