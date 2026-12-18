@@ -668,7 +668,8 @@ public sealed class TranscriptGenerationService(
             updatedIndices,
             asrResult.StageRun.Id,
             currentRevision.StageRunId,
-            revision.Id);
+            revision.Id,
+            sourceTranscriptRevisionId: currentRevision.Id);
         await SegmentStageRunProvenanceStore.PersistUiSettingsAsync(
             artifactStore,
             currentState.ProjectState.Project,

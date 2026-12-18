@@ -48,6 +48,60 @@ public sealed class SegmentStageRunProvenanceStoreTests
     }
 
     [Fact]
+    public void RecordAsrRuns_does_not_copy_indices_from_a_different_transcript_revision()
+    {
+        Guid oldRevision = Guid.NewGuid();
+        Guid sourceRevision = Guid.NewGuid();
+        Guid newRevision = Guid.NewGuid();
+        Guid staleRun = Guid.NewGuid();
+        Guid inheritedRun = Guid.NewGuid();
+        Guid newRun = Guid.NewGuid();
+        ProjectUiSettings settings = new(
+            SegmentStageRuns: new SegmentStageRunMap(
+                Asr: new Dictionary<int, Guid> { [0] = staleRun, [1] = staleRun },
+                AsrTranscriptRevisionId: oldRevision));
+
+        ProjectUiSettings updated = SegmentStageRunProvenanceStore.RecordAsrRuns(
+            settings,
+            [0, 1, 2],
+            new HashSet<int> { 1 },
+            newRun,
+            revisionStageRunIdForInheritance: inheritedRun,
+            transcriptRevisionId: newRevision,
+            sourceTranscriptRevisionId: sourceRevision);
+
+        Assert.Equal(inheritedRun, updated.SegmentStageRuns!.Asr![0]);
+        Assert.Equal(newRun, updated.SegmentStageRuns.Asr[1]);
+        Assert.Equal(inheritedRun, updated.SegmentStageRuns.Asr[2]);
+        Assert.Equal(newRevision, updated.SegmentStageRuns.AsrTranscriptRevisionId);
+    }
+
+    [Fact]
+    public void RecordAsrRuns_prunes_indices_outside_the_source_revision()
+    {
+        Guid sourceRevision = Guid.NewGuid();
+        Guid newRevision = Guid.NewGuid();
+        Guid inheritedRun = Guid.NewGuid();
+        Guid newRun = Guid.NewGuid();
+        ProjectUiSettings settings = new(
+            SegmentStageRuns: new SegmentStageRunMap(
+                Asr: new Dictionary<int, Guid> { [0] = inheritedRun, [1] = inheritedRun, [99] = inheritedRun },
+                AsrTranscriptRevisionId: sourceRevision));
+
+        ProjectUiSettings updated = SegmentStageRunProvenanceStore.RecordAsrRuns(
+            settings,
+            [0, 1],
+            new HashSet<int> { 1 },
+            newRun,
+            transcriptRevisionId: newRevision,
+            sourceTranscriptRevisionId: sourceRevision);
+
+        Assert.Equal(inheritedRun, updated.SegmentStageRuns!.Asr![0]);
+        Assert.Equal(newRun, updated.SegmentStageRuns.Asr[1]);
+        Assert.DoesNotContain(99, updated.SegmentStageRuns.Asr.Keys);
+    }
+
+    [Fact]
     public void ResolveStageRunId_prefers_segment_map_over_revision_fallback()
     {
         Guid mapped = Guid.NewGuid();

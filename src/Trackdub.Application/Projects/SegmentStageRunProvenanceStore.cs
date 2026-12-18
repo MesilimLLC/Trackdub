@@ -53,7 +53,8 @@ public static class SegmentStageRunProvenanceStore
         IReadOnlySet<int> updatedSegmentIndices,
         Guid stageRunId,
         Guid? revisionStageRunIdForInheritance = null,
-        Guid? transcriptRevisionId = null)
+        Guid? transcriptRevisionId = null,
+        Guid? sourceTranscriptRevisionId = null)
     {
         ArgumentNullException.ThrowIfNull(allSegmentIndices);
         ArgumentNullException.ThrowIfNull(updatedSegmentIndices);
@@ -64,11 +65,13 @@ public static class SegmentStageRunProvenanceStore
 
         ProjectUiSettings normalized = settings?.Normalize() ?? new ProjectUiSettings();
         SegmentStageRunMap map = normalized.SegmentStageRuns ?? new SegmentStageRunMap();
-        Dictionary<int, Guid> asr = map.Asr is { } existingAsr
-            ? new Dictionary<int, Guid>(existingAsr)
+        HashSet<int> validIndices = allSegmentIndices.ToHashSet();
+        Dictionary<int, Guid> asr = sourceTranscriptRevisionId is Guid sourceRevisionId &&
+            map.AsrTranscriptRevisionId == sourceRevisionId && map.Asr is { } existingAsr
+            ? existingAsr.Where(pair => validIndices.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value)
             : new Dictionary<int, Guid>();
 
-        foreach (int index in allSegmentIndices)
+        foreach (int index in validIndices)
         {
             if (updatedSegmentIndices.Contains(index))
             {

@@ -55,7 +55,16 @@ internal static class TextErrorRate
 
     private static string Normalize(string text)
     {
-        string canonicalText = text.ToLowerInvariant().Normalize(NormalizationForm.FormC);
+        string canonicalText = text.ToLowerInvariant();
+        try
+        {
+            canonicalText = canonicalText.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            // Keep malformed UTF-16 non-fatal; rune enumeration below treats invalid units as separators.
+        }
+
         var normalized = new StringBuilder(canonicalText.Length);
         foreach (Rune rune in canonicalText.EnumerateRunes())
         {

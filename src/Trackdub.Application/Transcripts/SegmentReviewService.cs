@@ -42,13 +42,10 @@ public sealed class SegmentReviewService(
             : await artifactStore.ReadJsonAsync<ProjectManifest>(
                 ProjectArtifactPaths.ManifestRelativePath,
                 cancellationToken).ConfigureAwait(false);
-        TranscriptRevision? currentRevision = await transcriptRepository.GetCurrentRevisionAsync(
-            request.ProjectId, cancellationToken).ConfigureAwait(false);
         SegmentStageRunMap? candidateStageRunMap = manifest?.ProjectId == request.ProjectId
             ? manifest.UiSettings?.SegmentStageRuns
             : null;
-        SegmentStageRunMap? stageRunMap = currentRevision?.Id == sourceRevision.Id &&
-            candidateStageRunMap?.AsrTranscriptRevisionId == sourceRevision.Id
+        SegmentStageRunMap? stageRunMap = candidateStageRunMap?.AsrTranscriptRevisionId == sourceRevision.Id
                 ? candidateStageRunMap
                 : null;
         Guid? mappedStageRunId = SegmentStageRunProvenanceStore.ResolveStageRunId(

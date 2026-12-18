@@ -44,6 +44,14 @@ public sealed class TextErrorRateTests
     }
 
     [Fact]
+    public void Error_rates_tolerate_malformed_utf16()
+    {
+        string malformed = "\uD800";
+        Assert.Equal(1d, TextErrorRate.WordErrorRate(malformed, "x"));
+        Assert.Equal(1d, TextErrorRate.CharacterErrorRate(malformed, "x"));
+    }
+
+    [Fact]
     public void RepetitionRate_detects_repeated_tokens()
     {
         Assert.Equal(0d, TextErrorRate.RepetitionRate("hello world"));
