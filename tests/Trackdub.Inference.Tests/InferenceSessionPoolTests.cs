@@ -2866,7 +2866,7 @@ public sealed class InferenceSessionPoolTests
         // 8 GB discrete GPU. The iGPU shared pool must not become the global budget.
         ulong budget = AcceleratorVramProbe.SelectHybridSafeBudgetBytes(
             maxDiscreteBytes: 8 * gb,
-            maxUmaBytes: 128 * mb + 16 * gb);
+            maxUmaBytes: (128 * mb) + (16 * gb));
 
         Assert.Equal(8 * gb, budget);
     }
@@ -2877,7 +2877,7 @@ public sealed class InferenceSessionPoolTests
         const ulong mb = 1024UL * 1024;
         const ulong gb = 1024UL * mb;
 
-        ulong uma = 128 * mb + 16 * gb; // Arc 140V AI PC: integrated/UMA only
+        ulong uma = (128 * mb) + (16 * gb); // Arc 140V AI PC, no discrete adapter
         Assert.Equal(uma, AcceleratorVramProbe.SelectHybridSafeBudgetBytes(0, uma));
     }
 
