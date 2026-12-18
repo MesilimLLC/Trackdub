@@ -1,3 +1,4 @@
+using Trackdub.Application.Projects;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Contracts.Pipeline;
@@ -79,6 +80,18 @@ public sealed class TranscriptArtifactWriter(
     private readonly IArtifactStore artifactStore = artifactStore ?? throw new ArgumentNullException(nameof(artifactStore));
     private readonly IFileFingerprintService fileFingerprintService = fileFingerprintService ?? throw new ArgumentNullException(nameof(fileFingerprintService));
     private readonly IMediaAssetRepository mediaAssetRepository = mediaAssetRepository ?? throw new ArgumentNullException(nameof(mediaAssetRepository));
+
+    public Task UpdateProjectUiSettingsAsync(
+        TrackdubProject project,
+        string? transcriptLanguage,
+        Func<ProjectUiSettings?, ProjectUiSettings> update,
+        CancellationToken cancellationToken) =>
+        SegmentStageRunProvenanceStore.UpdateUiSettingsAsync(
+            artifactStore,
+            project,
+            transcriptLanguage,
+            update,
+            cancellationToken);
 
     public async Task WriteSpeechRegionsArtifactAsync(
         SpeechRegionsArtifactWriteRequest request,

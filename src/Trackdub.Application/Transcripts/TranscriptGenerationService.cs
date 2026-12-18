@@ -662,17 +662,18 @@ public sealed class TranscriptGenerationService(
         }
 
         HashSet<int> updatedIndices = selectedSegments.Select(s => s.SegmentIndex).ToHashSet();
-        ProjectUiSettings updatedUiSettings = SegmentStageRunProvenanceStore.RecordAsrRuns(
-            currentState.ProjectUiSettings,
-            existingSegments.Select(s => s.SegmentIndex),
-            updatedIndices,
-            asrResult.StageRun.Id,
-            currentRevision.StageRunId);
-        await SegmentStageRunProvenanceStore.PersistUiSettingsAsync(
+        await SegmentStageRunProvenanceStore.UpdateUiSettingsAsync(
             artifactStore,
             currentState.ProjectState.Project,
             currentState.TranscriptLanguage,
-            updatedUiSettings,
+            latest => SegmentStageRunProvenanceStore.RecordAsrRuns(
+                latest,
+                existingSegments.Select(s => s.SegmentIndex),
+                updatedIndices,
+                asrResult.StageRun.Id,
+                currentRevision.StageRunId,
+                revision.Id,
+                sourceTranscriptRevisionId: currentRevision.Id),
             cancellationToken).ConfigureAwait(false);
     }
 

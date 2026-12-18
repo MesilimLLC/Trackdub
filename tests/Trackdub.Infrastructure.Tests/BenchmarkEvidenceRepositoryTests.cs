@@ -143,7 +143,176 @@ public sealed class BenchmarkEvidenceRepositoryTests
             Assert.Equal(240.5, reloaded.TimingsMilliseconds["pipeline"]);
 
             // Versions outside the supported set are still refused.
-            await Assert.ThrowsAsync<ArgumentException>(() => repository.SaveAsync(loaded with { SchemaVersion = 3 }));
+            await Assert.ThrowsAsync<ArgumentException>(() => repository.SaveAsync(loaded with { SchemaVersion = 4 }));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Schema_v3_report_with_quality_round_trips()
+    {
+        string root = NewRoot();
+        try
+        {
+            var repository = new BenchmarkEvidenceRepository(new SqliteUserBenchmarkDatabase(root));
+            var runId = Guid.NewGuid();
+            var report = new BenchmarkEvidenceReport
+            {
+                RunId = runId,
+                Kind = BenchmarkEvidenceKind.Benchmark,
+                Scenario = "quality-eval",
+                RunMode = "controlled",
+                Status = BenchmarkEvidenceStatus.Completed,
+                CompletedAtUtc = DateTimeOffset.UtcNow,
+                SchemaVersion = 3,
+                FixtureSha256 = new string('a', 64),
+                Quality = new BenchmarkQualityEvidence
+                {
+                    EvalSetId = "en-es-v1",
+                    EvalSetSha256 = new string('b', 64),
+                    WordErrorRate = 0.05d,
+                    CharacterErrorRate = 0.08d,
+                    ChrF = 0.92d,
+                    Fixtures =
+                    [
+                        new BenchmarkQualityFixtureResult
+                        {
+                            FixtureId = "clip-1",
+                            FixtureSha256 = new string('c', 64),
+                            WordErrorRate = 0.05d,
+                            ChrF = 0.92d
+                        }
+                    ]
+                }
+            };
+
+            await repository.SaveAsync(report);
+            BenchmarkEvidenceReport loaded = Assert.IsType<BenchmarkEvidenceReport>(await repository.GetAsync(runId));
+
+            Assert.Equal(3, loaded.SchemaVersion);
+            Assert.NotNull(loaded.Quality);
+            BenchmarkQualityEvidence quality = loaded.Quality!;
+            Assert.Equal("en-es-v1", quality.EvalSetId);
+            Assert.Equal(0.05d, quality.WordErrorRate);
+            Assert.Equal(0.08d, quality.CharacterErrorRate);
+            Assert.Equal(0.92d, quality.ChrF);
+            BenchmarkQualityFixtureResult fixture = Assert.Single(quality.Fixtures);
+            Assert.Equal("clip-1", fixture.FixtureId);
+            Assert.Equal(0.05d, fixture.WordErrorRate);
+            Assert.Equal(0.92d, fixture.ChrF);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Sanitize_scrubs_quality_strings_before_persisting()
+    {
+        string root = NewRoot();
+        try
+        {
+            var repository = new BenchmarkEvidenceRepository(new SqliteUserBenchmarkDatabase(root));
+            var runId = Guid.NewGuid();
+            var report = new BenchmarkEvidenceReport
+            {
+                RunId = runId,
+                Kind = BenchmarkEvidenceKind.Benchmark,
+                Scenario = "quality-eval",
+                RunMode = "controlled",
+                Status = BenchmarkEvidenceStatus.Completed,
+                CompletedAtUtc = DateTimeOffset.UtcNow,
+                SchemaVersion = 3,
+                FixtureSha256 = new string('a', 64),
+                Quality = new BenchmarkQualityEvidence
+                {
+                    EvalSetId = @"C:\Users\Alice Smith\My Documents\evals\en-es-v1",
+                    EvalSetSha256 = new string('b', 64),
+                    Fixtures =
+                    [
+                        new BenchmarkQualityFixtureResult
+                        {
+                            FixtureId = @"D:\Alice Smith\My Documents\evals\clip-1.mp4",
+                            FixtureSha256 = new string('c', 64)
+                        }
+                    ]
+                }
+            };
+
+            await repository.SaveAsync(report);
+
+            string jsonPath = Path.Join(Path.GetFullPath(root), "benchmark-reports", $"{runId:N}.json");
+            string json = await File.ReadAllTextAsync(jsonPath);
+            Assert.DoesNotContain("Alice Smith", json);
+            Assert.DoesNotContain("My Documents", json);
+            Assert.DoesNotContain("clip-1.mp4", json);
+            Assert.Contains("[path]", json);
+
+            BenchmarkEvidenceReport? sanitized = await repository.GetAsync(runId);
+            Assert.NotNull(sanitized?.Quality);
+            Assert.Equal("[path]", sanitized.Quality!.EvalSetId);
+            Assert.Equal(new string('b', 64), sanitized.Quality.EvalSetSha256);
+            BenchmarkQualityFixtureResult fixture = Assert.Single(sanitized.Quality.Fixtures);
+            Assert.Equal("[path]", fixture.FixtureId);
+            Assert.Equal(new string('c', 64), fixture.FixtureSha256);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Schema_v3_fixture_reads_and_saves_back_with_quality_intact()
+    {
+        string root = NewRoot();
+        try
+        {
+            var repository = new BenchmarkEvidenceRepository(new SqliteUserBenchmarkDatabase(root));
+            var runId = Guid.Parse("7a2c9b2e-7a4d-4c6f-9b0e-2d5a8c1f4e71");
+            string reportsDirectory = Path.Join(Path.GetFullPath(root), "benchmark-reports");
+            Directory.CreateDirectory(reportsDirectory);
+            string fixture = Path.Join(AppContext.BaseDirectory, "Fixtures", "benchmark-evidence-schema-v3.json");
+            File.Copy(fixture, Path.Join(reportsDirectory, $"{runId:N}.json"), overwrite: true);
+
+            BenchmarkEvidenceReport loaded = Assert.IsType<BenchmarkEvidenceReport>(
+                await repository.GetAsync(runId));
+            Assert.Equal(3, loaded.SchemaVersion);
+            Assert.NotNull(loaded.Quality);
+            Assert.Equal("en-es-v1", loaded.Quality!.EvalSetId);
+
+            await repository.SaveAsync(loaded);
+            BenchmarkEvidenceReport reloaded = Assert.IsType<BenchmarkEvidenceReport>(
+                await repository.GetAsync(runId));
+            Assert.Equal(3, reloaded.SchemaVersion);
+            Assert.NotNull(reloaded.Quality);
+            Assert.Equal(loaded.Quality!.EvalSetId, reloaded.Quality.EvalSetId);
+            Assert.Equal(loaded.Quality.WordErrorRate, reloaded.Quality.WordErrorRate);
+            BenchmarkQualityFixtureResult originalFixture = Assert.Single(loaded.Quality.Fixtures);
+            BenchmarkQualityFixtureResult reloadedFixture = Assert.Single(reloaded.Quality.Fixtures);
+            Assert.Equal(originalFixture, reloadedFixture);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Schema_v2_reports_remain_readable_after_default_flip()
+    {
+        string root = NewRoot();
+        try
+        {
+            var repository = new BenchmarkEvidenceRepository(new SqliteUserBenchmarkDatabase(root));
+            var runId = Guid.NewGuid();
+            var report = new BenchmarkEvidenceReport
+            {
+                RunId = runId,
+                Kind = BenchmarkEvidenceKind.Observation,
+                Scenario = "asr",
+                RunMode = "ordinary-stage",
+                Status = BenchmarkEvidenceStatus.Completed,
+                CompletedAtUtc = DateTimeOffset.UtcNow,
+                SchemaVersion = 2
+            };
+
+            await repository.SaveAsync(report);
+            BenchmarkEvidenceReport loaded = Assert.IsType<BenchmarkEvidenceReport>(await repository.GetAsync(runId));
+            Assert.Equal(2, loaded.SchemaVersion);
+            Assert.Null(loaded.Quality);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

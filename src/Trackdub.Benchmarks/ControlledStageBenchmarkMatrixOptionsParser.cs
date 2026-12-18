@@ -20,6 +20,7 @@ public static class ControlledStageBenchmarkMatrixOptionsParser
 
         string fixturePath = args[0];
         string? stages = null;
+        string? qualityEvalSetPath = null;
         var shared = new ControlledBenchmarkCliOptions();
         var modelOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -51,6 +52,7 @@ public static class ControlledStageBenchmarkMatrixOptionsParser
             switch (option)
             {
                 case "--stages": stages = value; break;
+                case "--quality-eval-set": qualityEvalSetPath = value; break;
                 case "--model":
                     if (!TryParseModelOverride(value, error, modelOverrides))
                     {
@@ -96,6 +98,7 @@ public static class ControlledStageBenchmarkMatrixOptionsParser
             ResourceTelemetryBounds = shared.ResourceTelemetryBounds,
             Mock = shared.Mock,
             DryRun = shared.DryRun,
+            QualityEvalSetPath = qualityEvalSetPath,
         };
         return true;
     }

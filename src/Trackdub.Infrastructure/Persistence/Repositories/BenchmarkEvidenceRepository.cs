@@ -23,7 +23,7 @@ public sealed partial class BenchmarkEvidenceRepository(SqliteUserBenchmarkDatab
     public async Task SaveAsync(BenchmarkEvidenceReport report, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(report);
-        if (report.SchemaVersion is not (1 or 2) || report.RunId == Guid.Empty)
+        if (report.SchemaVersion is not (1 or 2 or 3) || report.RunId == Guid.Empty)
         {
             throw new ArgumentException("Unsupported evidence schema or empty run id.", nameof(report));
         }
@@ -131,7 +131,13 @@ public sealed partial class BenchmarkEvidenceRepository(SqliteUserBenchmarkDatab
         }
     }
 
-    private static BenchmarkEvidenceReport Sanitize(BenchmarkEvidenceReport report) => report with
+    public static BenchmarkEvidenceReport Sanitize(BenchmarkEvidenceReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return SanitizeCore(report);
+    }
+
+    private static BenchmarkEvidenceReport SanitizeCore(BenchmarkEvidenceReport report) => report with
     {
         StartedAtUtc = report.StartedAtUtc?.ToUniversalTime(),
         CompletedAtUtc = report.CompletedAtUtc.ToUniversalTime(),
@@ -145,6 +151,16 @@ public sealed partial class BenchmarkEvidenceRepository(SqliteUserBenchmarkDatab
         Configuration = report.Configuration.ToDictionary(x => Scrub(x.Key)!, x => Scrub(x.Value)!),
         RuntimeVersions = report.RuntimeVersions.ToDictionary(x => Scrub(x.Key)!, x => Scrub(x.Value)!),
         TimingsMilliseconds = report.TimingsMilliseconds.ToDictionary(x => Scrub(x.Key)!, x => x.Value),
+        Quality = report.Quality is null ? null : report.Quality with
+        {
+            EvalSetId = ScrubQualityValue(report.Quality.EvalSetId)!,
+            EvalSetSha256 = ScrubQualityValue(report.Quality.EvalSetSha256)!,
+            Fixtures = report.Quality.Fixtures.Select(fixture => fixture with
+            {
+                FixtureId = ScrubQualityValue(fixture.FixtureId)!,
+                FixtureSha256 = ScrubQualityValue(fixture.FixtureSha256)!,
+            }).ToArray(),
+        },
         LegacyMemoryBytes = report.LegacyMemoryBytes?.ToDictionary(x => Scrub(x.Key)!, x => x.Value),
         StageGarbageCollection = report.StageGarbageCollection.Select(entry => entry with
         {
@@ -188,6 +204,9 @@ public sealed partial class BenchmarkEvidenceRepository(SqliteUserBenchmarkDatab
 
     private static string? Scrub(string? value) => value is null ? null :
         PathPattern().Replace(value, "[path]");
+
+    private static string? ScrubQualityValue(string? value) =>
+        value is null ? null : value.IndexOfAny(['/', '\\']) >= 0 ? "[path]" : Scrub(value);
 
     [GeneratedRegex(@"(?:(?<!\w)[A-Za-z]:[\\/]|\\\\|(?<![\w:/])/)[^\s,;]+", RegexOptions.CultureInvariant)]
     private static partial Regex PathPattern();

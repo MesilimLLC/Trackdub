@@ -1,0 +1,25 @@
+{
+  "SchemaVersion": 3,
+  "RunId": "7a2c9b2e-7a4d-4c6f-9b0e-2d5a8c1f4e71",
+  "Kind": "Benchmark",
+  "Scenario": "quality-eval",
+  "RunMode": "controlled",
+  "Status": "Completed",
+  "CompletedAtUtc": "2026-12-18T08:15:12.4820000+00:00",
+  "FixtureSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "Quality": {
+    "EvalSetId": "en-es-v1",
+    "EvalSetSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "WordErrorRate": 0.05,
+    "CharacterErrorRate": 0.08,
+    "ChrF": 0.92,
+    "Fixtures": [
+      {
+        "FixtureId": "clip-1",
+        "FixtureSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "WordErrorRate": 0.05,
+        "ChrF": 0.92
+      }
+    ]
+  }
+}
