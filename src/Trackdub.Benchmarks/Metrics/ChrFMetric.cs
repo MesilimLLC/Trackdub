@@ -32,8 +32,8 @@ internal static class ChrFMetric
             int matches = MultisetMatches(referenceGrams, candidateGrams);
             double precision = candidateGrams.Length == 0 ? 0d : matches / (double)candidateGrams.Length;
             double recall = referenceGrams.Length == 0 ? 0d : matches / (double)referenceGrams.Length;
-            double denominator = Beta * Beta * precision + recall;
-            double f = denominator == 0d ? 0d : (1d + Beta * Beta) * precision * recall / denominator;
+            double denominator = (Beta * Beta * precision) + recall;
+            double f = denominator == 0d ? 0d : (1d + (Beta * Beta)) * precision * recall / denominator;
             total += f;
             counted++;
         }
