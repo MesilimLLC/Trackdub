@@ -1,10 +1,18 @@
 # ONNX session-pool memory admission
 
-ONNX session memory admission is enabled by default. Each accelerator device gets three-quarters
-of the largest adapter's dedicated VRAM (clamped to 4096–16384 MiB), and a separate host-RAM
-budget of a quarter of physical RAM (same clamp) is shared by CPU and DNNL sessions (plus
-OpenVINO when CPU-proxy mode is enabled). When the size cannot be detected, each budget falls
-back to 4096 MiB. Multi-graph models are admitted against the sum of their graph estimates.
+ONNX session memory admission is enabled by default. Each accelerator device gets a scaled
+VRAM budget — three-quarters of the largest adapter's detected memory up to 16 GiB, 85% above
+that for large-memory cards — clamped to 4096–65536 MiB; a separate host-RAM budget of a
+quarter of physical RAM, clamped to 4096–16384 MiB, is shared by CPU and DNNL sessions (plus
+OpenVINO when CPU-proxy mode is enabled). On Windows, discrete GPUs size from dedicated VRAM,
+while integrated/UMA adapters (Intel Arc/Iris, AMD APU) also count their shared system-memory
+pool; on a hybrid iGPU plus discrete system the discrete VRAM ceiling wins, and an unknown or
+zero memory reading falls back to the 4096 MiB floor. On UMA the accelerator and host-RAM
+budgets are independent heuristics over the same physical RAM and may both reserve from it;
+admission is a ceiling, not a pre-allocation, and runtime eviction plus process-GPU observation
+are the backstops (a unified UMA memory budget is not modeled). When the size cannot be detected,
+each budget falls back to 4096 MiB. Multi-graph models are admitted against the sum of their
+graph estimates.
 
 ## Per-graph estimate
 
