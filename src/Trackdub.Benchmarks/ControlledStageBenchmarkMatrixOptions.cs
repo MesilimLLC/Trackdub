@@ -24,4 +24,5 @@ public sealed record ControlledStageBenchmarkMatrixOptions
     public ResourceTelemetryBounds ResourceTelemetryBounds { get; init; } = new();
     public bool Mock { get; init; }
     public bool DryRun { get; init; }
+    public string? QualityEvalSetPath { get; init; }
 }

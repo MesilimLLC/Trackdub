@@ -111,6 +111,20 @@ internal static class AcceleratorVramProbe
         if (dedicatedVideoMemory >= IntegratedDedicatedVramThresholdBytes)
             return dedicatedVideoMemory;
 
+        // A zero dedicated reading is the unknown/driver-anomaly signal (the DXGI factory already
+        // skips SOFTWARE/WARP adapters). Do not infer UMA shared memory from it: that would hand a
+        // discrete driver reporting 0 half of system RAM. Return 0 so the caller applies the
+        // historical 4 GiB unknown/floor budget. Real integrated carve-outs (Arc/Iris/APU) report a
+        // positive dedicated aperture/sideport and take the shared system-memory path below.
+        if (dedicatedVideoMemory == 0)
+            return 0;
+
+        // Integrated/UMA (Intel Arc/Iris, AMD APU): the small dedicated carve-out/sideport plus the
+        // shared system-memory pool is the usable memory. DXGI 1.1 DXGI_ADAPTER_DESC1 has no
+        // UMA/integrated flag, so a legacy sub-1 GiB discrete GPU is architecturally indistinguishable
+        // here; such unsupported EP targets are bounded by the 4096 MiB floor/clamp and runtime
+        // eviction/process observation. IDXGIAdapter3 memory-segment groups are the precise future
+        // per-adapter UMA/discrete association if legacy discrete targets become supported.
         return dedicatedVideoMemory + dedicatedSystemMemory + sharedSystemMemory;
     }
 

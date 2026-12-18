@@ -40,6 +40,33 @@ public sealed class SqliteTranscriptRepository(
         return ReadRevision(reader);
     }
 
+    public async Task<TranscriptRevision?> GetRevisionAsync(Guid revisionId, CancellationToken cancellationToken)
+    {
+        await database.InitializeAsync(cancellationToken).ConfigureAwait(false);
+        await using SqliteConnectionLease connectionLease = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        SqliteConnection connection = connectionLease.Connection;
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText =
+            """
+            SELECT id,
+                   project_id,
+                   stage_run_id,
+                   revision_number,
+                   created_at_utc
+            FROM transcript_revisions
+            WHERE id = $revisionId;
+            """;
+        command.Parameters.AddWithValue("$revisionId", revisionId.ToString("D"));
+
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        return ReadRevision(reader);
+    }
+
     public async Task<IReadOnlyList<DomainTranscriptSegment>> GetSegmentsAsync(Guid transcriptRevisionId, CancellationToken cancellationToken)
     {
         await database.InitializeAsync(cancellationToken).ConfigureAwait(false);

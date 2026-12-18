@@ -70,6 +70,18 @@ public sealed record SaveTranscriptEditsRequest(
     Guid TranscriptRevisionId,
     IReadOnlyList<EditedTranscriptSegment> Segments);
 
+/// <summary>
+/// Records a human review decision on one segment of a source transcript revision.
+/// OriginalText is loaded from persistence by SegmentReviewService, never trusted from callers.
+/// </summary>
+public sealed record RecordSegmentReviewRequest(
+    Guid ProjectId,
+    Guid SourceRevisionId,
+    Guid SegmentId,
+    SegmentReviewDecision Decision,
+    string? EditedText = null,
+    Guid? SpeakerId = null);
+
 public sealed record SetTranscriptLanguageRequest(
     string? TranscriptLanguage,
     string? SelectedTranslationTargetLanguage = null);

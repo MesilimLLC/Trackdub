@@ -441,6 +441,8 @@ public static partial class CompositionRoot
         services.TryAddScoped<ITtsCandidateGroupRepository, TtsCandidateGroupRepository>();
         services.TryAddScoped<IVoiceCloneAuditLog, FileSystemVoiceCloneAuditLog>();
         services.TryAddScoped<ISpeakerConsentService, SqliteSpeakerConsentService>();
+        services.TryAddScoped<ISegmentReviewRepository, SqliteSegmentReviewRepository>();
+        services.TryAddScoped<IDatasetExportConsentService, SqliteDatasetExportConsentService>();
         services.TryAddScoped<IScopedConnectionProvider>(sp =>
             new ScopedSqliteConnectionProvider(
                 Path.Join(
