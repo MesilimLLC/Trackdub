@@ -73,34 +73,49 @@ public sealed class BenchmarkModelPathResolver(
             return DiscoverFromDirectory(trimmedReference, candidatePath);
         }
 
+        if (TryDiscoverFromModelStores(trimmedReference) is { } modelStoreResult)
+        {
+            return modelStoreResult;
+        }
+
+        return new BenchmarkModelResolutionResult(
+            trimmedReference,
+            $"missing:{trimmedReference}",
+            [],
+            null,
+            "Model path or scope did not resolve to an ONNX model.");
+    }
+
+    private static BenchmarkModelResolutionResult? TryDiscoverFromModelStores(string reference)
+    {
         foreach (string modelStore in DiscoverModelStores())
         {
-            string scopedCandidate = ExpandToAbsolutePath(Path.Join(modelStore, trimmedReference));
+            string scopedCandidate = ExpandToAbsolutePath(Path.Join(modelStore, reference));
             if (File.Exists(scopedCandidate))
             {
                 return CreateSingleCandidateResult(
-                    trimmedReference,
+                    reference,
                     $"file:{scopedCandidate}",
                     new BenchmarkModelCandidate(
                         CandidateKey: $"file:{scopedCandidate}",
                         DisplayName: Path.GetFileNameWithoutExtension(scopedCandidate),
                         ModelPath: scopedCandidate,
                         VariantAlias: null,
-                        ResolutionNote: $"Resolved model scope '{trimmedReference}' within model store '{modelStore}'."));
+                        ResolutionNote: $"Resolved model scope '{reference}' within model store '{modelStore}'."));
             }
 
             if (Directory.Exists(scopedCandidate))
             {
-                return DiscoverFromDirectory(trimmedReference, scopedCandidate);
+                return DiscoverFromDirectory(reference, scopedCandidate);
             }
 
-            string[] aliasDirectories = FindScopedDirectories(modelStore, trimmedReference)
+            string[] aliasDirectories = FindScopedDirectories(modelStore, reference)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
             if (aliasDirectories.Length == 1)
             {
-                return DiscoverFromDirectory(trimmedReference, aliasDirectories[0]);
+                return DiscoverFromDirectory(reference, aliasDirectories[0]);
             }
 
             if (aliasDirectories.Length > 1)
@@ -110,20 +125,106 @@ public sealed class BenchmarkModelPathResolver(
                     .ToArray();
 
                 return new BenchmarkModelResolutionResult(
-                    trimmedReference,
-                    $"alias:{trimmedReference}",
+                    reference,
+                    $"alias:{reference}",
                     [],
                     null,
-                    $"Model scope '{trimmedReference}' is ambiguous within '{modelStore}'. Specify one of: {string.Join(", ", candidates)}.");
+                    $"Model scope '{reference}' is ambiguous within '{modelStore}'. Specify one of: {string.Join(", ", candidates)}.");
             }
         }
 
+        return null;
+    }
+
+    private static BenchmarkModelResolutionResult? TryDiscoverManifestFromModelStores(
+        string reference,
+        BundledModelManifestEntry entry)
+    {
+        string modelDirectoryName = Path.GetFileName(entry.RootDirectory);
+        if (string.IsNullOrWhiteSpace(modelDirectoryName))
+        {
+            return null;
+        }
+
+        foreach (string modelStore in DiscoverModelStores())
+        {
+            BenchmarkModelResolutionResult[] matches = FindScopedDirectories(modelStore, modelDirectoryName)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(directory => DiscoverManifestFromDirectory(reference, directory, entry))
+                .Where(result => result.Candidates.Count > 0)
+                .ToArray();
+
+            if (matches.Length == 1)
+            {
+                return matches[0];
+            }
+
+            if (matches.Length > 1)
+            {
+                return new BenchmarkModelResolutionResult(
+                    reference,
+                    $"manifest-store:{entry.ModelId}",
+                    [],
+                    null,
+                    $"Manifest model '{entry.ModelId}' has multiple local model-store directories named '{modelDirectoryName}'.");
+            }
+        }
+
+        return null;
+    }
+
+    private static BenchmarkModelResolutionResult DiscoverManifestFromDirectory(
+        string reference,
+        string modelRootDirectory,
+        BundledModelManifestEntry entry)
+    {
+        var candidates = new List<BenchmarkModelCandidate>();
+        if (TryMapManifestPathToCache(
+                modelRootDirectory,
+                entry.RootDirectory,
+                entry.DefaultBenchmarkEntryPath,
+                out string defaultEntryPath))
+        {
+            candidates.Add(new BenchmarkModelCandidate(
+                CandidateKey: "variant:default",
+                DisplayName: $"{entry.ModelId} (default)",
+                ModelPath: defaultEntryPath,
+                VariantAlias: "default",
+                ResolutionNote: $"Resolved manifest entry '{reference}' in model store using the declared default path.",
+                RootDirectory: modelRootDirectory));
+        }
+
+        foreach (BundledModelManifestVariant variant in entry.Variants)
+        {
+            if (variant.Alias.Equals("default", StringComparison.OrdinalIgnoreCase)
+                || !TryMapManifestPathToCache(
+                    modelRootDirectory,
+                    entry.RootDirectory,
+                    variant.EntryPath,
+                    out string variantEntryPath))
+            {
+                continue;
+            }
+
+            candidates.Add(new BenchmarkModelCandidate(
+                CandidateKey: $"variant:{variant.Alias}",
+                DisplayName: $"{entry.ModelId}@{variant.Alias}",
+                ModelPath: variantEntryPath,
+                VariantAlias: variant.Alias,
+                ResolutionNote: $"Resolved manifest variant '{variant.Alias}' for '{reference}' in model store.",
+                RootDirectory: modelRootDirectory));
+        }
+
+        string? defaultCandidateKey = candidates.Any(candidate =>
+                candidate.CandidateKey.Equals("variant:default", StringComparison.OrdinalIgnoreCase))
+            ? "variant:default"
+            : SelectDefaultCandidateKey(candidates);
+
         return new BenchmarkModelResolutionResult(
-            trimmedReference,
-            $"missing:{trimmedReference}",
-            [],
-            null,
-            "Model path or scope did not resolve to an ONNX model.");
+            reference,
+            $"manifest-store:{entry.ModelId}",
+            candidates,
+            defaultCandidateKey);
     }
 
     public BenchmarkModelCandidate ResolveSingle(
@@ -256,6 +357,14 @@ public sealed class BenchmarkModelPathResolver(
             if (cacheResult is not null)
             {
                 result = cacheResult;
+                return true;
+            }
+
+            // Published manifests may be present without the repo's local model files. Preserve
+            // model-store discovery when neither the manifest nor configured cache resolves them.
+            if (TryDiscoverManifestFromModelStores(reference, defaultResolution!.Entry) is { } modelStoreResult)
+            {
+                result = modelStoreResult;
                 return true;
             }
 

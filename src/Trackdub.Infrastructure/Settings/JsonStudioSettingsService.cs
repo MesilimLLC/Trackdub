@@ -44,6 +44,37 @@ public sealed class JsonStudioSettingsService(
         }
     }
 
+    /// <summary>
+    /// Atomically reads, modifies, and publishes settings while holding the shared settings file
+    /// lock across the whole operation. Use this for read-modify-write updates (such as license
+    /// acceptance) so concurrent processes cannot overwrite each other's changes.
+    /// </summary>
+    public async Task<StudioSettings> UpdateAsync(
+        Func<StudioSettings, StudioSettings> update,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+
+        using FileStream saveLock = await LocalModelCacheRecordStore.AcquireFileLockAsync(
+            storagePaths.SettingsPath + ".lock", cancellationToken).ConfigureAwait(false);
+        Directory.CreateDirectory(storagePaths.RootDirectory);
+
+        StudioSettings current = await LoadAsync(cancellationToken).ConfigureAwait(false);
+        StudioSettings proposed = update(current);
+        if (ReferenceEquals(current, proposed))
+        {
+            return current;
+        }
+
+        StudioSettings updated = Normalize(proposed);
+        updated = updated with
+        {
+            DefaultModelCacheDirectory = ResolveSavedModelCacheDirectory(updated.DefaultModelCacheDirectory),
+        };
+        await SaveUnderLockAsync(updated, cancellationToken).ConfigureAwait(false);
+        return updated;
+    }
+
     private async Task<StudioSettings> LoadAndPublishAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(storagePaths.SettingsPath))
@@ -84,8 +115,12 @@ public sealed class JsonStudioSettingsService(
         // interleave: each publishes its own content after its matching migration.
         using FileStream saveLock = await LocalModelCacheRecordStore.AcquireFileLockAsync(
             storagePaths.SettingsPath + ".lock", cancellationToken).ConfigureAwait(false);
-        Directory.CreateDirectory(storagePaths.RootDirectory);
+        await SaveUnderLockAsync(normalized, cancellationToken).ConfigureAwait(false);
+    }
 
+    private async Task SaveUnderLockAsync(StudioSettings normalized, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(storagePaths.RootDirectory);
         string tempPath = $"{storagePaths.SettingsPath}.{Guid.NewGuid():N}.tmp";
         try
         {
@@ -146,20 +181,18 @@ public sealed class JsonStudioSettingsService(
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectName);
 
-        StudioSettings current = await LoadAsync(cancellationToken).ConfigureAwait(false);
         string normalizedPath = Path.GetFullPath(projectPath);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         RecentProjectEntry entry = new(projectName.Trim(), normalizedPath, now);
 
-        RecentProjectEntry[] updatedRecentProjects =
-            [entry, .. current.RecentProjects
-                .Where(candidate => !string.Equals(candidate.ProjectPath, normalizedPath, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(candidate => candidate.LastOpenedAtUtc)
-                .Take(RecentProjectLimit - 1)];
-
-        StudioSettings updated = Normalize(current with { RecentProjects = updatedRecentProjects });
-        await SaveAsync(updated, cancellationToken).ConfigureAwait(false);
-        return updated;
+        return await UpdateAsync(current => current with
+        {
+            RecentProjects =
+                [entry, .. current.RecentProjects
+                    .Where(candidate => !string.Equals(candidate.ProjectPath, normalizedPath, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(candidate => candidate.LastOpenedAtUtc)
+                    .Take(RecentProjectLimit - 1)],
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     private static StudioSettings Normalize(StudioSettings settings)
