@@ -72,13 +72,42 @@ public sealed record ProjectPipelineSettings
 /// </summary>
 public sealed record SegmentStageRunMap(
     IReadOnlyDictionary<int, Guid>? Translation = null,
-    IReadOnlyDictionary<int, Guid>? Asr = null)
+    IReadOnlyDictionary<int, Guid>? Asr = null,
+    Guid? AsrTranscriptRevisionId = null,
+    IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, Guid>>? AsrByTranscriptRevision = null)
 {
+    public IReadOnlyDictionary<int, Guid>? GetAsrForRevision(Guid transcriptRevisionId)
+    {
+        if (transcriptRevisionId == Guid.Empty)
+        {
+            return null;
+        }
+
+        if (AsrTranscriptRevisionId == transcriptRevisionId && Asr is not null)
+        {
+            return Asr;
+        }
+
+        return AsrByTranscriptRevision is not null &&
+            AsrByTranscriptRevision.TryGetValue(transcriptRevisionId, out IReadOnlyDictionary<int, Guid>? revisionMap)
+                ? revisionMap
+                : null;
+    }
+
+    public bool HasAsrMapForRevision(Guid transcriptRevisionId) =>
+        transcriptRevisionId != Guid.Empty &&
+        ((AsrTranscriptRevisionId == transcriptRevisionId && Asr is not null) ||
+            (AsrByTranscriptRevision is not null && AsrByTranscriptRevision.ContainsKey(transcriptRevisionId)));
+
     public SegmentStageRunMap Normalize() =>
         this with
         {
             Translation = NormalizeMap(Translation),
             Asr = NormalizeMap(Asr),
+            AsrTranscriptRevisionId = AsrTranscriptRevisionId is Guid revisionId && revisionId != Guid.Empty
+                ? revisionId
+                : null,
+            AsrByTranscriptRevision = NormalizeRevisionMaps(AsrByTranscriptRevision),
         };
 
     private static IReadOnlyDictionary<int, Guid>? NormalizeMap(IReadOnlyDictionary<int, Guid>? map)
@@ -91,6 +120,22 @@ public sealed record SegmentStageRunMap(
         Dictionary<int, Guid> normalized = map
             .Where(static pair => pair.Key >= 0 && pair.Value != Guid.Empty)
             .ToDictionary(static pair => pair.Key, static pair => pair.Value);
+        return normalized.Count == 0 ? null : normalized;
+    }
+
+    private static IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, Guid>>? NormalizeRevisionMaps(
+        IReadOnlyDictionary<Guid, IReadOnlyDictionary<int, Guid>>? maps)
+    {
+        if (maps is null || maps.Count == 0)
+        {
+            return null;
+        }
+
+        Dictionary<Guid, IReadOnlyDictionary<int, Guid>> normalized = maps
+            .Where(static pair => pair.Key != Guid.Empty)
+            .Select(static pair => (pair.Key, Map: NormalizeMap(pair.Value)))
+            .Where(static pair => pair.Map is not null)
+            .ToDictionary(static pair => pair.Key, static pair => pair.Map!);
         return normalized.Count == 0 ? null : normalized;
     }
 }

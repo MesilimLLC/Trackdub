@@ -776,6 +776,9 @@ public sealed partial class TranscriptProjectServiceTests : IDisposable
         public Task<TranscriptRevision?> GetCurrentRevisionAsync(Guid projectId, CancellationToken cancellationToken) =>
             Task.FromResult(Revisions.Where(revision => revision.ProjectId == projectId).OrderByDescending(revision => revision.RevisionNumber).FirstOrDefault());
 
+        public Task<TranscriptRevision?> GetRevisionAsync(Guid revisionId, CancellationToken cancellationToken) =>
+            Task.FromResult(Revisions.FirstOrDefault(revision => revision.Id == revisionId));
+
         public Task<IReadOnlyList<TranscriptSegment>> GetSegmentsAsync(Guid transcriptRevisionId, CancellationToken cancellationToken) =>
             Task.FromResult(SegmentsByRevisionId.TryGetValue(transcriptRevisionId, out IReadOnlyList<TranscriptSegment>? segments)
                 ? segments

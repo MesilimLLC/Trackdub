@@ -155,3 +155,35 @@ The controlled TTS path still stopped in prerequisite preparation: the MADLAD tr
 The local 0.6B bundle exercises lazy lookup-table reads but has no code-predictor projection weights, so it cannot exercise the projected-table cache write or fresh-process cache hit. The 1.7B CustomVoice bundle (36 files, 13.82 GB) was downloaded and every file matched the pinned manifest hashes. A hard-pinned CUDA attempt still failed admission before creating a session: “Graphs held together by one synthesis need ~18002 MB across 4 graph(s) on accelerator device 0, which exceeds its admission budget of 9170 MB.” The RTX 5070 reports 12,227 MiB total, so raising the budget to physical capacity would not fit the set. There is no 1.7B GPU sample, and the projected-table cache write/hit remains unverified on GPU. The attempt is retained as `17b-gpu.jsonl` from `tts-bench --model qwen3-tts-1.7b-customvoice --provider cuda`. The focused comparison is for one sentence and preset voice; the end-to-end run uses the fixture two-sentence license speech. Neither is model-wide quality evidence, a decode-only speedup, or an isolated estimate of each change. OS/driver caches were not cleared; generated lengths can vary because the sampler is stochastic. No remote inference, cloud resources, or CPU TTS results were used.
 
 Raw stage evidence JSON, per-process TTS JSONL, phase/diagnostic logs, WAVs, validation helper patches, and `benchmark-build-sha256.txt` are retained in the machine-local `Trackdub/qwen-rtx-20261210` artifact directory.
+
+## Evidence schema v3, 2026-12-18
+
+Schema v3 adds the optional typed `Quality` block (`BenchmarkQualityEvidence`) to `BenchmarkEvidenceReport`: the eval set id and SHA-256, aggregate WER/CER/chrF scores with optional baseline deltas, and per-fixture results. New reports default to schema v3; readers accept v1, v2, and v3, and saving a loaded older report preserves its version. `Sanitize` scrubs every quality string field (eval set id, fixture ids and hashes) before persisting, so no local paths leak into `benchmark-reports/*.json`.
+
+## Quality eval set, 2026-12-18
+
+`quality-eval` evaluates a JSON manifest of fixtures with reference transcripts/translations
+and per-profile results (baseline/challenger). It computes WER/CER (ASR) and chrF (translation)
+with pure C# metrics, writes JSONL results, and emits a schema-v3 `BenchmarkEvidenceReport`
+carrying the typed `Quality` block: eval set id + manifest SHA-256, aggregate scores and
+challenger-vs-baseline deltas, and per-fixture results with audio hashes when the media is
+present. The checked-in starter set at `tests/Fixtures/quality-eval/` reuses the CC0
+`cloud-poc` speech fixture and authored references; COMET/DNSMOS remain a deferred opt-in
+dev-tooling lane.
+
+## Controlled matrix quality scoring, 2026-12-18
+
+`controlled-matrix` accepts `--quality-eval-set <manifest.json>`. Before the stage loop the
+runner loads the manifest and its SHA-256; iteration fixtures are matched to manifest entries
+by audio content hash. After every completed non-mock, non-dry-run ASR or translation stage
+run, the runner opens the last iteration's project database
+(`<stageOutput>/projects/<reportId>/run_<RunCount>/project.trackdub/trackdub.db`) and scores the current transcript
+revision (WER/CER) or the current translation revision for the run's target language (chrF)
+against the matched fixture references. Scores attach to the stage evidence as the typed
+`BenchmarkQualityEvidence` block. Stages that are not quality-scorable (TTS, separation,
+mock/dry-run) or whose outputs are unavailable (missing database, missing revision, missing
+reference) leave `Quality` null — an absent score is reported as absent, never as zero.
+
+The opt-in `.github/workflows/quality-eval.yml` dispatch runs the checked-in starter eval set
+on ubuntu-latest behind the `TRACKDUB_QUALITY_EVAL` repository variable; it never runs on
+pull requests and needs no model downloads (pure text metrics).

@@ -119,7 +119,9 @@ public static class HeadlessPersistedEpLicenses
             return;
         }
 
-        await disk.SaveAsync(markAccepted(current), cancellationToken).ConfigureAwait(false);
+        await disk.UpdateAsync(
+            settings => isAccepted(settings) ? settings : markAccepted(settings),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static JsonStudioSettingsService CreateDiskStore(IAppStoragePaths storagePaths) =>

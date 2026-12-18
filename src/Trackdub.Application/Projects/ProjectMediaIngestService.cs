@@ -288,14 +288,19 @@ public sealed class ProjectMediaIngestService(
             throw new InvalidOperationException("Project database does not contain a project record.");
         }
 
-        ProjectManifest? existingManifest = await artifactStore.ReadJsonAsync<ProjectManifest>(
-            ProjectArtifactPaths.ManifestRelativePath,
-            cancellationToken).ConfigureAwait(false);
-        ProjectManifest manifest = existingManifest ?? ProjectManifest.FromProject(project);
-
-        await artifactStore.WriteJsonAsync(
-            ProjectArtifactPaths.ManifestRelativePath,
-            manifest.WithUiSettings(uiSettings),
+        ProjectUiSettings? requestedSettings = uiSettings?.Normalize();
+        await ProjectManifestUpdateLock.UpdateAsync(
+            artifactStore,
+            project,
+            transcriptLanguage: null,
+            manifest =>
+            {
+                SegmentStageRunMap? latestStageRuns = manifest.UiSettings?.SegmentStageRuns;
+                ProjectUiSettings? mergedSettings = requestedSettings is null
+                    ? latestStageRuns is null ? null : new ProjectUiSettings(SegmentStageRuns: latestStageRuns)
+                    : requestedSettings with { SegmentStageRuns = latestStageRuns };
+                return manifest.WithUiSettings(mergedSettings);
+            },
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -638,10 +643,6 @@ public sealed class ProjectMediaIngestService(
         }
 
         TrackdubProject originalProject = project;
-        ProjectManifest? existingManifest = await artifactStore.ReadJsonAsync<ProjectManifest>(
-            ProjectArtifactPaths.ManifestRelativePath,
-            cancellationToken).ConfigureAwait(false);
-
         string projectName = request.ProjectName.Trim();
         if (!string.Equals(project.Name, projectName, StringComparison.Ordinal))
         {
@@ -652,9 +653,11 @@ public sealed class ProjectMediaIngestService(
             };
         }
 
-        await artifactStore.WriteJsonAsync(
-            ProjectArtifactPaths.ManifestRelativePath,
-            ProjectManifest.FromProject(project, existingManifest?.TranscriptLanguage, existingManifest?.UiSettings),
+        await ProjectManifestUpdateLock.UpdateAsync(
+            artifactStore,
+            project,
+            transcriptLanguage: null,
+            manifest => ProjectManifest.FromProject(project, manifest.TranscriptLanguage, manifest.UiSettings),
             cancellationToken).ConfigureAwait(false);
 
         if (string.Equals(originalProject.Name, project.Name, StringComparison.Ordinal))
@@ -668,9 +671,11 @@ public sealed class ProjectMediaIngestService(
         }
         catch
         {
-            await artifactStore.WriteJsonAsync(
-                ProjectArtifactPaths.ManifestRelativePath,
-                existingManifest ?? ProjectManifest.FromProject(originalProject),
+            await ProjectManifestUpdateLock.UpdateAsync(
+                artifactStore,
+                originalProject,
+                transcriptLanguage: null,
+                manifest => ProjectManifest.FromProject(originalProject, manifest.TranscriptLanguage, manifest.UiSettings),
                 CancellationToken.None).ConfigureAwait(false);
             throw;
         }

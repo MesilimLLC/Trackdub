@@ -31,6 +31,12 @@ public sealed class ControlledDubbingBenchmarkRunner : IDisposable
     private HeadlessDubbingHost? _warmHost;
     private string? _warmHostKey;
 
+    /// <summary>
+    /// Project root of the most recent run (&lt;output&gt;/projects/&lt;reportId&gt;), exposed so
+    /// matrix callers can locate per-iteration project databases without guessing report ids.
+    /// </summary>
+    internal string? LastProjectRoot { get; private set; }
+
     public ControlledDubbingBenchmarkRunner(
         IBenchmarkEvidenceRepository? history = null,
         Action<IServiceCollection>? serviceConfigurator = null)
@@ -55,6 +61,11 @@ public sealed class ControlledDubbingBenchmarkRunner : IDisposable
         _warmHostKey = null;
     }
 
+    internal Task SaveEnrichedEvidenceAsync(
+        BenchmarkEvidenceReport report,
+        CancellationToken cancellationToken) =>
+        _history.SaveAsync(report, cancellationToken);
+
     public async Task<BenchmarkEvidenceReport> RunAsync(
         ControlledDubbingBenchmarkOptions options,
         CancellationToken cancellationToken = default)
@@ -63,6 +74,7 @@ public sealed class ControlledDubbingBenchmarkRunner : IDisposable
         string? stage = ResolveStage(options.Stage);
         ValidateOptions(options);
         var context = new BenchmarkRunContext(options, stage, Guid.NewGuid(), _monitorFactory);
+        LastProjectRoot = context.ProjectRoot;
         try
         {
             await PrepareHostAsync(context, options, cancellationToken).ConfigureAwait(false);
