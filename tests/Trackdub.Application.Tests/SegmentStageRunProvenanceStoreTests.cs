@@ -135,6 +135,56 @@ public sealed class SegmentStageRunProvenanceStoreTests
     }
 
     [Fact]
+    public void Legacy_asr_map_does_not_overwrite_an_existing_historical_revision_map()
+    {
+        Guid sourceRevision = Guid.NewGuid();
+        Guid nextRevision = Guid.NewGuid();
+        Guid editedRevision = Guid.NewGuid();
+        Guid historicalRun = Guid.NewGuid();
+        Guid legacyRun = Guid.NewGuid();
+        Guid partialRun = Guid.NewGuid();
+        var historicalMap = new Dictionary<int, Guid> { [0] = historicalRun, [1] = historicalRun };
+        ProjectUiSettings mixedSettings = new(
+            SegmentStageRuns: new SegmentStageRunMap(
+                Asr: new Dictionary<int, Guid> { [0] = legacyRun, [1] = legacyRun },
+                AsrByTranscriptRevision: new Dictionary<Guid, IReadOnlyDictionary<int, Guid>>
+                {
+                    [sourceRevision] = historicalMap,
+                }));
+
+        ProjectUiSettings partial = SegmentStageRunProvenanceStore.RecordAsrRuns(
+            mixedSettings,
+            [0, 1],
+            new HashSet<int> { 0 },
+            partialRun,
+            transcriptRevisionId: nextRevision,
+            sourceTranscriptRevisionId: sourceRevision);
+        SegmentStageRunMap partialMap = partial.SegmentStageRuns!;
+        Assert.Equal(historicalRun, partialMap.GetAsrForRevision(sourceRevision)![0]);
+        Assert.Equal(historicalRun, partialMap.GetAsrForRevision(nextRevision)![1]);
+
+        TranscriptSegment[] sourceSegments =
+        [
+            TranscriptSegment.Create(sourceRevision, 0, 0, 1, "one"),
+            TranscriptSegment.Create(sourceRevision, 1, 1, 2, "two"),
+        ];
+        TranscriptSegment[] revisedSegments =
+        [
+            TranscriptSegment.Create(editedRevision, 0, 0, 1, "one"),
+            TranscriptSegment.Create(editedRevision, 1, 1, 2, "two"),
+        ];
+        ProjectUiSettings edited = SegmentStageRunProvenanceStore.RecordEditedRevision(
+            mixedSettings,
+            sourceRevision,
+            editedRevision,
+            sourceSegments,
+            revisedSegments);
+        SegmentStageRunMap editedMap = edited.SegmentStageRuns!;
+        Assert.Equal(historicalRun, editedMap.GetAsrForRevision(sourceRevision)![0]);
+        Assert.Equal(historicalRun, editedMap.GetAsrForRevision(editedRevision)![1]);
+    }
+
+    [Fact]
     public void RecordEditedRevision_preserves_zero_duration_segment_provenance_conservatively()
     {
         Guid sourceRevision = Guid.NewGuid();

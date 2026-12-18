@@ -75,7 +75,7 @@ public static class SegmentStageRunProvenanceStore
         if (sourceTranscriptRevisionId is Guid knownSourceRevisionId &&
             map.AsrTranscriptRevisionId is null && map.Asr is { Count: > 0 } legacyAsr)
         {
-            revisionMaps[knownSourceRevisionId] = new Dictionary<int, Guid>(legacyAsr);
+            revisionMaps.TryAdd(knownSourceRevisionId, new Dictionary<int, Guid>(legacyAsr));
         }
         Dictionary<int, Guid> asr = sourceAsr is not null
             ? sourceAsr.Where(pair => validIndices.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value)
@@ -135,10 +135,6 @@ public static class SegmentStageRunProvenanceStore
 
         Dictionary<Guid, IReadOnlyDictionary<int, Guid>> revisionMaps = GetRevisionMapsWithCurrentSnapshot(map);
         revisionMaps[sourceTranscriptRevisionId] = new Dictionary<int, Guid>(sourceAsr);
-        if (map.AsrTranscriptRevisionId is null && map.Asr is { Count: > 0 } legacyAsr)
-        {
-            revisionMaps[sourceTranscriptRevisionId] = new Dictionary<int, Guid>(legacyAsr);
-        }
         var revisedAsr = new Dictionary<int, Guid>();
         foreach (TranscriptSegment revisedSegment in revisedSegments)
         {

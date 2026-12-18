@@ -371,7 +371,7 @@ public sealed class QualityEvalRunner
     {
         string directory = Path.GetDirectoryName(destinationPath) ?? Environment.CurrentDirectory;
         Directory.CreateDirectory(directory);
-        string tempPath = Path.Join(directory, $".{Path.GetFileName(destinationPath)}.{Guid.NewGuid():N}.tmp");
+        string tempPath = Path.Join(directory, $".quality-eval-{Guid.NewGuid():N}.tmp");
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
