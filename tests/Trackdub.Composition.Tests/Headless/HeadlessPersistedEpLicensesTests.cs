@@ -56,6 +56,32 @@ public sealed class HeadlessPersistedEpLicensesTests : IDisposable
     }
 
     [Fact]
+    public async Task Persist_already_accepted_license_does_not_require_writable_lock_file()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var paths = new TrackdubStoragePaths(
+            new TrackdubStorageOptions(_root, _root, SharedAssetRoot: null, IsPortable: false));
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        await HeadlessPersistedEpLicenses.PersistAmdGpuAcceptanceAsync(paths, cancellationToken);
+
+        string settingsLockPath = paths.SettingsPath + ".lock";
+        FileAttributes originalAttributes = File.GetAttributes(settingsLockPath);
+        File.SetAttributes(settingsLockPath, originalAttributes | FileAttributes.ReadOnly);
+        try
+        {
+            await HeadlessPersistedEpLicenses.PersistAmdGpuAcceptanceAsync(paths, cancellationToken);
+        }
+        finally
+        {
+            File.SetAttributes(settingsLockPath, originalAttributes);
+        }
+    }
+
+    [Fact]
     public async Task PersistNvidiaLicense_survives_a_fresh_headless_load()
     {
         var paths = new TrackdubStoragePaths(

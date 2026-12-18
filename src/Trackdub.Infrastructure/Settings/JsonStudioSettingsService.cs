@@ -181,20 +181,18 @@ public sealed class JsonStudioSettingsService(
         ArgumentException.ThrowIfNullOrWhiteSpace(projectPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(projectName);
 
-        StudioSettings current = await LoadAsync(cancellationToken).ConfigureAwait(false);
         string normalizedPath = Path.GetFullPath(projectPath);
         DateTimeOffset now = DateTimeOffset.UtcNow;
         RecentProjectEntry entry = new(projectName.Trim(), normalizedPath, now);
 
-        RecentProjectEntry[] updatedRecentProjects =
-            [entry, .. current.RecentProjects
-                .Where(candidate => !string.Equals(candidate.ProjectPath, normalizedPath, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(candidate => candidate.LastOpenedAtUtc)
-                .Take(RecentProjectLimit - 1)];
-
-        StudioSettings updated = Normalize(current with { RecentProjects = updatedRecentProjects });
-        await SaveAsync(updated, cancellationToken).ConfigureAwait(false);
-        return updated;
+        return await UpdateAsync(current => current with
+        {
+            RecentProjects =
+                [entry, .. current.RecentProjects
+                    .Where(candidate => !string.Equals(candidate.ProjectPath, normalizedPath, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(candidate => candidate.LastOpenedAtUtc)
+                    .Take(RecentProjectLimit - 1)],
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     private static StudioSettings Normalize(StudioSettings settings)

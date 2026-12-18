@@ -76,6 +76,39 @@ public sealed class BenchmarkModelPathResolverTests
     }
 
     [Fact]
+    public void Discover_ManifestAliasFallsBackToLocalModelStoreWhenPublishedEntryIsAbsent()
+    {
+        BundledModelManifestEntry kokoroTemplate = LoadDefaultManifestRegistry().Entries.Single(entry =>
+            entry.ModelId.Equals("onnx-community/Kokoro-82M-v1.0-ONNX", StringComparison.OrdinalIgnoreCase));
+        string localRoot = Path.Join(AppContext.BaseDirectory, "models", "kokoro-onnx");
+        SeedKokoroModelLayout(localRoot, includeVoices: false);
+        string missingPublishedRoot = Path.Join(Path.GetTempPath(), $"trackdub-published-kokoro-{Guid.NewGuid():N}");
+        BundledModelManifestEntry publishedEntry = kokoroTemplate with
+        {
+            RootDirectory = missingPublishedRoot,
+            DefaultBenchmarkEntryPath = Path.Join(missingPublishedRoot, "onnx", "model.onnx"),
+            Variants = [],
+        };
+
+        try
+        {
+            BundledModelManifestRegistry registry = BundledModelManifestRegistry.CreateForTests(
+                "published-kokoro-manifest",
+                [publishedEntry]);
+            var resolver = new BenchmarkModelPathResolver(registry);
+
+            BenchmarkModelResolutionResult result = resolver.Discover("kokoro-onnx");
+
+            Assert.Single(result.Candidates);
+            Assert.Equal(Path.Join(localRoot, "onnx", "model.onnx"), result.Candidates[0].ModelPath);
+        }
+        finally
+        {
+            DeleteDirectory(localRoot);
+        }
+    }
+
+    [Fact]
     public void ResolveSingle_ManifestKokoroRootDirectoryPrefersCacheRootWithVoices()
     {
         BundledModelManifestEntry kokoroTemplate = LoadDefaultManifestRegistry().Entries.Single(entry =>

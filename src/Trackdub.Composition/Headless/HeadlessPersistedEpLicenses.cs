@@ -113,6 +113,12 @@ public static class HeadlessPersistedEpLicenses
     {
         ArgumentNullException.ThrowIfNull(storagePaths);
         JsonStudioSettingsService disk = CreateDiskStore(storagePaths);
+        StudioSettings current = await disk.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (isAccepted(current))
+        {
+            return;
+        }
+
         await disk.UpdateAsync(
             settings => isAccepted(settings) ? settings : markAccepted(settings),
             cancellationToken).ConfigureAwait(false);
