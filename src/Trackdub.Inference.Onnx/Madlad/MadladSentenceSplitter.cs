@@ -18,13 +18,18 @@ internal static partial class MadladSentenceSplitter
         "a.m.", "p.m.", "mme.", "mlle.", "mm.", "sra.", "srta.", "dra.", "lic.", "ing.", "sres.", "z.b.", "bzw.", "nr.", "ca.",
     };
 
-    private static readonly HashSet<string> LabelWords = new(StringComparer.OrdinalIgnoreCase)
+    // Function words that open a sentence but are not surnames. They are a closed class, unlike the nouns that
+    // can carry a letter label; a word missing here only leaves two sentences in one piece.
+    private static readonly HashSet<string> SentenceOpeners = new(StringComparer.OrdinalIgnoreCase)
     {
-        "plan", "option", "section", "answer", "part", "group", "type", "class", "appendix", "figure", "table",
-        "step", "grade", "exhibit", "vitamin", "hepatitis", "point", "item", "level", "team", "phase", "room",
+        "a", "an", "the", "this", "that", "these", "those", "there", "here", "it", "its", "i", "we", "you", "he", "she",
+        "they", "my", "our", "your", "his", "her", "their", "now", "then", "so", "and", "but", "or", "if", "when", "while",
+        "because", "after", "before", "as", "at", "in", "on", "for", "from", "with", "to", "by", "of", "what", "why",
+        "how", "who", "where", "which", "is", "are", "was", "were", "do", "does", "did", "can", "could", "would", "should",
+        "let's", "it's", "that's", "we're", "i'm", "you're", "they're", "there's", "what's", "yes", "no", "not", "also", "however", "next",
+        "el", "la", "los", "las", "un", "una", "y", "pero", "ahora", "entonces", "es", "si", "en", "por", "para", "esto", "eso",
+        "le", "les", "une", "et", "mais", "il", "elle", "nous", "vous", "ils", "elles", "ce", "maintenant", "puis", "je",
     };
-
-    private static readonly HashSet<string> NameIntroducers = new(StringComparer.OrdinalIgnoreCase) { "by", "with" };
 
     private static readonly char[] ClosingPunctuation = ['"', '\'', '”', '’', '»', '」', '』', '）', ')', ']'];
     private static readonly char[] OpeningPunctuation = ['"', '\'', '“', '‘', '«', '「', '『', '（', '(', '['];
@@ -48,16 +53,15 @@ internal static partial class MadladSentenceSplitter
 
         var pieces = new List<string>();
         var current = string.Empty;
-        foreach (string raw in ReattachClosingQuotes(Boundary().Split(text.Trim())))
+        string[] parts = [.. ReattachClosingQuotes(Boundary().Split(text.Trim()))
+            .Select(static raw => raw.Trim())
+            .Where(static raw => raw.Length > 0)];
+        for (int i = 0; i < parts.Length; i++)
         {
-            string part = raw.Trim();
-            if (part.Length == 0)
-            {
-                continue;
-            }
-
+            string part = parts[i];
+            string next = i + 1 < parts.Length ? parts[i + 1] : string.Empty;
             current = current.Length == 0 ? part : current + Separator(current, part) + part;
-            if (!EndsWithAbbreviation(current) && current.Length >= MinLength(current))
+            if (!EndsWithAbbreviation(current, next) && current.Length >= MinLength(current))
             {
                 pieces.Add(current);
                 current = string.Empty;
@@ -115,7 +119,7 @@ internal static partial class MadladSentenceSplitter
     {
         for (int i = 1; i < parts.Length; i++)
         {
-            while (parts[i].Length > 0 && ClosesPrevious(parts[i - 1], parts[i][0]))
+            while (parts[i].Length > 0 && ClosesPrevious(string.Concat(parts[..i]), parts[i][0]))
             {
                 parts[i - 1] += parts[i][0];
                 parts[i] = parts[i][1..];
@@ -125,13 +129,30 @@ internal static partial class MadladSentenceSplitter
         return parts;
     }
 
-    private static bool ClosesPrevious(string previous, char next) => next switch
+    // A quotation can span several sentences, so "preceding" is all the text before the quote.
+    private static bool ClosesPrevious(string preceding, char next) => next switch
     {
-        '"' or '\'' => previous.TrimEnd(ClosingPunctuation) is [.., '。' or '！' or '？']
-            && previous.Count(c => c == next) % 2 == 1,
+        '"' or '\'' => preceding.TrimEnd(ClosingPunctuation) is [.., '。' or '！' or '？']
+            && CountQuotes(preceding, next) % 2 == 1,
         '”' or '’' or '」' or '』' or '）' or ')' => true,
         _ => false,
     };
+
+    private static int CountQuotes(string value, char quote)
+    {
+        int count = 0;
+        for (int i = 0; i < value.Length; i++)
+        {
+            bool apostrophe = quote == '\'' && i > 0 && i + 1 < value.Length
+                && char.IsAsciiLetter(value[i - 1]) && char.IsAsciiLetter(value[i + 1]);
+            if (value[i] == quote && !apostrophe)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
 
     private static string Separator(string left, string right)
     {
@@ -144,25 +165,19 @@ internal static partial class MadladSentenceSplitter
 
     private static bool IsUnspacedChar(char c) => c is (>= '\u3000' and <= '\u9fff') or (>= '\uff00' and <= '\uffef');
 
-    private static bool EndsWithAbbreviation(string value)
+    private static bool EndsWithAbbreviation(string value, string next)
     {
-        string[] words = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        string last = words[^1].TrimStart(OpeningPunctuation);
-
-        // "M." is the French title, which follows ordinary lowercase words.
-        return NonTerminalAbbreviations.Contains(last)
-            || last == "M."
-            || (IsSingleLetter(last) && words.Length > 1 && IsNameContext(words[^2].TrimStart(OpeningPunctuation)));
+        string last = value[(value.LastIndexOf(' ') + 1)..].TrimStart(OpeningPunctuation);
+        return NonTerminalAbbreviations.Contains(last) || (IsSingleLetter(last) && !OpensSentence(next));
     }
 
     private static bool IsSingleLetter(string word) => word.Length == 2 && char.IsUpper(word[0]) && word[1] == '.';
 
-    // A single letter is an initial after part of a name ("John F.", "J. K.", "by J."), and otherwise a label
-    // that can end a sentence ("the answer is A.", "Plan B.").
-    private static bool IsNameContext(string previousWord) =>
-        IsSingleLetter(previousWord)
-        || NameIntroducers.Contains(previousWord)
-        || (char.IsUpper(previousWord.FirstOrDefault())
-            && char.IsLetter(previousWord[^1])
-            && !LabelWords.Contains(previousWord));
+    // Tells a label that ends a sentence ("Plan B. Then...") from an initial or the French title "M.", which are
+    // followed by a name.
+    private static bool OpensSentence(string next)
+    {
+        string first = next.Split(' ', 2)[0].TrimStart(OpeningPunctuation).TrimEnd(',', ':').Replace('’', '\'');
+        return SentenceOpeners.Contains(first);
+    }
 }

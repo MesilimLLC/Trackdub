@@ -72,6 +72,18 @@ public sealed class MadladSentenceSplitterTests
         Assert.Equal([first, second], MadladSentenceSplitter.Split(text));
 
     [Theory]
+    [InlineData("\"第一句在这里。第二句在这里。\"然后我们开始。", "第二句在这里。\"")]
+    [InlineData("'第一句在这里。第二句在这里。'然后我们开始。", "第二句在这里。'")]
+    public void Closing_ascii_quote_of_a_multi_sentence_quotation_stays_with_its_last_sentence(string text, string second)
+    {
+        var pieces = MadladSentenceSplitter.Split(text);
+
+        Assert.Equal(3, pieces.Count);
+        Assert.Equal(second, pieces[1]);
+        Assert.Equal("然后我们开始。", pieces[2]);
+    }
+
+    [Theory]
     [InlineData("“はい。”うん。")]
     [InlineData("\"はい。\"うん。")]
     [InlineData("はい。「うん。」")]
@@ -81,6 +93,8 @@ public sealed class MadladSentenceSplitterTests
     [Theory]
     [InlineData("The correct answer is A. Now for the next question.")]
     [InlineData("We should switch to Plan B. Then we can start again.")]
+    [InlineData("The correct answer is M. Now for the next question.")]
+    [InlineData("The correct answer is Choice A. Now for the next question.")]
     [InlineData("Please read all of section C. It explains the process.")]
     public void Sentence_final_label_ends_the_sentence(string text) =>
         Assert.Equal(2, MadladSentenceSplitter.Split(text).Count);
