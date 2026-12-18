@@ -10,11 +10,11 @@ public static class TensorRtRtxProviderConstants
 
     public const string PluginLibraryFileNameLinux = "libonnxruntime_providers_nv_tensorrt_rtx.so";
 
-    public const string TensorRtRuntimeFileNameWindows = "tensorrt_rtx_1_7.dll";
+    public const string TensorRtRuntimeFileNameWindows = "tensorrt_rtx_1_8.dll";
 
     public const string TensorRtRuntimeFileNameLinux = "libtensorrt_rtx.so";
 
-    public const string TensorRtOnnxParserFileNameWindows = "tensorrt_onnxparser_rtx_1_7.dll";
+    public const string TensorRtOnnxParserFileNameWindows = "tensorrt_onnxparser_rtx_1_8.dll";
 
     public const string TensorRtOnnxParserFileNameLinux = "libtensorrt_onnxparser_rtx.so";
 
@@ -24,9 +24,9 @@ public static class TensorRtRtxProviderConstants
 
     // The pin is per-platform. Windows installs NVIDIA's EP ABI GitHub bundle from
     // runtime/trt-rtx-ep.manifest.json. Linux installs through LinML.Catalog, which pins its own
-    // onnxruntime-ep-nv-tensorrt-rtx wheel (0.5.0, TensorRT-RTX 1.7.1 as of LinML.Catalog 0.6.1), so
+    // onnxruntime-ep-nv-tensorrt-rtx wheel (0.5.0, TensorRT-RTX 1.7.1 as of LinML.Catalog 0.7.2), so
     // the Linux values must follow LinML.Catalog, not the manifest.
-    public const string BundledVersionWindows = "0.5.0";
+    public const string BundledVersionWindows = "0.5.1";
 
     public const string BundledVersionLinux = "0.5.0";
 
@@ -51,7 +51,7 @@ public static class TensorRtRtxProviderConstants
     public static string BundledTrtRtxRuntimeVersion =>
         OperatingSystem.IsLinux() ? BundledTrtRtxRuntimeVersionLinux : BundledTrtRtxRuntimeVersionWindows;
 
-    public const string BundledTrtRtxRuntimeVersionWindows = "1.7.1";
+    public const string BundledTrtRtxRuntimeVersionWindows = "1.8.0";
 
     public const string BundledTrtRtxRuntimeVersionLinux = "1.7.1";
 
