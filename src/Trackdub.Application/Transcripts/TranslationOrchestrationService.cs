@@ -38,10 +38,6 @@ public sealed partial class TranslationOrchestrationService(
     // Sentinel language code meaning "follow the transcript's persisted or detected language".
     private const string AutoLanguageCode = "auto";
 
-    // Serializes manifest read-modify-write operations to prevent concurrent language-change calls
-    // from interleaving and clobbering each other's writes.
-    private readonly SemaphoreSlim _manifestLock = new(1, 1);
-
     private readonly ITranslationRepository translationRepository = translationRepository ?? throw new ArgumentNullException(nameof(translationRepository));
     private readonly GlossaryService glossaryService = glossaryService ?? throw new ArgumentNullException(nameof(glossaryService));
     private readonly IGlossaryTermMatcher glossaryTermMatcher = glossaryTermMatcher ?? throw new ArgumentNullException(nameof(glossaryTermMatcher));
@@ -66,35 +62,23 @@ public sealed partial class TranslationOrchestrationService(
             return;
         }
 
-        // Serialize the manifest read-modify-write so concurrent language-change calls cannot
-        // interleave their reads and writes and lose each other's updates.
-        await _manifestLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            ProjectManifest manifest = await ReadProjectManifestAsync(
-                currentState.ProjectState.Project,
-                currentState.TranscriptLanguage,
-                cancellationToken).ConfigureAwait(false);
-            string? selectedTranslationTargetLanguage =
-                TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCodeOrNull(
-                    request.SelectedTranslationTargetLanguage);
-            ProjectUiSettings uiSettings = (manifest.UiSettings ?? new ProjectUiSettings()).Normalize() with
+        string? selectedTranslationTargetLanguage =
+            TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCodeOrNull(
+                request.SelectedTranslationTargetLanguage);
+        await ProjectManifestUpdateLock.UpdateAsync(
+            artifactStore,
+            currentState.ProjectState.Project,
+            currentState.TranscriptLanguage,
+            manifest =>
             {
-                SelectedTranslationTargetLanguage = selectedTranslationTargetLanguage
-                    ?? manifest.UiSettings?.SelectedTranslationTargetLanguage,
-            };
-
-            await artifactStore.WriteJsonAsync(
-                ProjectArtifactPaths.ManifestRelativePath,
-                manifest
-                    .WithTranscriptLanguage(transcriptLanguage)
-                    .WithUiSettings(uiSettings),
-                cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _manifestLock.Release();
-        }
+                ProjectUiSettings uiSettings = (manifest.UiSettings ?? new ProjectUiSettings()).Normalize() with
+                {
+                    SelectedTranslationTargetLanguage = selectedTranslationTargetLanguage
+                        ?? manifest.UiSettings?.SelectedTranslationTargetLanguage,
+                };
+                return manifest.WithTranscriptLanguage(transcriptLanguage).WithUiSettings(uiSettings);
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -197,35 +181,28 @@ public sealed partial class TranslationOrchestrationService(
             TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCodeOrNull(targetLanguage);
         ProjectUiSettings currentUiSettings = currentState.ProjectState.UiSettings?.Normalize() ?? new ProjectUiSettings();
 
-        await _manifestLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            ProjectManifest manifest = await ReadProjectManifestAsync(
-                currentState.ProjectState.Project,
-                currentState.TranscriptLanguage,
-                cancellationToken).ConfigureAwait(false);
-            // Compare against the manifest under the lock: the loaded state can be stale if another
-            // session changed the target after it was read.
-            ProjectUiSettings baseSettings = (manifest.UiSettings ?? currentUiSettings).Normalize();
-            if (string.Equals(baseSettings.SelectedTranslationTargetLanguage, normalizedTargetLanguage, StringComparison.Ordinal))
+        await ProjectManifestUpdateLock.UpdateAsync(
+            artifactStore,
+            currentState.ProjectState.Project,
+            currentState.TranscriptLanguage,
+            manifest =>
             {
-                return;
-            }
+                // Compare against the manifest under the lock: the loaded state can be stale if another
+                // session changed the target after it was read.
+                ProjectUiSettings baseSettings = (manifest.UiSettings ?? currentUiSettings).Normalize();
+                if (string.Equals(baseSettings.SelectedTranslationTargetLanguage, normalizedTargetLanguage, StringComparison.Ordinal))
+                {
+                    return manifest;
+                }
 
-            ProjectUiSettings uiSettings = baseSettings with
-            {
-                SelectedTranslationTargetLanguage = normalizedTargetLanguage,
-            };
+                ProjectUiSettings uiSettings = baseSettings with
+                {
+                    SelectedTranslationTargetLanguage = normalizedTargetLanguage,
+                };
 
-            await artifactStore.WriteJsonAsync(
-                ProjectArtifactPaths.ManifestRelativePath,
-                manifest.WithUiSettings(uiSettings),
-                cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _manifestLock.Release();
-        }
+                return manifest.WithUiSettings(uiSettings);
+            },
+            cancellationToken).ConfigureAwait(false);
     }
 
     public Task GenerateTranslationAsync(
@@ -696,16 +673,19 @@ public sealed partial class TranslationOrchestrationService(
         int[] allSegmentIndices = input.CurrentState.TranscriptSegments
             .Select(static segment => segment.SegmentIndex)
             .ToArray();
-        ProjectUiSettings updatedUiSettings = SegmentStageRunProvenanceStore.RecordTranslationRuns(
-            input.CurrentState.ProjectUiSettings,
-            allSegmentIndices,
-            input.ScopePlan.SelectedSegments.Select(segment => segment.SegmentIndex).ToHashSet(),
-            input.StageRun.Id,
-            input.ScopePlan.PreviousRevision?.StageRunId) with
-        {
-            SelectedTranslationTargetLanguage = input.TargetLanguage,
-        };
-        return PersistTranslationUiSettingsAsync(input.CurrentState, updatedUiSettings, cancellationToken);
+        HashSet<int> updatedIndices = input.ScopePlan.SelectedSegments.Select(segment => segment.SegmentIndex).ToHashSet();
+        return PersistTranslationUiSettingsAsync(
+            input.CurrentState,
+            latest => SegmentStageRunProvenanceStore.RecordTranslationRuns(
+                latest,
+                allSegmentIndices,
+                updatedIndices,
+                input.StageRun.Id,
+                input.ScopePlan.PreviousRevision?.StageRunId) with
+            {
+                SelectedTranslationTargetLanguage = input.TargetLanguage,
+            },
+            cancellationToken);
     }
 
     private async Task CompleteTranslationRunAsync(
@@ -978,13 +958,15 @@ public sealed partial class TranslationOrchestrationService(
         int[] allSegmentIndices = context.CurrentState.TranscriptSegments
             .Select(static segment => segment.SegmentIndex)
             .ToArray();
-        ProjectUiSettings updatedUiSettings = SegmentStageRunProvenanceStore.RecordTranslationRuns(
-            context.CurrentState.ProjectUiSettings,
-            allSegmentIndices,
-            new HashSet<int> { context.SourceSegment.SegmentIndex },
-            context.StageRun.Id,
-            context.CurrentTranslationRevision.StageRunId);
-        return PersistTranslationUiSettingsAsync(context.CurrentState, updatedUiSettings, cancellationToken);
+        return PersistTranslationUiSettingsAsync(
+            context.CurrentState,
+            latest => SegmentStageRunProvenanceStore.RecordTranslationRuns(
+                latest,
+                allSegmentIndices,
+                new HashSet<int> { context.SourceSegment.SegmentIndex },
+                context.StageRun.Id,
+                context.CurrentTranslationRevision.StageRunId),
+            cancellationToken);
     }
 
     private async Task TryWriteDegradationAsync(
@@ -1008,13 +990,13 @@ public sealed partial class TranslationOrchestrationService(
 
     private Task PersistTranslationUiSettingsAsync(
         TranscriptProjectState currentState,
-        ProjectUiSettings updatedUiSettings,
+        Func<ProjectUiSettings?, ProjectUiSettings> update,
         CancellationToken cancellationToken) =>
-        SegmentStageRunProvenanceStore.PersistUiSettingsAsync(
+        SegmentStageRunProvenanceStore.UpdateUiSettingsAsync(
             artifactStore,
             currentState.ProjectState.Project,
             currentState.TranscriptLanguage,
-            updatedUiSettings,
+            update,
             cancellationToken);
 
     public async Task SaveTranslationEditsAsync(
@@ -1160,17 +1142,6 @@ public sealed partial class TranslationOrchestrationService(
             stageRunId: null,
             provenance: "history-restore",
             cancellationToken).ConfigureAwait(false);
-    }
-
-    private async Task<ProjectManifest> ReadProjectManifestAsync(
-        TrackdubProject project,
-        string? transcriptLanguage,
-        CancellationToken cancellationToken)
-    {
-        ProjectManifest? manifest = await artifactStore.ReadJsonAsync<ProjectManifest>(
-            ProjectArtifactPaths.ManifestRelativePath,
-            cancellationToken).ConfigureAwait(false);
-        return manifest ?? ProjectManifest.FromProject(project, transcriptLanguage);
     }
 
     /// <summary>

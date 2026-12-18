@@ -45,6 +45,7 @@ public sealed class SegmentReviewService(
         SegmentStageRunMap? candidateStageRunMap = manifest?.ProjectId == request.ProjectId
             ? manifest.UiSettings?.SegmentStageRuns
             : null;
+        bool hasRevisionMap = candidateStageRunMap?.HasAsrMapForRevision(sourceRevision.Id) ?? false;
         Guid? mappedStageRunId = SegmentStageRunProvenanceStore.ResolveStageRunId(
             segment.SegmentIndex,
             candidateStageRunMap is null
@@ -68,13 +69,13 @@ public sealed class SegmentReviewService(
                 segment.Text,
                 request.EditedText,
                 request.SpeakerId,
-                mappedStageRunId ?? sourceRevision.StageRunId)
+                mappedStageRunId ?? (hasRevisionMap ? null : sourceRevision.StageRunId))
             : existing.WithDecision(
                 request.Decision,
                 segment.Text,
                 request.EditedText,
                 request.SpeakerId,
-                mappedStageRunId ?? existing.StageRunId ?? sourceRevision.StageRunId);
+                mappedStageRunId ?? (hasRevisionMap ? null : existing.StageRunId ?? sourceRevision.StageRunId));
 
         return await reviewRepository.UpsertAsync(record, cancellationToken).ConfigureAwait(false);
     }

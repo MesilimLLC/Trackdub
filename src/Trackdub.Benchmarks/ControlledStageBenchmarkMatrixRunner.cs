@@ -59,23 +59,28 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
             QualityEvalRunner.ValidateManifest(qualityManifest);
             qualityManifestSha = await ComputeFileSha256Async(options.QualityEvalSetPath, cancellationToken).ConfigureAwait(false);
             string manifestDirectory = Path.GetDirectoryName(Path.GetFullPath(options.QualityEvalSetPath)) ?? Environment.CurrentDirectory;
+            QualityEvalFixtureMatch[] audioMatches = await FindAudioMatchesAsync(
+                qualityManifest,
+                options.FixturePath,
+                manifestDirectory,
+                cancellationToken).ConfigureAwait(false);
+            if (audioMatches.Length == 0)
+            {
+                string fixtureHash = await ComputeFileSha256Async(options.FixturePath, cancellationToken).ConfigureAwait(false);
+                throw new InvalidDataException(
+                    $"Quality eval set '{qualityManifest.EvalSetId}' has no fixture matching audio SHA-256 '{fixtureHash}'.");
+            }
+
             foreach (string stage in selectedStages.Where(IsQualityScorableStage))
             {
-                QualityEvalFixtureMatch? match = await MatchFixtureAsync(
-                    qualityManifest,
-                    options.FixturePath,
-                    manifestDirectory,
-                    cancellationToken,
+                QualityEvalFixtureMatch? match = SelectStageFixture(
+                    audioMatches,
                     stage,
-                    options.TargetLanguage).ConfigureAwait(false);
-                if (match is null)
+                    options.TargetLanguage);
+                if (match is not null)
                 {
-                    string fixtureHash = await ComputeFileSha256Async(options.FixturePath, cancellationToken).ConfigureAwait(false);
-                    throw new InvalidDataException(
-                        $"Quality eval set '{qualityManifest.EvalSetId}' has no fixture matching audio SHA-256 '{fixtureHash}' for stage '{stage}'.");
+                    qualityFixtureMatches[stage] = match;
                 }
-
-                qualityFixtureMatches[stage] = match;
             }
         }
 
@@ -236,6 +241,20 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
         string? stage = null,
         string? targetLanguage = null)
     {
+        QualityEvalFixtureMatch[] matches = await FindAudioMatchesAsync(
+            manifest,
+            fixturePath,
+            manifestDirectory,
+            cancellationToken).ConfigureAwait(false);
+        return SelectStageFixture(matches, stage, targetLanguage);
+    }
+
+    private static async Task<QualityEvalFixtureMatch[]> FindAudioMatchesAsync(
+        QualityEvalManifest manifest,
+        string fixturePath,
+        string manifestDirectory,
+        CancellationToken cancellationToken)
+    {
         string fixtureHash = await ComputeFileSha256Async(fixturePath, cancellationToken).ConfigureAwait(false);
         var matches = new List<QualityEvalFixtureMatch>();
         foreach (QualityEvalFixture fixture in manifest.Fixtures)
@@ -269,6 +288,14 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
             }
         }
 
+        return matches.ToArray();
+    }
+
+    private static QualityEvalFixtureMatch? SelectStageFixture(
+        IReadOnlyCollection<QualityEvalFixtureMatch> matches,
+        string? stage,
+        string? targetLanguage)
+    {
         if (matches.Count == 0 || stage is null)
         {
             return SelectUniqueMatch(matches, stage);
@@ -299,8 +326,7 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
         QualityEvalFixtureMatch[] filteredMatches = stageMatches.ToArray();
         if (filteredMatches.Length == 0)
         {
-            throw new InvalidDataException(
-                $"Quality eval set '{manifest.EvalSetId}' matches the audio but has no reference for stage '{stage}'.");
+            return null;
         }
 
         return SelectUniqueMatch(filteredMatches, stage);

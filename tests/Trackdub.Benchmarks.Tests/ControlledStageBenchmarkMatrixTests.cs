@@ -190,7 +190,7 @@ public sealed class ControlledStageBenchmarkMatrixTests
     }
 
     [Fact]
-    public async Task Matrix_quality_eval_set_rejects_a_translation_language_mismatch_before_running()
+    public async Task Matrix_quality_eval_set_leaves_quality_unscored_for_a_translation_language_mismatch()
     {
         string directory = Path.Join(Path.GetTempPath(), "Trackdub.Benchmarks.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -201,20 +201,20 @@ public sealed class ControlledStageBenchmarkMatrixTests
             byte[] audio = [1, 2, 3, 4];
             await File.WriteAllBytesAsync(audioPath, audio, TestContext.Current.CancellationToken);
             string hash = Convert.ToHexString(SHA256.HashData(audio)).ToLowerInvariant();
-            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(new QualityEvalManifest(
+            var manifest = new QualityEvalManifest(
                 "language-check",
-                [new QualityEvalFixture("clip", null, hash, null, "bonjour", "fr", [])])),
+                [new QualityEvalFixture("clip", null, hash, null, "bonjour", "fr", [])]);
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(manifest),
                 TestContext.Current.CancellationToken);
 
-            using var runner = new ControlledStageBenchmarkMatrixRunner();
-            await Assert.ThrowsAsync<InvalidDataException>(() => runner.RunAsync(new ControlledStageBenchmarkMatrixOptions
-            {
-                FixturePath = audioPath,
-                OutputDirectory = Path.Join(directory, "out"),
-                Stages = ["translation"],
-                TargetLanguage = "es-MX",
-                QualityEvalSetPath = manifestPath,
-            }, TestContext.Current.CancellationToken));
+            QualityEvalFixtureMatch? match = await ControlledStageBenchmarkMatrixRunner.MatchFixtureAsync(
+                manifest,
+                audioPath,
+                directory,
+                TestContext.Current.CancellationToken,
+                "translation",
+                "es-MX");
+            Assert.Null(match);
         }
         finally
         {

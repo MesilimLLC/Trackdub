@@ -214,24 +214,17 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
             return;
         }
 
-        ProjectManifest? manifest = await artifactStore
-            .ReadJsonAsync<ProjectManifest>(ProjectArtifactPaths.ManifestRelativePath, cancellationToken)
-            .ConfigureAwait(false);
-        manifest ??= ProjectManifest.FromProject(context.Project);
-
         int[] segmentIndices = segments.Select(static segment => segment.SegmentIndex).ToArray();
-        ProjectUiSettings updatedUiSettings = SegmentStageRunProvenanceStore.RecordAsrRuns(
-            manifest.UiSettings,
-            segmentIndices,
-            segmentIndices.ToHashSet(),
-            asrStageRunId,
-            transcriptRevisionId: transcriptRevisionId);
-
-        await SegmentStageRunProvenanceStore.PersistUiSettingsAsync(
+        await SegmentStageRunProvenanceStore.UpdateUiSettingsAsync(
             artifactStore,
             context.Project,
-            manifest.TranscriptLanguage,
-            updatedUiSettings,
+            context.SourceLanguage,
+            latest => SegmentStageRunProvenanceStore.RecordAsrRuns(
+                latest,
+                segmentIndices,
+                segmentIndices.ToHashSet(),
+                asrStageRunId,
+                transcriptRevisionId: transcriptRevisionId),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -245,18 +238,13 @@ public sealed class SpeakerAssignmentAndPersistenceStage(
             return;
         }
 
-        ProjectManifest? manifest = await artifactStore.ReadJsonAsync<ProjectManifest>(
-            ProjectArtifactPaths.ManifestRelativePath,
-            cancellationToken).ConfigureAwait(false);
-        manifest ??= ProjectManifest.FromProject(context.Project);
-        if (string.Equals(manifest.TranscriptLanguage, detectedTranscriptLanguage, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        await artifactStore.WriteJsonAsync(
-            ProjectArtifactPaths.ManifestRelativePath,
-            manifest.WithTranscriptLanguage(detectedTranscriptLanguage),
+        await ProjectManifestUpdateLock.UpdateAsync(
+            artifactStore,
+            context.Project,
+            detectedTranscriptLanguage,
+            manifest => string.Equals(manifest.TranscriptLanguage, detectedTranscriptLanguage, StringComparison.Ordinal)
+                ? manifest
+                : manifest.WithTranscriptLanguage(detectedTranscriptLanguage),
             cancellationToken).ConfigureAwait(false);
     }
 }

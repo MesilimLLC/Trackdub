@@ -261,6 +261,54 @@ public sealed class SegmentReviewServiceTests
     }
 
     [Fact]
+    public async Task RecordDecisionAsync_does_not_fall_back_when_revision_map_omits_segment()
+    {
+        var transcripts = new FakeTranscriptRepository();
+        var artifactStore = new FakeArtifactStore();
+        Guid revisionRunId = Guid.NewGuid();
+        Guid mappedDifferentSegmentRunId = Guid.NewGuid();
+        (Guid projectId, TranscriptRevision revision, TranscriptSegment segment) = SeedProject(transcripts, revisionRunId);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        await artifactStore.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            new ProjectManifest(
+                projectId,
+                "Partial revision map",
+                1,
+                now,
+                now,
+                UiSettings: new ProjectUiSettings(SegmentStageRuns: new SegmentStageRunMap(
+                    Asr: new Dictionary<int, Guid> { [segment.SegmentIndex + 1] = mappedDifferentSegmentRunId },
+                    AsrTranscriptRevisionId: revision.Id))),
+            TestContext.Current.CancellationToken);
+
+        var newReviewService = new SegmentReviewService(new FakeSegmentReviewRepository(), transcripts, artifactStore);
+        SegmentReviewRecord newReview = await newReviewService.RecordDecisionAsync(
+            new RecordSegmentReviewRequest(projectId, revision.Id, segment.Id, SegmentReviewDecision.Accepted),
+            TestContext.Current.CancellationToken);
+
+        var rereviewRepository = new FakeSegmentReviewRepository();
+        await rereviewRepository.UpsertAsync(
+            SegmentReviewRecord.Create(
+                projectId,
+                revision.Id,
+                segment.Id,
+                SegmentReviewDecision.Accepted,
+                segment.Text,
+                editedText: null,
+                speakerId: null,
+                stageRunId: revisionRunId),
+            TestContext.Current.CancellationToken);
+        var rereviewService = new SegmentReviewService(rereviewRepository, transcripts, artifactStore);
+        SegmentReviewRecord rereview = await rereviewService.RecordDecisionAsync(
+            new RecordSegmentReviewRequest(projectId, revision.Id, segment.Id, SegmentReviewDecision.Rejected),
+            TestContext.Current.CancellationToken);
+
+        Assert.Null(newReview.StageRunId);
+        Assert.Null(rereview.StageRunId);
+    }
+
+    [Fact]
     public void SegmentReviewRecord_requires_edit_text_only_for_edited_decisions()
     {
         Guid projectId = Guid.NewGuid();

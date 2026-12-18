@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Trackdub.Benchmarks.Reports;
 using Trackdub.Contracts.Benchmarking;
@@ -7,6 +8,11 @@ namespace Trackdub.Benchmarks.Tests;
 
 public sealed class QualityEvalRunnerTests
 {
+#pragma warning disable SYSLIB1054 // DllImport keeps this Linux-only hard-link test independent of unsafe source-generated interop.
+    [DllImport("libc", EntryPoint = "link", CharSet = CharSet.Ansi, SetLastError = true)]
+    private static extern int CreateHardLink(string existingPath, string newPath);
+#pragma warning restore SYSLIB1054
+
     private const string ManifestJson = """
         {
           "evalSetId": "test-set",
@@ -32,7 +38,7 @@ public sealed class QualityEvalRunnerTests
         try
         {
             string manifestPath = Path.Join(directory, "manifest.json");
-            string resultsPath = Path.Join(directory, "results.jsonl");
+            string resultsPath = Path.Join(directory, "nested-results", "results.jsonl");
             string evidencePath = Path.Join(directory, "evidence.json");
             await File.WriteAllTextAsync(manifestPath, ManifestJson, TestContext.Current.CancellationToken);
 
@@ -264,6 +270,59 @@ public sealed class QualityEvalRunnerTests
                 new QualityEvalOptions(manifestPath, audioPath, Path.Join(directory, "evidence.json"), ShowHelp: false),
                 TestContext.Current.CancellationToken));
             Assert.Equal(audio, await File.ReadAllBytesAsync(audioPath, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_atomically_replaces_hard_link_outputs_without_changing_fixture_audio()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            Assert.Skip("Hard-link regression coverage currently uses the Linux libc link call.");
+        }
+
+        string directory = Path.Join(Path.GetTempPath(), "Trackdub.Benchmarks.Tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string audioPath = Path.Join(directory, "fixture.wav");
+            byte[] audio = [1, 2, 3, 4, 5];
+            await File.WriteAllBytesAsync(audioPath, audio, TestContext.Current.CancellationToken);
+            string manifestPath = Path.Join(directory, "manifest.json");
+            await File.WriteAllTextAsync(manifestPath, JsonSerializer.Serialize(new QualityEvalManifest(
+                "hardlink-output-check",
+                [new QualityEvalFixture(
+                    "fixture",
+                    "fixture.wav",
+                    null,
+                    "reference",
+                    null,
+                    null,
+                    [new QualityEvalResultInput("baseline", "candidate", null)])])),
+                TestContext.Current.CancellationToken);
+
+            string resultsPath = Path.Join(directory, "results.jsonl");
+            string evidencePath = Path.Join(directory, "evidence.json");
+            Assert.Equal(0, CreateHardLink(audioPath, resultsPath));
+            Assert.Equal(0, CreateHardLink(audioPath, evidencePath));
+
+            await new QualityEvalRunner().RunAsync(
+                new QualityEvalOptions(manifestPath, resultsPath, evidencePath, ShowHelp: false),
+                TestContext.Current.CancellationToken);
+
+            Assert.Equal(audio, await File.ReadAllBytesAsync(audioPath, TestContext.Current.CancellationToken));
+            Assert.Contains("baseline", await File.ReadAllTextAsync(resultsPath, TestContext.Current.CancellationToken));
+            Assert.NotNull(await BenchmarkReportExporter.LoadEvidenceJsonAsync(evidencePath));
+            Assert.NotEqual(
+                Convert.ToHexString(audio),
+                Convert.ToHexString(await File.ReadAllBytesAsync(resultsPath, TestContext.Current.CancellationToken)));
         }
         finally
         {

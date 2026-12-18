@@ -1,5 +1,8 @@
 using Trackdub.Application.Projects;
+using Trackdub.Contracts;
+using Trackdub.Contracts.Projects;
 using Trackdub.Domain.Transcript;
+using Trackdub.TestDoubles;
 
 namespace Trackdub.Application.Tests;
 
@@ -100,6 +103,121 @@ public sealed class SegmentStageRunProvenanceStoreTests
         Assert.Equal(inheritedRun, updated.SegmentStageRuns!.Asr![0]);
         Assert.Equal(newRun, updated.SegmentStageRuns.Asr[1]);
         Assert.DoesNotContain(99, updated.SegmentStageRuns.Asr.Keys);
+    }
+
+    [Fact]
+    public void RecordAsrRuns_binds_legacy_map_to_known_source_revision_before_partial_update()
+    {
+        Guid sourceRevision = Guid.NewGuid();
+        Guid nextRevision = Guid.NewGuid();
+        Guid legacyRun = Guid.NewGuid();
+        Guid partialRun = Guid.NewGuid();
+        ProjectUiSettings legacySettings = new(
+            SegmentStageRuns: new SegmentStageRunMap(Asr: new Dictionary<int, Guid>
+            {
+                [0] = legacyRun,
+                [1] = legacyRun,
+            }));
+
+        ProjectUiSettings updated = SegmentStageRunProvenanceStore.RecordAsrRuns(
+            legacySettings,
+            [0, 1],
+            new HashSet<int> { 0 },
+            partialRun,
+            transcriptRevisionId: nextRevision,
+            sourceTranscriptRevisionId: sourceRevision);
+
+        SegmentStageRunMap map = updated.SegmentStageRuns!;
+        Assert.Equal(legacyRun, map.GetAsrForRevision(sourceRevision)![1]);
+        Assert.Equal(partialRun, map.GetAsrForRevision(nextRevision)![0]);
+        Assert.Equal(legacyRun, map.GetAsrForRevision(nextRevision)![1]);
+        Assert.False(map.HasAsrMapForRevision(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public void RecordEditedRevision_preserves_zero_duration_segment_provenance_conservatively()
+    {
+        Guid sourceRevision = Guid.NewGuid();
+        Guid editedRevision = Guid.NewGuid();
+        Guid firstRun = Guid.NewGuid();
+        Guid secondRun = Guid.NewGuid();
+        TranscriptSegment[] sourceSegments =
+        [
+            TranscriptSegment.Create(sourceRevision, 0, 0, 1, "one"),
+            TranscriptSegment.Create(sourceRevision, 1, 1, 2, "two"),
+        ];
+        TranscriptSegment[] revisedSegments =
+        [
+            TranscriptSegment.Create(editedRevision, 0, 0.5, 0.5, "point"),
+            TranscriptSegment.Create(editedRevision, 1, 1, 1, "mixed point"),
+        ];
+        ProjectUiSettings settings = new(
+            SegmentStageRuns: new SegmentStageRunMap(
+                Asr: new Dictionary<int, Guid> { [0] = firstRun, [1] = secondRun },
+                AsrTranscriptRevisionId: sourceRevision));
+
+        ProjectUiSettings edited = SegmentStageRunProvenanceStore.RecordEditedRevision(
+            settings,
+            sourceRevision,
+            editedRevision,
+            sourceSegments,
+            revisedSegments);
+
+        IReadOnlyDictionary<int, Guid> editedMap = edited.SegmentStageRuns!.GetAsrForRevision(editedRevision)!;
+        Assert.Equal(firstRun, editedMap[0]);
+        Assert.DoesNotContain(1, editedMap.Keys);
+    }
+
+    [Fact]
+    public async Task Manifest_updates_preserve_latest_unrelated_settings()
+    {
+        string root = Path.Join(Path.GetTempPath(), "Trackdub.Tests", Guid.NewGuid().ToString("N"));
+        var store = new FakeArtifactStore(root);
+        Guid projectId = Guid.NewGuid();
+        Guid initialRun = Guid.NewGuid();
+        Guid updatedRun = Guid.NewGuid();
+        Guid sourceRevision = Guid.NewGuid();
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        var project = new Trackdub.Domain.Projects.TrackdubProject(projectId, "Update lock", now, now);
+        await store.WriteJsonAsync(
+            ProjectArtifactPaths.ManifestRelativePath,
+            ProjectManifest.FromProject(project, "en", new ProjectUiSettings(
+                Mix: new ProjectMixSettings(SourceGainDb: 2),
+                SegmentStageRuns: new SegmentStageRunMap(
+                    Asr: new Dictionary<int, Guid> { [0] = initialRun },
+                    AsrTranscriptRevisionId: sourceRevision))),
+            TestContext.Current.CancellationToken);
+
+        Task provenanceUpdate = SegmentStageRunProvenanceStore.UpdateUiSettingsAsync(
+            store,
+            project,
+            "en",
+            latest => SegmentStageRunProvenanceStore.RecordAsrRuns(
+                latest,
+                [0, 1],
+                new HashSet<int> { 1 },
+                updatedRun,
+                transcriptRevisionId: Guid.NewGuid(),
+                sourceTranscriptRevisionId: sourceRevision),
+            TestContext.Current.CancellationToken);
+        Task mixUpdate = ProjectManifestUpdateLock.UpdateAsync(
+            store,
+            project,
+            "en",
+            manifest => manifest.WithUiSettings((manifest.UiSettings ?? new ProjectUiSettings()) with
+            {
+                Mix = new ProjectMixSettings(SourceGainDb: 7),
+            }),
+            TestContext.Current.CancellationToken);
+
+        await Task.WhenAll(provenanceUpdate, mixUpdate);
+        ProjectManifest final = (await store.ReadJsonAsync<ProjectManifest>(
+            ProjectArtifactPaths.ManifestRelativePath,
+            TestContext.Current.CancellationToken))!;
+
+        Assert.Equal(7, final.UiSettings!.Mix!.SourceGainDb);
+        Assert.Equal(initialRun, final.UiSettings.SegmentStageRuns!.Asr![0]);
+        Assert.Equal(updatedRun, final.UiSettings.SegmentStageRuns.Asr[1]);
     }
 
     [Fact]

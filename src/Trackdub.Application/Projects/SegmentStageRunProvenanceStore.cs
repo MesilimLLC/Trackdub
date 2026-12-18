@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Projects;
 using Trackdub.Domain.Projects;
@@ -69,8 +70,13 @@ public static class SegmentStageRunProvenanceStore
         HashSet<int> validIndices = allSegmentIndices.ToHashSet();
         Dictionary<Guid, IReadOnlyDictionary<int, Guid>> revisionMaps = GetRevisionMapsWithCurrentSnapshot(map);
         IReadOnlyDictionary<int, Guid>? sourceAsr = sourceTranscriptRevisionId is Guid sourceRevisionId
-            ? map.GetAsrForRevision(sourceRevisionId)
+            ? GetAsrForKnownRevision(map, sourceRevisionId)
             : null;
+        if (sourceTranscriptRevisionId is Guid knownSourceRevisionId &&
+            map.AsrTranscriptRevisionId is null && map.Asr is { Count: > 0 } legacyAsr)
+        {
+            revisionMaps[knownSourceRevisionId] = new Dictionary<int, Guid>(legacyAsr);
+        }
         Dictionary<int, Guid> asr = sourceAsr is not null
             ? sourceAsr.Where(pair => validIndices.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value)
             : new Dictionary<int, Guid>();
@@ -121,7 +127,7 @@ public static class SegmentStageRunProvenanceStore
 
         ProjectUiSettings normalized = settings?.Normalize() ?? new ProjectUiSettings();
         SegmentStageRunMap map = normalized.SegmentStageRuns ?? new SegmentStageRunMap();
-        IReadOnlyDictionary<int, Guid>? sourceAsr = map.GetAsrForRevision(sourceTranscriptRevisionId);
+        IReadOnlyDictionary<int, Guid>? sourceAsr = GetAsrForKnownRevision(map, sourceTranscriptRevisionId);
         if (sourceAsr is null)
         {
             return normalized;
@@ -129,13 +135,14 @@ public static class SegmentStageRunProvenanceStore
 
         Dictionary<Guid, IReadOnlyDictionary<int, Guid>> revisionMaps = GetRevisionMapsWithCurrentSnapshot(map);
         revisionMaps[sourceTranscriptRevisionId] = new Dictionary<int, Guid>(sourceAsr);
+        if (map.AsrTranscriptRevisionId is null && map.Asr is { Count: > 0 } legacyAsr)
+        {
+            revisionMaps[sourceTranscriptRevisionId] = new Dictionary<int, Guid>(legacyAsr);
+        }
         var revisedAsr = new Dictionary<int, Guid>();
         foreach (TranscriptSegment revisedSegment in revisedSegments)
         {
-            TranscriptSegment[] overlappingSourceSegments = sourceSegments
-                .Where(source => Math.Min(source.EndSeconds, revisedSegment.EndSeconds) >
-                    Math.Max(source.StartSeconds, revisedSegment.StartSeconds))
-                .ToArray();
+            TranscriptSegment[] overlappingSourceSegments = GetCorrespondingSourceSegments(sourceSegments, revisedSegment);
             if (overlappingSourceSegments.Length == 0)
             {
                 continue;
@@ -175,6 +182,38 @@ public static class SegmentStageRunProvenanceStore
         return revisionMaps;
     }
 
+    private static IReadOnlyDictionary<int, Guid>? GetAsrForKnownRevision(SegmentStageRunMap map, Guid transcriptRevisionId) =>
+        map.GetAsrForRevision(transcriptRevisionId) ??
+        (map.AsrTranscriptRevisionId is null ? map.Asr : null);
+
+    private static TranscriptSegment[] GetCorrespondingSourceSegments(
+        IReadOnlyList<TranscriptSegment> sourceSegments,
+        TranscriptSegment revisedSegment)
+    {
+        TranscriptSegment[] overlapping = sourceSegments
+            .Where(source => Math.Min(source.EndSeconds, revisedSegment.EndSeconds) >
+                Math.Max(source.StartSeconds, revisedSegment.StartSeconds))
+            .ToArray();
+        if (overlapping.Length > 0 || revisedSegment.StartSeconds != revisedSegment.EndSeconds)
+        {
+            return overlapping;
+        }
+
+        TranscriptSegment[] exactPoints = sourceSegments
+            .Where(source => source.StartSeconds == revisedSegment.StartSeconds &&
+                source.EndSeconds == revisedSegment.EndSeconds)
+            .ToArray();
+        if (exactPoints.Length > 0)
+        {
+            return exactPoints;
+        }
+
+        return sourceSegments
+            .Where(source => source.StartSeconds <= revisedSegment.StartSeconds &&
+                revisedSegment.StartSeconds <= source.EndSeconds)
+            .ToArray();
+    }
+
     public static Guid? ResolveStageRunId(
         int segmentIndex,
         SegmentStageRunMap? map,
@@ -203,15 +242,70 @@ public static class SegmentStageRunProvenanceStore
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(settings);
 
-        ProjectManifest? manifest = await artifactStore
-            .ReadJsonAsync<ProjectManifest>(ProjectArtifactPaths.ManifestRelativePath, cancellationToken)
-            .ConfigureAwait(false);
-        manifest ??= ProjectManifest.FromProject(project, transcriptLanguage);
-        await artifactStore
-            .WriteJsonAsync(
+        await UpdateUiSettingsAsync(
+            artifactStore,
+            project,
+            transcriptLanguage,
+            _ => settings.Normalize(),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public static Task UpdateUiSettingsAsync(
+        IArtifactStore artifactStore,
+        TrackdubProject project,
+        string? transcriptLanguage,
+        Func<ProjectUiSettings?, ProjectUiSettings> update,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(artifactStore);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(update);
+        return ProjectManifestUpdateLock.UpdateAsync(
+            artifactStore,
+            project,
+            transcriptLanguage,
+            manifest => manifest.WithUiSettings(update(manifest.UiSettings).Normalize()),
+            cancellationToken);
+    }
+}
+
+/// <summary>Serializes manifest read-modify-write operations for the same project artifact path.</summary>
+public static class ProjectManifestUpdateLock
+{
+    private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
+        ? StringComparer.OrdinalIgnoreCase
+        : StringComparer.Ordinal;
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(PathComparer);
+
+    public static async Task<ProjectManifest> UpdateAsync(
+        IArtifactStore artifactStore,
+        TrackdubProject project,
+        string? transcriptLanguage,
+        Func<ProjectManifest, ProjectManifest> update,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(artifactStore);
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(update);
+
+        string manifestPath = Path.GetFullPath(artifactStore.GetPath(ProjectArtifactPaths.ManifestRelativePath));
+        SemaphoreSlim gate = Gates.GetOrAdd(manifestPath, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ProjectManifest? manifest = await artifactStore
+                .ReadJsonAsync<ProjectManifest>(ProjectArtifactPaths.ManifestRelativePath, cancellationToken)
+                .ConfigureAwait(false);
+            ProjectManifest updated = update(manifest ?? ProjectManifest.FromProject(project, transcriptLanguage));
+            await artifactStore.WriteJsonAsync(
                 ProjectArtifactPaths.ManifestRelativePath,
-                manifest.WithUiSettings(settings.Normalize()),
-                cancellationToken)
-            .ConfigureAwait(false);
+                updated,
+                cancellationToken).ConfigureAwait(false);
+            return updated;
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 }

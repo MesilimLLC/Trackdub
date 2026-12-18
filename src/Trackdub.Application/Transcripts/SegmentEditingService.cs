@@ -676,20 +676,16 @@ public sealed class SegmentEditingService(
             cancellationToken).ConfigureAwait(false);
 
         TranscriptRevision sourceRevision = TranscriptWorkflowUtilities.GetRequiredTranscriptRevision(currentState);
-        ProjectUiSettings updatedUiSettings = SegmentStageRunProvenanceStore.RecordEditedRevision(
-            currentState.ProjectUiSettings,
-            sourceRevision.Id,
-            editedRevision.Id,
-            currentState.TranscriptSegments,
-            revisedSegments);
-        if (updatedUiSettings.SegmentStageRuns?.AsrTranscriptRevisionId == editedRevision.Id)
-        {
-            await artifactWriter.PersistProjectUiSettingsAsync(
-                currentState.ProjectState.Project,
-                currentState.TranscriptLanguage,
-                updatedUiSettings,
-                cancellationToken).ConfigureAwait(false);
-        }
+        await artifactWriter.UpdateProjectUiSettingsAsync(
+            currentState.ProjectState.Project,
+            currentState.TranscriptLanguage,
+            latest => SegmentStageRunProvenanceStore.RecordEditedRevision(
+                latest,
+                sourceRevision.Id,
+                editedRevision.Id,
+                currentState.TranscriptSegments,
+                revisedSegments),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private sealed record SegmentTimingPart(double StartSeconds, double EndSeconds);

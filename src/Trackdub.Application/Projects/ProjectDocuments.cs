@@ -94,6 +94,11 @@ public sealed record SegmentStageRunMap(
                 : null;
     }
 
+    public bool HasAsrMapForRevision(Guid transcriptRevisionId) =>
+        transcriptRevisionId != Guid.Empty &&
+        ((AsrTranscriptRevisionId == transcriptRevisionId && Asr is not null) ||
+            (AsrByTranscriptRevision is not null && AsrByTranscriptRevision.ContainsKey(transcriptRevisionId)));
+
     public SegmentStageRunMap Normalize() =>
         this with
         {

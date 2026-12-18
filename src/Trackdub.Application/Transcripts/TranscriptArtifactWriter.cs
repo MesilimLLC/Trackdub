@@ -81,16 +81,16 @@ public sealed class TranscriptArtifactWriter(
     private readonly IFileFingerprintService fileFingerprintService = fileFingerprintService ?? throw new ArgumentNullException(nameof(fileFingerprintService));
     private readonly IMediaAssetRepository mediaAssetRepository = mediaAssetRepository ?? throw new ArgumentNullException(nameof(mediaAssetRepository));
 
-    public Task PersistProjectUiSettingsAsync(
+    public Task UpdateProjectUiSettingsAsync(
         TrackdubProject project,
         string? transcriptLanguage,
-        ProjectUiSettings settings,
+        Func<ProjectUiSettings?, ProjectUiSettings> update,
         CancellationToken cancellationToken) =>
-        SegmentStageRunProvenanceStore.PersistUiSettingsAsync(
+        SegmentStageRunProvenanceStore.UpdateUiSettingsAsync(
             artifactStore,
             project,
             transcriptLanguage,
-            settings,
+            update,
             cancellationToken);
 
     public async Task WriteSpeechRegionsArtifactAsync(

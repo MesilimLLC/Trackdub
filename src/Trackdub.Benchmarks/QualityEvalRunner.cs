@@ -76,9 +76,12 @@ public sealed class QualityEvalRunner
 
         await WriteResultsAsync(report, cancellationToken).ConfigureAwait(false);
         BenchmarkEvidenceReport evidence = BuildEvidence(manifest, evalSetSha256, fixtureReports, aggregate);
-        await BenchmarkReportExporter.ExportJsonAsync(
-            BenchmarkEvidenceRepository.Sanitize(evidence),
+        await WriteAtomicallyAsync(
             evidencePath,
+            tempPath => BenchmarkReportExporter.ExportJsonAsync(
+                BenchmarkEvidenceRepository.Sanitize(evidence),
+                tempPath,
+                cancellationToken),
             cancellationToken).ConfigureAwait(false);
         return report;
     }
@@ -355,7 +358,33 @@ public sealed class QualityEvalRunner
                 profile.ChrF
             })))
             .ToArray();
-        await File.WriteAllLinesAsync(report.ResultsPath, lines, cancellationToken).ConfigureAwait(false);
+        await WriteAtomicallyAsync(
+            report.ResultsPath,
+            tempPath => File.WriteAllLinesAsync(tempPath, lines, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task WriteAtomicallyAsync(
+        string destinationPath,
+        Func<string, Task> write,
+        CancellationToken cancellationToken)
+    {
+        string directory = Path.GetDirectoryName(destinationPath) ?? Environment.CurrentDirectory;
+        Directory.CreateDirectory(directory);
+        string tempPath = Path.Join(directory, $".{Path.GetFileName(destinationPath)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await write(tempPath).ConfigureAwait(false);
+            File.Move(tempPath, destinationPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
     }
 
     private static async Task<string> ComputeSha256Async(string path, CancellationToken cancellationToken)
