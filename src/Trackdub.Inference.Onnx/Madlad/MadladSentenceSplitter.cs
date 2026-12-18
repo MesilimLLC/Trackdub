@@ -31,6 +31,19 @@ internal static partial class MadladSentenceSplitter
         "le", "les", "une", "et", "mais", "il", "elle", "nous", "vous", "ils", "elles", "ce", "maintenant", "puis", "je",
     };
 
+    // Lowercase words that commonly come right before a person's name.
+    private static readonly HashSet<string> NameIntroducers = new(StringComparer.Ordinal)
+    {
+        "by", "with", "from", "to", "for", "and", "of", "said", "says", "asked", "thanks", "thank", "met", "called", "named",
+        "avec", "par", "de", "et", "pour", "que", "chez", "selon", "dit", "con", "por", "para", "y", "dijo",
+    };
+
+    private static readonly HashSet<string> LabelWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "plan", "option", "choice", "section", "answer", "part", "group", "type", "class", "appendix", "figure", "table",
+        "step", "grade", "exhibit", "vitamin", "hepatitis", "point", "item", "level", "team", "phase", "room", "question",
+    };
+
     private static readonly char[] ClosingPunctuation = ['"', '\'', '”', '’', '»', '」', '』', '）', ')', ']'];
     private static readonly char[] OpeningPunctuation = ['"', '\'', '“', '‘', '«', '「', '『', '（', '(', '['];
 
@@ -167,14 +180,28 @@ internal static partial class MadladSentenceSplitter
 
     private static bool EndsWithAbbreviation(string value, string next)
     {
-        string last = value[(value.LastIndexOf(' ') + 1)..].TrimStart(OpeningPunctuation);
-        return NonTerminalAbbreviations.Contains(last) || (IsSingleLetter(last) && !OpensSentence(next));
+        if (next.Length == 0)
+        {
+            return false;
+        }
+
+        string[] words = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string last = words[^1].TrimStart(OpeningPunctuation);
+        string previous = words.Length > 1 ? words[^2].TrimStart(OpeningPunctuation) : string.Empty;
+        return NonTerminalAbbreviations.Contains(last)
+            || (IsSingleLetter(last) && IntroducesName(previous) && !OpensSentence(next));
     }
 
     private static bool IsSingleLetter(string word) => word.Length == 2 && char.IsUpper(word[0]) && word[1] == '.';
 
-    // Tells a label that ends a sentence ("Plan B. Then...") from an initial or the French title "M.", which are
-    // followed by a name.
+    // With OpensSentence, tells an initial or the French title "M." ("John F. Kennedy", "avec M. Dupont") from a
+    // label that ends a sentence ("the answer is A. Yesterday...", "Plan B. Then...").
+    private static bool IntroducesName(string previous) =>
+        previous.Length == 0
+        || IsSingleLetter(previous)
+        || NameIntroducers.Contains(previous)
+        || (char.IsUpper(previous[0]) && char.IsLetter(previous[^1]) && !LabelWords.Contains(previous));
+
     private static bool OpensSentence(string next)
     {
         string first = next.Split(' ', 2)[0].TrimStart(OpeningPunctuation).TrimEnd(',', ':').Replace('’', '\'');

@@ -94,6 +94,10 @@ public sealed class MadladSentenceSplitterTests
     [InlineData("The correct answer is A. Now for the next question.")]
     [InlineData("We should switch to Plan B. Then we can start again.")]
     [InlineData("The correct answer is M. Now for the next question.")]
+    [InlineData("The correct answer is A. Yesterday we reviewed the result.")]
+    [InlineData("We should switch to Plan B. Engineers are ready to start.")]
+    [InlineData("I said hello to you. The correct answer is A.")]
+    [InlineData("We worked all night. The launch was at 9 a.m.")]
     [InlineData("The correct answer is Choice A. Now for the next question.")]
     [InlineData("Please read all of section C. It explains the process.")]
     public void Sentence_final_label_ends_the_sentence(string text) =>
