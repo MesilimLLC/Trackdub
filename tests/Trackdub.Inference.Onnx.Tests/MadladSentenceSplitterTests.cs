@@ -43,6 +43,17 @@ public sealed class MadladSentenceSplitterTests
         Assert.Equal(2, MadladSentenceSplitter.Split("\u0645\u0631\u062d\u0628\u0627 \u0628\u0643\u0645 \u062c\u0645\u064a\u0639\u0627 \u0627\u0644\u064a\u0648\u0645\u061f \u0647\u0644 \u0623\u0646\u062a\u0645 \u0645\u0633\u062a\u0639\u062f\u0648\u0646 \u0644\u0644\u0628\u062f\u0621\u061f").Count);
     }
 
+    [Theory]
+    [InlineData("She said, \"We are ready to launch.\" Then the room went quiet.", "She said, \"We are ready to launch.\"")]
+    [InlineData("The sample came back (it landed in Utah.) Then the team opened it.", "The sample came back (it landed in Utah.)")]
+    public void Closing_punctuation_after_a_terminator_still_ends_the_sentence(string text, string first)
+    {
+        var pieces = MadladSentenceSplitter.Split(text);
+
+        Assert.Equal(2, pieces.Count);
+        Assert.Equal(first, pieces[0]);
+    }
+
     [Fact]
     public void Closing_quote_after_a_cjk_terminator_stays_with_its_sentence()
     {
