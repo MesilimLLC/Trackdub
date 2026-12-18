@@ -416,6 +416,35 @@ public sealed class SqliteProjectDatabaseMigrationTests
         }
     }
 
+    [Fact]
+    public async Task Dataset_export_consents_migration_upgrades_legacy_database()
+    {
+        string projectRoot = CreateProjectRoot("LegacyDatasetExportConsents");
+        var database = new SqliteProjectDatabase(projectRoot);
+        try
+        {
+            await database.InitializeAsync(TestContext.Current.CancellationToken);
+            await using (SqliteConnection connection = await OpenConnectionAsync(database.DatabasePath))
+            {
+                await ExecuteNonQueryAsync(connection, """
+                    DROP TABLE dataset_export_consents;
+                    DELETE FROM project_schema_versions WHERE version = 33;
+                    """);
+            }
+
+            var reopened = new SqliteProjectDatabase(projectRoot);
+            await reopened.InitializeAsync(TestContext.Current.CancellationToken);
+            await using SqliteConnection check = await OpenConnectionAsync(reopened.DatabasePath);
+            Assert.True(await IndexExistsAsync(check, "ix_dataset_export_consents_project"));
+            IReadOnlyList<(int Version, string Name)> versions = await ReadProjectSchemaVersionsAsync(check);
+            Assert.Contains((33, "create-dataset-export-consents"), versions);
+        }
+        finally
+        {
+            DeleteDirectory(projectRoot);
+        }
+    }
+
     private static string CreateProjectRoot(string projectName)
     {
         return Path.Join(

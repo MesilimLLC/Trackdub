@@ -39,6 +39,8 @@
     <Compile Include="..\Trackdub.TestDoubles\FakeTranslationEngine.cs" Link="TestDoubles\FakeTranslationEngine.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeGlossaryRepository.cs" Link="TestDoubles\FakeGlossaryRepository.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeSegmentReviewRepository.cs" Link="TestDoubles\FakeSegmentReviewRepository.cs" />
+    <Compile Include="..\Trackdub.TestDoubles\FakeDatasetExportGate.cs" Link="TestDoubles\FakeDatasetExportGate.cs" />
+    <Compile Include="..\Trackdub.TestDoubles\FakeDatasetExportConsentService.cs" Link="TestDoubles\FakeDatasetExportConsentService.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeGlobalGlossaryRepository.cs" Link="TestDoubles\FakeGlobalGlossaryRepository.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeTranslationLanguageRouter.cs" Link="TestDoubles\FakeTranslationLanguageRouter.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeStemSeparationEngine.cs" Link="TestDoubles\FakeStemSeparationEngine.cs" />

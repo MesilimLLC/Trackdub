@@ -212,6 +212,7 @@ public static partial class CompositionRoot
         services.TryAddScoped<TranscriptGenerationService>();
         services.TryAddScoped<SegmentEditingService>();
         services.TryAddScoped<SegmentReviewService>();
+        services.TryAddScoped<CorrectionDatasetExportService>();
         services.TryAddScoped<SpeakerReferenceClipService>();
         services.TryAddScoped<SpeakerAssignmentService>();
         services.TryAddScoped<VoiceAssignmentService>();

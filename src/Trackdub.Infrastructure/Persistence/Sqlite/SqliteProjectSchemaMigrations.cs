@@ -43,7 +43,8 @@ internal static class SqliteProjectSchemaMigrations
         new(29, "add-speaker-assignment-origin", AddSpeakerAssignmentOriginAsync),
         new(30, "preserve-merged-speaker-history", PreserveMergedSpeakerHistoryAsync),
         new(31, "add-translation-segment-origin", AddTranslationSegmentOriginAsync),
-        new(32, "create-segment-reviews", CreateSegmentReviewsAsync)
+        new(32, "create-segment-reviews", CreateSegmentReviewsAsync),
+        new(33, "create-dataset-export-consents", CreateDatasetExportConsentsAsync)
     ];
 
     private static Task AddTranslationSegmentOriginAsync(
@@ -937,6 +938,32 @@ internal static class SqliteProjectSchemaMigrations
             );
             CREATE UNIQUE INDEX IF NOT EXISTS ix_segment_reviews_key
                 ON segment_reviews (project_id, source_revision_id, segment_id);
+            """,
+            cancellationToken);
+    }
+
+    private static Task CreateDatasetExportConsentsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        CancellationToken cancellationToken)
+    {
+        return ExecuteNonQueryAsync(
+            connection,
+            transaction,
+            static command => command.CommandText =
+                """
+            CREATE TABLE IF NOT EXISTS dataset_export_consents (
+                id TEXT NOT NULL PRIMARY KEY,
+                project_id TEXT NOT NULL,
+                granted_at_utc TEXT NOT NULL,
+                consent_version TEXT NOT NULL DEFAULT 'v1',
+                notes TEXT NULL,
+                expires_at_utc TEXT NULL,
+                revoked_at_utc TEXT NULL,
+                FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS ix_dataset_export_consents_project
+                ON dataset_export_consents (project_id);
             """,
             cancellationToken);
     }
