@@ -1,0 +1,56 @@
+using Trackdub.Contracts.Transcripts;
+using Trackdub.Domain.Transcript;
+
+namespace Trackdub.Application.Transcripts;
+
+/// <summary>
+/// Records human review decisions on transcript segments.
+/// Called only from the product shell: core save paths are reachable from non-human hosts
+/// (headless CLI, API, cloud workers), so human provenance is captured at the shell edge.
+/// </summary>
+public sealed class SegmentReviewService(
+    ISegmentReviewRepository reviewRepository,
+    ITranscriptRepository transcriptRepository)
+{
+    public async Task<SegmentReviewRecord> RecordDecisionAsync(
+        RecordSegmentReviewRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        TranscriptRevision? sourceRevision = await transcriptRepository.GetRevisionAsync(
+            request.SourceRevisionId, cancellationToken).ConfigureAwait(false);
+        if (sourceRevision is null || sourceRevision.ProjectId != request.ProjectId)
+        {
+            throw new InvalidOperationException($"Cannot record a review for missing transcript revision '{request.SourceRevisionId}'.");
+        }
+
+        IReadOnlyList<TranscriptSegment> segments = await transcriptRepository.GetSegmentsAsync(
+            request.SourceRevisionId, cancellationToken).ConfigureAwait(false);
+        TranscriptSegment? segment = segments.FirstOrDefault(candidate => candidate.Id == request.SegmentId);
+        if (segment is null)
+        {
+            throw new InvalidOperationException($"Cannot record a review for missing segment '{request.SegmentId}'.");
+        }
+
+        SegmentReviewRecord? existing = (await reviewRepository.ListByRevisionAsync(
+            request.ProjectId,
+            request.SourceRevisionId,
+            cancellationToken).ConfigureAwait(false))
+            .FirstOrDefault(record => record.SegmentId == request.SegmentId);
+
+        SegmentReviewRecord record = existing is null
+            ? SegmentReviewRecord.Create(
+                request.ProjectId,
+                request.SourceRevisionId,
+                request.SegmentId,
+                request.Decision,
+                segment.Text,
+                request.EditedText,
+                request.SpeakerId,
+                sourceRevision.StageRunId)
+            : existing.WithDecision(request.Decision, segment.Text, request.EditedText, request.SpeakerId);
+
+        return await reviewRepository.UpsertAsync(record, cancellationToken).ConfigureAwait(false);
+    }
+}

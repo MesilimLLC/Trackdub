@@ -26,6 +26,9 @@ public sealed class FakeTranscriptRepository : ITranscriptRepository
         return Task.FromResult(revision);
     }
 
+    public Task<TranscriptRevision?> GetRevisionAsync(Guid revisionId, CancellationToken cancellationToken) =>
+        Task.FromResult(revisions.FirstOrDefault(revision => revision.Id == revisionId));
+
     public Task<IReadOnlyList<TranscriptSegment>> GetSegmentsAsync(
         Guid transcriptRevisionId,
         CancellationToken cancellationToken)
