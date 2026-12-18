@@ -262,11 +262,11 @@ internal static class Program
         {
             case TensorElementType.Float:
                 foreach (ref float f in value.GetTensorMutableDataAsSpan<float>())
-                    f = (float)(rng.NextDouble() * 2 - 1);
+                    f = (float)((rng.NextDouble() * 2) - 1);
                 break;
             case TensorElementType.Float16:
                 foreach (ref Float16 h in value.GetTensorMutableDataAsSpan<Float16>())
-                    h = (Float16)(float)(rng.NextDouble() * 2 - 1);
+                    h = (Float16)(float)((rng.NextDouble() * 2) - 1);
                 break;
             case TensorElementType.Int64:
                 value.GetTensorMutableDataAsSpan<long>().Fill(intFill);
