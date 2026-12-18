@@ -463,3 +463,16 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Cause confidence:** not applicable (validation harness and code-review repair).
 - **Status:** current non-elevated matrix regression evidence; no real WPR/ETW trace or elevated wrapper run was performed.
 - **Acted on in:** `samples/ResNetWalkthrough/Program.cs`, `Invoke-ResNetProviderValidation.ps1`, `Invoke-ResNetValidationMatrix.ps1`, `ResNetValidationReportChecks.ps1`, both ResNet test scripts, `canon/deployment-and-lifecycle.md`, sample `README.md`, sample `runtime-validation.md` and this observation log.
+
+### O-29. CG EP spike on Windows ML 2.9.42-experimental
+
+- **Observed:** 2026-12-17, Claude Code session.
+- **Setup:** Windows 11 Pro 10.0.26300, NVIDIA GeForce RTX 5070, driver 621.47, standalone `samples/CgEpSpike` pinned to `Microsoft.Windows.AI.MachineLearning` `2.9.42-experimental` (Trackdub stays on 2.6.93). The package deployed `WinMLCGEp.dll`, `dxcgc.dll`, `cgc_ir.dll`, `cgc_ref.dll`, `DirectML.dll` and `D3D12/` beside the app; `RegisterExecutionProviderLibrary("WinMLCGExecutionProvider", ...)` exposed one GPU device. The host CPU was at 100% load from unrelated processes.
+- **Result:**
+  - whisper-tiny GenAI-builder `encoder.onnx`: session creation failed, also with `--opt none`. CGC could not lower the source graph's packed-QKV `com.microsoft:Attention`, and the EP claimed the node anyway, with no CPU fallback. Microsoft's validated standard-op Whisper exports were not tested.
+  - opus-mt-en-es `encoder_model.onnx`: failed with dynamic dims ("input must have a static shape"); ran with `AddFreeDimensionOverrideByName`. Output maxAbs vs CPU ~2e-6, same as DirectML.
+  - Session creation 42–58 s per process; EPContext dump (1 KB stub + 418 MB `.mlir`) reloaded in 19 s with identical output. Steady-state latency overlapped DirectML under host load, and DirectML had the lower min latency in most rounds (see sample README).
+- **Reproduced:** Compile cost and EPContext reload, 4 and 1 times respectively; latencies are not reliable on this host.
+- **Cause confidence:** high for op/shape failures (compiler messages); latency inconclusive.
+- **Status:** experimental evaluation only; not adopted.
+- **Acted on in:** `samples/CgEpSpike/README.md`.

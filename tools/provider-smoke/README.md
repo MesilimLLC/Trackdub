@@ -23,6 +23,11 @@ Status semantics (never fabricated):
   `libmigraphx`) is missing on the host, or the platform is wrong (e.g.
   CoreML off macOS).
 
+## Ownership
+
+- This tracked folder remains the ORT Python smoke harness (session create + minimal inference + node placement).
+- Long Trackdub CLI `providers matrix` sweeps over SSH are orchestrated locally by the ignored `.commandcode` remote-provider-smoke mod (`/provider-smoke --download-missing` for resumable model provisioning); the mod is not a product surface and should not be force-added from `.commandcode` into this folder.
+
 ## Usage
 
 ```bash
