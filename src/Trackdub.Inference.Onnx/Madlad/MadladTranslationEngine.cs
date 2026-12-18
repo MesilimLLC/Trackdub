@@ -39,6 +39,7 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Segments);
+        LastSegmentTimings = [];
 
         StageRuntimePlanningRequest planningRequest = await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(
             new StageRuntimePlanningRequest(
@@ -142,6 +143,7 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Segments);
+        LastSegmentTimings = [];
         PipelineStreamItemFactory.ValidateTranslationStreamContext(runId, snapshotId, sourceRevisionId);
 
         StageRuntimePlanningRequest planningRequest = await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(
@@ -399,8 +401,16 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
         foreach (string sentence in sentences)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            translated.Add(await TranslateTextAsync(sessionLease, tokenizer, targetLanguageTag, sentence, cancellationToken, maxSteps)
-                .ConfigureAwait(false));
+            string piece = await TranslateTextAsync(sessionLease, tokenizer, targetLanguageTag, sentence, cancellationToken, maxSteps)
+                .ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(piece))
+            {
+                // One empty sentence would otherwise vanish from a non-empty result; an empty segment
+                // takes the existing empty-output path, which keeps the source text and records why.
+                return string.Empty;
+            }
+
+            translated.Add(piece);
         }
 
         return MadladSentenceSplitter.Join(translated, targetLanguageTag);

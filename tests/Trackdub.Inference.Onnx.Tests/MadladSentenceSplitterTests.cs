@@ -27,6 +27,48 @@ public sealed class MadladSentenceSplitterTests
         Assert.Single(MadladSentenceSplitter.Split("Dr. Smith measured 3.5 meters across the crater floor."));
     }
 
+    [Theory]
+    [InlineData("We spoke with Dr. Smith about the proposal yesterday.")]
+    [InlineData("He said, \"Dr. Smith will see you now.\"")]
+    [InlineData("Nous avons parl\u00e9 avec M. Dupont de la nouvelle proposition hier.")]
+    [InlineData("The meeting starts at 9 a.m. Tuesday and ends before noon.")]
+    [InlineData("We thanked John F. Kennedy staff for their help yesterday.")]
+    public void Abbreviation_before_the_boundary_does_not_split_even_in_a_long_sentence(string text) =>
+        Assert.Single(MadladSentenceSplitter.Split(text));
+
+    [Fact]
+    public void Caseless_scripts_split_on_their_own_terminators()
+    {
+        Assert.Equal(2, MadladSentenceSplitter.Split("\uc548\ub155\ud558\uc138\uc694. \ub9cc\ub098\uc11c \ubc18\uac11\uc2b5\ub2c8\ub2e4.").Count);
+        Assert.Equal(2, MadladSentenceSplitter.Split("\u0645\u0631\u062d\u0628\u0627 \u0628\u0643\u0645 \u062c\u0645\u064a\u0639\u0627 \u0627\u0644\u064a\u0648\u0645\u061f \u0647\u0644 \u0623\u0646\u062a\u0645 \u0645\u0633\u062a\u0639\u062f\u0648\u0646 \u0644\u0644\u0628\u062f\u0621\u061f").Count);
+    }
+
+    [Fact]
+    public void Closing_quote_after_a_cjk_terminator_stays_with_its_sentence()
+    {
+        var pieces = MadladSentenceSplitter.Split(
+            "\u4ed6\u8bf4\uff1a\u201c\u6211\u4eec\u4eca\u5929\u5728\u8fd9\u91cc\u8ba8\u8bba\u8fd9\u4e2a\u975e\u5e38\u91cd\u8981\u7684\u95ee\u9898\u3002\u201d\u7136\u540e\u6211\u4eec\u5f00\u59cb\u3002");
+
+        Assert.Equal(2, pieces.Count);
+        Assert.EndsWith("\u3002\u201d", pieces[0]);
+        Assert.DoesNotContain(pieces, static piece => piece.StartsWith('\u201d'));
+    }
+
+    [Fact]
+    public void Short_japanese_sentences_merge_without_inserting_a_space()
+    {
+        Assert.Equal(["\u306f\u3044\u3002\u3068\u3066\u3082\u826f\u3044\u3067\u3059\u3002"], MadladSentenceSplitter.Split("\u306f\u3044\u3002\u3068\u3066\u3082\u826f\u3044\u3067\u3059\u3002"));
+    }
+
+    [Theory]
+    [InlineData("<2ja>", true)]
+    [InlineData("<2zh>", true)]
+    [InlineData("<2jav>", false)]
+    [InlineData("<2ko>", false)]
+    [InlineData("<2es>", false)]
+    public void Only_chinese_and_japanese_targets_are_unspaced(string tag, bool expected) =>
+        Assert.Equal(expected, MadladSentenceSplitter.IsUnspacedTarget(tag));
+
     [Fact]
     public void Short_fragments_merge_into_a_neighbour()
     {

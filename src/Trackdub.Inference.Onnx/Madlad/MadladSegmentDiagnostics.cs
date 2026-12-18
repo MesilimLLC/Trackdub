@@ -1,4 +1,5 @@
 using System.Globalization;
+using Trackdub.Contracts.Diagnostics;
 
 namespace Trackdub.Inference.Onnx.Madlad;
 
@@ -12,10 +13,10 @@ internal sealed record MadladSegmentTiming(
 
 internal static class MadladSegmentDiagnostics
 {
-    internal const string LogEnvironmentVariable = "TRACKDUB_MADLAD_SEGMENT_LOG";
+    internal const string LogEnvironmentVariable = TrackdubEnvironmentVariables.MadladSegmentLog;
 
     // Spanish and similar targets come out at about the source length; far shorter output on a long
-    // segment means MADLAD stopped early and dropped sentences. CJK targets are naturally much shorter.
+    // segment means MADLAD stopped early and dropped sentences. CJK, Korean and Thai targets are naturally much shorter.
     private const double MinLengthRatio = 0.5;
     private const int MinSourceChars = 40;
 
@@ -34,7 +35,7 @@ internal static class MadladSegmentDiagnostics
             LooksTruncated(source, target, targetLanguageTag));
 
     internal static bool LooksTruncated(string source, string target, string targetLanguageTag) =>
-        !MadladSentenceSplitter.IsUnspacedTarget(targetLanguageTag)
+        !MadladSentenceSplitter.IsCompactTarget(targetLanguageTag)
         && source.Length >= MinSourceChars
         && !string.IsNullOrWhiteSpace(target)
         && target.Length < source.Length * MinLengthRatio;

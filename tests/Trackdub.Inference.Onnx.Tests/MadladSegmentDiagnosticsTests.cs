@@ -37,6 +37,12 @@ public sealed class MadladSegmentDiagnosticsTests
     public void Chinese_targets_are_exempt_because_they_are_naturally_shorter() =>
         Assert.False(MadladSegmentDiagnostics.LooksTruncated(LongSource, "好的，我们会回来。", "<2zh>"));
 
+    [Theory]
+    [InlineData("<2ko>", "\ubaa8\ub4e0 \ub3c4\uc6c0\uc744 \uc8fc\uc154\uc11c \uc815\ub9d0 \uac10\uc0ac\ud569\ub2c8\ub2e4.")]
+    [InlineData("<2th>", "\u0e02\u0e2d\u0e1a\u0e04\u0e38\u0e13\u0e2a\u0e33\u0e2b\u0e23\u0e31\u0e1a\u0e04\u0e27\u0e32\u0e21\u0e0a\u0e48\u0e27\u0e22\u0e40\u0e2b\u0e25\u0e37\u0e2d")]
+    public void Compact_targets_are_exempt_from_the_length_check(string tag, string target) =>
+        Assert.False(MadladSegmentDiagnostics.LooksTruncated("Thank you very much for all of your help.", target, tag));
+
     [Fact]
     public void Truncated_segments_appear_in_the_stage_detail()
     {
