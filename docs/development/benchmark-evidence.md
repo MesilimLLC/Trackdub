@@ -170,3 +170,20 @@ challenger-vs-baseline deltas, and per-fixture results with audio hashes when th
 present. The checked-in starter set at `tests/Fixtures/quality-eval/` reuses the CC0
 `cloud-poc` speech fixture and authored references; COMET/DNSMOS remain a deferred opt-in
 dev-tooling lane.
+
+## Controlled matrix quality scoring, 2026-12-18
+
+`controlled-matrix` accepts `--quality-eval-set <manifest.json>`. Before the stage loop the
+runner loads the manifest and its SHA-256; iteration fixtures are matched to manifest entries
+by audio content hash. After every completed non-mock, non-dry-run ASR or translation stage
+run, the runner opens the last iteration's project database
+(`<stageOutput>/projects/<reportId>/run_<RunCount>/project.trackdub/trackdub.db`) and scores the current transcript
+revision (WER/CER) or the current translation revision for the run's target language (chrF)
+against the matched fixture references. Scores attach to the stage evidence as the typed
+`BenchmarkQualityEvidence` block. Stages that are not quality-scorable (TTS, separation,
+mock/dry-run) or whose outputs are unavailable (missing database, missing revision, missing
+reference) leave `Quality` null — an absent score is reported as absent, never as zero.
+
+The opt-in `.github/workflows/quality-eval.yml` dispatch runs the checked-in starter eval set
+on ubuntu-latest behind the `TRACKDUB_QUALITY_EVAL` repository variable; it never runs on
+pull requests and needs no model downloads (pure text metrics).

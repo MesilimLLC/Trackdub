@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\src\Trackdub.Inference\Trackdub.Inference.csproj" />
     <ProjectReference Include="..\..\src\Trackdub.Inference.Onnx\Trackdub.Inference.Onnx.csproj" />
     <ProjectReference Include="..\..\src\Trackdub.Application\Trackdub.Application.csproj" />
+    <ProjectReference Include="..\..\src\Trackdub.Infrastructure\Trackdub.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Trackdub.Tools\Trackdub.Tools.csproj" />
   </ItemGroup>
 

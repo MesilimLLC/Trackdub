@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text.Json;
 using Trackdub.Application.Dubbing;
 using Trackdub.Benchmarks.Metrics;
 using Trackdub.Contracts.Benchmarking;
@@ -41,10 +43,27 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
         DateTimeOffset startedAt = DateTimeOffset.UtcNow;
         var results = new List<ControlledStageBenchmarkMatrixResult>(selectedStages.Count);
 
+        QualityEvalManifest? qualityManifest = null;
+        string? qualityManifestSha = null;
+        QualityEvalFixture? qualityFixture = null;
+        if (!string.IsNullOrWhiteSpace(options.QualityEvalSetPath))
+        {
+            qualityManifest = await LoadQualityManifestAsync(options.QualityEvalSetPath, cancellationToken).ConfigureAwait(false);
+            qualityManifestSha = await ComputeFileSha256Async(options.QualityEvalSetPath, cancellationToken).ConfigureAwait(false);
+            qualityFixture = qualityManifest is null
+                ? null
+                : await MatchFixtureAsync(
+                    qualityManifest,
+                    options.FixturePath,
+                    Path.GetDirectoryName(options.QualityEvalSetPath) ?? Environment.CurrentDirectory,
+                    cancellationToken).ConfigureAwait(false);
+        }
+
         foreach (string stage in selectedStages)
         {
             cancellationToken.ThrowIfCancellationRequested();
             options.ModelOverrides.TryGetValue(stage, out string? model);
+            string stageOutputDirectory = Path.Join(options.OutputDirectory, Path.GetFileName(stage));
             BenchmarkEvidenceReport evidence = await runner.RunAsync(
                 new ControlledDubbingBenchmarkOptions
                 {
@@ -53,7 +72,7 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
                     // stage is already constrained to DubbingPipelineStages.ExtendedStageOrder by
                     // ResolveStages, but Path.GetFileName is a cheap extra guard against any
                     // future caller passing an unvalidated stage name straight through.
-                    OutputDirectory = Path.Join(options.OutputDirectory, Path.GetFileName(stage)),
+                    OutputDirectory = stageOutputDirectory,
                     Stage = stage,
                     Model = model,
                     Provider = options.Provider,
@@ -70,6 +89,45 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
                     Mock = options.Mock,
                     DryRun = options.DryRun,
                 }, cancellationToken).ConfigureAwait(false);
+
+            if (qualityFixture is not null && qualityManifest is not null && !options.Mock && !options.DryRun &&
+                evidence.Status == BenchmarkEvidenceStatus.Completed && runner.LastProjectRoot is not null &&
+                options.RunCount > 0)
+            {
+                // Iterations are 1-based (run_1..run_N) and each iteration project root is a
+                // "project.trackdub" directory holding trackdub.db (see MeasureRunsAsync).
+                string iterationProjectRoot = Path.Join(
+                    runner.LastProjectRoot,
+                    $"run_{options.RunCount}",
+                    "project.trackdub");
+                StageQualityScores? scores = await StageQualityEvaluator.EvaluateAsync(
+                    iterationProjectRoot, stage, qualityFixture, options.TargetLanguage, cancellationToken).ConfigureAwait(false);
+                if (scores is not null)
+                {
+                    evidence = evidence with
+                    {
+                        Quality = new BenchmarkQualityEvidence
+                        {
+                            EvalSetId = qualityManifest.EvalSetId,
+                            EvalSetSha256 = qualityManifestSha ?? string.Empty,
+                            WordErrorRate = scores.WordErrorRate,
+                            CharacterErrorRate = scores.CharacterErrorRate,
+                            ChrF = scores.ChrF,
+                            Fixtures =
+                            [
+                                new BenchmarkQualityFixtureResult
+                                {
+                                    FixtureId = qualityFixture.Id,
+                                    FixtureSha256 = qualityFixture.Sha256 ?? string.Empty,
+                                    WordErrorRate = scores.WordErrorRate,
+                                    CharacterErrorRate = scores.CharacterErrorRate,
+                                    ChrF = scores.ChrF
+                                }
+                            ]
+                        }
+                    };
+                }
+            }
 
             LatencyStatistics? stats = null;
             if (evidence.TimingsMilliseconds.TryGetValue($"stage:{stage}:p50", out double? p50) && p50.HasValue)
@@ -111,6 +169,60 @@ public sealed class ControlledStageBenchmarkMatrixRunner : IDisposable
     }
 
     public void Dispose() => runner.Dispose();
+
+    private static async Task<QualityEvalManifest?> LoadQualityManifestAsync(string path, CancellationToken cancellationToken)
+    {
+        await using FileStream stream = File.OpenRead(path);
+        return await JsonSerializer.DeserializeAsync<QualityEvalManifest>(stream, new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<string> ComputeFileSha256Async(string path, CancellationToken cancellationToken)
+    {
+        await using FileStream stream = File.OpenRead(path);
+        byte[] hash = await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false);
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    /// <summary>Matches the matrix fixture to an eval-set fixture by content hash, so quality
+    /// is only attached when the benchmarked media is the eval-set media.</summary>
+    private static async Task<QualityEvalFixture?> MatchFixtureAsync(
+        QualityEvalManifest manifest,
+        string fixturePath,
+        string manifestDirectory,
+        CancellationToken cancellationToken)
+    {
+        string fixtureHash = await ComputeFileSha256Async(fixturePath, cancellationToken).ConfigureAwait(false);
+        foreach (QualityEvalFixture fixture in manifest.Fixtures)
+        {
+            if (!string.IsNullOrWhiteSpace(fixture.Sha256) &&
+                string.Equals(fixture.Sha256, fixtureHash, StringComparison.OrdinalIgnoreCase))
+            {
+                return fixture;
+            }
+
+            if (string.IsNullOrWhiteSpace(fixture.AudioPath))
+            {
+                continue;
+            }
+
+            string audioPath = Path.IsPathRooted(fixture.AudioPath)
+                ? fixture.AudioPath
+                : Path.GetFullPath(Path.Join(manifestDirectory, fixture.AudioPath));
+            if (File.Exists(audioPath))
+            {
+                string audioHash = await ComputeFileSha256Async(audioPath, cancellationToken).ConfigureAwait(false);
+                if (string.Equals(audioHash, fixtureHash, StringComparison.OrdinalIgnoreCase))
+                {
+                    return fixture;
+                }
+            }
+        }
+
+        return null;
+    }
 
     private static IReadOnlyList<string> ResolveStages(IReadOnlyList<string> requested)
     {

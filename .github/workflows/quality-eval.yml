@@ -1,0 +1,56 @@
+name: Quality Eval
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: quality-eval-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality-eval:
+    name: Fixture quality eval
+    # Opt-in: enable by setting the TRACKDUB_QUALITY_EVAL repository variable to "true".
+    # Never runs on pull requests; the eval set is pure text metrics, no model downloads.
+    if: vars.TRACKDUB_QUALITY_EVAL == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.100'
+          cache: true
+          cache-dependency-path: |
+            **/packages.lock.json
+            NuGet.config
+
+      - name: Restore Dependencies
+        run: dotnet restore Trackdub.slnx -m:1
+
+      - name: Build Benchmarks CLI
+        run: dotnet build src/Trackdub.Benchmarks/Trackdub.Benchmarks.csproj -c Release -f net11.0 --no-restore -m:1
+
+      - name: Run Quality Eval
+        run: |
+          mkdir -p "$RUNNER_TEMP/quality-eval"
+          dotnet run --project src/Trackdub.Benchmarks/Trackdub.Benchmarks.csproj \
+            -c Release --no-build --framework net11.0 -- \
+            quality-eval \
+            --manifest tests/Fixtures/quality-eval/manifest.json \
+            --results "$RUNNER_TEMP/quality-eval/results.jsonl" \
+            --evidence "$RUNNER_TEMP/quality-eval/evidence.json"
+
+      - name: Upload Quality Eval Results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: quality-eval
+          path: ${{ runner.temp }}/quality-eval
+          if-no-files-found: ignore

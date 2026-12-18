@@ -45,6 +45,21 @@ public sealed class ControlledStageBenchmarkMatrixTests
     }
 
     [Fact]
+    public void Parser_accepts_quality_eval_set()
+    {
+        using var error = new StringWriter();
+
+        bool parsed = ControlledStageBenchmarkMatrixOptionsParser.TryParse(
+            ["fixture.mp4", "--output", "out", "--quality-eval-set", "evals.json"],
+            error,
+            out ControlledStageBenchmarkMatrixOptions? options);
+
+        Assert.True(parsed);
+        Assert.NotNull(options);
+        Assert.Equal("evals.json", options.QualityEvalSetPath);
+    }
+
+    [Fact]
     public void Parser_rejects_unknown_stage()
     {
         using var error = new StringWriter();
