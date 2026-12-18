@@ -52,6 +52,7 @@ public static class TrackdubEnvironmentVariables
     public const string TensorRtRtxMaxWorkspaceMb = "TRACKDUB_TRT_RTX_MAX_WORKSPACE_MB";
     public const string TensorRtRtxPersistentContextMemory = "TRACKDUB_TRT_RTX_PERSISTENT_CONTEXT_MEMORY";
     public const string TensorRtRtxWeightStreaming = "TRACKDUB_TRT_RTX_WEIGHT_STREAMING";
+    public const string MadladSegmentLog = "TRACKDUB_MADLAD_SEGMENT_LOG";
 
     /// <summary>Every classified variable, in name order.</summary>
     public static IReadOnlyList<TrackdubEnvironmentVariable> All { get; } =
@@ -135,6 +136,7 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_INFERENCE_WORKER_PATH", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_JOB_ID", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_LIBMPV_PATH", EnvironmentVariableExposure.EnvironmentOnly),
+        new(MadladSegmentLog, EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_MAXINE_ARSDK_ROOT", EnvironmentVariableExposure.SettingsControl,
             nameof(StudioSettings.MaxineLipSyncArSdkRoot)),
         new("TRACKDUB_MAXINE_LIPSYNC_HOST", EnvironmentVariableExposure.SettingsControl,
