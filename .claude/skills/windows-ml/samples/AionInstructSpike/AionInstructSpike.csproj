@@ -1,0 +1,50 @@
+<Project>
+  <PropertyGroup>
+    <!-- Standalone experimental spike: does not inherit Trackdub build policy or central package pins. -->
+    <ImportDirectoryBuildProps>false</ImportDirectoryBuildProps>
+    <ImportDirectoryBuildTargets>false</ImportDirectoryBuildTargets>
+    <ImportDirectoryPackagesProps>false</ImportDirectoryPackagesProps>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <OutputType>Exe</OutputType>
+    <!-- One GenAI native flavor per build output. The CPU, CUDA and WinML packages deploy
+         same-named native DLLs (onnxruntime.dll, onnxruntime-genai.dll), so they cannot
+         coexist in one output directory. Build each flavor into its own output directory,
+         the same pattern as the RuntimeAsync comparison in src/Trackdub.Benchmarks.Micro.
+         Pins match Trackdub: GenAI 0.20.0, ORT 1.32.0, Windows ML 2.6.93. The WinML flavor
+         carries no onnxruntime.dll of its own (it uses Windows ML's, ORT 1.30.1) and needs
+         a windows TFM for the Windows ML projection. -->
+    <GenAiFlavor Condition="'$(GenAiFlavor)' == ''">Cpu</GenAiFlavor>
+    <TargetFramework Condition="'$(GenAiFlavor)' == 'WinML'">net11.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework Condition="'$(GenAiFlavor)' != 'WinML'">net11.0</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(GenAiFlavor)' == 'Cpu'">
+    <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI" Version="0.20.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(GenAiFlavor)' == 'Cuda'">
+    <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI.Cuda" Version="0.20.0" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(GenAiFlavor)' == 'WinML'">
+    <!-- Compilation symbol gating the Windows ML catalog code in Program.cs. -->
+    <DefineConstants>$(DefineConstants);WINML_FLAVOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(GenAiFlavor)' == 'WinML'">
+    <!-- Explicit Windows ML pin: the GenAI.WinML nuspec only demands >= 2.1.1 and NuGet
+         would resolve that minimum (ORT 1.24.6); Trackdub pins 2.6.93 (ORT 1.30.1). -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntimeGenAI.WinML" Version="0.20.0" />
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.6.93" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Stamps the build-time native flavor into the assembly so reports are self-describing. -->
+    <AssemblyMetadata Include="GenAiFlavor" Value="$(GenAiFlavor)" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

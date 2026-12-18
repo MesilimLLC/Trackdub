@@ -12,21 +12,8 @@
     },
     "nvidia-cuda-docs": {
       "type": "http",
-      "url": "https://api.copilot.nsight.ngc.nvidia.com/mcp/cuda-docs"
-    },
-    "trackdub-gpu-docs": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "D:/Dev/Trackdub_Workspace/Trackdub/tools/mcp-trackdub-gpu-docs",
-        "run",
-        "trackdub-gpu-docs-mcp"
-      ],
-      "disabled": true
-    },
-    "rider": {
-      "url": "http://127.0.0.1:64482/stream",
-      "type": "http"
+      "url": "https://api.copilot.nsight.ngc.nvidia.com/mcp/cuda-docs",
+      "enabled": false
     }
   }
 }

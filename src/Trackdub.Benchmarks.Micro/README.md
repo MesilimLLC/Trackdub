@@ -15,6 +15,7 @@ truth for end-to-end media/model/provider evidence.
 - Inference-worker IPC serialization and process round-trip comparison
 - WSOLA correlation search kernel comparison
 - Opt-in raw single-input ONNX graph execution
+- Opt-in ONNX Runtime GenAI instruct-model generation (TTFT + steady-state decode)
 
 The project references only `Trackdub.Inference.Onnx` and BenchmarkDotNet plus
 the ONNX Runtime managed package. Model/tokenizer setup belongs in
@@ -134,6 +135,29 @@ TRACKDUB_BDN_ONNX_INPUT_SHAPE=1x128x500 \
 The raw ONNX benchmark supports one float input. `TRACKDUB_BDN_ONNX_INPUT_NAME`
 is optional for a one-input graph. Unsupported graph contracts fail clearly in
 `GlobalSetup` rather than being measured with invalid input data.
+
+```bash
+TRACKDUB_BDN_GENAI_MODEL=/path/to/genai-model-dir \
+TRACKDUB_BDN_GENAI_EP=cuda \
+TRACKDUB_BDN_GENAI_PROMPT="$(cat chat-formatted-prompt.txt)" \
+  dotnet run --project src/Trackdub.Benchmarks.Micro -c Release -- \
+  --filter "Trackdub.Benchmarks.Micro.GenAiModelBenchmarks.*" \
+  --job Short
+```
+
+The GenAI benchmark takes a model directory containing `genai_config.json` (e.g. an Aion 1.0
+Instruct ONNX export). `TRACKDUB_BDN_GENAI_EP` defaults to `cpu` and accepts any GenAI provider
+name. Non-CPU providers need the matching GenAI native pair deployed: this project flows both
+the CPU and CUDA GenAI packages transitively and NuGet deploys one same-named
+`onnxruntime.dll`/`onnxruntime-genai.dll` pair (the CPU flavor), so `cuda` fails clearly in
+`GlobalSetup` with "CUDA execution provider is not enabled in this build" until the CUDA pair
+is swapped into `runtimes/win-x64/native` (production solves this with
+`GenAiNativeRuntimeSelection`). `TRACKDUB_BDN_GENAI_PROMPT` is
+used verbatim — pass a chat-formatted prompt for instruct models — and
+`TRACKDUB_BDN_GENAI_DECODE_TOKENS` sets the fixed decode count (default 64). It measures time to
+first token (prompt append/prefill + first token, generator setup included) and steady-state
+decode with prefill excluded; `min_length` is floored so EOS cannot stop the decode benchmark
+early, and it fails loudly if the model still stops before the fixed token count.
 
 ## CI policy
 

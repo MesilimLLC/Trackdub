@@ -476,3 +476,96 @@ Every field is required; write "unknown" or "nothing" rather than leaving one ou
 - **Cause confidence:** high for op/shape failures (compiler messages); latency inconclusive.
 - **Status:** experimental evaluation only; not adopted.
 - **Acted on in:** `samples/CgEpSpike/README.md`.
+
+### O-30. Aion Instruct int4 spike on ORT GenAI 0.20.0 (CPU + CUDA)
+
+- **Observed:** 2026-12-17, Vibe Desktop session.
+- **Setup:** Windows 11 10.0.26300, NVIDIA GeForce RTX 5070 driver 621.47, Ryzen 7 5700X3D; standalone `samples/AionInstructSpike` pinned to GenAI 0.20.0 / ORT 1.32.0 (Trackdub's pins), model `warlockzero/Aion-1.0-Instruct-2.3B-int4` (community MatMulNBits block-32 int4 of `microsoft/Aion-1.0-Instruct-2.3B`, ~1.29 GB weights, MIT). Host under variable load: identical model loads ranged 5.5–27 s.
+- **Result:**
+  - The int4 export runs on both the CPU and CUDA EPs with byte-identical greedy outputs (5 probe cases + 2 run prompts). No op-support failure or CPU fallback on either EP.
+  - Warm long-form (~230 new tokens): decode 13.9 t/s CPU vs 82.3 t/s CUDA; TTFT 561 ms vs 21 ms. First CUDA round in a fresh process had a 34 s TTFT (context + kernel JIT), absorbed by one warmup round.
+  - Process peak working set after load: 2450 MiB CPU, 757 MiB CUDA (VRAM not in working set).
+  - Probe quality: strong condensation instruction-following; one faithfulness miss (dropped a name under an explicit keep-names instruction); Spanish condensation passed; one unwanted addition (quotation marks).
+  - GenAI 0.20.0 API behaviors: prefill completes eagerly inside `Generator.AppendTokenSequences` (the first `GenerateNextToken` returns in ~0 ms, so TTFT timing must start before the append); the managed assembly stamps `0.0.0.0` in every version field (package version only recoverable from `.deps.json`).
+- **Reproduced:** CPU/CUDA output identity across all probe cases; latency as ranges over 3–5 rounds per configuration on a loaded host.
+- **Cause confidence:** high for the API behaviors and output identity (direct measurement); latency figures are ranges, not rankings.
+- **Status:** experimental evaluation only; not adopted. Community quantization — bundling would need a Trackdub-verified export with manifest hashes.
+- **Acted on in:** `samples/AionInstructSpike/README.md`.
+- **Correction (2026-12-17, see O-32):** the model benchmarked here is byte-identical to Microsoft's official export `microsoft/Aion-1.0-Instruct-2.3B-ONNX-WebGPU`, not a community quantization as this entry originally stated. The "community quantization" status line above is superseded.
+
+### O-31. GenAI native pair conflict in Trackdub.Benchmarks.Micro (CPU flavor wins)
+
+- **Observed:** 2026-12-17, Vibe Desktop session.
+- **Setup:** `src/Trackdub.Benchmarks.Micro` Release output on Windows 11, GenAI 0.20.0 / ORT 1.32.0. The project flows both `Microsoft.ML.OnnxRuntimeGenAI` and `.Cuda` transitively through `Trackdub.Inference.Onnx`.
+- **Result:** NuGet deploys one same-named `onnxruntime.dll`/`onnxruntime-genai.dll` pair under `runtimes/win-x64/native` and the CPU flavor wins (sha256 348c3d29…/70b19213… vs the CUDA flavor's 482ef0ce…/f200f247…). `Config.AppendProvider("cuda")` then fails in `Model..ctor` with "CUDA execution provider is not enabled in this build". Swapping the CUDA-flavor pair (from a CUDA-only build) into the output directory makes the CUDA EP work; the CPU pair was restored afterwards. This is the same conflict class `GenAiNativeRuntimeSelection` handles in production.
+- **Reproduced:** Once; hash comparison plus failed-then-successful CUDA runs.
+- **Cause confidence:** high (direct hash and error-message evidence).
+- **Status:** current; documented in `GenAiModelBenchmarks` and the Benchmarks.Micro README rather than fixed (micro benchmarks stay CPU-default; production path already has native pair selection).
+- **Acted on in:** `src/Trackdub.Benchmarks.Micro/GenAiModelBenchmarks.cs`, `src/Trackdub.Benchmarks.Micro/README.md`.
+
+### O-32. Aion side-by-side vs Phi-3.5-mini, official-export identity, DirectML package ceiling
+
+- **Observed:** 2026-12-17, Vibe Desktop session.
+- **Setup:** Same host as O-30 (RTX 5070 driver 621.47, Ryzen 7 5700X3D, GenAI 0.20.0 / ORT 1.32.0). Spike extended with `--prompt-format aion|phi|raw` and an append-only 10-case probe set; comparison model `microsoft/Phi-3.5-mini-instruct-onnx` gpu-int4-awq-block-128 (a bundled `phi-genai` model, 2.29 GB).
+- **Result:**
+  - Side-by-side probe (10 cases, CUDA): Aion followed "output only" and word caps on all 10 cases; Phi-3.5-mini broke constraints on four (meta-commentary "(9 palabras)", a double output with an "Output:" prefix, a 19-word answer to a 15-word cap, and dropping 2024/3 continents/the name under a keep-facts instruction). Latency a wash: Aion TTFT 21 ms / decode 72–82 t/s / load 1.1–2.2 s vs Phi-3.5 TTFT 44 ms / 76 t/s / load 3.7 s. Aion's own residual weaknesses: one word substitution under a no-additions instruction, added quotation marks once, one 2-word cap overrun.
+  - Model identity: the O-30 benchmark model (from the warlockzero mirror) is byte-identical to Microsoft's official `microsoft/Aion-1.0-Instruct-2.3B-ONNX-WebGPU` revision 1677687f0a7ff7d635dbaf2d00e82f5fa5d42c7b (MIT): model.onnx.data sha256 685d5d02… and model.onnx sha256 3a3f5c67… match the official LFS oids; genai_config.json content-identical. Corrects O-30's "community quantization" framing.
+  - DirectML ceiling: newest `Microsoft.ML.OnnxRuntime.DirectML` is 1.24.4 and newest `Microsoft.ML.OnnxRuntimeGenAI.DirectML` is 0.14.1 (NuGet flat-container, 2026-12-17); neither pairs with GenAI 0.20.0 (needs ORT 1.32.0). The DirectML-class route at Trackdub's pins is the WinML flavor (production `WindowsMlExecutionProviderBootstrapper`); a WinML-flavor DML spike run is scoped follow-up, not done here.
+- **Reproduced:** Probe outputs deterministic across the earlier 5-case runs (identical outputs repeated); hash identity verified against HF LFS oids and a fresh download diff.
+- **Cause confidence:** high for hash identity and package version lists (direct evidence); probe quality judgments are single-run qualitative reads, not a statistical eval.
+- **Status:** current; side-by-side evidence supports Aion as the stronger condensation candidate vs the bundled Phi-3.5-mini, gated on a larger real-data eval. No manifest entry added (engine family unwired; readiness rule).
+- **Acted on in:** `samples/AionInstructSpike/README.md`, `samples/AionInstructSpike/Program.cs`.
+
+### O-33. WinML-flavor GenAI spike: Aion and Phi-3.5 on DirectML both fail
+
+- **Observed:** 2026-12-17/18, Vibe Desktop session.
+- **Setup:** Same host as O-30 (RTX 5070 driver 621.47 — DirectML runs on NVIDIA, so this exercises the DML code path; AMD/Intel hardware not tested). Spike extended with a third build flavor `-p:GenAiFlavor=WinML` (`Microsoft.ML.OnnxRuntimeGenAI.WinML` 0.20.0 + `Microsoft.Windows.AI.MachineLearning` 2.6.93 explicit pin, windows TFM net11.0-windows10.0.19041.0) plus `--ep dml` and repeatable `--ep-option name=value`. The WinML GenAI native carries no onnxruntime.dll; it uses Windows ML's (ORT 1.30.1). No EP-catalog registration was needed for the built-in DirectML EP.
+- **Result:**
+  - Aion official export on `--ep dml` with default settings: session creation fails — GenAI defaults DML graph capture ON (src/config.cpp) and "all compute graph nodes have not been partitioned to the DmlExecutionProvider".
+  - Aion on `--ep dml --ep-option enable_graph_capture=0`: session creates and generates but output is garbage ("I'm ** The ** …") at ~1.2 decode tokens/s, load 23.8 s — wrong logits, a correctness failure.
+  - Aion on `--ep cpu` via the same WinML flavor (ORT 1.30.1): clean output identical to the CPU/CUDA flavors on ORT 1.32.0 — isolates the failure to DML, not the ORT version or flavor.
+  - Phi-3.5-mini gpu-int4 (CUDA-targeted AWQ) on `--ep dml --ep-option enable_graph_capture=0`: hard failure — GroupQueryAttention throws 80070057 "The parameter is incorrect" in the DML provider during prefill.
+  - Standalone DirectML package ceiling (NuGet flat-container, 2026-12-17): Microsoft.ML.OnnxRuntime.DirectML max 1.24.4, Microsoft.ML.OnnxRuntimeGenAI.DirectML max 0.14.1 — neither pairs with GenAI 0.20.0 (ORT 1.32.0).
+- **Reproduced:** Each outcome once; the CPU-on-WinML control run is the isolating comparison. Garbage output was deterministic in shape across the two measured rounds.
+- **Cause confidence:** high for the failure modes (direct error messages and output inspection); root cause of the DML wrong-logits not investigated (candidate: MatMulNBits or another quantized op computing incorrectly on DML in ORT 1.30.1, possibly with partial CPU partitioning).
+- **Status:** current. Conclusion: neither tested export is viable on DirectML as shipped; the AMD/Intel route needs a DML-targeted export and output validation, not just latency measurement. Supersedes O-32's "WinML-flavor DML run is scoped follow-up".
+- **Acted on in:** `samples/AionInstructSpike/README.md`, `samples/AionInstructSpike/Program.cs`, `samples/AionInstructSpike/AionInstructSpike.csproj`.
+
+### O-34. NvTensorRtRtx catalog EP registers but claims zero nodes for the Aion export (silent CPU fallback)
+
+- **Observed:** 2026-12-18, Vibe Desktop session (catalog download approved by the user).
+- **Setup:** Same host as O-30/O-33. Spike WinML flavor extended with `--ep nvtensorrtx`: canonical name "NvTensorRtRtx" (GenAiExecutionProviderNames), catalog EnsureReadyAsync (5-minute bound) + TryRegister before model load. The catalog listed exactly two EPs on this host: NvTensorRTRTXExecutionProvider [NotReady] and WebGpuExecutionProvider [NotReady]. EnsureReady succeeded (runtime acquired — system-level change on this machine) and TryRegister succeeded.
+- **Result:** TRT-RTX cannot import the Aion official export: node 0 `GatherBlockQuantized -> "embedding"` fails "Plugin not found, are the plugin name, version, and namespace correct?"; GetCapability reports "No graph will run on TensorRT execution provider" (zero nodes claimed). The session silently falls back to CPU and completes with correct output at ~6.7 decode tokens/s, TTFT ~1.5 s, load 18.6 s, 2634 MiB peak WS — while the spike report records the requested `ep: nvtensorrtx`.
+- **Reproduced:** Once; the correct-output CPU-fallback run is itself the evidence (output matches the CPU/CUDA runs byte-for-byte).
+- **Cause confidence:** high for the import failure and zero-node capability (direct EP log messages); the exact TRT-RTX EP version acquired by the catalog was not recorded.
+- **Status:** current. Finding: EP registration is not acceleration — requested-EP labels can sit on a full CPU fallback; adoption evidence for catalog EPs must verify placement (partitioning / ETW CPU fallback), not just latency. EP matrix for this export on this host: CPU and CUDA accelerate correctly; DML computes wrong logits (O-33); NvTensorRtRtx claims no nodes.
+- **Acted on in:** `samples/AionInstructSpike/README.md`, `samples/AionInstructSpike/Program.cs`.
+
+### O-35. TRT-RTX wiring diagnosis via GitHits/NVIDIA/Microsoft Learn connectors
+
+- **Observed:** 2026-12-18, Vibe Desktop session.
+- **Sources:** GitHits on `github:NVIDIA/TensorRT-RTX-EP-ABI@19b2293a` (EP source, README test matrix, docs/technical-notes.md) and `github:microsoft/onnxruntime-genai@5c226093` (src/config.cpp); Microsoft Learn connector (supported-execution-providers, Windows ML CLI, run-genai-onnx-models pages); NVIDIA CUDA docs connector (corpus has no TRT-RTX-EP-specific content — negative result recorded).
+- **Result:**
+  - Wiring was correct: GenAI config.cpp normalizes nvtensorrtrtx → "NvTensorRtRtx" (line 295-296); graph capture off by default for this EP (enable_cuda_graph=1 opts in); nv_multi_profile_enable option exists. Host meets Learn's requirements (RTX 30XX+, driver >= 32.0.15.5585 + CUDA 12.5; host has 621.47).
+  - Version constraint from the EP README test matrix: EP 0.5 (= Trackdub manifest ABI v0.5.0) supports host ORT 1.25.0–1.30.0 only and TRT-RTX runtime 1.7.x. WinML flavor (ORT 1.30.1) qualifies; stock flavors at ORT 1.32.0 do not. MatMulNBits INT4 parser support needs TRT-RTX >= 1.7. Catalog-acquired EP version not recorded in the run log (gap).
+  - Blocker is op coverage: GatherBlockQuantized has zero matches in the entire EP source repo — no TensorRT parser importer — hence "Plugin not found" on node 0 and zero nodes claimed (O-34). MatMulNBits INT4 is parser-supported in TRT-RTX >= 1.7, but the EP docs state "Limited model coverage. Validated bit-exact on selected fp16 models… Validate on your target models."
+  - The EP's custom op domain ("trt": TRT_FP4DynamicQuantize, TRT_FP8QuantizeLinear…) is registered at factory creation and covers NVIDIA FP4/FP8 ops, not com.microsoft contrib ops.
+  - Sanctioned EP-specific path per Microsoft Learn: Windows ML CLI `winml build -m <model> -d auto` produces EP-specific compiled artifacts; portable graphs and EP-specific artifacts have different deployment constraints.
+- **Reproduced:** Not re-run; source/doc evidence only (Tier 2/1), correlated with the O-34 runtime error messages.
+- **Cause confidence:** high for the op-coverage root cause (zero grep matches + parser error chain + EP's own limited-coverage statement); the catalog EP version remains unverified.
+- **Status:** current. Wiring conclusion: TRT-RTX needs an EP-targeted artifact (fp16 validated class, or QDQ-lowered quant) built via the EP/CLI toolchain — the portable contrib-op int4 export cannot run on it. Version pinning gap: catalog route does not record the acquired EP version; Trackdub's manifest pins ABI v0.5.0 / TRT-RTX 1.7.1 for its own deployment route.
+- **Acted on in:** `samples/AionInstructSpike/README.md`.
+
+### O-36. Path forward executed: manifest-route TRT-RTX wiring proven, fp16 export still claims zero nodes
+
+- **Observed:** 2026-12-18, Vibe Desktop session.
+- **Setup:** winml-cli 0.5.0 in a uv Python 3.11 venv (Learn install guide); Trackdub manifest route: TensorRT-RTX-EP-ABI v0.5.0 cu13 zip downloaded and sha256-verified against runtime/trt-rtx-ep.manifest.json (41469e0b…); EP wired per NVIDIA's official integration guide (register_execution_provider_library "NvTensorRTRTXExecutionProvider", device enumeration, add_provider_for_devices with enable_cuda_graph=1 + nv_runtime_cache_path) in the venv's onnxruntime 1.30.1; test model onnx-community Aion fp16 export (4.6 GB, standard-op census: MatMul×197, Gather×4, If×28 attention subgraphs, 57 com.microsoft layer-norm contribs, no quant contrib ops).
+- **Result:**
+  - winml CLI EP inventory has no NvTensorRtRtx binding (WinMLCG/CPU/Dml only) — `analyze|compile --ep nvtensorrtrtx` fails "no supported local binding available on this system"; the CLI cannot target TRT-RTX as installed. `analyze --ep all` works via rule data and statically marks the int4 export's MatMulNBits×197 + GatherBlockQuantized×1 as Unknown for NvTensorRTRTX (corroborates O-34).
+  - HF route blocked: Aion custom code imports `PreTrainedConfig` from transformers.configuration_utils; the alias is absent from the CLI-pinned transformers 4.57.6 (only `PretrainedConfig` exists) — transformers-version incompatibility in Microsoft's custom code.
+  - Manifest wiring mechanically proven: EP registers, enumerates 1 device, sessions create on ORT 1.30.1.
+  - fp16 export on the manifest-wired EP: zero nodes claimed again — 57× "Cannot load unknown initializer named 'cos_cache_local'/'cos_cache_global'" during OrtGraphToProto (the EP cannot serialize the attention If-subgraphs whose RoPE caches are external-data initializers) → "No graph will run on TensorRT execution provider" → silent CPU fallback. Proven by bit-identical logits vs CPU EP (max abs diff 0.000000, top-5 identical); TRT-labeled forwards 0.6–0.8 s vs CPU 0.9–1.1 s.
+- **Reproduced:** fp16 test run twice (second run fixed a script bug in the CPU provider call); zero-node message and bit-identical logits in both.
+- **Cause confidence:** high (direct EP log messages + bit-identical logits proof); root cause of the DML wrong-logits (O-33) remains uninvestigated.
+- **Status:** current. Conclusion: both export classes fail TRT-RTX graph ingestion for distinct structural reasons (int4: GatherBlockQuantized has no parser importer; fp16: If-subgraphs with external-data RoPE initializers are not serializable). TRT-RTX for this model family needs an export shaped like NVIDIA's validated samples; the remaining winml-build HF torch-export route is blocked by the transformers incompatibility and would need a compatible pin plus graph-shape re-validation.
+- **Acted on in:** `samples/AionInstructSpike/README.md`; test script `trtrtx_fptest.py` and logs under `AppData/Local/Trackdub/aion-bdn/` (not committed).
