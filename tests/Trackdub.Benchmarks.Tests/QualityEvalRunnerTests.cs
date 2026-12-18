@@ -204,12 +204,18 @@ public sealed class QualityEvalRunnerTests
     public async Task RunAsync_rejects_output_paths_that_alias_through_a_directory_symlink()
     {
         (string directory, string manifestPath) = await WriteManifestAsync(ManifestJson);
+        string parentAlias = string.Empty;
         try
         {
             string alias = Path.Join(directory, "alias");
+            string chainedAlias = Path.Join(directory, "chained-alias");
             try
             {
-                Directory.CreateSymbolicLink(alias, directory);
+                string parent = Directory.GetParent(directory)!.FullName;
+                parentAlias = Path.Join(parent, $"alias-root-{Guid.NewGuid():N}");
+                Directory.CreateSymbolicLink(parentAlias, parent);
+                Directory.CreateSymbolicLink(alias, Path.Join(parentAlias, Path.GetFileName(directory)));
+                Directory.CreateSymbolicLink(chainedAlias, alias);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
             {
@@ -219,7 +225,7 @@ public sealed class QualityEvalRunnerTests
             await Assert.ThrowsAsync<ArgumentException>(() => new QualityEvalRunner().RunAsync(
                 new QualityEvalOptions(
                     manifestPath,
-                    Path.Join(alias, "results.jsonl"),
+                    Path.Join(chainedAlias, "results.jsonl"),
                     Path.Join(directory, "results.jsonl"),
                     ShowHelp: false),
                 TestContext.Current.CancellationToken));
@@ -227,6 +233,11 @@ public sealed class QualityEvalRunnerTests
         }
         finally
         {
+            if (!string.IsNullOrEmpty(parentAlias) && Directory.Exists(parentAlias))
+            {
+                Directory.Delete(parentAlias);
+            }
+
             if (Directory.Exists(directory))
             {
                 Directory.Delete(directory, recursive: true);

@@ -301,7 +301,7 @@ public sealed class QualityEvalRunner
 
             current = linkTarget is null
                 ? candidate
-                : Path.GetFullPath(linkTarget.FullName);
+                : ResolvePathLinks(linkTarget.FullName);
         }
 
         return Path.GetFullPath(current);
