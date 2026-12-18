@@ -88,12 +88,15 @@ WORKDIR /app
 # (NVIDIA TensorRT 10.13.2 release notes). Network-repo install is NVIDIA's
 # documented method for containers. Do not install TensorRT 11: wrong soname.
 # The digest-pinned noble base still ships glibc 2.39-0ubuntu8.9 (CVE-2026-136270,
-# fixed in 2.39-0ubuntu8.13). The current 10.0-noble tag only reaches 8.12, so
-# upgrade libc6 and libc-bin from Ubuntu noble instead of moving the pin.
+# fixed in 2.39-0ubuntu8.13) and shadow-utils 4.13+dfsg1-4ubuntu3.2
+# (CVE-2026-150246, fixed in 1:4.13+dfsg1-4ubuntu3.4). Upgrade the affected
+# packages from Ubuntu noble instead of moving the pin.
 RUN apt-get update \
-    && apt-get install --no-install-recommends --only-upgrade --yes apt libapt-pkg6.0t64 libc6 libc-bin \
+    && apt-get install --no-install-recommends --only-upgrade --yes apt libapt-pkg6.0t64 libc6 libc-bin login passwd \
     && dpkg --compare-versions "$(dpkg-query -W -f '${Version}' libc6)" ge 2.39-0ubuntu8.13 \
     && dpkg --compare-versions "$(dpkg-query -W -f '${Version}' libc-bin)" ge 2.39-0ubuntu8.13 \
+    && dpkg --compare-versions "$(dpkg-query -W -f '${Version}' login)" ge 1:4.13+dfsg1-4ubuntu3.4 \
+    && dpkg --compare-versions "$(dpkg-query -W -f '${Version}' passwd)" ge 1:4.13+dfsg1-4ubuntu3.4 \
     && apt-get install --no-install-recommends --yes ca-certificates wget \
     && wget --quiet https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb \
     && dpkg --install cuda-keyring_1.1-1_all.deb \
