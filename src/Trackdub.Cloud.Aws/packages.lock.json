@@ -13,11 +13,11 @@
       },
       "AWSSDK.S3": {
         "type": "Direct",
-        "requested": "[4.1.4.3, )",
-        "resolved": "4.1.4.3",
-        "contentHash": "UKiIRQ5h5/TqZ1tBXUAqKErLRXcz5x0xR2mGh77F6HSSeYZW90YebjZ+Emu4nZZEURcc1QFdqqbA+KLSFL+t/w==",
+        "requested": "[4.1.100.2, )",
+        "resolved": "4.1.100.2",
+        "contentHash": "taRPmS9MAKsL7mbwaeWDq/VHVcSQOUEqC7G7FgztEJP0Ihfc9DTGFUXfRmlYZRo8e1Wo53U0y/KR8WoTR4RLpQ==",
         "dependencies": {
-          "AWSSDK.Core": "[4.1.3.1, 5.0.0)"
+          "AWSSDK.Core": "[4.1.100.2, 5.0.0)"
         }
       },
       "Microsoft.CodeAnalysis.BannedApiAnalyzers": {
