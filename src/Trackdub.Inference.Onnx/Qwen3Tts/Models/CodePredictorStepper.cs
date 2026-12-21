@@ -83,8 +83,10 @@ internal sealed class CodePredictorStepper : IDisposable
     /// recompiles its operators whenever an input shape changes and keeps only the first shape a
     /// session sees cheap. The first real call of a frame (two tokens, empty cache) would take that
     /// slot and leave the other 14 calls slow, which made a 15-call frame take 859 ms instead of 336 ms.
+    /// The prefix length does not need to match later calls: 2, 8 and 15 measured the same.
+    /// The session is marked before the call, so a failed warm-up is not retried.
     /// </summary>
-    /// <returns><see langword="true"/> when the call ran; <see langword="false"/> when the session was already warmed.</returns>
+    /// <returns><see langword="true"/> when the call ran; <see langword="false"/> when it was already attempted for this session.</returns>
     internal static bool TryWarmFirstShape(InferenceSession session, int numLayers, int numKvHeads, int headDim, int inputDim)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -105,11 +107,11 @@ internal sealed class CodePredictorStepper : IDisposable
                 NamedOnnxValue.CreateFromTensor("past_values", new DenseTensor<float>(new float[pastElements], pastShape)),
             };
 
+            WarmedSessions.Add(session, new object());
             using (session.Run(inputs))
             {
             }
 
-            WarmedSessions.Add(session, new object());
             return true;
         }
     }

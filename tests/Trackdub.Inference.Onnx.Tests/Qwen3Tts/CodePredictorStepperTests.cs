@@ -78,6 +78,15 @@ public sealed class CodePredictorStepperTests : IDisposable
     }
 
     [Fact]
+    public void TryWarmFirstShape_DoesNotRetryAFailedWarmUp()
+    {
+        Assert.Throws<OnnxRuntimeException>(
+            () => CodePredictorStepper.TryWarmFirstShape(_session, Layers, KvHeads, HeadDim, InputDim + 1));
+
+        Assert.False(WarmFirstShape(_session));
+    }
+
+    [Fact]
     public void TryWarmFirstShape_DoesNotChangeLaterResults()
     {
         using var plainSession = new InferenceSession(BuildCodePredictorModel());
