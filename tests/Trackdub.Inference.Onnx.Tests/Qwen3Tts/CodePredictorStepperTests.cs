@@ -67,6 +67,54 @@ public sealed class CodePredictorStepperTests : IDisposable
         Assert.Throws<ObjectDisposedException>(() => stepper.Step(new float[InputDim * 2], seqLen: 2, generationStep: 0));
     }
 
+    [Fact]
+    public void TryWarmFirstShape_RunsOncePerSession()
+    {
+        using var other = new InferenceSession(BuildCodePredictorModel());
+
+        Assert.True(WarmFirstShape(_session));
+        Assert.False(WarmFirstShape(_session));
+        Assert.True(WarmFirstShape(other));
+    }
+
+    [Fact]
+    public void TryWarmFirstShape_DoesNotChangeLaterResults()
+    {
+        using var plainSession = new InferenceSession(BuildCodePredictorModel());
+        using var warmedSession = new InferenceSession(BuildCodePredictorModel());
+        Assert.True(WarmFirstShape(warmedSession));
+
+        using var plain = new CodePredictorStepper(plainSession, Layers, KvHeads, HeadDim, InputDim, forceHostMode: true);
+        using var warmed = new CodePredictorStepper(warmedSession, Layers, KvHeads, HeadDim, InputDim, forceHostMode: true);
+
+        var random = new Random(23);
+        for (int group = 1; group <= 4; group++)
+        {
+            int seqLen = group == 1 ? 2 : 1;
+            var embeds = new float[seqLen * InputDim];
+            for (int i = 0; i < embeds.Length; i++)
+            {
+                embeds[i] = (float)random.NextDouble();
+            }
+
+            Assert.Equal(
+                plain.Step(embeds, seqLen, group - 1).ToArray(),
+                warmed.Step(embeds, seqLen, group - 1).ToArray());
+        }
+    }
+
+    [Fact]
+    public void Constructor_LeavesSessionsThatAreNotOnDirectMlUnwarmed()
+    {
+        using var fresh = new InferenceSession(BuildCodePredictorModel());
+        using var stepper = new CodePredictorStepper(fresh, Layers, KvHeads, HeadDim, InputDim, forceHostMode: true);
+
+        Assert.True(WarmFirstShape(fresh));
+    }
+
+    private static bool WarmFirstShape(InferenceSession session) =>
+        CodePredictorStepper.TryWarmFirstShape(session, Layers, KvHeads, HeadDim, InputDim);
+
     private static byte[] BuildCodePredictorModel() =>
         MinimalOnnxBuilder.BuildModel("qwen-code-predictor", gb =>
         {

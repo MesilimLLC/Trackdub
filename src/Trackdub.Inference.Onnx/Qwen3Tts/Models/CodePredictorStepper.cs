@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Trackdub.Inference.Onnx.Pool;
@@ -16,6 +17,12 @@ internal sealed class CodePredictorStepper : IDisposable
 
     // One frame runs at most a seqLen-2 prefill plus 14 single-token sub-steps (groups 1..15).
     private const int MaxPositions = 16;
+
+    private const string DirectMlMemoryName = "DML";
+    private const int WarmupPastLength = 8;
+
+    private static readonly object WarmupGate = new();
+    private static readonly ConditionalWeakTable<InferenceSession, object> WarmedSessions = new();
 
     private readonly InferenceSession _session;
     private readonly int _numLayers;
@@ -63,6 +70,47 @@ internal sealed class CodePredictorStepper : IDisposable
         {
             _hostKeys = new float[_elementsPerPosition * MaxPositions];
             _hostValues = new float[_elementsPerPosition * MaxPositions];
+
+            if (FindCacheOutputMemory(session)?.Name == DirectMlMemoryName)
+            {
+                TryWarmFirstShape(session, numLayers, numKvHeads, headDim, inputDim);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs one throwaway single-token call with a cached prefix, once per session. DirectML
+    /// recompiles its operators whenever an input shape changes and keeps only the first shape a
+    /// session sees cheap. The first real call of a frame (two tokens, empty cache) would take that
+    /// slot and leave the other 14 calls slow, which made a 15-call frame take 859 ms instead of 336 ms.
+    /// </summary>
+    /// <returns><see langword="true"/> when the call ran; <see langword="false"/> when the session was already warmed.</returns>
+    internal static bool TryWarmFirstShape(InferenceSession session, int numLayers, int numKvHeads, int headDim, int inputDim)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        lock (WarmupGate)
+        {
+            if (WarmedSessions.TryGetValue(session, out _))
+            {
+                return false;
+            }
+
+            int[] pastShape = [numLayers, 1, numKvHeads, WarmupPastLength, headDim];
+            int pastElements = numLayers * numKvHeads * headDim * WarmupPastLength;
+            var inputs = new List<NamedOnnxValue>(4)
+            {
+                NamedOnnxValue.CreateFromTensor("inputs_embeds", new DenseTensor<float>(new float[inputDim], [1, 1, inputDim])),
+                NamedOnnxValue.CreateFromTensor("generation_steps", new DenseTensor<long>(new long[] { WarmupPastLength - 1 }, [1])),
+                NamedOnnxValue.CreateFromTensor("past_keys", new DenseTensor<float>(new float[pastElements], pastShape)),
+                NamedOnnxValue.CreateFromTensor("past_values", new DenseTensor<float>(new float[pastElements], pastShape)),
+            };
+
+            using (session.Run(inputs))
+            {
+            }
+
+            WarmedSessions.Add(session, new object());
+            return true;
         }
     }
 
@@ -262,7 +310,7 @@ internal sealed class CodePredictorStepper : IDisposable
         }
     }
 
-    private static OrtMemoryInfo? ResolveBoundCacheMemory(InferenceSession session)
+    private static OrtMemoryInfo? FindCacheOutputMemory(InferenceSession session)
     {
         int index = -1;
         for (int i = 0; i < session.OutputNames.Count; i++)
@@ -280,12 +328,17 @@ internal sealed class CodePredictorStepper : IDisposable
         }
 
         IReadOnlyList<OrtMemoryInfo> memoryInfos = session.GetMemoryInfosForOutputs();
-        if (index >= memoryInfos.Count)
+        return index < memoryInfos.Count ? memoryInfos[index] : null;
+    }
+
+    private static OrtMemoryInfo? ResolveBoundCacheMemory(InferenceSession session)
+    {
+        OrtMemoryInfo? info = FindCacheOutputMemory(session);
+        if (info is null)
         {
             return null;
         }
 
-        OrtMemoryInfo info = memoryInfos[index];
         if (info.Name is "Cpu" or "Cuda")
         {
             return info;
