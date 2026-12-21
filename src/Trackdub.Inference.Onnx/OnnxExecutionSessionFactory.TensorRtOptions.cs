@@ -123,6 +123,7 @@ internal static partial class OnnxExecutionSessionFactory
             MergeAdditionalTensorRtRtxOptions(trtOptions, additionalTrtOptions);
         }
 
+        ApplyWslTensorRtRtxCachePolicy(trtOptions, Runtime.Planning.LinuxWsl.IsWsl());
         TensorRtRtxDirectMlInterop.Apply(trtOptions, OperatingSystem.IsWindows());
         ApplyCudaGraphOverride(trtOptions, cudaGraphOverride);
         ApplyWeightStreamingOverride(
@@ -135,6 +136,17 @@ internal static partial class OnnxExecutionSessionFactory
             trtOptions,
             Environment.GetEnvironmentVariable(Trackdub.Contracts.Diagnostics.TrackdubEnvironmentVariables.TensorRtRtxMaxWorkspaceMb));
         return trtOptions;
+    }
+
+    internal static void ApplyWslTensorRtRtxCachePolicy(IDictionary<string, string> options, bool isWsl)
+    {
+        if (isWsl)
+        {
+            // The patched WSL EP can reload a runtime cache built for a different dynamic input
+            // shape and return nonfinite results. An empty path disables persistent runtime cache
+            // reads and writes, including paths supplied by callers.
+            options["nv_runtime_cache_path"] = string.Empty;
+        }
     }
 
     internal static void ApplyWeightStreamingOverride(IDictionary<string, string> trtOptions, string? overrideValue)
