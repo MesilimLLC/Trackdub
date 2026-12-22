@@ -1,5 +1,7 @@
 using Trackdub.Contracts;
+using Trackdub.Domain.Media;
 using Trackdub.Media.Muxing;
+using Trackdub.Media.Probe;
 using Trackdub.Media.Process;
 
 namespace Trackdub.Media.Tests;
@@ -30,6 +32,77 @@ public sealed class FfmpegMuxCommandBuilderTests
         Assert.Contains("source_language=en", arguments);
         Assert.Contains("target_language=es", arguments);
         Assert.Contains("+faststart", arguments);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("captions.ass")]
+    public void BuildArguments_ends_the_export_at_a_given_time(string? burnInSubtitlePath)
+    {
+        ExportPlan plan = new(
+            "source.mp4",
+            "dub.wav",
+            "output.mp4",
+            ExportOutputContainer.Mp4,
+            burnInSubtitlePath,
+            SourceLanguage: null,
+            TargetLanguage: null,
+            EndSeconds: 12.3456789d);
+
+        IReadOnlyList<string> arguments = FfmpegMuxCommandBuilder.BuildArguments(plan);
+
+        Assert.Contains("-t 12.345679", string.Join(' ', arguments), StringComparison.Ordinal);
+        Assert.DoesNotContain("-shortest", arguments);
+    }
+
+    [RequiresFfmpegAndFfprobeFact]
+    public Task RenderAsync_keeps_every_frame_before_the_end_of_the_audio() =>
+        AssertKeepsEverySlideAsync(reorderedFrames: 0, earliestVideoEndSeconds: 11.9d, latestVideoEndSeconds: 12.1d);
+
+    [RequiresFfmpegAndFfprobeFact]
+    public Task RenderAsync_keeps_every_reordered_frame_before_the_end_of_the_audio() =>
+        AssertKeepsEverySlideAsync(reorderedFrames: 3, earliestVideoEndSeconds: 13.6d, latestVideoEndSeconds: 14.5d);
+
+    private static async Task AssertKeepsEverySlideAsync(int reorderedFrames, double earliestVideoEndSeconds, double latestVideoEndSeconds)
+    {
+        const double AudioSeconds = 11.31d;
+        string root = Directory.CreateTempSubdirectory("trackdub-mux-frames-").FullName;
+        try
+        {
+            string source = Path.Join(root, "slides.mp4");
+            string audio = Path.Join(root, "dub.wav");
+            string output = Path.Join(root, "out.mp4");
+            string ffmpeg = new FfmpegToolResolver().ResolveFfmpegPath();
+            string[][] commands =
+            [
+                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=25:d=16", "-vf", "select='lt(t,4)+not(mod(n,20))'", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", $"{reorderedFrames}", "-b_strategy", "0", "-sc_threshold", "0", source],
+                ["-y", "-v", "error", "-f", "lavfi", "-i", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"sine=d={AudioSeconds}"), audio]
+            ];
+            foreach (string[] arguments in commands)
+            {
+                ProcessResult run = await new ProcessRunner().RunAsync(ffmpeg, arguments, TestContext.Current.CancellationToken);
+                Assert.True(run.ExitCode == 0, run.StandardError);
+            }
+
+            await new FfmpegMuxer(new ProcessRunner(), ffmpeg).RenderAsync(
+                new ExportPlan(source, audio, output, ExportOutputContainer.Mp4, BurnInSubtitlePath: null, SourceLanguage: null, TargetLanguage: null, EndSeconds: AudioSeconds),
+                TestContext.Current.CancellationToken);
+
+            var probe = new FfmpegMediaProbe();
+            for (double slide = 4d; slide < AudioSeconds; slide += 0.8d)
+            {
+                Assert.True(await probe.HasVideoFramesBetweenAsync(output, slide - 0.1d, slide + 0.1d, TestContext.Current.CancellationToken), $"Missed the slide at {slide} s.");
+            }
+
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(output, TestContext.Current.CancellationToken);
+            Assert.Equal(AudioSeconds, Assert.Single(snapshot.AudioStreams).EndSeconds!.Value, 0.1d);
+            // The slide at 11.2 s keeps its full 0.8 s. With reordered frames, the one at 13.6 s is stored before it and stays too.
+            Assert.InRange(Assert.Single(snapshot.VideoStreams).EndSeconds!.Value, earliestVideoEndSeconds, latestVideoEndSeconds);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

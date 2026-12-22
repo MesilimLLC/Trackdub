@@ -24,11 +24,24 @@ public sealed class FakeMediaProbe : IMediaProbe
         ],
         SubtitleStreams: []);
 
+    /// <summary>Snapshots for specific paths; other paths return <see cref="Snapshot"/>.</summary>
+    public Dictionary<string, MediaProbeSnapshot> SnapshotsByPath { get; } = new(StringComparer.Ordinal);
+
+    public bool HasVideoFrames { get; set; } = true;
+
+    public List<(string SourcePath, double FromSeconds, double ToSeconds)> FrameChecks { get; } = [];
+
+    public Task<bool> HasVideoFramesBetweenAsync(string sourcePath, double fromSeconds, double toSeconds, CancellationToken cancellationToken)
+    {
+        FrameChecks.Add((sourcePath, fromSeconds, toSeconds));
+        return Task.FromResult(HasVideoFrames);
+    }
+
     public Task<MediaProbeSnapshot> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);
         cancellationToken.ThrowIfCancellationRequested();
         calls.Add(sourcePath);
-        return Task.FromResult(Snapshot);
+        return Task.FromResult(SnapshotsByPath.GetValueOrDefault(sourcePath, Snapshot));
     }
 }

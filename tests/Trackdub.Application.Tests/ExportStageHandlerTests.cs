@@ -1450,12 +1450,14 @@ public sealed class ExportStageHandlerTests
         const double AudioSeconds = 6.0d;
         using var temp = new TempDirectory();
         TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: VideoSeconds);
+        var mediaProbe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(AudioSeconds - 1d) };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] = CreateProbeSnapshot(VideoSeconds);
         ExportStageHandler handler = CreateHandler(
             new FakeArtifactStore(temp.Path),
             new FakeMixRenderer { SourceAudioDurationSeconds = AudioSeconds },
             new FakeLoudnessNormalizer(),
             new FakeExportRenderer(),
-            new FakeMediaProbe { Snapshot = CreateProbeSnapshot(AudioSeconds - 1d) },
+            mediaProbe,
             new FakeMediaAssetRepository(),
             new FakeProjectStageRunStore());
         string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
@@ -1468,6 +1470,321 @@ public sealed class ExportStageHandlerTests
 
         ExportFailureCause cause = Assert.Single(exception.Report.Causes);
         Assert.Equal("duration-tolerance-exceeded", cause.Code);
+    }
+
+    [Theory]
+    [InlineData(730.375d, 730.375d, true)]
+    [InlineData(730.375d, 720d, false)]
+    [InlineData(733.698d, 733.298d, true)]
+    public async Task ExportAsync_verifies_against_a_source_video_track_shorter_than_the_audio(
+        double videoSeconds,
+        double outputSeconds,
+        bool succeeds)
+    {
+        // Durations of a field clip; its video track ends at 730.375 s.
+        const double AudioSeconds = 734.098d;
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: AudioSeconds);
+        MediaProbeSnapshot sourceProbe = CreateProbeSnapshot(AudioSeconds);
+        MediaProbeSnapshot outputProbe = CreateProbeSnapshot(outputSeconds);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = outputProbe with
+            {
+                AudioStreams = [outputProbe.AudioStreams[0] with { EndSeconds = outputSeconds }]
+            }
+        };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] = sourceProbe with
+        {
+            VideoStreams = [sourceProbe.VideoStreams[0] with { EndSeconds = videoSeconds }]
+        };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer(),
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
+        Task<ExportStageResult> Export() => handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
+
+        if (succeeds)
+        {
+            ExportStageResult result = await Export();
+            Assert.True(File.Exists(outputPath));
+            Assert.Contains(result.Warnings, warning => warning.Contains(
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"source video ends {AudioSeconds - videoSeconds:0.###} s before the audio"),
+                StringComparison.Ordinal));
+        }
+        else
+        {
+            ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(Export);
+            Assert.Contains(exception.Report.Causes, cause => cause.Code == "duration-tolerance-exceeded");
+        }
+    }
+
+    [Fact]
+    public async Task ExportAsync_fails_when_the_audio_track_ends_before_the_file()
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 8d);
+        MediaProbeSnapshot output = CreateProbeSnapshot(8d);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = output with { AudioStreams = [output.AudioStreams[0] with { EndSeconds = 6.548d }] }
+        };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer(),
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+
+        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() =>
+            handler.ExportAsync(
+                context.State,
+                new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "lesson-dub.mp4"), []),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal("audio-ends-early", Assert.Single(exception.Report.Causes).Code);
+    }
+
+    [Theory]
+    [InlineData(10d, true, false)]
+    [InlineData(10d, false, true)]
+    [InlineData(9d, true, false)]
+    [InlineData(6d, true, true)]
+    public async Task ExportAsync_checks_the_exported_video_end_against_the_source(
+        double sourceVideoSeconds,
+        bool sourceHasFramesInTheGap,
+        bool succeeds)
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 10d);
+        MediaProbeSnapshot probe = CreateProbeSnapshot(10d);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = 6d }] },
+            HasVideoFrames = sourceHasFramesInTheGap
+        };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
+            probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = sourceVideoSeconds }] };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer(),
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
+        Task<ExportStageResult> Export() => handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
+
+        if (succeeds)
+        {
+            await Export();
+            Assert.True(File.Exists(outputPath));
+        }
+        else
+        {
+            ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(Export);
+            Assert.Equal("video-ends-early", Assert.Single(exception.Report.Causes).Code);
+        }
+
+        if (sourceVideoSeconds > 6d)
+        {
+            // From just after the exported video ends to the tolerance before the cut.
+            (string path, double from, double to) = Assert.Single(mediaProbe.FrameChecks);
+            Assert.Equal(context.MediaAsset.SourceFilePath, path);
+            Assert.Equal(6.03d, from, 6);
+            Assert.Equal(sourceVideoSeconds - 0.5d, to, 6);
+        }
+        else
+        {
+            Assert.Empty(mediaProbe.FrameChecks);
+        }
+    }
+
+    [Fact]
+    public async Task ExportAsync_accepts_audio_cut_at_the_source_video_end_when_the_file_is_within_tolerance()
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 10d);
+        MediaProbeSnapshot sourceProbe = CreateProbeSnapshot(10d);
+        MediaProbeSnapshot outputProbe = CreateProbeSnapshot(9.6d);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = outputProbe with
+            {
+                AudioStreams = [outputProbe.AudioStreams[0] with { EndSeconds = 9.4d }],
+                VideoStreams = [outputProbe.VideoStreams[0] with { EndSeconds = 9.4d }]
+            }
+        };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
+            sourceProbe with { VideoStreams = [sourceProbe.VideoStreams[0] with { EndSeconds = 9.4d }] };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = 10d },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+
+        ExportStageResult result = await handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "lesson-dub.mp4"), []),
+            TestContext.Current.CancellationToken);
+
+        Assert.Contains(result.Warnings, warning => warning.Contains("ends with the video", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ExportAsync_does_not_blame_the_source_video_for_audio_that_ends_before_the_exported_video()
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 10d);
+        MediaProbeSnapshot probe = CreateProbeSnapshot(10d);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = probe with
+            {
+                AudioStreams = [probe.AudioStreams[0] with { EndSeconds = 9.1d }],
+                VideoStreams = [probe.VideoStreams[0] with { EndSeconds = 10d }]
+            }
+        };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
+            probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = 9.55d }] };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = 10d },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+
+        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() => handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "lesson-dub.mp4"), []),
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal("audio-ends-early", Assert.Single(exception.Report.Causes).Code);
+        Assert.Contains(context.MediaAsset.SourceFilePath, mediaProbe.Calls);
+    }
+
+    [Theory]
+    [InlineData(10d, 9d)]
+    [InlineData(9d, 9d)]
+    [InlineData(8.9d, null)]
+    [InlineData(null, null)]
+    public async Task ExportAsync_ends_the_export_with_the_audio_only_when_the_video_lasts_as_long(double? videoEndSeconds, double? expectedEndSeconds)
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 10d);
+        MediaProbeSnapshot sourceProbe = CreateProbeSnapshot(10d);
+        var mediaProbe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(9d) };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
+            sourceProbe with { VideoStreams = [sourceProbe.VideoStreams[0] with { EndSeconds = videoEndSeconds }] };
+        var exportRenderer = new FakeExportRenderer();
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = 9d },
+            new FakeLoudnessNormalizer(),
+            exportRenderer,
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+
+        await handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "lesson-dub.mp4"), []),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedEndSeconds, Assert.Single(exportRenderer.Calls).EndSeconds);
+    }
+
+    [Theory]
+    [InlineData(12d, 9d, true)]
+    [InlineData(10.4d, 9d, false)]
+    [InlineData(12d, 10.6d, false)]
+    [InlineData(8.9d, 9d, false)]
+    public async Task ExportAsync_accepts_a_longer_file_only_for_source_video_kept_after_the_audio(
+        double sourceVideoSeconds,
+        double outputAudioSeconds,
+        bool succeeds)
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 12d);
+        MediaProbeSnapshot probe = CreateProbeSnapshot(11d);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = probe with
+            {
+                AudioStreams = [probe.AudioStreams[0] with { EndSeconds = outputAudioSeconds }],
+                VideoStreams = [probe.VideoStreams[0] with { EndSeconds = 11d }]
+            }
+        };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
+            probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = sourceVideoSeconds }] };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = 9d },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+        Task<ExportStageResult> Export() => handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "lesson-dub.mp4"), []),
+            TestContext.Current.CancellationToken);
+
+        if (succeeds)
+        {
+            await Export();
+        }
+        else
+        {
+            ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(Export);
+            Assert.Equal("duration-tolerance-exceeded", Assert.Single(exception.Report.Causes).Code);
+        }
+    }
+
+    [Fact]
+    public async Task ExportAsync_warns_only_about_the_track_that_ends_first()
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 10d);
+        MediaProbeSnapshot sourceProbe = CreateProbeSnapshot(10d);
+        var mediaProbe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(8d) };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
+            sourceProbe with { VideoStreams = [sourceProbe.VideoStreams[0] with { EndSeconds = 8d }] };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = 9d },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+
+        ExportStageResult result = await handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "lesson-dub.mp4"), []),
+            TestContext.Current.CancellationToken);
+
+        Assert.Contains(result.Warnings, warning => warning.Contains("ends with the video", StringComparison.Ordinal));
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("ends with the audio", StringComparison.Ordinal));
     }
 
     [Fact]

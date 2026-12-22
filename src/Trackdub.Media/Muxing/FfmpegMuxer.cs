@@ -219,7 +219,10 @@ internal static class FfmpegMuxCommandBuilder
         }
 
         arguments.AddRange(BuildAudioArguments(plan.Container));
-        arguments.Add("-shortest");
+        // With copied video, -shortest can drop frames from before the end of the audio.
+        arguments.AddRange(plan.EndSeconds is double endSeconds
+            ? ["-t", endSeconds.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)]
+            : ["-shortest"]);
         arguments.AddRange(BuildMetadataArguments(plan.SourceLanguage, plan.TargetLanguage));
 
         if (plan.Container is ExportOutputContainer.Mp4)

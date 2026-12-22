@@ -496,14 +496,12 @@ public sealed class ExportStageHandler(
         }
 
         bool requiresWatermark = exportTierGate?.RequiresWatermark == true;
-        int outputHeight = 0;
-        if (requiresWatermark)
-        {
-            MediaProbeSnapshot sourceProbe = await mediaProbe
-                .ProbeAsync(sourceVideoPath, cancellationToken)
-                .ConfigureAwait(false);
-            outputHeight = sourceProbe.VideoStreams.FirstOrDefault()?.Height ?? 0;
-        }
+        MediaVideoStream? muxedVideo = (await mediaProbe.ProbeAsync(sourceVideoPath, cancellationToken).ConfigureAwait(false))
+            .VideoStreams.FirstOrDefault();
+        int outputHeight = requiresWatermark ? muxedVideo?.Height ?? 0 : 0;
+        double? exportEndSeconds = HasUsableDuration(dubAudio.DurationSeconds) && muxedVideo?.EndSeconds >= dubAudio.DurationSeconds
+            ? dubAudio.DurationSeconds
+            : null;
 
         ExportRenderResult renderResult = await exportRenderer
             .RenderAsync(
@@ -517,15 +515,18 @@ public sealed class ExportStageHandler(
                     currentState.CurrentTranslationRevision?.TargetLanguage ?? currentState.SelectedTranslationTargetLanguage,
                     request.VideoEncoder,
                     RequiresWatermark: requiresWatermark,
-                    OutputHeight: outputHeight),
+                    OutputHeight: outputHeight,
+                    EndSeconds: exportEndSeconds),
                 cancellationToken)
             .ConfigureAwait(false);
         double sourceAudioShortfallSeconds = mediaAsset.DurationSeconds - dubAudio.DurationSeconds;
+        string? audioEndsFirstWarning = null;
         if (HasUsableDuration(dubAudio.DurationSeconds) && sourceAudioShortfallSeconds > DurationToleranceSeconds)
         {
-            renderWarnings.Add(string.Create(
+            audioEndsFirstWarning = string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"The source audio ends {sourceAudioShortfallSeconds:0.###} s before the video, so the export ends with the audio."));
+                $"The source audio ends {sourceAudioShortfallSeconds:0.###} s before the video, so the export ends with the audio.");
+            renderWarnings.Add(audioEndsFirstWarning);
         }
 
         if (renderWarnings.Count > 0)
@@ -553,7 +554,74 @@ public sealed class ExportStageHandler(
         // Register the committed file for rollback before verifying so cleanup works if verification fails.
         rollbackArtifactPaths.Add(videoHandle.FinalPath);
         MediaProbeSnapshot outputProbe = await mediaProbe.ProbeAsync(videoHandle.FinalPath, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(mediaAsset, dubAudio.DurationSeconds, outputProbe);
+        // The mix renderer stops at the end of the source audio track and the muxer stops at the shorter stream,
+        // so when one source track ends early the output is as long as that track, not the container.
+        double expectedDurationSeconds = HasUsableDuration(dubAudio.DurationSeconds)
+            ? Math.Min(mediaAsset.DurationSeconds, dubAudio.DurationSeconds)
+            : mediaAsset.DurationSeconds;
+        double? outputVideoEndSeconds = outputProbe.VideoStreams.FirstOrDefault()?.EndSeconds;
+        bool isOutputShort = expectedDurationSeconds - outputProbe.DurationSeconds > DurationToleranceSeconds;
+        bool isOutputVideoShort = expectedDurationSeconds - outputVideoEndSeconds > DurationToleranceSeconds;
+        bool isOutputAudioShort = expectedDurationSeconds - outputProbe.AudioStreams.FirstOrDefault()?.EndSeconds > DurationToleranceSeconds;
+        double? requiredVideoEndSeconds = null;
+        if (isOutputShort || isOutputVideoShort || isOutputAudioShort)
+        {
+            MediaProbeSnapshot sourceProbe = await mediaProbe
+                .ProbeAsync(mediaAsset.SourceFilePath, cancellationToken)
+                .ConfigureAwait(false);
+            double? sourceVideoEndSeconds = sourceProbe.VideoStreams.FirstOrDefault()?.EndSeconds;
+            double sourceVideoShortfallSeconds = expectedDurationSeconds - (sourceVideoEndSeconds ?? 0d);
+            if (HasUsableDuration(sourceVideoEndSeconds))
+            {
+                requiredVideoEndSeconds = Math.Min(expectedDurationSeconds, sourceVideoEndSeconds!.Value);
+            }
+
+            // With a variable frame rate the last frame can be held for seconds, and the cut then shortens the track
+            // without losing a frame. A frame that starts within the tolerance of the cut is as expendable as elsewhere.
+            // Encoder padding shifts a file's start by about 0.02 s, so skip that much to not find the last frame again.
+            const double startShiftSeconds = 0.03d;
+            if (requiredVideoEndSeconds - outputVideoEndSeconds > DurationToleranceSeconds &&
+                !await mediaProbe
+                    .HasVideoFramesBetweenAsync(
+                        mediaAsset.SourceFilePath,
+                        outputVideoEndSeconds!.Value + startShiftSeconds,
+                        requiredVideoEndSeconds!.Value - DurationToleranceSeconds,
+                        cancellationToken)
+                    .ConfigureAwait(false))
+            {
+                requiredVideoEndSeconds = null;
+            }
+
+            // Audio that stops well before the exported video was not cut by the video.
+            bool isAudioCutByVideo = isOutputAudioShort &&
+                outputVideoEndSeconds - outputProbe.AudioStreams.FirstOrDefault()?.EndSeconds <= DurationToleranceSeconds;
+            if ((isOutputShort || isAudioCutByVideo) && HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > 0d)
+            {
+                expectedDurationSeconds = sourceVideoEndSeconds!.Value;
+                renderResult = renderResult with
+                {
+                    Warnings =
+                    [
+                        .. renderResult.Warnings.Where(warning => warning != audioEndsFirstWarning),
+                        string.Create(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            $"The source video ends {sourceVideoShortfallSeconds:0.###} s before the audio, so the export ends with the video.")
+                    ]
+                };
+            }
+        }
+
+        // Copied video can run past the audio: its last frame keeps its full display time, and because it is cut in decoding
+        // order, it can include a source frame that is shown after the audio ends.
+        bool canVideoOutlastAudio = exportEndSeconds is not null &&
+            outputVideoEndSeconds <= muxedVideo?.EndSeconds + DurationToleranceSeconds &&
+            Math.Abs((outputProbe.AudioStreams.FirstOrDefault()?.EndSeconds ?? double.NaN) - expectedDurationSeconds) <= DurationToleranceSeconds;
+        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(
+            mediaAsset,
+            expectedDurationSeconds,
+            requiredVideoEndSeconds,
+            canVideoOutlastAudio,
+            outputProbe);
         if (verificationCauses.Count > 0)
         {
             await FailWithReportAsync(
@@ -885,7 +953,9 @@ public sealed class ExportStageHandler(
 
     private static IReadOnlyList<ExportFailureCause> VerifyOutput(
         MediaAsset mediaAsset,
-        double dubAudioDurationSeconds,
+        double expectedDurationSeconds,
+        double? requiredVideoEndSeconds,
+        bool canVideoOutlastAudio,
         MediaProbeSnapshot outputProbe)
     {
         var causes = new List<ExportFailureCause>();
@@ -907,17 +977,34 @@ public sealed class ExportStageHandler(
             return causes;
         }
 
-        // The mix renderer stops at the end of the source audio track and the muxer stops at the shorter stream,
-        // so a source whose audio track ends before its video yields an output as long as that audio.
-        double expectedDurationSeconds = HasUsableDuration(dubAudioDurationSeconds)
-            ? Math.Min(mediaAsset.DurationSeconds, dubAudioDurationSeconds)
-            : mediaAsset.DurationSeconds;
         double durationDelta = Math.Abs(outputProbe.DurationSeconds - expectedDurationSeconds);
-        if (durationDelta > DurationToleranceSeconds)
+        bool isLongerVideoExpected = canVideoOutlastAudio && outputProbe.DurationSeconds > expectedDurationSeconds;
+        if (durationDelta > DurationToleranceSeconds && !isLongerVideoExpected)
         {
             causes.Add(new ExportFailureCause(
                 "duration-tolerance-exceeded",
                 $"Exported output duration differs from source by {durationDelta:F3} seconds."));
+        }
+
+        // Old ffmpeg builds (seen on 4.4) can stop the audio early with -shortest and copied video, while the file keeps its length.
+        double? audioEndSeconds = outputProbe.AudioStreams.FirstOrDefault()?.EndSeconds;
+        double audioShortfallSeconds = expectedDurationSeconds - (audioEndSeconds ?? expectedDurationSeconds);
+        if (audioShortfallSeconds > DurationToleranceSeconds)
+        {
+            causes.Add(new ExportFailureCause(
+                "audio-ends-early",
+                $"Exported audio ends {audioShortfallSeconds:F3} seconds early."));
+        }
+
+        double? videoShortfallSeconds =
+            requiredVideoEndSeconds - outputProbe.VideoStreams.FirstOrDefault()?.EndSeconds;
+        if (videoShortfallSeconds > DurationToleranceSeconds)
+        {
+            causes.Add(new ExportFailureCause(
+                "video-ends-early",
+                string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"Exported video ends {videoShortfallSeconds:F3} seconds early.")));
         }
 
         return causes;
