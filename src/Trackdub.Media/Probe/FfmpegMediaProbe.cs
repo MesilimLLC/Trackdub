@@ -300,12 +300,14 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return null;
         }
 
-        return ResolveDurationTagMeaning(stream, format) switch
+        double? endSeconds = ResolveDurationTagMeaning(stream, format) switch
         {
             DurationTagMeaning.EndTimestamp => tagSeconds - fileStartSeconds,
             DurationTagMeaning.TrackLength => streamStartSeconds + tagSeconds,
             _ => null
         };
+        // A track cannot end before it starts, so such a tag is wrong and the packets have to be read.
+        return endSeconds > streamStartSeconds ? endSeconds : null;
     }
 
     // Matroska has no per-track duration, only the DURATION tag. ffmpeg writes the track's end timestamp to it and
@@ -326,7 +328,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
         // The two readings differ by the track's start timestamp, so for a track that starts at zero either will do.
         const double negligibleStartSeconds = 0.1d;
-        return Math.Abs(ParseOrDefault(stream.StartTime, 0d)) <= negligibleStartSeconds
+        return Math.Abs(ParseOrDefault(stream.StartTime, ParseOrDefault(format.StartTime, 0d))) <= negligibleStartSeconds
             ? DurationTagMeaning.EndTimestamp
             : DurationTagMeaning.Unknown;
     }

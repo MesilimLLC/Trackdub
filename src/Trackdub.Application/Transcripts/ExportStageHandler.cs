@@ -521,11 +521,13 @@ public sealed class ExportStageHandler(
                 cancellationToken)
             .ConfigureAwait(false);
         double sourceAudioShortfallSeconds = mediaAsset.DurationSeconds - dubAudio.DurationSeconds;
+        string? audioEndsFirstWarning = null;
         if (HasUsableDuration(dubAudio.DurationSeconds) && sourceAudioShortfallSeconds > DurationToleranceSeconds)
         {
-            renderWarnings.Add(string.Create(
+            audioEndsFirstWarning = string.Create(
                 System.Globalization.CultureInfo.InvariantCulture,
-                $"The source audio ends {sourceAudioShortfallSeconds:0.###} s before the video, so the export ends with the audio."));
+                $"The source audio ends {sourceAudioShortfallSeconds:0.###} s before the video, so the export ends with the audio.");
+            renderWarnings.Add(audioEndsFirstWarning);
         }
 
         if (renderWarnings.Count > 0)
@@ -581,7 +583,7 @@ public sealed class ExportStageHandler(
                 {
                     Warnings =
                     [
-                        .. renderResult.Warnings,
+                        .. renderResult.Warnings.Where(warning => warning != audioEndsFirstWarning),
                         string.Create(
                             System.Globalization.CultureInfo.InvariantCulture,
                             $"The source video ends {sourceVideoShortfallSeconds:0.###} s before the audio, so the export ends with the video.")
