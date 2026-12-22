@@ -134,6 +134,12 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
             {
                 // The stock libraries loaded below are the ones on disk now, so read the runtime version before loading.
                 bool stockOutdated = HasOutdatedStockRuntime();
+                if (stockOutdated)
+                {
+                    // Mark before loading: the libraries stay loaded even when loading or registering then fails.
+                    LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded();
+                }
+
                 _loadDependencies(StockDirectory, TensorRtRtxProviderConstants.PluginLibraryFileNameLinux);
                 _register(RegistrationName, patched);
                 LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(

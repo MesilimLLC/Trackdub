@@ -91,17 +91,20 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             // What is loaded is the recorded registration; the override setting or the files on disk now say nothing
             // about it. Without a record, fall back to the stock runtime unless a usable override is configured.
             LinMlTensorRtRtxRegistration? registration = LinMlTensorRtRtxRegistrationRecord.Current;
-            bool outdatedStockLoaded = registration is null
-                ? !overrideUsable && _wsl2Plugin.HasOutdatedStockRuntime()
-                : registration.Source is LinMlTensorRtRtxRegistrationSource.Stock && registration.StockRuntimeOutdated;
+            bool outdatedStockLoaded = registration?.Source switch
+            {
+                LinMlTensorRtRtxRegistrationSource.UserDirectory => false,
+                LinMlTensorRtRtxRegistrationSource.Stock =>
+                    registration.StockRuntimeOutdated || LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded,
+                _ => LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded
+                    || (!overrideUsable && _wsl2Plugin.HasOutdatedStockRuntime()),
+            };
 
             if (allowProviderDownloads
                 && outdatedStockLoaded
                 && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false))
             {
-                return Failure(
-                    TensorRtRtxReadinessBlocker.EpRegisterFailed,
-                    "An outdated TensorRT-RTX runtime is already loaded in this process. Restart Trackdub and install again to upgrade it.");
+                return RestartRequired();
             }
 
             return new TensorRtRtxBootstrapResult(
@@ -137,11 +140,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             : _wsl2Plugin.TryRegister();
         if (wsl2.Status is LinMlWsl2PluginStatus.Registered)
         {
-            return new TensorRtRtxBootstrapResult(
-                Succeeded: true,
-                TensorRtRtxProviderIds.PluginEpAbi,
-                Blocker: null,
-                wsl2.Detail);
+            return await ReadyAsync(wsl2.Detail, allowProviderDownloads, cancellationToken).ConfigureAwait(false);
         }
 
         if (wsl2.Status is LinMlWsl2PluginStatus.Failed)
@@ -169,11 +168,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             // The catalog's stock plugin is the one now registered; its runtime is whatever is on disk after the install.
             LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
                 new(LinMlTensorRtRtxRegistrationSource.Stock, _wsl2Plugin.HasOutdatedStockRuntime()));
-            return new TensorRtRtxBootstrapResult(
-                Succeeded: true,
-                TensorRtRtxProviderIds.PluginEpAbi,
-                Blocker: null,
-                catalog.Detail);
+            return await ReadyAsync(catalog.Detail, allowProviderDownloads, cancellationToken).ConfigureAwait(false);
         }
 
         if (allowProviderDownloads && !allowDownloads && catalog.Status is LinuxPluginCatalogStatus.NotInstalled)
@@ -186,6 +181,32 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             : catalog.Detail;
         return Failure(MapBlocker(catalog.Status, allowDownloads), detail);
     }
+
+    // An earlier failed attempt can leave outdated libraries loaded, so a registration that succeeds after the
+    // files were updated still needs a restart before an explicit install can be reported as done.
+    private async ValueTask<TensorRtRtxBootstrapResult> ReadyAsync(
+        string detail,
+        bool allowProviderDownloads,
+        CancellationToken cancellationToken)
+    {
+        if (allowProviderDownloads
+            && LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded
+            && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false))
+        {
+            return RestartRequired();
+        }
+
+        return new TensorRtRtxBootstrapResult(
+            Succeeded: true,
+            TensorRtRtxProviderIds.PluginEpAbi,
+            Blocker: null,
+            detail);
+    }
+
+    private static TensorRtRtxBootstrapResult RestartRequired() =>
+        Failure(
+            TensorRtRtxReadinessBlocker.EpRegisterFailed,
+            "An outdated TensorRT-RTX runtime is already loaded in this process. Restart Trackdub and install again to upgrade it.");
 
     internal static TensorRtRtxReadinessBlocker MapBlocker(LinuxPluginCatalogStatus status, bool downloadsAllowed) =>
         status switch

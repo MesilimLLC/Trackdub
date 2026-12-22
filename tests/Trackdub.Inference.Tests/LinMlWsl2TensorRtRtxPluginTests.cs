@@ -67,6 +67,7 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
         WslRegistrationFails().TryRegister();
 
         Assert.Null(LinMlTensorRtRtxRegistrationRecord.Current);
+        Assert.False(LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded);
     }
 
     [Fact]
@@ -170,25 +171,28 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
         bool patchedPresent = true,
         bool stockDirectoryPresent = true,
         bool stockCurrent = true,
-        Calls? calls = null) =>
+        Calls? calls = null,
+        Func<bool>? stockCurrentNow = null) =>
         Make(
             calls ?? new Calls { DevicesBefore = devices },
             patchedPresent: patchedPresent,
             stockDirectoryPresent: stockDirectoryPresent,
-            stockCurrent: stockCurrent);
+            stockCurrent: stockCurrent,
+            stockCurrentNow: stockCurrentNow);
 
     private static LinMlWsl2TensorRtRtxPlugin Make(
         Calls calls,
         bool isWsl = true,
         bool patchedPresent = true,
         bool stockDirectoryPresent = true,
-        bool stockCurrent = true) =>
+        bool stockCurrent = true,
+        Func<bool>? stockCurrentNow = null) =>
         new(
             Root,
             () => isWsl,
             path => path.EndsWith("libonnxruntime_providers_nv_tensorrt_rtx.so", StringComparison.Ordinal)
                 ? patchedPresent
-                : stockCurrent && path.EndsWith("libtensorrt_rtx.so.1.8.1", StringComparison.Ordinal),
+                : (stockCurrentNow?.Invoke() ?? stockCurrent) && path.EndsWith("libtensorrt_rtx.so.1.8.1", StringComparison.Ordinal),
             _ => stockDirectoryPresent,
             calls.Register,
             calls.DeviceCount,
@@ -200,7 +204,7 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
 
         public int DevicesAfterRegister { get; init; }
 
-        public Exception? RegisterThrows { get; init; }
+        public Exception? RegisterThrows { get; set; }
 
         public int DevicesAfterThrow { get; init; }
 
@@ -223,6 +227,7 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
                 throw RegisterThrows;
             }
 
+            _threw = false;
             Registered.Add((name, path));
         }
 
