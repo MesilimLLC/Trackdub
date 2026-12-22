@@ -162,14 +162,15 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
 
     /// <summary>
     /// Drops entries the machine cannot run automatically: the declared <c>min_vram_mb</c> is not met (no GPU, or less
-    /// dedicated VRAM), or the engine family is verified on NVIDIA only and the GPU is not NVIDIA. An automatic choice then
-    /// falls back to the next-ranked model. A request that names a model by alias is honoured as asked, and if no entry
-    /// would remain the ranking is kept rather than leaving the stage with nothing to plan.
+    /// dedicated VRAM), or the engine family is verified on NVIDIA only and the GPU is not NVIDIA or has no usable provider
+    /// for it. An automatic choice then falls back to the next-ranked model. A request that names a model by alias is
+    /// honoured as asked, and if no entry would remain the ranking is kept rather than leaving the stage with nothing to plan.
     /// </summary>
     public static RankedManifestEntry[] FilterEntriesTheHardwareCanRun(
         StageRuntimePlanningRequest request,
         StageRuntimeRequirements requirements,
         HardwareProfile hardware,
+        IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities,
         RankedManifestEntry[] rankedEntries)
     {
         if (request.NormalizedPreferredModelAlias is not null)
@@ -178,7 +179,9 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
         }
 
         RankedManifestEntry[] runnable =
-            [.. rankedEntries.Where(candidate => CanRunAutomatically(candidate.Entry, requirements, hardware))];
+            [.. rankedEntries.Where(candidate => CanRunAutomatically(candidate.Entry, requirements, hardware) &&
+                (!RequiresNvidia(candidate.Entry, requirements) ||
+                 HasUsableAccelerator(candidate.Entry, request, requirements, providerAvailabilities)))];
         return runnable.Length > 0 ? runnable : rankedEntries;
     }
 
@@ -190,6 +193,32 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
 
     private static bool RequiresNvidia(BundledModelManifestEntry entry, StageRuntimeRequirements requirements) =>
         requirements.NvidiaOnlyAutomaticEngineFamilies?.Contains(entry.EngineFamily, StringComparer.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// The GPU alone does not make the family usable: its provider can be missing, or offered only to other families that
+    /// the inference worker hosts. The plan would then be a CPU run that takes many times the length of the audio.
+    /// </summary>
+    private static bool HasUsableAccelerator(
+        BundledModelManifestEntry entry,
+        StageRuntimePlanningRequest request,
+        StageRuntimeRequirements requirements,
+        IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities)
+    {
+        if (request.PreferredExecutionProvider is ExecutionProviderKind.Cpu)
+        {
+            return false;
+        }
+
+        IReadOnlyList<ExecutionProviderKind> allowed =
+            requirements.AllowedProvidersByEngineFamily?.GetValueOrDefault(entry.EngineFamily) ?? requirements.AllowedProvidersThisMilestone;
+        return providerAvailabilities.Any(availability =>
+            availability.IsAvailable &&
+            availability.Provider is not ExecutionProviderKind.Cpu &&
+            allowed.Contains(availability.Provider) &&
+            (!request.RequirePreferredExecutionProvider || availability.Provider == request.PreferredExecutionProvider) &&
+            (availability.EngineFamilies is not { } hostedFamilies ||
+             hostedFamilies.Contains(entry.EngineFamily, StringComparer.OrdinalIgnoreCase)));
+    }
 
     public static RankedManifestEntry[] FilterTopRankedEntriesIfRequired(
         StageRuntimeRequirements requirements,
