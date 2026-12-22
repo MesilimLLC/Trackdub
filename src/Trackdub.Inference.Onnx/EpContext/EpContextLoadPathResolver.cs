@@ -30,6 +30,7 @@ internal static class EpContextLoadPathResolver
         {
             (string gpuArchitecture, string? driverVersion) = CurrentHardware;
             return !IsUnknown(gpuArchitecture) && !IsUnknown(driverVersion) &&
+                !IsUnknown(TensorRtRtxProviderConstants.ActiveFingerprintVersion) &&
                 !IsUnknown(EpContextArtifact.HostOrtRuntimeVersion);
         }
     }
@@ -39,7 +40,7 @@ internal static class EpContextLoadPathResolver
         value.Trim().Equals("unknown", StringComparison.OrdinalIgnoreCase);
 
     public static string CurrentEnvironmentFingerprint =>
-        $"{CurrentHardware.GpuArchitecture}|{(string.IsNullOrWhiteSpace(CurrentHardware.DriverVersion) ? "unknown" : CurrentHardware.DriverVersion)}|{TensorRtRtxProviderConstants.BundledFingerprintVersion}|{EpContextArtifact.HostOrtRuntimeVersion}";
+        $"{CurrentHardware.GpuArchitecture}|{(string.IsNullOrWhiteSpace(CurrentHardware.DriverVersion) ? "unknown" : CurrentHardware.DriverVersion)}|{TensorRtRtxProviderConstants.ActiveFingerprintVersion ?? "unknown"}|{EpContextArtifact.HostOrtRuntimeVersion}";
 
     /// <summary>GPU architecture and driver the fingerprint (and new stamps) are built from.</summary>
     public static (string GpuArchitecture, string? DriverVersion) CurrentHardware

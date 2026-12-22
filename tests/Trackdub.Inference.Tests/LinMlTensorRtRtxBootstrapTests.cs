@@ -5,6 +5,7 @@ using Microsoft.ML.OnnxRuntime;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.ExecutionProviders.LinMl;
 using Trackdub.Inference.Onnx.TensorRtRtx;
+using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Tests;
 
@@ -222,14 +223,16 @@ public sealed class LinMlTensorRtRtxBootstrapTests
     }
 
     [Fact]
-    public async Task A_licensed_install_reports_that_an_already_loaded_outdated_runtime_needs_a_restart()
+    public async Task A_licensed_install_asks_for_a_restart_when_the_loaded_catalog_runtime_is_outdated()
     {
         var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        TensorRtRtxRegistrationLedger ledger = Loaded(TensorRtRtxRegistrationSource.Wsl2Plugin, "1.7.1");
         LinMlTensorRtRtxBootstrap bootstrap = Make(
             provider,
             licenseAccepted: true,
             alreadyRegistered: true,
-            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false));
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false),
+            ledger: ledger);
 
         TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
 
@@ -239,19 +242,77 @@ public sealed class LinMlTensorRtRtxBootstrapTests
     }
 
     [Fact]
-    public async Task A_registered_directory_override_is_not_blocked_by_an_outdated_catalog_runtime()
+    public async Task An_override_that_became_usable_after_the_stock_runtime_registered_still_needs_a_restart()
     {
-        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
-        LinMlTensorRtRtxBootstrap bootstrap = Make(
-            provider,
+        var ledger = new TensorRtRtxRegistrationLedger(static _ => "1.7.1");
+        LinMlTensorRtRtxBootstrap readiness = Make(
+            new FakeProvider(ProviderEnsureStatus.Ready),
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(
+                devices: 0,
+                stockCurrent: false,
+                calls: new LinMlWsl2TensorRtRtxPluginTests.Calls { DevicesAfterRegister = 1 },
+                ledger: ledger),
+            ledger: ledger);
+        Assert.True((await readiness.EnsureRegisteredAsync(allowProviderDownloads: false)).Succeeded);
+
+        LinMlTensorRtRtxBootstrap install = Make(
+            new FakeProvider(ProviderEnsureStatus.Downloaded),
             licenseAccepted: true,
             overrideUsable: true,
             alreadyRegistered: true,
-            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false));
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false, ledger: ledger),
+            ledger: ledger);
+        TensorRtRtxBootstrapResult result = await install.EnsureRegisteredAsync(allowProviderDownloads: true);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Restart", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_override_registered_plugin_installs_despite_an_outdated_stock_directory(bool overrideStillUsable)
+    {
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            new FakeProvider(ProviderEnsureStatus.Downloaded),
+            licenseAccepted: true,
+            overrideUsable: overrideStillUsable,
+            alreadyRegistered: true,
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false),
+            ledger: Loaded(TensorRtRtxRegistrationSource.DirectoryOverride, "1.8.1"));
 
         TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
 
         Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task An_outdated_runtime_is_still_reported_after_the_files_on_disk_were_upgraded()
+    {
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            new FakeProvider(ProviderEnsureStatus.Downloaded),
+            licenseAccepted: true,
+            alreadyRegistered: true,
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: true),
+            ledger: Loaded(TensorRtRtxRegistrationSource.Catalog, "1.7.1"));
+
+        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
+
+        Assert.False(result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData(ProviderEnsureStatus.Ready, true)]
+    [InlineData(ProviderEnsureStatus.NoDevices, true)]
+    [InlineData(ProviderEnsureStatus.Failed, false)]
+    [InlineData(ProviderEnsureStatus.DownloadDisallowed, false)]
+    public async Task A_catalog_registration_is_recorded(ProviderEnsureStatus status, bool recorded)
+    {
+        var ledger = new TensorRtRtxRegistrationLedger(static _ => "1.8.1");
+
+        await Make(new FakeProvider(status), ledger: ledger).EnsureRegisteredAsync(allowProviderDownloads: false);
+
+        Assert.Equal(recorded ? TensorRtRtxRegistrationSource.Catalog : null, ledger.Current?.Source);
     }
 
     [Theory]
@@ -323,7 +384,8 @@ public sealed class LinMlTensorRtRtxBootstrapTests
         bool overrideUsable = false,
         ITensorRtRtxProviderBootstrap? directoryBootstrap = null,
         LinMlWsl2TensorRtRtxPlugin? wsl2Plugin = null,
-        bool alreadyRegistered = false) =>
+        bool alreadyRegistered = false,
+        TensorRtRtxRegistrationLedger? ledger = null) =>
         new(
             new FakeCatalog(provider),
             directoryBootstrap ?? new RecordingBootstrap(),
@@ -334,7 +396,15 @@ public sealed class LinMlTensorRtRtxBootstrapTests
                 : (false, TensorRtRtxReadinessBlocker.GpuVendorMismatch, "No loaded NVIDIA driver detected for TensorRT RTX."),
             _ => overrideUsable,
             wsl2Plugin ?? LinMlWsl2TensorRtRtxPluginTests.NotWsl(),
-            () => alreadyRegistered);
+            () => alreadyRegistered,
+            ledger ?? new TensorRtRtxRegistrationLedger(static _ => null));
+
+    private static TensorRtRtxRegistrationLedger Loaded(TensorRtRtxRegistrationSource source, string runtimeVersion)
+    {
+        var ledger = new TensorRtRtxRegistrationLedger(_ => runtimeVersion);
+        ledger.Record(source, "/plugin.so");
+        return ledger;
+    }
 
     private sealed class RecordingBootstrap : ITensorRtRtxProviderBootstrap
     {

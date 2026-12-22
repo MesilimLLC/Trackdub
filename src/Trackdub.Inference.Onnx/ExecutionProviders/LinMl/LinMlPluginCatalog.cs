@@ -25,6 +25,8 @@ internal sealed class LinMlPluginCatalog
         _label = label;
     }
 
+    public string? LibraryPath => _catalog.Find(_providerId)?.LibraryPath;
+
     public async Task<LinuxPluginCatalogResult> EnsureReadyAsync(
         bool allowDownloads,
         CancellationToken cancellationToken)

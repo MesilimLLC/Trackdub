@@ -3,6 +3,7 @@ using LinML.Catalog;
 using LinML.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.TensorRtRtx;
+using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Onnx.ExecutionProviders.LinMl;
 
@@ -25,6 +26,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
     private readonly Func<string?, bool> _isOverrideUsable;
     private readonly LinMlWsl2TensorRtRtxPlugin _wsl2Plugin;
     private readonly Func<bool> _isPluginRegistered;
+    private readonly TensorRtRtxRegistrationLedger _ledger;
 
     public LinMlTensorRtRtxBootstrap(
         IExecutionProviderCatalog catalog,
@@ -34,7 +36,8 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         Func<(bool Eligible, TensorRtRtxReadinessBlocker Blocker, string Detail)> hardwareGate,
         Func<string?, bool> isOverrideUsable,
         LinMlWsl2TensorRtRtxPlugin wsl2Plugin,
-        Func<bool> isPluginRegistered)
+        Func<bool> isPluginRegistered,
+        TensorRtRtxRegistrationLedger ledger)
     {
         _plugin = new LinMlPluginCatalog(
             catalog ?? throw new ArgumentNullException(nameof(catalog)),
@@ -47,6 +50,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         _isOverrideUsable = isOverrideUsable ?? throw new ArgumentNullException(nameof(isOverrideUsable));
         _wsl2Plugin = wsl2Plugin ?? throw new ArgumentNullException(nameof(wsl2Plugin));
         _isPluginRegistered = isPluginRegistered ?? throw new ArgumentNullException(nameof(isPluginRegistered));
+        _ledger = ledger ?? throw new ArgumentNullException(nameof(ledger));
     }
 
     public static LinMlTensorRtRtxBootstrap Create(
@@ -63,7 +67,8 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             LinuxNvidiaHardwareGate.Evaluate,
             static explicitDirectory => TensorRtRtxPluginLocator.Resolve(explicitDirectory).Succeeded,
             LinMlWsl2TensorRtRtxPlugin.CreateDefault(),
-            TensorRtRtxOrtProbe.IsPluginProviderListed);
+            TensorRtRtxOrtProbe.IsPluginProviderListed,
+            TensorRtRtxRegistrationLedger.Process);
     }
 
     public async Task<TensorRtRtxBootstrapResult> EnsureRegisteredAsync(
@@ -80,17 +85,17 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             return Failure(hardwareBlocker, hardwareDetail);
         }
 
-        string? explicitDirectory = await _explicitPluginDirectory(cancellationToken).ConfigureAwait(false);
-        bool overrideUsable = _isOverrideUsable(explicitDirectory);
-
         // Another bootstrap in this process (for example the DI-wired one using the studio setting)
         // may already have registered the plugin; ORT keeps one registration per EP name.
         if (_isPluginRegistered())
         {
-            // ORT cannot replace a registration, so an outdated runtime that is already loaded stays until restart.
+            TensorRtRtxRegistration registration =
+                _ledger.Record(TensorRtRtxRegistrationSource.Unattributed, libraryPath: null);
+
+            // ORT cannot replace a registration, so an outdated runtime that is already loaded stays until
+            // restart, even if a directory override has become usable since.
             if (allowProviderDownloads
-                && !overrideUsable
-                && _wsl2Plugin.HasOutdatedStockRuntime()
+                && _wsl2Plugin.UsesOutdatedStockRuntime(registration)
                 && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false))
             {
                 return Failure(
@@ -105,7 +110,8 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
                 "TensorRT RTX EP ABI plugin is already registered in this process.");
         }
 
-        if (overrideUsable)
+        string? explicitDirectory = await _explicitPluginDirectory(cancellationToken).ConfigureAwait(false);
+        if (_isOverrideUsable(explicitDirectory))
         {
             return await _directoryBootstrap
                 .EnsureRegisteredAsync(allowProviderDownloads: false, cancellationToken)
@@ -151,6 +157,11 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         LinuxPluginCatalogResult catalog = await _plugin
             .EnsureReadyAsync(allowDownloads, cancellationToken)
             .ConfigureAwait(false);
+        if (catalog.Status is LinuxPluginCatalogStatus.Ready or LinuxPluginCatalogStatus.NoDevices)
+        {
+            _ledger.Record(TensorRtRtxRegistrationSource.Catalog, _plugin.LibraryPath);
+        }
+
         if (catalog.IsReady)
         {
             return new TensorRtRtxBootstrapResult(

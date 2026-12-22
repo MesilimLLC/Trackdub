@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using Trackdub.Inference.Onnx.ExecutionProviders.LinMl;
 using Trackdub.Inference.Onnx.Runtime.Planning;
+using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Tests;
 
@@ -43,6 +44,48 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
         Assert.Equal([plugin.StockDirectory], calls.LoadedFrom);
         Assert.Equal([("NvTensorRTRTXExecutionProvider", plugin.PatchedLibraryPath)], calls.Registered);
         Assert.True(calls.LoadedBeforeRegister);
+    }
+
+    [Fact]
+    public void Registering_records_the_WSL2_build_and_the_runtime_it_loaded()
+    {
+        var ledger = new TensorRtRtxRegistrationLedger(static _ => "1.7.1");
+        LinMlWsl2TensorRtRtxPlugin plugin = Make(new Calls { DevicesAfterRegister = 1 }, ledger: ledger);
+
+        plugin.TryRegister();
+
+        Assert.Equal(
+            new TensorRtRtxRegistration(TensorRtRtxRegistrationSource.Wsl2Plugin, plugin.PatchedLibraryPath, "1.7.1"),
+            ledger.Current);
+    }
+
+    [Fact]
+    public void A_failed_registration_records_nothing()
+    {
+        var ledger = new TensorRtRtxRegistrationLedger(static _ => "1.7.1");
+
+        Make(new Calls { RegisterThrows = new DllNotFoundException("libcudart.so.13") }, ledger: ledger).TryRegister();
+
+        Assert.Null(ledger.Current);
+    }
+
+    [Theory]
+    [InlineData(TensorRtRtxRegistrationSource.Wsl2Plugin, "1.7.1", true, true)]
+    [InlineData(TensorRtRtxRegistrationSource.Catalog, "1.7.1", true, true)]
+    [InlineData(TensorRtRtxRegistrationSource.Wsl2Plugin, "1.8.1", false, false)]
+    [InlineData(TensorRtRtxRegistrationSource.Wsl2Plugin, null, false, true)]
+    [InlineData(TensorRtRtxRegistrationSource.Wsl2Plugin, null, true, false)]
+    [InlineData(TensorRtRtxRegistrationSource.DirectoryOverride, "1.7.1", false, false)]
+    [InlineData(TensorRtRtxRegistrationSource.DirectoryOverride, null, false, false)]
+    public void Only_a_catalog_runtime_other_than_the_pin_counts_as_outdated(
+        TensorRtRtxRegistrationSource source,
+        string? loadedVersion,
+        bool stockCurrentOnDisk,
+        bool expected)
+    {
+        LinMlWsl2TensorRtRtxPlugin plugin = Make(new Calls(), stockCurrent: stockCurrentOnDisk);
+
+        Assert.Equal(expected, plugin.UsesOutdatedStockRuntime(new(source, "/plugin.so", loadedVersion)));
     }
 
     [Fact]
@@ -146,19 +189,22 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
         bool patchedPresent = true,
         bool stockDirectoryPresent = true,
         bool stockCurrent = true,
-        Calls? calls = null) =>
+        Calls? calls = null,
+        TensorRtRtxRegistrationLedger? ledger = null) =>
         Make(
             calls ?? new Calls { DevicesBefore = devices },
             patchedPresent: patchedPresent,
             stockDirectoryPresent: stockDirectoryPresent,
-            stockCurrent: stockCurrent);
+            stockCurrent: stockCurrent,
+            ledger: ledger);
 
     private static LinMlWsl2TensorRtRtxPlugin Make(
         Calls calls,
         bool isWsl = true,
         bool patchedPresent = true,
         bool stockDirectoryPresent = true,
-        bool stockCurrent = true) =>
+        bool stockCurrent = true,
+        TensorRtRtxRegistrationLedger? ledger = null) =>
         new(
             Root,
             () => isWsl,
@@ -168,7 +214,8 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
             _ => stockDirectoryPresent,
             calls.Register,
             calls.DeviceCount,
-            calls.Load);
+            calls.Load,
+            ledger ?? new TensorRtRtxRegistrationLedger(static _ => null));
 
     internal sealed class Calls
     {

@@ -1036,14 +1036,15 @@ internal sealed class RuntimePlanFactory
         // The persisted key does not yet include the Windows ML device policy. A verdict
         // from a different policy cannot establish this session's actual placement.
         string.IsNullOrWhiteSpace(modelSha256) ||
-        (OperatingSystem.IsWindows() && SmokeVerdictPolicy.IsWindowsMlPolicyDependent(provider))
+        (OperatingSystem.IsWindows() && SmokeVerdictPolicy.IsWindowsMlPolicyDependent(provider)) ||
+        SmokeVerdictPolicy.TensorRtRtxIdentityFor(provider) is not { } tensorRtRtxIdentity
             ? null
             : new SmokeVerdictKey(
                 modelSha256,
                 provider,
                 hardwareProfile.NvidiaGpuArchitecture,
                 hardwareProfile.GpuDriverVersion,
-                TensorRtRtxProviderConstants.BundledFingerprintVersion,
+                tensorRtRtxIdentity,
                 hardwareProfile.OrtRuntimeVersion);
 
     private static bool HasManifestHashMismatch(

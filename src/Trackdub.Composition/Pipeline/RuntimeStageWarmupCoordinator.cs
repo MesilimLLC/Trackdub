@@ -275,7 +275,8 @@ public sealed class RuntimeStageWarmupCoordinator(
         string? modelRevisionHash = plan.ModelRevisionHash;
         // Catalog placement can change with the saved policy, which the persisted key lacks.
         if (verdictStore is null || profileProvider is null || string.IsNullOrWhiteSpace(modelRevisionHash) ||
-            !ShouldRecordVerifiedVerdict(plan, provider))
+            !ShouldRecordVerifiedVerdict(plan, provider) ||
+            SmokeVerdictPolicy.TensorRtRtxIdentityFor(provider) is not { } tensorRtRtxIdentity)
         {
             return;
         }
@@ -289,7 +290,7 @@ public sealed class RuntimeStageWarmupCoordinator(
                 provider,
                 hardwareProfile.NvidiaGpuArchitecture,
                 hardwareProfile.GpuDriverVersion,
-                TensorRtRtxProviderConstants.BundledFingerprintVersion,
+                tensorRtRtxIdentity,
                 hardwareProfile.OrtRuntimeVersion));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

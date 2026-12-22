@@ -73,8 +73,22 @@ public static class TensorRtRtxProviderConstants
     /// TRT-RTX runtime changes, and on Windows when the engine-build shared-memory limit changes,
     /// because engines and kernels built without the limit fail after a DirectML dispatch.
     /// </summary>
-    public static string BundledFingerprintVersion =>
-        $"{BundledVersion}+{ResolvedCudaVariant}+trt-rtx-{BundledTrtRtxRuntimeVersion}{EngineBuildPolicyTag}";
+    public static string BundledFingerprintVersion => FingerprintVersionFor(BundledTrtRtxRuntimeVersion);
+
+    /// <summary>
+    /// <see cref="BundledFingerprintVersion"/> with the runtime this process actually loaded. Equals the
+    /// bundled value until a plugin is registered; null when a registered plugin's runtime version could
+    /// not be verified, in which case nothing reusable may be written or loaded under it.
+    /// </summary>
+    public static string? ActiveFingerprintVersion => ActiveFingerprintVersionFor(TensorRtRtxRegistrationLedger.Process.Current);
+
+    internal static string? ActiveFingerprintVersionFor(TensorRtRtxRegistration? registration) =>
+        registration is null
+            ? BundledFingerprintVersion
+            : registration.RuntimeVersion is { } runtimeVersion ? FingerprintVersionFor(runtimeVersion) : null;
+
+    private static string FingerprintVersionFor(string runtimeVersion) =>
+        $"{BundledVersion}+{ResolvedCudaVariant}+trt-rtx-{runtimeVersion}{EngineBuildPolicyTag}";
 
     private static string EngineBuildPolicyTag =>
         OperatingSystem.IsWindows() ? $"+smem{WindowsDirectMlInteropSharedMemoryLimitBytes / 1024}k" : string.Empty;
