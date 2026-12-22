@@ -76,13 +76,17 @@ internal static partial class TensorRtRtxLoadedRuntime
 
     internal static string? ReadLibraryVersion(string path)
     {
-        // The handle is never freed: this resolves to the copy the plugin already uses.
-        if (NativeLibrary.TryLoad(path, out IntPtr handle)
-            && ReadPart(handle, "getInferLibMajorVersion") is { } major
-            && ReadPart(handle, "getInferLibMinorVersion") is { } minor
-            && ReadPart(handle, "getInferLibPatchVersion") is { } patch)
+        if (NativeLibrary.TryLoad(path, out IntPtr handle))
         {
-            return FormattableString.Invariant($"{major}.{minor}.{patch}");
+            if (ReadPart(handle, "getInferLibMajorVersion") is { } major
+                && ReadPart(handle, "getInferLibMinorVersion") is { } minor
+                && ReadPart(handle, "getInferLibPatchVersion") is { } patch)
+            {
+                // Not freed: this resolves to the runtime the plugin already uses.
+                return FormattableString.Invariant($"{major}.{minor}.{patch}");
+            }
+
+            NativeLibrary.Free(handle);
         }
 
         return VersionFromFileName(path);
