@@ -1,5 +1,6 @@
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.TensorRtRtx;
+using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Tests;
@@ -103,7 +104,7 @@ public sealed class TensorRtRtxDirectMlInteropTests
             IReadOnlyDictionary<string, string> options = OnnxExecutionSessionFactory.BuildTensorRtRtxOptions(null);
 
             Assert.Equal(
-                TensorRtRtxProviderConstants.BundledFingerprintVersion,
+                LinuxWsl.IsWsl() ? string.Empty : TensorRtRtxProviderConstants.BundledFingerprintVersion,
                 Path.GetFileName(options["nv_runtime_cache_path"]));
             Assert.Equal(
                 OperatingSystem.IsWindows() ? LimitText : null,

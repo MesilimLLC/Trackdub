@@ -24,11 +24,11 @@ public static class TensorRtRtxProviderConstants
 
     // The pin is per-platform. Windows installs NVIDIA's EP ABI GitHub bundle from
     // runtime/trt-rtx-ep.manifest.json. Linux installs through LinML.Catalog, which pins its own
-    // onnxruntime-ep-nv-tensorrt-rtx wheel (0.5.0, TensorRT-RTX 1.7.1 as of LinML.Catalog 0.7.2), so
+    // onnxruntime-ep-nv-tensorrt-rtx wheel (0.5.1, TensorRT-RTX 1.8.1 as of LinML.Catalog 0.7.4), so
     // the Linux values must follow LinML.Catalog, not the manifest.
     public const string BundledVersionWindows = "0.5.1";
 
-    public const string BundledVersionLinux = "0.5.0";
+    public const string BundledVersionLinux = "0.5.1";
 
     /// <summary>
     /// The preferred CUDA variant line of the pinned EP ABI release. The variant actually installed
@@ -51,9 +51,9 @@ public static class TensorRtRtxProviderConstants
     public static string BundledTrtRtxRuntimeVersion =>
         OperatingSystem.IsLinux() ? BundledTrtRtxRuntimeVersionLinux : BundledTrtRtxRuntimeVersionWindows;
 
-    public const string BundledTrtRtxRuntimeVersionWindows = "1.8.0";
+    public const string BundledTrtRtxRuntimeVersionWindows = "1.8.1";
 
-    public const string BundledTrtRtxRuntimeVersionLinux = "1.7.1";
+    public const string BundledTrtRtxRuntimeVersionLinux = "1.8.1";
 
     public static string BundledVersion =>
         OperatingSystem.IsLinux() ? BundledVersionLinux : BundledVersionWindows;
