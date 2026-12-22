@@ -141,21 +141,29 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
 
     internal static LinMlWsl2TensorRtRtxPlugin NotWsl() => Make(new Calls(), isWsl: false);
 
-    internal static LinMlWsl2TensorRtRtxPlugin Wsl(int devices, bool patchedPresent = true, bool stockDirectoryPresent = true) =>
+    internal static LinMlWsl2TensorRtRtxPlugin Wsl(
+        int devices,
+        bool patchedPresent = true,
+        bool stockDirectoryPresent = true,
+        bool stockCurrent = true) =>
         Make(
             new Calls { DevicesBefore = devices },
             patchedPresent: patchedPresent,
-            stockDirectoryPresent: stockDirectoryPresent);
+            stockDirectoryPresent: stockDirectoryPresent,
+            stockCurrent: stockCurrent);
 
     private static LinMlWsl2TensorRtRtxPlugin Make(
         Calls calls,
         bool isWsl = true,
         bool patchedPresent = true,
-        bool stockDirectoryPresent = true) =>
+        bool stockDirectoryPresent = true,
+        bool stockCurrent = true) =>
         new(
             Root,
             () => isWsl,
-            path => patchedPresent && path.EndsWith("libonnxruntime_providers_nv_tensorrt_rtx.so", StringComparison.Ordinal),
+            path => path.EndsWith("libonnxruntime_providers_nv_tensorrt_rtx.so", StringComparison.Ordinal)
+                ? patchedPresent
+                : stockCurrent && path.EndsWith("libtensorrt_rtx.so.1.8.1", StringComparison.Ordinal),
             _ => stockDirectoryPresent,
             calls.Register,
             calls.DeviceCount,

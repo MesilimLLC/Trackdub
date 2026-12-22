@@ -99,8 +99,16 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
                 .ConfigureAwait(false);
         }
 
+        // An explicit install must reach the catalog before the outdated libraries are loaded, or it reports
+        // success without upgrading. The catalog replaces the stock runtime and registers the WSL2 build.
+        bool upgradeStock = allowProviderDownloads
+            && _wsl2Plugin.HasOutdatedStockRuntime()
+            && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false);
+
         // WSL2 needs LinML's patched plugin, registered before the catalog registers the stock one.
-        LinMlWsl2PluginResult wsl2 = _wsl2Plugin.TryRegister();
+        LinMlWsl2PluginResult wsl2 = upgradeStock
+            ? new(LinMlWsl2PluginStatus.NotApplicable, "The stock TensorRT-RTX runtime is outdated.")
+            : _wsl2Plugin.TryRegister();
         if (wsl2.Status is LinMlWsl2PluginStatus.Registered)
         {
             return new TensorRtRtxBootstrapResult(

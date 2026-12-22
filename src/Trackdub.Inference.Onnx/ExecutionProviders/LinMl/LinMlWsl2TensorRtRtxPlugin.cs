@@ -96,6 +96,12 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
     internal string StockDirectory => Path.Join(
         _installRoot, "ep-plugins", "trt-rtx", "onnxruntime_ep_nv_tensorrt_rtx");
 
+    /// <summary>Whether a stock runtime is vendored on WSL2 but is not the pinned version.</summary>
+    public bool HasOutdatedStockRuntime() =>
+        _isWsl()
+        && _directoryExists(StockDirectory)
+        && !_fileExists(Path.Join(StockDirectory, $"libtensorrt_rtx.so.{TensorRtRtxProviderConstants.BundledTrtRtxRuntimeVersionLinux}"));
+
     public LinMlWsl2PluginResult TryRegister()
     {
         if (!_isWsl())

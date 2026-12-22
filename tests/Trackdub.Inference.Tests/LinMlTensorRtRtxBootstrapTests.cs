@@ -203,6 +203,27 @@ public sealed class LinMlTensorRtRtxBootstrapTests
         Assert.Equal(0, provider.EnsureCalls);
     }
 
+    [Theory]
+    [InlineData(true, true, 1)]
+    [InlineData(true, false, 0)]
+    [InlineData(false, true, 0)]
+    public async Task An_outdated_WSL2_stock_runtime_is_upgraded_only_by_a_licensed_install(
+        bool allowDownloads,
+        bool licenseAccepted,
+        int expectedCatalogCalls)
+    {
+        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            provider,
+            licenseAccepted: licenseAccepted,
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false));
+
+        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowDownloads);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(expectedCatalogCalls, provider.EnsureCalls);
+    }
+
     [Fact]
     public async Task A_failed_WSL2_build_is_reported_instead_of_falling_back_to_the_stock_plugin()
     {
