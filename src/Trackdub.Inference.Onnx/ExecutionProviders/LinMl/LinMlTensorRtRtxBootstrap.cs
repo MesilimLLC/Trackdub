@@ -3,7 +3,6 @@ using LinML.Catalog;
 using LinML.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.TensorRtRtx;
-using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Onnx.ExecutionProviders.LinMl;
 
@@ -26,7 +25,6 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
     private readonly Func<string?, bool> _isOverrideUsable;
     private readonly LinMlWsl2TensorRtRtxPlugin _wsl2Plugin;
     private readonly Func<bool> _isPluginRegistered;
-    private readonly TensorRtRtxRegistrationLedger _ledger;
 
     public LinMlTensorRtRtxBootstrap(
         IExecutionProviderCatalog catalog,
@@ -36,8 +34,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         Func<(bool Eligible, TensorRtRtxReadinessBlocker Blocker, string Detail)> hardwareGate,
         Func<string?, bool> isOverrideUsable,
         LinMlWsl2TensorRtRtxPlugin wsl2Plugin,
-        Func<bool> isPluginRegistered,
-        TensorRtRtxRegistrationLedger ledger)
+        Func<bool> isPluginRegistered)
     {
         _plugin = new LinMlPluginCatalog(
             catalog ?? throw new ArgumentNullException(nameof(catalog)),
@@ -50,7 +47,6 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         _isOverrideUsable = isOverrideUsable ?? throw new ArgumentNullException(nameof(isOverrideUsable));
         _wsl2Plugin = wsl2Plugin ?? throw new ArgumentNullException(nameof(wsl2Plugin));
         _isPluginRegistered = isPluginRegistered ?? throw new ArgumentNullException(nameof(isPluginRegistered));
-        _ledger = ledger ?? throw new ArgumentNullException(nameof(ledger));
     }
 
     public static LinMlTensorRtRtxBootstrap Create(
@@ -67,8 +63,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             LinuxNvidiaHardwareGate.Evaluate,
             static explicitDirectory => TensorRtRtxPluginLocator.Resolve(explicitDirectory).Succeeded,
             LinMlWsl2TensorRtRtxPlugin.CreateDefault(),
-            TensorRtRtxOrtProbe.IsPluginProviderListed,
-            TensorRtRtxRegistrationLedger.Process);
+            TensorRtRtxOrtProbe.IsPluginProviderListed);
     }
 
     public async Task<TensorRtRtxBootstrapResult> EnsureRegisteredAsync(
@@ -85,22 +80,31 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             return Failure(hardwareBlocker, hardwareDetail);
         }
 
+        string? explicitDirectory = await _explicitPluginDirectory(cancellationToken).ConfigureAwait(false);
+        bool overrideUsable = _isOverrideUsable(explicitDirectory);
+
         // Another bootstrap in this process (for example the DI-wired one using the studio setting)
         // may already have registered the plugin; ORT keeps one registration per EP name.
         if (_isPluginRegistered())
         {
-            TensorRtRtxRegistration registration =
-                _ledger.Record(TensorRtRtxRegistrationSource.Unattributed, libraryPath: null);
+            // ORT cannot replace a registration, so an outdated runtime that is already loaded stays until restart.
+            // What is loaded is the recorded registration; the override setting or the files on disk now say nothing
+            // about it. Without a record, fall back to the stock runtime unless a usable override is configured.
+            LinMlTensorRtRtxRegistration? registration = LinMlTensorRtRtxRegistrationRecord.Current;
+            bool outdatedStockLoaded = registration?.Source switch
+            {
+                LinMlTensorRtRtxRegistrationSource.UserDirectory => false,
+                LinMlTensorRtRtxRegistrationSource.Stock =>
+                    registration.StockRuntimeOutdated || LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded,
+                _ => LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded
+                    || (!overrideUsable && _wsl2Plugin.HasOutdatedStockRuntime()),
+            };
 
-            // ORT cannot replace a registration, so an outdated runtime that is already loaded stays until
-            // restart, even if a directory override has become usable since.
             if (allowProviderDownloads
-                && _wsl2Plugin.UsesOutdatedStockRuntime(registration)
+                && outdatedStockLoaded
                 && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false))
             {
-                return Failure(
-                    TensorRtRtxReadinessBlocker.EpRegisterFailed,
-                    "An outdated TensorRT-RTX runtime is already loaded in this process. Restart Trackdub and install again to upgrade it.");
+                return RestartRequired();
             }
 
             return new TensorRtRtxBootstrapResult(
@@ -110,12 +114,18 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
                 "TensorRT RTX EP ABI plugin is already registered in this process.");
         }
 
-        string? explicitDirectory = await _explicitPluginDirectory(cancellationToken).ConfigureAwait(false);
-        if (_isOverrideUsable(explicitDirectory))
+        if (overrideUsable)
         {
-            return await _directoryBootstrap
+            TensorRtRtxBootstrapResult directory = await _directoryBootstrap
                 .EnsureRegisteredAsync(allowProviderDownloads: false, cancellationToken)
                 .ConfigureAwait(false);
+            if (directory.Succeeded)
+            {
+                LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
+                    new(LinMlTensorRtRtxRegistrationSource.UserDirectory, StockRuntimeOutdated: false));
+            }
+
+            return directory;
         }
 
         // An explicit install must reach the catalog before the outdated libraries are loaded, or it reports
@@ -130,11 +140,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             : _wsl2Plugin.TryRegister();
         if (wsl2.Status is LinMlWsl2PluginStatus.Registered)
         {
-            return new TensorRtRtxBootstrapResult(
-                Succeeded: true,
-                TensorRtRtxProviderIds.PluginEpAbi,
-                Blocker: null,
-                wsl2.Detail);
+            return await ReadyAsync(wsl2.Detail, allowProviderDownloads, cancellationToken).ConfigureAwait(false);
         }
 
         if (wsl2.Status is LinMlWsl2PluginStatus.Failed)
@@ -157,18 +163,18 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         LinuxPluginCatalogResult catalog = await _plugin
             .EnsureReadyAsync(allowDownloads, cancellationToken)
             .ConfigureAwait(false);
-        if (catalog.Status is LinuxPluginCatalogStatus.Ready or LinuxPluginCatalogStatus.NoDevices)
-        {
-            _ledger.Record(TensorRtRtxRegistrationSource.Catalog, _plugin.LibraryPath);
-        }
-
         if (catalog.IsReady)
         {
-            return new TensorRtRtxBootstrapResult(
-                Succeeded: true,
-                TensorRtRtxProviderIds.PluginEpAbi,
-                Blocker: null,
-                catalog.Detail);
+            // The catalog's stock plugin is the one now registered; its runtime is whatever is on disk after the install.
+            bool catalogOutdated = _wsl2Plugin.HasOutdatedStockRuntime();
+            if (catalogOutdated)
+            {
+                LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded();
+            }
+
+            LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
+                new(LinMlTensorRtRtxRegistrationSource.Stock, catalogOutdated));
+            return await ReadyAsync(catalog.Detail, allowProviderDownloads, cancellationToken).ConfigureAwait(false);
         }
 
         if (allowProviderDownloads && !allowDownloads && catalog.Status is LinuxPluginCatalogStatus.NotInstalled)
@@ -181,6 +187,32 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             : catalog.Detail;
         return Failure(MapBlocker(catalog.Status, allowDownloads), detail);
     }
+
+    // An earlier failed attempt can leave outdated libraries loaded, so a registration that succeeds after the
+    // files were updated still needs a restart before an explicit install can be reported as done.
+    private async ValueTask<TensorRtRtxBootstrapResult> ReadyAsync(
+        string detail,
+        bool allowProviderDownloads,
+        CancellationToken cancellationToken)
+    {
+        if (allowProviderDownloads
+            && LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded
+            && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false))
+        {
+            return RestartRequired();
+        }
+
+        return new TensorRtRtxBootstrapResult(
+            Succeeded: true,
+            TensorRtRtxProviderIds.PluginEpAbi,
+            Blocker: null,
+            detail);
+    }
+
+    private static TensorRtRtxBootstrapResult RestartRequired() =>
+        Failure(
+            TensorRtRtxReadinessBlocker.EpRegisterFailed,
+            "An outdated TensorRT-RTX runtime is already loaded in this process. Restart Trackdub and install again to upgrade it.");
 
     internal static TensorRtRtxReadinessBlocker MapBlocker(LinuxPluginCatalogStatus status, bool downloadsAllowed) =>
         status switch

@@ -1,6 +1,6 @@
 # Local FastMCP for Trackdub GPU / TensorRT-RTX agent docs (v0).
 #
-# Complements NVIDIA CUDA MCP. Pin: runtime/trt-rtx-ep.manifest.json 0.5.1 (win + linux, TRT-RTX 1.8.1; Linux via LinML.Catalog 0.7.4), cu13.
+# Complements NVIDIA CUDA MCP. Pin: runtime/trt-rtx-ep.manifest.json 0.5.1 (win + linux, TRT-RTX 1.8.1; Linux via LinML.Catalog 0.7.5), cu13.
 
 ## Layout
 

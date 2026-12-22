@@ -142,11 +142,7 @@ internal sealed class TensorRtRtxPluginService : ITensorRtRtxProviderBootstrap
                         RegistrationName,
                         resolution.ProviderLibraryPath);
                     registeredProviderLibraryPath = resolution.ProviderLibraryPath;
-                    TensorRtRtxRegistrationLedger.Process.Record(
-                        resolution.Source is TensorRtRtxPluginDirectorySource.InstalledBundle
-                            ? TensorRtRtxRegistrationSource.InstalledBundle
-                            : TensorRtRtxRegistrationSource.DirectoryOverride,
-                        resolution.ProviderLibraryPath);
+                    TensorRtRtxDirectoryRegistration.Record(resolution.ProviderLibraryPath);
                 }
             }
             finally

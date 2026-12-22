@@ -9,11 +9,11 @@ namespace Trackdub.Inference.Onnx.Tests;
 public sealed class EpContextLoadedRuntimeIdentityTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("trackdub-epc-runtime-").FullName;
-    private readonly TensorRtRtxRegistration? _previous = TensorRtRtxRegistrationLedger.Process.Current;
+    private readonly TensorRtRtxDirectoryRegistration? _previous = TensorRtRtxDirectoryRegistration.Current;
 
     public void Dispose()
     {
-        TensorRtRtxRegistrationLedger.Process.SetForTesting(_previous);
+        TensorRtRtxDirectoryRegistration.SetForTesting(_previous);
         Directory.Delete(_directory, recursive: true);
     }
 
@@ -49,8 +49,7 @@ public sealed class EpContextLoadedRuntimeIdentityTests : IDisposable
     }
 
     private static void Register(string? runtimeVersion) =>
-        TensorRtRtxRegistrationLedger.Process.SetForTesting(
-            new(TensorRtRtxRegistrationSource.Wsl2Plugin, "/plugin.so", runtimeVersion));
+        TensorRtRtxDirectoryRegistration.SetForTesting(new("/plugin.so", runtimeVersion));
 
     private static EpContextArtifact.Stamp CreateStamp(string source) =>
         EpContextArtifact.CreateStamp(source, new FileInfo(source), null, "Blackwell", "32.0.16.1714");

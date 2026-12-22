@@ -2,31 +2,24 @@ using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Tests;
 
-public sealed class TensorRtRtxRegistrationLedgerTests
+[Collection(LinMlTensorRtRtxRegistrationRecordCollection.Name)]
+public sealed class TensorRtRtxLoadedRuntimeTests
 {
     [Fact]
-    public void The_first_registration_and_the_runtime_it_loaded_are_kept()
+    public void The_first_directory_registration_is_kept()
     {
-        string onDisk = "1.7.1";
-        var ledger = new TensorRtRtxRegistrationLedger(_ => onDisk);
+        TensorRtRtxDirectoryRegistration? previous = TensorRtRtxDirectoryRegistration.Current;
+        try
+        {
+            TensorRtRtxDirectoryRegistration.SetForTesting(new("/first/plugin.so", "1.7.1"));
+            TensorRtRtxDirectoryRegistration.Record("/second/plugin.so");
 
-        ledger.Record(TensorRtRtxRegistrationSource.Wsl2Plugin, "/wsl2.so");
-        onDisk = "1.8.1";
-        TensorRtRtxRegistration current = ledger.Record(TensorRtRtxRegistrationSource.DirectoryOverride, "/override.so");
-
-        Assert.Equal(new(TensorRtRtxRegistrationSource.Wsl2Plugin, "/wsl2.so", "1.7.1"), current);
-    }
-
-    [Fact]
-    public void An_unattributed_record_gives_way_to_the_bootstrap_that_registered()
-    {
-        var ledger = new TensorRtRtxRegistrationLedger(static _ => "1.8.1");
-
-        ledger.Record(TensorRtRtxRegistrationSource.Unattributed, libraryPath: null);
-        ledger.Record(TensorRtRtxRegistrationSource.DirectoryOverride, "/override.so");
-        ledger.Record(TensorRtRtxRegistrationSource.Unattributed, libraryPath: null);
-
-        Assert.Equal(TensorRtRtxRegistrationSource.DirectoryOverride, ledger.Current?.Source);
+            Assert.Equal(new("/first/plugin.so", "1.7.1"), TensorRtRtxDirectoryRegistration.Current);
+        }
+        finally
+        {
+            TensorRtRtxDirectoryRegistration.SetForTesting(previous);
+        }
     }
 
     [Fact]
@@ -41,7 +34,7 @@ public sealed class TensorRtRtxRegistrationLedgerTests
 
         static string? Active(bool registered, string? runtimeVersion = null) =>
             TensorRtRtxProviderConstants.ActiveFingerprintVersionFor(
-                registered ? new(TensorRtRtxRegistrationSource.Catalog, "/plugin.so", runtimeVersion) : null);
+                registered ? new("/plugin.so", runtimeVersion) : null);
     }
 
     [Fact]

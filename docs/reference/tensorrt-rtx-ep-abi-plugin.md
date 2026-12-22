@@ -74,7 +74,7 @@ Optional `-InstallRoot` or `TRACKDUB_DATA_ROOT` overrides the user data root. Th
 
 Trackdub ships the EP ABI plugin through a pinned manifest, not the Windows ML catalog:
 
-- **Manifest:** `runtime/trt-rtx-ep.manifest.json` (Windows version `0.5.1` / TensorRT-RTX `1.8.1`; Linux packages use `0.5.1` / `1.8.1` to match LinML.Catalog 0.7.4; CUDA `cu13`, per-RID archive URL + SHA-256 + size).
+- **Manifest:** `runtime/trt-rtx-ep.manifest.json` (Windows version `0.5.1` / TensorRT-RTX `1.8.1`; Linux packages use `0.5.1` / `1.8.1` to match LinML.Catalog 0.7.5; CUDA `cu13`, per-RID archive URL + SHA-256 + size).
 - **Composition copy:** `trt-rtx-ep.manifest.json` next to the app assembly (`Trackdub.Composition` `CopyToOutputDirectory`).
 - **Downloader:** `TrtRtxEpBundleDownloader` verifies checksum/size, extracts required plugin files into `%UserDataRoot%/Providers/trt-rtx/<version>/cu13/<rid>/` (0.5.1 on Windows; Linux stays on its LinML.Catalog runtime).
 - **In-app install:** Model Manager **Install** calls `ITrtRtxEpInstaller` after `NvidiaTensorRtRtx` license acceptance, persists `StudioSettings.TensorRtRtxPluginDirectory`, then registers via `ITensorRtRtxProviderBootstrap`.
@@ -114,15 +114,12 @@ Portable and per-user installs use the in-app or CLI install paths. A future MSI
 5. Require a GPU device named `NvTensorRTRTXExecutionProvider`.
 6. Session creation appends that device through `SessionOptions.AppendExecutionProvider(env, devices, options)`.
 
-Every registration path records its source and the loaded TensorRT-RTX version in
-`TensorRtRtxRegistrationLedger.Process`. The first record wins, as in ORT. The version is read from the
-runtime library, not from the files a later install may replace:
+A plugin registered from a directory (override or installed bundle) can carry any TensorRT-RTX version, so
+Trackdub reads the version from the loaded runtime library (`TensorRtRtxDirectoryRegistration`):
 
-- EP-context stamps, TensorRT-RTX smoke verdicts and the runtime cache directory use the loaded version
+- EP-context stamps, TensorRT-RTX smoke verdicts and the runtime cache directory use that version
   (`ActiveFingerprintVersion`), which equals `BundledFingerprintVersion` when the pinned runtime is loaded.
 - When the version cannot be verified, nothing reusable is stamped, trusted or cached.
-- On WSL2, a licensed install asks for a restart only when the registered plugin runs on a catalog
-  runtime other than the pin. A plugin registered from a directory override never triggers it.
 
 TRT RTX must not call Windows ML `ExecutionProvider.TryRegister`, `EnsureAndRegisterCertifiedAsync`, or `SessionOptions.SetEpSelectionPolicy`.
 
