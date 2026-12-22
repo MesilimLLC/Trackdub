@@ -199,9 +199,10 @@ Naming the model skips the memory check. The manifest asks for 8 GB, which leave
 `SamAudioVulkanNativeTests` repeats the check on a real GPU. It is skipped unless `TRACKDUB_AUDIOCPP_DIR` and
 `TRACKDUB_SAM_AUDIO_GGUF_PATH` are set; the separation test also needs `TRACKDUB_SAM_AUDIO_SPEECH_WAV`.
 
-Trackdub opens the GPU that the plan names: the first discrete GPU that is not excluded, else an integrated one. Vulkan
+Trackdub opens a discrete GPU that is not excluded, else an integrated one, and the plan decides between several. Vulkan
 numbers GPUs in its own order, so the two lists are matched by adapter LUID on Windows and by PCI address on Linux, never by
-index. If the planned GPU is not visible to Vulkan, the first usable one is opened. The result metadata names the GPU used.
+index. Vulkan's own GPU type decides what is discrete: the Linux device list calls every AMD GPU discrete, so the plan can
+name the integrated one. The result metadata names the GPU used.
 
 A GPU excluded for the current run after a failure is never opened. If the driver reports no identifier, cards of the same
 vendor cannot be told apart, and excluding one of them excludes all of them. When no GPU is left, separation fails with that

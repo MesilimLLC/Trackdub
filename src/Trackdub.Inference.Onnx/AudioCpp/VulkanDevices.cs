@@ -93,8 +93,9 @@ internal static class VulkanDevices
             routing);
 
     /// <summary>
-    /// Picks the planned GPU, or the first discrete one when the plan names none that Vulkan can see. audio.cpp's own
-    /// default of device 0 can be the integrated GPU of a machine that also has a graphics card.
+    /// Picks a discrete GPU before an integrated one, and the planned GPU among equals. Vulkan's type decides because the
+    /// Linux device list calls every AMD GPU discrete and every Intel GPU integrated, so a plan made from it can name an
+    /// integrated GPU next to a graphics card. audio.cpp's own default of device 0 can do the same.
     /// <para>
     /// An excluded GPU is never picked, not even when <see cref="DeviceVariable"/> names it. Where the driver reports
     /// nothing that tells two cards of one vendor apart, all of them count as excluded once one is.
@@ -123,8 +124,8 @@ internal static class VulkanDevices
         }
 
         int chosen = usable
-            .OrderByDescending(i => routing.Planned is { } planned && IsSameGpu(numbered[i], planned) is true)
-            .ThenByDescending(i => numbered[i].Type is VulkanDeviceType.DiscreteGpu)
+            .OrderByDescending(i => numbered[i].Type is VulkanDeviceType.DiscreteGpu)
+            .ThenByDescending(i => routing.Planned is { } planned && IsSameGpu(numbered[i], planned) is true)
             .First();
         return new VulkanDeviceChoice(chosen, numbered[chosen].Name);
     }

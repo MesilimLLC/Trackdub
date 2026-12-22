@@ -71,7 +71,15 @@ public sealed class VulkanDevicesTests
         VulkanDevice second = Discrete with { Luid = 30 };
 
         Assert.Equal(1, Choose([Discrete, second], new(Entry(7, luid: 30), []))!.Index);
-        Assert.Equal(0, Choose([Integrated, Discrete], new(Entry(7, luid: 10), []))!.Index);
+    }
+
+    [Fact]
+    public void A_graphics_card_is_chosen_even_when_the_plan_names_the_integrated_gpu_beside_it()
+    {
+        VulkanDeviceRouting routing = new(Entry(0, luid: 10), []);
+
+        Assert.Equal(new VulkanDeviceChoice(1, Discrete.Name), Choose([Integrated, Discrete], routing));
+        Assert.Equal(new VulkanDeviceChoice(0, Integrated.Name), Choose([Integrated], routing));
     }
 
     [Fact]
