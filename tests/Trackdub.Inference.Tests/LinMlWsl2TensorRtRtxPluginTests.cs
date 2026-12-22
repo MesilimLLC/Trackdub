@@ -153,6 +153,21 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
     }
 
     [Fact]
+    public void Only_the_pinned_runtime_library_is_preloaded_when_it_is_present()
+    {
+        string[] others = ["/s/libcudart.so.13", "/s/libtensorrt_rtx_builtins.so.1.8.1"];
+        string[] stale = ["/s/libtensorrt_rtx.so.1.6.1.120", "/s/libtensorrt_rtx.so.1"];
+
+        Assert.Equal(
+            [.. others, "/s/libtensorrt_rtx.so.1.8.1"],
+            LinMlWsl2TensorRtRtxPlugin.SelectDependencies(
+                [.. others, .. stale, "/s/libtensorrt_rtx.so.1.8.1", "/s/plugin.so"], "plugin.so"));
+        Assert.Equal(
+            [.. others, .. stale],
+            LinMlWsl2TensorRtRtxPlugin.SelectDependencies([.. others, .. stale, "/s/plugin.so"], "plugin.so"));
+    }
+
+    [Fact]
     public void An_already_registered_build_is_not_registered_again()
     {
         var calls = new Calls { DevicesBefore = 1 };

@@ -240,17 +240,31 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
         }
     }
 
+    // When the pinned runtime is present it is the only runtime library to load: with a second one loaded first, the
+    // SONAME would bind to the other version.
+    internal static IReadOnlyList<string> SelectDependencies(IReadOnlyList<string> paths, string pluginFileName)
+    {
+        string pinned = RuntimeLibraryPrefix + TensorRtRtxProviderConstants.BundledTrtRtxRuntimeVersionLinux;
+        bool hasPinned = paths.Any(path => string.Equals(Path.GetFileName(path), pinned, StringComparison.Ordinal));
+        return
+        [
+            .. paths.Where(path =>
+            {
+                string name = Path.GetFileName(path);
+                return !string.Equals(name, pluginFileName, StringComparison.Ordinal)
+                    && (!hasPinned
+                        || !name.StartsWith(RuntimeLibraryPrefix, StringComparison.Ordinal)
+                        || string.Equals(name, pinned, StringComparison.Ordinal));
+            }),
+        ];
+    }
+
     // Loads the stock plugin's bundled libraries by path so the patched build's SONAME
     // dependencies (libcudart, libtensorrt_rtx, the ONNX parser) resolve without LD_LIBRARY_PATH.
     private static void LoadStockDependencies(string directory, string pluginFileName, Action<string> retained)
     {
-        foreach (string path in Directory.EnumerateFiles(directory, "*.so*"))
+        foreach (string path in SelectDependencies([.. Directory.EnumerateFiles(directory, "*.so*")], pluginFileName))
         {
-            if (string.Equals(Path.GetFileName(path), pluginFileName, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
             try
             {
                 IntPtr handle = NativeLibrary.Load(path);
