@@ -54,7 +54,8 @@ internal static class LinMlTensorRtRtxRegistrationRecord
     internal static bool OutdatedStockLoaded => TensorRtRtxProviderConstants.OutdatedRuntimeLoaded;
 
     /// <summary>Marks that this process has loaded outdated stock libraries.</summary>
-    internal static void MarkOutdatedStockLoaded() => TensorRtRtxProviderConstants.MarkOutdatedRuntimeLoaded();
+    internal static void MarkOutdatedStockLoaded(string? runtimeVersion) =>
+        TensorRtRtxProviderConstants.MarkOutdatedRuntimeLoaded(runtimeVersion);
 
     /// <summary>Records a registration made by this process. Later calls do not replace the first one.</summary>
     internal static void RecordIfUnset(LinMlTensorRtRtxRegistration registration)

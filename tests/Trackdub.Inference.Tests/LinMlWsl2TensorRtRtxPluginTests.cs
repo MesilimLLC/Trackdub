@@ -95,7 +95,50 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
 
         Make(new Calls { DevicesAfterRegister = 1 }, stockCurrent: false).TryRegister();
 
-        Assert.Equal(pinned + "+outdated-runtime", TensorRtRtxProviderConstants.BundledFingerprintVersion);
+        Assert.Equal(pinned + "+outdated-runtime-1.7.1", TensorRtRtxProviderConstants.BundledFingerprintVersion);
+    }
+
+    [Fact]
+    public void A_load_that_throws_after_retaining_an_outdated_library_still_marks_the_process()
+    {
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        var calls = new Calls { LoadThrowsAfterRetaining = new DirectoryNotFoundException("removed during a repair") };
+
+        Assert.Throws<DirectoryNotFoundException>(() => Make(calls, stockCurrent: false).TryRegister());
+
+        Assert.True(LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded);
+    }
+
+    [Fact]
+    public void An_unreadable_outdated_version_gets_a_tag_no_other_process_shares()
+    {
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        Make(new Calls { DevicesAfterRegister = 1 }, stockCurrent: false, runtimeVersion: null).TryRegister();
+        string first = TensorRtRtxProviderConstants.BundledFingerprintVersion;
+
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        Make(new Calls { DevicesAfterRegister = 1 }, stockCurrent: false, runtimeVersion: null).TryRegister();
+
+        Assert.Contains("+outdated-runtime-unknown-", first, StringComparison.Ordinal);
+        Assert.NotEqual(first, TensorRtRtxProviderConstants.BundledFingerprintVersion);
+    }
+
+    [Fact]
+    public void The_runtime_version_is_read_from_the_most_specific_library_name()
+    {
+        string directory = Directory.CreateTempSubdirectory("trt-version-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so.1"), string.Empty);
+            File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so.1.7.1"), string.Empty);
+
+            Assert.Equal("1.7.1", LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
+            Assert.Null(LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(Path.Join(directory, "missing")));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     [Fact]
@@ -214,7 +257,8 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
         bool patchedPresent = true,
         bool stockDirectoryPresent = true,
         bool stockCurrent = true,
-        Func<bool>? stockCurrentNow = null) =>
+        Func<bool>? stockCurrentNow = null,
+        string? runtimeVersion = "1.7.1") =>
         new(
             Root,
             () => isWsl,
@@ -224,7 +268,8 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
             _ => stockDirectoryPresent,
             calls.Register,
             calls.DeviceCount,
-            calls.Load);
+            calls.Load,
+            _ => runtimeVersion);
 
     internal sealed class Calls
     {
@@ -246,10 +291,20 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
 
         public bool LoadsNothing { get; init; }
 
-        public bool Load(string directory, string pluginFileName)
+        public Exception? LoadThrowsAfterRetaining { get; init; }
+
+        public void Load(string directory, string pluginFileName, Action retained)
         {
             LoadedFrom.Add(directory);
-            return !LoadsNothing;
+            if (!LoadsNothing)
+            {
+                retained();
+            }
+
+            if (LoadThrowsAfterRetaining is not null)
+            {
+                throw LoadThrowsAfterRetaining;
+            }
         }
 
         public void Register(string name, string path)

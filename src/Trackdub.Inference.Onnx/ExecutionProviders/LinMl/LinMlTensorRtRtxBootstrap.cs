@@ -169,7 +169,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             bool catalogOutdated = _wsl2Plugin.HasOutdatedStockRuntime();
             if (catalogOutdated)
             {
-                LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded();
+                LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded(_wsl2Plugin.StockRuntimeVersion());
             }
 
             LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(

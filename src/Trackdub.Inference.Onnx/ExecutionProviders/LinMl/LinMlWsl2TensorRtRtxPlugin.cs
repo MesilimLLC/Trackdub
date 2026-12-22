@@ -58,7 +58,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
     private readonly Func<string, bool> _directoryExists;
     private readonly Action<string, string> _register;
     private readonly Func<int> _deviceCount;
-    private readonly Func<string, string, bool> _loadDependencies;
+    private readonly Action<string, string, Action> _loadDependencies;
+    private readonly Func<string, string?> _readRuntimeVersion;
 
     public LinMlWsl2TensorRtRtxPlugin(
         string installRoot,
@@ -67,7 +68,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
         Func<string, bool> directoryExists,
         Action<string, string> register,
         Func<int> deviceCount,
-        Func<string, string, bool> loadDependencies)
+        Action<string, string, Action> loadDependencies,
+        Func<string, string?> readRuntimeVersion)
     {
         _installRoot = installRoot ?? throw new ArgumentNullException(nameof(installRoot));
         _isWsl = isWsl ?? throw new ArgumentNullException(nameof(isWsl));
@@ -76,6 +78,7 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
         _register = register ?? throw new ArgumentNullException(nameof(register));
         _deviceCount = deviceCount ?? throw new ArgumentNullException(nameof(deviceCount));
         _loadDependencies = loadDependencies ?? throw new ArgumentNullException(nameof(loadDependencies));
+        _readRuntimeVersion = readRuntimeVersion ?? throw new ArgumentNullException(nameof(readRuntimeVersion));
     }
 
     public static LinMlWsl2TensorRtRtxPlugin CreateDefault() =>
@@ -86,7 +89,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
             Directory.Exists,
             PluginLibraryRegistry.Register,
             static () => PluginLibraryRegistry.GetDevices(RegistrationName).Count,
-            LoadStockDependencies);
+            LoadStockDependencies,
+            ReadRuntimeVersion);
 
     internal string PatchedLibraryPath => Path.Join(
         _installRoot, "ep-plugins", "trt-rtx-wsl2", "linml_trt_rtx_ep", TensorRtRtxProviderConstants.PluginLibraryFileNameLinux);
@@ -101,6 +105,27 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
         _isWsl()
         && _directoryExists(StockDirectory)
         && !_fileExists(Path.Join(StockDirectory, $"libtensorrt_rtx.so.{TensorRtRtxProviderConstants.BundledTrtRtxRuntimeVersionLinux}"));
+
+    /// <summary>The version of the vendored stock runtime, or <see langword="null"/> when it cannot be read.</summary>
+    public string? StockRuntimeVersion() => _readRuntimeVersion(StockDirectory);
+
+    // The version is the suffix of the runtime library's file name; the most specific one wins over SONAME links.
+    internal static string? ReadRuntimeVersion(string directory)
+    {
+        const string Prefix = "libtensorrt_rtx.so.";
+        try
+        {
+            return Directory.EnumerateFiles(directory, Prefix + "*")
+                .Select(static path => Path.GetFileName(path)[Prefix.Length..])
+                .Where(static version => version.All(static c => char.IsAsciiDigit(c) || c == '.'))
+                .OrderByDescending(static version => version.Length)
+                .FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     public LinMlWsl2PluginResult TryRegister()
     {
@@ -134,16 +159,21 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
             {
                 // The stock libraries loaded below are the ones on disk now, so read the runtime version before loading.
                 bool stockOutdated = HasOutdatedStockRuntime();
-                if (_loadDependencies(StockDirectory, TensorRtRtxProviderConstants.PluginLibraryFileNameLinux) && stockOutdated)
+                string? outdatedVersion = stockOutdated ? StockRuntimeVersion() : null;
+
+                // Marked as each library is retained: it stays loaded even if a later load or the registration fails.
+                _loadDependencies(StockDirectory, TensorRtRtxProviderConstants.PluginLibraryFileNameLinux, () =>
                 {
-                    // Preloaded libraries stay loaded even when registering then fails.
-                    LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded();
-                }
+                    if (stockOutdated)
+                    {
+                        LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded(outdatedVersion);
+                    }
+                });
 
                 _register(RegistrationName, patched);
                 if (stockOutdated)
                 {
-                    LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded();
+                    LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded(outdatedVersion);
                 }
 
                 LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
@@ -177,10 +207,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
 
     // Loads the stock plugin's bundled libraries by path so the patched build's SONAME
     // dependencies (libcudart, libtensorrt_rtx, the ONNX parser) resolve without LD_LIBRARY_PATH.
-    // Returns whether any library was loaded and retained.
-    private static bool LoadStockDependencies(string directory, string pluginFileName)
+    private static void LoadStockDependencies(string directory, string pluginFileName, Action retained)
     {
-        bool loaded = false;
         foreach (string path in Directory.EnumerateFiles(directory, "*.so*"))
         {
             if (string.Equals(Path.GetFileName(path), pluginFileName, StringComparison.Ordinal))
@@ -196,14 +224,12 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
                     LoadedDependencies.Add(handle);
                 }
 
-                loaded = true;
+                retained();
             }
             catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
             {
                 // A bundled library may depend on a host driver library; registration reports it.
             }
         }
-
-        return loaded;
     }
 }
