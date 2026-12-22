@@ -202,10 +202,11 @@ public sealed class FfmpegMediaProbeTests
     }
 
     [Theory]
-    [InlineData("""{"pts_time":"17.0"},{"pts_time":"19.0","dts_time":"18.6"}""", "8%28.5", 2)]
-    [InlineData("""{"pts_time":"17.0"},{"pts_time":"19.0","dts_time":"17.9"}""", "8%", 3)]
-    [InlineData("""{"pts_time":"17.0"},{"pts_time":"19.0"}""", "8%", 3)]
-    [InlineData("""{"pts_time":"19.0","dts_time":"18.6"}""", "%", 4)]
+    [InlineData("""{"pts_time":"17.0","flags":"K__"},{"pts_time":"19.0","dts_time":"18.6"}""", "8%28.5", 2)]
+    [InlineData("""{"pts_time":"17.0","flags":"K__"},{"pts_time":"19.0","dts_time":"17.9"}""", "8%", 3)]
+    [InlineData("""{"pts_time":"17.0","flags":"K__"},{"pts_time":"19.0"}""", "8%", 3)]
+    [InlineData("""{"pts_time":"17.0","flags":"___"},{"pts_time":"19.0","dts_time":"18.6"}""", "%", 4)]
+    [InlineData("""{"pts_time":"19.0","dts_time":"18.6","flags":"K__"}""", "%", 4)]
     [InlineData("", "%", 4)]
     public async Task HasVideoFramesBetweenAsync_reads_more_until_the_packets_cover_the_window(string packets, string lastInterval, int expectedCalls)
     {
@@ -261,6 +262,33 @@ public sealed class FfmpegMediaProbeTests
             {
                 Assert.True(await probe.HasVideoFramesBetweenAsync(source, frame - 0.01d, frame + 0.1d, TestContext.Current.CancellationToken), $"Missed the frame at {frame} s.");
                 Assert.False(await probe.HasVideoFramesBetweenAsync(source, frame + 0.1d, frame + 0.4d, TestContext.Current.CancellationToken), $"Found a frame after {frame} s.");
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [RequiresFfmpegAndFfprobeFact]
+    public async Task HasVideoFramesBetweenAsync_finds_frames_stored_before_the_part_it_reads()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-probe-sparse-").FullName;
+        try
+        {
+            // One frame every 6 s, stored in the order 0, 18, 6, 12, 30, 24.
+            string source = Path.Join(root, "source.ts");
+            ProcessResult run = await new ProcessRunner().RunAsync(
+                new FfmpegToolResolver().ResolveFfmpegPath(),
+                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=5:d=31", "-vf", "select='not(mod(n,30))'", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "2", "-b_strategy", "0", source],
+                TestContext.Current.CancellationToken);
+            Assert.True(run.ExitCode == 0, run.StandardError);
+            var probe = new FfmpegMediaProbe();
+
+            for (double frame = 0d; frame <= 30d; frame += 6d)
+            {
+                Assert.True(await probe.HasVideoFramesBetweenAsync(source, frame - 0.1d, frame + 0.1d, TestContext.Current.CancellationToken), $"Missed the frame at {frame} s.");
+                Assert.False(await probe.HasVideoFramesBetweenAsync(source, frame + 0.1d, frame + 5.9d, TestContext.Current.CancellationToken), $"Found a frame after {frame} s.");
             }
         }
         finally

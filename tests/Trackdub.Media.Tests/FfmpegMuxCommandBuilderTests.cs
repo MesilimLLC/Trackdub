@@ -56,7 +56,14 @@ public sealed class FfmpegMuxCommandBuilderTests
     }
 
     [RequiresFfmpegAndFfprobeFact]
-    public async Task RenderAsync_keeps_every_frame_before_the_end_of_the_audio()
+    public Task RenderAsync_keeps_every_frame_before_the_end_of_the_audio() =>
+        AssertKeepsEverySlideAsync(reorderedFrames: 0, earliestVideoEndSeconds: 11.9d, latestVideoEndSeconds: 12.1d);
+
+    [RequiresFfmpegAndFfprobeFact]
+    public Task RenderAsync_keeps_every_reordered_frame_before_the_end_of_the_audio() =>
+        AssertKeepsEverySlideAsync(reorderedFrames: 3, earliestVideoEndSeconds: 13.6d, latestVideoEndSeconds: 14.5d);
+
+    private static async Task AssertKeepsEverySlideAsync(int reorderedFrames, double earliestVideoEndSeconds, double latestVideoEndSeconds)
     {
         const double AudioSeconds = 11.31d;
         string root = Directory.CreateTempSubdirectory("trackdub-mux-frames-").FullName;
@@ -68,7 +75,7 @@ public sealed class FfmpegMuxCommandBuilderTests
             string ffmpeg = new FfmpegToolResolver().ResolveFfmpegPath();
             string[][] commands =
             [
-                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=25:d=16", "-vf", "select='lt(t,4)+not(mod(n,20))'", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", source],
+                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=25:d=16", "-vf", "select='lt(t,4)+not(mod(n,20))'", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", $"{reorderedFrames}", "-b_strategy", "0", "-sc_threshold", "0", source],
                 ["-y", "-v", "error", "-f", "lavfi", "-i", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"sine=d={AudioSeconds}"), audio]
             ];
             foreach (string[] arguments in commands)
@@ -81,12 +88,16 @@ public sealed class FfmpegMuxCommandBuilderTests
                 new ExportPlan(source, audio, output, ExportOutputContainer.Mp4, BurnInSubtitlePath: null, SourceLanguage: null, TargetLanguage: null, EndSeconds: AudioSeconds),
                 TestContext.Current.CancellationToken);
 
-            // The last slide before the end is shown from 11.2 s to 12 s, and copied video keeps that whole time.
             var probe = new FfmpegMediaProbe();
-            Assert.True(await probe.HasVideoFramesBetweenAsync(output, 11.1d, 11.3d, TestContext.Current.CancellationToken));
+            for (double slide = 4d; slide < AudioSeconds; slide += 0.8d)
+            {
+                Assert.True(await probe.HasVideoFramesBetweenAsync(output, slide - 0.1d, slide + 0.1d, TestContext.Current.CancellationToken), $"Missed the slide at {slide} s.");
+            }
+
             MediaProbeSnapshot snapshot = await probe.ProbeAsync(output, TestContext.Current.CancellationToken);
             Assert.Equal(AudioSeconds, Assert.Single(snapshot.AudioStreams).EndSeconds!.Value, 0.1d);
-            Assert.Equal(12d, snapshot.DurationSeconds, 0.1d);
+            // The slide at 11.2 s keeps its full 0.8 s. With reordered frames, the one at 13.6 s is stored before it and stays too.
+            Assert.InRange(Assert.Single(snapshot.VideoStreams).EndSeconds!.Value, earliestVideoEndSeconds, latestVideoEndSeconds);
         }
         finally
         {

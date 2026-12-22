@@ -28,7 +28,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private readonly record struct ProbeCacheKey(string Value);
 
-    private readonly record struct VideoPacket(double Start, double Decoded, double Duration);
+    private readonly record struct VideoPacket(double Start, double Decoded, double Duration, bool IsKeyframe);
 
     private sealed record VideoTail(
         double LastFrameSeconds,
@@ -144,7 +144,8 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         double to = toSeconds + fileStartSeconds;
         // ffprobe can start reading after the requested time (mostly in MPEG-TS and FLV), and it stops at the first packet
         // shown after the end time, which can be stored before a reordered frame inside the window. So read a wider part,
-        // and rule frames out only if that part covers the window. No packet is shown before it is decoded.
+        // and rule frames out only if that part covers the window: frames stored before a keyframe are shown before it, and
+        // no packet is shown before it is decoded.
         const double marginSeconds = 10d;
         (double? From, double? To)[] reads = [(from - marginSeconds, to + marginSeconds), (from - marginSeconds, null), (null, null)];
         foreach ((double? readFrom, double? readTo) in reads)
@@ -156,7 +157,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
                 return true;
             }
 
-            bool coversStart = readFrom is null || (packets.Length > 0 && packets[0].Start <= from);
+            bool coversStart = readFrom is null || packets.Any(packet => packet.IsKeyframe && packet.Start <= from);
             bool coversEnd = readTo is null || packets.Any(packet => packet.Decoded >= to);
             if (coversStart && coversEnd)
             {
@@ -520,7 +521,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
                     "-print_format", "json",
                     "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
                     "-read_intervals", $"{Format(fromSeconds)}%{Format(toSeconds)}",
-                    "-show_entries", "packet=pts_time,dts_time,duration_time",
+                    "-show_entries", "packet=pts_time,dts_time,duration_time,flags",
                     command.SourcePath
                 ],
                 cancellationToken,
@@ -550,7 +551,8 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             .Select(static packet => new VideoPacket(
                 ParseOrDefault(packet.PresentationTime, double.NaN),
                 ParseOrDefault(packet.DecodeTime, double.NaN),
-                ParseOrDefault(packet.Duration, double.NaN)))
+                ParseOrDefault(packet.Duration, double.NaN),
+                packet.Flags?.StartsWith('K') == true))
             .ToArray();
     }
 
@@ -643,7 +645,8 @@ public sealed class FfmpegMediaProbe : IMediaProbe
     private sealed record FfprobePacket(
         [property: JsonPropertyName("pts_time")] string? PresentationTime,
         [property: JsonPropertyName("dts_time")] string? DecodeTime,
-        [property: JsonPropertyName("duration_time")] string? Duration);
+        [property: JsonPropertyName("duration_time")] string? Duration,
+        [property: JsonPropertyName("flags")] string? Flags);
 
     private sealed record FfprobePayload(
         [property: JsonPropertyName("format")] FfprobeFormat? Format,
