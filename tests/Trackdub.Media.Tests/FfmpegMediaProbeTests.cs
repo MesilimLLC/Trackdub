@@ -113,6 +113,8 @@ public sealed class FfmpegMediaProbeTests
     [InlineData("""{"pts_time":"6.000000","duration_time":"N/A"},{"pts_time":"N/A"}""", 7d)]
     [InlineData("""{"pts_time":"N/A"}""", null)]
     [InlineData("""{"pts_time":"5.000000","duration_time":"1.000000"},{"pts_time":"6.000000","duration_time":"0.500000"}""", 6.5d)]
+    [InlineData("""{"pts_time":"5.800000","duration_time":"0.500000"},{"pts_time":"N/A"}""", 7d)]
+    [InlineData("""{"pts_time":"4.000000","duration_time":"1.500000"},{"pts_time":"4.800000"}""", 7d)]
     public async Task ProbeAsync_ends_an_unknown_writers_video_after_its_last_packet(string packets, double? expectedEndSeconds)
     {
         const string Metadata = """{"format":{"start_time":"0.0","duration":"12.0"},"streams":[{"index":3,"codec_type":"video","avg_frame_rate":"1/1","start_time":"2.0","tags":{"DURATION":"00:00:05.000000000"}}]}""";
@@ -246,20 +248,21 @@ public sealed class FfmpegMediaProbeTests
         {
             MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
 
-            Assert.Equal(8.553d, Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 6);
+            Assert.Equal(8.523d, Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 6);
         },
             Metadata,
-            """{"packets":[{"pts_time":"7.523"},{"pts_time":"8.023","duration_time":"0.530"}]}""");
+            """{"packets":[{"pts_time":"7.523"},{"pts_time":"8.023","duration_time":"0.500"}]}""");
     }
 
     [Fact]
     public async Task ProbeAsync_does_not_extend_the_reported_end_by_an_estimated_frame_duration()
     {
         const string Metadata = """{"format":{"start_time":"0.0","duration":"12.0"},"streams":[{"index":0,"codec_type":"video","start_time":"0.0","duration":"10.0","avg_frame_rate":"1/1"}]}""";
-        await WithProbeAsync("trackdub-probe-estimate-", async (probe, source, _) =>
+        await WithProbeAsync("trackdub-probe-estimate-", async (probe, source, runner) =>
         {
             MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
 
+            Assert.Equal(2, runner.Calls);
             Assert.Equal(10d, Assert.Single(snapshot.VideoStreams).EndSeconds);
         },
             Metadata,

@@ -34,7 +34,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         double LastFrameSeconds,
         double ConfirmedEndSeconds,
         double EstimatedEndSeconds,
-        bool IsLastFrameDurationKnown);
+        bool IsEndCertain);
 
     private readonly record struct FfprobeCommand(string FfprobePath, string SourcePath);
 
@@ -449,12 +449,12 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return null;
         }
 
-        if (tail.IsLastFrameDurationKnown)
+        if (tail.IsEndCertain)
         {
             return tail.ConfirmedEndSeconds - fileStartSeconds;
         }
 
-        // Nothing says how long the last frame is held, but the right reading of the tag cannot end before that frame.
+        // The last frame's hold or time is unknown, but the right reading of the tag cannot end before a known frame.
         foreach (double candidateSeconds in new[] { tagSeconds, lengthEndSeconds })
         {
             if (candidateSeconds > tail.LastFrameSeconds && candidateSeconds >= tail.ConfirmedEndSeconds)
@@ -472,11 +472,9 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         double nearSeconds,
         CancellationToken cancellationToken)
     {
-        VideoPacket[]? packets = (await ReadPacketsAsync(command, video, nearSeconds - 1d, null, cancellationToken).ConfigureAwait(false))?
-            .Where(static packet => double.IsFinite(packet.Start))
-            .OrderBy(static packet => packet.Start)
-            .ToArray();
-        if (packets is null || packets.Length == 0)
+        VideoPacket[] allPackets = await ReadPacketsAsync(command, video, nearSeconds - 1d, null, cancellationToken).ConfigureAwait(false) ?? [];
+        VideoPacket[] packets = [.. allPackets.Where(static packet => double.IsFinite(packet.Start)).OrderBy(static packet => packet.Start)];
+        if (packets.Length == 0)
         {
             return null;
         }
@@ -487,7 +485,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             packets[^1].Start,
             packets.Max(static packet => packet.Start + (double.IsFinite(packet.Duration) ? packet.Duration : 0d)),
             packets.Max(packet => packet.Start + (double.IsFinite(packet.Duration) ? packet.Duration : frameSeconds)),
-            double.IsFinite(packets[^1].Duration));
+            packets.Length == allPackets.Length && double.IsFinite(packets[^1].Duration));
     }
 
     // Returns null when the packets cannot be read. A time that ffprobe does not know is NaN.

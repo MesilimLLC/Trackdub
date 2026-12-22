@@ -1558,6 +1558,7 @@ public sealed class ExportStageHandlerTests
     [Theory]
     [InlineData(10d, true, false)]
     [InlineData(10d, false, true)]
+    [InlineData(9d, true, false)]
     [InlineData(6d, true, true)]
     public async Task ExportAsync_checks_the_exported_video_end_against_the_source(
         double sourceVideoSeconds,
@@ -1605,7 +1606,7 @@ public sealed class ExportStageHandlerTests
             (string path, double from, double to) = Assert.Single(mediaProbe.FrameChecks);
             Assert.Equal(context.MediaAsset.SourceFilePath, path);
             Assert.Equal(6.03d, from, 6);
-            Assert.Equal(9.5d, to, 6);
+            Assert.Equal(sourceVideoSeconds - 0.5d, to, 6);
         }
         else
         {
@@ -1678,6 +1679,7 @@ public sealed class ExportStageHandlerTests
             TestContext.Current.CancellationToken));
 
         Assert.Equal("audio-ends-early", Assert.Single(exception.Report.Causes).Code);
+        Assert.Contains(context.MediaAsset.SourceFilePath, mediaProbe.Calls);
     }
 
     [Fact]
