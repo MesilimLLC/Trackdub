@@ -37,7 +37,21 @@ ghcr.io/mesilimllc/trackdub:latest-server
 
 The earlier bare tags (`main`, `sha-<commit>`, `container-vX.Y.Z`, `latest`) are retired deliberately: with two profiles, an unsuffixed tag would not say which GPU route the image provisions for. Local Compose builds pick a target with `TRACKDUB_GPU_TARGET` (default `rtx`); `docker-compose.aws.yml` always selects the `server` target and defaults `TRACKDUB_IMAGE` to `ghcr.io/mesilimllc/trackdub:main-server` so AWS workers pull the published server image.
 
-The first GHCR package may default to private. After the first successful publish, set `ghcr.io/mesilimllc/trackdub` visibility to public in the package settings if AWS workers should pull it anonymously. ECR mirroring can be added later without changing the model-volume process.
+The first GHCR package may default to private. After the first successful publish, set `ghcr.io/mesilimllc/trackdub` visibility to public in the package settings if AWS workers should pull it anonymously.
+
+### Amazon ECR
+
+On `main`, the workflow also copies the verified server image to Amazon ECR, with the same digest and the tag `sha-<commit>-server`. Worker releases in `trackdub-cloud` use that digest, which the run's summary shows. Tags in ECR are immutable: if a commit's image is built again, ECR keeps the first one.
+
+The copy is skipped until these repository variables are set:
+
+| Variable | Value |
+| --- | --- |
+| `ECR_REPOSITORY_URL` | `<account>.dkr.ecr.<region>.amazonaws.com/<repository>` |
+| `ECR_PUBLISH_ROLE_ARN` | An IAM role that may push to that repository and trusts GitHub's OIDC provider, only for this repository's `main` branch |
+| `AWS_REGION` | The repository's region |
+
+`infra/production` in `trackdub-cloud` creates the repository and the role. No AWS access key is stored in GitHub.
 
 ## Curated POC model volume
 
