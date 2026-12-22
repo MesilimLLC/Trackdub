@@ -457,7 +457,8 @@ internal sealed class RuntimePlanFactory
     /// excludes the stamped index can still bind the same physical device. Wiring the
     /// planned index into session creation (per-provider device-id mapping, pool-key
     /// sharding) is intentionally out of scope here; see
-    /// <see cref="StageRuntimePlan.DeviceIndex"/>.
+    /// <see cref="StageRuntimePlan.DeviceIndex"/>. Vulkan is the exception: its engine opens the
+    /// stamped GPU, so a discrete GPU is stamped before an integrated one with a lower index.
     /// </remarks>
     private static (int? DeviceIndex, string? AdapterDescription) ResolvePlanDevice(
         ExecutionProviderKind provider,
@@ -469,7 +470,9 @@ internal sealed class RuntimePlanFactory
             return (null, null);
         }
 
-        foreach (DeviceEntry device in devices.OrderBy(static candidate => candidate.DeviceIndex))
+        foreach (DeviceEntry device in devices
+            .OrderBy(candidate => provider is ExecutionProviderKind.Vulkan ? candidate.Kind : default)
+            .ThenBy(static candidate => candidate.DeviceIndex))
         {
             if (!device.SupportedProviders.Contains(provider))
             {

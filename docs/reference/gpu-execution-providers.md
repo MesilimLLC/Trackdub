@@ -199,15 +199,23 @@ Naming the model skips the memory check. The manifest asks for 8 GB, which leave
 `SamAudioVulkanNativeTests` repeats the check on a real GPU. It is skipped unless `TRACKDUB_AUDIOCPP_DIR` and
 `TRACKDUB_SAM_AUDIO_GGUF_PATH` are set; the separation test also needs `TRACKDUB_SAM_AUDIO_SPEECH_WAV`.
 
-Trackdub uses the first discrete GPU. On a machine with several, set `TRACKDUB_AUDIOCPP_DEVICE` to the device number.
-audio.cpp leaves out GPUs without 16-bit storage and second drivers for the same GPU (for example RADV next to AMDVLK), so
-its numbers can differ from Trackdub's. Separation then stops with a message that names this variable.
+Trackdub opens the GPU that the plan names: the first discrete GPU that is not excluded, else an integrated one. Vulkan
+numbers GPUs in its own order, so the two lists are matched by adapter LUID on Windows and by PCI address on Linux, never by
+index. If the planned GPU is not visible to Vulkan, the first usable one is opened. The result metadata names the GPU used.
+
+A GPU excluded for the current run after a failure is never opened. If the driver reports no identifier, cards of the same
+vendor cannot be told apart, and excluding one of them excludes all of them. When no GPU is left, separation fails with that
+reason.
+
+`TRACKDUB_AUDIOCPP_DEVICE` overrides the planned GPU with an audio.cpp device number, but not an exclusion. audio.cpp leaves
+out GPUs without 16-bit storage and second drivers for one GPU (for example RADV next to AMDVLK), and Trackdub repeats those
+rules to get the same numbers. If they still differ, separation stops with a message that names this variable. Two cards with
+the same name are the exception: a wrong number between them is not noticed.
 
 Limits:
 
 - audio.cpp runs inside the Trackdub process, so a crash in the library or driver ends the process.
 - Its memory is not part of the ONNX session pool's accounting.
-- The GPU is picked as described above, not from the plan. A GPU that Trackdub excluded after a failure can be used again.
 - A library built without Vulkan is only found out when separation starts, because the C API cannot list its backends.
 - Cancelling takes effect after the current 8 s window.
 - On Windows the model folder path must fit the system code page; other characters are rejected with a message.

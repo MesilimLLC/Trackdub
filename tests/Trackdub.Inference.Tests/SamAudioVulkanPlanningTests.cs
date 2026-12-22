@@ -145,6 +145,34 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null, 1)]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public async Task The_plan_names_the_first_discrete_gpu_that_is_not_excluded(int? excluded, int expected)
+    {
+        RadeonMachine machine = new([VulkanReady, CpuReady])
+        {
+            Devices =
+            [
+                Device(DeviceKind.IntegratedGpu, 0, "AMD Radeon Graphics", "AMD", 512),
+                Device(DeviceKind.DiscreteGpu, 1, "AMD Radeon RX 7800 XT", "AMD", 16384),
+                Device(DeviceKind.DiscreteGpu, 2, "AMD Radeon RX 7900 XT", "AMD", 20480),
+            ],
+        };
+        DeviceExclusionSet exclusions = new();
+        if (excluded is { } index)
+        {
+            exclusions.MarkMemoryExhausted(index);
+        }
+
+        StageRuntimePlan plan = await (await CreatePlannerAsync(machine)).PlanAsync(
+            new(RuntimeStage.Separation, PreferredModelAlias: Family, DeviceExclusions: exclusions), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExecutionProviderKind.Vulkan, plan.ExecutionProvider);
+        Assert.Equal(expected, plan.DeviceIndex);
+    }
+
+    [Theory]
     [InlineData("Intel Arc A770", "Intel", "spleeter")]
     [InlineData("AMD Radeon RX 7800 XT", "AMD", Family)]
     public async Task Turning_it_on_reads_the_graphics_card_from_the_enumerated_devices(string card, string vendor, string expected)

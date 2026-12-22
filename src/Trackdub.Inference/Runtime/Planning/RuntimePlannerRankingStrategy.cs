@@ -198,8 +198,8 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
 
     /// <summary>
     /// An AMD-only family depends on an optional native runtime and has no CPU route, so it also needs a usable provider;
-    /// otherwise the automatic choice would be a blocked plan instead of the next-ranked model. The runtime picks a discrete
-    /// GPU itself, so another vendor's card next to an AMD GPU also rules it out.
+    /// otherwise the automatic choice would be a blocked plan instead of the next-ranked model. The plan names the first
+    /// discrete GPU of any vendor, so another vendor's card next to an AMD GPU also rules it out.
     /// </summary>
     private static bool MeetsAmdRequirement(
         BundledModelManifestEntry entry,

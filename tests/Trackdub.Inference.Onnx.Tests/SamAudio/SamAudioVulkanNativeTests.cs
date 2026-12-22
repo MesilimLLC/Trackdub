@@ -28,7 +28,7 @@ public sealed class SamAudioVulkanNativeTests(ITestOutputHelper output)
         float[] mix = [.. speech.Zip(music, static (s, m) => s + m)];
 
         Stopwatch elapsed = Stopwatch.StartNew();
-        SamAudioSeparation separated = await new SamAudioVulkanSeparator(new SamAudioCppRuntime(AudioCppLibraryLocator.FromEnvironment(null)))
+        SamAudioSeparation separated = await new SamAudioVulkanSeparator(new SamAudioCppRuntime(new AudioCppVulkanHost(AudioCppLibraryLocator.FromEnvironment(null))))
             .SeparateAsync(
                 new SamAudioSeparatorRequest(Path.GetDirectoryName(model)!, Plan(model), [mix]),
                 new Reporter(progress => output.WriteLine($"{elapsed.Elapsed.TotalSeconds:F1} s: {progress.CompletedChunks} of {progress.TotalChunks} windows")),
@@ -47,7 +47,7 @@ public sealed class SamAudioVulkanNativeTests(ITestOutputHelper output)
     public async Task The_smoke_test_passes_on_the_gpu()
     {
         string model = RequireModel();
-        ExecutionProviderSmokeTestResult result = await new AudioCppSmokeTester(new Unused(), new SamAudioCppRuntime(AudioCppLibraryLocator.FromEnvironment(null)))
+        ExecutionProviderSmokeTestResult result = await new AudioCppSmokeTester(new Unused(), new SamAudioCppRuntime(new AudioCppVulkanHost(AudioCppLibraryLocator.FromEnvironment(null))))
             .SmokeTestAsync(
                 new(RuntimeStage.Separation, "id", "alias", SamAudioVulkanStemSeparationEngine.EngineFamilyName, "default",
                     ExecutionProviderKind.Vulkan, Path.GetDirectoryName(model)!, model),

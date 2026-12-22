@@ -15,11 +15,6 @@ public sealed class AudioCppSmokeTester : IExecutionProviderSmokeTester
     private readonly IExecutionProviderSmokeTester inner;
     private readonly ISamAudioCppRuntime runtime;
 
-    public AudioCppSmokeTester(IExecutionProviderSmokeTester inner, string managedLibraryDirectory)
-        : this(inner, new SamAudioCppRuntime(AudioCppLibraryLocator.FromEnvironment(managedLibraryDirectory)))
-    {
-    }
-
     internal AudioCppSmokeTester(IExecutionProviderSmokeTester inner, ISamAudioCppRuntime runtime)
     {
         this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
@@ -32,15 +27,18 @@ public sealed class AudioCppSmokeTester : IExecutionProviderSmokeTester
     {
         ArgumentNullException.ThrowIfNull(request);
         return request.ExecutionProvider is ExecutionProviderKind.Vulkan
-            ? Task.Run(() => SmokeTest(request.EntryPath, cancellationToken), cancellationToken)
+            ? Task.Run(() => SmokeTestVulkanAsync(request, cancellationToken), cancellationToken)
             : inner.SmokeTestAsync(request, cancellationToken);
     }
 
-    private ExecutionProviderSmokeTestResult SmokeTest(string modelPath, CancellationToken cancellationToken)
+    private async Task<ExecutionProviderSmokeTestResult> SmokeTestVulkanAsync(
+        ExecutionProviderSmokeTestRequest request, CancellationToken cancellationToken)
     {
         try
         {
-            using ISamAudioCppSession session = runtime.Open(modelPath);
+            using ISamAudioCppSession session = await runtime
+                .OpenAsync(request.EntryPath, request.DeviceIndex, cancellationToken)
+                .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             float[] clip = ProbeClip();
             SamAudioCppStems stems = session.Separate(

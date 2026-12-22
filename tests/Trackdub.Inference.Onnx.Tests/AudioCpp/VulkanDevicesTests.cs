@@ -1,45 +1,117 @@
+using Trackdub.Domain;
 using Trackdub.Inference.Onnx.AudioCpp;
 
 namespace Trackdub.Inference.Onnx.Tests.AudioCpp;
 
 public sealed class VulkanDevicesTests
 {
-    private static readonly VulkanDevice Integrated = new("Radeon Graphics", VulkanDeviceType.IntegratedGpu);
-    private static readonly VulkanDevice Discrete = new("Radeon RX 7800 XT", VulkanDeviceType.DiscreteGpu);
+    private const uint Amd = 0x1002;
+    private const uint Intel = 0x8086;
+
+    private static readonly VulkanDevice Integrated = new("Radeon Graphics", VulkanDeviceType.IntegratedGpu, Amd, Luid: 10);
+    private static readonly VulkanDevice Discrete = new("Radeon RX 7800 XT", VulkanDeviceType.DiscreteGpu, Amd, Luid: 20);
     private static readonly VulkanDevice Software = new("llvmpipe", VulkanDeviceType.Cpu);
 
     [Fact]
     public void The_discrete_gpu_is_chosen_by_its_position_among_gpus()
     {
         // The software device is not in audio.cpp's numbering, so the card is 1 and not 2.
-        Assert.Equal(new VulkanDeviceChoice(1, Discrete.Name), VulkanDevices.Choose([Software, Integrated, Discrete], null, null));
+        Assert.Equal(new VulkanDeviceChoice(1, Discrete.Name), Choose([Software, Integrated, Discrete]));
     }
 
     [Fact]
     public void An_integrated_gpu_is_used_when_it_is_the_only_one() =>
-        Assert.Equal(new VulkanDeviceChoice(0, Integrated.Name), VulkanDevices.Choose([Integrated], null, null));
+        Assert.Equal(new VulkanDeviceChoice(0, Integrated.Name), Choose([Integrated]));
 
     [Fact]
-    public void Software_rendering_does_not_count_as_a_gpu() => Assert.Null(VulkanDevices.Choose([Software], "0", null));
+    public void Software_rendering_does_not_count_as_a_gpu() => Assert.Null(Choose([Software], deviceOverride: "0"));
 
     [Fact]
     public void An_override_wins_over_the_automatic_choice() =>
-        Assert.Equal(new VulkanDeviceChoice(0, null), VulkanDevices.Choose([Integrated, Discrete], "0", null));
+        Assert.Equal(new VulkanDeviceChoice(0, null), Choose([Integrated, Discrete], deviceOverride: "0"));
+
+    [Theory]
+    [InlineData("1", 0)]
+    [InlineData("1,0", 0)]
+    [InlineData("0,1", 1)]
+    public void The_numbers_follow_the_devices_ggml_is_told_to_show(string visible, int expected) =>
+        Assert.Equal(new VulkanDeviceChoice(expected, Discrete.Name), Choose([Integrated, Discrete], visible: visible));
 
     [Fact]
-    public void The_first_device_is_used_when_ggml_is_told_which_devices_to_show() =>
-        Assert.Equal(new VulkanDeviceChoice(0, null), VulkanDevices.Choose([Integrated, Discrete], null, "1"));
+    public void An_override_counts_the_devices_ggml_is_told_to_show() =>
+        Assert.Equal(new VulkanDeviceChoice(1, null), Choose([Integrated, Discrete], deviceOverride: "1", visible: "1,0"));
 
     [Fact]
-    public void An_override_is_kept_when_ggml_is_told_which_devices_to_show() =>
-        Assert.Equal(new VulkanDeviceChoice(3, null), VulkanDevices.Choose([Integrated, Discrete], "3", "0,1,2,3"));
+    public void A_gpu_ggml_leaves_out_is_not_numbered() =>
+        Assert.Equal(
+            new VulkanDeviceChoice(0, Discrete.Name),
+            Choose([new("Old card", VulkanDeviceType.DiscreteGpu, Amd, Luid: 5, Has16BitStorage: false), Discrete]));
+
+    [Fact]
+    public void Two_drivers_for_one_gpu_count_once_and_the_preferred_one_moves_last()
+    {
+        VulkanDevice proprietary = Discrete with { Name = "AMD proprietary", DriverId = 1 };
+        VulkanDevice radv = Discrete with { Name = "RADV", DriverId = 3 };
+
+        Assert.Equal(new VulkanDeviceChoice(1, "RADV"), Choose([proprietary, Integrated, radv]));
+        Assert.Equal(new VulkanDeviceChoice(0, "RADV"), Choose([radv, Integrated, proprietary]));
+    }
 
     [Theory]
     [InlineData("-1")]
     [InlineData("first")]
     [InlineData("2")]
     public void An_unusable_override_is_ignored(string value) =>
-        Assert.Equal(1, VulkanDevices.Choose([Integrated, Discrete], value, null)!.Index);
+        Assert.Equal(1, Choose([Integrated, Discrete], deviceOverride: value)!.Index);
+
+    [Fact]
+    public void The_planned_gpu_is_chosen_over_the_first_one()
+    {
+        VulkanDevice second = Discrete with { Luid = 30 };
+
+        Assert.Equal(1, Choose([Discrete, second], new(Entry(7, luid: 30), []))!.Index);
+        Assert.Equal(0, Choose([Integrated, Discrete], new(Entry(7, luid: 10), []))!.Index);
+    }
+
+    [Fact]
+    public void An_excluded_gpu_is_skipped_even_when_it_is_planned_or_named()
+    {
+        VulkanDeviceRouting routing = new(Entry(0, luid: 20), [Entry(0, luid: 20)]);
+
+        Assert.Equal(new VulkanDeviceChoice(0, Integrated.Name), Choose([Integrated, Discrete], routing));
+        Assert.Equal(new VulkanDeviceChoice(0, Integrated.Name), Choose([Integrated, Discrete], routing, deviceOverride: "1"));
+    }
+
+    [Fact]
+    public void An_override_is_checked_by_name_while_a_gpu_is_excluded() =>
+        Assert.Equal(
+            new VulkanDeviceChoice(1, Discrete.Name),
+            Choose([Integrated, Discrete], new(null, [Entry(0, luid: 10)]), deviceOverride: "1"));
+
+    [Fact]
+    public void Nothing_is_chosen_when_every_gpu_is_excluded() =>
+        Assert.Null(Choose([Integrated, Discrete], new(null, [Entry(0, luid: 10), Entry(1, luid: 20)])));
+
+    [Fact]
+    public void Identical_cards_are_told_apart_by_pci_address()
+    {
+        VulkanDevice first = new("RADV NAVI32", VulkanDeviceType.DiscreteGpu, Amd, PciAddress: "0000:03:00.0");
+        VulkanDevice second = first with { PciAddress = "0000:0a:00.0" };
+
+        Assert.Equal(1, Choose([first, second], new(null, [Entry(0, pci: "0000:03:00.0")]))!.Index);
+        Assert.Equal(0, Choose([first, second], new(null, [Entry(1, pci: "0000:0A:00.0")]))!.Index);
+    }
+
+    [Fact]
+    public void Identical_cards_that_cannot_be_told_apart_are_all_excluded_with_one()
+    {
+        VulkanDevice card = new("Radeon RX 7800 XT", VulkanDeviceType.DiscreteGpu, Amd);
+        VulkanDevice arc = new("Intel Arc A770", VulkanDeviceType.DiscreteGpu, Intel);
+        VulkanDeviceRouting routing = new(null, [Entry(0, luid: 20)]);
+
+        Assert.Null(Choose([card, card], routing));
+        Assert.Equal(new VulkanDeviceChoice(2, arc.Name), Choose([card, card, arc], routing));
+    }
 
     [Fact]
     public void Listing_the_real_devices_returns_named_devices_or_none() =>
@@ -56,4 +128,11 @@ public sealed class VulkanDevicesTests
     [InlineData(1, 0, false)]
     public void The_library_abi_must_have_the_same_major_and_a_new_enough_minor(uint major, uint minor, bool supported) =>
         Assert.Equal(supported, AudioCppNative.IsSupportedAbi((major << 16) | (minor << 8) | 3));
+
+    private static VulkanDeviceChoice? Choose(
+        IReadOnlyList<VulkanDevice> devices, VulkanDeviceRouting? routing = null, string? deviceOverride = null, string? visible = null) =>
+        VulkanDevices.Choose(devices, deviceOverride, visible, routing ?? VulkanDeviceRouting.Automatic);
+
+    private static DeviceEntry Entry(int index, long? luid = null, string? pci = null) =>
+        new(DeviceKind.DiscreteGpu, index, $"AMD adapter {index}", "AMD", 16384, 0, [ExecutionProviderKind.Vulkan], luid, pci);
 }

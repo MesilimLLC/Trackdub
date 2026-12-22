@@ -30,7 +30,7 @@ public sealed class AudioCppVulkanReadinessProbe : IAudioCppVulkanReadinessProbe
     public AudioCppVulkanReadinessProbe(string? managedDirectory)
         : this(
             AudioCppLibraryLocator.FromEnvironment(managedDirectory),
-            static () => VulkanDevices.Choose(VulkanDevices.Enumerate()),
+            static () => VulkanDevices.Choose(VulkanDevices.Enumerate(), VulkanDeviceRouting.Automatic),
             static path => AudioCppNative.Load(path).BuildVersion)
     {
     }

@@ -95,6 +95,7 @@ public sealed class LinuxDeviceEnumeratorTests
 
         DeviceEntry gpu = Assert.Single(devices, d => d.Kind == DeviceKind.DiscreteGpu);
         Assert.Equal(expected, gpu.SupportedProviders);
+        Assert.Equal("0000:02:00.0", gpu.PciAddress);
         Assert.Equal("AMD", gpu.VendorName);
     }
 

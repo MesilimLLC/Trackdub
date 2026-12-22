@@ -106,7 +106,8 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
                 VendorName: vendor,
                 DedicatedVramMb: (int)Math.Min(gpu.VramMb, int.MaxValue),
                 SharedMemoryMb: 0,
-                SupportedProviders: providers));
+                SupportedProviders: providers,
+                PciAddress: gpu.Address));
 
             _logger.LogDebug(
                 "Linux PCI GPU: {Address} vendor={Vendor} vram={VramMb}MB",

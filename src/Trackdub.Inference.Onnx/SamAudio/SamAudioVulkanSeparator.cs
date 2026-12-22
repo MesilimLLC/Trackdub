@@ -28,10 +28,10 @@ internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISa
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return Task.Run(() => Separate(request, progress, cancellationToken), cancellationToken);
+        return Task.Run(() => SeparateCoreAsync(request, progress, cancellationToken), cancellationToken);
     }
 
-    private SamAudioSeparation Separate(
+    private async Task<SamAudioSeparation> SeparateCoreAsync(
         SamAudioSeparatorRequest request,
         IProgress<StemSeparationProgress>? progress,
         CancellationToken cancellationToken)
@@ -43,7 +43,9 @@ internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISa
         int total = channels.Length * starts.Length;
         progress?.Report(new StemSeparationProgress(0, total, 0d, 1d));
 
-        using ISamAudioCppSession session = runtime.Open(modelPath);
+        using ISamAudioCppSession session = await runtime
+            .OpenAsync(modelPath, request.Plan.DeviceIndex, cancellationToken)
+            .ConfigureAwait(false);
         SamAudioCrossfade[] speech = [.. channels.Select(_ => new SamAudioCrossfade(layout))];
         SamAudioCrossfade[] bed = [.. channels.Select(_ => new SamAudioCrossfade(layout))];
         for (int i = 0; i < total; i++)

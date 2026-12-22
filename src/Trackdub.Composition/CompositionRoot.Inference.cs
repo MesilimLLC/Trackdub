@@ -181,7 +181,16 @@ public static partial class CompositionRoot
                 audioCppVulkanReadinessProbe: new AudioCppVulkanReadinessProbe(AudioCppDirectory(sp))));
         services.TryAddSingleton<OnnxExecutionProviderSmokeTester>();
         services.TryAddSingleton<IExecutionProviderSmokeTester>(sp =>
-            new AudioCppSmokeTester(sp.GetRequiredService<OnnxExecutionProviderSmokeTester>(), AudioCppDirectory(sp)));
+            new AudioCppSmokeTester(
+                sp.GetRequiredService<OnnxExecutionProviderSmokeTester>(),
+                sp.GetRequiredService<ISamAudioCppRuntime>()));
+        services.TryAddSingleton<IAudioCppVulkanHost>(sp =>
+            new AudioCppVulkanHost(AudioCppLibraryLocator.FromEnvironment(AudioCppDirectory(sp))));
+        services.TryAddSingleton<ISamAudioCppRuntime>(sp =>
+            new SamAudioCppRuntime(
+                sp.GetRequiredService<IAudioCppVulkanHost>(),
+                sp.GetService<IDeviceEnumerator>(),
+                sp.GetService<IPipelineDeviceExclusionProvider>()));
         services.TryAddSingleton<ISmokeVerdictStore>(sp =>
             new FileSmokeVerdictStore(Path.Join(
                 sp.GetRequiredService<TrackdubStoragePaths>().UserCacheRoot,
@@ -263,7 +272,7 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SamAudioStemSeparationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SamAudioVulkanStemSeparationEngine>(sp =>
             new SamAudioVulkanStemSeparationEngine(
-                AudioCppDirectory(sp),
+                sp.GetRequiredService<ISamAudioCppRuntime>(),
                 sp.GetRequiredService<IRuntimePlanner>(),
                 sp.GetService<IRuntimePlanningPreferences>())));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOverlapRescueEngineAdapter, SepFormerOverlapRescueEngine>());

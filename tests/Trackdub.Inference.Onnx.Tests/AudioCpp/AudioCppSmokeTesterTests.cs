@@ -15,6 +15,7 @@ public sealed class AudioCppSmokeTesterTests
 
         Assert.True(result.Passed, result.Detail);
         Assert.Equal(["model.gguf"], runtime.OpenedModels);
+        Assert.Equal([1], runtime.PlannedDevices);
         Assert.Equal(1, Assert.Single(runtime.Runs).Steps);
         Assert.Equal(1, runtime.Disposed);
     }
@@ -89,7 +90,7 @@ public sealed class AudioCppSmokeTesterTests
             .SmokeTestAsync(Request(provider), cancellationToken ?? TestContext.Current.CancellationToken);
 
     private static ExecutionProviderSmokeTestRequest Request(ExecutionProviderKind provider) =>
-        new(RuntimeStage.Separation, "id", "alias", "sam-audio-vulkan", "default", provider, "root", "model.gguf");
+        new(RuntimeStage.Separation, "id", "alias", "sam-audio-vulkan", "default", provider, "root", "model.gguf") { DeviceIndex = 1 };
 
     private sealed class OnnxTester : IExecutionProviderSmokeTester
     {

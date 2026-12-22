@@ -1,10 +1,22 @@
 namespace Trackdub.Inference.Onnx.AudioCpp;
 
-/// <summary>Opens SAM-Audio on audio.cpp's Vulkan backend. The seam that lets tests run without the native library.</summary>
+/// <summary>Opens SAM-Audio on audio.cpp's Vulkan backend.</summary>
 internal interface ISamAudioCppRuntime
 {
-    /// <summary>Loads the GGUF at <paramref name="modelPath"/> onto the GPU. Throws when it did not land on Vulkan.</summary>
-    ISamAudioCppSession Open(string modelPath);
+    /// <summary>
+    /// Loads the GGUF at <paramref name="modelPath"/> onto the GPU with <paramref name="plannedDeviceIndex"/>, or onto the
+    /// first usable discrete GPU when that one is not visible to Vulkan. Never opens a GPU excluded for the current run.
+    /// </summary>
+    Task<ISamAudioCppSession> OpenAsync(string modelPath, int? plannedDeviceIndex, CancellationToken cancellationToken);
+}
+
+/// <summary>The native side: the Vulkan loader and the audio.cpp library. The seam that lets tests run without either.</summary>
+internal interface IAudioCppVulkanHost
+{
+    IReadOnlyList<VulkanDevice> Devices();
+
+    /// <summary>Throws when the model did not land on <paramref name="device"/>.</summary>
+    ISamAudioCppSession Open(string modelPath, VulkanDeviceChoice device);
 }
 
 internal interface ISamAudioCppSession : IDisposable

@@ -87,5 +87,5 @@ public sealed class AudioCppVulkanReadinessProbeTests : IDisposable
     }
 
     private ExecutionProviderAvailability Probe(IReadOnlyList<VulkanDevice> devices, Func<string, string> loadVersion) =>
-        new AudioCppVulkanReadinessProbe(new AudioCppLibraryLocator(directory, null), () => VulkanDevices.Choose(devices, null, null), loadVersion).Probe();
+        new AudioCppVulkanReadinessProbe(new AudioCppLibraryLocator(directory, null), () => VulkanDevices.Choose(devices, null, null, VulkanDeviceRouting.Automatic), loadVersion).Probe();
 }

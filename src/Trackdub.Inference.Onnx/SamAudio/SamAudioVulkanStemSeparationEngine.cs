@@ -14,14 +14,13 @@ public sealed class SamAudioVulkanStemSeparationEngine : SamAudioStemSeparationE
 
     private static readonly SamAudioLane VulkanLane = new(EngineFamilyName, "audiocpp", "SAM-Audio Vulkan");
 
-    /// <param name="managedLibraryDirectory">Component directory the audio.cpp library is installed in.</param>
-    public SamAudioVulkanStemSeparationEngine(
-        string managedLibraryDirectory,
+    internal SamAudioVulkanStemSeparationEngine(
+        ISamAudioCppRuntime runtime,
         IRuntimePlanner runtimePlanner,
         IRuntimePlanningPreferences? runtimePlanningPreferences = null)
         : base(
             VulkanLane,
-            new SamAudioVulkanSeparator(new SamAudioCppRuntime(AudioCppLibraryLocator.FromEnvironment(managedLibraryDirectory))),
+            new SamAudioVulkanSeparator(runtime),
             runtimePlanner,
             runtimePlanningPreferences)
     {

@@ -14,15 +14,18 @@ internal sealed class FakeSamAudioCppRuntime : ISamAudioCppRuntime
 
     public List<string> OpenedModels { get; } = [];
 
+    public List<int?> PlannedDevices { get; } = [];
+
     public List<SamAudioCppSettings> Runs { get; } = [];
 
     public int Disposed { get; private set; }
 
-    public ISamAudioCppSession Open(string modelPath)
+    public Task<ISamAudioCppSession> OpenAsync(string modelPath, int? plannedDeviceIndex, CancellationToken cancellationToken)
     {
+        PlannedDevices.Add(plannedDeviceIndex);
         OpenedModels.Add(modelPath);
         Opening?.Invoke();
-        return OpenFailure is null ? new Session(this) : throw OpenFailure;
+        return OpenFailure is null ? Task.FromResult<ISamAudioCppSession>(new Session(this)) : throw OpenFailure;
     }
 
     private sealed class Session(FakeSamAudioCppRuntime runtime) : ISamAudioCppSession
