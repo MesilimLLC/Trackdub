@@ -73,7 +73,7 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
                 {
                     LinuxPciDeviceScanner.GpuVendor.Nvidia =>
                         (DeviceKind.DiscreteGpu, "NVIDIA",
-                         (IReadOnlyList<ExecutionProviderKind>)[ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRt]),
+                         (IReadOnlyList<ExecutionProviderKind>)[ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRt, ExecutionProviderKind.Vulkan]),
 
                     LinuxPciDeviceScanner.GpuVendor.Amd =>
                         (DeviceKind.DiscreteGpu, "AMD",
@@ -81,7 +81,7 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
 
                     LinuxPciDeviceScanner.GpuVendor.Intel =>
                         (DeviceKind.IntegratedGpu, "Intel",
-                         (IReadOnlyList<ExecutionProviderKind>)[ExecutionProviderKind.OpenVino]),
+                         (IReadOnlyList<ExecutionProviderKind>)[ExecutionProviderKind.OpenVino, ExecutionProviderKind.Vulkan]),
 
                     _ =>
                         (DeviceKind.DiscreteGpu, "Unknown",
@@ -143,7 +143,7 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
 
     private static IReadOnlyList<ExecutionProviderKind> BuildAmdSupportedProviders()
     {
-        var providers = new List<ExecutionProviderKind> { ExecutionProviderKind.Cpu };
+        var providers = new List<ExecutionProviderKind> { ExecutionProviderKind.Cpu, ExecutionProviderKind.Vulkan };
         // With the ROCm MIGraphX runtime present, the LinML catalog's plugin EP can serve MIGraphX
         // even before it is installed; bootstrap installs or falls back to CPU.
         if (MigraphxOrtProbe.IsProviderListed() || LinuxMigraphxRuntimeProbe.IsRuntimePresent())

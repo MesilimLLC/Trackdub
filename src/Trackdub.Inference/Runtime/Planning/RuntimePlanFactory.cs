@@ -655,7 +655,7 @@ internal sealed class RuntimePlanFactory
                 or ExecutionProviderKind.Migraphx
                 or ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt or ExecutionProviderKind.OpenVino
                 or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.Qnn or ExecutionProviderKind.VitisAi
-                or ExecutionProviderKind.CoreMl =>
+                or ExecutionProviderKind.CoreMl or ExecutionProviderKind.Vulkan =>
                 GpuVariantPreferencePolicy.GetPreferredGpuVariantAliases(requirements, hardwareProfile, provider, entry),
             _ => requirements.PreferredCpuVariants
         };

@@ -81,7 +81,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         }
 
         IReadOnlyDictionary<string, IReadOnlyList<LocalModelCacheRecord>> cacheIndex = await cacheIndexBuilder.BuildAsync(cancellationToken).ConfigureAwait(false);
-        (RankedManifestEntry[] planEntries, StageRuntimePlan? blockedPlan) = SelectPlanEntries(request, requirements, snapshot.HardwareProfile);
+        (RankedManifestEntry[] planEntries, StageRuntimePlan? blockedPlan) = SelectPlanEntries(request, requirements, snapshot);
         if (blockedPlan is not null)
         {
             return blockedPlan;
@@ -192,7 +192,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
     private (RankedManifestEntry[] PlanEntries, StageRuntimePlan? BlockedPlan) SelectPlanEntries(
         StageRuntimePlanningRequest request,
         StageRuntimeRequirements requirements,
-        HardwareProfile hardware)
+        PlanningSnapshot snapshot)
     {
         RankedManifestEntry[] rankedEntries = rankingStrategy.RankEntries(request, requirements);
         if (rankedEntries.Length == 0)
@@ -220,7 +220,8 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             }
         }
 
-        rankedEntries = RuntimePlannerRankingStrategy.FilterEntriesTheHardwareCanRun(request, requirements, hardware, rankedEntries);
+        rankedEntries = RuntimePlannerRankingStrategy.FilterEntriesTheHardwareCanRun(
+            request, requirements, snapshot.HardwareProfile, snapshot.ProviderAvailabilities, rankedEntries);
         return (RuntimePlannerRankingStrategy.FilterTopRankedEntriesIfRequired(requirements, rankedEntries), null);
     }
 

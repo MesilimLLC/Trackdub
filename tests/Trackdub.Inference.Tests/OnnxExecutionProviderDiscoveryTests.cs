@@ -10,6 +10,19 @@ namespace Trackdub.Inference.Tests;
 public sealed class OnnxExecutionProviderDiscoveryTests
 {
     [Fact]
+    public async Task DiscoverAsync_WithoutAnAudioCppProbe_ReportsVulkanUnavailable()
+    {
+        var discovery = new OnnxExecutionProviderDiscovery(new StubOpenVinoProvider(false));
+
+        IReadOnlyList<ExecutionProviderAvailability> availabilities = await discovery.DiscoverAsync(
+            new HardwareProfile("windows", "x64", HasGpu: false), CancellationToken.None);
+
+        ExecutionProviderAvailability vulkan = availabilities.Single(a => a.Provider == ExecutionProviderKind.Vulkan);
+        Assert.False(vulkan.IsAvailable);
+        Assert.Equal(["sam-audio-vulkan"], vulkan.EngineFamilies);
+    }
+
+    [Fact]
     public async Task DiscoverAsync_LinuxWithNvidiaDriverWithoutTensorRt_ReportsCudaOnly()
     {
         var discovery = new OnnxExecutionProviderDiscovery(

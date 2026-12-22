@@ -167,6 +167,38 @@ the provider unavailable at discovery and bootstrap instead of passing on the dr
 failing at session creation. The catalog caches that result for the life of the process.
 TensorRT falls back to CUDA only when CUDA is usable, otherwise to CPU.
 
+### Vulkan (SAM-Audio on audio.cpp)
+
+Vulkan is not an ONNX Runtime provider here. It runs one engine family, `sam-audio-vulkan`: SAM-Audio small from a GGUF
+file, through the C API of [audio.cpp](https://github.com/0xShug0/audio.cpp) (`audiocpp.dll` or `libaudiocpp.so`), on
+Windows and Linux. No other model can be planned on it. It needs the GPU vendor's normal driver and no ROCm.
+
+It has not run on Radeon hardware yet, so nothing selects it by itself: Radeon keeps Spleeter. To use it:
+
+1. Get the audio.cpp Vulkan library archive for your system from the project's releases (built against v0.9.9;
+   `audio-v0.9.9-lib-windows-x64-vulkan.zip` or `audio-v0.9.9-lib-ubuntu-x64-vulkan.tar.gz`). Use the `-portable` archive
+   on a CPU without AVX2. Trackdub does not download it.
+2. Extract it to `audiocpp-vulkan` in Trackdub's component cache, or set `TRACKDUB_AUDIOCPP_DIR` to the folder.
+   `trackdub providers list` shows the exact folder and whether Vulkan is ready.
+3. Download the model with alias `sam-audio-vulkan` and name that alias as the separation model.
+
+Naming the model skips the memory check. The manifest asks for 8 GB, because audio.cpp's own figure for this file is
+6.8 GB at peak (CUDA, 15 s of audio) and Trackdub runs 30 s windows.
+
+Trackdub uses the first discrete GPU. On a machine with several, set `TRACKDUB_AUDIOCPP_DEVICE` to the device number.
+
+Limits:
+
+- audio.cpp runs inside the Trackdub process, so a crash in the library or driver ends the process.
+- Its memory is not part of the ONNX session pool's accounting.
+- Cancelling takes effect after the current 30 s window.
+- On Windows the model folder path must fit the system code page; other characters are rejected with a message.
+- audio.cpp does not add the output watermark that Meta's code and Trackdub's ONNX lane add.
+
+To make it the automatic choice on Radeon, add `sam-audio-vulkan` to the separation stage's `AllowedEngineFamilies` and,
+before `spleeter`, to its preferred aliases in `StageRuntimeRequirements.cs`. The rules that keep it off other GPUs, small
+cards and machines without the library are already in place.
+
 ## Provider order
 
 On Windows with an NVIDIA GPU the effective preference chain is:
@@ -175,8 +207,8 @@ On Windows with an NVIDIA GPU the effective preference chain is:
 TensorRT RTX (EP ABI plugin) → DirectML → CPU
 ```
 
-More precisely, `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` orders
-all providers (`TensorRTRtx → AmdGpu → Migraphx → OpenVinoCatalog → Qnn → VitisAi →
+More precisely, `Milestone5PlanningPolicy.OnnxProvidersThisMilestone` orders
+all ONNX Runtime providers (`TensorRTRtx → AmdGpu → Migraphx → OpenVinoCatalog → Qnn → VitisAi →
 TensorRt → Cuda → OpenVino → CoreMl → DirectMl → Dnnl → Cpu`), and each stage intersects
 that with its own allow-list. The planner picks the first provider that is
 discovered **and** passes the per-model smoke test; smoke failure falls through

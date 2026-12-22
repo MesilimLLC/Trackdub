@@ -1,5 +1,6 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.ModelManifest;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 
 namespace Trackdub.Inference.Runtime.Planning;
 
@@ -162,14 +163,16 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
 
     /// <summary>
     /// Drops entries the machine cannot run automatically: the declared <c>min_vram_mb</c> is not met (no GPU, or less
-    /// dedicated VRAM), or the engine family is verified on NVIDIA only and the GPU is not NVIDIA. An automatic choice then
-    /// falls back to the next-ranked model. A request that names a model by alias is honoured as asked, and if no entry
-    /// would remain the ranking is kept rather than leaving the stage with nothing to plan.
+    /// dedicated VRAM), the engine family is verified on NVIDIA only and the GPU is not NVIDIA, or the family is for AMD
+    /// GPUs only and there is no AMD GPU with a usable provider for it. An automatic choice then falls back to the
+    /// next-ranked model. A request that names a model by alias is honoured as asked, and if no entry would remain the
+    /// ranking is kept rather than leaving the stage with nothing to plan.
     /// </summary>
     public static RankedManifestEntry[] FilterEntriesTheHardwareCanRun(
         StageRuntimePlanningRequest request,
         StageRuntimeRequirements requirements,
         HardwareProfile hardware,
+        IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities,
         RankedManifestEntry[] rankedEntries)
     {
         if (request.NormalizedPreferredModelAlias is not null)
@@ -178,7 +181,8 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
         }
 
         RankedManifestEntry[] runnable =
-            [.. rankedEntries.Where(candidate => CanRunAutomatically(candidate.Entry, requirements, hardware))];
+            [.. rankedEntries.Where(candidate => CanRunAutomatically(candidate.Entry, requirements, hardware) &&
+                MeetsAmdRequirement(candidate.Entry, requirements, hardware, providerAvailabilities))];
         return runnable.Length > 0 ? runnable : rankedEntries;
     }
 
@@ -190,6 +194,27 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
 
     private static bool RequiresNvidia(BundledModelManifestEntry entry, StageRuntimeRequirements requirements) =>
         requirements.NvidiaOnlyAutomaticEngineFamilies?.Contains(entry.EngineFamily, StringComparer.OrdinalIgnoreCase) == true;
+
+    /// <summary>
+    /// An AMD-only family depends on an optional native runtime and has no CPU route, so it also needs a usable provider;
+    /// otherwise the automatic choice would be a blocked plan instead of the next-ranked model.
+    /// </summary>
+    private static bool MeetsAmdRequirement(
+        BundledModelManifestEntry entry,
+        StageRuntimeRequirements requirements,
+        HardwareProfile hardware,
+        IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities)
+    {
+        if (requirements.AmdOnlyAutomaticEngineFamilies?.Contains(entry.EngineFamily, StringComparer.OrdinalIgnoreCase) != true)
+        {
+            return true;
+        }
+
+        IReadOnlyList<ExecutionProviderKind> allowed =
+            requirements.AllowedProvidersByEngineFamily?.GetValueOrDefault(entry.EngineFamily) ?? requirements.AllowedProvidersThisMilestone;
+        return AmdGpuProviderOrdering.IsAmdGpuHardware(hardware) &&
+            providerAvailabilities.Any(availability => availability.IsAvailable && allowed.Contains(availability.Provider));
+    }
 
     public static RankedManifestEntry[] FilterTopRankedEntriesIfRequired(
         StageRuntimeRequirements requirements,

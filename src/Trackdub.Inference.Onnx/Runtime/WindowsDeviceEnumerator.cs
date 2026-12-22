@@ -298,6 +298,8 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
             supportedProviders.Add(ExecutionProviderKind.OpenVino);
         }
 
+        supportedProviders.Add(ExecutionProviderKind.Vulkan);
+
         return new DeviceEntry(
             Kind: kind,
             DeviceIndex: deviceIndex,
