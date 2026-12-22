@@ -141,8 +141,10 @@ internal sealed class TensorRtRtxPluginService : ITensorRtRtxProviderBootstrap
                     OrtEnv.Instance().RegisterExecutionProviderLibrary(
                         RegistrationName,
                         resolution.ProviderLibraryPath);
-                    registeredProviderLibraryPath = resolution.ProviderLibraryPath;
+
+                    // Recorded before the path is published: the check above returns success without the gate.
                     TensorRtRtxDirectoryRegistration.Record(resolution.ProviderLibraryPath);
+                    registeredProviderLibraryPath = resolution.ProviderLibraryPath;
                 }
             }
             finally

@@ -12,31 +12,30 @@ internal static partial class TensorRtRtxLoadedRuntime
     private delegate int VersionPart();
 
     /// <returns>major.minor.patch, or null when the runtime cannot be identified unambiguously.</returns>
-    public static string? ReadVersion(string? pluginLibraryPath) =>
-        ReadVersion(pluginLibraryPath, OperatingSystem.IsWindows(), FindLoadedRuntimes, File.Exists, ReadLibraryVersion);
+    public static string? ReadVersion(string pluginLibraryPath) =>
+        ReadVersion(pluginLibraryPath, OperatingSystem.IsWindows(), FindLoadedRuntimes, ReadLibraryVersion);
 
     internal static string? ReadVersion(
-        string? pluginLibraryPath,
+        string pluginLibraryPath,
         bool isWindows,
-        Func<IReadOnlyList<string>> findLoadedRuntimes,
-        Func<string, bool> fileExists,
+        Func<IReadOnlyList<string>?> findLoadedRuntimes,
         Func<string, string?> readLibraryVersion)
     {
-        string? directory = Path.GetDirectoryName(pluginLibraryPath);
-        string? besidePlugin = string.IsNullOrEmpty(directory)
-            ? null
-            : Path.Join(directory, TensorRtRtxProviderConstants.TensorRtRuntimeFileName);
-        if (besidePlugin is not null && !fileExists(besidePlugin))
+        if (findLoadedRuntimes() is not { } candidates)
         {
-            besidePlugin = null;
+            return null;
         }
 
-        // Windows resolves the plugin's imports from its own directory. On Linux a runtime loaded earlier
-        // under the same SONAME wins over the one beside the plugin, so only the loaded set is evidence.
-        IReadOnlyList<string> candidates = isWindows && besidePlugin is not null ? [besidePlugin] : findLoadedRuntimes();
-        if (candidates.Count == 0 && besidePlugin is not null)
+        if (isWindows)
         {
-            candidates = [besidePlugin];
+            // The Windows plugin delay-loads its runtime, so none may be loaded yet. Reading the one beside the
+            // plugin loads it, but a runtime loaded earlier can still win by name, so the two must agree. Linux
+            // links the runtime, so there only the loaded modules are evidence.
+            candidates =
+            [
+                .. candidates,
+                Path.Join(Path.GetDirectoryName(pluginLibraryPath), TensorRtRtxProviderConstants.TensorRtRuntimeFileName),
+            ];
         }
 
         string?[] versions = candidates.Select(readLibraryVersion).Distinct(StringComparer.Ordinal).ToArray();
@@ -56,7 +55,7 @@ internal static partial class TensorRtRtxLoadedRuntime
         return match.Success ? match.Groups[1].Value : null;
     }
 
-    private static IReadOnlyList<string> FindLoadedRuntimes()
+    private static IReadOnlyList<string>? FindLoadedRuntimes()
     {
         try
         {
@@ -70,7 +69,7 @@ internal static partial class TensorRtRtxLoadedRuntime
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException or IOException or UnauthorizedAccessException)
         {
-            return [];
+            return null;
         }
     }
 

@@ -124,6 +124,12 @@ internal static partial class OnnxExecutionSessionFactory
         }
 
         ApplyWslTensorRtRtxCachePolicy(trtOptions, Runtime.Planning.LinuxWsl.IsWsl());
+        if (TensorRtRtxProviderConstants.ActiveFingerprintVersion is null)
+        {
+            // Kernels from an unverified runtime must not persist, even in a cache directory the caller chose.
+            trtOptions["nv_runtime_cache_path"] = string.Empty;
+        }
+
         TensorRtRtxDirectMlInterop.Apply(trtOptions, OperatingSystem.IsWindows());
         ApplyCudaGraphOverride(trtOptions, cudaGraphOverride);
         ApplyWeightStreamingOverride(

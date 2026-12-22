@@ -37,42 +37,23 @@ public sealed class TensorRtRtxLoadedRuntimeTests
                 registered ? new("/plugin.so", runtimeVersion) : null);
     }
 
-    [Fact]
-    public void On_Linux_the_loaded_runtime_is_read_instead_of_the_one_beside_the_plugin()
-    {
-        string? version = TensorRtRtxLoadedRuntime.ReadVersion(
-            "/override/plugin.so",
-            isWindows: false,
-            static () => ["/stock/libtensorrt_rtx.so.1.7.1"],
-            static _ => true,
-            static path => path.StartsWith("/stock", StringComparison.Ordinal) ? "1.7.1" : "1.8.1");
-
-        Assert.Equal("1.7.1", version);
-    }
-
-    [Fact]
-    public void Two_loaded_runtime_versions_are_not_guessed_between()
-    {
-        string? version = TensorRtRtxLoadedRuntime.ReadVersion(
-            "/override/plugin.so",
-            isWindows: false,
-            static () => ["/stock/libtensorrt_rtx.so.1.7.1", "/override/libtensorrt_rtx.so.1.8.1"],
-            static _ => true,
-            TensorRtRtxLoadedRuntime.VersionFromFileName);
-
-        Assert.Null(version);
-    }
-
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void The_runtime_beside_the_plugin_is_read_when_none_is_loaded(bool isWindows)
+    [InlineData(false, new[] { "1.7.1" }, "1.7.1")]
+    [InlineData(false, new[] { "1.7.1", "1.8.1" }, null)]
+    [InlineData(false, new string[0], null)]
+    [InlineData(true, new string[0], "1.8.1")]
+    [InlineData(true, new[] { "1.8.1" }, "1.8.1")]
+    [InlineData(true, new[] { "1.7.1" }, null)]
+    [InlineData(true, null, null)]
+    [InlineData(false, null, null)]
+    public void The_version_is_known_only_when_every_runtime_in_play_agrees(bool isWindows, string[]? loaded, string? expected)
     {
-        Assert.Equal("1.8.1", Read(present: true));
-        Assert.Null(Read(present: false));
+        string plugin = Path.Join("bundle", "plugin");
 
-        string? Read(bool present) => TensorRtRtxLoadedRuntime.ReadVersion(
-            Path.Join("bundle", "plugin"), isWindows, static () => [], _ => present, static _ => "1.8.1");
+        string? version = TensorRtRtxLoadedRuntime.ReadVersion(
+            plugin, isWindows, () => loaded, static path => path.StartsWith("bundle", StringComparison.Ordinal) ? "1.8.1" : path);
+
+        Assert.Equal(expected, version);
     }
 
     [Theory]

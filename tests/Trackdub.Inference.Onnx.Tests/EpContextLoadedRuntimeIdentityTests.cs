@@ -1,5 +1,6 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.EpContext;
+using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Inference.Runtime.TensorRtRtx;
 
@@ -46,6 +47,21 @@ public sealed class EpContextLoadedRuntimeIdentityTests : IDisposable
             TensorRtRtxProviderConstants.BundledFingerprintVersion,
             SmokeVerdictPolicy.TensorRtRtxIdentityFor(ExecutionProviderKind.Cuda));
         Assert.Empty(OnnxExecutionSessionFactory.ResolveTensorRtRtxRuntimeCachePath());
+    }
+
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData("1.7.1", "caller-cache")]
+    public void A_caller_cache_directory_is_used_only_with_a_verified_runtime(string? runtimeVersion, string expected)
+    {
+        Register(runtimeVersion);
+
+        IReadOnlyDictionary<string, string> options = OnnxExecutionSessionFactory.BuildTensorRtRtxOptionsWithOverride(
+            new Dictionary<string, string> { ["nv_runtime_cache_path"] = "caller-cache" },
+            OnnxExecutionSessionFactory.DefaultEnableCudaGraph,
+            cudaGraphOverride: null);
+
+        Assert.Equal(LinuxWsl.IsWsl() ? string.Empty : expected, options["nv_runtime_cache_path"]);
     }
 
     private static void Register(string? runtimeVersion) =>
