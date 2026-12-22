@@ -32,18 +32,20 @@ public sealed class AudioCppSmokeTester : IExecutionProviderSmokeTester
     {
         ArgumentNullException.ThrowIfNull(request);
         return request.ExecutionProvider is ExecutionProviderKind.Vulkan
-            ? Task.Run(() => SmokeTest(request.EntryPath), cancellationToken)
+            ? Task.Run(() => SmokeTest(request.EntryPath, cancellationToken), cancellationToken)
             : inner.SmokeTestAsync(request, cancellationToken);
     }
 
-    private ExecutionProviderSmokeTestResult SmokeTest(string modelPath)
+    private ExecutionProviderSmokeTestResult SmokeTest(string modelPath, CancellationToken cancellationToken)
     {
         try
         {
             using ISamAudioCppSession session = runtime.Open(modelPath);
+            cancellationToken.ThrowIfCancellationRequested();
             float[] clip = ProbeClip();
             SamAudioCppStems stems = session.Separate(
                 clip, new SamAudioCppSettings(SamAudioVulkanSeparator.Prompt, SamAudioSeparationRunner.Seed, ProbeSteps));
+            cancellationToken.ThrowIfCancellationRequested();
             SamAudioVulkanSeparator.Usable(stems.Target, clip.Length);
             SamAudioVulkanSeparator.Usable(stems.Residual, clip.Length);
             return new ExecutionProviderSmokeTestResult(

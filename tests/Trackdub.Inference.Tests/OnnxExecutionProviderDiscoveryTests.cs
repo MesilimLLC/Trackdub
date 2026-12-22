@@ -10,6 +10,17 @@ namespace Trackdub.Inference.Tests;
 public sealed class OnnxExecutionProviderDiscoveryTests
 {
     [Fact]
+    public async Task RecheckAsync_ChecksOnlyVulkanAgain()
+    {
+        OnnxExecutionProviderDiscovery discovery = new();
+
+        ExecutionProviderAvailability? vulkan = await discovery.RecheckAsync(ExecutionProviderKind.Vulkan, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExecutionProviderKind.Vulkan, vulkan?.Provider);
+        Assert.Null(await discovery.RecheckAsync(ExecutionProviderKind.Cuda, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task DiscoverAsync_WithoutAnAudioCppProbe_ReportsVulkanUnavailable()
     {
         var discovery = new OnnxExecutionProviderDiscovery(new StubOpenVinoProvider(false));

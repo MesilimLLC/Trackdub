@@ -10,8 +10,8 @@ namespace Trackdub.Inference.Onnx.Tests.SamAudio;
 
 /// <summary>
 /// Separates speech from a synthetic music bed with the real audio.cpp library and GGUF model on this machine's Vulkan
-/// GPU. Skipped unless TRACKDUB_AUDIOCPP_DIR (the extracted library archive), TRACKDUB_SAM_AUDIO_GGUF_PATH (the model
-/// file) and TRACKDUB_SAM_AUDIO_SPEECH_WAV (a clean 16-bit speech recording) are set.
+/// GPU. Skipped unless TRACKDUB_AUDIOCPP_DIR (the extracted library archive) and TRACKDUB_SAM_AUDIO_GGUF_PATH (the model
+/// file) are set. The separation test also needs TRACKDUB_SAM_AUDIO_SPEECH_WAV (a clean 16-bit speech recording).
 /// </summary>
 public sealed class SamAudioVulkanNativeTests(ITestOutputHelper output)
 {
@@ -21,7 +21,8 @@ public sealed class SamAudioVulkanNativeTests(ITestOutputHelper output)
     [Fact]
     public async Task Speech_and_music_are_separated_on_the_gpu()
     {
-        (string model, string speechPath) = RequireSetup();
+        string model = RequireModel();
+        string speechPath = Require("TRACKDUB_SAM_AUDIO_SPEECH_WAV");
         float[] speech = await ReadLoopedSpeechAsync(speechPath);
         float[] music = Music(speech.Length, Rms(speech));
         float[] mix = [.. speech.Zip(music, static (s, m) => s + m)];
@@ -45,7 +46,7 @@ public sealed class SamAudioVulkanNativeTests(ITestOutputHelper output)
     [Fact]
     public async Task The_smoke_test_passes_on_the_gpu()
     {
-        (string model, _) = RequireSetup();
+        string model = RequireModel();
         ExecutionProviderSmokeTestResult result = await new AudioCppSmokeTester(new Unused(), new SamAudioCppRuntime(AudioCppLibraryLocator.FromEnvironment(null)))
             .SmokeTestAsync(
                 new(RuntimeStage.Separation, "id", "alias", SamAudioVulkanStemSeparationEngine.EngineFamilyName, "default",
@@ -56,15 +57,17 @@ public sealed class SamAudioVulkanNativeTests(ITestOutputHelper output)
         Assert.True(result.Passed, result.Detail);
     }
 
-    private static (string Model, string Speech) RequireSetup()
+    private static string RequireModel()
     {
-        string? model = Environment.GetEnvironmentVariable("TRACKDUB_SAM_AUDIO_GGUF_PATH");
-        string? speech = Environment.GetEnvironmentVariable("TRACKDUB_SAM_AUDIO_SPEECH_WAV");
-        Assert.SkipWhen(
-            string.IsNullOrWhiteSpace(model) || string.IsNullOrWhiteSpace(speech) ||
-            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(AudioCppLibraryLocator.DirectoryVariable)),
-            "Set TRACKDUB_AUDIOCPP_DIR, TRACKDUB_SAM_AUDIO_GGUF_PATH and TRACKDUB_SAM_AUDIO_SPEECH_WAV to run SAM-Audio on Vulkan.");
-        return (model!, speech!);
+        Require(AudioCppLibraryLocator.DirectoryVariable);
+        return Require("TRACKDUB_SAM_AUDIO_GGUF_PATH");
+    }
+
+    private static string Require(string variable)
+    {
+        string? value = Environment.GetEnvironmentVariable(variable);
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(value), $"Set {variable} to run this test on a Vulkan GPU.");
+        return value!;
     }
 
     private static StageRuntimePlan Plan(string model) => new()

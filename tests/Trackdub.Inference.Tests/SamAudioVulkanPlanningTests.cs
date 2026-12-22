@@ -99,6 +99,72 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     }
 
     [Fact]
+    public async Task Naming_a_variant_without_the_runtime_is_blocked_with_the_same_reason()
+    {
+        StageRuntimePlan plan = await PlanAsync(
+            new(RuntimeStage.Separation, PreferredModelAlias: Family, PreferredModelVariantAlias: "optimized", RequirePreferredModelAlias: true),
+            VulkanReady with { IsAvailable = false, Detail = "audio.cpp is not installed." },
+            CpuReady);
+
+        Assert.Equal(RuntimePlanFallbackCode.ProviderUnavailable, plan.Fallback?.Code);
+        Assert.Equal("audio.cpp is not installed.", plan.Fallback?.Detail);
+    }
+
+    [Fact]
+    public async Task Installing_the_runtime_unblocks_the_next_request()
+    {
+        RadeonMachine machine = new([VulkanReady with { IsAvailable = false, Detail = "audio.cpp is not installed." }, CpuReady]);
+        RuntimePlanner planner = await CreatePlannerAsync(machine);
+        StageRuntimePlanningRequest request = new(RuntimeStage.Separation, PreferredModelAlias: Family, RequirePreferredModelAlias: true);
+        Assert.False((await planner.PlanAsync(request, TestContext.Current.CancellationToken)).IsRunnable());
+
+        machine.Rechecked = VulkanReady;
+        StageRuntimePlan plan = await planner.PlanAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.True(plan.IsRunnable(), plan.Fallback?.Detail);
+        Assert.Equal(ExecutionProviderKind.Vulkan, plan.ExecutionProvider);
+        Assert.Equal(1, machine.Discoveries);
+    }
+
+    [Fact]
+    public async Task A_runtime_whose_gpu_is_excluded_stays_blocked()
+    {
+        RadeonMachine machine = new([VulkanReady, CpuReady])
+        {
+            Devices = [Device(DeviceKind.DiscreteGpu, 0, "AMD Radeon RX 7800 XT", "AMD", 16384)],
+            Rechecked = VulkanReady,
+        };
+        DeviceExclusionSet exclusions = new();
+        exclusions.MarkMemoryExhausted(0);
+
+        StageRuntimePlan plan = await (await CreatePlannerAsync(machine)).PlanAsync(
+            new(RuntimeStage.Separation, PreferredModelAlias: Family, RequirePreferredModelAlias: true, DeviceExclusions: exclusions),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(plan.IsRunnable());
+    }
+
+    [Theory]
+    [InlineData("Intel Arc A770", "Intel", "spleeter")]
+    [InlineData("AMD Radeon RX 7800 XT", "AMD", Family)]
+    public async Task Turning_it_on_reads_the_graphics_card_from_the_enumerated_devices(string card, string vendor, string expected)
+    {
+        RadeonMachine machine = new([VulkanReady, CpuReady])
+        {
+            Devices =
+            [
+                Device(DeviceKind.IntegratedGpu, 0, "AMD Radeon Graphics", "AMD", 512),
+                Device(DeviceKind.DiscreteGpu, 1, card, vendor, 16384),
+            ],
+        };
+
+        StageRuntimePlan plan = await (await CreatePlannerAsync(machine, AutomaticOnRadeon)).PlanAsync(
+            new(RuntimeStage.Separation), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, plan.EngineFamily);
+    }
+
+    [Fact]
     public void No_other_engine_family_or_stage_can_be_planned_on_vulkan()
     {
         foreach (StageRuntimeRequirements requirements in StageRuntimeRequirementsCatalog.All.Values)
@@ -110,7 +176,10 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         }
     }
 
-    private async Task<StageRuntimePlan> PlanAsync(StageRuntimePlanningRequest request, params ExecutionProviderAvailability[] availabilities)
+    private async Task<StageRuntimePlan> PlanAsync(StageRuntimePlanningRequest request, params ExecutionProviderAvailability[] availabilities) =>
+        await (await CreatePlannerAsync(new RadeonMachine(availabilities))).PlanAsync(request, TestContext.Current.CancellationToken);
+
+    private async Task<RuntimePlanner> CreatePlannerAsync(RadeonMachine machine, StageRuntimeRequirements? separation = null)
     {
         BundledModelManifestRegistry registry = LoadRegistry();
         BundledModelManifestEntry entry = registry.Entries.Single(candidate => candidate.ModelId == ModelId);
@@ -119,14 +188,14 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
             await File.WriteAllTextAsync(Path.Join(cacheRoot, file), "stub", TestContext.Current.CancellationToken);
         }
 
-        RadeonMachine machine = new(availabilities);
-        RuntimePlanner planner = new(
+        return new RuntimePlanner(
             registry,
             machine,
             machine,
             machine,
-            new InMemoryModelCacheInventory([new(ModelId, cacheRoot, entry.Revision, entry.Sha256, DateTimeOffset.UtcNow)]));
-        return await planner.PlanAsync(request, TestContext.Current.CancellationToken);
+            new InMemoryModelCacheInventory([new(ModelId, cacheRoot, entry.Revision, entry.Sha256, DateTimeOffset.UtcNow)]),
+            new Dictionary<RuntimeStage, StageRuntimeRequirements> { [RuntimeStage.Separation] = separation ?? Shipped },
+            deviceEnumerator: machine);
     }
 
     private static RankedManifestEntry[] Filter(
@@ -154,12 +223,29 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     }
 
     private sealed class RadeonMachine(IReadOnlyList<ExecutionProviderAvailability> availabilities)
-        : IHardwareProfileProvider, IExecutionProviderDiscovery, IExecutionProviderSmokeTester
+        : IHardwareProfileProvider, IExecutionProviderDiscovery, IExecutionProviderSmokeTester, IDeviceEnumerator
     {
+        public IReadOnlyList<DeviceEntry> Devices { get; init; } = [];
+
+        public ExecutionProviderAvailability? Rechecked { get; set; }
+
+        public int Discoveries { get; private set; }
+
+        public Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default) => Task.FromResult(Devices);
+
+        public Task<IReadOnlyList<DeviceEntry>> ReEnumerateAsync(CancellationToken cancellationToken = default) => Task.FromResult(Devices);
+
+        public Task<ExecutionProviderAvailability?> RecheckAsync(
+            ExecutionProviderKind provider, CancellationToken cancellationToken = default) => Task.FromResult(Rechecked);
+
         public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) => Task.FromResult(Radeon);
 
         public Task<IReadOnlyList<ExecutionProviderAvailability>> DiscoverAsync(
-            HardwareProfile hardwareProfile, CancellationToken cancellationToken = default) => Task.FromResult(availabilities);
+            HardwareProfile hardwareProfile, CancellationToken cancellationToken = default)
+        {
+            Discoveries++;
+            return Task.FromResult(availabilities);
+        }
 
         public Task<ExecutionProviderSmokeTestResult> SmokeTestAsync(
             ExecutionProviderSmokeTestRequest request, CancellationToken cancellationToken = default) =>

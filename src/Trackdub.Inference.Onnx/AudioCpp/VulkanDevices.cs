@@ -77,8 +77,10 @@ internal static class VulkanDevices
 
     /// <summary>
     /// Picks the first discrete GPU. audio.cpp lists integrated GPUs too, sometimes first, so its default of device 0 can
-    /// put the model on the integrated GPU of a machine that also has a graphics card. Its list keeps only discrete and
-    /// integrated GPUs, in loader order, unless <c>GGML_VK_VISIBLE_DEVICES</c> replaces the list.
+    /// put the model on the integrated GPU of a machine that also has a graphics card. Its list keeps discrete and
+    /// integrated GPUs in loader order, unless <c>GGML_VK_VISIBLE_DEVICES</c> replaces the list. It also leaves out GPUs
+    /// without 16-bit storage and second drivers for the same GPU, which is not mirrored here: the number can then be wrong,
+    /// and the session's device check stops the run and names the variable to set.
     /// </summary>
     internal static VulkanDeviceChoice? Choose(IReadOnlyList<VulkanDevice> devices, string? deviceOverride, string? visibleDevices)
     {

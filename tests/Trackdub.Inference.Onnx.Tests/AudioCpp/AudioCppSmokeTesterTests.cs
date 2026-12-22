@@ -43,6 +43,36 @@ public sealed class AudioCppSmokeTesterTests
     }
 
     [Fact]
+    public async Task Cancelling_while_the_model_loads_separates_nothing()
+    {
+        using CancellationTokenSource cancellation = new();
+        FakeSamAudioCppRuntime runtime = new() { Opening = cancellation.Cancel };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(runtime, ExecutionProviderKind.Vulkan, cancellation.Token));
+
+        Assert.Empty(runtime.Runs);
+        Assert.Equal(1, runtime.Disposed);
+    }
+
+    [Fact]
+    public async Task Cancelling_while_the_clip_is_separated_does_not_pass()
+    {
+        using CancellationTokenSource cancellation = new();
+        FakeSamAudioCppRuntime runtime = new()
+        {
+            Separate = samples =>
+            {
+                cancellation.Cancel();
+                return new SamAudioCppStems(samples, samples);
+            },
+        };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(runtime, ExecutionProviderKind.Vulkan, cancellation.Token));
+
+        Assert.Equal(1, runtime.Disposed);
+    }
+
+    [Fact]
     public async Task Other_providers_go_to_the_onnx_runtime_tester()
     {
         FakeSamAudioCppRuntime runtime = new();
@@ -53,8 +83,10 @@ public sealed class AudioCppSmokeTesterTests
         Assert.Empty(runtime.OpenedModels);
     }
 
-    private static Task<ExecutionProviderSmokeTestResult> RunAsync(FakeSamAudioCppRuntime runtime, ExecutionProviderKind provider) =>
-        new AudioCppSmokeTester(new OnnxTester(), runtime).SmokeTestAsync(Request(provider), TestContext.Current.CancellationToken);
+    private static Task<ExecutionProviderSmokeTestResult> RunAsync(
+        FakeSamAudioCppRuntime runtime, ExecutionProviderKind provider, CancellationToken? cancellationToken = null) =>
+        new AudioCppSmokeTester(new OnnxTester(), runtime)
+            .SmokeTestAsync(Request(provider), cancellationToken ?? TestContext.Current.CancellationToken);
 
     private static ExecutionProviderSmokeTestRequest Request(ExecutionProviderKind provider) =>
         new(RuntimeStage.Separation, "id", "alias", "sam-audio-vulkan", "default", provider, "root", "model.gguf");

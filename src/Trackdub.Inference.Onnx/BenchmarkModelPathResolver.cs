@@ -43,6 +43,36 @@ public sealed class BenchmarkModelPathResolver(
 
     public BenchmarkModelResolutionResult Discover(string reference)
     {
+        BenchmarkModelResolutionResult result = DiscoverAnyFormat(reference);
+        BenchmarkModelCandidate[] runnable = [.. result.Candidates.Where(static candidate => !IsGguf(candidate.ModelPath))];
+        if (runnable.Length == result.Candidates.Count)
+        {
+            return result;
+        }
+
+        return runnable.Length == 0
+            ? RefuseGguf(result.RequestedReference, result.ScopeKey)
+            : result with
+            {
+                Candidates = runnable,
+                DefaultCandidateKey = runnable.Any(candidate => candidate.CandidateKey == result.DefaultCandidateKey)
+                    ? result.DefaultCandidateKey
+                    : SelectDefaultCandidateKey(runnable),
+            };
+    }
+
+    private static bool IsGguf(string path) => Path.GetExtension(path).Equals(".gguf", StringComparison.OrdinalIgnoreCase);
+
+    private static BenchmarkModelResolutionResult RefuseGguf(string reference, string scopeKey) =>
+        new(
+            reference,
+            scopeKey,
+            [],
+            null,
+            $"'{reference}' is a GGUF model. It does not run on ONNX Runtime, so it cannot be benchmarked here.");
+
+    private BenchmarkModelResolutionResult DiscoverAnyFormat(string reference)
+    {
         if (string.IsNullOrWhiteSpace(reference))
         {
             return new BenchmarkModelResolutionResult(reference, "empty:", [], null);
@@ -319,14 +349,9 @@ public sealed class BenchmarkModelPathResolver(
             return false;
         }
 
-        if (Path.GetExtension(defaultResolution!.Entry.DefaultBenchmarkEntryPath).Equals(".gguf", StringComparison.OrdinalIgnoreCase))
+        if (IsGguf(defaultResolution!.Entry.DefaultBenchmarkEntryPath))
         {
-            result = new BenchmarkModelResolutionResult(
-                reference,
-                $"manifest:{alias}",
-                [],
-                null,
-                $"Model alias '{alias}' is a GGUF model. It does not run on ONNX Runtime, so it cannot be benchmarked here.");
+            result = RefuseGguf(reference, $"manifest:{alias}");
             return true;
         }
 

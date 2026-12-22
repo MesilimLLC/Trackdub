@@ -10,6 +10,8 @@ internal sealed class FakeSamAudioCppRuntime : ISamAudioCppRuntime
 
     public Exception? OpenFailure { get; init; }
 
+    public Action? Opening { get; init; }
+
     public List<string> OpenedModels { get; } = [];
 
     public List<SamAudioCppSettings> Runs { get; } = [];
@@ -19,6 +21,7 @@ internal sealed class FakeSamAudioCppRuntime : ISamAudioCppRuntime
     public ISamAudioCppSession Open(string modelPath)
     {
         OpenedModels.Add(modelPath);
+        Opening?.Invoke();
         return OpenFailure is null ? new Session(this) : throw OpenFailure;
     }
 

@@ -592,13 +592,13 @@ internal sealed class RuntimePlanFactory
             preferredExecutionProvider);
     }
 
-    internal static string? DescribeUnavailableOnlyProvider(
+    internal static ExecutionProviderAvailability? FindUnavailableOnlyProvider(
         StageRuntimeRequirements requirements,
         BundledModelManifestEntry entry,
         IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities) =>
         ResolveAllowedProviders(requirements, entry) is [var provider] &&
         GetAvailability(providerAvailabilities, provider) is { IsAvailable: false } availability
-            ? availability.Detail ?? $"{provider} is not available on this machine."
+            ? availability
             : null;
 
     private static IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(

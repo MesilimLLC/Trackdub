@@ -196,10 +196,12 @@ slow the first time, most likely while the driver compiles shaders. No figures e
 
 Naming the model skips the memory check. The manifest asks for 8 GB, which leaves room for what else uses the card.
 
-`SamAudioVulkanNativeTests` repeats the check on a real GPU. It is skipped unless `TRACKDUB_AUDIOCPP_DIR`,
-`TRACKDUB_SAM_AUDIO_GGUF_PATH` and `TRACKDUB_SAM_AUDIO_SPEECH_WAV` are set.
+`SamAudioVulkanNativeTests` repeats the check on a real GPU. It is skipped unless `TRACKDUB_AUDIOCPP_DIR` and
+`TRACKDUB_SAM_AUDIO_GGUF_PATH` are set; the separation test also needs `TRACKDUB_SAM_AUDIO_SPEECH_WAV`.
 
 Trackdub uses the first discrete GPU. On a machine with several, set `TRACKDUB_AUDIOCPP_DEVICE` to the device number.
+audio.cpp leaves out GPUs without 16-bit storage and second drivers for the same GPU (for example RADV next to AMDVLK), so
+its numbers can differ from Trackdub's. Separation then stops with a message that names this variable.
 
 Limits:
 

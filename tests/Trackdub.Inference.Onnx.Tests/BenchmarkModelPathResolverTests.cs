@@ -233,6 +233,24 @@ public sealed class BenchmarkModelPathResolverTests
         Assert.Contains("GGUF", result.Error, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_gguf_file_is_refused_when_it_is_named_by_path()
+    {
+        string path = Path.Join(Path.GetTempPath(), $"trackdub-{Guid.NewGuid():N}.gguf");
+        File.WriteAllBytes(path, []);
+        try
+        {
+            BenchmarkModelResolutionResult result = new BenchmarkModelPathResolver(LoadDefaultManifestRegistry(), null).Discover(path);
+
+            Assert.Empty(result.Candidates);
+            Assert.Contains("GGUF", result.Error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static BundledModelManifestRegistry LoadDefaultManifestRegistry()
     {
         Assert.True(

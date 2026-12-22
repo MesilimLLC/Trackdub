@@ -284,6 +284,10 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         return availabilities;
     }
 
+    public Task<ExecutionProviderAvailability?> RecheckAsync(
+        ExecutionProviderKind provider, CancellationToken cancellationToken = default) =>
+        Task.FromResult(provider is ExecutionProviderKind.Vulkan ? ResolveVulkanAvailability() : null);
+
     private ExecutionProviderAvailability ResolveVulkanAvailability() =>
         OnnxRuntimeBuildCapabilities.IsProviderSupportedInThisBuild(ExecutionProviderKind.Vulkan) &&
         _audioCppVulkanReadinessProbe is { } probe
