@@ -1,4 +1,5 @@
 using Trackdub.Domain;
+using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Runtime.Planning;
 
@@ -11,4 +12,13 @@ public static class SmokeVerdictPolicy
             or ExecutionProviderKind.OpenVinoCatalog
             or ExecutionProviderKind.Migraphx
             or ExecutionProviderKind.AmdGpu;
+
+    /// <summary>
+    /// TensorRT-RTX identity for a verdict key, or null when no verdict may be stored or trusted. Only a
+    /// TensorRT-RTX verdict depends on the loaded runtime; other providers keep the bundled identity.
+    /// </summary>
+    public static string? TensorRtRtxIdentityFor(ExecutionProviderKind provider) =>
+        provider is ExecutionProviderKind.TensorRTRtx
+            ? TensorRtRtxProviderConstants.ActiveFingerprintVersion
+            : TensorRtRtxProviderConstants.BundledFingerprintVersion;
 }

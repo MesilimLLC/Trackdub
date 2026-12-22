@@ -47,6 +47,11 @@ public sealed class EpContextCompiler
         string SelectedProvider = "unknown",
         IReadOnlyList<EpContextArtifact.ArtifactFile>? ArtifactFiles = null);
 
+    private static CompileResult UnverifiedRuntime() =>
+        new(false, null, 0,
+            "The version of the loaded TensorRT-RTX runtime could not be verified, so an EP-context compile " +
+            "could not be reused. Use a plugin directory with one matching TensorRT-RTX runtime, then restart Trackdub.");
+
     public async Task<CompileResult> CompileAsync(string sourceModelPath, string epContextPath, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -58,6 +63,11 @@ public sealed class EpContextCompiler
         if (MadladTrtProfiles.GetAotExclusionReason(sourceModelPath) is { } exclusionReason)
         {
             return new CompileResult(false, null, 0, exclusionReason);
+        }
+
+        if (TensorRtRtxProviderConstants.ActiveFingerprintVersion is null)
+        {
+            return UnverifiedRuntime();
         }
 
         // Compiling now would stamp the artifact with the placeholder "unknown" hardware
@@ -86,6 +96,12 @@ public sealed class EpContextCompiler
                 null,
                 0,
                 $"TensorRT RTX plugin registration failed, so EP-context AOT compile is unavailable: {registration.Detail}");
+        }
+
+        // Registering can load a runtime that cannot be verified; the artifact could not be published.
+        if (TensorRtRtxProviderConstants.ActiveFingerprintVersion is null)
+        {
+            return UnverifiedRuntime();
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(epContextPath))!);

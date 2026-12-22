@@ -114,6 +114,13 @@ Portable and per-user installs use the in-app or CLI install paths. A future MSI
 5. Require a GPU device named `NvTensorRTRTXExecutionProvider`.
 6. Session creation appends that device through `SessionOptions.AppendExecutionProvider(env, devices, options)`.
 
+A plugin registered from a directory (override or installed bundle) can carry any TensorRT-RTX version, so
+Trackdub reads the version from the loaded runtime library (`TensorRtRtxDirectoryRegistration`):
+
+- EP-context stamps, TensorRT-RTX smoke verdicts and the runtime cache directory use that version
+  (`ActiveFingerprintVersion`), which equals `BundledFingerprintVersion` when the pinned runtime is loaded.
+- When the version cannot be verified, nothing reusable is stamped, trusted or cached.
+
 TRT RTX must not call Windows ML `ExecutionProvider.TryRegister`, `EnsureAndRegisterCertifiedAsync`, or `SessionOptions.SetEpSelectionPolicy`.
 
 ## Runtime cache

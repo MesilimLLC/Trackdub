@@ -124,6 +124,12 @@ internal static partial class OnnxExecutionSessionFactory
         }
 
         ApplyWslTensorRtRtxCachePolicy(trtOptions, Runtime.Planning.LinuxWsl.IsWsl());
+        if (TensorRtRtxProviderConstants.ActiveFingerprintVersion is null)
+        {
+            // Kernels from an unverified runtime must not persist, even in a cache directory the caller chose.
+            trtOptions["nv_runtime_cache_path"] = string.Empty;
+        }
+
         TensorRtRtxDirectMlInterop.Apply(trtOptions, OperatingSystem.IsWindows());
         ApplyCudaGraphOverride(trtOptions, cudaGraphOverride);
         ApplyWeightStreamingOverride(
@@ -647,10 +653,13 @@ internal static partial class OnnxExecutionSessionFactory
         return merged;
     }
 
-    // TensorRT-RTX runtime caches are not portable across runtime versions, so each pinned
-    // EP ABI + runtime lineage gets its own directory and an upgrade never feeds old kernels in.
+    // TensorRT-RTX runtime caches are not portable across runtime versions, so each EP ABI + loaded
+    // runtime lineage gets its own directory and an upgrade never feeds old kernels in. An empty path
+    // disables the cache, for a runtime whose version could not be verified.
     internal static string ResolveTensorRtRtxRuntimeCachePath() =>
-        Path.Join(ResolveEngineCacheRoot(), "trt-rtx", TensorRtRtxProviderConstants.BundledFingerprintVersion);
+        TensorRtRtxProviderConstants.ActiveFingerprintVersion is { } fingerprint
+            ? Path.Join(ResolveEngineCacheRoot(), "trt-rtx", fingerprint)
+            : string.Empty;
 
     private static string ResolveEngineCacheRoot()
     {
