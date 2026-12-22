@@ -60,16 +60,9 @@ public sealed class MachineHardwareProfileProvider : IHardwareProfileProvider
                         {
                             gpuDescription = desc;
 
-                            object? vramObj = subkey?.GetValue("HardwareInformation.MemorySize")
-                                          ?? subkey?.GetValue("HardwareInformation.qwMemorySize");
-                            dedicatedVramMb = vramObj switch
-                            {
-                                long vramLong => vramLong / (1024 * 1024),
-                                int vramInt => (long)vramInt / (1024 * 1024),
-                                byte[] { Length: 8 } b8 => (long)(BitConverter.ToUInt64(b8, 0) / (1024 * 1024)),
-                                byte[] { Length: 4 } b4 => (long)(BitConverter.ToUInt32(b4, 0) / (1024 * 1024)),
-                                _ => dedicatedVramMb
-                            };
+                            dedicatedVramMb = WindowsRegistryVideoMemory.ResolveMegabytes(
+                                subkey?.GetValue("HardwareInformation.qwMemorySize"),
+                                subkey?.GetValue("HardwareInformation.MemorySize")) ?? dedicatedVramMb;
 
                             // Keep in sync with gpuDescription: both must come from the same
                             // selected adapter, so a later adapter overwrites both together.
