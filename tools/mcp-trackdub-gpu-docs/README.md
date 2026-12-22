@@ -1,12 +1,12 @@
 # Local FastMCP for Trackdub GPU / TensorRT-RTX agent docs (v0).
 #
-# Complements NVIDIA CUDA MCP. Pin: runtime/trt-rtx-ep.manifest.json 0.5.0 (win + linux, TRT-RTX 1.7.1; Linux via LinML.Catalog 0.6.1), cu13.
+# Complements NVIDIA CUDA MCP. Pin: runtime/trt-rtx-ep.manifest.json 0.5.1 (win + linux, TRT-RTX 1.8.1; Linux via LinML.Catalog 0.7.5), cu13.
 
 ## Layout
 
 ```text
 tools/mcp-trackdub-gpu-docs/
-  corpus/manifest.v0.json     # pin + repo-file sources and allowlisted remote URLs (EP ABI 0.5.0, win + linux)
+  corpus/manifest.v0.json     # pin + repo-file sources and allowlisted remote URLs (EP ABI 0.5.1, win + linux)
   src/trackdub_gpu_docs_mcp/  # FastMCP server + keyword search
   .data/chunks/               # ingested remote pages (gitignored)
   pyproject.toml
@@ -62,8 +62,8 @@ Adjust `--directory` to your checkout path.
 
 ## Pin notes
 
-- EP ABI **0.5.0** (win-x64, and linux-x64 via LinML.Catalog), **cu13**, from `NVIDIA/TensorRT-RTX-EP-ABI`
-- Windows bundle libs include `tensorrt_rtx_1_7.dll` (TRT-RTX 1.7.1 lineage); CUDA runtime statically linked
+- EP ABI **0.5.1** (win-x64, and linux-x64 via LinML.Catalog), **cu13**, from `NVIDIA/TensorRT-RTX-EP-ABI`
+- Windows bundle libs include `tensorrt_rtx_1_8.dll` (TRT-RTX 1.8.1 lineage); CUDA runtime statically linked
 - NVIDIA `/latest/` docs may describe newer product releases; do not treat them as the shipped pin
 
 ## Not in v0

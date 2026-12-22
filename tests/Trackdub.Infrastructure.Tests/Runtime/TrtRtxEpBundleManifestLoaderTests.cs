@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Trackdub.Infrastructure.Runtime.TrtRtxEp;
 
 namespace Trackdub.Infrastructure.Tests.Runtime;
@@ -37,6 +38,19 @@ public sealed class TrtRtxEpBundleManifestLoaderTests
             Assert.True(package.SizeBytes > 0);
             Assert.StartsWith("https://", package.ArchiveUrl, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [Fact]
+    public void Windows_required_files_match_the_pinned_runtime_version()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The versioned DLL names are Windows-only.");
+
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(ResolveRepoManifestPath()));
+        Version runtime = Version.Parse(manifest.RootElement.GetProperty("trtRtxRuntimeVersion").GetString()!);
+        string suffix = $"_{runtime.Major}_{runtime.Minor}.dll";
+
+        Assert.Contains($"tensorrt_rtx{suffix}", TrtRtxEpRequiredFiles.RequiredFileNames);
+        Assert.Contains($"tensorrt_onnxparser_rtx{suffix}", TrtRtxEpRequiredFiles.RequiredFileNames);
     }
 
     [Fact]

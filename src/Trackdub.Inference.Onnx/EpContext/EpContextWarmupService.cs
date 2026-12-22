@@ -119,6 +119,11 @@ public sealed class EpContextWarmupService : IEpContextWarmupService
             fingerprint = OnnxExecutionSessionFactory.BuildClassicTensorRtEnvironmentFingerprint();
             engineCacheDirectory = OnnxExecutionSessionFactory.ResolveClassicTensorRtEngineCacheDirectory(fingerprint);
         }
+        else
+        {
+            // Registering the plugin can add a loaded-runtime tag that artifacts are stamped with.
+            fingerprint = EpContextLoadPathResolver.CurrentEnvironmentFingerprint;
+        }
 
         return new EpContextWarmReport(
             engineCacheDirectory,

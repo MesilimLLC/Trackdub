@@ -39,7 +39,7 @@ tensorrt_rtx_1_8.dll
 tensorrt_onnxparser_rtx_1_8.dll
 ```
 
-Linux (v0.5.0 cu13, installed through LinML.Catalog; SONAME symlinks are preserved on extract):
+Linux (v0.5.1 cu13, installed through LinML.Catalog; SONAME symlinks are preserved on extract):
 
 ```text
 libonnxruntime_providers_nv_tensorrt_rtx.so
@@ -58,7 +58,7 @@ Companion libraries such as `tensorrt_plugins.dll` / `libtensorrt_plugins.so` ar
 2. `TRACKDUB_TRT_RTX_EP_DIR`
 3. Default installed bundle under the Trackdub user data root (see below)
 
-If the bundle is missing, use **Install** in Model Manager (downloads v0.5.1 cu13 on Windows; on Linux LinML.Catalog installs its pinned 0.5.0 wheel, persists the studio path, then registers), or run the dev fetch script.
+If the bundle is missing, use **Install** in Model Manager (downloads v0.5.1 cu13 on Windows; on Linux LinML.Catalog installs its pinned 0.5.1 wheel, persists the studio path, then registers), or run the dev fetch script.
 
 ## Fetch script (dev/CI)
 
@@ -74,7 +74,7 @@ Optional `-InstallRoot` or `TRACKDUB_DATA_ROOT` overrides the user data root. Th
 
 Trackdub ships the EP ABI plugin through a pinned manifest, not the Windows ML catalog:
 
-- **Manifest:** `runtime/trt-rtx-ep.manifest.json` (Windows version `0.5.1` / TensorRT-RTX `1.8.0`; Linux packages remain `0.5.0` / `1.7.1` to match LinML.Catalog; CUDA `cu13`, per-RID archive URL + SHA-256 + size).
+- **Manifest:** `runtime/trt-rtx-ep.manifest.json` (Windows version `0.5.1` / TensorRT-RTX `1.8.1`; Linux packages use `0.5.1` / `1.8.1` to match LinML.Catalog 0.7.5; CUDA `cu13`, per-RID archive URL + SHA-256 + size).
 - **Composition copy:** `trt-rtx-ep.manifest.json` next to the app assembly (`Trackdub.Composition` `CopyToOutputDirectory`).
 - **Downloader:** `TrtRtxEpBundleDownloader` verifies checksum/size, extracts required plugin files into `%UserDataRoot%/Providers/trt-rtx/<version>/cu13/<rid>/` (0.5.1 on Windows; Linux stays on its LinML.Catalog runtime).
 - **In-app install:** Model Manager **Install** calls `ITrtRtxEpInstaller` after `NvidiaTensorRtRtx` license acceptance, persists `StudioSettings.TensorRtRtxPluginDirectory`, then registers via `ITensorRtRtxProviderBootstrap`.
@@ -120,11 +120,17 @@ TRT RTX must not call Windows ML `ExecutionProvider.TryRegister`, `EnsureAndRegi
 
 Provider binaries and runtime cache are separate.
 
+On WSL, Trackdub disables the TensorRT-RTX persistent runtime cache, including caller-supplied
+cache paths. With LinML's patched WSL plugin and TensorRT-RTX 1.8.1, a cache populated for a
+different dynamic input shape produced nonfinite outputs on an RTX 5070. Disabling the cache
+avoided that result in the reproduced shape-change test. WSL sessions may take longer to start;
+existing cache files are left on disk and are not read by this path.
+
 Provider bundle (installed by Model Manager or `Fetch-TrtRtxEp.ps1`):
 
 ```text
 %LOCALAPPDATA%\Trackdub\Providers\trt-rtx\0.5.1\cu13\win-x64\   # Windows
-~/.local/share/Trackdub/Providers/trt-rtx/0.5.0/cu13/linux-x64/   # Linux
+~/.local/share/Trackdub/Providers/trt-rtx/0.5.1/cu13/linux-x64/   # Linux
 ```
 
 > Engine caches: TRT-RTX runtime caches live under `EngineCache/trt-rtx/<BundledFingerprintVersion>`, and classic TensorRT engines under `EngineCache/classic-trt/<fingerprint>` (no longer nested inside the TRT-RTX path). Caches written by earlier layouts (flat `EngineCache/NvTensorRTRTX*`, or `EngineCache/trt-rtx/<old-fingerprint>/classic-trt/`) are orphaned on upgrade; the next run rebuilds engines once. Run `trackdub cache clear engines` to reclaim the space.
@@ -294,7 +300,7 @@ dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~TensorRt
 Benchmark smoke on a Windows NVIDIA RTX machine with the plugin bundle available:
 
 ```powershell
-$env:TRACKDUB_TRT_RTX_EP_DIR = "$env:LOCALAPPDATA\Trackdub\Providers\trt-rtx\0.5.0\cu13\win-x64"
+$env:TRACKDUB_TRT_RTX_EP_DIR = "$env:LOCALAPPDATA\Trackdub\Providers\trt-rtx\0.5.1\cu13\win-x64"
 dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model <model-id> --provider trt-rtx --runs 1 --format console
 ```
 
