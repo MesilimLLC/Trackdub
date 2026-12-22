@@ -44,7 +44,7 @@ public static class EpContextArtifact
             $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}";
 
         public bool HasIdentifiedHardware =>
-            !IsUnknown(GpuArchitecture) && !IsUnknown(DriverVersion) && !IsUnknown(OrtRuntimeVersion);
+            !IsUnknown(GpuArchitecture) && !IsUnknown(DriverVersion) && !IsUnknown(TrtRtxEpVersion) && !IsUnknown(OrtRuntimeVersion);
 
         /// <summary>
         /// Validates the compiled artifact's optional external-initializers sidecar identity.
@@ -326,7 +326,7 @@ public static class EpContextArtifact
             SourceSha256: sourceSha256 ?? ComputeSha256(source.FullName),
             GpuArchitecture: gpuArchitecture,
             DriverVersion: driverVersion,
-            TrtRtxEpVersion: TensorRtRtxProviderConstants.BundledFingerprintVersion,
+            TrtRtxEpVersion: TensorRtRtxProviderConstants.ActiveFingerprintVersion,
             ExternalDataLengthBytes: externalData.Exists ? externalData.Length : null,
             ExternalDataLastWriteUtcTicks: externalData.Exists ? externalData.LastWriteTimeUtc.Ticks : null,
             CreatedAtUtc: DateTimeOffset.UtcNow,
@@ -378,7 +378,8 @@ public static class EpContextArtifact
             {
                 throw new InvalidOperationException(
                     "Refusing to publish an EP-context artifact stamped with unidentified hardware " +
-                    $"(architecture '{probeStamp.GpuArchitecture}', driver '{probeStamp.DriverVersion ?? "unknown"}'). " +
+                    $"(architecture '{probeStamp.GpuArchitecture}', driver '{probeStamp.DriverVersion ?? "unknown"}', " +
+                    $"TensorRT-RTX '{probeStamp.TrtRtxEpVersion ?? "unknown"}'). " +
                     "Load the hardware identity (host startup / EP-context warmup) before compiling or capturing.");
             }
         }
@@ -525,7 +526,7 @@ public static class EpContextArtifact
             throw new InvalidOperationException(
                 "Refusing to write an EP-context stamp with unidentified hardware " +
                 $"(architecture '{stamp.GpuArchitecture}', driver '{stamp.DriverVersion ?? "unknown"}', " +
-                $"ORT '{stamp.OrtRuntimeVersion ?? "unknown"}'). " +
+                $"TensorRT-RTX '{stamp.TrtRtxEpVersion ?? "unknown"}', ORT '{stamp.OrtRuntimeVersion ?? "unknown"}'). " +
                 "Load the hardware identity (host startup / EP-context warmup) before stamping.");
         }
 

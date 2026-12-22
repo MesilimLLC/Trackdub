@@ -13,6 +13,7 @@ public interface IExportRenderer
         CancellationToken cancellationToken);
 }
 
+/// <param name="EndSeconds">Where to end the export. When null, it ends with the shorter of the video and the audio.</param>
 public sealed record ExportPlan(
     string SourceMediaPath,
     string DubbedAudioPath,
@@ -24,7 +25,8 @@ public sealed record ExportPlan(
     VideoEncoderPreference VideoEncoder = VideoEncoderPreference.Auto,
     bool RequiresWatermark = false,
     int OutputHeight = 0,
-    string? WatermarkFontPath = null);
+    string? WatermarkFontPath = null,
+    double? EndSeconds = null);
 
 public sealed record ExportRenderResult(
     string OutputPath,
