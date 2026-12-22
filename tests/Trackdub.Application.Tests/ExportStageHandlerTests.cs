@@ -1598,6 +1598,19 @@ public sealed class ExportStageHandlerTests
             ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(Export);
             Assert.Equal("video-ends-early", Assert.Single(exception.Report.Causes).Code);
         }
+
+        if (sourceVideoSeconds > 6d)
+        {
+            // From just after the exported video ends to the tolerance before the cut.
+            (string path, double from, double to) = Assert.Single(mediaProbe.FrameChecks);
+            Assert.Equal(context.MediaAsset.SourceFilePath, path);
+            Assert.Equal(6.03d, from, 6);
+            Assert.Equal(9.5d, to, 6);
+        }
+        else
+        {
+            Assert.Empty(mediaProbe.FrameChecks);
+        }
     }
 
     [Fact]

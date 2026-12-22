@@ -28,7 +28,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private readonly record struct ProbeCacheKey(string Value);
 
-    private readonly record struct VideoPacket(double Start, double Duration);
+    private readonly record struct VideoPacket(double Start, double Decoded, double Duration);
 
     private sealed record VideoTail(double LastFrameSeconds, double EndSeconds, bool HasPacketDurations);
 
@@ -138,11 +138,18 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         double fileStartSeconds = ParseOrDefault(payload.Format!.StartTime, 0d);
         double from = fromSeconds + fileStartSeconds;
         double to = toSeconds + fileStartSeconds;
-        // Packets are stored in decode order and ffprobe stops at the first one past the end of an interval, which can
-        // come before a reordered frame inside it. So the interval stays open.
-        VideoPacket[]? packets = await ReadPacketsAsync(command, video, from, cancellationToken).ConfigureAwait(false);
-        return packets is null ||
-            packets.Any(packet => !double.IsFinite(packet.Start) || (packet.Start >= from && packet.Start < to));
+        // ffprobe ends a time interval at the first packet shown after it, which can be stored before a reordered frame
+        // inside it. So limit the packet count instead, and use that no packet is shown before it is decoded.
+        const int maxPackets = 5000;
+        VideoPacket[]? packets = await ReadPacketsAsync(command, video, from, maxPackets, cancellationToken).ConfigureAwait(false);
+        if (packets is null ||
+            packets.Any(packet => !double.IsFinite(packet.Start) || (packet.Start >= from && packet.Start < to)))
+        {
+            return true;
+        }
+
+        bool hasReadWholeWindow = packets.Length < maxPackets || packets.Any(packet => packet.Decoded >= to);
+        return !hasReadWholeWindow;
     }
 
     private static bool TryGetCachedSnapshot(
@@ -456,7 +463,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         double nearSeconds,
         CancellationToken cancellationToken)
     {
-        VideoPacket[]? packets = (await ReadPacketsAsync(command, video, nearSeconds - 1d, cancellationToken).ConfigureAwait(false))?
+        VideoPacket[]? packets = (await ReadPacketsAsync(command, video, nearSeconds - 1d, null, cancellationToken).ConfigureAwait(false))?
             .Where(static packet => double.IsFinite(packet.Start))
             .OrderBy(static packet => packet.Start)
             .ToArray();
@@ -478,9 +485,11 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         FfprobeCommand command,
         MediaVideoStream video,
         double fromSeconds,
+        int? maxPackets,
         CancellationToken cancellationToken)
     {
         string readFrom = Math.Max(0d, fromSeconds).ToString("0.###", CultureInfo.InvariantCulture);
+        string readLimit = maxPackets is int count ? string.Create(CultureInfo.InvariantCulture, $"+#{count}") : string.Empty;
         ProcessResult result;
         try
         {
@@ -490,8 +499,8 @@ public sealed class FfmpegMediaProbe : IMediaProbe
                     "-v", "quiet",
                     "-print_format", "json",
                     "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
-                    "-read_intervals", $"{readFrom}%",
-                    "-show_entries", "packet=pts_time,duration_time",
+                    "-read_intervals", $"{readFrom}%{readLimit}",
+                    "-show_entries", "packet=pts_time,dts_time,duration_time",
                     command.SourcePath
                 ],
                 cancellationToken,
@@ -520,6 +529,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         return (payload?.Packets ?? [])
             .Select(static packet => new VideoPacket(
                 ParseOrDefault(packet.PresentationTime, double.NaN),
+                ParseOrDefault(packet.DecodeTime, double.NaN),
                 ParseOrDefault(packet.Duration, double.NaN)))
             .ToArray();
     }
@@ -612,6 +622,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private sealed record FfprobePacket(
         [property: JsonPropertyName("pts_time")] string? PresentationTime,
+        [property: JsonPropertyName("dts_time")] string? DecodeTime,
         [property: JsonPropertyName("duration_time")] string? Duration);
 
     private sealed record FfprobePayload(

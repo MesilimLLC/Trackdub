@@ -122,7 +122,7 @@ public sealed class FfmpegMediaProbeTests
 
             Assert.Equal(2, runner.Calls);
             string packetCommand = string.Join(' ', runner.PacketArguments);
-            Assert.Contains("-select_streams 3 -read_intervals 4% -show_entries packet=pts_time,duration_time", packetCommand, StringComparison.Ordinal);
+            Assert.Contains("-select_streams 3 -read_intervals 4% -show_entries packet=pts_time,dts_time,duration_time", packetCommand, StringComparison.Ordinal);
             Assert.Equal(expectedEndSeconds, Assert.Single(snapshot.VideoStreams).EndSeconds);
         }, Metadata, $$"""{"packets":[{{packets}}]}""");
     }
@@ -142,7 +142,7 @@ public sealed class FfmpegMediaProbeTests
         }, payload);
     }
 
-    [Fact]
+    [RequiresFfmpegAndFfprobeFact]
     public async Task ProbeAsync_finds_the_last_shown_frame_of_a_variable_rate_mp4()
     {
         await WithVariableRateMp4Async("lt(t,8)+not(mod(n,30))", 3, async source =>
@@ -159,7 +159,7 @@ public sealed class FfmpegMediaProbeTests
         });
     }
 
-    [Fact]
+    [RequiresFfmpegAndFfprobeFact]
     public async Task HasVideoFramesBetweenAsync_finds_a_frame_stored_after_a_later_one()
     {
         await WithVariableRateMp4Async("lt(t,4)+not(mod(n,60))", 3, async source =>
@@ -184,7 +184,23 @@ public sealed class FfmpegMediaProbeTests
             $$"""{"packets":[{{packets}}]}""");
     }
 
-    [Fact]
+    [Theory]
+    [InlineData("8.6", false)]
+    [InlineData("7.9", true)]
+    public async Task HasVideoFramesBetweenAsync_stops_reading_once_decoding_has_passed_the_window(string lastDecodeTime, bool expected)
+    {
+        const string Metadata = """{"format":{"duration":"99999.0"},"streams":[{"index":0,"codec_type":"video"}]}""";
+        string packets = string.Join(',', Enumerable.Repeat($$"""{"pts_time":"9.0","dts_time":"{{lastDecodeTime}}"}""", 5000));
+        await WithProbeAsync("trackdub-probe-limit-", async (probe, source, runner) =>
+        {
+            Assert.Equal(expected, await probe.HasVideoFramesBetweenAsync(source, 8d, 8.5d, TestContext.Current.CancellationToken));
+            Assert.Contains("8%+#5000", runner.PacketArguments);
+        },
+            Metadata,
+            $$"""{"packets":[{{packets}}]}""");
+    }
+
+    [RequiresFfmpegAndFfprobeFact]
     public async Task ProbeAsync_does_not_stretch_a_short_last_frame_after_a_long_gap()
     {
         await WithVariableRateMp4Async("lt(t,8)+eq(n,240)+eq(n,300)", 0, async source =>

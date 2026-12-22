@@ -29,8 +29,13 @@ public sealed class FakeMediaProbe : IMediaProbe
 
     public bool HasVideoFrames { get; set; } = true;
 
-    public Task<bool> HasVideoFramesBetweenAsync(string sourcePath, double fromSeconds, double toSeconds, CancellationToken cancellationToken) =>
-        Task.FromResult(HasVideoFrames);
+    public List<(string SourcePath, double FromSeconds, double ToSeconds)> FrameChecks { get; } = [];
+
+    public Task<bool> HasVideoFramesBetweenAsync(string sourcePath, double fromSeconds, double toSeconds, CancellationToken cancellationToken)
+    {
+        FrameChecks.Add((sourcePath, fromSeconds, toSeconds));
+        return Task.FromResult(HasVideoFrames);
+    }
 
     public Task<MediaProbeSnapshot> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
     {
