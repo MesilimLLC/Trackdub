@@ -383,7 +383,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         FfprobeStream stream = payload.Streams.First(candidate => candidate.Index == video.Index);
         double fileStartSeconds = ParseOrDefault(payload.Format!.StartTime, 0d);
         double? endSeconds = video.EndSeconds is double reportedEndSeconds
-            ? await ConfirmReportedEndAsync(command, video, reportedEndSeconds, fileStartSeconds, snapshot.DurationSeconds, cancellationToken)
+            ? await ConfirmReportedEndAsync(command, video, stream, reportedEndSeconds, fileStartSeconds, snapshot.DurationSeconds, cancellationToken)
                 .ConfigureAwait(false)
             : await ResolveAmbiguousTagEndAsync(command, video, stream, fileStartSeconds, cancellationToken).ConfigureAwait(false);
         return endSeconds == video.EndSeconds
@@ -395,17 +395,19 @@ public sealed class FfmpegMediaProbe : IMediaProbe
     }
 
     // An MP4 track's duration adds up decode-order packet durations, so with reordered variable-rate frames it can end
-    // seconds before the last frame is shown.
+    // seconds before the last frame is shown. If the video is the longest track, the file's duration is short as well.
     private async Task<double> ConfirmReportedEndAsync(
         FfprobeCommand command,
         MediaVideoStream video,
+        FfprobeStream stream,
         double reportedEndSeconds,
         double fileStartSeconds,
         double fileDurationSeconds,
         CancellationToken cancellationToken)
     {
         const double suspiciousGapSeconds = 0.5d;
-        if (video.DurationSeconds <= 0d || fileDurationSeconds - reportedEndSeconds <= suspiciousGapSeconds)
+        bool mayEndLater = stream.ReorderedFrames > 0 || fileDurationSeconds - reportedEndSeconds > suspiciousGapSeconds;
+        if (video.DurationSeconds <= 0d || !mayEndLater)
         {
             return reportedEndSeconds;
         }
@@ -417,7 +419,9 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return reportedEndSeconds;
         }
 
-        return Math.Max(reportedEndSeconds, tail.EndSeconds - fileStartSeconds);
+        // Without packet durations the tail's end is an estimate; only the last frame's start is certain.
+        double confirmedEndSeconds = tail.HasPacketDurations ? tail.EndSeconds : tail.LastFrameSeconds;
+        return Math.Max(reportedEndSeconds, confirmedEndSeconds - fileStartSeconds);
     }
 
     private async Task<double?> ResolveAmbiguousTagEndAsync(
@@ -478,7 +482,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         return new VideoTail(
             packets[^1].Start,
             packets.Max(packet => packet.Start + (double.IsFinite(packet.Duration) ? packet.Duration : frameSeconds)),
-            double.IsFinite(packets[^1].Duration));
+            packets.All(static packet => double.IsFinite(packet.Duration)));
     }
 
     // Returns null when the packets cannot be read. A time that ffprobe does not know is NaN.
@@ -656,6 +660,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         [property: JsonPropertyName("start_time")] string? StartTime,
         [property: JsonPropertyName("duration")] string? Duration,
         [property: JsonPropertyName("avg_frame_rate")] string? AverageFrameRate,
+        [property: JsonPropertyName("has_b_frames")] int? ReorderedFrames,
         [property: JsonPropertyName("width")] int? Width,
         [property: JsonPropertyName("height")] int? Height,
         [property: JsonPropertyName("pix_fmt")] string? PixelFormat,

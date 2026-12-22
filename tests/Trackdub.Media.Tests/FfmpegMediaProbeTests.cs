@@ -226,7 +226,33 @@ public sealed class FfmpegMediaProbeTests
         });
     }
 
-    private static async Task WithVariableRateMp4Async(string selectedFrames, int reorderedFrames, Func<string, Task> test)
+    [RequiresFfmpegAndFfprobeFact]
+    public async Task ProbeAsync_finds_the_last_shown_frame_when_the_video_is_the_longest_track()
+    {
+        await WithVariableRateMp4Async("lt(t,10)+gt(t,12.9)", 3, async source =>
+        {
+            MediaProbeSnapshot snapshot = await new FfmpegMediaProbe().ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            Assert.True(snapshot.DurationSeconds < 11d, $"File duration was {snapshot.DurationSeconds}.");
+            Assert.InRange(Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 12.9d, 13.1d);
+        }, audioSeconds: 5);
+    }
+
+    [Fact]
+    public async Task ProbeAsync_does_not_extend_the_reported_end_by_an_estimated_frame_duration()
+    {
+        const string Metadata = """{"format":{"start_time":"0.0","duration":"12.0"},"streams":[{"index":0,"codec_type":"video","start_time":"0.0","duration":"10.0","avg_frame_rate":"1/1"}]}""";
+        await WithProbeAsync("trackdub-probe-estimate-", async (probe, source, _) =>
+        {
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            Assert.Equal(10d, Assert.Single(snapshot.VideoStreams).EndSeconds);
+        },
+            Metadata,
+            """{"packets":[{"pts_time":"9.95"}]}""");
+    }
+
+    private static async Task WithVariableRateMp4Async(string selectedFrames, int reorderedFrames, Func<string, Task> test, int audioSeconds = 13)
     {
         string root = Directory.CreateTempSubdirectory("trackdub-probe-vfr-").FullName;
         try
@@ -237,7 +263,7 @@ public sealed class FfmpegMediaProbeTests
             string[][] commands =
             [
                 ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=30:d=13", "-vf", $"select='{selectedFrames}'", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", $"{reorderedFrames}", intermediate],
-                ["-y", "-v", "error", "-i", intermediate, "-f", "lavfi", "-i", "sine=d=13", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", source]
+                ["-y", "-v", "error", "-i", intermediate, "-f", "lavfi", "-i", $"sine=d={audioSeconds}", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", source]
             ];
             foreach (string[] arguments in commands)
             {
