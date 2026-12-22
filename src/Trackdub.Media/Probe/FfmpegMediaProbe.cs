@@ -238,7 +238,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private static MediaProbeSnapshot CreateSnapshot(FfprobePayload payload)
     {
-        double fileStartSeconds = ParseOrDefault(payload.Format!.StartTime, 0d);
+        FfprobeFormat format = payload.Format!;
         IReadOnlyList<MediaAudioStream> audioStreams = payload.Streams
             .Where(static stream => string.Equals(stream.CodecType, "audio", StringComparison.OrdinalIgnoreCase))
             .Select(stream => new MediaAudioStream(
@@ -247,7 +247,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
                 stream.Channels ?? 0,
                 ParseOrDefault(stream.SampleRate, 0),
                 ParseOrDefault(stream.Duration, 0d),
-                ResolveEndSeconds(stream, fileStartSeconds)))
+                ResolveEndSeconds(stream, format)))
             .ToArray();
 
         IReadOnlyList<MediaVideoStream> videoStreams = payload.Streams
@@ -263,7 +263,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
                 stream.ColorSpace,
                 stream.ColorTransfer,
                 stream.ColorPrimaries,
-                ResolveEndSeconds(stream, fileStartSeconds)))
+                ResolveEndSeconds(stream, format)))
             .ToArray();
 
         IReadOnlyList<MediaSubtitleStream> subtitleStreams = payload.Streams
@@ -275,26 +275,34 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             .ToArray();
 
         return new MediaProbeSnapshot(
-            payload.Format.FormatName ?? "unknown",
-            payload.Format.FormatLongName,
-            ParseOrDefault(payload.Format.Duration, 0d),
-            ParseNullableLong(payload.Format.BitRate),
+            format.FormatName ?? "unknown",
+            format.FormatLongName,
+            ParseOrDefault(format.Duration, 0d),
+            ParseNullableLong(format.BitRate),
             audioStreams,
             videoStreams,
             subtitleStreams);
     }
 
-    private static double? ResolveEndSeconds(FfprobeStream stream, double fileStartSeconds)
+    private static double? ResolveEndSeconds(FfprobeStream stream, FfprobeFormat format)
     {
+        double fileStartSeconds = ParseOrDefault(format.StartTime, 0d);
+        double streamStartSeconds = ParseOrDefault(stream.StartTime, fileStartSeconds) - fileStartSeconds;
         double durationSeconds = ParseOrDefault(stream.Duration, 0d);
         if (double.IsFinite(durationSeconds) && durationSeconds > 0d)
         {
-            return ParseOrDefault(stream.StartTime, fileStartSeconds) - fileStartSeconds + durationSeconds;
+            return streamStartSeconds + durationSeconds;
         }
 
-        // Matroska has no per-track duration. ffmpeg writes the track's end timestamp to this tag; mkvmerge writes
-        // its length, which is the same value unless the track starts late.
-        return TryParseDurationTag(stream.Tags?.Duration, out double endSeconds) ? endSeconds : null;
+        if (!TryParseDurationTag(stream.Tags?.Duration, out double tagSeconds))
+        {
+            return null;
+        }
+
+        // Matroska has no per-track duration, only this tag. ffmpeg writes the track's end timestamp to it and
+        // mkvmerge the track's length. mkvmerge's _STATISTICS tags survive an ffmpeg remux, so they cannot tell which.
+        bool isEndTimestamp = format.Tags?.Encoder?.StartsWith("Lavf", StringComparison.Ordinal) == true;
+        return isEndTimestamp ? tagSeconds - fileStartSeconds : streamStartSeconds + tagSeconds;
     }
 
     // The tag has nanosecond digits, which TimeSpan cannot parse.
@@ -386,7 +394,11 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         [property: JsonPropertyName("format_long_name")] string? FormatLongName,
         [property: JsonPropertyName("start_time")] string? StartTime,
         [property: JsonPropertyName("duration")] string? Duration,
-        [property: JsonPropertyName("bit_rate")] string? BitRate);
+        [property: JsonPropertyName("bit_rate")] string? BitRate,
+        [property: JsonPropertyName("tags")] FfprobeFormatTags? Tags);
+
+    private sealed record FfprobeFormatTags(
+        [property: JsonPropertyName("encoder")] string? Encoder);
 
     private sealed record FfprobeStream(
         [property: JsonPropertyName("index")] int Index,
