@@ -578,13 +578,14 @@ public sealed class ExportStageHandler(
             }
 
             // With a variable frame rate the last frame can be held for seconds, and the cut then shortens the track
-            // without losing a frame.
-            const double sameFrameSeconds = 0.1d;
+            // without losing a frame. A frame that starts within the tolerance of the cut is as expendable as elsewhere.
+            // Encoder padding shifts a file's start by about 0.02 s, so skip that much to not find the last frame again.
+            const double startShiftSeconds = 0.03d;
             if (requiredVideoEndSeconds - outputVideoEndSeconds > DurationToleranceSeconds &&
                 !await mediaProbe
                     .HasVideoFramesBetweenAsync(
                         mediaAsset.SourceFilePath,
-                        outputVideoEndSeconds!.Value + sameFrameSeconds,
+                        outputVideoEndSeconds!.Value + startShiftSeconds,
                         requiredVideoEndSeconds!.Value - DurationToleranceSeconds,
                         cancellationToken)
                     .ConfigureAwait(false))

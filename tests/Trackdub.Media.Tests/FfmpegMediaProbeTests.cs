@@ -160,6 +160,31 @@ public sealed class FfmpegMediaProbeTests
     }
 
     [Fact]
+    public async Task HasVideoFramesBetweenAsync_finds_a_frame_stored_after_a_later_one()
+    {
+        await WithVariableRateMp4Async("lt(t,4)+not(mod(n,60))", 3, async source =>
+        {
+            var probe = new FfmpegMediaProbe();
+
+            Assert.True(await probe.HasVideoFramesBetweenAsync(source, 6.1d, 8.25d, TestContext.Current.CancellationToken));
+            Assert.False(await probe.HasVideoFramesBetweenAsync(source, 6.1d, 7.9d, TestContext.Current.CancellationToken));
+        });
+    }
+
+    [Theory]
+    [InlineData("""{"pts_time":"7.0"},{"pts_time":"9.0"}""", false)]
+    [InlineData("""{"pts_time":"7.0"},{"pts_time":"8.2"}""", true)]
+    [InlineData("""{"pts_time":"7.0"},{"dts_time":"8.2"}""", true)]
+    public async Task HasVideoFramesBetweenAsync_only_rules_out_frames_with_known_times(string packets, bool expected)
+    {
+        const string Metadata = """{"format":{"duration":"12.0"},"streams":[{"index":0,"codec_type":"video"}]}""";
+        await WithProbeAsync("trackdub-probe-between-", async (probe, source, _) =>
+            Assert.Equal(expected, await probe.HasVideoFramesBetweenAsync(source, 8d, 8.5d, TestContext.Current.CancellationToken)),
+            Metadata,
+            $$"""{"packets":[{{packets}}]}""");
+    }
+
+    [Fact]
     public async Task ProbeAsync_does_not_stretch_a_short_last_frame_after_a_long_gap()
     {
         await WithVariableRateMp4Async("lt(t,8)+eq(n,240)+eq(n,300)", 0, async source =>
