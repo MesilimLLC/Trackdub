@@ -110,18 +110,69 @@ public sealed class FfmpegMediaProbeTests
 
     [Theory]
     [InlineData("""{"pts_time":"5.000000"},{"pts_time":"6.000000"}""", 7d)]
+    [InlineData("""{"pts_time":"6.000000","duration_time":"N/A"},{"pts_time":"N/A"}""", 7d)]
+    [InlineData("""{"pts_time":"N/A"}""", null)]
     [InlineData("""{"pts_time":"5.000000","duration_time":"1.000000"},{"pts_time":"6.000000","duration_time":"0.500000"}""", 6.5d)]
-    public async Task ProbeAsync_ends_an_unknown_writers_video_after_its_last_packet(string packets, double expectedEndSeconds)
+    public async Task ProbeAsync_ends_an_unknown_writers_video_after_its_last_packet(string packets, double? expectedEndSeconds)
     {
-        // One payload answers both the metadata and the packet call.
-        string payload = $$$"""{"format":{"start_time":"0.0","duration":"12.0"},"streams":[{"index":0,"codec_type":"video","avg_frame_rate":"1/1","start_time":"2.0","tags":{"DURATION":"00:00:05.000000000"}}],"packets":[{{{packets}}}]}""";
+        const string Metadata = """{"format":{"start_time":"0.0","duration":"12.0"},"streams":[{"index":3,"codec_type":"video","avg_frame_rate":"1/1","start_time":"2.0","tags":{"DURATION":"00:00:05.000000000"}}]}""";
         await WithProbeAsync("trackdub-probe-packets-", async (probe, source, runner) =>
         {
             MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
 
             Assert.Equal(2, runner.Calls);
+            string packetCommand = string.Join(' ', runner.PacketArguments);
+            Assert.Contains("-select_streams 3 -read_intervals 4% -show_entries packet=pts_time,duration_time", packetCommand, StringComparison.Ordinal);
+            Assert.Equal(expectedEndSeconds, Assert.Single(snapshot.VideoStreams).EndSeconds);
+        }, Metadata, $$"""{"packets":[{{packets}}]}""");
+    }
+
+    [Theory]
+    [InlineData("00:00:09.000000000", 9d)]
+    [InlineData("00:00:05.000000000", 7d)]
+    [InlineData("00:00:03.000000000", 7d)]
+    public async Task ProbeAsync_picks_the_tag_reading_that_covers_the_last_frame(string tag, double expectedEndSeconds)
+    {
+        string payload = $$$"""{"format":{"start_time":"0.0","duration":"12.0"},"streams":[{"index":0,"codec_type":"video","avg_frame_rate":"1/1","start_time":"2.0","tags":{"DURATION":"{{{tag}}}"}}],"packets":[{"pts_time":"5.0"},{"pts_time":"6.0"}]}""";
+        await WithProbeAsync("trackdub-probe-held-", async (probe, source, _) =>
+        {
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
             Assert.Equal(expectedEndSeconds, Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 6);
         }, payload);
+    }
+
+    [Fact]
+    public async Task ProbeAsync_finds_the_last_shown_frame_of_a_variable_rate_mp4()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-probe-vfr-").FullName;
+        try
+        {
+            string source = Path.Join(root, "vfr.mp4");
+            string intermediate = Path.Join(root, "vfr.mkv");
+            string ffmpeg = new FfmpegToolResolver().ResolveFfmpegPath();
+            string[][] commands =
+            [
+                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=30:d=13", "-vf", "select='lt(t,8)+not(mod(n,30))'", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "3", intermediate],
+                ["-y", "-v", "error", "-i", intermediate, "-f", "lavfi", "-i", "sine=d=13", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", source]
+            ];
+            foreach (string[] arguments in commands)
+            {
+                ProcessResult run = await new ProcessRunner().RunAsync(ffmpeg, arguments, TestContext.Current.CancellationToken);
+                Assert.True(run.ExitCode == 0, run.StandardError);
+            }
+
+            MediaProbeSnapshot snapshot = await new FfmpegMediaProbe().ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            // The last frame is shown at 12 s; the MP4 track duration alone ends well before that.
+            MediaVideoStream video = Assert.Single(snapshot.VideoStreams);
+            Assert.True(video.DurationSeconds < 12d, $"Track duration was {video.DurationSeconds}.");
+            Assert.InRange(video.EndSeconds ?? 0d, 12d, 13.1d);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
@@ -235,7 +286,8 @@ public sealed class FfmpegMediaProbeTests
 
     private static async Task WithProbeAsync(
         string prefix,
-        Func<FfmpegMediaProbe, string, RecordingProbeRunner, Task> test, string payload = ValidPayload)
+        Func<FfmpegMediaProbe, string, RecordingProbeRunner, Task> test, string payload = ValidPayload,
+        string? packetPayload = null)
     {
         string root = Directory.CreateTempSubdirectory(prefix).FullName;
         string source = Path.Join(root, "source.mp4");
@@ -244,7 +296,7 @@ public sealed class FfmpegMediaProbeTests
         File.WriteAllBytes(source, [1, 2, 3]);
         File.WriteAllBytes(ffmpeg, [0]);
         File.WriteAllBytes(ffprobe, [0]);
-        var runner = new RecordingProbeRunner(payload);
+        var runner = new RecordingProbeRunner(payload, packetPayload);
         var probe = new FfmpegMediaProbe(runner, ffmpeg, ffprobe);
         try
         {
@@ -263,9 +315,12 @@ public sealed class FfmpegMediaProbeTests
         {"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","duration":"2.0"},"streams":[{"index":0,"codec_type":"audio","codec_name":"aac","sample_rate":"48000","channels":2},{"index":1,"codec_type":"video","codec_name":"h264","width":640,"height":360,"avg_frame_rate":"30/1"}]}
         """;
 
-    private sealed class RecordingProbeRunner(string output) : IProcessRunner
+    private sealed class RecordingProbeRunner(string output, string? packetOutput = null) : IProcessRunner
     {
         public int Calls { get; private set; }
+
+        public IReadOnlyList<string> PacketArguments { get; private set; } = [];
+
         public Task<ProcessResult> RunAsync(
             string executablePath,
             IReadOnlyList<string> arguments,
@@ -273,6 +328,12 @@ public sealed class FfmpegMediaProbeTests
             ProcessRunOptions? options = null)
         {
             Calls++;
+            if (arguments.Contains("-read_intervals"))
+            {
+                PacketArguments = arguments;
+                return Task.FromResult(new ProcessResult(0, packetOutput ?? output, string.Empty));
+            }
+
             return Task.FromResult(new ProcessResult(0, output, string.Empty));
         }
     }

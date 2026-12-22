@@ -1596,6 +1596,40 @@ public sealed class ExportStageHandlerTests
     }
 
     [Fact]
+    public async Task ExportAsync_accepts_audio_cut_at_the_source_video_end_when_the_file_is_within_tolerance()
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 10d);
+        MediaProbeSnapshot sourceProbe = CreateProbeSnapshot(10d);
+        MediaProbeSnapshot outputProbe = CreateProbeSnapshot(9.6d);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = outputProbe with
+            {
+                AudioStreams = [outputProbe.AudioStreams[0] with { EndSeconds = 9.4d }],
+                VideoStreams = [outputProbe.VideoStreams[0] with { EndSeconds = 9.4d }]
+            }
+        };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
+            sourceProbe with { VideoStreams = [sourceProbe.VideoStreams[0] with { EndSeconds = 9.4d }] };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = 10d },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+
+        ExportStageResult result = await handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "lesson-dub.mp4"), []),
+            TestContext.Current.CancellationToken);
+
+        Assert.Contains(result.Warnings, warning => warning.Contains("ends with the video", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ExportAsync_warns_only_about_the_track_that_ends_first()
     {
         using var temp = new TempDirectory();

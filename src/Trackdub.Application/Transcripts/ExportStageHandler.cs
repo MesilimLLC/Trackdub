@@ -563,8 +563,9 @@ public sealed class ExportStageHandler(
         double? outputVideoEndSeconds = outputProbe.VideoStreams.FirstOrDefault()?.EndSeconds;
         bool isOutputShort = expectedDurationSeconds - outputProbe.DurationSeconds > DurationToleranceSeconds;
         bool isOutputVideoShort = expectedDurationSeconds - outputVideoEndSeconds > DurationToleranceSeconds;
+        bool isOutputAudioShort = expectedDurationSeconds - outputProbe.AudioStreams.FirstOrDefault()?.EndSeconds > DurationToleranceSeconds;
         double? requiredVideoEndSeconds = null;
-        if (isOutputShort || isOutputVideoShort)
+        if (isOutputShort || isOutputVideoShort || isOutputAudioShort)
         {
             MediaProbeSnapshot sourceProbe = await mediaProbe
                 .ProbeAsync(mediaAsset.SourceFilePath, cancellationToken)
@@ -576,7 +577,7 @@ public sealed class ExportStageHandler(
                 requiredVideoEndSeconds = Math.Min(expectedDurationSeconds, sourceVideoEndSeconds!.Value);
             }
 
-            if (isOutputShort && HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > 0d)
+            if ((isOutputShort || isOutputAudioShort) && HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > 0d)
             {
                 expectedDurationSeconds = sourceVideoEndSeconds!.Value;
                 renderResult = renderResult with

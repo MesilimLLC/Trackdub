@@ -28,6 +28,8 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private readonly record struct ProbeCacheKey(string Value);
 
+    private sealed record VideoTail(double LastFrameSeconds, double LastFrameGapSeconds, double EndSeconds, bool HasPacketDurations);
+
     private readonly record struct FfprobeCommand(string FfprobePath, string SourcePath);
 
     private readonly record struct SourceFingerprint(long Length, long WriteTicks)
@@ -99,7 +101,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         var command = new FfprobeCommand(ffprobePath, fullSourcePath);
         ProcessResult result = await RunFfprobeAsync(command, cancellationToken).ConfigureAwait(false);
         FfprobePayload payload = ParsePayload(result);
-        MediaProbeSnapshot snapshot = await ResolveUnknownVideoEndAsync(command, payload, CreateSnapshot(payload), cancellationToken)
+        MediaProbeSnapshot snapshot = await ConfirmVideoEndAsync(command, payload, CreateSnapshot(payload), cancellationToken)
             .ConfigureAwait(false);
 
         // Only cache the snapshot under metadata that still describes the probed bytes; if the
@@ -333,46 +335,104 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             : DurationTagMeaning.Unknown;
     }
 
-    private async Task<MediaProbeSnapshot> ResolveUnknownVideoEndAsync(
+    private async Task<MediaProbeSnapshot> ConfirmVideoEndAsync(
         FfprobeCommand command,
         FfprobePayload payload,
         MediaProbeSnapshot snapshot,
         CancellationToken cancellationToken)
     {
-        if (snapshot.VideoStreams.Count == 0 || snapshot.VideoStreams[0].EndSeconds is not null)
+        if (snapshot.VideoStreams.Count == 0)
         {
             return snapshot;
         }
 
         MediaVideoStream video = snapshot.VideoStreams[0];
         FfprobeStream stream = payload.Streams.First(candidate => candidate.Index == video.Index);
-        if (!TryParseDurationTag(stream.Tags?.Duration, out double tagSeconds))
-        {
-            return snapshot;
-        }
-
-        double? lastPacketEndSeconds = await ReadLastPacketEndAsync(command, video, tagSeconds, cancellationToken)
-            .ConfigureAwait(false);
-        if (lastPacketEndSeconds is null)
-        {
-            return snapshot;
-        }
-
-        double endSeconds = lastPacketEndSeconds.Value - ParseOrDefault(payload.Format!.StartTime, 0d);
-        return snapshot with
-        {
-            VideoStreams = [video with { EndSeconds = endSeconds }, .. snapshot.VideoStreams.Skip(1)]
-        };
+        double fileStartSeconds = ParseOrDefault(payload.Format!.StartTime, 0d);
+        double? endSeconds = video.EndSeconds is double reportedEndSeconds
+            ? await ConfirmReportedEndAsync(command, video, reportedEndSeconds, fileStartSeconds, snapshot.DurationSeconds, cancellationToken)
+                .ConfigureAwait(false)
+            : await ResolveAmbiguousTagEndAsync(command, video, stream, fileStartSeconds, cancellationToken).ConfigureAwait(false);
+        return endSeconds == video.EndSeconds
+            ? snapshot
+            : snapshot with
+            {
+                VideoStreams = [video with { EndSeconds = endSeconds }, .. snapshot.VideoStreams.Skip(1)]
+            };
     }
 
-    private async Task<double?> ReadLastPacketEndAsync(
+    // An MP4 track's duration adds up decode-order packet durations, so with reordered variable-rate frames it can end
+    // seconds before the last frame is shown.
+    private async Task<double> ConfirmReportedEndAsync(
         FfprobeCommand command,
         MediaVideoStream video,
-        double tagSeconds,
+        double reportedEndSeconds,
+        double fileStartSeconds,
+        double fileDurationSeconds,
         CancellationToken cancellationToken)
     {
-        // Under either reading of the tag the track lasts at least this long, so only its tail has to be read.
-        string readFrom = Math.Max(0d, tagSeconds - 1d).ToString("0.###", CultureInfo.InvariantCulture);
+        const double suspiciousGapSeconds = 0.5d;
+        if (video.DurationSeconds <= 0d || fileDurationSeconds - reportedEndSeconds <= suspiciousGapSeconds)
+        {
+            return reportedEndSeconds;
+        }
+
+        VideoTail? tail = await ReadVideoTailAsync(command, video, reportedEndSeconds + fileStartSeconds, cancellationToken)
+            .ConfigureAwait(false);
+        if (tail is null)
+        {
+            return reportedEndSeconds;
+        }
+
+        // The last packet's own duration is equally unreliable here, so assume the last frame lasts as long as the one before it.
+        double shownUntilSeconds = Math.Max(tail.EndSeconds, tail.LastFrameSeconds + tail.LastFrameGapSeconds) - fileStartSeconds;
+        return Math.Max(reportedEndSeconds, Math.Min(shownUntilSeconds, fileDurationSeconds));
+    }
+
+    private async Task<double?> ResolveAmbiguousTagEndAsync(
+        FfprobeCommand command,
+        MediaVideoStream video,
+        FfprobeStream stream,
+        double fileStartSeconds,
+        CancellationToken cancellationToken)
+    {
+        if (!TryParseDurationTag(stream.Tags?.Duration, out double tagSeconds))
+        {
+            return null;
+        }
+
+        // Only the tail has to be read, from the earliest end the tag allows. An end timestamp cannot precede the start.
+        double startSeconds = ParseOrDefault(stream.StartTime, fileStartSeconds);
+        double lengthEndSeconds = startSeconds + tagSeconds;
+        double earliestEndSeconds = tagSeconds > startSeconds ? Math.Min(tagSeconds, lengthEndSeconds) : lengthEndSeconds;
+        VideoTail? tail = await ReadVideoTailAsync(command, video, earliestEndSeconds, cancellationToken).ConfigureAwait(false);
+        if (tail is null)
+        {
+            return null;
+        }
+
+        if (!tail.HasPacketDurations)
+        {
+            // Nothing says how long the last frame is held, but the right reading of the tag cannot end before that frame.
+            foreach (double candidateSeconds in new[] { tagSeconds, lengthEndSeconds })
+            {
+                if (candidateSeconds > tail.LastFrameSeconds)
+                {
+                    return candidateSeconds - fileStartSeconds;
+                }
+            }
+        }
+
+        return tail.EndSeconds - fileStartSeconds;
+    }
+
+    private async Task<VideoTail?> ReadVideoTailAsync(
+        FfprobeCommand command,
+        MediaVideoStream video,
+        double nearSeconds,
+        CancellationToken cancellationToken)
+    {
+        string readFrom = Math.Max(0d, nearSeconds - 1d).ToString("0.###", CultureInfo.InvariantCulture);
         ProcessResult result;
         try
         {
@@ -411,10 +471,23 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return null;
         }
 
-        return payload?.Packets?
-            .Where(static packet => packet.PresentationTime is not null)
-            .Select(packet => (double?)(ParseOrDefault(packet.PresentationTime, 0d) + ParseOrDefault(packet.Duration, frameSeconds)))
-            .Max();
+        // ffprobe leaves an unavailable time out or prints "N/A".
+        (double Start, double Duration)[] packets = (payload?.Packets ?? [])
+            .Select(static packet => (Start: ParseOrDefault(packet.PresentationTime, double.NaN), Duration: ParseOrDefault(packet.Duration, double.NaN)))
+            .Where(static packet => double.IsFinite(packet.Start))
+            .OrderBy(static packet => packet.Start)
+            .ToArray();
+        if (packets.Length == 0)
+        {
+            return null;
+        }
+
+        double lastFrameSeconds = packets[^1].Start;
+        return new VideoTail(
+            lastFrameSeconds,
+            packets.Length > 1 ? lastFrameSeconds - packets[^2].Start : 0d,
+            packets.Max(packet => packet.Start + (double.IsFinite(packet.Duration) ? packet.Duration : frameSeconds)),
+            double.IsFinite(packets[^1].Duration));
     }
 
     // The tag has nanosecond digits, which TimeSpan cannot parse.
