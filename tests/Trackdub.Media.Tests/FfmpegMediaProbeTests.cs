@@ -202,36 +202,45 @@ public sealed class FfmpegMediaProbeTests
     }
 
     [Theory]
-    [InlineData("18.6", false)]
-    [InlineData("17.9", true)]
-    public async Task HasVideoFramesBetweenAsync_stops_reading_once_decoding_has_passed_the_window(string lastDecodeTime, bool expected)
+    [InlineData("""{"pts_time":"17.0"},{"pts_time":"19.0","dts_time":"18.6"}""", "8%28.5", 2)]
+    [InlineData("""{"pts_time":"17.0"},{"pts_time":"19.0","dts_time":"17.9"}""", "8%", 3)]
+    [InlineData("""{"pts_time":"17.0"},{"pts_time":"19.0"}""", "8%", 3)]
+    [InlineData("""{"pts_time":"19.0","dts_time":"18.6"}""", "%", 4)]
+    [InlineData("", "%", 4)]
+    public async Task HasVideoFramesBetweenAsync_reads_more_until_the_packets_cover_the_window(string packets, string lastInterval, int expectedCalls)
     {
-        const string Metadata = """{"format":{"duration":"99999.0"},"streams":[{"index":0,"codec_type":"video"}]}""";
-        string packets = string.Join(',', Enumerable.Repeat($$"""{"pts_time":"19.0","dts_time":"{{lastDecodeTime}}"}""", 4999).Prepend("""{"pts_time":"17.0"}"""));
-        await WithProbeAsync("trackdub-probe-limit-", async (probe, source, runner) =>
+        const string Metadata = """{"format":{"duration":"30.0"},"streams":[{"index":0,"codec_type":"video"}]}""";
+        await WithProbeAsync("trackdub-probe-window-", async (probe, source, runner) =>
         {
-            Assert.Equal(expected, await probe.HasVideoFramesBetweenAsync(source, 18d, 18.5d, TestContext.Current.CancellationToken));
-            Assert.Equal(2, runner.Calls);
-            Assert.Contains("8%+#5000", runner.PacketArguments);
+            Assert.False(await probe.HasVideoFramesBetweenAsync(source, 18d, 18.5d, TestContext.Current.CancellationToken));
+            Assert.Equal(expectedCalls, runner.Calls);
+            Assert.Contains(lastInterval, runner.PacketArguments);
         },
             Metadata,
             $$"""{"packets":[{{packets}}]}""");
     }
 
-    [Theory]
-    [InlineData("""{"pts_time":"19.0"}""")]
-    [InlineData("")]
-    public async Task HasVideoFramesBetweenAsync_reads_from_the_start_when_seeking_lands_after_the_window(string packets)
+    [RequiresFfmpegAndFfprobeFact]
+    public async Task HasVideoFramesBetweenAsync_rules_out_frames_after_thousands_of_packets()
     {
-        const string Metadata = """{"format":{"duration":"30.0"},"streams":[{"index":0,"codec_type":"video"}]}""";
-        await WithProbeAsync("trackdub-probe-late-seek-", async (probe, source, runner) =>
+        string root = Directory.CreateTempSubdirectory("trackdub-probe-dense-").FullName;
+        try
         {
-            Assert.False(await probe.HasVideoFramesBetweenAsync(source, 18d, 18.5d, TestContext.Current.CancellationToken));
-            Assert.Equal(3, runner.Calls);
-            Assert.Contains("%+#5000", runner.PacketArguments);
-        },
-            Metadata,
-            $$"""{"packets":[{{packets}}]}""");
+            string source = Path.Join(root, "source.mp4");
+            ProcessResult run = await new ProcessRunner().RunAsync(
+                new FfmpegToolResolver().ResolveFfmpegPath(),
+                ["-y", "-v", "error", "-f", "lavfi", "-i", "color=s=64x64:r=240:d=42", "-vf", "select='lt(t,33.8)+gte(t,40)'", "-fps_mode", "passthrough", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-g", "2880", source],
+                TestContext.Current.CancellationToken);
+            Assert.True(run.ExitCode == 0, run.StandardError);
+            var probe = new FfmpegMediaProbe();
+
+            Assert.False(await probe.HasVideoFramesBetweenAsync(source, 33.9d, 36.5d, TestContext.Current.CancellationToken));
+            Assert.True(await probe.HasVideoFramesBetweenAsync(source, 33.9d, 40.1d, TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [RequiresFfmpegAndFfprobeFact]

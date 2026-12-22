@@ -1,5 +1,7 @@
 using Trackdub.Contracts;
+using Trackdub.Domain.Media;
 using Trackdub.Media.Muxing;
+using Trackdub.Media.Probe;
 using Trackdub.Media.Process;
 
 namespace Trackdub.Media.Tests;
@@ -30,6 +32,66 @@ public sealed class FfmpegMuxCommandBuilderTests
         Assert.Contains("source_language=en", arguments);
         Assert.Contains("target_language=es", arguments);
         Assert.Contains("+faststart", arguments);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("captions.ass")]
+    public void BuildArguments_ends_the_export_at_a_given_time(string? burnInSubtitlePath)
+    {
+        ExportPlan plan = new(
+            "source.mp4",
+            "dub.wav",
+            "output.mp4",
+            ExportOutputContainer.Mp4,
+            burnInSubtitlePath,
+            SourceLanguage: null,
+            TargetLanguage: null,
+            EndSeconds: 12.3456789d);
+
+        IReadOnlyList<string> arguments = FfmpegMuxCommandBuilder.BuildArguments(plan);
+
+        Assert.Contains("-t 12.345679", string.Join(' ', arguments), StringComparison.Ordinal);
+        Assert.DoesNotContain("-shortest", arguments);
+    }
+
+    [RequiresFfmpegAndFfprobeFact]
+    public async Task RenderAsync_keeps_every_frame_before_the_end_of_the_audio()
+    {
+        const double AudioSeconds = 11.31d;
+        string root = Directory.CreateTempSubdirectory("trackdub-mux-frames-").FullName;
+        try
+        {
+            string source = Path.Join(root, "slides.mp4");
+            string audio = Path.Join(root, "dub.wav");
+            string output = Path.Join(root, "out.mp4");
+            string ffmpeg = new FfmpegToolResolver().ResolveFfmpegPath();
+            string[][] commands =
+            [
+                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=25:d=16", "-vf", "select='lt(t,4)+not(mod(n,20))'", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "0", source],
+                ["-y", "-v", "error", "-f", "lavfi", "-i", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"sine=d={AudioSeconds}"), audio]
+            ];
+            foreach (string[] arguments in commands)
+            {
+                ProcessResult run = await new ProcessRunner().RunAsync(ffmpeg, arguments, TestContext.Current.CancellationToken);
+                Assert.True(run.ExitCode == 0, run.StandardError);
+            }
+
+            await new FfmpegMuxer(new ProcessRunner(), ffmpeg).RenderAsync(
+                new ExportPlan(source, audio, output, ExportOutputContainer.Mp4, BurnInSubtitlePath: null, SourceLanguage: null, TargetLanguage: null, EndSeconds: AudioSeconds),
+                TestContext.Current.CancellationToken);
+
+            // The last slide before the end is shown from 11.2 s to 12 s, and copied video keeps that whole time.
+            var probe = new FfmpegMediaProbe();
+            Assert.True(await probe.HasVideoFramesBetweenAsync(output, 11.1d, 11.3d, TestContext.Current.CancellationToken));
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(output, TestContext.Current.CancellationToken);
+            Assert.Equal(AudioSeconds, Assert.Single(snapshot.AudioStreams).EndSeconds!.Value, 0.1d);
+            Assert.Equal(12d, snapshot.DurationSeconds, 0.1d);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

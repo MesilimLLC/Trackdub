@@ -496,14 +496,12 @@ public sealed class ExportStageHandler(
         }
 
         bool requiresWatermark = exportTierGate?.RequiresWatermark == true;
-        int outputHeight = 0;
-        if (requiresWatermark)
-        {
-            MediaProbeSnapshot sourceProbe = await mediaProbe
-                .ProbeAsync(sourceVideoPath, cancellationToken)
-                .ConfigureAwait(false);
-            outputHeight = sourceProbe.VideoStreams.FirstOrDefault()?.Height ?? 0;
-        }
+        MediaVideoStream? muxedVideo = (await mediaProbe.ProbeAsync(sourceVideoPath, cancellationToken).ConfigureAwait(false))
+            .VideoStreams.FirstOrDefault();
+        int outputHeight = requiresWatermark ? muxedVideo?.Height ?? 0 : 0;
+        double? exportEndSeconds = HasUsableDuration(dubAudio.DurationSeconds) && muxedVideo?.EndSeconds >= dubAudio.DurationSeconds
+            ? dubAudio.DurationSeconds
+            : null;
 
         ExportRenderResult renderResult = await exportRenderer
             .RenderAsync(
@@ -517,7 +515,8 @@ public sealed class ExportStageHandler(
                     currentState.CurrentTranslationRevision?.TargetLanguage ?? currentState.SelectedTranslationTargetLanguage,
                     request.VideoEncoder,
                     RequiresWatermark: requiresWatermark,
-                    OutputHeight: outputHeight),
+                    OutputHeight: outputHeight,
+                    EndSeconds: exportEndSeconds),
                 cancellationToken)
             .ConfigureAwait(false);
         double sourceAudioShortfallSeconds = mediaAsset.DurationSeconds - dubAudio.DurationSeconds;
@@ -612,7 +611,17 @@ public sealed class ExportStageHandler(
             }
         }
 
-        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(mediaAsset, expectedDurationSeconds, requiredVideoEndSeconds, outputProbe);
+        // Copied video can run past the audio: its last frame keeps its full display time, and because it is cut in decoding
+        // order, it can include a source frame that is shown after the audio ends.
+        bool canVideoOutlastAudio = exportEndSeconds is not null &&
+            outputVideoEndSeconds <= muxedVideo?.EndSeconds + DurationToleranceSeconds &&
+            Math.Abs((outputProbe.AudioStreams.FirstOrDefault()?.EndSeconds ?? double.NaN) - expectedDurationSeconds) <= DurationToleranceSeconds;
+        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(
+            mediaAsset,
+            expectedDurationSeconds,
+            requiredVideoEndSeconds,
+            canVideoOutlastAudio,
+            outputProbe);
         if (verificationCauses.Count > 0)
         {
             await FailWithReportAsync(
@@ -946,6 +955,7 @@ public sealed class ExportStageHandler(
         MediaAsset mediaAsset,
         double expectedDurationSeconds,
         double? requiredVideoEndSeconds,
+        bool canVideoOutlastAudio,
         MediaProbeSnapshot outputProbe)
     {
         var causes = new List<ExportFailureCause>();
@@ -968,7 +978,8 @@ public sealed class ExportStageHandler(
         }
 
         double durationDelta = Math.Abs(outputProbe.DurationSeconds - expectedDurationSeconds);
-        if (durationDelta > DurationToleranceSeconds)
+        bool isLongerVideoExpected = canVideoOutlastAudio && outputProbe.DurationSeconds > expectedDurationSeconds;
+        if (durationDelta > DurationToleranceSeconds && !isLongerVideoExpected)
         {
             causes.Add(new ExportFailureCause(
                 "duration-tolerance-exceeded",

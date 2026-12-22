@@ -142,27 +142,29 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         double fileStartSeconds = ParseOrDefault(payload.Format!.StartTime, 0d);
         double from = fromSeconds + fileStartSeconds;
         double to = toSeconds + fileStartSeconds;
-        // ffprobe ends a time interval at the first packet shown after it, which can be stored before a reordered frame
-        // inside it. So limit the packet count instead, and use that no packet is shown before it is decoded.
-        const int maxPackets = 5000;
-        // ffprobe can start reading after the requested time (mostly in MPEG-TS and FLV), which would hide frames. So ask for
-        // an earlier time, and read from the start of the file if the first packet is still shown after the window opens.
-        const double seekMarginSeconds = 10d;
-        VideoPacket[]? packets = await ReadPacketsAsync(command, video, from - seekMarginSeconds, maxPackets, cancellationToken)
-            .ConfigureAwait(false);
-        if (packets is not null && !(packets.Length > 0 && packets[0].Start <= from))
+        // ffprobe can start reading after the requested time (mostly in MPEG-TS and FLV), and it stops at the first packet
+        // shown after the end time, which can be stored before a reordered frame inside the window. So read a wider part,
+        // and rule frames out only if that part covers the window. No packet is shown before it is decoded.
+        const double marginSeconds = 10d;
+        (double? From, double? To)[] reads = [(from - marginSeconds, to + marginSeconds), (from - marginSeconds, null), (null, null)];
+        foreach ((double? readFrom, double? readTo) in reads)
         {
-            packets = await ReadPacketsAsync(command, video, null, maxPackets, cancellationToken).ConfigureAwait(false);
+            VideoPacket[]? packets = await ReadPacketsAsync(command, video, readFrom, readTo, cancellationToken).ConfigureAwait(false);
+            if (packets is null ||
+                packets.Any(packet => !double.IsFinite(packet.Start) || (packet.Start >= from && packet.Start < to)))
+            {
+                return true;
+            }
+
+            bool coversStart = readFrom is null || (packets.Length > 0 && packets[0].Start <= from);
+            bool coversEnd = readTo is null || packets.Any(packet => packet.Decoded >= to);
+            if (coversStart && coversEnd)
+            {
+                return false;
+            }
         }
 
-        if (packets is null ||
-            packets.Any(packet => !double.IsFinite(packet.Start) || (packet.Start >= from && packet.Start < to)))
-        {
-            return true;
-        }
-
-        bool hasReadWholeWindow = packets.Length < maxPackets || packets.Any(packet => packet.Decoded >= to);
-        return !hasReadWholeWindow;
+        return false;
     }
 
     private static bool TryGetCachedSnapshot(
@@ -502,11 +504,12 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         FfprobeCommand command,
         MediaVideoStream video,
         double? fromSeconds,
-        int? maxPackets,
+        double? toSeconds,
         CancellationToken cancellationToken)
     {
-        string readFrom = fromSeconds is double start ? Math.Max(0d, start).ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
-        string readLimit = maxPackets is int count ? string.Create(CultureInfo.InvariantCulture, $"+#{count}") : string.Empty;
+        static string Format(double? seconds) =>
+            seconds is double value ? Math.Max(0d, value).ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
+
         ProcessResult result;
         try
         {
@@ -516,7 +519,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
                     "-v", "quiet",
                     "-print_format", "json",
                     "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
-                    "-read_intervals", $"{readFrom}%{readLimit}",
+                    "-read_intervals", $"{Format(fromSeconds)}%{Format(toSeconds)}",
                     "-show_entries", "packet=pts_time,dts_time,duration_time",
                     command.SourcePath
                 ],
