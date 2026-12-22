@@ -238,6 +238,22 @@ public sealed class LinMlTensorRtRtxBootstrapTests
         Assert.Equal(0, provider.EnsureCalls);
     }
 
+    [Fact]
+    public async Task A_registered_directory_override_is_not_blocked_by_an_outdated_catalog_runtime()
+    {
+        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            provider,
+            licenseAccepted: true,
+            overrideUsable: true,
+            alreadyRegistered: true,
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false));
+
+        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
+
+        Assert.True(result.Succeeded);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]

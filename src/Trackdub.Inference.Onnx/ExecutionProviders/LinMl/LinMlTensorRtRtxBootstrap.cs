@@ -80,12 +80,16 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             return Failure(hardwareBlocker, hardwareDetail);
         }
 
+        string? explicitDirectory = await _explicitPluginDirectory(cancellationToken).ConfigureAwait(false);
+        bool overrideUsable = _isOverrideUsable(explicitDirectory);
+
         // Another bootstrap in this process (for example the DI-wired one using the studio setting)
         // may already have registered the plugin; ORT keeps one registration per EP name.
         if (_isPluginRegistered())
         {
             // ORT cannot replace a registration, so an outdated runtime that is already loaded stays until restart.
             if (allowProviderDownloads
+                && !overrideUsable
                 && _wsl2Plugin.HasOutdatedStockRuntime()
                 && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false))
             {
@@ -101,8 +105,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
                 "TensorRT RTX EP ABI plugin is already registered in this process.");
         }
 
-        string? explicitDirectory = await _explicitPluginDirectory(cancellationToken).ConfigureAwait(false);
-        if (_isOverrideUsable(explicitDirectory))
+        if (overrideUsable)
         {
             return await _directoryBootstrap
                 .EnsureRegisteredAsync(allowProviderDownloads: false, cancellationToken)
