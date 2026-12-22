@@ -9,6 +9,7 @@ using Trackdub.Inference.Onnx.TensorRtRtx;
 namespace Trackdub.Inference.Tests;
 
 [SupportedOSPlatform("linux")]
+[Collection(LinMlTensorRtRtxRegistrationRecordCollection.Name)]
 public sealed class LinMlTensorRtRtxBootstrapTests
 {
     [Fact]
@@ -254,6 +255,74 @@ public sealed class LinMlTensorRtRtxBootstrapTests
         Assert.True(result.Succeeded);
     }
 
+    [Fact]
+    public async Task A_licensed_install_restarts_when_the_loaded_stock_runtime_is_outdated_even_if_a_user_directory_is_now_usable()
+    {
+        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            provider,
+            licenseAccepted: true,
+            overrideUsable: true,
+            alreadyRegistered: true,
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false),
+            recorded: new(LinMlTensorRtRtxRegistrationSource.Stock, StockRuntimeOutdated: true));
+
+        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Restart", result.Detail, StringComparison.Ordinal);
+        Assert.Equal(0, provider.EnsureCalls);
+    }
+
+    [Fact]
+    public async Task A_licensed_install_does_not_restart_for_a_loaded_user_directory_when_the_stock_runtime_on_disk_is_outdated()
+    {
+        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            provider,
+            licenseAccepted: true,
+            alreadyRegistered: true,
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false),
+            recorded: new(LinMlTensorRtRtxRegistrationSource.UserDirectory, StockRuntimeOutdated: false));
+
+        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, provider.EnsureCalls);
+    }
+
+    [Fact]
+    public async Task A_licensed_install_does_not_restart_when_the_loaded_stock_runtime_was_current()
+    {
+        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            provider,
+            licenseAccepted: true,
+            alreadyRegistered: true,
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false),
+            recorded: new(LinMlTensorRtRtxRegistrationSource.Stock, StockRuntimeOutdated: false));
+
+        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, provider.EnsureCalls);
+    }
+
+    [Fact]
+    public async Task A_user_directory_registration_is_recorded_so_later_installs_know_what_is_loaded()
+    {
+        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        var directory = new RecordingBootstrap();
+        LinMlTensorRtRtxBootstrap bootstrap = Make(provider, directoryBootstrap: directory, overrideUsable: true);
+
+        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: false);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(
+            new LinMlTensorRtRtxRegistration(LinMlTensorRtRtxRegistrationSource.UserDirectory, StockRuntimeOutdated: false),
+            LinMlTensorRtRtxRegistrationRecord.Current);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
@@ -323,8 +392,17 @@ public sealed class LinMlTensorRtRtxBootstrapTests
         bool overrideUsable = false,
         ITensorRtRtxProviderBootstrap? directoryBootstrap = null,
         LinMlWsl2TensorRtRtxPlugin? wsl2Plugin = null,
-        bool alreadyRegistered = false) =>
-        new(
+        bool alreadyRegistered = false,
+        LinMlTensorRtRtxRegistration? recorded = null)
+    {
+        // The record is process-wide; each bootstrap starts with the registration the test sets, or none.
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        if (recorded is not null)
+        {
+            LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(recorded);
+        }
+
+        return new(
             new FakeCatalog(provider),
             directoryBootstrap ?? new RecordingBootstrap(),
             static _ => ValueTask.FromResult<string?>(null),
@@ -335,6 +413,7 @@ public sealed class LinMlTensorRtRtxBootstrapTests
             _ => overrideUsable,
             wsl2Plugin ?? LinMlWsl2TensorRtRtxPluginTests.NotWsl(),
             () => alreadyRegistered);
+    }
 
     private sealed class RecordingBootstrap : ITensorRtRtxProviderBootstrap
     {

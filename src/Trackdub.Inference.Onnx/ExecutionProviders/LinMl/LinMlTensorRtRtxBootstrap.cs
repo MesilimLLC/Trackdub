@@ -88,9 +88,15 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         if (_isPluginRegistered())
         {
             // ORT cannot replace a registration, so an outdated runtime that is already loaded stays until restart.
+            // What is loaded is the recorded registration; the override setting or the files on disk now say nothing
+            // about it. Without a record, fall back to the stock runtime unless a usable override is configured.
+            LinMlTensorRtRtxRegistration? registration = LinMlTensorRtRtxRegistrationRecord.Current;
+            bool outdatedStockLoaded = registration is null
+                ? !overrideUsable && _wsl2Plugin.HasOutdatedStockRuntime()
+                : registration.Source is LinMlTensorRtRtxRegistrationSource.Stock && registration.StockRuntimeOutdated;
+
             if (allowProviderDownloads
-                && !overrideUsable
-                && _wsl2Plugin.HasOutdatedStockRuntime()
+                && outdatedStockLoaded
                 && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false))
             {
                 return Failure(
@@ -107,9 +113,16 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
 
         if (overrideUsable)
         {
-            return await _directoryBootstrap
+            TensorRtRtxBootstrapResult directory = await _directoryBootstrap
                 .EnsureRegisteredAsync(allowProviderDownloads: false, cancellationToken)
                 .ConfigureAwait(false);
+            if (directory.Succeeded)
+            {
+                LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
+                    new(LinMlTensorRtRtxRegistrationSource.UserDirectory, StockRuntimeOutdated: false));
+            }
+
+            return directory;
         }
 
         // An explicit install must reach the catalog before the outdated libraries are loaded, or it reports
@@ -153,6 +166,9 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             .ConfigureAwait(false);
         if (catalog.IsReady)
         {
+            // The catalog's stock plugin is the one now registered; its runtime is whatever is on disk after the install.
+            LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
+                new(LinMlTensorRtRtxRegistrationSource.Stock, _wsl2Plugin.HasOutdatedStockRuntime()));
             return new TensorRtRtxBootstrapResult(
                 Succeeded: true,
                 TensorRtRtxProviderIds.PluginEpAbi,

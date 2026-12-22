@@ -5,6 +5,7 @@ using Trackdub.Inference.Onnx.Runtime.Planning;
 namespace Trackdub.Inference.Tests;
 
 [SupportedOSPlatform("linux")]
+[Collection(LinMlTensorRtRtxRegistrationRecordCollection.Name)]
 public sealed class LinMlWsl2TensorRtRtxPluginTests
 {
     private const string Root = "/home/u/.local/linml-deps";
@@ -43,6 +44,29 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
         Assert.Equal([plugin.StockDirectory], calls.LoadedFrom);
         Assert.Equal([("NvTensorRTRTXExecutionProvider", plugin.PatchedLibraryPath)], calls.Registered);
         Assert.True(calls.LoadedBeforeRegister);
+    }
+
+    [Fact]
+    public void A_registration_records_the_stock_runtime_it_loaded()
+    {
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        var calls = new Calls { DevicesAfterRegister = 1 };
+
+        Make(calls, stockCurrent: false).TryRegister();
+
+        Assert.Equal(
+            new LinMlTensorRtRtxRegistration(LinMlTensorRtRtxRegistrationSource.Stock, StockRuntimeOutdated: true),
+            LinMlTensorRtRtxRegistrationRecord.Current);
+    }
+
+    [Fact]
+    public void A_failed_registration_records_nothing()
+    {
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+
+        WslRegistrationFails().TryRegister();
+
+        Assert.Null(LinMlTensorRtRtxRegistrationRecord.Current);
     }
 
     [Fact]
