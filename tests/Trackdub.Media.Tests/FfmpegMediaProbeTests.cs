@@ -59,6 +59,51 @@ public sealed class FfmpegMediaProbeTests
         }, payload);
     }
 
+    // ffmpeg stamps "encoder" itself, so writing the file with a custom one takes a patch of the finished bytes.
+    [RequiresFfmpegAndFfprobeFact]
+    public async Task ProbeAsync_reads_packets_when_the_matroska_writer_is_unknown()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-probe-writer-").FullName;
+        try
+        {
+            string sample = await MediaFixtureFactory.CreateSampleVideoAsync(root, TestContext.Current.CancellationToken);
+            string source = Path.Join(root, "edited.mkv");
+            string ffmpeg = new FfmpegToolResolver().ResolveFfmpegPath();
+            ProcessResult mux = await new ProcessRunner().RunAsync(
+                ffmpeg,
+                ["-y", "-v", "error", "-itsoffset", "2", "-i", sample, "-i", sample, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy", source],
+                TestContext.Current.CancellationToken);
+            Assert.True(mux.ExitCode == 0, mux.StandardError);
+            ReplaceAscii(source, "Lavf", "Edit");
+
+            MediaProbeSnapshot snapshot = await new FfmpegMediaProbe().ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            // 1.25 s of video starting at 2 s.
+            Assert.InRange(Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 3.15d, 3.4d);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static void ReplaceAscii(string path, string oldText, string newText)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        byte[] oldBytes = System.Text.Encoding.ASCII.GetBytes(oldText);
+        byte[] newBytes = System.Text.Encoding.ASCII.GetBytes(newText);
+        Assert.Equal(oldBytes.Length, newBytes.Length);
+        int replaced = 0;
+        for (int offset = bytes.AsSpan().IndexOf(oldBytes); offset >= 0; offset = bytes.AsSpan().IndexOf(oldBytes))
+        {
+            newBytes.CopyTo(bytes, offset);
+            replaced++;
+        }
+
+        Assert.True(replaced > 0);
+        File.WriteAllBytes(path, bytes);
+    }
+
     [Fact]
     public async Task ProbeAsync_reprobes_when_source_stat_changes()
     {

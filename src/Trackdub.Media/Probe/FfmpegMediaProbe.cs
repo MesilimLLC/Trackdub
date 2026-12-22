@@ -99,7 +99,8 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         var command = new FfprobeCommand(ffprobePath, fullSourcePath);
         ProcessResult result = await RunFfprobeAsync(command, cancellationToken).ConfigureAwait(false);
         FfprobePayload payload = ParsePayload(result);
-        var snapshot = CreateSnapshot(payload);
+        MediaProbeSnapshot snapshot = await ResolveUnknownVideoEndAsync(command, payload, CreateSnapshot(payload), cancellationToken)
+            .ConfigureAwait(false);
 
         // Only cache the snapshot under metadata that still describes the probed bytes; if the
         // file changed while ffprobe ran, the key would no longer match its contents.
@@ -299,10 +300,108 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return null;
         }
 
-        // Matroska has no per-track duration, only this tag. ffmpeg writes the track's end timestamp to it and
-        // mkvmerge the track's length. mkvmerge's _STATISTICS tags survive an ffmpeg remux, so they cannot tell which.
-        bool isEndTimestamp = format.Tags?.Encoder?.StartsWith("Lavf", StringComparison.Ordinal) == true;
-        return isEndTimestamp ? tagSeconds - fileStartSeconds : streamStartSeconds + tagSeconds;
+        return ResolveDurationTagMeaning(stream, format) switch
+        {
+            DurationTagMeaning.EndTimestamp => tagSeconds - fileStartSeconds,
+            DurationTagMeaning.TrackLength => streamStartSeconds + tagSeconds,
+            _ => null
+        };
+    }
+
+    // Matroska has no per-track duration, only the DURATION tag. ffmpeg writes the track's end timestamp to it and
+    // mkvmerge the track's length. mkvmerge's _STATISTICS tags survive an ffmpeg remux, so they cannot tell which;
+    // the container's encoder can, unless someone edited it.
+    private static DurationTagMeaning ResolveDurationTagMeaning(FfprobeStream stream, FfprobeFormat format)
+    {
+        string encoder = format.Tags?.Encoder ?? string.Empty;
+        if (encoder.StartsWith("Lavf", StringComparison.Ordinal))
+        {
+            return DurationTagMeaning.EndTimestamp;
+        }
+
+        if (encoder.StartsWith("libebml", StringComparison.Ordinal))
+        {
+            return DurationTagMeaning.TrackLength;
+        }
+
+        // The two readings differ by the track's start timestamp, so for a track that starts at zero either will do.
+        const double negligibleStartSeconds = 0.1d;
+        return Math.Abs(ParseOrDefault(stream.StartTime, 0d)) <= negligibleStartSeconds
+            ? DurationTagMeaning.EndTimestamp
+            : DurationTagMeaning.Unknown;
+    }
+
+    private async Task<MediaProbeSnapshot> ResolveUnknownVideoEndAsync(
+        FfprobeCommand command,
+        FfprobePayload payload,
+        MediaProbeSnapshot snapshot,
+        CancellationToken cancellationToken)
+    {
+        if (snapshot.VideoStreams.Count == 0 || snapshot.VideoStreams[0].EndSeconds is not null)
+        {
+            return snapshot;
+        }
+
+        MediaVideoStream video = snapshot.VideoStreams[0];
+        FfprobeStream stream = payload.Streams.First(candidate => candidate.Index == video.Index);
+        if (!TryParseDurationTag(stream.Tags?.Duration, out double tagSeconds))
+        {
+            return snapshot;
+        }
+
+        double? lastPacketEndSeconds = await ReadLastPacketEndAsync(command, video.Index, tagSeconds, cancellationToken)
+            .ConfigureAwait(false);
+        if (lastPacketEndSeconds is null)
+        {
+            return snapshot;
+        }
+
+        double endSeconds = lastPacketEndSeconds.Value - ParseOrDefault(payload.Format!.StartTime, 0d);
+        return snapshot with
+        {
+            VideoStreams = [video with { EndSeconds = endSeconds }, .. snapshot.VideoStreams.Skip(1)]
+        };
+    }
+
+    private async Task<double?> ReadLastPacketEndAsync(
+        FfprobeCommand command,
+        int streamIndex,
+        double tagSeconds,
+        CancellationToken cancellationToken)
+    {
+        // Under either reading of the tag the track lasts at least this long, so only its tail has to be read.
+        string readFrom = Math.Max(0d, tagSeconds - 1d).ToString("0.###", CultureInfo.InvariantCulture);
+        ProcessResult result;
+        try
+        {
+            result = await processRunner.RunAsync(
+                command.FfprobePath,
+                [
+                    "-v", "quiet",
+                    "-print_format", "json",
+                    "-select_streams", streamIndex.ToString(CultureInfo.InvariantCulture),
+                    "-read_intervals", $"{readFrom}%",
+                    "-show_entries", "packet=pts_time,duration_time",
+                    command.SourcePath
+                ],
+                cancellationToken,
+                ProbeProcessOptions).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return null;
+        }
+
+        if (result.ExitCode != 0)
+        {
+            return null;
+        }
+
+        FfprobePacketPayload? payload = JsonSerializer.Deserialize<FfprobePacketPayload>(result.StandardOutput, JsonOptions);
+        return payload?.Packets?
+            .Where(static packet => packet.PresentationTime is not null)
+            .Select(static packet => (double?)(ParseOrDefault(packet.PresentationTime, 0d) + ParseOrDefault(packet.Duration, 0d)))
+            .Max();
     }
 
     // The tag has nanosecond digits, which TimeSpan cannot parse.
@@ -378,6 +477,20 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         frameRate = result;
         return true;
     }
+
+    private enum DurationTagMeaning
+    {
+        Unknown,
+        EndTimestamp,
+        TrackLength
+    }
+
+    private sealed record FfprobePacketPayload(
+        [property: JsonPropertyName("packets")] IReadOnlyList<FfprobePacket>? Packets);
+
+    private sealed record FfprobePacket(
+        [property: JsonPropertyName("pts_time")] string? PresentationTime,
+        [property: JsonPropertyName("duration_time")] string? Duration);
 
     private sealed record FfprobePayload(
         [property: JsonPropertyName("format")] FfprobeFormat? Format,
