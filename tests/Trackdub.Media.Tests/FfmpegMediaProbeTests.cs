@@ -159,6 +159,21 @@ public sealed class FfmpegMediaProbeTests
         });
     }
 
+    [Fact]
+    public async Task ProbeAsync_reads_the_whole_track_when_the_tag_is_before_its_start()
+    {
+        const string Metadata = """{"format":{"start_time":"0.0","duration":"20.0"},"streams":[{"index":0,"codec_type":"video","start_time":"10.0","tags":{"DURATION":"00:00:05.000000000"}}]}""";
+        await WithProbeAsync("trackdub-probe-early-tag-", async (probe, source, runner) =>
+        {
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            Assert.Equal(12.5d, Assert.Single(snapshot.VideoStreams).EndSeconds);
+            Assert.Contains("9%", runner.PacketArguments);
+        },
+            Metadata,
+            """{"packets":[{"pts_time":"12.0","duration_time":"0.5"}]}""");
+    }
+
     [RequiresFfmpegAndFfprobeFact]
     public async Task HasVideoFramesBetweenAsync_finds_a_frame_stored_after_a_later_one()
     {

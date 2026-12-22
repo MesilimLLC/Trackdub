@@ -1648,6 +1648,39 @@ public sealed class ExportStageHandlerTests
     }
 
     [Fact]
+    public async Task ExportAsync_does_not_blame_the_source_video_for_audio_that_ends_before_the_exported_video()
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 10d);
+        MediaProbeSnapshot probe = CreateProbeSnapshot(10d);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = probe with
+            {
+                AudioStreams = [probe.AudioStreams[0] with { EndSeconds = 9.1d }],
+                VideoStreams = [probe.VideoStreams[0] with { EndSeconds = 10d }]
+            }
+        };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
+            probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = 9.55d }] };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer { SourceAudioDurationSeconds = 10d },
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+
+        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() => handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "lesson-dub.mp4"), []),
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal("audio-ends-early", Assert.Single(exception.Report.Causes).Code);
+    }
+
+    [Fact]
     public async Task ExportAsync_warns_only_about_the_track_that_ends_first()
     {
         using var temp = new TempDirectory();

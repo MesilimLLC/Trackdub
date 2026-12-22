@@ -432,10 +432,11 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return null;
         }
 
-        // Only the tail has to be read, from the earliest end the tag allows. An end timestamp cannot precede the start.
+        // Only the tail has to be read, from the earliest end the tag allows. A tag before the start can only be a length,
+        // which makes the track shorter than its start time, so then read all of it.
         double startSeconds = ParseOrDefault(stream.StartTime, fileStartSeconds);
         double lengthEndSeconds = startSeconds + tagSeconds;
-        double earliestEndSeconds = tagSeconds > startSeconds ? Math.Min(tagSeconds, lengthEndSeconds) : lengthEndSeconds;
+        double earliestEndSeconds = tagSeconds > startSeconds ? Math.Min(tagSeconds, lengthEndSeconds) : startSeconds;
         VideoTail? tail = await ReadVideoTailAsync(command, video, earliestEndSeconds, cancellationToken).ConfigureAwait(false);
         if (tail is null)
         {

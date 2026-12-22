@@ -593,7 +593,10 @@ public sealed class ExportStageHandler(
                 requiredVideoEndSeconds = null;
             }
 
-            if ((isOutputShort || isOutputAudioShort) && HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > 0d)
+            // Audio that stops well before the exported video was not cut by the video.
+            bool isAudioCutByVideo = isOutputAudioShort &&
+                outputVideoEndSeconds - outputProbe.AudioStreams.FirstOrDefault()?.EndSeconds <= DurationToleranceSeconds;
+            if ((isOutputShort || isAudioCutByVideo) && HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > 0d)
             {
                 expectedDurationSeconds = sourceVideoEndSeconds!.Value;
                 renderResult = renderResult with
