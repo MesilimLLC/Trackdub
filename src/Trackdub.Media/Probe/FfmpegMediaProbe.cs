@@ -349,7 +349,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return snapshot;
         }
 
-        double? lastPacketEndSeconds = await ReadLastPacketEndAsync(command, video.Index, tagSeconds, cancellationToken)
+        double? lastPacketEndSeconds = await ReadLastPacketEndAsync(command, video, tagSeconds, cancellationToken)
             .ConfigureAwait(false);
         if (lastPacketEndSeconds is null)
         {
@@ -365,7 +365,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private async Task<double?> ReadLastPacketEndAsync(
         FfprobeCommand command,
-        int streamIndex,
+        MediaVideoStream video,
         double tagSeconds,
         CancellationToken cancellationToken)
     {
@@ -379,7 +379,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
                 [
                     "-v", "quiet",
                     "-print_format", "json",
-                    "-select_streams", streamIndex.ToString(CultureInfo.InvariantCulture),
+                    "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
                     "-read_intervals", $"{readFrom}%",
                     "-show_entries", "packet=pts_time,duration_time",
                     command.SourcePath
@@ -397,10 +397,12 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return null;
         }
 
+        // Matroska packets carry no duration unless the writer set one.
+        double frameSeconds = double.IsFinite(video.FrameRate) && video.FrameRate > 0d ? 1d / video.FrameRate : 0d;
         FfprobePacketPayload? payload = JsonSerializer.Deserialize<FfprobePacketPayload>(result.StandardOutput, JsonOptions);
         return payload?.Packets?
             .Where(static packet => packet.PresentationTime is not null)
-            .Select(static packet => (double?)(ParseOrDefault(packet.PresentationTime, 0d) + ParseOrDefault(packet.Duration, 0d)))
+            .Select(packet => (double?)(ParseOrDefault(packet.PresentationTime, 0d) + ParseOrDefault(packet.Duration, frameSeconds)))
             .Max();
     }
 

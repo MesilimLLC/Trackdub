@@ -106,6 +106,22 @@ public sealed class FfmpegMediaProbeTests
         File.WriteAllBytes(path, bytes);
     }
 
+    [Theory]
+    [InlineData("""{"pts_time":"5.000000"},{"pts_time":"6.000000"}""", 7d)]
+    [InlineData("""{"pts_time":"5.000000","duration_time":"1.000000"},{"pts_time":"6.000000","duration_time":"0.500000"}""", 6.5d)]
+    public async Task ProbeAsync_ends_an_unknown_writers_video_after_its_last_packet(string packets, double expectedEndSeconds)
+    {
+        // One payload answers both the metadata and the packet call.
+        string payload = $$$"""{"format":{"start_time":"0.0","duration":"12.0"},"streams":[{"index":0,"codec_type":"video","avg_frame_rate":"1/1","start_time":"2.0","tags":{"DURATION":"00:00:05.000000000"}}],"packets":[{{{packets}}}]}""";
+        await WithProbeAsync("trackdub-probe-packets-", async (probe, source, runner) =>
+        {
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            Assert.Equal(2, runner.Calls);
+            Assert.Equal(expectedEndSeconds, Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 6);
+        }, payload);
+    }
+
     [Fact]
     public async Task ProbeAsync_reprobes_when_source_stat_changes()
     {
