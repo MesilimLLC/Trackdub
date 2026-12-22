@@ -1172,7 +1172,7 @@ async function entireSetup(ctx: any) {
   function enqueueEvent(event: any) {
     const sessionID: string | undefined = event?.data?.sessionID
     if (event?.type === "location.shutdown") {
-      const all = Promise.all([...eventQueues.values()])
+      const all = Promise.all(eventQueues.values())
       eventQueues.set("", all.then(() => runEvent(event)))
       return
     }

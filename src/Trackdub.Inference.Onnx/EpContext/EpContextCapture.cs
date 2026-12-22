@@ -191,7 +191,7 @@ internal static class EpContextCapture
         {
             Trace.TraceWarning(
                 "EP-context capture deferred for '{0}': hardware identity is not available " +
-                "(GPU architecture, driver version, or host ORT version is unknown).",
+                "(GPU architecture, driver version, TensorRT-RTX runtime version, or host ORT version is unknown).",
                 sourceModelPath);
             return;
         }
