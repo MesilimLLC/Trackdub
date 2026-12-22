@@ -145,7 +145,16 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         // ffprobe ends a time interval at the first packet shown after it, which can be stored before a reordered frame
         // inside it. So limit the packet count instead, and use that no packet is shown before it is decoded.
         const int maxPackets = 5000;
-        VideoPacket[]? packets = await ReadPacketsAsync(command, video, from, maxPackets, cancellationToken).ConfigureAwait(false);
+        // ffprobe can start reading after the requested time (mostly in MPEG-TS and FLV), which would hide frames. So ask for
+        // an earlier time, and read from the start of the file if the first packet is still shown after the window opens.
+        const double seekMarginSeconds = 10d;
+        VideoPacket[]? packets = await ReadPacketsAsync(command, video, from - seekMarginSeconds, maxPackets, cancellationToken)
+            .ConfigureAwait(false);
+        if (packets is not null && !(packets.Length > 0 && packets[0].Start <= from))
+        {
+            packets = await ReadPacketsAsync(command, video, null, maxPackets, cancellationToken).ConfigureAwait(false);
+        }
+
         if (packets is null ||
             packets.Any(packet => !double.IsFinite(packet.Start) || (packet.Start >= from && packet.Start < to)))
         {
@@ -492,11 +501,11 @@ public sealed class FfmpegMediaProbe : IMediaProbe
     private async Task<VideoPacket[]?> ReadPacketsAsync(
         FfprobeCommand command,
         MediaVideoStream video,
-        double fromSeconds,
+        double? fromSeconds,
         int? maxPackets,
         CancellationToken cancellationToken)
     {
-        string readFrom = Math.Max(0d, fromSeconds).ToString("0.###", CultureInfo.InvariantCulture);
+        string readFrom = fromSeconds is double start ? Math.Max(0d, start).ToString("0.###", CultureInfo.InvariantCulture) : string.Empty;
         string readLimit = maxPackets is int count ? string.Create(CultureInfo.InvariantCulture, $"+#{count}") : string.Empty;
         ProcessResult result;
         try
