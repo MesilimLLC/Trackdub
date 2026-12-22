@@ -30,9 +30,14 @@ public sealed class VulkanDevicesTests
     public void The_first_device_is_used_when_ggml_is_told_which_devices_to_show() =>
         Assert.Equal(new VulkanDeviceChoice(0, null), VulkanDevices.Choose([Integrated, Discrete], null, "1"));
 
+    [Fact]
+    public void An_override_is_kept_when_ggml_is_told_which_devices_to_show() =>
+        Assert.Equal(new VulkanDeviceChoice(3, null), VulkanDevices.Choose([Integrated, Discrete], "3", "0,1,2,3"));
+
     [Theory]
     [InlineData("-1")]
     [InlineData("first")]
+    [InlineData("2")]
     public void An_unusable_override_is_ignored(string value) =>
         Assert.Equal(1, VulkanDevices.Choose([Integrated, Discrete], value, null)!.Index);
 

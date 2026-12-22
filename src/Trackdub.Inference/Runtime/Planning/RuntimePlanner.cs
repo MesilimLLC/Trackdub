@@ -131,8 +131,25 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
 
         return request.NormalizedPreferredModelVariantAlias is string preferredVariantAlias
             ? await ResolveWithoutPreferredVariantAsync(context, snapshot.CacheKey, preferredVariantAlias, cancellationToken).ConfigureAwait(false)
-            : BlockedNoCompatibleVariant(request, DescribeNoCompatibleVariant(request, requirements));
+            : BlockedByOnlyProvider(request, requirements, snapshot, planEntries)
+                ?? BlockedNoCompatibleVariant(request, DescribeNoCompatibleVariant(request, requirements));
     }
+
+    /// <summary>
+    /// A model whose engine family has a single provider fails for that provider's reason, for example a runtime that is
+    /// not installed. "No compatible variant" would send the user to import a model they already have.
+    /// </summary>
+    private StageRuntimePlan? BlockedByOnlyProvider(
+        StageRuntimePlanningRequest request,
+        StageRuntimeRequirements requirements,
+        PlanningSnapshot snapshot,
+        RankedManifestEntry[] planEntries) =>
+        planEntries is [{ Entry: var entry }] &&
+        RuntimePlanFactory.DescribeUnavailableOnlyProvider(requirements, entry, snapshot.ProviderAvailabilities) is string detail
+            ? StampRequirePreferred(
+                planFactory.CreateBlockedPlan(request.Stage, new RuntimePlanFallback(RuntimePlanFallbackCode.ProviderUnavailable, detail)),
+                request.RequirePreferredExecutionProvider)
+            : null;
 
     private async Task<PlanningSnapshot> CaptureSnapshotAsync(
         StageRuntimePlanningRequest request,

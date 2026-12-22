@@ -12,6 +12,7 @@ public interface IAudioCppVulkanReadinessProbe
 
 /// <summary>
 /// Ready only when a GPU is visible to Vulkan and the installed library loads with a supported ABI. It never downloads.
+/// The C API cannot list a build's backends, so a build without Vulkan is only found out when a session is opened.
 /// </summary>
 public sealed class AudioCppVulkanReadinessProbe : IAudioCppVulkanReadinessProbe
 {
@@ -22,25 +23,25 @@ public sealed class AudioCppVulkanReadinessProbe : IAudioCppVulkanReadinessProbe
     internal static IReadOnlyList<string> EngineFamilies { get; } = [SamAudioVulkanStemSeparationEngine.EngineFamilyName];
 
     private readonly AudioCppLibraryLocator locator;
-    private readonly Func<IReadOnlyList<VulkanDevice>> enumerateDevices;
+    private readonly Func<VulkanDeviceChoice?> chooseDevice;
     private readonly Func<string, string> loadVersion;
 
     /// <param name="managedDirectory">Component directory the library is installed in when no override is set.</param>
     public AudioCppVulkanReadinessProbe(string? managedDirectory)
         : this(
             AudioCppLibraryLocator.FromEnvironment(managedDirectory),
-            VulkanDevices.Enumerate,
+            static () => VulkanDevices.Choose(VulkanDevices.Enumerate()),
             static path => AudioCppNative.Load(path).BuildVersion)
     {
     }
 
     internal AudioCppVulkanReadinessProbe(
         AudioCppLibraryLocator locator,
-        Func<IReadOnlyList<VulkanDevice>> enumerateDevices,
+        Func<VulkanDeviceChoice?> chooseDevice,
         Func<string, string> loadVersion)
     {
         this.locator = locator;
-        this.enumerateDevices = enumerateDevices;
+        this.chooseDevice = chooseDevice;
         this.loadVersion = loadVersion;
     }
 
@@ -51,7 +52,7 @@ public sealed class AudioCppVulkanReadinessProbe : IAudioCppVulkanReadinessProbe
             return Unavailable(locator.DescribeMissing());
         }
 
-        if (VulkanDevices.Choose(enumerateDevices()) is not { } device)
+        if (chooseDevice() is not { } device)
         {
             return Unavailable("No Vulkan GPU was found. Install the GPU vendor's current driver.");
         }
@@ -62,7 +63,8 @@ public sealed class AudioCppVulkanReadinessProbe : IAudioCppVulkanReadinessProbe
             return new ExecutionProviderAvailability(
                 ExecutionProviderKind.Vulkan,
                 true,
-                $"audio.cpp {version} can use Vulkan on {device.ExpectedName ?? $"device {device.Index}"}.",
+                $"audio.cpp {version} is installed and Vulkan sees {device.ExpectedName ?? $"device {device.Index}"}. " +
+                "The first run checks that this build supports Vulkan.",
                 EngineFamilies);
         }
         catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException or NotSupportedException)

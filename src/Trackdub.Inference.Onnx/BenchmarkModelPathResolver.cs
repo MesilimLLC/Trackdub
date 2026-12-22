@@ -319,6 +319,17 @@ public sealed class BenchmarkModelPathResolver(
             return false;
         }
 
+        if (Path.GetExtension(defaultResolution!.Entry.DefaultBenchmarkEntryPath).Equals(".gguf", StringComparison.OrdinalIgnoreCase))
+        {
+            result = new BenchmarkModelResolutionResult(
+                reference,
+                $"manifest:{alias}",
+                [],
+                null,
+                $"Model alias '{alias}' is a GGUF model. It does not run on ONNX Runtime, so it cannot be benchmarked here.");
+            return true;
+        }
+
         var candidates = new List<BenchmarkModelCandidate>();
         string manifestCandidateRootDirectory = ResolveManifestCandidateRootDirectory(defaultResolution!.Entry);
         if (File.Exists(defaultResolution.Entry.DefaultBenchmarkEntryPath))

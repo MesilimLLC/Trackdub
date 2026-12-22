@@ -224,6 +224,15 @@ public sealed class BenchmarkModelPathResolverTests
         }
     }
 
+    [Fact]
+    public void A_gguf_model_is_refused_instead_of_being_given_to_onnx_runtime()
+    {
+        BenchmarkModelResolutionResult result = new BenchmarkModelPathResolver(LoadDefaultManifestRegistry(), null).Discover("sam-audio-vulkan");
+
+        Assert.Empty(result.Candidates);
+        Assert.Contains("GGUF", result.Error, StringComparison.Ordinal);
+    }
+
     private static BundledModelManifestRegistry LoadDefaultManifestRegistry()
     {
         Assert.True(

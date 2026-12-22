@@ -122,6 +122,12 @@ internal sealed class SamAudioCppRuntime(AudioCppLibraryLocator locator) : ISamA
             }
 
             DeviceDescription = AudioCppNative.Text(description);
+            if (index != device.Index)
+            {
+                throw new InvalidOperationException(
+                    $"audio.cpp ran SAM-Audio on Vulkan device {index} '{DeviceDescription}' instead of device {device.Index}.");
+            }
+
             if (device.ExpectedName is { } expected && !string.Equals(expected, DeviceDescription, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(

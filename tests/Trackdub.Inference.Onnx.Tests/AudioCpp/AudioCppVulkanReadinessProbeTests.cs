@@ -74,7 +74,10 @@ public sealed class AudioCppVulkanReadinessProbeTests : IDisposable
         InstallLibrary();
         string empty = Directory.CreateDirectory(Path.Join(directory, "override")).FullName;
 
-        Assert.Null(new AudioCppLibraryLocator(directory, empty).Find());
+        AudioCppLibraryLocator locator = new(directory, empty);
+
+        Assert.Null(locator.Find());
+        Assert.Contains($"'{empty}'", locator.DescribeMissing(), StringComparison.Ordinal);
     }
 
     private void InstallLibrary(params string[] subdirectories)
@@ -84,5 +87,5 @@ public sealed class AudioCppVulkanReadinessProbeTests : IDisposable
     }
 
     private ExecutionProviderAvailability Probe(IReadOnlyList<VulkanDevice> devices, Func<string, string> loadVersion) =>
-        new AudioCppVulkanReadinessProbe(new AudioCppLibraryLocator(directory, null), () => devices, loadVersion).Probe();
+        new AudioCppVulkanReadinessProbe(new AudioCppLibraryLocator(directory, null), () => VulkanDevices.Choose(devices, null, null), loadVersion).Probe();
 }

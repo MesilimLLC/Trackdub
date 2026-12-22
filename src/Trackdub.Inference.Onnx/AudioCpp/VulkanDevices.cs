@@ -25,6 +25,9 @@ internal static class VulkanDevices
     private const int InstanceCreateInfoType = 1;
     private const int Success = 0;
 
+    /// <summary>A success code: the device list changed between the two calls.</summary>
+    private const int Incomplete = 5;
+
     // VkPhysicalDeviceProperties: five 32-bit fields with deviceType last, then char deviceName[256]. The whole struct is
     // 824 bytes on 64-bit targets.
     private const int DeviceTypeOffset = 16;
@@ -85,12 +88,14 @@ internal static class VulkanDevices
             return null;
         }
 
-        if (int.TryParse(deviceOverride, out int index) && index >= 0)
+        // A list made by GGML_VK_VISIBLE_DEVICES has its own length, so only audio.cpp can judge an index into it.
+        bool listReplaced = !string.IsNullOrWhiteSpace(visibleDevices);
+        if (int.TryParse(deviceOverride, out int index) && index >= 0 && (listReplaced || index < gpus.Length))
         {
             return new VulkanDeviceChoice(index, ExpectedName: null);
         }
 
-        if (!string.IsNullOrWhiteSpace(visibleDevices))
+        if (listReplaced)
         {
             return new VulkanDeviceChoice(0, ExpectedName: null);
         }
@@ -128,7 +133,7 @@ internal static class VulkanDevices
             }
 
             nint[] handles = new nint[count];
-            if (enumerate(instance, ref count, handles) != Success)
+            if (enumerate(instance, ref count, handles) is not (Success or Incomplete))
             {
                 return [];
             }

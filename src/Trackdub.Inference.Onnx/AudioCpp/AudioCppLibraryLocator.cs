@@ -36,6 +36,9 @@ internal sealed class AudioCppLibraryLocator(string? managedDirectory, string? o
     }
 
     public string DescribeMissing() =>
-        $"The audio.cpp library ({LibraryFileName}, Vulkan build) is not installed. Extract the audio.cpp Vulkan library " +
-        $"archive to '{managedDirectory ?? "a folder"}' or point {DirectoryVariable} at it.";
+        string.IsNullOrWhiteSpace(overrideDirectory)
+            ? $"The audio.cpp library ({LibraryFileName}, Vulkan build) is not installed. Extract the audio.cpp Vulkan library " +
+              $"archive to '{managedDirectory ?? "a folder"}' or point {DirectoryVariable} at it."
+            : $"{DirectoryVariable} is set to '{overrideDirectory}', which has no audio.cpp library ({LibraryFileName}, Vulkan " +
+              "build). Extract the audio.cpp Vulkan library archive there, or clear the variable.";
 }

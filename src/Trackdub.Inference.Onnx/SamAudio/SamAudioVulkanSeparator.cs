@@ -4,14 +4,23 @@ using Trackdub.Inference.Onnx.AudioCpp;
 namespace Trackdub.Inference.Onnx.SamAudio;
 
 /// <summary>
-/// Runs SAM-Audio on audio.cpp's Vulkan backend, with the same windows, crossfade, prompt and step count as the ONNX
-/// lane. The model downmixes its input, so each channel is separated on its own to keep a stereo bed. The model is
+/// Runs SAM-Audio on audio.cpp's Vulkan backend, with the same crossfade, prompt and step count as the ONNX lane but
+/// shorter windows. The model downmixes its input, so each channel is separated on its own to keep a stereo bed. The model is
 /// loaded for one job and freed afterwards, because it is outside the ONNX session pool and its memory accounting.
 /// </summary>
 internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISamAudioSeparator
 {
     /// <summary>The ONNX export has this prompt's embedding baked in.</summary>
     internal const string Prompt = "speech";
+
+    /// <summary>
+    /// audio.cpp decodes a window in one piece, which takes about 300 MB per second of audio: the ONNX lane's 30 s windows
+    /// ran out of memory on a 12 GB card. 8 s peaks at about 4.8 GB in total, within reach of an 8 GB card, and scored
+    /// within 0.4 dB of 20 s windows.
+    /// </summary>
+    internal const int WindowSamples = 8 * SamAudioModelConstants.SampleRate;
+
+    internal const int OverlapSamples = 2 * SamAudioModelConstants.SampleRate;
 
     public Task<SamAudioSeparation> SeparateAsync(
         SamAudioSeparatorRequest request,
@@ -29,7 +38,7 @@ internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISa
     {
         string modelPath = request.Plan.ModelEntryPath ?? throw new FileNotFoundException("SAM-Audio model file unavailable.");
         float[][] channels = request.Channels;
-        WindowLayout layout = new(channels[0].Length, SamAudioModelConstants.WindowSamples, SamAudioModelConstants.OverlapSamples);
+        WindowLayout layout = new(channels[0].Length, WindowSamples, OverlapSamples);
         int[] starts = layout.Starts();
         int total = channels.Length * starts.Length;
         progress?.Report(new StemSeparationProgress(0, total, 0d, 1d));

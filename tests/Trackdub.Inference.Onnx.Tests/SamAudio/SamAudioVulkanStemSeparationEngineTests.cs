@@ -35,7 +35,7 @@ public sealed class SamAudioVulkanStemSeparationEngineTests : IDisposable
     [Fact]
     public async Task Overlapping_windows_are_joined_without_changing_the_signal()
     {
-        float[] wave = [.. Enumerable.Range(0, SamAudioModelConstants.WindowSamples + 48000).Select(static i => 0.5f * MathF.Sin(i * 0.01f))];
+        float[] wave = [.. Enumerable.Range(0, SamAudioVulkanSeparator.WindowSamples + 48000).Select(static i => 0.5f * MathF.Sin(i * 0.01f))];
         FakeSamAudioCppRuntime runtime = new();
         List<StemSeparationProgress> reports = [];
 

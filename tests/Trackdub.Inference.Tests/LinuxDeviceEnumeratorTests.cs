@@ -83,7 +83,7 @@ public sealed class LinuxDeviceEnumeratorTests
     // ── AMD GPU detection ────────────────────────────────────────────────────
 
     [Fact]
-    public async Task Amd_gpu_produces_entry_with_Cpu_provider_only()
+    public async Task Amd_gpu_produces_entry_with_Cpu_and_Vulkan_providers()
     {
         var sysfs = new FakeSysfsReader()
             .AddAmdGpu("0000:02:00.0");
@@ -92,7 +92,10 @@ public sealed class LinuxDeviceEnumeratorTests
         IReadOnlyList<DeviceEntry> devices = await enumerator.GetDevicesAsync();
 
         DeviceEntry gpu = Assert.Single(devices, d => d.Kind == DeviceKind.DiscreteGpu);
-        Assert.Equal([ExecutionProviderKind.Cpu], gpu.SupportedProviders);
+        // MIGraphX is added in front only on a machine that has the ROCm runtime.
+        Assert.Equal(
+            [ExecutionProviderKind.Cpu, ExecutionProviderKind.Vulkan],
+            gpu.SupportedProviders.Where(static provider => provider is not ExecutionProviderKind.Migraphx));
         Assert.Equal("AMD", gpu.VendorName);
     }
 

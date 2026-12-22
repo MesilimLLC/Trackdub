@@ -57,6 +57,21 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         Assert.Equal(expected, Filter(AutomaticOnRadeon, Gpu(gpu, vramMb), vulkan)[0].Entry.EngineFamily);
     }
 
+    [Fact]
+    public void Turning_it_on_leaves_a_machine_whose_graphics_card_is_not_amd_as_it_is()
+    {
+        HardwareProfile amdProcessorWithIntelCard = Gpu("Intel Arc A770", 16384) with
+        {
+            Devices =
+            [
+                Device(DeviceKind.IntegratedGpu, 0, "AMD Radeon Graphics", "AMD", 512),
+                Device(DeviceKind.DiscreteGpu, 1, "Intel Arc A770", "Intel", 16384),
+            ],
+        };
+
+        Assert.Equal("spleeter", Filter(AutomaticOnRadeon, amdProcessorWithIntelCard, VulkanReady)[0].Entry.EngineFamily);
+    }
+
     [Theory]
     [InlineData("sam-audio-vulkan")]
     [InlineData("sam-audio-small-gguf")]
@@ -71,14 +86,16 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     }
 
     [Fact]
-    public async Task Naming_it_without_the_runtime_does_not_run_on_another_provider()
+    public async Task Naming_it_without_the_runtime_is_blocked_with_the_reason()
     {
         StageRuntimePlan plan = await PlanAsync(
-            new(RuntimeStage.Separation, PreferredModelAlias: Family),
+            new(RuntimeStage.Separation, PreferredModelAlias: Family, RequirePreferredModelAlias: true),
             VulkanReady with { IsAvailable = false, Detail = "audio.cpp is not installed." },
             CpuReady);
 
         Assert.False(plan.IsRunnable());
+        Assert.Equal(RuntimePlanFallbackCode.ProviderUnavailable, plan.Fallback?.Code);
+        Assert.Equal("audio.cpp is not installed.", plan.Fallback?.Detail);
     }
 
     [Fact]
@@ -120,6 +137,9 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
             automatic, requirements, hardware, availabilities,
             new RuntimePlannerRankingStrategy(LoadRegistry()).RankEntries(automatic, requirements));
     }
+
+    private static DeviceEntry Device(DeviceKind kind, int index, string name, string vendor, int vramMb) =>
+        new(kind, index, name, vendor, vramMb, SharedMemoryMb: 0, [ExecutionProviderKind.Vulkan]);
 
     private static HardwareProfile Gpu(string description, long vramMb) =>
         new("windows", "x64", HasGpu: true, GpuDescription: description, DedicatedVramMb: vramMb,

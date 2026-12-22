@@ -182,8 +182,22 @@ It has not run on Radeon hardware yet, so nothing selects it by itself: Radeon k
    `trackdub providers list` shows the exact folder and whether Vulkan is ready.
 3. Download the model with alias `sam-audio-vulkan` and name that alias as the separation model.
 
-Naming the model skips the memory check. The manifest asks for 8 GB, because audio.cpp's own figure for this file is
-6.8 GB at peak (CUDA, 15 s of audio) and Trackdub runs 30 s windows.
+Measured with audio.cpp v0.9.9 on an RTX 5070 (12 GB, Windows, Vulkan), 40 s of audio:
+
+| Window | GPU memory added at peak | Result |
+|---|---|---|
+| 8 s with 2 s overlap (what Trackdub uses) | 4.5 to 4.8 GB | 0.8 s per window and channel |
+| 15 s | 6.0 GB | works |
+| 20 s | 6.8 GB | works, separation scores within 0.4 dB of 8 s |
+| 30 s (the ONNX lane's window) | needs a 9 GB decoder buffer | out of memory with 8.6 GB free |
+
+Separating the 40 s stereo clip in the pipeline took 17 s, and 64 s the first time. The first window is
+slow the first time, most likely while the driver compiles shaders. No figures exist for Radeon.
+
+Naming the model skips the memory check. The manifest asks for 8 GB, which leaves room for what else uses the card.
+
+`SamAudioVulkanNativeTests` repeats the check on a real GPU. It is skipped unless `TRACKDUB_AUDIOCPP_DIR`,
+`TRACKDUB_SAM_AUDIO_GGUF_PATH` and `TRACKDUB_SAM_AUDIO_SPEECH_WAV` are set.
 
 Trackdub uses the first discrete GPU. On a machine with several, set `TRACKDUB_AUDIOCPP_DEVICE` to the device number.
 
@@ -191,7 +205,9 @@ Limits:
 
 - audio.cpp runs inside the Trackdub process, so a crash in the library or driver ends the process.
 - Its memory is not part of the ONNX session pool's accounting.
-- Cancelling takes effect after the current 30 s window.
+- The GPU is picked as described above, not from the plan. A GPU that Trackdub excluded after a failure can be used again.
+- A library built without Vulkan is only found out when separation starts, because the C API cannot list its backends.
+- Cancelling takes effect after the current 8 s window.
 - On Windows the model folder path must fit the system code page; other characters are rejected with a message.
 - audio.cpp does not add the output watermark that Meta's code and Trackdub's ONNX lane add.
 

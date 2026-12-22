@@ -224,6 +224,19 @@ Each entry should include:
 - attribution required? yes
 - notes: Runs SAM-Audio separation on Vulkan GPUs. The archive statically or dynamically includes ggml and other components under their own licenses; review those before Trackdub ships or downloads the archive itself.
 
+## Bundled inference models (GGUF, run by audio.cpp)
+
+### audio-cpp/SAM-Audio-GGUF (SAM-Audio separation on Vulkan)
+
+- name: SAM-Audio small, Q8_0 GGUF conversion by the audio.cpp project
+- version / revision: `d429aa7d3a8a5a41ad05d83a57177a98e596ee7f`, file `sam-audio-small-q8_0.gguf`
+- source URL: <https://huggingface.co/audio-cpp/SAM-Audio-GGUF> (original model: <https://github.com/facebookresearch/sam-audio>)
+- license: SAM License (Meta) for the SAM-Audio weights; Apache-2.0 for the T5 text encoder in the same file. Both texts are downloaded with the model (`LICENSE`, `LICENSE-T5`)
+- commercial use allowed? yes, under the SAM License and its use restrictions
+- redistribution allowed? yes, with a copy of the SAM License
+- attribution required? yes
+- notes: Downloaded from the audio.cpp project's repository and checked against pinned hashes. Trackdub does not host a copy.
+
 ## Bundled inference models (ONNX)
 
 Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`. Each `model_id` below is listed when `requires_attribution=true`.
@@ -279,17 +292,6 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 - redistribution allowed? yes (ONNX conversion is a modification; retain both notices)
 - attribution required? yes
 - notes: Optional vocals/accompaniment separation (`engine_family`: `spleeter`). Revision `3e5a4dd` replaced the previously shipped `main` snapshot (`7001ba3`); the weight bytes differ.
-
-### audio-cpp/SAM-Audio-GGUF (SAM-Audio separation on Vulkan)
-
-- name: SAM-Audio small, Q8_0 GGUF conversion by the audio.cpp project
-- version / revision: `d429aa7d3a8a5a41ad05d83a57177a98e596ee7f`, file `sam-audio-small-q8_0.gguf`
-- source URL: <https://huggingface.co/audio-cpp/SAM-Audio-GGUF> (original model: <https://github.com/facebookresearch/sam-audio>)
-- license: SAM License (Meta) for the SAM-Audio weights; Apache-2.0 for the T5 text encoder in the same file. Both texts are downloaded with the model (`LICENSE`, `LICENSE-T5`)
-- commercial use allowed? yes, under the SAM License and its use restrictions
-- redistribution allowed? yes, with a copy of the SAM License
-- attribution required? yes
-- notes: Downloaded from the audio.cpp project's repository and checked against pinned hashes. Trackdub does not host a copy.
 
 ### tonythethompson/sepformer-whamr16k-onnx (SepFormer + overlap speech detection)
 
