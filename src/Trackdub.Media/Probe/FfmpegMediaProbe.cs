@@ -30,7 +30,11 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private readonly record struct VideoPacket(double Start, double Decoded, double Duration);
 
-    private sealed record VideoTail(double LastFrameSeconds, double EndSeconds, bool HasPacketDurations);
+    private sealed record VideoTail(
+        double LastFrameSeconds,
+        double ConfirmedEndSeconds,
+        double EstimatedEndSeconds,
+        bool IsLastFrameDurationKnown);
 
     private readonly record struct FfprobeCommand(string FfprobePath, string SourcePath);
 
@@ -419,9 +423,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return reportedEndSeconds;
         }
 
-        // Without packet durations the tail's end is an estimate; only the last frame's start is certain.
-        double confirmedEndSeconds = tail.HasPacketDurations ? tail.EndSeconds : tail.LastFrameSeconds;
-        return Math.Max(reportedEndSeconds, confirmedEndSeconds - fileStartSeconds);
+        return Math.Max(reportedEndSeconds, tail.ConfirmedEndSeconds - fileStartSeconds);
     }
 
     private async Task<double?> ResolveAmbiguousTagEndAsync(
@@ -447,19 +449,21 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return null;
         }
 
-        if (!tail.HasPacketDurations)
+        if (tail.IsLastFrameDurationKnown)
         {
-            // Nothing says how long the last frame is held, but the right reading of the tag cannot end before that frame.
-            foreach (double candidateSeconds in new[] { tagSeconds, lengthEndSeconds })
+            return tail.ConfirmedEndSeconds - fileStartSeconds;
+        }
+
+        // Nothing says how long the last frame is held, but the right reading of the tag cannot end before that frame.
+        foreach (double candidateSeconds in new[] { tagSeconds, lengthEndSeconds })
+        {
+            if (candidateSeconds > tail.LastFrameSeconds && candidateSeconds >= tail.ConfirmedEndSeconds)
             {
-                if (candidateSeconds > tail.LastFrameSeconds)
-                {
-                    return candidateSeconds - fileStartSeconds;
-                }
+                return candidateSeconds - fileStartSeconds;
             }
         }
 
-        return tail.EndSeconds - fileStartSeconds;
+        return tail.EstimatedEndSeconds - fileStartSeconds;
     }
 
     private async Task<VideoTail?> ReadVideoTailAsync(
@@ -481,8 +485,9 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         double frameSeconds = double.IsFinite(video.FrameRate) && video.FrameRate > 0d ? 1d / video.FrameRate : 0d;
         return new VideoTail(
             packets[^1].Start,
+            packets.Max(static packet => packet.Start + (double.IsFinite(packet.Duration) ? packet.Duration : 0d)),
             packets.Max(packet => packet.Start + (double.IsFinite(packet.Duration) ? packet.Duration : frameSeconds)),
-            packets.All(static packet => double.IsFinite(packet.Duration)));
+            double.IsFinite(packets[^1].Duration));
     }
 
     // Returns null when the packets cannot be read. A time that ffprobe does not know is NaN.

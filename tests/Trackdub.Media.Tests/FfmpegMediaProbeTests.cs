@@ -239,6 +239,20 @@ public sealed class FfmpegMediaProbeTests
     }
 
     [Fact]
+    public async Task ProbeAsync_trusts_a_known_last_frame_duration_when_earlier_packets_have_none()
+    {
+        const string Metadata = """{"format":{"start_time":"0.0","duration":"8.553"},"streams":[{"index":0,"codec_type":"video","start_time":"0.523","tags":{"DURATION":"00:00:08.030000000"}}]}""";
+        await WithProbeAsync("trackdub-probe-mixed-", async (probe, source, _) =>
+        {
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            Assert.Equal(8.553d, Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 6);
+        },
+            Metadata,
+            """{"packets":[{"pts_time":"7.523"},{"pts_time":"8.023","duration_time":"0.530"}]}""");
+    }
+
+    [Fact]
     public async Task ProbeAsync_does_not_extend_the_reported_end_by_an_estimated_frame_duration()
     {
         const string Metadata = """{"format":{"start_time":"0.0","duration":"12.0"},"streams":[{"index":0,"codec_type":"video","start_time":"0.0","duration":"10.0","avg_frame_rate":"1/1"}]}""";
