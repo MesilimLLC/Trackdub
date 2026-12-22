@@ -553,7 +553,35 @@ public sealed class ExportStageHandler(
         // Register the committed file for rollback before verifying so cleanup works if verification fails.
         rollbackArtifactPaths.Add(videoHandle.FinalPath);
         MediaProbeSnapshot outputProbe = await mediaProbe.ProbeAsync(videoHandle.FinalPath, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(mediaAsset, dubAudio.DurationSeconds, outputProbe);
+        // The mix renderer stops at the end of the source audio track and the muxer stops at the shorter stream,
+        // so when one source track ends early the output is as long as that track, not the container.
+        double expectedDurationSeconds = HasUsableDuration(dubAudio.DurationSeconds)
+            ? Math.Min(mediaAsset.DurationSeconds, dubAudio.DurationSeconds)
+            : mediaAsset.DurationSeconds;
+        if (expectedDurationSeconds - outputProbe.DurationSeconds > DurationToleranceSeconds)
+        {
+            MediaProbeSnapshot sourceProbe = await mediaProbe
+                .ProbeAsync(mediaAsset.SourceFilePath, cancellationToken)
+                .ConfigureAwait(false);
+            double? sourceVideoSeconds = sourceProbe.VideoStreams.FirstOrDefault()?.DurationSeconds;
+            double sourceVideoShortfallSeconds = expectedDurationSeconds - (sourceVideoSeconds ?? 0d);
+            if (HasUsableDuration(sourceVideoSeconds) && sourceVideoShortfallSeconds > DurationToleranceSeconds)
+            {
+                expectedDurationSeconds = sourceVideoSeconds!.Value;
+                renderResult = renderResult with
+                {
+                    Warnings =
+                    [
+                        .. renderResult.Warnings,
+                        string.Create(
+                            System.Globalization.CultureInfo.InvariantCulture,
+                            $"The source video ends {sourceVideoShortfallSeconds:0.###} s before the audio, so the export ends with the video.")
+                    ]
+                };
+            }
+        }
+
+        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(mediaAsset, expectedDurationSeconds, outputProbe);
         if (verificationCauses.Count > 0)
         {
             await FailWithReportAsync(
@@ -885,7 +913,7 @@ public sealed class ExportStageHandler(
 
     private static IReadOnlyList<ExportFailureCause> VerifyOutput(
         MediaAsset mediaAsset,
-        double dubAudioDurationSeconds,
+        double expectedDurationSeconds,
         MediaProbeSnapshot outputProbe)
     {
         var causes = new List<ExportFailureCause>();
@@ -907,11 +935,6 @@ public sealed class ExportStageHandler(
             return causes;
         }
 
-        // The mix renderer stops at the end of the source audio track and the muxer stops at the shorter stream,
-        // so a source whose audio track ends before its video yields an output as long as that audio.
-        double expectedDurationSeconds = HasUsableDuration(dubAudioDurationSeconds)
-            ? Math.Min(mediaAsset.DurationSeconds, dubAudioDurationSeconds)
-            : mediaAsset.DurationSeconds;
         double durationDelta = Math.Abs(outputProbe.DurationSeconds - expectedDurationSeconds);
         if (durationDelta > DurationToleranceSeconds)
         {

@@ -1450,12 +1450,14 @@ public sealed class ExportStageHandlerTests
         const double AudioSeconds = 6.0d;
         using var temp = new TempDirectory();
         TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: VideoSeconds);
+        var mediaProbe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(AudioSeconds - 1d) };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] = CreateProbeSnapshot(VideoSeconds);
         ExportStageHandler handler = CreateHandler(
             new FakeArtifactStore(temp.Path),
             new FakeMixRenderer { SourceAudioDurationSeconds = AudioSeconds },
             new FakeLoudnessNormalizer(),
             new FakeExportRenderer(),
-            new FakeMediaProbe { Snapshot = CreateProbeSnapshot(AudioSeconds - 1d) },
+            mediaProbe,
             new FakeMediaAssetRepository(),
             new FakeProjectStageRunStore());
         string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
@@ -1468,6 +1470,49 @@ public sealed class ExportStageHandlerTests
 
         ExportFailureCause cause = Assert.Single(exception.Report.Causes);
         Assert.Equal("duration-tolerance-exceeded", cause.Code);
+    }
+
+    [Theory]
+    [InlineData(730.375d, true)]
+    [InlineData(720d, false)]
+    public async Task ExportAsync_verifies_against_a_source_video_track_shorter_than_the_audio(double outputSeconds, bool succeeds)
+    {
+        // Durations of a field clip whose video track ends 3.723 s before its audio.
+        const double AudioSeconds = 734.098d;
+        const double VideoSeconds = 730.375d;
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: AudioSeconds);
+        MediaProbeSnapshot sourceProbe = CreateProbeSnapshot(AudioSeconds);
+        var mediaProbe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(outputSeconds) };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] = sourceProbe with
+        {
+            VideoStreams = [sourceProbe.VideoStreams[0] with { DurationSeconds = VideoSeconds }]
+        };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer(),
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
+        Task<ExportStageResult> Export() => handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
+
+        if (succeeds)
+        {
+            ExportStageResult result = await Export();
+            Assert.True(File.Exists(outputPath));
+            Assert.Contains(result.Warnings, warning => warning.Contains("source video ends 3.723 s before the audio", StringComparison.Ordinal));
+        }
+        else
+        {
+            ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(Export);
+            Assert.Equal("duration-tolerance-exceeded", Assert.Single(exception.Report.Causes).Code);
+        }
     }
 
     [Fact]
