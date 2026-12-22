@@ -28,7 +28,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private readonly record struct ProbeCacheKey(string Value);
 
-    private sealed record VideoTail(double LastFrameSeconds, double LastFrameGapSeconds, double EndSeconds, bool HasPacketDurations);
+    private sealed record VideoTail(double LastFrameSeconds, double EndSeconds, bool HasPacketDurations);
 
     private readonly record struct FfprobeCommand(string FfprobePath, string SourcePath);
 
@@ -117,6 +117,29 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         }
 
         return snapshot;
+    }
+
+    public async Task<bool> HasVideoFramesBetweenAsync(
+        string sourcePath,
+        double fromSeconds,
+        double toSeconds,
+        CancellationToken cancellationToken)
+    {
+        var command = new FfprobeCommand(toolResolver.ResolveFfprobePath(), Path.GetFullPath(sourcePath));
+        FfprobePayload payload = ParsePayload(await RunFfprobeAsync(command, cancellationToken).ConfigureAwait(false));
+        MediaVideoStream? video = CreateSnapshot(payload).VideoStreams.FirstOrDefault();
+        if (video is null)
+        {
+            return false;
+        }
+
+        double fileStartSeconds = ParseOrDefault(payload.Format!.StartTime, 0d);
+        double from = fromSeconds + fileStartSeconds;
+        double to = toSeconds + fileStartSeconds;
+        // Packets are stored in decode order, so read past the end to reach every reordered frame before it.
+        (double Start, double Duration)[]? packets = await ReadPacketsAsync(command, video, from, to + 1d, cancellationToken)
+            .ConfigureAwait(false);
+        return packets is null || packets.Any(packet => packet.Start >= from && packet.Start < to);
     }
 
     private static bool TryGetCachedSnapshot(
@@ -384,9 +407,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return reportedEndSeconds;
         }
 
-        // The last packet's own duration is equally unreliable here, so assume the last frame lasts as long as the one before it.
-        double shownUntilSeconds = Math.Max(tail.EndSeconds, tail.LastFrameSeconds + tail.LastFrameGapSeconds) - fileStartSeconds;
-        return Math.Max(reportedEndSeconds, Math.Min(shownUntilSeconds, fileDurationSeconds));
+        return Math.Max(reportedEndSeconds, tail.EndSeconds - fileStartSeconds);
     }
 
     private async Task<double?> ResolveAmbiguousTagEndAsync(
@@ -432,7 +453,31 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         double nearSeconds,
         CancellationToken cancellationToken)
     {
-        string readFrom = Math.Max(0d, nearSeconds - 1d).ToString("0.###", CultureInfo.InvariantCulture);
+        (double Start, double Duration)[]? packets = await ReadPacketsAsync(command, video, nearSeconds - 1d, null, cancellationToken)
+            .ConfigureAwait(false);
+        if (packets is null || packets.Length == 0)
+        {
+            return null;
+        }
+
+        // Matroska packets carry no duration unless the writer set one.
+        double frameSeconds = double.IsFinite(video.FrameRate) && video.FrameRate > 0d ? 1d / video.FrameRate : 0d;
+        return new VideoTail(
+            packets[^1].Start,
+            packets.Max(packet => packet.Start + (double.IsFinite(packet.Duration) ? packet.Duration : frameSeconds)),
+            double.IsFinite(packets[^1].Duration));
+    }
+
+    // Returns the packets in presentation order, or null when they cannot be read.
+    private async Task<(double Start, double Duration)[]?> ReadPacketsAsync(
+        FfprobeCommand command,
+        MediaVideoStream video,
+        double fromSeconds,
+        double? toSeconds,
+        CancellationToken cancellationToken)
+    {
+        string readFrom = Math.Max(0d, fromSeconds).ToString("0.###", CultureInfo.InvariantCulture);
+        string readTo = toSeconds?.ToString("0.###", CultureInfo.InvariantCulture) ?? string.Empty;
         ProcessResult result;
         try
         {
@@ -442,7 +487,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
                     "-v", "quiet",
                     "-print_format", "json",
                     "-select_streams", video.Index.ToString(CultureInfo.InvariantCulture),
-                    "-read_intervals", $"{readFrom}%",
+                    "-read_intervals", $"{readFrom}%{readTo}",
                     "-show_entries", "packet=pts_time,duration_time",
                     command.SourcePath
                 ],
@@ -459,8 +504,6 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return null;
         }
 
-        // Matroska packets carry no duration unless the writer set one.
-        double frameSeconds = double.IsFinite(video.FrameRate) && video.FrameRate > 0d ? 1d / video.FrameRate : 0d;
         FfprobePacketPayload? payload;
         try
         {
@@ -472,22 +515,11 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         }
 
         // ffprobe leaves an unavailable time out or prints "N/A".
-        (double Start, double Duration)[] packets = (payload?.Packets ?? [])
+        return (payload?.Packets ?? [])
             .Select(static packet => (Start: ParseOrDefault(packet.PresentationTime, double.NaN), Duration: ParseOrDefault(packet.Duration, double.NaN)))
             .Where(static packet => double.IsFinite(packet.Start))
             .OrderBy(static packet => packet.Start)
             .ToArray();
-        if (packets.Length == 0)
-        {
-            return null;
-        }
-
-        double lastFrameSeconds = packets[^1].Start;
-        return new VideoTail(
-            lastFrameSeconds,
-            packets.Length > 1 ? lastFrameSeconds - packets[^2].Start : 0d,
-            packets.Max(packet => packet.Start + (double.IsFinite(packet.Duration) ? packet.Duration : frameSeconds)),
-            double.IsFinite(packets[^1].Duration));
     }
 
     // The tag has nanosecond digits, which TimeSpan cannot parse.

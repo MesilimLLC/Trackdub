@@ -145,6 +145,33 @@ public sealed class FfmpegMediaProbeTests
     [Fact]
     public async Task ProbeAsync_finds_the_last_shown_frame_of_a_variable_rate_mp4()
     {
+        await WithVariableRateMp4Async("lt(t,8)+not(mod(n,30))", 3, async source =>
+        {
+            var probe = new FfmpegMediaProbe();
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            // The last frame is shown at 12 s; the MP4 track duration alone ends well before that.
+            MediaVideoStream video = Assert.Single(snapshot.VideoStreams);
+            Assert.True(video.DurationSeconds < 12d, $"Track duration was {video.DurationSeconds}.");
+            Assert.InRange(video.EndSeconds ?? 0d, 12d, 13.1d);
+            Assert.True(await probe.HasVideoFramesBetweenAsync(source, 10.5d, 11.5d, TestContext.Current.CancellationToken));
+            Assert.False(await probe.HasVideoFramesBetweenAsync(source, 11.1d, 11.9d, TestContext.Current.CancellationToken));
+        });
+    }
+
+    [Fact]
+    public async Task ProbeAsync_does_not_stretch_a_short_last_frame_after_a_long_gap()
+    {
+        await WithVariableRateMp4Async("lt(t,8)+eq(n,240)+eq(n,300)", 0, async source =>
+        {
+            MediaProbeSnapshot snapshot = await new FfmpegMediaProbe().ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            Assert.InRange(Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 10d, 10.2d);
+        });
+    }
+
+    private static async Task WithVariableRateMp4Async(string selectedFrames, int reorderedFrames, Func<string, Task> test)
+    {
         string root = Directory.CreateTempSubdirectory("trackdub-probe-vfr-").FullName;
         try
         {
@@ -153,7 +180,7 @@ public sealed class FfmpegMediaProbeTests
             string ffmpeg = new FfmpegToolResolver().ResolveFfmpegPath();
             string[][] commands =
             [
-                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=30:d=13", "-vf", "select='lt(t,8)+not(mod(n,30))'", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "3", intermediate],
+                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=30:d=13", "-vf", $"select='{selectedFrames}'", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", $"{reorderedFrames}", intermediate],
                 ["-y", "-v", "error", "-i", intermediate, "-f", "lavfi", "-i", "sine=d=13", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", source]
             ];
             foreach (string[] arguments in commands)
@@ -162,12 +189,7 @@ public sealed class FfmpegMediaProbeTests
                 Assert.True(run.ExitCode == 0, run.StandardError);
             }
 
-            MediaProbeSnapshot snapshot = await new FfmpegMediaProbe().ProbeAsync(source, TestContext.Current.CancellationToken);
-
-            // The last frame is shown at 12 s; the MP4 track duration alone ends well before that.
-            MediaVideoStream video = Assert.Single(snapshot.VideoStreams);
-            Assert.True(video.DurationSeconds < 12d, $"Track duration was {video.DurationSeconds}.");
-            Assert.InRange(video.EndSeconds ?? 0d, 12d, 13.1d);
+            await test(source);
         }
         finally
         {

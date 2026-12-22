@@ -27,6 +27,11 @@ public sealed class FakeMediaProbe : IMediaProbe
     /// <summary>Snapshots for specific paths; other paths return <see cref="Snapshot"/>.</summary>
     public Dictionary<string, MediaProbeSnapshot> SnapshotsByPath { get; } = new(StringComparer.Ordinal);
 
+    public bool HasVideoFrames { get; set; } = true;
+
+    public Task<bool> HasVideoFramesBetweenAsync(string sourcePath, double fromSeconds, double toSeconds, CancellationToken cancellationToken) =>
+        Task.FromResult(HasVideoFrames);
+
     public Task<MediaProbeSnapshot> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourcePath);

@@ -577,6 +577,21 @@ public sealed class ExportStageHandler(
                 requiredVideoEndSeconds = Math.Min(expectedDurationSeconds, sourceVideoEndSeconds!.Value);
             }
 
+            // With a variable frame rate the last frame can be held for seconds, and the cut then shortens the track
+            // without losing a frame.
+            const double sameFrameSeconds = 0.1d;
+            if (requiredVideoEndSeconds - outputVideoEndSeconds > DurationToleranceSeconds &&
+                !await mediaProbe
+                    .HasVideoFramesBetweenAsync(
+                        mediaAsset.SourceFilePath,
+                        outputVideoEndSeconds!.Value + sameFrameSeconds,
+                        requiredVideoEndSeconds!.Value - DurationToleranceSeconds,
+                        cancellationToken)
+                    .ConfigureAwait(false))
+            {
+                requiredVideoEndSeconds = null;
+            }
+
             if ((isOutputShort || isOutputAudioShort) && HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > 0d)
             {
                 expectedDurationSeconds = sourceVideoEndSeconds!.Value;

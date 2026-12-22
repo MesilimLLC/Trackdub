@@ -1556,16 +1556,21 @@ public sealed class ExportStageHandlerTests
     }
 
     [Theory]
-    [InlineData(10d, false)]
-    [InlineData(6d, true)]
-    public async Task ExportAsync_checks_the_exported_video_end_against_the_source(double sourceVideoSeconds, bool succeeds)
+    [InlineData(10d, true, false)]
+    [InlineData(10d, false, true)]
+    [InlineData(6d, true, true)]
+    public async Task ExportAsync_checks_the_exported_video_end_against_the_source(
+        double sourceVideoSeconds,
+        bool sourceHasFramesInTheGap,
+        bool succeeds)
     {
         using var temp = new TempDirectory();
         TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 10d);
         MediaProbeSnapshot probe = CreateProbeSnapshot(10d);
         var mediaProbe = new FakeMediaProbe
         {
-            Snapshot = probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = 6d }] }
+            Snapshot = probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = 6d }] },
+            HasVideoFrames = sourceHasFramesInTheGap
         };
         mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
             probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = sourceVideoSeconds }] };
