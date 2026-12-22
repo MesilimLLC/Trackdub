@@ -1,0 +1,43 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAFW2JT6CYPW9V9KV0NKVD0G",
+  "strategy": "manual-commit",
+  "branch": "docs/provider-doc-drift",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "docs/decisions/ADR-0017-ort130-inference-worker.md",
+    "docs/reference/windows-ml-stage-provider-matrix.md",
+    "src/Trackdub.Domain/Common/RuntimePlanning.cs",
+    "src/Trackdub.Inference/Runtime/Planning/README.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 46520,
+    "cache_read_tokens": 2817766,
+    "output_tokens": 5277,
+    "api_call_count": 9
+  },
+  "redaction": {
+    "replacements": 68,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 26,
+      "credentialed_uri": 0,
+      "entropy": 39,
+      "key_context": 3,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
