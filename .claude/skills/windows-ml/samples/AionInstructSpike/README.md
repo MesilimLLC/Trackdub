@@ -274,6 +274,25 @@ Microsoft's GenAI export nor the Optimum fp16 export is that shape. The remainin
 route — `winml build` HF torch export — is blocked by the transformers incompatibility in (2)
 and would need a compatible transformers pin plus re-validation of the exported graph shape.
 
+### TRT-RTX future option (decision 2026-12-18, O-39): Olive re-export documented, not pursued
+
+A pasted how-to claimed Aion runs on TRT-RTX via "ORT GenAI + TRT-RTX EP" or "Windows ML
+automatic routing", and recommended re-exporting from base weights via Microsoft Olive or the
+genai model builder. Rebuttal mapped to evidence: both named execution paths were already
+executed and failed (above); Windows ML routing is catalog-download + explicit registration,
+not automatic; the measured fallback is full CPU, not CUDA partitioning. The paste's own
+architecture description (21 sliding-window + 7 full-attention layers with YaRN) suggests a
+hypothesis: the hybrid attention is what generates the If-subgraphs with external-data RoPE
+initializers the EP cannot serialize, so a differently-tooled export of the same architecture
+might reproduce the failure. Only one fp16 export was tested, so this is not confirmed.
+
+**Decision (user, 2026-12-18)**: do not spend effort on the Olive re-export now. Record it as
+the documented future option: if an EP-targeted export of this architecture ever becomes
+available (NVIDIA-validated graph shape, or an EP release that serializes hybrid-attention
+subgraphs), re-test with the placement-verification rule (profiling/partitioning evidence, not
+registration or latency). Re-test entry point: the manifest-route wiring in "Path forward
+executed" above plus the O-36 bit-identical-logits CPU-fallback check.
+
 ### WinMLCG (experimental CG EP) — assessed and tested (2026-12-18)
 
 - **GenAI cannot drive the CG EP at all**: zero `WinMLCG` matches in the entire

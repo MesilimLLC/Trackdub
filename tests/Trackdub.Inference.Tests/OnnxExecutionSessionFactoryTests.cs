@@ -4,6 +4,7 @@ using Trackdub.Domain;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.ExecutionProviders;
 using Trackdub.Inference.Onnx.Pool;
+using Trackdub.Inference.Onnx.Runtime.Planning;
 using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
 using System.Reflection;
@@ -236,7 +237,7 @@ public sealed class OnnxExecutionSessionFactoryTests
             var options = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(rawResult);
 
             Assert.Equal(
-                Path.Join(
+                LinuxWsl.IsWsl() ? string.Empty : Path.Join(
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "Trackdub",
                     "EngineCache",
@@ -330,7 +331,7 @@ public sealed class OnnxExecutionSessionFactoryTests
             var options = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(rawResult);
 
             Assert.Equal(
-                Path.Join(
+                LinuxWsl.IsWsl() ? string.Empty : Path.Join(
                     Path.GetFullPath(cacheRoot),
                     "EngineCache",
                     "trt-rtx",
@@ -368,7 +369,7 @@ public sealed class OnnxExecutionSessionFactoryTests
             var options = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(rawResult);
 
             Assert.Equal(
-                Path.Join(
+                LinuxWsl.IsWsl() ? string.Empty : Path.Join(
                     Path.GetFullPath(engineCacheRoot),
                     "trt-rtx",
                     Trackdub.Inference.Runtime.TensorRtRtx.TensorRtRtxProviderConstants.BundledFingerprintVersion),
@@ -401,7 +402,17 @@ public sealed class OnnxExecutionSessionFactoryTests
         var options = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string>>(rawResult);
 
         Assert.Equal("0", options["enable_cuda_graph"]);
-        Assert.Equal(@"D:\cache", options["nv_runtime_cache_path"]);
+        Assert.Equal(LinuxWsl.IsWsl() ? string.Empty : @"D:\cache", options["nv_runtime_cache_path"]);
+    }
+
+    [Theory]
+    [InlineData(true, "")]
+    [InlineData(false, "caller-cache")]
+    public void Wsl_runtime_cache_policy_blocks_unsafe_caller_override(bool isWsl, string expected)
+    {
+        var options = new Dictionary<string, string> { ["nv_runtime_cache_path"] = "caller-cache" };
+        OnnxExecutionSessionFactory.ApplyWslTensorRtRtxCachePolicy(options, isWsl);
+        Assert.Equal(expected, options["nv_runtime_cache_path"]);
     }
 
     [Fact]
