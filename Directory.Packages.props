@@ -106,8 +106,13 @@
          when the analyzer project references CSharp only and the test project includes CSharp directly.
          The Roslyn analyzer rules RS1038/RS1041 from Workspaces references are silenced via
          src/Trackdub.Analyzers/.editorconfig. See docs/adr/ADR-0012-wave-pcm16-loudness-policy.md. -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.13.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0" />
+    <!-- HOLD at 5.12.0: an analyzer must not reference a compiler newer than the SDK's bundled
+         Roslyn, or every consuming project fails with CS9057 (analyzer built against 5.13.0.0,
+         running compiler 5.12.0.0). The latest available SDK (11.0.101) bundles Roslyn 5.12.0;
+         #810 bumped these pins to 5.13.0 and broke the build repo-wide. Revisit when an SDK
+         with Roslyn >= 5.13 ships. -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
     <!-- Repo-wide banned-API analyzer (RS0030): bans Path.Combine in favor of Path.Join.
          CodeQL/CodeFactor flag every Path.Combine call whose second-or-later argument isn't
          provably non-rooted (it silently drops earlier segments if it is); Path.Join has no
