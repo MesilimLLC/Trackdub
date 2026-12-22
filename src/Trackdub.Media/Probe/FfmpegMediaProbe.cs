@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Trackdub.Contracts;
@@ -237,19 +238,21 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private static MediaProbeSnapshot CreateSnapshot(FfprobePayload payload)
     {
+        double fileStartSeconds = ParseOrDefault(payload.Format!.StartTime, 0d);
         IReadOnlyList<MediaAudioStream> audioStreams = payload.Streams
             .Where(static stream => string.Equals(stream.CodecType, "audio", StringComparison.OrdinalIgnoreCase))
-            .Select(static stream => new MediaAudioStream(
+            .Select(stream => new MediaAudioStream(
                 stream.Index,
                 stream.CodecName ?? "unknown",
                 stream.Channels ?? 0,
                 ParseOrDefault(stream.SampleRate, 0),
-                ParseOrDefault(stream.Duration, 0d)))
+                ParseOrDefault(stream.Duration, 0d),
+                ResolveEndSeconds(stream, fileStartSeconds)))
             .ToArray();
 
         IReadOnlyList<MediaVideoStream> videoStreams = payload.Streams
             .Where(static stream => string.Equals(stream.CodecType, "video", StringComparison.OrdinalIgnoreCase))
-            .Select(static stream => new MediaVideoStream(
+            .Select(stream => new MediaVideoStream(
                 stream.Index,
                 stream.CodecName ?? "unknown",
                 stream.Width ?? 0,
@@ -259,7 +262,8 @@ public sealed class FfmpegMediaProbe : IMediaProbe
                 stream.PixelFormat,
                 stream.ColorSpace,
                 stream.ColorTransfer,
-                stream.ColorPrimaries))
+                stream.ColorPrimaries,
+                ResolveEndSeconds(stream, fileStartSeconds)))
             .ToArray();
 
         IReadOnlyList<MediaSubtitleStream> subtitleStreams = payload.Streams
@@ -271,13 +275,43 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             .ToArray();
 
         return new MediaProbeSnapshot(
-            payload.Format!.FormatName ?? "unknown",
+            payload.Format.FormatName ?? "unknown",
             payload.Format.FormatLongName,
             ParseOrDefault(payload.Format.Duration, 0d),
             ParseNullableLong(payload.Format.BitRate),
             audioStreams,
             videoStreams,
             subtitleStreams);
+    }
+
+    private static double? ResolveEndSeconds(FfprobeStream stream, double fileStartSeconds)
+    {
+        double durationSeconds = ParseOrDefault(stream.Duration, 0d);
+        if (double.IsFinite(durationSeconds) && durationSeconds > 0d)
+        {
+            return ParseOrDefault(stream.StartTime, fileStartSeconds) - fileStartSeconds + durationSeconds;
+        }
+
+        // Matroska has no per-track duration. ffmpeg writes the track's end timestamp to this tag; mkvmerge writes
+        // its length, which is the same value unless the track starts late.
+        return TryParseDurationTag(stream.Tags?.Duration, out double endSeconds) ? endSeconds : null;
+    }
+
+    // The tag has nanosecond digits, which TimeSpan cannot parse.
+    private static bool TryParseDurationTag(string? value, out double seconds)
+    {
+        seconds = 0d;
+        string[] parts = value?.Split(':') ?? [];
+        if (parts.Length != 3 ||
+            !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int hours) ||
+            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int minutes) ||
+            !double.TryParse(parts[2], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double remainder))
+        {
+            return false;
+        }
+
+        seconds = (hours * 3600d) + (minutes * 60d) + remainder;
+        return seconds > 0d;
     }
 
     private static T ParseOrDefault<T>(string? value, T fallback)
@@ -350,6 +384,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
     private sealed record FfprobeFormat(
         [property: JsonPropertyName("format_name")] string? FormatName,
         [property: JsonPropertyName("format_long_name")] string? FormatLongName,
+        [property: JsonPropertyName("start_time")] string? StartTime,
         [property: JsonPropertyName("duration")] string? Duration,
         [property: JsonPropertyName("bit_rate")] string? BitRate);
 
@@ -359,6 +394,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         [property: JsonPropertyName("codec_name")] string? CodecName,
         [property: JsonPropertyName("sample_rate")] string? SampleRate,
         [property: JsonPropertyName("channels")] int? Channels,
+        [property: JsonPropertyName("start_time")] string? StartTime,
         [property: JsonPropertyName("duration")] string? Duration,
         [property: JsonPropertyName("avg_frame_rate")] string? AverageFrameRate,
         [property: JsonPropertyName("width")] int? Width,
@@ -373,5 +409,6 @@ public sealed class FfmpegMediaProbe : IMediaProbe
     }
 
     private sealed record FfprobeTags(
-        [property: JsonPropertyName("language")] string? Language);
+        [property: JsonPropertyName("language")] string? Language,
+        [property: JsonPropertyName("DURATION")] string? Duration);
 }

@@ -36,6 +36,26 @@ public sealed class FfmpegMediaProbeTests
         });
     }
 
+    [Theory]
+    [InlineData("""{"start_time":"0.000000","duration":"10.0"}""", """ "start_time":"2.000000","duration":"6.000000" """, 8d)]
+    [InlineData("""{"start_time":"5.000000","duration":"10.0"}""", """ "start_time":"7.000000","duration":"6.000000" """, 8d)]
+    [InlineData("""{"start_time":"-0.023000","duration":"10.023"}""", """ "start_time":"2.000000","tags":{"DURATION":"00:00:08.000000000"} """, 8d)]
+    [InlineData("""{"duration":"4000"}""", """ "tags":{"DURATION":"01:02:03.500000000"} """, 3723.5d)]
+    [InlineData("""{"duration":"10.0"}""", """ "tags":{"DURATION":"unknown"} """, null)]
+    [InlineData("""{"duration":"10.0"}""", """ "codec_name":"h264" """, null)]
+    public async Task ProbeAsync_reports_when_the_video_track_ends(string format, string timing, double? expectedEndSeconds)
+    {
+        string payload = $$$"""{"format":{{{format}}},"streams":[{"index":0,"codec_type":"video",{{{timing}}}}]}""";
+        await WithProbeAsync("trackdub-probe-end-", async (probe, source, _) =>
+        {
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            double? endSeconds = Assert.Single(snapshot.VideoStreams).EndSeconds;
+            Assert.Equal(expectedEndSeconds.HasValue, endSeconds.HasValue);
+            Assert.Equal(expectedEndSeconds ?? 0d, endSeconds ?? 0d, 6);
+        }, payload);
+    }
+
     [Fact]
     public async Task ProbeAsync_reprobes_when_source_stat_changes()
     {
@@ -111,7 +131,7 @@ public sealed class FfmpegMediaProbeTests
 
     private static async Task WithProbeAsync(
         string prefix,
-        Func<FfmpegMediaProbe, string, RecordingProbeRunner, Task> test)
+        Func<FfmpegMediaProbe, string, RecordingProbeRunner, Task> test, string payload = ValidPayload)
     {
         string root = Directory.CreateTempSubdirectory(prefix).FullName;
         string source = Path.Join(root, "source.mp4");
@@ -120,7 +140,7 @@ public sealed class FfmpegMediaProbeTests
         File.WriteAllBytes(source, [1, 2, 3]);
         File.WriteAllBytes(ffmpeg, [0]);
         File.WriteAllBytes(ffprobe, [0]);
-        var runner = new RecordingProbeRunner(ValidPayload);
+        var runner = new RecordingProbeRunner(payload);
         var probe = new FfmpegMediaProbe(runner, ffmpeg, ffprobe);
         try
         {

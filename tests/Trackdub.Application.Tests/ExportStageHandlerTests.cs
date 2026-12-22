@@ -1486,7 +1486,7 @@ public sealed class ExportStageHandlerTests
         var mediaProbe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(outputSeconds) };
         mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] = sourceProbe with
         {
-            VideoStreams = [sourceProbe.VideoStreams[0] with { DurationSeconds = VideoSeconds }]
+            VideoStreams = [sourceProbe.VideoStreams[0] with { EndSeconds = VideoSeconds }]
         };
         ExportStageHandler handler = CreateHandler(
             new FakeArtifactStore(temp.Path),
@@ -1513,6 +1513,34 @@ public sealed class ExportStageHandlerTests
             ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(Export);
             Assert.Equal("duration-tolerance-exceeded", Assert.Single(exception.Report.Causes).Code);
         }
+    }
+
+    [Fact]
+    public async Task ExportAsync_fails_when_the_audio_track_ends_before_the_file()
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 8d);
+        MediaProbeSnapshot output = CreateProbeSnapshot(8d);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = output with { AudioStreams = [output.AudioStreams[0] with { EndSeconds = 6.548d }] }
+        };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer(),
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+
+        ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(() =>
+            handler.ExportAsync(
+                context.State,
+                new ExportStageRequest(context.Project.Id, Path.Join(temp.Path, "delivery", "lesson-dub.mp4"), []),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal("audio-ends-early", Assert.Single(exception.Report.Causes).Code);
     }
 
     [Fact]

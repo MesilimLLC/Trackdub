@@ -9,13 +9,16 @@ public sealed record MediaProbeSnapshot(
     IReadOnlyList<MediaVideoStream> VideoStreams,
     IReadOnlyList<MediaSubtitleStream>? SubtitleStreams = null);
 
+/// <param name="EndSeconds">When the track ends, measured from the start of the file; null when the container does not say.</param>
 public sealed record MediaAudioStream(
     int Index,
     string CodecName,
     int Channels,
     int SampleRate,
-    double DurationSeconds);
+    double DurationSeconds,
+    double? EndSeconds = null);
 
+/// <param name="EndSeconds">When the track ends, measured from the start of the file; null when the container does not say.</param>
 public sealed record MediaVideoStream(
     int Index,
     string CodecName,
@@ -26,7 +29,8 @@ public sealed record MediaVideoStream(
     string? PixelFormat = null,
     string? ColorSpace = null,
     string? ColorTransfer = null,
-    string? ColorPrimaries = null);
+    string? ColorPrimaries = null,
+    double? EndSeconds = null);
 
 public sealed record MediaSubtitleStream(
     int Index,

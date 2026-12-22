@@ -563,11 +563,11 @@ public sealed class ExportStageHandler(
             MediaProbeSnapshot sourceProbe = await mediaProbe
                 .ProbeAsync(mediaAsset.SourceFilePath, cancellationToken)
                 .ConfigureAwait(false);
-            double? sourceVideoSeconds = sourceProbe.VideoStreams.FirstOrDefault()?.DurationSeconds;
-            double sourceVideoShortfallSeconds = expectedDurationSeconds - (sourceVideoSeconds ?? 0d);
-            if (HasUsableDuration(sourceVideoSeconds) && sourceVideoShortfallSeconds > DurationToleranceSeconds)
+            double? sourceVideoEndSeconds = sourceProbe.VideoStreams.FirstOrDefault()?.EndSeconds;
+            double sourceVideoShortfallSeconds = expectedDurationSeconds - (sourceVideoEndSeconds ?? 0d);
+            if (HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > DurationToleranceSeconds)
             {
-                expectedDurationSeconds = sourceVideoSeconds!.Value;
+                expectedDurationSeconds = sourceVideoEndSeconds!.Value;
                 renderResult = renderResult with
                 {
                     Warnings =
@@ -941,6 +941,16 @@ public sealed class ExportStageHandler(
             causes.Add(new ExportFailureCause(
                 "duration-tolerance-exceeded",
                 $"Exported output duration differs from source by {durationDelta:F3} seconds."));
+        }
+
+        // Old ffmpeg builds (seen on 4.4) can stop the audio early with -shortest and copied video, while the file keeps its length.
+        double? audioEndSeconds = outputProbe.AudioStreams.FirstOrDefault()?.EndSeconds;
+        double audioShortfallSeconds = expectedDurationSeconds - (audioEndSeconds ?? expectedDurationSeconds);
+        if (audioShortfallSeconds > DurationToleranceSeconds)
+        {
+            causes.Add(new ExportFailureCause(
+                "audio-ends-early",
+                $"Exported audio ends {audioShortfallSeconds:F3} seconds early."));
         }
 
         return causes;
