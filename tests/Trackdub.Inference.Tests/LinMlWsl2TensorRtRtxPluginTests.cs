@@ -141,6 +141,10 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
 
             Assert.Equal("1.7.1", LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
 
+            // An unversioned copy that is not a link does not hide the versioned one.
+            File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so"), string.Empty);
+            Assert.Equal("1.7.1", LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
+
             // A stale file left beside it: the longer name is not necessarily the one that gets loaded.
             File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so.1.6.1.120"), string.Empty);
             Assert.Null(LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
@@ -156,7 +160,7 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
     public void Only_the_pinned_runtime_library_is_preloaded_when_it_is_present()
     {
         string[] others = ["/s/libcudart.so.13", "/s/libtensorrt_rtx_builtins.so.1.8.1"];
-        string[] stale = ["/s/libtensorrt_rtx.so.1.6.1.120", "/s/libtensorrt_rtx.so.1"];
+        string[] stale = ["/s/libtensorrt_rtx.so", "/s/libtensorrt_rtx.so.1.6.1.120", "/s/libtensorrt_rtx.so.1"];
 
         Assert.Equal(
             [.. others, "/s/libtensorrt_rtx.so.1.8.1"],

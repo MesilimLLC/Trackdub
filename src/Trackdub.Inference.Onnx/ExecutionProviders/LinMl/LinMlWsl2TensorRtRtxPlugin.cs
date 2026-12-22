@@ -109,7 +109,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
     /// <summary>The version of the vendored stock runtime, or <see langword="null"/> when it cannot be read.</summary>
     public string? StockRuntimeVersion() => _readRuntimeVersion(StockDirectory);
 
-    private const string RuntimeLibraryPrefix = "libtensorrt_rtx.so.";
+    private const string RuntimeLibraryAlias = "libtensorrt_rtx.so";
+    private const string RuntimeLibraryPrefix = RuntimeLibraryAlias + ".";
 
     internal static string? ReadRuntimeVersion(string directory)
     {
@@ -132,8 +133,10 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
             string[] versions =
             [
                 .. libraryPaths
-                    .Where(static path => Path.GetFileName(path).StartsWith(RuntimeLibraryPrefix, StringComparison.Ordinal))
+                    .Where(static path => IsRuntimeLibrary(Path.GetFileName(path)))
                     .Select(static path => ResolveFileName(path))
+                    // An alias that is not a link says nothing about the version.
+                    .Where(static name => !string.Equals(name, RuntimeLibraryAlias, StringComparison.Ordinal))
                     .Select(static name => name.StartsWith(RuntimeLibraryPrefix, StringComparison.Ordinal)
                         ? name[RuntimeLibraryPrefix.Length..]
                         : string.Empty)
@@ -253,11 +256,15 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
                 string name = Path.GetFileName(path);
                 return !string.Equals(name, pluginFileName, StringComparison.Ordinal)
                     && (!hasPinned
-                        || !name.StartsWith(RuntimeLibraryPrefix, StringComparison.Ordinal)
+                        || !IsRuntimeLibrary(name)
                         || string.Equals(name, pinned, StringComparison.Ordinal));
             }),
         ];
     }
+
+    private static bool IsRuntimeLibrary(string name) =>
+        string.Equals(name, RuntimeLibraryAlias, StringComparison.Ordinal)
+        || name.StartsWith(RuntimeLibraryPrefix, StringComparison.Ordinal);
 
     // Loads the stock plugin's bundled libraries by path so the patched build's SONAME
     // dependencies (libcudart, libtensorrt_rtx, the ONNX parser) resolve without LD_LIBRARY_PATH.
