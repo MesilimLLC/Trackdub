@@ -12,15 +12,14 @@ internal sealed class AudioCppNative
     private const uint RequiredAbiMajor = 0;
     private const uint RequiredAbiMinor = 6;
 
-    // Kept for the life of the process: ggml's backends hold global state that is not safe to unload.
+    // A usable library is kept for the life of the process: ggml's backends hold global state that is not safe to unload.
     private static readonly ConcurrentDictionary<string, Lazy<AudioCppNative>> Loaded = new(StringComparer.Ordinal);
 
     private readonly TextFunction lastError;
     private readonly StatusStringFunction statusString;
 
-    private AudioCppNative(string libraryPath)
+    private AudioCppNative(nint library, string libraryPath)
     {
-        nint library = NativeLibrary.Load(libraryPath);
         uint abi = Export<AbiVersionFunction>(library, "audiocpp_abi_version")();
         if (!IsSupportedAbi(abi))
         {
@@ -145,7 +144,25 @@ internal sealed class AudioCppNative
         Loaded.GetOrAdd(
             Path.GetFullPath(libraryPath),
             // PublicationOnly does not cache a failure, so replacing a bad library works without a restart.
-            static path => new Lazy<AudioCppNative>(() => new AudioCppNative(path), LazyThreadSafetyMode.PublicationOnly)).Value;
+            static path => new Lazy<AudioCppNative>(() => Bind(path), LazyThreadSafetyMode.PublicationOnly)).Value;
+
+    /// <summary>
+    /// A rejected library is unloaded again. No backend has started by then, and Windows keeps a loaded file locked, so
+    /// the user could not replace it.
+    /// </summary>
+    private static AudioCppNative Bind(string libraryPath)
+    {
+        nint library = NativeLibrary.Load(libraryPath);
+        try
+        {
+            return new AudioCppNative(library, libraryPath);
+        }
+        catch
+        {
+            NativeLibrary.Free(library);
+            throw;
+        }
+    }
 
     internal static bool IsSupportedAbi(uint packed) =>
         packed >> 16 == RequiredAbiMajor && ((packed >> 8) & 0xFF) >= RequiredAbiMinor;

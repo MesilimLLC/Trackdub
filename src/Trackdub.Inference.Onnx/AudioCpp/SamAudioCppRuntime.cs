@@ -63,6 +63,11 @@ internal sealed class SamAudioCppRuntime(AudioCppLibraryLocator locator) : ISamA
         public SamAudioCppStems Separate(float[] samples, SamAudioCppSettings settings)
         {
             nint request = native.RequestCreate();
+            if (request == 0)
+            {
+                throw new InvalidOperationException("audio.cpp could not create a request.");
+            }
+
             nint result = 0;
             try
             {
@@ -77,6 +82,7 @@ internal sealed class SamAudioCppRuntime(AudioCppLibraryLocator locator) : ISamA
             }
             finally
             {
+                // The C API defines freeing a null handle as a no-op.
                 native.ResultFree(result);
                 native.RequestFree(request);
             }

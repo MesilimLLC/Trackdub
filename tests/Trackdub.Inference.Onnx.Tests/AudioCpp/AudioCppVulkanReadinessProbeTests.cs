@@ -55,6 +55,20 @@ public sealed class AudioCppVulkanReadinessProbeTests : IDisposable
     }
 
     [Fact]
+    public void A_rejected_library_is_unloaded_so_it_can_be_replaced()
+    {
+        // Only Windows locks a loaded library's file.
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows only.");
+        string library = Path.Join(directory, AudioCppLibraryLocator.LibraryFileName);
+        File.Copy(Path.Join(Environment.SystemDirectory, "version.dll"), library);
+
+        ExecutionProviderAvailability result = Probe([Card], static path => AudioCppNative.Load(path).BuildVersion);
+
+        Assert.False(result.IsAvailable);
+        File.Delete(library);
+    }
+
+    [Fact]
     public void The_override_directory_replaces_the_managed_one()
     {
         InstallLibrary();
