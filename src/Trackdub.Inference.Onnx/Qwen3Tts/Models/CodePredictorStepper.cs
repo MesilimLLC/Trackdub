@@ -73,7 +73,14 @@ internal sealed class CodePredictorStepper : IDisposable
 
             if (FindCacheOutputMemory(session)?.Name == DirectMlMemoryName)
             {
-                TryWarmFirstShape(session, numLayers, numKvHeads, headDim, inputDim);
+                try
+                {
+                    TryWarmFirstShape(session, numLayers, numKvHeads, headDim, inputDim);
+                }
+                catch (OnnxRuntimeException)
+                {
+                    // The warm-up is only an optimization; the real shapes may still run, so do not fail the synthesis.
+                }
             }
         }
     }
@@ -84,7 +91,7 @@ internal sealed class CodePredictorStepper : IDisposable
     /// session sees cheap. The first real call of a frame (two tokens, empty cache) would take that
     /// slot and leave the other 14 calls slow, which made a 15-call frame take 859 ms instead of 336 ms.
     /// The prefix length does not need to match later calls: 2, 8 and 15 measured the same.
-    /// The session is marked before the call, so a failed warm-up is not retried.
+    /// The session is marked before the call, so a failed warm-up is not retried; the constructor treats the failure as non-fatal.
     /// </summary>
     /// <returns><see langword="true"/> when the call ran; <see langword="false"/> when it was already attempted for this session.</returns>
     internal static bool TryWarmFirstShape(InferenceSession session, int numLayers, int numKvHeads, int headDim, int inputDim)
