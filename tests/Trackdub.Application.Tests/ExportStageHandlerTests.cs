@@ -1473,20 +1473,23 @@ public sealed class ExportStageHandlerTests
     }
 
     [Theory]
-    [InlineData(730.375d, true)]
-    [InlineData(720d, false)]
-    public async Task ExportAsync_verifies_against_a_source_video_track_shorter_than_the_audio(double outputSeconds, bool succeeds)
+    [InlineData(730.375d, 730.375d, true)]
+    [InlineData(730.375d, 720d, false)]
+    [InlineData(733.698d, 733.298d, true)]
+    public async Task ExportAsync_verifies_against_a_source_video_track_shorter_than_the_audio(
+        double videoSeconds,
+        double outputSeconds,
+        bool succeeds)
     {
-        // Durations of a field clip whose video track ends 3.723 s before its audio.
+        // Durations of a field clip; its video track ends at 730.375 s.
         const double AudioSeconds = 734.098d;
-        const double VideoSeconds = 730.375d;
         using var temp = new TempDirectory();
         TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: AudioSeconds);
         MediaProbeSnapshot sourceProbe = CreateProbeSnapshot(AudioSeconds);
         var mediaProbe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(outputSeconds) };
         mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] = sourceProbe with
         {
-            VideoStreams = [sourceProbe.VideoStreams[0] with { EndSeconds = VideoSeconds }]
+            VideoStreams = [sourceProbe.VideoStreams[0] with { EndSeconds = videoSeconds }]
         };
         ExportStageHandler handler = CreateHandler(
             new FakeArtifactStore(temp.Path),
@@ -1506,7 +1509,9 @@ public sealed class ExportStageHandlerTests
         {
             ExportStageResult result = await Export();
             Assert.True(File.Exists(outputPath));
-            Assert.Contains(result.Warnings, warning => warning.Contains("source video ends 3.723 s before the audio", StringComparison.Ordinal));
+            Assert.Contains(result.Warnings, warning => warning.Contains(
+                string.Create(System.Globalization.CultureInfo.InvariantCulture, $"source video ends {AudioSeconds - videoSeconds:0.###} s before the audio"),
+                StringComparison.Ordinal));
         }
         else
         {

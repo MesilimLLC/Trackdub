@@ -46,6 +46,8 @@ public sealed class FfmpegMediaProbeTests
     [InlineData("""{"duration":"4000"}""", """ "tags":{"DURATION":"01:02:03.500000000"} """, 3723.5d)]
     [InlineData("""{"duration":"10.0"}""", """ "tags":{"DURATION":"unknown"} """, null)]
     [InlineData("""{"duration":"10.0"}""", """ "codec_name":"h264" """, null)]
+    [InlineData("""{"duration":"10.0"}""", """ "tags":{"DURATION":"00:99:00.000000000"} """, null)]
+    [InlineData("""{"duration":"10.0"}""", """ "tags":{"DURATION":"00:00:60.000000000"} """, null)]
     public async Task ProbeAsync_reports_when_the_video_track_ends(string format, string timing, double? expectedEndSeconds)
     {
         string payload = $$$"""{"format":{{{format}}},"streams":[{"index":0,"codec_type":"video",{{{timing}}}}]}""";

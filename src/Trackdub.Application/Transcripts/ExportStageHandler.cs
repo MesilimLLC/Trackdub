@@ -565,7 +565,7 @@ public sealed class ExportStageHandler(
                 .ConfigureAwait(false);
             double? sourceVideoEndSeconds = sourceProbe.VideoStreams.FirstOrDefault()?.EndSeconds;
             double sourceVideoShortfallSeconds = expectedDurationSeconds - (sourceVideoEndSeconds ?? 0d);
-            if (HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > DurationToleranceSeconds)
+            if (HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > 0d)
             {
                 expectedDurationSeconds = sourceVideoEndSeconds!.Value;
                 renderResult = renderResult with

@@ -412,7 +412,9 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         if (parts.Length != 3 ||
             !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int hours) ||
             !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int minutes) ||
-            !double.TryParse(parts[2], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double remainder))
+            !double.TryParse(parts[2], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double remainder) ||
+            minutes >= 60 ||
+            remainder >= 60d)
         {
             return false;
         }
