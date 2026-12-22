@@ -74,7 +74,7 @@ Optional `-InstallRoot` or `TRACKDUB_DATA_ROOT` overrides the user data root. Th
 
 Trackdub ships the EP ABI plugin through a pinned manifest, not the Windows ML catalog:
 
-- **Manifest:** `runtime/trt-rtx-ep.manifest.json` (Windows version `0.5.1` / TensorRT-RTX `1.8.1`; Linux packages use `0.5.1` / `1.8.1` to match LinML.Catalog 0.7.4; CUDA `cu13`, per-RID archive URL + SHA-256 + size).
+- **Manifest:** `runtime/trt-rtx-ep.manifest.json` (Windows version `0.5.1` / TensorRT-RTX `1.8.1`; Linux packages use `0.5.1` / `1.8.1` to match LinML.Catalog 0.7.5; CUDA `cu13`, per-RID archive URL + SHA-256 + size).
 - **Composition copy:** `trt-rtx-ep.manifest.json` next to the app assembly (`Trackdub.Composition` `CopyToOutputDirectory`).
 - **Downloader:** `TrtRtxEpBundleDownloader` verifies checksum/size, extracts required plugin files into `%UserDataRoot%/Providers/trt-rtx/<version>/cu13/<rid>/` (0.5.1 on Windows; Linux stays on its LinML.Catalog runtime).
 - **In-app install:** Model Manager **Install** calls `ITrtRtxEpInstaller` after `NvidiaTensorRtRtx` license acceptance, persists `StudioSettings.TensorRtRtxPluginDirectory`, then registers via `ITensorRtRtxProviderBootstrap`.

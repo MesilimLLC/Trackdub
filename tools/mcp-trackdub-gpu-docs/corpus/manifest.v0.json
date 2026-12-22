@@ -22,7 +22,7 @@
     },
     "notes": [
       "Trackdub ships the standalone ORT EP ABI plugin, not the Windows ML catalog EP.",
-      "DLL suffix _1_8 means TensorRT-RTX library lineage 1.8 (1.8.1) inside EP ABI 0.5.1 (Windows). Linux installs through LinML.Catalog 0.7.4, which pins the 0.5.1 wheel (TensorRT-RTX 1.8.1). EP ABI 0.5.0 lists ORT 1.25-1.30 as compatible; Trackdub pins ORT 1.32.0; the last recorded live verification was on ORT 1.31 (2026-10-22), with none recorded for 1.32.0.",
+      "DLL suffix _1_8 means TensorRT-RTX library lineage 1.8 (1.8.1) inside EP ABI 0.5.1 (Windows). Linux installs through LinML.Catalog 0.7.5, which pins the 0.5.1 wheel (TensorRT-RTX 1.8.1). EP ABI 0.5.0 lists ORT 1.25-1.30 as compatible; Trackdub pins ORT 1.32.0; the last recorded live verification was on ORT 1.31 (2026-10-22), with none recorded for 1.32.0.",
       "The Windows cu13 bundle has no cudart import (CUDA runtime statically linked); the Linux cu13 bundle ships libcudart.so.13.",
       "docs.nvidia.com/deeplearning/tensorrt-rtx/latest/ currently tracks newer product docs (1.7+). Prefer Trackdub reference docs for pin-specific behavior; treat /latest/ as upstream context, not a pin guarantee.",
       "GitHub EP ABI release notes are the pin-accurate changelog."

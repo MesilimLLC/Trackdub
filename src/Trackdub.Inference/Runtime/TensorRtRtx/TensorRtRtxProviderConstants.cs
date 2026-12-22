@@ -24,7 +24,7 @@ public static class TensorRtRtxProviderConstants
 
     // The pin is per-platform. Windows installs NVIDIA's EP ABI GitHub bundle from
     // runtime/trt-rtx-ep.manifest.json. Linux installs through LinML.Catalog, which pins its own
-    // onnxruntime-ep-nv-tensorrt-rtx wheel (0.5.1, TensorRT-RTX 1.8.1 as of LinML.Catalog 0.7.4), so
+    // onnxruntime-ep-nv-tensorrt-rtx wheel (0.5.1, TensorRT-RTX 1.8.1 as of LinML.Catalog 0.7.5), so
     // the Linux values must follow LinML.Catalog, not the manifest.
     public const string BundledVersionWindows = "0.5.1";
 
