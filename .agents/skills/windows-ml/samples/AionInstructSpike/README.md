@@ -281,10 +281,10 @@ automatic routing", and recommended re-exporting from base weights via Microsoft
 genai model builder. Rebuttal mapped to evidence: both named execution paths were already
 executed and failed (above); Windows ML routing is catalog-download + explicit registration,
 not automatic; the measured fallback is full CPU, not CUDA partitioning. The paste's own
-architecture description (21 sliding-window + 7 full-attention layers with YaRN) confirms the
-root cause is **architectural** — the hybrid attention is what generates the If-subgraphs with
-external-data RoPE initializers the EP cannot serialize — so a differently-tooled export of
-the same architecture would likely reproduce the failure.
+architecture description (21 sliding-window + 7 full-attention layers with YaRN) suggests a
+hypothesis: the hybrid attention is what generates the If-subgraphs with external-data RoPE
+initializers the EP cannot serialize, so a differently-tooled export of the same architecture
+might reproduce the failure. Only one fp16 export was tested, so this is not confirmed.
 
 **Decision (user, 2026-12-18)**: do not spend effort on the Olive re-export now. Record it as
 the documented future option: if an EP-targeted export of this architecture ever becomes

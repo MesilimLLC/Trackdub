@@ -89,21 +89,31 @@ public static class TensorRtRtxProviderConstants
     private static string FingerprintVersionFor(string runtimeVersion) =>
         $"{BundledVersion}+{ResolvedCudaVariant}+trt-rtx-{runtimeVersion}{EngineBuildPolicyTag}{LoadedRuntimeTag}";
 
-    private static volatile bool _outdatedRuntimeLoaded;
+    private static volatile string? _outdatedRuntimeTag;
 
     /// <summary>Whether this process has loaded TensorRT RTX libraries older than the pinned runtime.</summary>
-    public static bool OutdatedRuntimeLoaded => _outdatedRuntimeLoaded;
+    public static bool OutdatedRuntimeLoaded => _outdatedRuntimeTag is not null;
 
     /// <summary>
     /// Marks that outdated libraries are loaded. From then on <see cref="BundledFingerprintVersion"/> differs, so
     /// engines, EP-context artifacts and smoke verdicts made by this process are not reused as the pinned runtime's.
     /// </summary>
-    public static void MarkOutdatedRuntimeLoaded() => _outdatedRuntimeLoaded = true;
+    /// <param name="runtimeVersion">
+    /// The loaded runtime's version, so output from different old runtimes stays apart. When it is unknown the tag is
+    /// unique to this process. The first mark wins, as the first loaded library does.
+    /// </param>
+    public static void MarkOutdatedRuntimeLoaded(string? runtimeVersion)
+    {
+        string identity = string.IsNullOrEmpty(runtimeVersion) ? $"unknown-{Guid.NewGuid():N}" : runtimeVersion;
+#pragma warning disable CS0420 // Interlocked gives the volatile field the fence it needs.
+        Interlocked.CompareExchange(ref _outdatedRuntimeTag, $"+outdated-runtime-{identity}", null);
+#pragma warning restore CS0420
+    }
 
     /// <summary>Clears the mark. For tests; loaded libraries cannot be unloaded.</summary>
-    internal static void ResetOutdatedRuntimeLoaded() => _outdatedRuntimeLoaded = false;
+    internal static void ResetOutdatedRuntimeLoaded() => _outdatedRuntimeTag = null;
 
-    private static string LoadedRuntimeTag => OutdatedRuntimeLoaded ? "+outdated-runtime" : string.Empty;
+    private static string LoadedRuntimeTag => _outdatedRuntimeTag ?? string.Empty;
 
     private static string EngineBuildPolicyTag =>
         OperatingSystem.IsWindows() ? $"+smem{WindowsDirectMlInteropSharedMemoryLimitBytes / 1024}k" : string.Empty;

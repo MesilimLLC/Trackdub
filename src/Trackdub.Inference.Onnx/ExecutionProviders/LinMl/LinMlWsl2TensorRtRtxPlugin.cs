@@ -58,7 +58,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
     private readonly Func<string, bool> _directoryExists;
     private readonly Action<string, string> _register;
     private readonly Func<int> _deviceCount;
-    private readonly Func<string, string, bool> _loadDependencies;
+    private readonly Action<string, string, Action<string>> _loadDependencies;
+    private readonly Func<string, string?> _readRuntimeVersion;
 
     public LinMlWsl2TensorRtRtxPlugin(
         string installRoot,
@@ -67,7 +68,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
         Func<string, bool> directoryExists,
         Action<string, string> register,
         Func<int> deviceCount,
-        Func<string, string, bool> loadDependencies)
+        Action<string, string, Action<string>> loadDependencies,
+        Func<string, string?> readRuntimeVersion)
     {
         _installRoot = installRoot ?? throw new ArgumentNullException(nameof(installRoot));
         _isWsl = isWsl ?? throw new ArgumentNullException(nameof(isWsl));
@@ -76,6 +78,7 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
         _register = register ?? throw new ArgumentNullException(nameof(register));
         _deviceCount = deviceCount ?? throw new ArgumentNullException(nameof(deviceCount));
         _loadDependencies = loadDependencies ?? throw new ArgumentNullException(nameof(loadDependencies));
+        _readRuntimeVersion = readRuntimeVersion ?? throw new ArgumentNullException(nameof(readRuntimeVersion));
     }
 
     public static LinMlWsl2TensorRtRtxPlugin CreateDefault() =>
@@ -86,7 +89,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
             Directory.Exists,
             PluginLibraryRegistry.Register,
             static () => PluginLibraryRegistry.GetDevices(RegistrationName).Count,
-            LoadStockDependencies);
+            LoadStockDependencies,
+            ReadRuntimeVersion);
 
     internal string PatchedLibraryPath => Path.Join(
         _installRoot, "ep-plugins", "trt-rtx-wsl2", "linml_trt_rtx_ep", TensorRtRtxProviderConstants.PluginLibraryFileNameLinux);
@@ -101,6 +105,61 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
         _isWsl()
         && _directoryExists(StockDirectory)
         && !_fileExists(Path.Join(StockDirectory, $"libtensorrt_rtx.so.{TensorRtRtxProviderConstants.BundledTrtRtxRuntimeVersionLinux}"));
+
+    /// <summary>The version of the vendored stock runtime, or <see langword="null"/> when it cannot be read.</summary>
+    public string? StockRuntimeVersion() => _readRuntimeVersion(StockDirectory);
+
+    private const string RuntimeLibraryAlias = "libtensorrt_rtx.so";
+    private const string RuntimeLibraryPrefix = RuntimeLibraryAlias + ".";
+
+    internal static string? ReadRuntimeVersion(string directory)
+    {
+        try
+        {
+            // Includes the unversioned alias; IdentifyRuntimeVersion drops other names the pattern matches.
+            return IdentifyRuntimeVersion(Directory.EnumerateFiles(directory, RuntimeLibraryAlias + "*"));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // Names a version only when every runtime library among the paths is the same fully versioned file, following
+    // links. With a stale second version, an unversioned copy that is not a link, or only a SONAME name, which one
+    // the loader selects is not known.
+    internal static string? IdentifyRuntimeVersion(IEnumerable<string> libraryPaths)
+    {
+        try
+        {
+            string[] versions =
+            [
+                .. libraryPaths
+                    .Where(static path => IsRuntimeLibrary(Path.GetFileName(path)))
+                    .Select(static path => ResolveFileName(path))
+                    .Select(static name => name.StartsWith(RuntimeLibraryPrefix, StringComparison.Ordinal)
+                        ? name[RuntimeLibraryPrefix.Length..]
+                        : string.Empty)
+                    .Distinct(StringComparer.Ordinal),
+            ];
+
+            return versions is [var version]
+                && version.Contains('.', StringComparison.Ordinal)
+                && version.All(static c => char.IsAsciiDigit(c) || c == '.')
+                    ? version
+                    : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string ResolveFileName(string path)
+    {
+        var file = new FileInfo(path);
+        return file.LinkTarget is null ? file.Name : file.ResolveLinkTarget(returnFinalTarget: true)?.Name ?? file.Name;
+    }
 
     public LinMlWsl2PluginResult TryRegister()
     {
@@ -132,18 +191,27 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
 
             try
             {
-                // The stock libraries loaded below are the ones on disk now, so read the runtime version before loading.
+                // The libraries loaded below are the ones on disk now, so check whether they are outdated before loading.
                 bool stockOutdated = HasOutdatedStockRuntime();
-                if (_loadDependencies(StockDirectory, TensorRtRtxProviderConstants.PluginLibraryFileNameLinux) && stockOutdated)
+                var retained = new List<string>();
+                try
                 {
-                    // Preloaded libraries stay loaded even when registering then fails.
-                    LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded();
+                    _loadDependencies(StockDirectory, TensorRtRtxProviderConstants.PluginLibraryFileNameLinux, retained.Add);
+                }
+                finally
+                {
+                    // Retained libraries stay loaded even when a later load or the registration fails. The version comes
+                    // from what was retained, not from what else is in the directory.
+                    if (stockOutdated && retained.Count > 0)
+                    {
+                        LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded(IdentifyRuntimeVersion(retained));
+                    }
                 }
 
                 _register(RegistrationName, patched);
                 if (stockOutdated)
                 {
-                    LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded();
+                    LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded(IdentifyRuntimeVersion(retained));
                 }
 
                 LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
@@ -175,19 +243,35 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
         }
     }
 
+    // When the pinned runtime is present it is the only runtime library to load: with a second one loaded first, the
+    // SONAME would bind to the other version.
+    internal static IReadOnlyList<string> SelectDependencies(IReadOnlyList<string> paths, string pluginFileName)
+    {
+        string pinned = RuntimeLibraryPrefix + TensorRtRtxProviderConstants.BundledTrtRtxRuntimeVersionLinux;
+        bool hasPinned = paths.Any(path => string.Equals(Path.GetFileName(path), pinned, StringComparison.Ordinal));
+        return
+        [
+            .. paths.Where(path =>
+            {
+                string name = Path.GetFileName(path);
+                return !string.Equals(name, pluginFileName, StringComparison.Ordinal)
+                    && (!hasPinned
+                        || !IsRuntimeLibrary(name)
+                        || string.Equals(name, pinned, StringComparison.Ordinal));
+            }),
+        ];
+    }
+
+    private static bool IsRuntimeLibrary(string name) =>
+        string.Equals(name, RuntimeLibraryAlias, StringComparison.Ordinal)
+        || name.StartsWith(RuntimeLibraryPrefix, StringComparison.Ordinal);
+
     // Loads the stock plugin's bundled libraries by path so the patched build's SONAME
     // dependencies (libcudart, libtensorrt_rtx, the ONNX parser) resolve without LD_LIBRARY_PATH.
-    // Returns whether any library was loaded and retained.
-    private static bool LoadStockDependencies(string directory, string pluginFileName)
+    private static void LoadStockDependencies(string directory, string pluginFileName, Action<string> retained)
     {
-        bool loaded = false;
-        foreach (string path in Directory.EnumerateFiles(directory, "*.so*"))
+        foreach (string path in SelectDependencies([.. Directory.EnumerateFiles(directory, "*.so*")], pluginFileName))
         {
-            if (string.Equals(Path.GetFileName(path), pluginFileName, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
             try
             {
                 IntPtr handle = NativeLibrary.Load(path);
@@ -196,14 +280,12 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
                     LoadedDependencies.Add(handle);
                 }
 
-                loaded = true;
+                retained(path);
             }
             catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException)
             {
                 // A bundled library may depend on a host driver library; registration reports it.
             }
         }
-
-        return loaded;
     }
 }

@@ -341,6 +341,35 @@ public sealed class LinMlTensorRtRtxBootstrapTests : IDisposable
         Assert.Contains("Restart", installed.Detail, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_user_directory_after_outdated_libraries_were_retained_needs_a_restart_to_install(bool alreadyRegistered)
+    {
+        var provider = new FakeProvider(ProviderEnsureStatus.Ready);
+        Make(provider); // clears the process-wide record
+        LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded("1.7.1");
+        if (alreadyRegistered)
+        {
+            LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
+                new(LinMlTensorRtRtxRegistrationSource.UserDirectory, StockRuntimeOutdated: false));
+        }
+
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            provider,
+            licenseAccepted: true,
+            overrideUsable: true,
+            alreadyRegistered: alreadyRegistered,
+            keepRecord: true);
+
+        TensorRtRtxBootstrapResult registerOnly = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: false);
+        TensorRtRtxBootstrapResult install = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
+
+        Assert.True(registerOnly.Succeeded);
+        Assert.False(install.Succeeded);
+        Assert.Contains("Restart", install.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_catalog_registration_is_recorded_and_later_installs_use_it()
     {

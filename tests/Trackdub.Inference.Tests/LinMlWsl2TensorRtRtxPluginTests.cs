@@ -95,7 +95,92 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
 
         Make(new Calls { DevicesAfterRegister = 1 }, stockCurrent: false).TryRegister();
 
-        Assert.Equal(pinned + "+outdated-runtime", TensorRtRtxProviderConstants.BundledFingerprintVersion);
+        Assert.Equal(pinned + "+outdated-runtime-1.7.1", TensorRtRtxProviderConstants.BundledFingerprintVersion);
+    }
+
+    [Fact]
+    public void A_load_that_throws_after_retaining_an_outdated_library_still_marks_the_process()
+    {
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        var calls = new Calls { LoadThrowsAfterRetaining = new DirectoryNotFoundException("removed during a repair") };
+
+        Assert.Throws<DirectoryNotFoundException>(() => Make(calls, stockCurrent: false).TryRegister());
+
+        Assert.True(LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded);
+    }
+
+    [Fact]
+    public void Retaining_only_another_library_gets_a_tag_no_other_process_shares()
+    {
+        // The directory reports a runtime version, but the runtime library itself was not loaded.
+        static Calls OnlyCuda() => new()
+        {
+            Retains = ["libcudart.so.13"],
+            RegisterThrows = new DllNotFoundException("libtensorrt_rtx.so.1"),
+        };
+
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        Make(OnlyCuda(), stockCurrent: false).TryRegister();
+        string first = TensorRtRtxProviderConstants.BundledFingerprintVersion;
+
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        Make(OnlyCuda(), stockCurrent: false).TryRegister();
+
+        Assert.Contains("+outdated-runtime-unknown-", first, StringComparison.Ordinal);
+        Assert.NotEqual(first, TensorRtRtxProviderConstants.BundledFingerprintVersion);
+    }
+
+    [Fact]
+    public void The_runtime_version_is_named_only_when_one_versioned_library_is_present()
+    {
+        string directory = Directory.CreateTempSubdirectory("trt-version-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so.1.7.1"), string.Empty);
+            File.WriteAllText(Path.Join(directory, "libtensorrt_rtx_builtins.so.1.6.1"), string.Empty);
+
+            Assert.Equal("1.7.1", LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
+
+            string alias = Path.Join(directory, "libtensorrt_rtx.so");
+            File.WriteAllText(alias, string.Empty);
+            Assert.Null(LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
+            File.Delete(alias);
+
+            // A stale file left beside it: the longer name is not necessarily the one that gets loaded.
+            File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so.1.6.1.120"), string.Empty);
+            Assert.Null(LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
+            Assert.Null(LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(Path.Join(directory, "missing")));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Only_the_pinned_runtime_library_is_preloaded_when_it_is_present()
+    {
+        string[] others = ["/s/libcudart.so.13", "/s/libtensorrt_rtx_builtins.so.1.8.1"];
+        string[] stale = ["/s/libtensorrt_rtx.so", "/s/libtensorrt_rtx.so.1.6.1.120", "/s/libtensorrt_rtx.so.1"];
+
+        Assert.Equal(
+            [.. others, "/s/libtensorrt_rtx.so.1.8.1"],
+            LinMlWsl2TensorRtRtxPlugin.SelectDependencies(
+                [.. others, .. stale, "/s/libtensorrt_rtx.so.1.8.1", "/s/plugin.so"], "plugin.so"));
+        Assert.Equal(
+            [.. others, .. stale],
+            LinMlWsl2TensorRtRtxPlugin.SelectDependencies([.. others, .. stale, "/s/plugin.so"], "plugin.so"));
+    }
+
+    [Fact]
+    public void An_unversioned_runtime_copy_beside_a_versioned_one_leaves_the_version_unknown()
+    {
+        // Not a link, so it may be any version, and it can be the one the loader binds.
+        Assert.Null(LinMlWsl2TensorRtRtxPlugin.IdentifyRuntimeVersion(
+            ["/s/libtensorrt_rtx.so", "/s/libtensorrt_rtx.so.1.7.1"]));
+        Assert.Equal(
+            "1.7.1",
+            LinMlWsl2TensorRtRtxPlugin.IdentifyRuntimeVersion(["/s/libcudart.so.13", "/s/libtensorrt_rtx.so.1.7.1"]));
     }
 
     [Fact]
@@ -214,7 +299,8 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
         bool patchedPresent = true,
         bool stockDirectoryPresent = true,
         bool stockCurrent = true,
-        Func<bool>? stockCurrentNow = null) =>
+        Func<bool>? stockCurrentNow = null,
+        string? runtimeVersion = "1.7.1") =>
         new(
             Root,
             () => isWsl,
@@ -224,7 +310,8 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
             _ => stockDirectoryPresent,
             calls.Register,
             calls.DeviceCount,
-            calls.Load);
+            calls.Load,
+            _ => runtimeVersion);
 
     internal sealed class Calls
     {
@@ -246,10 +333,22 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
 
         public bool LoadsNothing { get; init; }
 
-        public bool Load(string directory, string pluginFileName)
+        public Exception? LoadThrowsAfterRetaining { get; init; }
+
+        public string[] Retains { get; init; } = ["libtensorrt_rtx.so.1.7.1"];
+
+        public void Load(string directory, string pluginFileName, Action<string> retained)
         {
             LoadedFrom.Add(directory);
-            return !LoadsNothing;
+            foreach (string name in LoadsNothing ? [] : Retains)
+            {
+                retained(Path.Join(directory, name));
+            }
+
+            if (LoadThrowsAfterRetaining is not null)
+            {
+                throw LoadThrowsAfterRetaining;
+            }
         }
 
         public void Register(string name, string path)

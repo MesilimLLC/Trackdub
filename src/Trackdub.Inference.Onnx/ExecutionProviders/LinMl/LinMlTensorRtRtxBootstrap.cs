@@ -91,14 +91,14 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             // What is loaded is the recorded registration; the override setting or the files on disk now say nothing
             // about it. Without a record, fall back to the stock runtime unless a usable override is configured.
             LinMlTensorRtRtxRegistration? registration = LinMlTensorRtRtxRegistrationRecord.Current;
-            bool outdatedStockLoaded = registration?.Source switch
-            {
-                LinMlTensorRtRtxRegistrationSource.UserDirectory => false,
-                LinMlTensorRtRtxRegistrationSource.Stock =>
-                    registration.StockRuntimeOutdated || LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded,
-                _ => LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded
-                    || (!overrideUsable && _wsl2Plugin.HasOutdatedStockRuntime()),
-            };
+            // Libraries retained by an earlier attempt stay loaded whichever directory registered afterwards.
+            bool outdatedStockLoaded = LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded
+                || registration?.Source switch
+                {
+                    LinMlTensorRtRtxRegistrationSource.UserDirectory => false,
+                    LinMlTensorRtRtxRegistrationSource.Stock => registration.StockRuntimeOutdated,
+                    _ => !overrideUsable && _wsl2Plugin.HasOutdatedStockRuntime(),
+                };
 
             if (allowProviderDownloads
                 && outdatedStockLoaded
@@ -123,6 +123,10 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             {
                 LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
                     new(LinMlTensorRtRtxRegistrationSource.UserDirectory, StockRuntimeOutdated: false));
+                if (await RestartNeededAsync(allowProviderDownloads, cancellationToken).ConfigureAwait(false))
+                {
+                    return RestartRequired();
+                }
             }
 
             return directory;
@@ -169,7 +173,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             bool catalogOutdated = _wsl2Plugin.HasOutdatedStockRuntime();
             if (catalogOutdated)
             {
-                LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded();
+                LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded(_wsl2Plugin.StockRuntimeVersion());
             }
 
             LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
@@ -195,9 +199,7 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         bool allowProviderDownloads,
         CancellationToken cancellationToken)
     {
-        if (allowProviderDownloads
-            && LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded
-            && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false))
+        if (await RestartNeededAsync(allowProviderDownloads, cancellationToken).ConfigureAwait(false))
         {
             return RestartRequired();
         }
@@ -208,6 +210,11 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
             Blocker: null,
             detail);
     }
+
+    private async ValueTask<bool> RestartNeededAsync(bool allowProviderDownloads, CancellationToken cancellationToken) =>
+        allowProviderDownloads
+        && LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded
+        && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false);
 
     private static TensorRtRtxBootstrapResult RestartRequired() =>
         Failure(
