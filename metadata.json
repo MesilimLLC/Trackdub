@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAED8RS98FFF5R2D9BANQNCC",
+  "strategy": "manual-commit",
+  "branch": "fix/linml-registration-source",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/EpContext/EpContextCompiler.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/EpContextLoadedRuntimeIdentityTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 16,
+    "cache_creation_tokens": 23606,
+    "cache_read_tokens": 2768396,
+    "output_tokens": 5500,
+    "api_call_count": 8
+  },
+  "redaction": {
+    "replacements": 48,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 27,
+      "credentialed_uri": 0,
+      "entropy": 15,
+      "key_context": 6,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
