@@ -140,7 +140,8 @@ internal static class VulkanDevices
         {
             int[] positions =
             [
-                .. visibleDevices.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries)
+                // ggml turns commas into spaces and reads the rest as a stream, so any whitespace separates.
+                .. visibleDevices.Replace(',', ' ').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
                     .Select(static text => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int position) ? position : -1)
                     .TakeWhile(static position => position >= 0),
             ];

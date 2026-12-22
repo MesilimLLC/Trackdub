@@ -97,9 +97,11 @@ public sealed class SamAudioVulkanDeviceRoutingTests : IDisposable
             .. (await DeviceEnumeratorFactory.Create().GetDevicesAsync(TestContext.Current.CancellationToken))
                 .Where(static entry => entry.Kind is DeviceKind.DiscreteGpu or DeviceKind.IntegratedGpu),
         ];
-        Assert.SkipWhen(gpus.Length == 0 || entries.Length == 0, "Needs a GPU that both Vulkan and the device enumerator list.");
+        // A driver that reports neither identifier gives nothing to compare.
+        VulkanDevice[] identified = [.. gpus.Where(static gpu => gpu.Luid is not null || gpu.PciAddress is not null)];
+        Assert.SkipWhen(identified.Length == 0 || entries.Length == 0, "Needs a GPU that both Vulkan and the device enumerator list.");
 
-        Assert.All(gpus, gpu => Assert.Contains(entries, entry =>
+        Assert.All(identified, gpu => Assert.Contains(entries, entry =>
             (gpu.Luid is not null && gpu.Luid == entry.AdapterLuid) || (gpu.PciAddress is not null && gpu.PciAddress == entry.PciAddress)));
     }
 

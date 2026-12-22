@@ -349,7 +349,9 @@ public sealed class BenchmarkModelPathResolver(
             return false;
         }
 
-        if (IsGguf(defaultResolution!.Entry.DefaultBenchmarkEntryPath))
+        // A manifest with an ONNX variant beside its GGUF default goes on, and Discover drops the GGUF files.
+        if (IsGguf(defaultResolution!.Entry.DefaultBenchmarkEntryPath) &&
+            defaultResolution.Entry.Variants.All(static variant => IsGguf(variant.EntryPath)))
         {
             result = RefuseGguf(reference, $"manifest:{alias}");
             return true;

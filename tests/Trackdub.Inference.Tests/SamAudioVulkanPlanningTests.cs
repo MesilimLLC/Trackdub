@@ -127,6 +127,27 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     }
 
     [Fact]
+    public async Task A_request_waiting_behind_a_recheck_uses_its_answer()
+    {
+        RadeonMachine machine = new([VulkanReady with { IsAvailable = false, Detail = "audio.cpp is not installed." }, CpuReady]);
+        RuntimePlanner planner = await CreatePlannerAsync(machine);
+        StageRuntimePlanningRequest request = new(RuntimeStage.Separation, PreferredModelAlias: Family, RequirePreferredModelAlias: true);
+        Assert.False((await planner.PlanAsync(request, TestContext.Current.CancellationToken)).IsRunnable());
+        machine.Rechecked = VulkanReady;
+
+        // Holds the second request between its snapshot of the cache and its own recheck.
+        TaskCompletionSource<IReadOnlyList<DeviceEntry>> devices = new();
+        machine.PendingDevices = devices.Task;
+        Task<StageRuntimePlan> waiting = planner.PlanAsync(request, TestContext.Current.CancellationToken);
+        machine.PendingDevices = null;
+        Assert.True((await planner.PlanAsync(request, TestContext.Current.CancellationToken)).IsRunnable());
+        devices.SetResult([]);
+        StageRuntimePlan plan = await waiting;
+
+        Assert.True(plan.IsRunnable(), plan.Fallback?.Detail);
+    }
+
+    [Fact]
     public async Task A_runtime_whose_gpu_is_excluded_stays_blocked()
     {
         RadeonMachine machine = new([VulkanReady, CpuReady])
@@ -257,9 +278,11 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
 
         public ExecutionProviderAvailability? Rechecked { get; set; }
 
+        public Task<IReadOnlyList<DeviceEntry>>? PendingDevices { get; set; }
+
         public int Discoveries { get; private set; }
 
-        public Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default) => Task.FromResult(Devices);
+        public Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default) => PendingDevices ?? Task.FromResult(Devices);
 
         public Task<IReadOnlyList<DeviceEntry>> ReEnumerateAsync(CancellationToken cancellationToken = default) => Task.FromResult(Devices);
 

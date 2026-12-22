@@ -134,7 +134,13 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         if (planEntries is [{ Entry: var onlyEntry }] &&
             RuntimePlanFactory.FindUnavailableOnlyProvider(requirements, onlyEntry, snapshot.ProviderAvailabilities) is { } unavailable)
         {
-            ExecutionProviderAvailability current = await RecheckProviderAsync(unavailable, cancellationToken).ConfigureAwait(false);
+            // A provider that discovery found available is unavailable only because its devices are excluded for this
+            // run, which a new check cannot change.
+            bool missingFromMachine = snapshot.BaseProviderAvailabilities.Any(
+                candidate => candidate.Provider == unavailable.Provider && !candidate.IsAvailable);
+            ExecutionProviderAvailability current = missingFromMachine
+                ? await RecheckProviderAsync(unavailable, cancellationToken).ConfigureAwait(false)
+                : unavailable;
             return current.IsAvailable
                 ? await PlanCoreAsync(request, cancellationToken).ConfigureAwait(false)
                 : BlockedByProvider(request, current);
@@ -155,8 +161,8 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             request.RequirePreferredExecutionProvider);
 
     /// <summary>
-    /// Asks discovery about one unavailable provider again and keeps the answer. A provider that discovery found available
-    /// is unavailable only because its devices are excluded for this run, which a new check cannot change.
+    /// Asks discovery about one unavailable provider again and keeps the answer. When another request has already found
+    /// it available, returns that answer.
     /// </summary>
     private async Task<ExecutionProviderAvailability> RecheckProviderAsync(
         ExecutionProviderAvailability unavailable,
@@ -166,8 +172,17 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         try
         {
             if (_cachedProviderAvailabilities is not { } cached ||
-                !cached.Any(candidate => candidate.Provider == unavailable.Provider && !candidate.IsAvailable) ||
-                await executionProviderDiscovery.RecheckAsync(unavailable.Provider, cancellationToken).ConfigureAwait(false) is not { } current)
+                cached.FirstOrDefault(candidate => candidate.Provider == unavailable.Provider) is not { } latest)
+            {
+                return unavailable;
+            }
+
+            if (latest.IsAvailable)
+            {
+                return latest;
+            }
+
+            if (await executionProviderDiscovery.RecheckAsync(unavailable.Provider, cancellationToken).ConfigureAwait(false) is not { } current)
             {
                 return unavailable;
             }
@@ -229,7 +244,8 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             ExclusionSetSnapshot: exclusionSnapshot,
             NvidiaGpuArchitecture: hardwareProfile.NvidiaGpuArchitecture,
             SkipProviderSmokeTest: request.SkipProviderSmokeTest);
-        return new PlanningSnapshot(hardwareProfile, providerAvailabilities, devices, effectiveExclusions, cacheKey);
+        return new PlanningSnapshot(
+            hardwareProfile, baseProviderAvailabilities, providerAvailabilities, devices, effectiveExclusions, cacheKey);
     }
 
     /// <summary>
@@ -424,6 +440,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
 
     private sealed record PlanningSnapshot(
         HardwareProfile HardwareProfile,
+        IReadOnlyList<ExecutionProviderAvailability> BaseProviderAvailabilities,
         IReadOnlyList<ExecutionProviderAvailability> ProviderAvailabilities,
         IReadOnlyList<DeviceEntry>? Devices,
         DeviceExclusionSet? EffectiveExclusions,

@@ -34,6 +34,7 @@ public sealed class VulkanDevicesTests
     [InlineData("1", 0)]
     [InlineData("1,0", 0)]
     [InlineData("0,1", 1)]
+    [InlineData("0\t1", 1)]
     public void The_numbers_follow_the_devices_ggml_is_told_to_show(string visible, int expected) =>
         Assert.Equal(new VulkanDeviceChoice(expected, Discrete.Name), Choose([Integrated, Discrete], visible: visible));
 
