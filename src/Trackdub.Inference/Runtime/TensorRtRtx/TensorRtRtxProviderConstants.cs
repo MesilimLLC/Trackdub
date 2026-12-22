@@ -24,11 +24,11 @@ public static class TensorRtRtxProviderConstants
 
     // The pin is per-platform. Windows installs NVIDIA's EP ABI GitHub bundle from
     // runtime/trt-rtx-ep.manifest.json. Linux installs through LinML.Catalog, which pins its own
-    // onnxruntime-ep-nv-tensorrt-rtx wheel (0.5.0, TensorRT-RTX 1.7.1 as of LinML.Catalog 0.7.2), so
+    // onnxruntime-ep-nv-tensorrt-rtx wheel (0.5.1, TensorRT-RTX 1.8.1 as of LinML.Catalog 0.7.5), so
     // the Linux values must follow LinML.Catalog, not the manifest.
     public const string BundledVersionWindows = "0.5.1";
 
-    public const string BundledVersionLinux = "0.5.0";
+    public const string BundledVersionLinux = "0.5.1";
 
     /// <summary>
     /// The preferred CUDA variant line of the pinned EP ABI release. The variant actually installed
@@ -51,9 +51,9 @@ public static class TensorRtRtxProviderConstants
     public static string BundledTrtRtxRuntimeVersion =>
         OperatingSystem.IsLinux() ? BundledTrtRtxRuntimeVersionLinux : BundledTrtRtxRuntimeVersionWindows;
 
-    public const string BundledTrtRtxRuntimeVersionWindows = "1.8.0";
+    public const string BundledTrtRtxRuntimeVersionWindows = "1.8.1";
 
-    public const string BundledTrtRtxRuntimeVersionLinux = "1.7.1";
+    public const string BundledTrtRtxRuntimeVersionLinux = "1.8.1";
 
     public static string BundledVersion =>
         OperatingSystem.IsLinux() ? BundledVersionLinux : BundledVersionWindows;
@@ -74,7 +74,33 @@ public static class TensorRtRtxProviderConstants
     /// because engines and kernels built without the limit fail after a DirectML dispatch.
     /// </summary>
     public static string BundledFingerprintVersion =>
-        $"{BundledVersion}+{ResolvedCudaVariant}+trt-rtx-{BundledTrtRtxRuntimeVersion}{EngineBuildPolicyTag}";
+        $"{BundledVersion}+{ResolvedCudaVariant}+trt-rtx-{BundledTrtRtxRuntimeVersion}{EngineBuildPolicyTag}{LoadedRuntimeTag}";
+
+    private static volatile string? _outdatedRuntimeTag;
+
+    /// <summary>Whether this process has loaded TensorRT RTX libraries older than the pinned runtime.</summary>
+    public static bool OutdatedRuntimeLoaded => _outdatedRuntimeTag is not null;
+
+    /// <summary>
+    /// Marks that outdated libraries are loaded. From then on <see cref="BundledFingerprintVersion"/> differs, so
+    /// engines, EP-context artifacts and smoke verdicts made by this process are not reused as the pinned runtime's.
+    /// </summary>
+    /// <param name="runtimeVersion">
+    /// The loaded runtime's version, so output from different old runtimes stays apart. When it is unknown the tag is
+    /// unique to this process. The first mark wins, as the first loaded library does.
+    /// </param>
+    public static void MarkOutdatedRuntimeLoaded(string? runtimeVersion)
+    {
+        string identity = string.IsNullOrEmpty(runtimeVersion) ? $"unknown-{Guid.NewGuid():N}" : runtimeVersion;
+#pragma warning disable CS0420 // Interlocked gives the volatile field the fence it needs.
+        Interlocked.CompareExchange(ref _outdatedRuntimeTag, $"+outdated-runtime-{identity}", null);
+#pragma warning restore CS0420
+    }
+
+    /// <summary>Clears the mark. For tests; loaded libraries cannot be unloaded.</summary>
+    internal static void ResetOutdatedRuntimeLoaded() => _outdatedRuntimeTag = null;
+
+    private static string LoadedRuntimeTag => _outdatedRuntimeTag ?? string.Empty;
 
     private static string EngineBuildPolicyTag =>
         OperatingSystem.IsWindows() ? $"+smem{WindowsDirectMlInteropSharedMemoryLimitBytes / 1024}k" : string.Empty;

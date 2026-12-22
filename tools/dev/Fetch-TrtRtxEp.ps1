@@ -101,8 +101,8 @@ function Get-RequiredFileNames([string]$Rid) {
     if ($Rid -like 'win-*') {
         return @(
             'onnxruntime_providers_nv_tensorrt_rtx.dll',
-            'tensorrt_rtx_1_7.dll',
-            'tensorrt_onnxparser_rtx_1_7.dll'
+            'tensorrt_rtx_1_8.dll',
+            'tensorrt_onnxparser_rtx_1_8.dll'
         )
     }
 
