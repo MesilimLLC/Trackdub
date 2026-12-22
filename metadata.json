@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAFVQS4BNKDM1SQJJYXKNQEZ",
+  "strategy": "manual-commit",
+  "branch": "feat/sam-audio-vulkan-lane",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/AudioCpp/VulkanDevices.cs",
+    "src/Trackdub.Inference.Onnx/BenchmarkModelPathResolver.cs",
+    "src/Trackdub.Inference/Runtime/Planning/RuntimePlanner.cs",
+    "tests/Trackdub.Composition.Tests/Runtime/SamAudioVulkanDeviceRoutingTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/AudioCpp/VulkanDevicesTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/BenchmarkModelPathResolverTests.cs",
+    "tests/Trackdub.Inference.Tests/SamAudioVulkanPlanningTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 50761,
+    "cache_read_tokens": 3093899,
+    "output_tokens": 12485,
+    "api_call_count": 11
+  },
+  "redaction": {
+    "replacements": 53,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 26,
+      "credentialed_uri": 0,
+      "entropy": 26,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

@@ -1,0 +1,86 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAFVQS4BNKDM1SQJJYXKNQEZ",
+  "session_id": "27432edb-2b88-4bfc-84af-214f133d91e4",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-22T21:50:26.7155945Z",
+  "branch": "feat/sam-audio-vulkan-lane",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/AudioCpp/VulkanDevices.cs",
+    "src/Trackdub.Inference.Onnx/BenchmarkModelPathResolver.cs",
+    "src/Trackdub.Inference/Runtime/Planning/RuntimePlanner.cs",
+    "tests/Trackdub.Composition.Tests/Runtime/SamAudioVulkanDeviceRoutingTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/AudioCpp/VulkanDevicesTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/BenchmarkModelPathResolverTests.cs",
+    "tests/Trackdub.Inference.Tests/SamAudioVulkanPlanningTests.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "892ddef8ab33",
+  "checkpoint_transcript_start": 296,
+  "transcript_lines_at_start": 296,
+  "compact_transcript_start": 14,
+  "token_usage": {
+    "input_tokens": 24,
+    "cache_creation_tokens": 50761,
+    "cache_read_tokens": 3093899,
+    "output_tokens": 12485,
+    "api_call_count": 11
+  },
+  "session_token_usage": {
+    "input_tokens": 46,
+    "cache_creation_tokens": 299762,
+    "cache_read_tokens": 4968493,
+    "output_tokens": 21409,
+    "api_call_count": 21
+  },
+  "redaction": {
+    "replacements": 53,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 26,
+      "credentialed_uri": 0,
+      "entropy": 26,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01G3yxpGAsnLDVJG5Dh4gvuE",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:receiving-code-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "892ddef8ab33",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 203,
+        "end": 204,
+        "entry_ids": [
+          "7f209662-ea7b-426e-b102-a51ed9d792cf"
+        ],
+        "tool_use_id": "toolu_01G3yxpGAsnLDVJG5Dh4gvuE"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01G3yxpGAsnLDVJG5Dh4gvuE"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:receiving-code-review",
+        "default_collapsed": true
+      }
+    }
+  ]
+}
