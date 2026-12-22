@@ -78,6 +78,8 @@ Negative:
 
 ## Amendment (2026-10-09): GenAI moves to Windows ML, not to the worker
 
+> Partly superseded by the 2026-12-22 amendment above: the worker now also hosts `qwen-genai` CUDA translation.
+
 A Microsoft-supported route removes the GenAI half of the conflict. ORT GenAI ships a Windows ML
 flavor, `Microsoft.ML.OnnxRuntimeGenAI.WinML` (same 0.17.1 release; it depends on
 `Microsoft.Windows.AI.MachineLearning` 2.1.1 or later). Microsoft Learn's "Run LLMs and other

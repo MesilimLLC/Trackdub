@@ -86,7 +86,7 @@ public enum RuntimePlanWarningCode
     ExpectedRuntimeMismatch = 8,
     /// <summary>
     /// Preferred execution provider was skipped because the selected engine family does not allow it
-    /// (for example Kokoro TTS is CPU-only).
+    /// (for example Kokoro TTS allows only CUDA or CPU).
     /// </summary>
     PreferredExecutionProviderNotAllowedForEngine = 9
 }
