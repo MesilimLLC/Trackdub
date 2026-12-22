@@ -125,7 +125,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
     }
 
     // Names a version only when every runtime library among the paths is the same fully versioned file, following
-    // links. With a stale second version, or only a SONAME name, which one the loader selects is not known.
+    // links. With a stale second version, an unversioned copy that is not a link, or only a SONAME name, which one
+    // the loader selects is not known.
     internal static string? IdentifyRuntimeVersion(IEnumerable<string> libraryPaths)
     {
         try
@@ -135,8 +136,6 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
                 .. libraryPaths
                     .Where(static path => IsRuntimeLibrary(Path.GetFileName(path)))
                     .Select(static path => ResolveFileName(path))
-                    // An alias that is not a link says nothing about the version.
-                    .Where(static name => !string.Equals(name, RuntimeLibraryAlias, StringComparison.Ordinal))
                     .Select(static name => name.StartsWith(RuntimeLibraryPrefix, StringComparison.Ordinal)
                         ? name[RuntimeLibraryPrefix.Length..]
                         : string.Empty)
