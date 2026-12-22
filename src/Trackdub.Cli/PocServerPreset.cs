@@ -102,7 +102,8 @@ internal static class PocServerEsQwenPreset
     internal const string Name = "poc-server-es-qwen-v1";
     internal static PipelinePreset Create() => PocServerQualityPreset.Create() with { TargetLanguage = "es" };
     internal static IReadOnlyDictionary<string, string> Providers => PocServerQualityPreset.Providers;
-    internal static IReadOnlyDictionary<string, string> Variants => PocServerQualityPreset.Variants;
+    internal static IReadOnlyDictionary<string, string> Variants { get; } = new Dictionary<string, string>
+    { ["translation"] = "int4-kv", ["tts"] = "default" };
 }
 
 /// <summary>Built-in preset lookup shared by single-run and batch execution.</summary>

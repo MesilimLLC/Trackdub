@@ -75,6 +75,80 @@ public sealed class BenchmarkModelPathResolverTests
         }
     }
 
+    [Theory]
+    [InlineData("kokoro")]
+    [InlineData("onnx-community/Kokoro-82M-v1.0-ONNX")]
+    public void Discover_ManifestReferenceFallsBackToLocalModelStoreWhenPublishedEntryIsAbsent(string reference)
+    {
+        BundledModelManifestEntry kokoroTemplate = LoadDefaultManifestRegistry().Entries.Single(entry =>
+            entry.ModelId.Equals("onnx-community/Kokoro-82M-v1.0-ONNX", StringComparison.OrdinalIgnoreCase));
+        string modelDirectoryName = $"trackdub-published-kokoro-{Guid.NewGuid():N}";
+        string localRoot = Path.Join(AppContext.BaseDirectory, "models", modelDirectoryName);
+        SeedKokoroModelLayout(localRoot, includeVoices: false);
+        string missingPublishedRoot = Path.Join(Path.GetTempPath(), modelDirectoryName);
+        BundledModelManifestEntry publishedEntry = RelocateManifestEntry(kokoroTemplate, missingPublishedRoot) with { Variants = [] };
+
+        try
+        {
+            BundledModelManifestRegistry registry = BundledModelManifestRegistry.CreateForTests(
+                "published-kokoro-manifest",
+                [publishedEntry]);
+            var resolver = new BenchmarkModelPathResolver(registry);
+
+            BenchmarkModelResolutionResult result = resolver.Discover(reference);
+
+            Assert.Single(result.Candidates);
+            Assert.Equal(Path.Join(localRoot, "onnx", "model.onnx"), result.Candidates[0].ModelPath);
+        }
+        finally
+        {
+            DeleteDirectory(localRoot);
+        }
+    }
+
+    [Fact]
+    public void ResolveSingle_ManifestModelStoreFallbackUsesDeclaredDefaultAndVariantPaths()
+    {
+        BundledModelManifestEntry chatterboxTemplate = LoadDefaultManifestRegistry().Entries.Single(entry =>
+            entry.ModelId.Equals("ResembleAI/chatterbox-turbo-ONNX", StringComparison.OrdinalIgnoreCase));
+        string modelDirectoryName = $"trackdub-published-chatterbox-{Guid.NewGuid():N}";
+        string localRoot = Path.Join(AppContext.BaseDirectory, "models", modelDirectoryName);
+        string missingPublishedRoot = Path.Join(Path.GetTempPath(), modelDirectoryName);
+        BundledModelManifestEntry publishedEntry = RelocateManifestEntry(chatterboxTemplate, missingPublishedRoot);
+        string onnxDirectory = Path.Join(localRoot, "onnx");
+        Directory.CreateDirectory(onnxDirectory);
+        File.WriteAllBytes(Path.Join(onnxDirectory, "speech_encoder.onnx"), []);
+        File.WriteAllBytes(
+            Path.Join(onnxDirectory, Path.GetFileName(publishedEntry.DefaultBenchmarkEntryPath)),
+            []);
+        foreach (BundledModelManifestVariant variant in publishedEntry.Variants.Where(candidate =>
+            !candidate.Alias.Equals("default", StringComparison.OrdinalIgnoreCase)))
+        {
+            string relativePath = Path.GetRelativePath(publishedEntry.RootDirectory, variant.EntryPath);
+            string variantPath = Path.Join(localRoot, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(variantPath)!);
+            File.WriteAllBytes(variantPath, []);
+        }
+
+        try
+        {
+            BundledModelManifestRegistry registry = BundledModelManifestRegistry.CreateForTests(
+                "published-chatterbox-manifest",
+                [publishedEntry]);
+            var resolver = new BenchmarkModelPathResolver(registry);
+
+            BenchmarkModelCandidate defaultCandidate = resolver.ResolveSingle("chatterbox-turbo");
+            BenchmarkModelCandidate fp16Candidate = resolver.ResolveSingle("chatterbox-turbo", "fp16");
+
+            Assert.Equal(Path.Join(onnxDirectory, "language_model.onnx"), defaultCandidate.ModelPath);
+            Assert.Equal(Path.Join(onnxDirectory, "language_model_fp16.onnx"), fp16Candidate.ModelPath);
+        }
+        finally
+        {
+            DeleteDirectory(localRoot);
+        }
+    }
+
     [Fact]
     public void ResolveSingle_ManifestKokoroRootDirectoryPrefersCacheRootWithVoices()
     {
@@ -196,6 +270,30 @@ public sealed class BenchmarkModelPathResolverTests
 
         return BundledModelManifestRegistry.CreateForTests("test-kokoro-manifest", [relocated]);
     }
+
+    private static BundledModelManifestEntry RelocateManifestEntry(
+        BundledModelManifestEntry template,
+        string rootDirectory)
+    {
+        string relocatedRoot = Path.GetFullPath(rootDirectory);
+        return template with
+        {
+            RootDirectory = relocatedRoot,
+            DefaultBenchmarkEntryPath = RelocateManifestPath(
+                template.RootDirectory,
+                template.DefaultBenchmarkEntryPath,
+                relocatedRoot),
+            Variants = template.Variants
+                .Select(variant => variant with
+                {
+                    EntryPath = RelocateManifestPath(template.RootDirectory, variant.EntryPath, relocatedRoot),
+                })
+                .ToArray(),
+        };
+    }
+
+    private static string RelocateManifestPath(string sourceRoot, string sourcePath, string destinationRoot) =>
+        Path.GetFullPath(Path.Join(destinationRoot, Path.GetRelativePath(sourceRoot, sourcePath)));
 
     private static void AssertRootDirectoryContainsVoices(BenchmarkModelCandidate candidate)
     {
