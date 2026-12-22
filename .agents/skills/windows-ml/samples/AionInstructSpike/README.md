@@ -274,6 +274,65 @@ Microsoft's GenAI export nor the Optimum fp16 export is that shape. The remainin
 route — `winml build` HF torch export — is blocked by the transformers incompatibility in (2)
 and would need a compatible transformers pin plus re-validation of the exported graph shape.
 
+### WinMLCG (experimental CG EP) — assessed and tested (2026-12-18)
+
+- **GenAI cannot drive the CG EP at all**: zero `WinMLCG` matches in the entire
+  `microsoft/onnxruntime-genai` source (GitHits) — no provider-name mapping exists, so the
+  GenAI loop that any Aion text stage would use cannot select CG. CG is raw-ORT/WinML-CLI
+  territory only (the earlier CgEpSpike used raw `RegisterExecutionProviderLibrary`).
+- **CLI static analysis inconclusive**: `winml analyze --ep winmlcg` reports "Op check
+  skipped — no rule data, no patterns" (exit 1) — the CLI ships the CG binding
+  (WinMLCGEp.dll 0.4.0 in the windowsml 2.9.36a0 package) but no static support rules.
+- **CGIR build of the fp16 export fails at load**: `winml build --backend cgc` aborts in the
+  Optimize stage — "No Op registered for SimplifiedLayerNormalization with domain_version of
+  21" — the CLI's build-path ORT cannot load the export's 57 `com.microsoft`
+  layer-normalization contrib nodes.
+- **Prior evidence (O-29, CgEpSpike)**: CG EP failed session creation on a GenAI-builder
+  whisper export (contrib `Attention`, EP claims the node with no CPU fallback); ran an
+  opus-mt encoder only with pinned static dims; 42–58 s compile per process, 19 s EPContext
+  reload, no measurable latency win over DirectML under host load. Status then: "experimental
+  evaluation only; not adopted." Microsoft documents the CG EP as experimental and not
+  supported for production or Store apps.
+
+**Conclusion**: WinMLCG is a dead end for the Aion/GenAI text-stage question on every axis —
+GenAI cannot name the provider, the CLI cannot load the export for a CGIR build, static
+analysis has no rule data, prior runtime evidence showed no win, and Microsoft positions it as
+experimental/non-production. The EP matrix for this model family is now complete: **CUDA is
+the only viable GPU path**; DML computes wrong logits; NvTensorRtRtx claims zero nodes (two
+structural causes); WinMLCG is unloadable and GenAI-incompatible.
+
+### WinMLCG raw-ORT retest (O-38, 2026-12-18) — plumbing works, EP still claims zero nodes
+
+A pasted how-to claimed the CG blocker was only NuGet plumbing (install
+`Microsoft.Windows.AI.MachineLearning` 2.9.42-experimental, register `WinMLCGEp.dll`, done).
+Tested decisively with a scratch raw-ORT console app (`D:/Dev/Trackdub_Workspace/aion-cg-rawtest`,
+not committed):
+
+- **Plumbing claims verified**: the package deploys `WinMLCGEp.dll`, native `onnxruntime.dll`
+  **1.30.1**, the managed `Microsoft.ML.OnnxRuntime.dll`, and `D3D12\D3D12Core.dll` beside the
+  app; `RegisterExecutionProviderLibrary("WinMLCGExecutionProvider", …)` succeeds;
+  `GetEpDevices()` enumerates the EP on the NVIDIA GPU (`backend=winmlcg, version=0.4.0`); the
+  fp16 export **loads** in ~0.5 s — so O-37's CLI load failure was CLI-specific, not model
+  incompatibility.
+- **Paste's C# sample is not genuine Microsoft code**: it does not compile against the real
+  bundled API (`Vendor`→`EpVendor`, `OrtHardwareDeviceType.Gpu`→`GPU`, `Metadata`→`EpMetadata`,
+  `MemoryInfo`→`GetMemoryInfo(type)`); both cited Learn pages contain no C# at all (C++ sample
+  only). Flow right, code hallucinated.
+- **Placement verification (profiling JSON, per-node provider attribution)**: the CG session
+  ran **100% of nodes on CPUExecutionProvider — zero nodes claimed by WinMLCGExecutionProvider**
+  — in both configurations: `ORT_DISABLE_ALL` (1014/1014 nodes CPU, 4477 ms vs 432 ms CPU
+  baseline) and `ORT_ENABLE_ALL` (786/786 nodes CPU, 837 ms vs 422 ms, logits bit-identical,
+  maxAbsDiff=0). Silent full CPU fallback — the same O-34 failure mode as NvTensorRtRtx, now
+  confirmed for a third EP. The earlier logits "divergence" (maxAbsDiff 0.028) was an artifact
+  of comparing optimized vs unoptimized CPU graphs, not GPU compute.
+
+**Updated conclusion**: even with correct raw-ORT wiring, WinMLCG claims zero nodes for this
+export family (likely the same structural causes as O-36: contrib layer-norms and If-subgraphs
+with external-data RoPE initializers). Combined with GenAI-incompatibility (O-37) and
+Microsoft's experimental/non-production positioning, WinMLCG stays ruled out. The standing
+rule is reinforced: **EP evidence must verify placement (profiling/partitioning), not
+registration or latency** — registration ≠ acceleration, three EPs now.
+
 ## Verified export / manifest readiness (assessed 2026-12-17)
 
 The benchmarked files are Microsoft's official export (see Model identity above), so no
