@@ -110,29 +110,40 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
     }
 
     [Fact]
-    public void An_unreadable_outdated_version_gets_a_tag_no_other_process_shares()
+    public void Retaining_only_another_library_gets_a_tag_no_other_process_shares()
     {
+        // The directory reports a runtime version, but the runtime library itself was not loaded.
+        static Calls OnlyCuda() => new()
+        {
+            Retains = ["libcudart.so.13"],
+            RegisterThrows = new DllNotFoundException("libtensorrt_rtx.so.1"),
+        };
+
         LinMlTensorRtRtxRegistrationRecord.Reset();
-        Make(new Calls { DevicesAfterRegister = 1 }, stockCurrent: false, runtimeVersion: null).TryRegister();
+        Make(OnlyCuda(), stockCurrent: false).TryRegister();
         string first = TensorRtRtxProviderConstants.BundledFingerprintVersion;
 
         LinMlTensorRtRtxRegistrationRecord.Reset();
-        Make(new Calls { DevicesAfterRegister = 1 }, stockCurrent: false, runtimeVersion: null).TryRegister();
+        Make(OnlyCuda(), stockCurrent: false).TryRegister();
 
         Assert.Contains("+outdated-runtime-unknown-", first, StringComparison.Ordinal);
         Assert.NotEqual(first, TensorRtRtxProviderConstants.BundledFingerprintVersion);
     }
 
     [Fact]
-    public void The_runtime_version_is_read_from_the_most_specific_library_name()
+    public void The_runtime_version_is_named_only_when_one_versioned_library_is_present()
     {
         string directory = Directory.CreateTempSubdirectory("trt-version-").FullName;
         try
         {
-            File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so.1"), string.Empty);
             File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so.1.7.1"), string.Empty);
+            File.WriteAllText(Path.Join(directory, "libtensorrt_rtx_builtins.so.1.6.1"), string.Empty);
 
             Assert.Equal("1.7.1", LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
+
+            // A stale file left beside it: the longer name is not necessarily the one that gets loaded.
+            File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so.1.6.1.120"), string.Empty);
+            Assert.Null(LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
             Assert.Null(LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(Path.Join(directory, "missing")));
         }
         finally
@@ -293,12 +304,14 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
 
         public Exception? LoadThrowsAfterRetaining { get; init; }
 
-        public void Load(string directory, string pluginFileName, Action retained)
+        public string[] Retains { get; init; } = ["libtensorrt_rtx.so.1.7.1"];
+
+        public void Load(string directory, string pluginFileName, Action<string> retained)
         {
             LoadedFrom.Add(directory);
-            if (!LoadsNothing)
+            foreach (string name in LoadsNothing ? [] : Retains)
             {
-                retained();
+                retained(Path.Join(directory, name));
             }
 
             if (LoadThrowsAfterRetaining is not null)
