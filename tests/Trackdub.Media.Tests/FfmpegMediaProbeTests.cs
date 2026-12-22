@@ -123,6 +123,42 @@ public sealed class FfmpegMediaProbeTests
     }
 
     [Fact]
+    public async Task ProbeAsync_reads_timestamps_under_a_comma_decimal_culture()
+    {
+        const string Payload = """{"format":{"start_time":"0.500000","duration":"10.000000"},"streams":[{"index":0,"codec_type":"video","start_time":"2.000000","duration":"6.000000"}]}""";
+        System.Globalization.CultureInfo previous = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+        try
+        {
+            await WithProbeAsync("trackdub-probe-culture-", async (probe, source, _) =>
+            {
+                MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+                Assert.Equal(10d, snapshot.DurationSeconds, 6);
+                Assert.Equal(7.5d, Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 6);
+            }, Payload);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = previous;
+        }
+    }
+
+    [Fact]
+    public async Task ProbeAsync_leaves_the_video_end_unknown_when_the_packet_output_is_unreadable()
+    {
+        // The metadata parses, but "packets" is not an array, so only the packet read fails.
+        const string Payload = """{"format":{"duration":"12.0"},"streams":[{"index":0,"codec_type":"video","start_time":"2.0","tags":{"DURATION":"00:00:05.000000000"}}],"packets":"cut"}""";
+        await WithProbeAsync("trackdub-probe-badpackets-", async (probe, source, runner) =>
+        {
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            Assert.Equal(2, runner.Calls);
+            Assert.Null(Assert.Single(snapshot.VideoStreams).EndSeconds);
+        }, Payload);
+    }
+
+    [Fact]
     public async Task ProbeAsync_reprobes_when_source_stat_changes()
     {
         await WithProbeAsync("trackdub-probe-miss-", async (probe, source, runner) =>

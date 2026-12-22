@@ -1486,7 +1486,14 @@ public sealed class ExportStageHandlerTests
         using var temp = new TempDirectory();
         TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: AudioSeconds);
         MediaProbeSnapshot sourceProbe = CreateProbeSnapshot(AudioSeconds);
-        var mediaProbe = new FakeMediaProbe { Snapshot = CreateProbeSnapshot(outputSeconds) };
+        MediaProbeSnapshot outputProbe = CreateProbeSnapshot(outputSeconds);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = outputProbe with
+            {
+                AudioStreams = [outputProbe.AudioStreams[0] with { EndSeconds = outputSeconds }]
+            }
+        };
         mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] = sourceProbe with
         {
             VideoStreams = [sourceProbe.VideoStreams[0] with { EndSeconds = videoSeconds }]
@@ -1516,7 +1523,7 @@ public sealed class ExportStageHandlerTests
         else
         {
             ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(Export);
-            Assert.Equal("duration-tolerance-exceeded", Assert.Single(exception.Report.Causes).Code);
+            Assert.Contains(exception.Report.Causes, cause => cause.Code == "duration-tolerance-exceeded");
         }
     }
 

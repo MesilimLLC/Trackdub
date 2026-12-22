@@ -392,14 +392,23 @@ public sealed class FfmpegMediaProbe : IMediaProbe
             return null;
         }
 
-        if (result.ExitCode != 0)
+        if (result.ExitCode != 0 || result.StandardOutputTruncated)
         {
             return null;
         }
 
         // Matroska packets carry no duration unless the writer set one.
         double frameSeconds = double.IsFinite(video.FrameRate) && video.FrameRate > 0d ? 1d / video.FrameRate : 0d;
-        FfprobePacketPayload? payload = JsonSerializer.Deserialize<FfprobePacketPayload>(result.StandardOutput, JsonOptions);
+        FfprobePacketPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<FfprobePacketPayload>(result.StandardOutput, JsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
         return payload?.Packets?
             .Where(static packet => packet.PresentationTime is not null)
             .Select(packet => (double?)(ParseOrDefault(packet.PresentationTime, 0d) + ParseOrDefault(packet.Duration, frameSeconds)))
@@ -427,7 +436,7 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
     private static T ParseOrDefault<T>(string? value, T fallback)
         where T : struct, IParsable<T> =>
-        T.TryParse(value, null, out T parsed) ? parsed : fallback;
+        T.TryParse(value, CultureInfo.InvariantCulture, out T parsed) ? parsed : fallback;
 
     private static long? ParseNullableLong(string? value) =>
         long.TryParse(value, out long parsed) ? parsed : null;
