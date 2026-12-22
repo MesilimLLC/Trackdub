@@ -84,6 +84,16 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         // may already have registered the plugin; ORT keeps one registration per EP name.
         if (_isPluginRegistered())
         {
+            // ORT cannot replace a registration, so an outdated runtime that is already loaded stays until restart.
+            if (allowProviderDownloads
+                && _wsl2Plugin.HasOutdatedStockRuntime()
+                && await _isLicenseAccepted(cancellationToken).ConfigureAwait(false))
+            {
+                return Failure(
+                    TensorRtRtxReadinessBlocker.EpRegisterFailed,
+                    "An outdated TensorRT-RTX runtime is already loaded in this process. Restart Trackdub and install again to upgrade it.");
+            }
+
             return new TensorRtRtxBootstrapResult(
                 Succeeded: true,
                 TensorRtRtxProviderIds.PluginEpAbi,

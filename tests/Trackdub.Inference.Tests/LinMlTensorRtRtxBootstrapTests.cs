@@ -221,6 +221,23 @@ public sealed class LinMlTensorRtRtxBootstrapTests
         Assert.Empty(calls.Registered);
     }
 
+    [Fact]
+    public async Task A_licensed_install_reports_that_an_already_loaded_outdated_runtime_needs_a_restart()
+    {
+        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            provider,
+            licenseAccepted: true,
+            alreadyRegistered: true,
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false));
+
+        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("Restart", result.Detail, StringComparison.Ordinal);
+        Assert.Equal(0, provider.EnsureCalls);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
