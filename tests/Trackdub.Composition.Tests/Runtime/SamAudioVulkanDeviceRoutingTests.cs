@@ -78,7 +78,10 @@ public sealed class SamAudioVulkanDeviceRoutingTests : IDisposable
 
         await provider.GetRequiredService<IExecutionProviderSmokeTester>().SmokeTestAsync(
             new(RuntimeStage.Separation, "model", "sam-audio-vulkan", SamAudioVulkanStemSeparationEngine.EngineFamilyName, "default",
-                ExecutionProviderKind.Vulkan, directory, Path.Join(directory, "model.gguf")) { DeviceIndex = 0 },
+                ExecutionProviderKind.Vulkan, directory, Path.Join(directory, "model.gguf"))
+            {
+                DeviceIndex = 0,
+            },
             TestContext.Current.CancellationToken);
 
         Assert.Equal([new VulkanDeviceChoice(0, Card)], host.Opened);
