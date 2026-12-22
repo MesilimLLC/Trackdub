@@ -141,6 +141,11 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
 
             Assert.Equal("1.7.1", LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
 
+            string alias = Path.Join(directory, "libtensorrt_rtx.so");
+            File.WriteAllText(alias, string.Empty);
+            Assert.Null(LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));
+            File.Delete(alias);
+
             // A stale file left beside it: the longer name is not necessarily the one that gets loaded.
             File.WriteAllText(Path.Join(directory, "libtensorrt_rtx.so.1.6.1.120"), string.Empty);
             Assert.Null(LinMlWsl2TensorRtRtxPlugin.ReadRuntimeVersion(directory));

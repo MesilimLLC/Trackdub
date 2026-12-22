@@ -116,7 +116,8 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
     {
         try
         {
-            return IdentifyRuntimeVersion(Directory.EnumerateFiles(directory, RuntimeLibraryPrefix + "*"));
+            // Includes the unversioned alias; IdentifyRuntimeVersion drops other names the pattern matches.
+            return IdentifyRuntimeVersion(Directory.EnumerateFiles(directory, RuntimeLibraryAlias + "*"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
