@@ -1548,6 +1548,46 @@ public sealed class ExportStageHandlerTests
         Assert.Equal("audio-ends-early", Assert.Single(exception.Report.Causes).Code);
     }
 
+    [Theory]
+    [InlineData(10d, false)]
+    [InlineData(6d, true)]
+    public async Task ExportAsync_checks_the_exported_video_end_against_the_source(double sourceVideoSeconds, bool succeeds)
+    {
+        using var temp = new TempDirectory();
+        TestExportContext context = CreateContext(temp.Path, includeCompletedTake: true, durationSeconds: 10d);
+        MediaProbeSnapshot probe = CreateProbeSnapshot(10d);
+        var mediaProbe = new FakeMediaProbe
+        {
+            Snapshot = probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = 6d }] }
+        };
+        mediaProbe.SnapshotsByPath[context.MediaAsset.SourceFilePath] =
+            probe with { VideoStreams = [probe.VideoStreams[0] with { EndSeconds = sourceVideoSeconds }] };
+        ExportStageHandler handler = CreateHandler(
+            new FakeArtifactStore(temp.Path),
+            new FakeMixRenderer(),
+            new FakeLoudnessNormalizer(),
+            new FakeExportRenderer(),
+            mediaProbe,
+            new FakeMediaAssetRepository(),
+            new FakeProjectStageRunStore());
+        string outputPath = Path.Join(temp.Path, "delivery", "lesson-dub.mp4");
+        Task<ExportStageResult> Export() => handler.ExportAsync(
+            context.State,
+            new ExportStageRequest(context.Project.Id, outputPath, []),
+            TestContext.Current.CancellationToken);
+
+        if (succeeds)
+        {
+            await Export();
+            Assert.True(File.Exists(outputPath));
+        }
+        else
+        {
+            ExportStageException exception = await Assert.ThrowsAsync<ExportStageException>(Export);
+            Assert.Equal("video-ends-early", Assert.Single(exception.Report.Causes).Code);
+        }
+    }
+
     [Fact]
     public async Task ExportAsync_preserves_existing_delivery_output_when_sidecar_commit_fails()
     {

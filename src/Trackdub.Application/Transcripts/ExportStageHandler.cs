@@ -558,14 +558,23 @@ public sealed class ExportStageHandler(
         double expectedDurationSeconds = HasUsableDuration(dubAudio.DurationSeconds)
             ? Math.Min(mediaAsset.DurationSeconds, dubAudio.DurationSeconds)
             : mediaAsset.DurationSeconds;
-        if (expectedDurationSeconds - outputProbe.DurationSeconds > DurationToleranceSeconds)
+        double? outputVideoEndSeconds = outputProbe.VideoStreams.FirstOrDefault()?.EndSeconds;
+        bool isOutputShort = expectedDurationSeconds - outputProbe.DurationSeconds > DurationToleranceSeconds;
+        bool isOutputVideoShort = expectedDurationSeconds - outputVideoEndSeconds > DurationToleranceSeconds;
+        double? requiredVideoEndSeconds = null;
+        if (isOutputShort || isOutputVideoShort)
         {
             MediaProbeSnapshot sourceProbe = await mediaProbe
                 .ProbeAsync(mediaAsset.SourceFilePath, cancellationToken)
                 .ConfigureAwait(false);
             double? sourceVideoEndSeconds = sourceProbe.VideoStreams.FirstOrDefault()?.EndSeconds;
             double sourceVideoShortfallSeconds = expectedDurationSeconds - (sourceVideoEndSeconds ?? 0d);
-            if (HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > 0d)
+            if (HasUsableDuration(sourceVideoEndSeconds))
+            {
+                requiredVideoEndSeconds = Math.Min(expectedDurationSeconds, sourceVideoEndSeconds!.Value);
+            }
+
+            if (isOutputShort && HasUsableDuration(sourceVideoEndSeconds) && sourceVideoShortfallSeconds > 0d)
             {
                 expectedDurationSeconds = sourceVideoEndSeconds!.Value;
                 renderResult = renderResult with
@@ -581,7 +590,7 @@ public sealed class ExportStageHandler(
             }
         }
 
-        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(mediaAsset, expectedDurationSeconds, outputProbe);
+        IReadOnlyList<ExportFailureCause> verificationCauses = VerifyOutput(mediaAsset, expectedDurationSeconds, requiredVideoEndSeconds, outputProbe);
         if (verificationCauses.Count > 0)
         {
             await FailWithReportAsync(
@@ -914,6 +923,7 @@ public sealed class ExportStageHandler(
     private static IReadOnlyList<ExportFailureCause> VerifyOutput(
         MediaAsset mediaAsset,
         double expectedDurationSeconds,
+        double? requiredVideoEndSeconds,
         MediaProbeSnapshot outputProbe)
     {
         var causes = new List<ExportFailureCause>();
@@ -951,6 +961,17 @@ public sealed class ExportStageHandler(
             causes.Add(new ExportFailureCause(
                 "audio-ends-early",
                 $"Exported audio ends {audioShortfallSeconds:F3} seconds early."));
+        }
+
+        double? videoShortfallSeconds =
+            requiredVideoEndSeconds - outputProbe.VideoStreams.FirstOrDefault()?.EndSeconds;
+        if (videoShortfallSeconds > DurationToleranceSeconds)
+        {
+            causes.Add(new ExportFailureCause(
+                "video-ends-early",
+                string.Create(
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    $"Exported video ends {videoShortfallSeconds:F3} seconds early.")));
         }
 
         return causes;
