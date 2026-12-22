@@ -16,11 +16,11 @@ Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto
 
 |Stage|Default allow-list|Engine-family overrides|
 |-|-|-|
-|VAD|Milestone default|`silero-vad` → no TensorRT (If/else subgraph fails engine building); DirectML, then CPU|
+|VAD|No TensorRT (stage-level rule)|`silero-vad`: If/else subgraph fails TensorRT engine building; other providers keep the milestone order|
 |ASR|Milestone default|`whisper-genai` → no TensorRT/DirectML (GenAI); `qwen3-asr` → DirectML first, no classic TensorRT; `whisper-onnx`, `parakeet-tdt` → TensorRT RTX allowed|
-|Translation|Milestone default|`opus-mt` → no TensorRT RTX; `phi-genai`, `qwen-genai` → GenAI list (CUDA or CPU, qwen-genai CUDA via worker); `madlad` → TensorRT RTX, CPU, then the rest without classic TensorRT|
+|Translation|Milestone default|`opus-mt` → no TensorRT RTX; `phi-genai`, `qwen-genai` → no TensorRT, DirectML, AMDGPU or MIGraphX (CUDA, CPU and the other default providers stay allowed; only `qwen-genai` has Windows worker CUDA); `madlad` → TensorRT RTX, CPU, then the rest without classic TensorRT|
 |Diarization|Milestone default|—|
-|Separation|Milestone default|`sam-audio` → CUDA or CPU (not worker-hosted; Windows executes CPU); `spleeter` → milestone default|
+|Separation|Milestone default|`sam-audio` → CUDA or CPU (NVIDIA ≥ 6144 MB for automatic selection; not worker-hosted, so Windows executes CPU unless `AllowNativeCudaTensorRtOnWindows` is enabled); `spleeter` → milestone default|
 |OverlapRescue|Milestone default|`sepformer` (family allow-list)|
 |SpeechEnhancement|Milestone default|`deepfilternet3` (family allow-list)|
 |LipSync|Milestone default|`onnx-ctc-phoneme-aligner` (family allow-list)|
@@ -34,10 +34,10 @@ Run on a machine with the relevant catalog EP installed before claiming GPU read
 
 |Stage|Representative model|Catalog EP to exercise|Kokoro guard|
 |-|-|-|-|
-|VAD|`silero-vad`|TensorRT RTX (NVIDIA) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux)|—|
-|Diarization|Sortformer 4spk v2.1|Same|—|
-|Translation|Any bundled `opus-*` ONNX pair|Same|—|
-|TTS|`chatterbox-*`|Same|**Kokoro plan must stay CUDA (worker) or CPU**|
+|VAD|`silero-vad`|DirectML (Windows) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux); no TensorRT|—|
+|Diarization|Sortformer 4spk v2.1|TensorRT RTX (NVIDIA) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux)|—|
+|Translation|Any bundled `opus-*` ONNX pair|DirectML or AMDGPU (Windows) / MIGraphX (AMD, Linux); no TensorRT RTX|—|
+|TTS|`chatterbox-*`|DirectML or AMDGPU (Windows) / MIGraphX (AMD, Linux); no TensorRT|**Kokoro plan must stay CUDA (worker) or CPU**|
 |ASR|`whisper-tiny-onnx`|CUDA / DirectML / catalog per discovery|GenAI path separate|
 
 ### Windows smoke (Tony PC, RTX 5080, 2026-05-23)
@@ -125,7 +125,7 @@ Suggested smoke:
 ```powershell
 .\tools\dev\Fetch-TrtRtxEp.ps1
 $env:TRACKDUB_TRT_RTX_EP_DIR = "$env:LOCALAPPDATA\Trackdub\Providers\trt-rtx\0.4.2\cu13\win-x64"
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model onnx-community/silero-vad --provider trt-rtx --runs 1 --format console
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model onnx-community/silero-vad --provider trt-rtx --runs 1 --format console
 trackdub providers trt-rtx status
 ```
 

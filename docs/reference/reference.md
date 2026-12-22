@@ -1132,7 +1132,7 @@ Benchmark smoke on a Windows NVIDIA RTX machine with the plugin bundle available
 
 ```powershell
 $env:TRACKDUB_TRT_RTX_EP_DIR = "$env:LOCALAPPDATA\Trackdub\Providers\trt-rtx\0.5.1\cu13\win-x64"
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model <model-id> --provider trt-rtx --runs 1 --format console
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --provider trt-rtx --runs 1 --format console
 ```
 
 For explicit session testing, inspect the selected provider in benchmark output. Do not infer success from plugin registration logs alone.
@@ -1296,7 +1296,7 @@ Production closeout for Windows ML device policies (Phase 3) and ONNX runtime al
 
 - Build: `dotnet build Trackdub.sln`
 - Tests: `dotnet test tests/Trackdub.Infrastructure.Tests tests/Trackdub.Inference.Tests`
-- Windows TFM (local): `dotnet build Trackdub.sln -f net10.0-windows10.0.19041.0`
+- Windows TFM (local): `dotnet build Trackdub.sln -f net11.0-windows10.0.19041.0`
 
 ## Workstream F  -  ORT native alignment (P0)
 
@@ -1307,7 +1307,7 @@ Production closeout for Windows ML device policies (Phase 3) and ONNX runtime al
 **Verify:**
 
 ```powershell
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model <path> --provider trt-rtx --runs 1 --format console
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <path> --provider trt-rtx --runs 1 --format console
 ```
 
 ## Workstream C  -  Pool eviction + policy cache
@@ -1365,9 +1365,9 @@ Stub marker: `#TODO(phase-5-catalog-ep)` in code; reference this doc and [ADR-00
 Windows TFM:
 
 ```powershell
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --help
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model <model-id> --provider dml
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model <model-id> --windows-ml-device-policy PreferNpu
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --help
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --provider dml
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --windows-ml-device-policy PreferNpu
 ```
 
 When QNN / catalog OpenVINO CLI aliases exist, add matrix rows here. For TRT RTX smoke commands, use the plugin doc instead of this catalog checklist.
@@ -1414,11 +1414,11 @@ Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto
 
 |Stage|Default allow-list|Engine-family overrides|
 |-|-|-|
-|VAD|Milestone default|`silero-vad` → no TensorRT; DirectML, then CPU|
+|VAD|No TensorRT (stage-level rule)|`silero-vad`: If/else subgraph; other providers keep the milestone order|
 |ASR|Milestone default|`whisper-genai` → no TensorRT/DirectML; `qwen3-asr` → DirectML first, no classic TensorRT; `whisper-onnx`, `parakeet-tdt` → TensorRT RTX allowed|
 |Translation|Milestone default|`madlad`, `phi-genai`|
 |Diarization|Milestone default| - |
-|Separation|Milestone default|`sam-audio` → CUDA or CPU (Windows executes CPU); `spleeter` → milestone default|
+|Separation|Milestone default|`sam-audio` → CUDA or CPU (NVIDIA ≥ 6144 MB for automatic selection; Windows executes CPU unless `AllowNativeCudaTensorRtOnWindows` is enabled); `spleeter` → milestone default|
 |OverlapRescue|Milestone default|`sepformer`|
 |SpeechEnhancement|Milestone default|`deepfilternet3`|
 |LipSync|Milestone default|`onnx-ctc-phoneme-aligner`|
@@ -1432,10 +1432,10 @@ Run on a machine with the relevant catalog EP installed before claiming GPU read
 
 |Stage|Representative model|Catalog EP to exercise|Kokoro guard|
 |-|-|-|-|
-|VAD|`silero-vad`|TensorRT RTX (NVIDIA) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux)| - |
-|Diarization|Sortformer 4spk v2.1|Same| - |
-|Translation|Any bundled `opus-*` ONNX pair|Same| - |
-|TTS|`chatterbox-*`|Same|**Kokoro plan must stay CUDA (worker) or CPU**|
+|VAD|`silero-vad`|DirectML (Windows) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux); no TensorRT| - |
+|Diarization|Sortformer 4spk v2.1|TensorRT RTX (NVIDIA) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux)| - |
+|Translation|Any bundled `opus-*` ONNX pair|DirectML or AMDGPU (Windows) / MIGraphX (AMD, Linux); no TensorRT RTX| - |
+|TTS|`chatterbox-*`|DirectML or AMDGPU (Windows) / MIGraphX (AMD, Linux); no TensorRT|**Kokoro plan must stay CUDA (worker) or CPU**|
 |ASR|`whisper-tiny-onnx`|CUDA / DirectML / catalog per discovery|GenAI path separate|
 
 ### Windows smoke (Tony PC, RTX 5080, 2026-05-23)
@@ -1500,7 +1500,7 @@ Suggested smoke:
 ```powershell
 .\tools\dev\Fetch-TrtRtxEp.ps1
 $env:TRACKDUB_TRT_RTX_EP_DIR = "$env:LOCALAPPDATA\Trackdub\Providers\trt-rtx\0.5.1\cu13\win-x64"
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model onnx-community/silero-vad --provider trt-rtx --runs 1 --format console
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model onnx-community/silero-vad --provider trt-rtx --runs 1 --format console
 trackdub providers trt-rtx status
 ```
 

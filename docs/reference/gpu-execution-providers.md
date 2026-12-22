@@ -200,7 +200,7 @@ these as `AllowedProvidersByEngineFamily` overrides:
 
 | Stage | Family | Reason |
 |-------|--------|--------|
-| VAD | `silero-vad` | Both TensorRT providers excluded: the `If`/else subgraph fails TensorRT engine building |
+| VAD | every VAD model (stage-level rule, not a family override) | Both TensorRT providers excluded: silero-vad's `If`/else subgraph fails TensorRT engine building |
 | ASR | `qwen3-asr` | Classic TensorRT excluded (terminated the host on retest); DirectML preferred, TensorRT RTX later in the list |
 | ASR | `whisper-genai` | ORT GenAI `NvTensorRtRtx` can terminate the process |
 | Translation | `opus-mt` | InferenceSession ctor stack overflow under TRT RTX |
@@ -210,7 +210,7 @@ these as `AllowedProvidersByEngineFamily` overrides:
 | TTS | `kokoro` | CUDA or CPU only: DirectML fails the decoder `ConvTranspose`, TensorRT RTX cannot infer duration-dependent shapes. On Windows CUDA runs in the inference worker (ADR-0017) |
 | TTS | `chatterbox`, `qwen3-tts` | Contrib ops / graphs TRT RTX cannot import |
 | LipSynthesis | `latentsync-diffusion` | `MultiHeadAttention` TRT RTX cannot import |
-| Separation | `sam-audio` | CUDA or CPU only (verified providers); not yet worker-hosted, so Windows automatic planning executes CPU |
+| Separation | `sam-audio` | CUDA or CPU only (verified providers). Automatic planning keeps it only on NVIDIA GPUs with at least 6144 MB dedicated VRAM, otherwise it selects Spleeter. Not worker-hosted: with default settings Windows automatic planning executes CPU; with `AllowNativeCudaTensorRtOnWindows` enabled and cuDNN 9 available, in-process CUDA can be selected |
 | Translation | `qwen-genai` | GenAI exclusions as above; on Windows CUDA runs in the inference worker (ADR-0017) |
 
 MADLAD-400 3B runs on TRT RTX through its `trt-fp16` variant (the mixed fp16/fp32 export, the

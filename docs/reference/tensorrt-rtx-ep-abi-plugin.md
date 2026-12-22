@@ -9,10 +9,10 @@ plain ONNX Runtime extensibility: it does not need the Windows ML packages:
 
 | Build | TRT RTX | DirectML / WinML catalog EPs |
 |-------|---------|------------------------------|
-| `net10.0` (portable) | Yes: `NvTensorRTRTXExecutionProvider` via `RegisterExecutionProviderLibrary` | No; unavailable in discovery, CLI warns at parse time |
-| `net10.0-windows10.0.19041.0` | Yes | Yes |
+| `net11.0` (portable) | Yes: `NvTensorRTRTXExecutionProvider` via `RegisterExecutionProviderLibrary` | No; unavailable in discovery, CLI warns at parse time |
+| `net11.0-windows10.0.19041.0` | Yes | Yes |
 
-On Linux `net10.0` the plugin bundle (`libonnxruntime_providers_nv_tensorrt_rtx.so` +
+On Linux `net11.0` the plugin bundle (`libonnxruntime_providers_nv_tensorrt_rtx.so` +
 `libtensorrt_rtx.so` set) registers the same way.
 
 Effective NVIDIA Windows fallback chain: **TRT RTX → DirectML → CPU**. On the
@@ -270,7 +270,7 @@ trackdub dub ... --execution-provider trt-rtx --require-execution-provider
 
 SDK equivalent: `WithExecutionProvider(ExecutionProviderKind.TensorRTRtx)` soft-prefers; pass `require: true` for a hard pin.
 
-Engine-family allow-lists deny TensorRT families for graphs that hard-fail session init under TRT RTX (examples: `opus-mt`, `chatterbox`, `qwen3-tts`, `latentsync-diffusion`, `silero-vad`). Those stages still run under a global `trt-rtx` soft prefer by selecting DirectML/CPU. CosyVoice is intentionally **not** denied: the per-graph `TrtRtxUnsupportedOpScanner` plus session-init fallback isolate its failures, and the TTS smoke proves all nine graph sessions before a hard pin trusts them. Do **not** treat this as hybrid VRAM spillover / `supports_partial_offload`; Trackdub does not claim partial offload for TRT RTX.
+Engine-family allow-lists deny TensorRT families for graphs that hard-fail session init under TRT RTX (examples: `opus-mt`, `chatterbox`, `qwen3-tts`, `latentsync-diffusion`). The VAD stage excludes TensorRT at stage level because of `silero-vad`. Those stages still run under a global `trt-rtx` soft prefer by selecting another allowed provider, such as CUDA, DirectML or CPU. CosyVoice is intentionally **not** denied: the per-graph `TrtRtxUnsupportedOpScanner` plus session-init fallback isolate its failures, and the TTS smoke proves all nine graph sessions before a hard pin trusts them. Do **not** treat this as hybrid VRAM spillover / `supports_partial_offload`; Trackdub does not claim partial offload for TRT RTX.
 
 **ORT GenAI loads are excluded from TensorRT entirely** (`whisper-genai`, `phi-genai`, `qwen-instruct` engine-family overrides). ORT GenAI's `NvTensorRtRtx` device can terminate the host process with a native stack overflow during model init/generation (observed on `qwen-instruct`, Qwen2.5-1.5B). A fatal crash cannot surface as a catchable smoke failure, so the planner never offers TensorRT to GenAI-loaded families and the smoke tester refuses the combination before touching native code.
 
@@ -308,7 +308,7 @@ Benchmark smoke on a Windows NVIDIA RTX machine with the plugin bundle available
 
 ```powershell
 $env:TRACKDUB_TRT_RTX_EP_DIR = "$env:LOCALAPPDATA\Trackdub\Providers\trt-rtx\0.5.1\cu13\win-x64"
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model <model-id> --provider trt-rtx --runs 1 --format console
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --provider trt-rtx --runs 1 --format console
 ```
 
 For explicit session testing, inspect the selected provider in benchmark output. Do not infer success from plugin registration logs alone.
