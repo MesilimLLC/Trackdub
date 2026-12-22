@@ -66,9 +66,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-    outputs:
-      # Only the server profile sets it, and only after its image passed every check and was published.
-      server-digest: ${{ steps.publish.outputs.server-digest }}
     env:
       IMAGE_NAME: ghcr.io/mesilimllc/trackdub
     steps:
@@ -376,7 +373,6 @@ jobs:
             exit 1
           fi
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          echo "${{ matrix.profile }}-digest=$digest" >> "$GITHUB_OUTPUT"
 
       - name: Record published digest
         if: github.event_name != 'pull_request'
@@ -387,7 +383,7 @@ jobs:
     needs: image
     # A failed rtx image doesn't hold back the server image. Without the repository variables, this job is skipped.
     if: >-
-      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.image.outputs.server-digest != ''
+      ${{ !cancelled() && github.ref == 'refs/heads/main'
       && vars.ECR_PUBLISH_ROLE_ARN != '' && vars.ECR_REPOSITORY_URL != '' && vars.AWS_REGION != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -404,20 +400,23 @@ jobs:
       - name: Copy the image
         shell: bash
         env:
-          DIGEST: ${{ needs.image.outputs.server-digest }}
           ECR_REPOSITORY_URL: ${{ vars.ECR_REPOSITORY_URL }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           aws ecr get-login-password | skopeo login --username AWS --password-stdin "${ECR_REPOSITORY_URL%%/*}"
           printf '%s' "$GITHUB_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          source=ghcr.io/mesilimllc/trackdub
           target="$ECR_REPOSITORY_URL:sha-$GITHUB_SHA-server"
+          digest_of() { sha256sum "$1" | sed 's/^\([0-9a-f]*\).*/sha256:\1/'; }
           # Tags in ECR are immutable. After a rerun, which builds another image, the commit keeps its first one.
           if skopeo inspect --raw "docker://$target" > existing.json 2> /dev/null; then
-            DIGEST="sha256:$(sha256sum existing.json | cut -d ' ' -f 1)"
+            digest="$(digest_of existing.json)"
             echo "::notice::$target already exists and stays unchanged."
           else
-            skopeo copy --all --preserve-digests --retry-times 3 \
-              "docker://ghcr.io/mesilimllc/trackdub@$DIGEST" "docker://$target"
+            # The image job pushes this tag only after the image passed every check. Not found: that job failed.
+            skopeo inspect --raw --retry-times 3 "docker://$source:sha-$GITHUB_SHA-server" > source.json
+            digest="$(digest_of source.json)"
+            skopeo copy --all --preserve-digests --retry-times 3 "docker://$source@$digest" "docker://$target"
           fi
-          printf 'Server image in ECR: %s\n\nDigest for a worker release: %s\n' "$target" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Server image in ECR: %s\n\nDigest for a worker release: %s\n' "$target" "$digest" >> "$GITHUB_STEP_SUMMARY"
