@@ -1,10 +1,11 @@
 namespace Trackdub.Inference.Tests;
 
 /// <summary>
-/// Puts the tests that read or write the process-wide TensorRT RTX registration record into one xunit collection,
-/// so they never run at the same time.
+/// Tests that read or write the process-wide TensorRT RTX registration record. Parallelization is off because
+/// other tests read the fingerprint the record changes, and can reach the bootstrap that writes it.
 /// </summary>
-internal static class LinMlTensorRtRtxRegistrationRecordCollection
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class LinMlTensorRtRtxRegistrationRecordCollection
 {
-    internal const string Name = "LinML TensorRT RTX registration record";
+    public const string Name = "LinML TensorRT RTX registration record";
 }

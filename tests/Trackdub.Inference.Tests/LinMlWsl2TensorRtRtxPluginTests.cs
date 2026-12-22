@@ -1,13 +1,17 @@
 using System.Runtime.Versioning;
 using Trackdub.Inference.Onnx.ExecutionProviders.LinMl;
 using Trackdub.Inference.Onnx.Runtime.Planning;
+using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Tests;
 
 [SupportedOSPlatform("linux")]
 [Collection(LinMlTensorRtRtxRegistrationRecordCollection.Name)]
-public sealed class LinMlWsl2TensorRtRtxPluginTests
+public sealed class LinMlWsl2TensorRtRtxPluginTests : IDisposable
 {
+    // Leave no mark behind for tests that run later in this process.
+    public void Dispose() => LinMlTensorRtRtxRegistrationRecord.Reset();
+
     private const string Root = "/home/u/.local/linml-deps";
 
     [Fact]
@@ -68,6 +72,30 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
 
         Assert.Null(LinMlTensorRtRtxRegistrationRecord.Current);
         Assert.False(LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void A_failed_registration_marks_the_process_only_when_an_outdated_library_was_loaded(bool loadsNothing, bool marked)
+    {
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        var calls = new Calls { RegisterThrows = new DllNotFoundException("libcudart.so.13"), LoadsNothing = loadsNothing };
+
+        Make(calls, stockCurrent: false).TryRegister();
+
+        Assert.Equal(marked, LinMlTensorRtRtxRegistrationRecord.OutdatedStockLoaded);
+    }
+
+    [Fact]
+    public void An_outdated_runtime_changes_the_engine_fingerprint()
+    {
+        LinMlTensorRtRtxRegistrationRecord.Reset();
+        string pinned = TensorRtRtxProviderConstants.BundledFingerprintVersion;
+
+        Make(new Calls { DevicesAfterRegister = 1 }, stockCurrent: false).TryRegister();
+
+        Assert.Equal(pinned + "+outdated-runtime", TensorRtRtxProviderConstants.BundledFingerprintVersion);
     }
 
     [Fact]
@@ -216,7 +244,13 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
 
         public bool LoadedBeforeRegister { get; private set; }
 
-        public void Load(string directory, string pluginFileName) => LoadedFrom.Add(directory);
+        public bool LoadsNothing { get; init; }
+
+        public bool Load(string directory, string pluginFileName)
+        {
+            LoadedFrom.Add(directory);
+            return !LoadsNothing;
+        }
 
         public void Register(string name, string path)
         {

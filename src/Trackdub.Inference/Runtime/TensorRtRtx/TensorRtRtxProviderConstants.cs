@@ -74,7 +74,23 @@ public static class TensorRtRtxProviderConstants
     /// because engines and kernels built without the limit fail after a DirectML dispatch.
     /// </summary>
     public static string BundledFingerprintVersion =>
-        $"{BundledVersion}+{ResolvedCudaVariant}+trt-rtx-{BundledTrtRtxRuntimeVersion}{EngineBuildPolicyTag}";
+        $"{BundledVersion}+{ResolvedCudaVariant}+trt-rtx-{BundledTrtRtxRuntimeVersion}{EngineBuildPolicyTag}{LoadedRuntimeTag}";
+
+    private static volatile bool _outdatedRuntimeLoaded;
+
+    /// <summary>Whether this process has loaded TensorRT RTX libraries older than the pinned runtime.</summary>
+    public static bool OutdatedRuntimeLoaded => _outdatedRuntimeLoaded;
+
+    /// <summary>
+    /// Marks that outdated libraries are loaded. From then on <see cref="BundledFingerprintVersion"/> differs, so
+    /// engines, EP-context artifacts and smoke verdicts made by this process are not reused as the pinned runtime's.
+    /// </summary>
+    public static void MarkOutdatedRuntimeLoaded() => _outdatedRuntimeLoaded = true;
+
+    /// <summary>Clears the mark. For tests; loaded libraries cannot be unloaded.</summary>
+    internal static void ResetOutdatedRuntimeLoaded() => _outdatedRuntimeLoaded = false;
+
+    private static string LoadedRuntimeTag => OutdatedRuntimeLoaded ? "+outdated-runtime" : string.Empty;
 
     private static string EngineBuildPolicyTag =>
         OperatingSystem.IsWindows() ? $"+smem{WindowsDirectMlInteropSharedMemoryLimitBytes / 1024}k" : string.Empty;

@@ -166,8 +166,14 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
         if (catalog.IsReady)
         {
             // The catalog's stock plugin is the one now registered; its runtime is whatever is on disk after the install.
+            bool catalogOutdated = _wsl2Plugin.HasOutdatedStockRuntime();
+            if (catalogOutdated)
+            {
+                LinMlTensorRtRtxRegistrationRecord.MarkOutdatedStockLoaded();
+            }
+
             LinMlTensorRtRtxRegistrationRecord.RecordIfUnset(
-                new(LinMlTensorRtRtxRegistrationSource.Stock, _wsl2Plugin.HasOutdatedStockRuntime()));
+                new(LinMlTensorRtRtxRegistrationSource.Stock, catalogOutdated));
             return await ReadyAsync(catalog.Detail, allowProviderDownloads, cancellationToken).ConfigureAwait(false);
         }
 

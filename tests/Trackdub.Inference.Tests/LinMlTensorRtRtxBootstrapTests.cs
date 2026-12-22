@@ -10,8 +10,11 @@ namespace Trackdub.Inference.Tests;
 
 [SupportedOSPlatform("linux")]
 [Collection(LinMlTensorRtRtxRegistrationRecordCollection.Name)]
-public sealed class LinMlTensorRtRtxBootstrapTests
+public sealed class LinMlTensorRtRtxBootstrapTests : IDisposable
 {
+    // Leave no mark behind for tests that run later in this process.
+    public void Dispose() => LinMlTensorRtRtxRegistrationRecord.Reset();
+
     [Fact]
     public async Task Without_an_nvidia_driver_the_catalog_is_never_touched()
     {
@@ -207,12 +210,13 @@ public sealed class LinMlTensorRtRtxBootstrapTests
     [Fact]
     public async Task A_licensed_install_upgrades_an_outdated_WSL2_stock_runtime_before_loading_it()
     {
-        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        bool stockCurrent = false;
+        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded) { OnEnsure = () => stockCurrent = true };
         var calls = new LinMlWsl2TensorRtRtxPluginTests.Calls();
         LinMlTensorRtRtxBootstrap bootstrap = Make(
             provider,
             licenseAccepted: true,
-            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 0, stockCurrent: false, calls: calls));
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 0, calls: calls, stockCurrentNow: () => stockCurrent));
 
         TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
 
@@ -511,6 +515,8 @@ public sealed class LinMlTensorRtRtxBootstrapTests
     {
         public int EnsureCalls { get; private set; }
 
+        public Action? OnEnsure { get; init; }
+
         public EnsureOptions? LastOptions { get; private set; }
 
         public ProviderId Id => ProviderId.TensorrtRtx;
@@ -526,6 +532,7 @@ public sealed class LinMlTensorRtRtxBootstrapTests
         public Task<ProviderEnsureResult> EnsureReadyAsync(EnsureOptions options, CancellationToken cancellationToken = default)
         {
             EnsureCalls++;
+            OnEnsure?.Invoke();
             LastOptions = options;
             return Task.FromResult(new ProviderEnsureResult(ProviderId.TensorrtRtx, status, "detail", []));
         }

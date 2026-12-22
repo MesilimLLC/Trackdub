@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Onnx.ExecutionProviders.LinMl;
 
@@ -33,7 +34,6 @@ internal static class LinMlTensorRtRtxRegistrationRecord
 {
     private static readonly object Gate = new();
     private static LinMlTensorRtRtxRegistration? _current;
-    private static bool _outdatedStockLoaded;
 
     /// <summary>The registration in effect, or <see langword="null"/> when this process has not recorded one.</summary>
     internal static LinMlTensorRtRtxRegistration? Current
@@ -51,25 +51,10 @@ internal static class LinMlTensorRtRtxRegistrationRecord
     /// Whether outdated stock libraries have been loaded into this process, whether or not a registration then
     /// succeeded. They stay loaded until restart, so later files on disk do not change this.
     /// </summary>
-    internal static bool OutdatedStockLoaded
-    {
-        get
-        {
-            lock (Gate)
-            {
-                return _outdatedStockLoaded;
-            }
-        }
-    }
+    internal static bool OutdatedStockLoaded => TensorRtRtxProviderConstants.OutdatedRuntimeLoaded;
 
-    /// <summary>Marks that this process is about to load outdated stock libraries.</summary>
-    internal static void MarkOutdatedStockLoaded()
-    {
-        lock (Gate)
-        {
-            _outdatedStockLoaded = true;
-        }
-    }
+    /// <summary>Marks that this process has loaded outdated stock libraries.</summary>
+    internal static void MarkOutdatedStockLoaded() => TensorRtRtxProviderConstants.MarkOutdatedRuntimeLoaded();
 
     /// <summary>Records a registration made by this process. Later calls do not replace the first one.</summary>
     internal static void RecordIfUnset(LinMlTensorRtRtxRegistration registration)
@@ -87,7 +72,7 @@ internal static class LinMlTensorRtRtxRegistrationRecord
         lock (Gate)
         {
             _current = null;
-            _outdatedStockLoaded = false;
+            TensorRtRtxProviderConstants.ResetOutdatedRuntimeLoaded();
         }
     }
 }
