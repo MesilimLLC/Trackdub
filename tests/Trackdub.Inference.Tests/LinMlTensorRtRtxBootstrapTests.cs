@@ -203,25 +203,40 @@ public sealed class LinMlTensorRtRtxBootstrapTests
         Assert.Equal(0, provider.EnsureCalls);
     }
 
+    [Fact]
+    public async Task A_licensed_install_upgrades_an_outdated_WSL2_stock_runtime_before_loading_it()
+    {
+        var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
+        var calls = new LinMlWsl2TensorRtRtxPluginTests.Calls();
+        LinMlTensorRtRtxBootstrap bootstrap = Make(
+            provider,
+            licenseAccepted: true,
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 0, stockCurrent: false, calls: calls));
+
+        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowProviderDownloads: true);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(1, provider.EnsureCalls);
+        Assert.Empty(calls.LoadedFrom);
+        Assert.Empty(calls.Registered);
+    }
+
     [Theory]
-    [InlineData(true, true, 1)]
-    [InlineData(true, false, 0)]
-    [InlineData(false, true, 0)]
-    public async Task An_outdated_WSL2_stock_runtime_is_upgraded_only_by_a_licensed_install(
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task An_outdated_WSL2_stock_runtime_is_not_upgraded_without_a_licensed_install(
         bool allowDownloads,
-        bool licenseAccepted,
-        int expectedCatalogCalls)
+        bool licenseAccepted)
     {
         var provider = new FakeProvider(ProviderEnsureStatus.Downloaded);
         LinMlTensorRtRtxBootstrap bootstrap = Make(
             provider,
             licenseAccepted: licenseAccepted,
-            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 1, stockCurrent: false));
+            wsl2Plugin: LinMlWsl2TensorRtRtxPluginTests.Wsl(devices: 0, stockCurrent: false));
 
-        TensorRtRtxBootstrapResult result = await bootstrap.EnsureRegisteredAsync(allowDownloads);
+        await bootstrap.EnsureRegisteredAsync(allowDownloads);
 
-        Assert.True(result.Succeeded);
-        Assert.Equal(expectedCatalogCalls, provider.EnsureCalls);
+        Assert.Equal(0, provider.EnsureCalls);
     }
 
     [Fact]

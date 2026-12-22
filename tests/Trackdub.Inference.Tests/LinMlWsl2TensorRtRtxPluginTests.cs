@@ -145,9 +145,10 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
         int devices,
         bool patchedPresent = true,
         bool stockDirectoryPresent = true,
-        bool stockCurrent = true) =>
+        bool stockCurrent = true,
+        Calls? calls = null) =>
         Make(
-            new Calls { DevicesBefore = devices },
+            calls ?? new Calls { DevicesBefore = devices },
             patchedPresent: patchedPresent,
             stockDirectoryPresent: stockDirectoryPresent,
             stockCurrent: stockCurrent);
@@ -169,7 +170,7 @@ public sealed class LinMlWsl2TensorRtRtxPluginTests
             calls.DeviceCount,
             calls.Load);
 
-    private sealed class Calls
+    internal sealed class Calls
     {
         public int DevicesBefore { get; init; }
 
