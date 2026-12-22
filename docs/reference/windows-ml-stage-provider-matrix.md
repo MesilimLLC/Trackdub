@@ -8,7 +8,7 @@ Internal audit companion for [ADR-0002](../decisions/ADR-0002-windows-ml-provide
 
 `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` ∩ `AllowedProvidersThisMilestone` (or engine-family override).
 
-Phase 2+ sets default stage allow-lists to `StageRuntimeRequirementsCatalog.DefaultOnnxStageAllowedProviders` (same sequence as milestone probe order) for ONNX spine stages. **`kokoro` engine-family override remains CPU-only** (ConvTranspose mechanical block).
+Phase 2+ sets default stage allow-lists to `StageRuntimeRequirementsCatalog.DefaultOnnxStageAllowedProviders` (same sequence as milestone probe order) for ONNX spine stages. **`kokoro` engine-family override is CUDA-or-CPU** (DirectML `ConvTranspose` block, TensorRT RTX shape-inference block; Windows CUDA runs in the inference worker, ADR-0017).
 
 Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto route) → `Migraphx` (Linux auto route; explicit legacy pin on Windows) → `OpenVinoCatalog` → `Qnn` → `VitisAi` → `TensorRt` → `Cuda` → `OpenVino` → `CoreMl` → `DirectMl` → `Dnnl` → `Cpu`. Catalog EPs are in the intersection list; discovery + smoke-test gating still determine whether a route becomes `Verified`.
 
@@ -16,28 +16,28 @@ Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto
 
 |Stage|Default allow-list|Engine-family overrides|
 |-|-|-|
-|VAD|Milestone default (TensorRT RTX allowed)|—|
-|ASR|Milestone default|`whisper-onnx`, `whisper-genai` → no TensorRT|
-|Translation|Milestone default|`opus-mt`, `phi-genai` → no TensorRT; `madlad` → TensorRT RTX, CPU, then the rest without classic TensorRT|
+|VAD|Milestone default|`silero-vad` → no TensorRT (If/else subgraph fails engine building); DirectML, then CPU|
+|ASR|Milestone default|`whisper-genai` → no TensorRT/DirectML (GenAI); `qwen3-asr` → DirectML first, no classic TensorRT; `whisper-onnx`, `parakeet-tdt` → TensorRT RTX allowed|
+|Translation|Milestone default|`opus-mt` → no TensorRT RTX; `phi-genai`, `qwen-genai` → GenAI list (CUDA or CPU, qwen-genai CUDA via worker); `madlad` → TensorRT RTX, CPU, then the rest without classic TensorRT|
 |Diarization|Milestone default|—|
-|Separation|Milestone default|`spleeter` (family allow-list)|
+|Separation|Milestone default|`sam-audio` → CUDA or CPU (not worker-hosted; Windows executes CPU); `spleeter` → milestone default|
 |OverlapRescue|Milestone default|`sepformer` (family allow-list)|
 |SpeechEnhancement|Milestone default|`deepfilternet3` (family allow-list)|
 |LipSync|Milestone default|`onnx-ctc-phoneme-aligner` (family allow-list)|
 |LipSynthesis|Milestone default|`latentsync-diffusion` → no TensorRT|
 |TextRefinement|Milestone default|`qwen-instruct`, `phi-genai` → no TensorRT (ORT GenAI `NvTensorRtRtx` terminates the process)|
-|TTS|Milestone default|**`kokoro` → CPU only** (ConvTranspose / DirectML incompatible); `chatterbox`, `qwen3-tts` → no TensorRT; `cosyvoice` → TensorRT allowed (per-graph scanner + session-init fallback)|
+|TTS|Milestone default|**`kokoro` → CUDA (worker) or CPU** (ConvTranspose / DirectML incompatible); `chatterbox`, `qwen3-tts` → no TensorRT; `cosyvoice` → TensorRT allowed (per-graph scanner + session-init fallback)|
 
 ## Windows manual smoke checklist
 
 Run on a machine with the relevant catalog EP installed before claiming GPU readiness in release notes. Record pass/fail in the PR or issue; planner must fall through on smoke failure (no fake readiness).
 
-|Stage|Representative model|Catalog EP to exercise|Kokoro / CPU guard|
+|Stage|Representative model|Catalog EP to exercise|Kokoro guard|
 |-|-|-|-|
 |VAD|`silero-vad`|TensorRT RTX (NVIDIA) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux)|—|
 |Diarization|Sortformer 4spk v2.1|Same|—|
 |Translation|Any bundled `opus-*` ONNX pair|Same|—|
-|TTS|`chatterbox-*`|Same|**Kokoro plan must stay CPU**|
+|TTS|`chatterbox-*`|Same|**Kokoro plan must stay CUDA (worker) or CPU**|
 |ASR|`whisper-tiny-onnx`|CUDA / DirectML / catalog per discovery|GenAI path separate|
 
 ### Windows smoke (Tony PC, RTX 5080, 2026-05-23)
@@ -56,7 +56,7 @@ Suggested commands:
 ```powershell
 dotnet build Trackdub.slnx -m:1
 dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~RuntimePlanner"
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --help
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --help
 ```
 
 ## Manifest `expected_runtime` (Phase 2)

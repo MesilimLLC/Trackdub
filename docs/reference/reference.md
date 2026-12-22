@@ -1247,7 +1247,7 @@ Mapping: `WindowsMlExecutionDevicePolicyMapper` in `Trackdub.Inference.Onnx` (`#
 
 1. **Mutual exclusion:** Per session, either policy mode **or** explicit append  -  never both.
 2. **Catalog only:** Policy applies to Windows ML catalog routes (`DirectMl`, `AMDGPU`, `MIGraphX`). It does **not** select TensorRT RTX  -  TRT RTX uses the standalone EP ABI plugin (`trackdub providers trt-rtx`, Model Manager Install, or `Fetch-TrtRtxEp.ps1`). `AMDGPU` is the promoted Windows AMD route; `MIGraphX` is deprecated and explicit legacy on Windows.
-3. **CPU / Kokoro:** CPU sessions never set policy; Kokoro CPU-only override unchanged.
+3. **CPU / Kokoro:** CPU sessions never set policy; Kokoro runs CUDA in the inference worker or CPU, never DirectML/TensorRT RTX.
 4. **Planner / smoke:** Unchanged  -  `RuntimePlanFactory` and `OnnxExecutionProviderSmokeTester` still gate readiness.
 5. **Fingerprint:** `BuildSessionOptionsFingerprint` includes policy key so pooled sessions do not mix explicit vs policy options.
 
@@ -1406,7 +1406,7 @@ Internal audit companion for [ADR-0002](../decisions/ADR-0002-windows-ml-provide
 
 `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` ∩ `AllowedProvidersThisMilestone` (or engine-family override).
 
-Phase 2+ sets default stage allow-lists to `StageRuntimeRequirementsCatalog.DefaultOnnxStageAllowedProviders` (same sequence as milestone probe order) for ONNX spine stages. **`kokoro` engine-family override remains CPU-only** (ConvTranspose mechanical block).
+Phase 2+ sets default stage allow-lists to `StageRuntimeRequirementsCatalog.DefaultOnnxStageAllowedProviders` (same sequence as milestone probe order) for ONNX spine stages. **`kokoro` engine-family override is CUDA-or-CPU** (DirectML `ConvTranspose` block, TensorRT RTX shape-inference block; Windows CUDA runs in the inference worker, ADR-0017).
 
 Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto route) → `Migraphx` (Linux auto route; explicit legacy pin on Windows) → `OpenVinoCatalog` → `Qnn` → `VitisAi` → `TensorRt` → `Cuda` → `OpenVino` → `CoreMl` → `DirectMl` → `Dnnl` → `Cpu`. Catalog EPs are in the intersection list; discovery + smoke-test gating still determine whether a route becomes `Verified`.
 
@@ -1414,28 +1414,28 @@ Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto
 
 |Stage|Default allow-list|Engine-family overrides|
 |-|-|-|
-|VAD|Milestone default| - |
-|ASR|Milestone default|`whisper-genai` keeps GenAI-oriented list|
+|VAD|Milestone default|`silero-vad` → no TensorRT; DirectML, then CPU|
+|ASR|Milestone default|`whisper-genai` → no TensorRT/DirectML; `qwen3-asr` → DirectML first, no classic TensorRT; `whisper-onnx`, `parakeet-tdt` → TensorRT RTX allowed|
 |Translation|Milestone default|`madlad`, `phi-genai`|
 |Diarization|Milestone default| - |
-|Separation|Milestone default|`spleeter`|
+|Separation|Milestone default|`sam-audio` → CUDA or CPU (Windows executes CPU); `spleeter` → milestone default|
 |OverlapRescue|Milestone default|`sepformer`|
 |SpeechEnhancement|Milestone default|`deepfilternet3`|
 |LipSync|Milestone default|`onnx-ctc-phoneme-aligner`|
 |LipSynthesis|Milestone default|`latentsync-diffusion`|
 |TextRefinement|Milestone default| - |
-|TTS|Milestone default|**`kokoro` → CPU only** (ConvTranspose / DirectML incompatible)|
+|TTS|Milestone default|**`kokoro` → CUDA (worker) or CPU** (ConvTranspose / DirectML incompatible); `chatterbox`, `qwen3-tts` → no TensorRT; `cosyvoice` → TensorRT allowed|
 
 ## Windows manual smoke checklist
 
 Run on a machine with the relevant catalog EP installed before claiming GPU readiness in release notes. Record pass/fail in the PR or issue; planner must fall through on smoke failure (no fake readiness).
 
-|Stage|Representative model|Catalog EP to exercise|Kokoro / CPU guard|
+|Stage|Representative model|Catalog EP to exercise|Kokoro guard|
 |-|-|-|-|
 |VAD|`silero-vad`|TensorRT RTX (NVIDIA) or AMDGPU (AMD, Windows) / MIGraphX (AMD, Linux)| - |
 |Diarization|Sortformer 4spk v2.1|Same| - |
 |Translation|Any bundled `opus-*` ONNX pair|Same| - |
-|TTS|`chatterbox-*`|Same|**Kokoro plan must stay CPU**|
+|TTS|`chatterbox-*`|Same|**Kokoro plan must stay CUDA (worker) or CPU**|
 |ASR|`whisper-tiny-onnx`|CUDA / DirectML / catalog per discovery|GenAI path separate|
 
 ### Windows smoke (Tony PC, RTX 5080, 2026-05-23)

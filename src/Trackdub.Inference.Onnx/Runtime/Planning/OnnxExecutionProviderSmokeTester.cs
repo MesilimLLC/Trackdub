@@ -38,7 +38,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     }
 
     /// <summary>
-    /// Smoke-tests engine families hosted by the ORT 1.30 inference worker on CUDA through that
+    /// Smoke-tests engine families hosted by the stock-ORT inference worker on CUDA through that
     /// worker when it is installed, because the Windows application process's ONNX Runtime cannot
     /// create CUDA sessions (ADR-0017). Without a worker the smoke test runs in process, as on the
     /// Linux server image, except Windows Qwen CUDA translation, which still requires the worker.
