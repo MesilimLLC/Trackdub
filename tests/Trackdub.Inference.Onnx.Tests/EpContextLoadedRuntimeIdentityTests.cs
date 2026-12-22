@@ -1,3 +1,4 @@
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.EpContext;
 using Trackdub.Inference.Onnx.Runtime.Planning;
@@ -62,6 +63,52 @@ public sealed class EpContextLoadedRuntimeIdentityTests : IDisposable
             cudaGraphOverride: null);
 
         Assert.Equal(LinuxWsl.IsWsl() ? string.Empty : expected, options["nv_runtime_cache_path"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_compile_names_the_unverified_runtime_as_the_reason(bool registeredBefore)
+    {
+        string source = CreateArtifact();
+        TensorRtRtxDirectoryRegistration.SetForTesting(null);
+        if (registeredBefore)
+        {
+            Register(runtimeVersion: null);
+        }
+
+        var bootstrap = new UnverifiedRuntimeBootstrap();
+        try
+        {
+            EpContextLoadPathResolver.SetCurrentHardware(new HardwareProfile("windows", "X64", HasGpu: true,
+                NvidiaGpuArchitecture: NvidiaGpuArchitectureBucket.Blackwell, GpuDriverVersion: "32.0.16.1714"));
+
+            EpContextCompiler.CompileResult result = await new EpContextCompiler(bootstrap).CompileAsync(
+                source, EpContextArtifact.GetEpContextPath(source), TestContext.Current.CancellationToken);
+
+            Assert.False(result.Success);
+            Assert.Contains("TensorRT-RTX runtime could not be verified", result.FailureReason, StringComparison.Ordinal);
+            Assert.DoesNotContain("warmup", result.FailureReason, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(!registeredBefore, bootstrap.Called);
+        }
+        finally
+        {
+            EpContextLoadPathResolver.ResetCurrentHardwareForTesting();
+        }
+    }
+
+    private sealed class UnverifiedRuntimeBootstrap : ITensorRtRtxProviderBootstrap
+    {
+        public bool Called { get; private set; }
+
+        public Task<TensorRtRtxBootstrapResult> EnsureRegisteredAsync(
+            bool allowProviderDownloads,
+            CancellationToken cancellationToken = default)
+        {
+            Called = true;
+            Register(runtimeVersion: null);
+            return Task.FromResult(new TensorRtRtxBootstrapResult(true, TensorRtRtxProviderIds.PluginEpAbi, null, "registered"));
+        }
     }
 
     private static void Register(string? runtimeVersion) =>
