@@ -1,0 +1,81 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAFVC6KP371CG9CC1F29KBCZ",
+  "session_id": "27432edb-2b88-4bfc-84af-214f133d91e4",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-22T21:44:07.897291Z",
+  "branch": "docs/provider-doc-drift",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/reference/gpu-execution-providers.md",
+    "docs/reference/reference.md",
+    "docs/reference/tensorrt-rtx-ep-abi-plugin.md",
+    "docs/reference/windows-ml-stage-provider-matrix.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "892ddef8ab33",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 249001,
+    "cache_read_tokens": 1874594,
+    "output_tokens": 8924,
+    "api_call_count": 10
+  },
+  "session_token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 249001,
+    "cache_read_tokens": 1874594,
+    "output_tokens": 8924,
+    "api_call_count": 10
+  },
+  "redaction": {
+    "replacements": 24,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 23,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01G3yxpGAsnLDVJG5Dh4gvuE",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:receiving-code-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "892ddef8ab33",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 203,
+        "end": 204,
+        "entry_ids": [
+          "7f209662-ea7b-426e-b102-a51ed9d792cf"
+        ],
+        "tool_use_id": "toolu_01G3yxpGAsnLDVJG5Dh4gvuE"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01G3yxpGAsnLDVJG5Dh4gvuE"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:receiving-code-review",
+        "default_collapsed": true
+      }
+    }
+  ]
+}
