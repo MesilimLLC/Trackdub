@@ -586,8 +586,12 @@ internal sealed class RuntimePlanFactory
             : MigraphxProviderOrdering.ApplyAmdMigraphxFirst(
                 allowedList,
                 isLinux && preferMigraphxOnAmdGpu);
+        // On Windows the bundled Sortformer RTX path labels long pauses as speech on
+        // identical input. Keep other providers ahead of it in automatic planning.
+        bool deferSortformerRtx = isWindows && entry.EngineFamily.Equals("sortformer", StringComparison.OrdinalIgnoreCase);
         IReadOnlyList<ExecutionProviderKind> ordered = amdOrdered
             .OrderByDescending(provider => provider == preferredExecutionProvider)
+            .ThenBy(provider => deferSortformerRtx && provider is ExecutionProviderKind.TensorRTRtx)
             .ToArray();
         return QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
             ordered,

@@ -1754,6 +1754,40 @@ public sealed partial class RuntimePlannerTests
     }
 
     [Theory]
+    [InlineData("windows", null, false, ExecutionProviderKind.Cpu)]
+    [InlineData("windows", ExecutionProviderKind.TensorRTRtx, false, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("windows", ExecutionProviderKind.TensorRTRtx, true, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("linux", null, false, ExecutionProviderKind.TensorRTRtx)]
+    public async Task PlanAsync_SortformerDefersAutomaticTensorRtRtxOnWindows(
+        string operatingSystem,
+        ExecutionProviderKind? preferred,
+        bool required,
+        ExecutionProviderKind expected)
+    {
+        const string modelId = "cgus/diar_streaming_sortformer_4spk-v2.1-onnx";
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = LoadBundledRegistry();
+        string cacheRoot = workspace.CreateCacheRoot(modelId);
+        workspace.WriteCacheFile(cacheRoot, "onnx/model.onnx");
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [CreateCacheRecord(registry, modelId, cacheRoot)],
+            [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            hardwareProvider: new FixedHardwareProfileProvider(
+                new HardwareProfile(operatingSystem, "x64", HasGpu: true, GpuDescription: "NVIDIA RTX")));
+
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(
+            RuntimeStage.Diarization,
+            PreferredExecutionProvider: preferred,
+            RequirePreferredExecutionProvider: required));
+
+        Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
+        Assert.Equal(modelId, plan.ModelId);
+        Assert.Equal(expected, plan.ExecutionProvider);
+    }
+
+    [Theory]
     [InlineData(ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.DirectMl)]
     [InlineData(ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.Cuda)]
     [InlineData(ExecutionProviderKind.Qnn, ExecutionProviderKind.DirectMl, ExecutionProviderKind.Qnn)]
