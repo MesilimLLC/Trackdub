@@ -81,7 +81,8 @@ public sealed class SamAudioStemSeparationEngine : SamAudioStemSeparationEngineB
             return await pool.ReserveExternalAsync(
                 new ExternalReservationRequest(
                     ExecutionProviderKind.Cuda,
-                    plan.DeviceIndex,
+                    // The worker's CUDA sessions bind device 0 whatever the plan's index says (BuildCudaOptions).
+                    DeviceId: 0,
                     Math.Min(WorkerGpuMemoryMb, pool.MemoryBudgetMb),
                     ModelId: plan.ModelId,
                     Variant: plan.Variant,

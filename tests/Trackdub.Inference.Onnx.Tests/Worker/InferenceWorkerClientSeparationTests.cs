@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Worker;
@@ -26,6 +27,12 @@ public sealed class InferenceWorkerClientSeparationTests : IDisposable
         def step(n):
             return {"completedChunks": n, "totalChunks": 2, "chunkStartSeconds": 0, "chunkEndSeconds": 1}
         running = None
+        def garble():
+            with open(os.path.join(d, "pid"), "w") as f:
+                f.write(str(os.getpid()))
+            out.write(b"\xff\xff\xff\xff")
+            out.flush()
+            time.sleep(60)
         while True:
             header = inp.read(4)
             if len(header) < 4:
@@ -41,6 +48,8 @@ public sealed class InferenceWorkerClientSeparationTests : IDisposable
             elif kind == "separation.run":
                 running = id
                 send(id, "progress", payload=step(0))
+                if mode == "garbles":
+                    garble()
                 if mode == "crash":
                     sys.stderr.write("out of GPU memory\n")
                     sys.stderr.flush()
@@ -59,6 +68,8 @@ public sealed class InferenceWorkerClientSeparationTests : IDisposable
                 with open(os.path.join(d, "stopped"), "w") as f:
                     f.write("x")
                 send(running, "error", error="canceled", errorType="OperationCanceledException")
+            elif kind == "cancel" and mode == "garbles-on-cancel":
+                garble()
         """;
 
     private readonly string directory = Directory.CreateDirectory(
@@ -140,6 +151,40 @@ public sealed class InferenceWorkerClientSeparationTests : IDisposable
 
         await Assert.ThrowsAsync<InferenceWorkerException>(() =>
             client.SeparateAsync(Request(), Plan(), null, TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("garbles")]
+    [InlineData("garbles-on-cancel")]
+    public async Task A_worker_whose_replies_break_is_stopped_before_the_call_ends(string mode)
+    {
+        await using InferenceWorkerClient client = CreateClient(mode);
+        using CancellationTokenSource cancellation = new();
+        InlineProgress progress = new(_ =>
+        {
+            if (mode == "garbles-on-cancel")
+            {
+                cancellation.Cancel();
+            }
+        });
+
+        Exception? error = await Record.ExceptionAsync(() => client.SeparateAsync(Request(), Plan(), progress, cancellation.Token));
+
+        Assert.True(mode == "garbles" ? error is InferenceWorkerException : error is OperationCanceledException, error?.ToString());
+        Assert.False(IsRunning(int.Parse(File.ReadAllText(Path.Join(directory, "pid")), CultureInfo.InvariantCulture)));
+    }
+
+    private static bool IsRunning(int processId)
+    {
+        try
+        {
+            using Process found = Process.GetProcessById(processId);
+            return !found.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     private InferenceWorkerClient CreateClient(string mode, TimeSpan? cancelGrace = null)

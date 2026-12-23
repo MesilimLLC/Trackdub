@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -457,7 +458,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             }
             catch (InferenceWorkerException)
             {
-                // The worker is gone, so it cannot write any more files.
+                // The read loop stopped the worker before failing the reply, so it cannot write any more files.
             }
 
             throw;
@@ -471,7 +472,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             await target.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException)
+        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or Win32Exception)
         {
             // Killed already; a handle that lingers or was released changes nothing for the caller.
         }
@@ -916,6 +917,11 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             }
         }
 
+        // A closed or corrupt stream does not mean the process ended, and a caller deletes its output files as soon as
+        // its call fails, so the worker is stopped before any call hears of it.
+        KillQuietly(owner);
+        await WaitForExitQuietlyAsync(owner).ConfigureAwait(false);
+
         reason = $"{reason} Output: {StderrSnapshot()}";
         // Only this process's calls: a replacement worker's requests share the map.
         foreach (PendingCall call in pending.Values.Where(call => ReferenceEquals(call.Owner, owner)))
@@ -1009,9 +1015,9 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                 target.Kill(entireProcessTree: true);
             }
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or AggregateException)
         {
-            // The process already exited between the check and the kill; nothing is left to stop.
+            // The process already exited or is exiting between the check and the kill; nothing is left to stop.
         }
     }
 

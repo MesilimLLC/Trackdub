@@ -1,6 +1,7 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Audio;
+using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.SamAudio;
 using Trackdub.Inference.Onnx.Worker;
@@ -27,6 +28,28 @@ public sealed class SamAudioInferenceWorkerTests : IDisposable
         Assert.Same(worker.Response.Result, result);
         Assert.Equal("cuda", engine.LastExecutionSummary?.SelectedProvider);
         Assert.Equal((1, 0), (worker.Separations, inProcess.Runs));
+    }
+
+    [Fact]
+    public async Task The_workers_memory_is_reserved_on_device_0_where_its_sessions_run()
+    {
+        InferenceSessionPool pool = InferenceSessionPool.Shared;
+        long overflow = pool.MemoryBudgetMb - Math.Min(SamAudioStemSeparationEngine.WorkerGpuMemoryMb, pool.MemoryBudgetMb) + 1;
+        bool fitsBesideTheReservation = true;
+        FakeWorker worker = new()
+        {
+            OnSeparate = () =>
+            {
+                using ExternalMemoryReservation? probe = pool.TryReserveExternalWithoutEvictionAsync(
+                    new ExternalReservationRequest(ExecutionProviderKind.Cuda, 0, overflow), CancellationToken.None).GetAwaiter().GetResult();
+                fitsBesideTheReservation = probe is not null;
+            },
+        };
+
+        await new SamAudioStemSeparationEngine(new FakeSeparator(), worker, static () => false)
+            .SeparateAsync(Request(), Plan() with { DeviceIndex = 1 }, null, TestContext.Current.CancellationToken);
+
+        Assert.False(fitsBesideTheReservation);
     }
 
     [Theory]

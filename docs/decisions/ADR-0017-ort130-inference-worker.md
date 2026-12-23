@@ -145,7 +145,8 @@ with enough memory. Without a usable worker, CUDA is not offered to the family.
   reads and writes the files and returns only the result metadata.
 - **Progress.** The worker sends `progress` messages with the request's id before its result.
 - **Cancellation waits.** A cancelled separation returns only after the worker stopped, so the
-  caller can delete the output directory. A worker that does not stop within 15 s is killed.
+  caller can delete the output directory. A worker that does not stop within 15 s is killed. A worker whose
+  response stream breaks is killed before its calls fail, because it may still be running and writing.
 - **Smoke test.** `separation.smoke` runs the flow graph once in the worker.
 - **No silent CPU run.** In the worker a graph whose session lands on another provider fails.
 - **GPU memory.** The worker holds one graph at a time and unloads each when its pass ends, so
