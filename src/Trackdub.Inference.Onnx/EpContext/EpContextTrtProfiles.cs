@@ -201,6 +201,11 @@ internal static class EpContextTrtProfiles
             return SortFormerDiarizationEngine.TrtOptions;
         }
 
+        if (SortFormerRtxSplit.IsTailInputSet(names))
+        {
+            return SortFormerDiarizationEngine.SplitTailTrtOptions;
+        }
+
         if (names.Contains("processed_signal") && names.Contains("cache_last_channel"))
         {
             return NemotronAsrEncoderTrtProfiles.BuildOptions(hasPromptInput: names.Contains("prompt_index"));

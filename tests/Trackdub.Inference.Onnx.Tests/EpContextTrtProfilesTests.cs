@@ -22,6 +22,23 @@ public sealed class EpContextTrtProfilesTests
     }
 
     [Fact]
+    public void SortFormer_split_tail_resolves_production_profile_and_matches_compile_options_identity()
+    {
+        IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(
+            [SortFormerRtxSplit.EmbeddingsName, SortFormerRtxSplit.LengthsName, "spkcache", "spkcache_lengths", "fifo", "fifo_lengths"]);
+        Assert.Same(SortFormerDiarizationEngine.SplitTailTrtOptions, resolved);
+
+        string aotIdentity = EpContextArtifact.BuildCompileOptionsIdentity(
+            OnnxExecutionSessionFactory.BuildTensorRtRtxOptions(resolved),
+            embedEpContext: false);
+        string prodIdentity = EpContextArtifact.BuildCompileOptionsIdentity(
+            OnnxExecutionSessionFactory.BuildTensorRtRtxOptions(SortFormerDiarizationEngine.SplitTailTrtOptions),
+            embedEpContext: false);
+
+        Assert.Equal(prodIdentity, aotIdentity);
+    }
+
+    [Fact]
     public void Parakeet_encoder_resolves_production_profile_and_matches_compile_options_identity()
     {
         IReadOnlyDictionary<string, string>? resolved = EpContextTrtProfiles.Resolve(ParakeetEncoderInputs);

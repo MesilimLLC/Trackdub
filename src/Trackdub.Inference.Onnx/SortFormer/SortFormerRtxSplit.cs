@@ -14,6 +14,9 @@ internal sealed record SortFormerRtxSplit(string PreEncoderPath, string TailPath
     internal const string EmbeddingsName = "chunk_pre_encode_embs";
     internal const string LengthsName = "chunk_pre_encode_lengths";
 
+    internal static bool IsTailInputSet(IReadOnlySet<string> inputNames) =>
+        inputNames.Contains(EmbeddingsName) && inputNames.Contains("spkcache") && inputNames.Contains("fifo");
+
     internal static SortFormerRtxSplit? Resolve(string sourcePath, ExecutionProviderKind provider)
     {
         if (!OperatingSystem.IsWindows() || provider != ExecutionProviderKind.TensorRTRtx ||
