@@ -2,8 +2,14 @@
   "cli_version": "0.14.1",
   "checkpoint_id": "01MAH0872ZB2DPAP00EJHY7EC6",
   "strategy": "manual-commit",
-  "checkpoints_count": 1,
-  "files_touched": null,
+  "checkpoints_count": 3,
+  "files_touched": [
+    "docs/reference/gpu-execution-providers.md",
+    "src/Trackdub.Inference/Runtime/Planning/StageRuntimeRequirements.cs",
+    "src/Trackdub.Inference/Runtime/TensorRtRtx/TensorRtRtxProviderConstants.cs",
+    "tests/Trackdub.Inference.Tests/GenAiTensorRtExclusionTests.cs",
+    "tests/Trackdub.Inference.Tests/TrtRtxBundlePinTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -11,25 +17,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 10,
-    "cache_creation_tokens": 19359,
-    "cache_read_tokens": 1930158,
-    "output_tokens": 8560,
-    "api_call_count": 5
+    "input_tokens": 16,
+    "cache_creation_tokens": 25702,
+    "cache_read_tokens": 3092635,
+    "output_tokens": 10294,
+    "api_call_count": 8
   },
   "redaction": {
-    "replacements": 166,
+    "replacements": 450,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 46,
+      "credential_value": 112,
       "credentialed_uri": 0,
-      "entropy": 205,
-      "key_context": 11,
+      "entropy": 519,
+      "key_context": 19,
       "provider_token": 0,
       "shell_stdin": 0
     }
