@@ -1,0 +1,41 @@
+Access granted for Sam4
+
+---
+
+Sam3 i mean
+
+---
+
+let me listen to them
+
+---
+
+okay fuck what the judge said, the small tv with the inverted mask is so much better with both the clean vocals but more importantly the residual/bed that we actually care about
+
+---
+
+did you follow prompting guide [https://huggingface.co/facebook/sam-audio-small-tv](https://huggingface.co/facebook/sam-audio-small-tv)
+
+---
+
+can it r un on cuda
+
+---
+
+tensorrt rtx? if not try using the custom version from [https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/issues/19](https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/issues/19)
+
+---
+
+C:\Users\tonyt\TensorRT-RTX-EP-ABI
+
+---
+
+[$compute-sanitizer-diagnose-cuda-bugs](C:\Users\tonyt\\.agents\skills\compute-sanitizer-diagnose-cuda-bugs\SKILL.md)
+
+---
+
+continue
+
+---
+
+fix
