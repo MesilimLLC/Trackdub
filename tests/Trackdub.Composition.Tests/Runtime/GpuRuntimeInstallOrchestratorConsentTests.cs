@@ -65,6 +65,46 @@ public sealed class GpuRuntimeInstallOrchestratorConsentTests
         Assert.Equal(0, installer.Calls);
     }
 
+    [Fact]
+    public async Task Catalog_bundle_skips_tensorrt_rtx_when_settings_cannot_be_read()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var installer = new CountingTrtRtxInstaller(licenseAccepted: false);
+        var orchestrator = new GpuRuntimeInstallOrchestrator(
+            trtRtxEpInstaller: installer,
+            certifiedCatalogInstaller: new SucceedingCatalogInstaller(),
+            tensorRtRtxReadiness: new MissingPluginReadiness(),
+            studioSettings: new UnreadableStudioSettingsService());
+
+        GpuRuntimeInstallResult result = await orchestrator.InstallAsync(
+            StarterPackGpuRuntimeKind.WindowsMlCatalogBundle,
+            new Progress<string>(),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.FailureDetail);
+        Assert.Equal(0, installer.Calls);
+        Assert.Contains("license could not be checked", result.Detail, StringComparison.Ordinal);
+    }
+
+    private sealed class UnreadableStudioSettingsService : IStudioSettingsService
+    {
+        public Task<StudioSettings> LoadAsync(CancellationToken cancellationToken) =>
+            Task.FromException<StudioSettings>(new IOException("settings file is locked"));
+
+        public Task SaveAsync(StudioSettings settings, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<StudioSettings> TouchRecentProjectAsync(
+            string projectPath,
+            string projectName,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+    }
+
     private sealed class CountingTrtRtxInstaller(bool licenseAccepted) : ITrtRtxEpInstaller
     {
         public int Calls { get; private set; }
