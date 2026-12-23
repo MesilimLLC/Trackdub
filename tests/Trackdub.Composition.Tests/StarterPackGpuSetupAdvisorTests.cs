@@ -228,6 +228,49 @@ public sealed class StarterPackGpuSetupAdvisorTests
         Assert.Null(await CreateAdvisor("windows", PluginState()).ResolveAsync(compatibilityReport: null));
     }
 
+    [Fact]
+    public async Task ResolveAsync_makes_no_early_offer_when_the_probe_fails()
+    {
+        StarterPackGpuSetupHint? hint = await CreateThrowingAdvisor(new InvalidOperationException("probe failed"))
+            .ResolveAsync(CreateReport(CreateStage("vad", "directml", "directml", fallbackApplied: false, reason: null)));
+
+        Assert.Null(hint);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_cannot_install_after_a_fallback_when_the_probe_fails()
+    {
+        StarterPackGpuSetupHint? hint = await CreateThrowingAdvisor(new InvalidOperationException("probe failed"))
+            .ResolveAsync(CreateReport(CreateStage("asr", "trt-rtx", "cpu")));
+
+        Assert.NotNull(hint);
+        Assert.False(hint.CanInstall);
+        Assert.Equal(1, hint.GpuFallbackStageCount);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_still_propagates_cancellation_from_the_probe()
+    {
+        StarterPackGpuSetupAdvisor advisor = CreateThrowingAdvisor(new OperationCanceledException());
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => advisor.ResolveAsync(
+            CreateReport(CreateStage("vad", "directml", "directml", fallbackApplied: false, reason: null))));
+    }
+
+    private static StarterPackGpuSetupAdvisor CreateThrowingAdvisor(Exception failure) =>
+        new(
+            new FixedHardware(new HardwareProfile(
+                "windows", "x64", HasGpu: true, GpuDescription: "NVIDIA GeForce RTX 5070")),
+            tensorRtRtxReadiness: new ThrowingTensorRtRtxReadiness(failure));
+
+    private sealed class ThrowingTensorRtRtxReadiness(Exception failure) : ITensorRtRtxRuntimeReadinessService
+    {
+        public Task<TensorRtRtxRuntimeReadinessSnapshot> ProbeAsync(
+            bool allowProviderDownloads,
+            CancellationToken cancellationToken = default) =>
+            Task.FromException<TensorRtRtxRuntimeReadinessSnapshot>(failure);
+    }
+
     private static StarterPackGpuSetupAdvisor CreateAdvisor(
         string operatingSystem,
         TensorRtRtxRuntimeReadinessSnapshot snapshot) =>
