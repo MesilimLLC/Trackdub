@@ -1,0 +1,198 @@
+<!-- attach -->
+> keep D:\Temp\td-scrfd640
+
+---
+
+D:\Dev\TensorRT-RTX-EP-ABI do you think you can sync with origin and attempt to do the fix ytourself locally and test it?
+
+---
+
+can you write a handoff of what else needs to be done for this
+
+---
+
+C:\Users\tonyt\TensorRT-RTX-EP-ABI
+
+---
+
+<task-notification>
+<task-id>bf3oyh5ti</task-id>
+<tool-use-id>toolu_01SfcoyxxNM1nhPYropo5216</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\bf3oyh5ti.output</output-file>
+<status>completed</status>
+<summary>Background command "Configure an unmodified build outside the repo" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bdxjefolf</task-id>
+<tool-use-id>toolu_01Swq6Wy2mHgZR8ym8WitzJc</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\bdxjefolf.output</output-file>
+<status>completed</status>
+<summary>Background command "Check configure progress and read the test helpers" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b1d0pcmo1</task-id>
+<tool-use-id>toolu_018kGqCAVAQasVtMb1ZYiSeH</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\b1d0pcmo1.output</output-file>
+<status>completed</status>
+<summary>Background command "Build the unmodified provider library" completed (exit code 1: Some directories were inaccessible)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>byu1i418z</task-id>
+<tool-use-id>toolu_01YAQL4Js1MEHVD7DJHkfQ1i</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\byu1i418z.output</output-file>
+<status>completed</status>
+<summary>Background command "Build the unmodified provider library" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b629uc7uz</task-id>
+<tool-use-id>toolu_018Z7iJnRnohcAYX9cqm9MbG</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\b629uc7uz.output</output-file>
+<status>completed</status>
+<summary>Background command "Build the fix and run memcheck on three models" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bci5iuitu</task-id>
+<tool-use-id>toolu_01JriVMzwTRvnB1Qubi8KWKx</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\bci5iuitu.output</output-file>
+<status>completed</status>
+<summary>Background command "Compare outputs and speed of both builds" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>blsq0yocf</task-id>
+<tool-use-id>toolu_01L63qFHxaVuE4cvfYYmm3Qt</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\blsq0yocf.output</output-file>
+<status>failed</status>
+<summary>Background command "Build the provider's test suite" failed with exit code 1</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bf0702ea9</task-id>
+<tool-use-id>toolu_01BULSBQxLgGhcEBHGYMwJdV</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\bf0702ea9.output</output-file>
+<status>completed</status>
+<summary>Background command "Wait for the fixed build's tests" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b26u6crwj</task-id>
+<tool-use-id>toolu_017qV1kLjaYxM8JwwwsDgyWr</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\b26u6crwj.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full test suite on both builds, one after the other" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bd8dj7fu5</task-id>
+<tool-use-id>toolu_016Y3TXY5X3u2hCGpGnZtghX</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\bd8dj7fu5.output</output-file>
+<status>completed</status>
+<summary>Background command "Time FP16 with graphs off, alternating the two builds" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bo9htu2rn</task-id>
+<tool-use-id>toolu_01BGooMppcmzwHkmreuXpCcq</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\bo9htu2rn.output</output-file>
+<status>completed</status>
+<summary>Background command "Time FP16 with default settings, alternating the two builds" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bpuhsxsqr</task-id>
+<tool-use-id>toolu_01LqbSjjUzKndNu71kQXouYd</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\bpuhsxsqr.output</output-file>
+<status>completed</status>
+<summary>Background command "Time FP16 with graphs off, alternating builds" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+2026-12-23 01:55:59.3950222 [W:onnxruntime:, tensorrt_rtx_execution_provider.cc:2016 trt_rtx_ep::TensorrtRtxExecutionProvider::CreateNodeComputeInfoFromGraph] [NvTensorRTRTX EP] No explicit optimization profile was specified. We will assume a single profile with fully dynamic range. This feature is experimental and may change in the future.If you plan to use this model as fixed shape we recommend using a free dimension override: https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#freedimensionoverrides.
+
+---
+
+draft a comment for issue #19 with the fix
+
+---
+
+did your fix prove to work?
+
+---
+
+post the comment on issue #19
+
+---
+
+push the branch to my fork
+
+---
+
+add the branch link to the issue comment
+
+---
+
+test the patched build in Trackdub with the FP16 models
+
+---
+
+add the DeepFilterNet3 finding to the issue comment
+
+---
+
+<task-notification>
+<task-id>bp3s1sjy6</task-id>
+<tool-use-id>toolu_01JAqxk9xqDjTRXtd5JAczbX</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\bp3s1sjy6.output</output-file>
+<status>completed</status>
+<summary>Background command "Memcheck Trackdub's other FP16 models on both providers" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+update the audit docs with the Trackdub results
+
+---
+
+can you update your findings on pr 826 too
+
+---
+
+<task-notification>
+<task-id>brh09ficf</task-id>
+<tool-use-id>toolu_011vja5CJbpxLkzoR8UebVsb</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\053256f0-8b38-4f66-9c63-fb11f387a991\tasks\brh09ficf.output</output-file>
+<status>completed</status>
+<summary>Background command "Wait briefly for the real-audio stages" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Commit and push
