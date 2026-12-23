@@ -235,7 +235,7 @@ Each entry should include:
 - commercial use allowed? yes, under the SAM License and its use restrictions
 - redistribution allowed? yes, with a copy of the SAM License
 - attribution required? yes
-- notes: Downloaded from the audio.cpp project's repository and checked against pinned hashes. Trackdub does not host a copy.
+- notes: Trackdub downloads this unmodified conversion and both license files from [the Trackdub mirror](https://huggingface.co/tonythethompson/sam-audio-small-vulkan), pinned at `267b568befc062809f55de46b41a713afefc3083`, and verifies them against the upstream hashes.
 
 ## Bundled inference models (ONNX)
 
