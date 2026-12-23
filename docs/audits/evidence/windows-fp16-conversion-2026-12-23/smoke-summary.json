@@ -1,0 +1,101 @@
+{
+  "complete": false,
+  "results": [
+    {
+      "case": "fp16-schema-asr-qwen-0.6b",
+      "phase": "cold",
+      "exitCode": 2,
+      "elapsedSeconds": 83.91,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {}
+    },
+    {
+      "case": "fp16-schema-asr-qwen-0.6b",
+      "phase": "warm",
+      "exitCode": 2,
+      "elapsedSeconds": 86.18,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {}
+    },
+    {
+      "case": "fp16-schema-face-2d106",
+      "phase": "cold",
+      "exitCode": 0,
+      "elapsedSeconds": 15.197,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {
+        "NvTensorRTRTXExecutionProvider": 1
+      }
+    },
+    {
+      "case": "fp16-schema-face-2d106",
+      "phase": "warm",
+      "exitCode": 0,
+      "elapsedSeconds": 4.529,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {
+        "NvTensorRTRTXExecutionProvider": 1
+      }
+    },
+    {
+      "case": "fp16-schema-face-scrfd",
+      "phase": "cold",
+      "exitCode": 0,
+      "elapsedSeconds": 18.508,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {
+        "NvTensorRTRTXExecutionProvider": 1
+      }
+    },
+    {
+      "case": "fp16-schema-face-scrfd",
+      "phase": "warm",
+      "exitCode": 0,
+      "elapsedSeconds": 6.081,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {
+        "NvTensorRTRTXExecutionProvider": 1
+      }
+    },
+    {
+      "case": "fp16-schema-vad-silero",
+      "phase": "cold",
+      "exitCode": 2,
+      "elapsedSeconds": 19.05,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {}
+    },
+    {
+      "case": "fp16-schema-vad-silero",
+      "phase": "warm",
+      "exitCode": 2,
+      "elapsedSeconds": 2.693,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {}
+    }
+  ]
+}

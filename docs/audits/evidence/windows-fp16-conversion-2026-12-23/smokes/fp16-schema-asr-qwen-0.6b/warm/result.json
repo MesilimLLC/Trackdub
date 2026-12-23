@@ -1,0 +1,109 @@
+{
+  "case": "fp16-schema-asr-qwen-0.6b",
+  "phase": "warm",
+  "arguments": [
+    "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.5\\compute-sanitizer\\compute-sanitizer.exe",
+    "--tool",
+    "memcheck",
+    "--target-processes",
+    "all",
+    "--error-exitcode",
+    "86",
+    "--log-file",
+    "D:\\Temp\\td-fp16-smokes-schema-60d24d7d\\fp16-schema-asr-qwen-0.6b\\warm\\memcheck.log",
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tds-o\\77e4ad45\\models",
+    "--model",
+    "asr-qwen-0.6b"
+  ],
+  "startedAtUnixNs": 1798004733616950400,
+  "elapsedSeconds": 86.18,
+  "exitCode": 2,
+  "timedOut": false,
+  "report": {
+    "ready": true,
+    "scope": "trt-rtx-smoke",
+    "blocker": null,
+    "detail": null,
+    "attempted": 1,
+    "passed": 0,
+    "failed": 1,
+    "skipped": 0,
+    "targets": [
+      {
+        "label": "asr-qwen-0.6b",
+        "modelReference": "tonythethompson/qwen3-asr-0.6b-onnx",
+        "status": "failed",
+        "detail": "Smoke test requested provider 'tensorrt-rtx' but session creation selected effective provider 'cpu'."
+      }
+    ]
+  },
+  "sanitizerSummary": [
+    "0 errors"
+  ],
+  "executedProviderEvents": {},
+  "graphs": [
+    {
+      "ModelPath": "D:\\Temp\\tds-o\\77e4ad45\\models\\tonythethompson\\qwen3-asr-0.6b-onnx\\decoder_init.onnx",
+      "LoadPath": "D:\\Temp\\tds-o\\77e4ad45\\models\\tonythethompson\\qwen3-asr-0.6b-onnx\\decoder_init.onnx",
+      "RequestedSessionProvider": "TensorRTRtx",
+      "ProcessId": 68992,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "02255ef2f64a4a33ad67e54cd9e0ac46_2026-12-22_21-45-46_284.json",
+          "providers": {},
+          "exampleShapes": {}
+        }
+      ]
+    },
+    {
+      "ModelPath": "D:\\Temp\\tds-o\\77e4ad45\\models\\tonythethompson\\qwen3-asr-0.6b-onnx\\decoder_step.onnx",
+      "LoadPath": "D:\\Temp\\tds-o\\77e4ad45\\models\\tonythethompson\\qwen3-asr-0.6b-onnx\\decoder_step.onnx",
+      "RequestedSessionProvider": "TensorRTRtx",
+      "ProcessId": 68992,
+      "OrtVersion": "1.30.1",
+      "profiles": []
+    },
+    {
+      "ModelPath": "D:\\Temp\\tds-o\\77e4ad45\\models\\tonythethompson\\qwen3-asr-0.6b-onnx\\encoder.onnx",
+      "LoadPath": "D:\\Temp\\tds-o\\77e4ad45\\models\\tonythethompson\\qwen3-asr-0.6b-onnx\\encoder.onnx",
+      "RequestedSessionProvider": "DirectMl",
+      "ProcessId": 68992,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "7ff13e6dd87c44f1ac7004375eeb7fb9_2026-12-22_21-45-46_284.json",
+          "providers": {},
+          "exampleShapes": {}
+        }
+      ]
+    }
+  ],
+  "cacheBefore": {
+    "trt-rtx\\0.5.1+cu13+trt-rtx-1.8.1+smem99k\\NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_15825651774920572396_0_0": [
+      1355030,
+      1798004732965902000
+    ],
+    "trt-rtx\\0.5.1+cu13+trt-rtx-1.8.1+smem99k\\NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_16156675113824948689_0_0": [
+      1596596,
+      1798004732669584400
+    ]
+  },
+  "cacheAfter": {
+    "trt-rtx\\0.5.1+cu13+trt-rtx-1.8.1+smem99k\\NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_15825651774920572396_0_0": [
+      1355030,
+      1798004818952094800
+    ],
+    "trt-rtx\\0.5.1+cu13+trt-rtx-1.8.1+smem99k\\NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_16156675113824948689_0_0": [
+      1596596,
+      1798004819260792000
+    ]
+  },
+  "epContextsBefore": {},
+  "epContextsAfter": {}
+}

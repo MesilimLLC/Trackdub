@@ -1,0 +1,1810 @@
+{
+  "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+  "sourceRoot": "D:\\Trackdub\\model-cache",
+  "destinationRoot": "D:\\Trackdub\\model-cache-fp16",
+  "statusCounts": {
+    "conversion-failed": 41,
+    "converted-and-checked": 57,
+    "already-fp16-or-nonfloating": 7,
+    "pending": 29
+  },
+  "complete": false,
+  "graphs": [
+    {
+      "path": "ByteDance\\LatentSync-1.6\\unet.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:Resize, node name: /unet/up_blocks.0/upsamplers.0/Resize): [ShapeInferenceError] ParseData type mismatch for tensor: /unet/up_blocks.0/upsamplers.0/Constant_attr::value. Expected:float Actual:float16"
+    },
+    {
+      "path": "ByteDance\\LatentSync-1.6\\unet_int8.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] (op_type:Mul, node name: /unet/down_blocks.0/attentions.0/transformer_blocks.0/attn2/to_k/MatMul_quant_scales_mul): B has inconsistent type tensor(float16)"
+    },
+    {
+      "path": "ByteDance\\LatentSync-1.6\\vae_decoder.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:Resize, node name: /decoder/up_blocks.0/upsamplers.0/Resize): [ShapeInferenceError] ParseData type mismatch for tensor: . Expected:float Actual:float16"
+    },
+    {
+      "path": "ByteDance\\LatentSync-1.6\\vae_encoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "a37427b120848d1ebb62cab465d6c504733c5aa806a127062a6bcc4ab1778167",
+      "sourceTensorTypes": {
+        "FLOAT": 173,
+        "INT64": 94
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 173,
+        "INT64": 94
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 68431474,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 1.933,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "ByteDance\\LatentSync-1.6\\whisper_encoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "3052226f848b2a82f3f849cfa521293313f0a6b7111e2807bf3f50947a40060a",
+      "sourceTensorTypes": {
+        "FLOAT": 97,
+        "INT64": 68
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 97,
+        "INT64": 68
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 16469927,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.568,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "cgus\\diar_streaming_sortformer_4spk-v2.1-onnx\\onnx\\model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "82b9c735e1cfc6b36b4ff8a994d9a0573e922d0e80a58a8553b2c58f7aff0c00",
+      "sourceTensorTypes": {
+        "FLOAT": 1058,
+        "INT64": 1740,
+        "BOOL": 1
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 1058,
+        "INT64": 1740,
+        "BOOL": 1
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 246655008,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 10.275,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "csukuangfj\\sherpa-onnx-spleeter-2stems\\accompaniment.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "79ee6096c9fdac9f6df781fea97035f0ffda48f73441d053b131cf220d8a7d73",
+      "sourceTensorTypes": {
+        "FLOAT": 66,
+        "INT64": 102
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 66,
+        "INT64": 102
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 19671310,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.558,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "csukuangfj\\sherpa-onnx-spleeter-2stems\\vocals.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "932fff35af1ded8eedc501031bfd6dc12cb0024a3dfa8e2c4537fd0aee9eb149",
+      "sourceTensorTypes": {
+        "FLOAT": 66,
+        "INT64": 102
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 66,
+        "INT64": 102
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 19671303,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.539,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "google\\madlad400-3b-mt\\decoder_model_quantized.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] (op_type:Mul, node name: /decoder/block.0/layer.1/EncDecAttention/k/MatMul_quant_scales_mul): B has inconsistent type tensor(float16)"
+    },
+    {
+      "path": "google\\madlad400-3b-mt\\encoder_model_quantized.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] (op_type:Mul, node name: /block.0/layer.0/SelfAttention/q/MatMul_quant_scales_mul): B has inconsistent type tensor(float16)"
+    },
+    {
+      "path": "google\\madlad400-3b-mt\\mixed_fp16_int4\\decoder_model_merged.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "0b2dcd996563fea546576cb38e2195da5f0069f01fd08c77c6b6b9408ea1dbc5",
+      "sourceTensorTypes": {
+        "FLOAT16": 772,
+        "UINT8": 280,
+        "FLOAT": 689,
+        "INT64": 2195
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 1461,
+        "UINT8": 280,
+        "INT64": 2195
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 3300730,
+      "outputSidecarBytes": 2047221760,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 11.623,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 755
+    },
+    {
+      "path": "google\\madlad400-3b-mt\\mixed_fp16_int4\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "92b0fa9611848e7d43dfb3d59c792a1062396a8cf90f0774837bd5dc6d712109",
+      "sourceTensorTypes": {
+        "FLOAT16": 453,
+        "UINT8": 160,
+        "INT64": 605,
+        "FLOAT": 198
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 651,
+        "UINT8": 160,
+        "INT64": 605
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 1481311,
+      "outputSidecarBytes": 1610883072,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 5.98,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 451
+    },
+    {
+      "path": "google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\decoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "d33d09af679703fe662b346901651c74f5e06c7128f5533057a92a90096f6062",
+      "sourceTensorTypes": {
+        "FLOAT": 324,
+        "FLOAT16": 589,
+        "INT64": 1226
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 913,
+        "INT64": 1226
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 2652808,
+      "outputSidecarBytes": 3733331968,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 54.198,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 452
+    },
+    {
+      "path": "google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "57b32c9aa009811da07d51e9cfadf12f73fcbb11916ff9065e5c7469e52d52f7",
+      "sourceTensorTypes": {
+        "FLOAT16": 453,
+        "INT64": 605,
+        "FLOAT": 198
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 651,
+        "INT64": 605
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 1435436,
+      "outputSidecarBytes": 2672039936,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 7.116,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 291
+    },
+    {
+      "path": "InsightFace\\2d106det\\2d106det.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf",
+      "sourceTensorTypes": {
+        "FLOAT": 172
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 172
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 3148369,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 1.601,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "InsightFace\\scrfd-500m\\scrfd_500m.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a",
+      "sourceTensorTypes": {
+        "FLOAT": 119,
+        "INT64": 7
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 118,
+        "INT64": 7,
+        "FLOAT": 1
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 1277885,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.11,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "microsoft\\Phi-4-mini-instruct-onnx\\gpu\\gpu-int4-rtn-block-32\\model.onnx",
+      "status": "already-fp16-or-nonfloating",
+      "sourceTensorTypes": {
+        "FLOAT16": 293,
+        "UINT8": 225,
+        "INT64": 3
+      },
+      "elapsedSeconds": 0.03,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\chatterbox-multilingual-ONNX\\onnx\\conditional_decoder.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:STFT, node name: /STFT): [ShapeInferenceError] Input 0 (signal) must have rank 3."
+    },
+    {
+      "path": "onnx-community\\chatterbox-multilingual-ONNX\\onnx\\embed_tokens.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "f785819ca4f6271262d5bb8971d62796c3a909e3b031982c113dbe83a4c3b854",
+      "sourceTensorTypes": {
+        "INT64": 13,
+        "FLOAT": 7
+      },
+      "outputTensorTypes": {
+        "INT64": 13,
+        "FLOAT16": 7
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 13850,
+      "outputSidecarBytes": 34197504,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 1.074,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 5
+    },
+    {
+      "path": "onnx-community\\chatterbox-multilingual-ONNX\\onnx\\language_model.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "onnx-community\\chatterbox-multilingual-ONNX\\onnx\\speech_encoder.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:STFT, node name: /STFT): [ShapeInferenceError] Input 0 (signal) must have rank 3."
+    },
+    {
+      "path": "onnx-community\\chatterbox-ONNX\\onnx\\conditional_decoder.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:STFT, node name: /STFT): [ShapeInferenceError] Input 0 (signal) must have rank 3."
+    },
+    {
+      "path": "onnx-community\\chatterbox-ONNX\\onnx\\embed_tokens.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "160722ec14789f616abdb1e31916cbbf9223c03fde0ab546d64ca74fb72e430b",
+      "sourceTensorTypes": {
+        "INT64": 13,
+        "FLOAT": 7
+      },
+      "outputTensorTypes": {
+        "INT64": 13,
+        "FLOAT16": 7
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 13850,
+      "outputSidecarBytes": 30822400,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.824,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 5
+    },
+    {
+      "path": "onnx-community\\chatterbox-ONNX\\onnx\\language_model.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "onnx-community\\chatterbox-ONNX\\onnx\\speech_encoder.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:STFT, node name: /STFT): [ShapeInferenceError] Input 0 (signal) must have rank 3."
+    },
+    {
+      "path": "onnx-community\\Kokoro-82M-v1.0-ONNX\\onnx\\model.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:STFT, node name: /decoder/decoder/generator/STFT): [ShapeInferenceError] Input 0 (signal) must have rank 3."
+    },
+    {
+      "path": "onnx-community\\Kokoro-82M-v1.0-ONNX\\onnx\\model_fp16.onnx",
+      "status": "conversion-failed",
+      "error": "Graph must be in single static assignment (SSA) form, however '/encoder/F0.1/upsample/Resize_input_cast_0' has been used as output names multiple times."
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-de\\onnx\\decoder_model_merged.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:If, node name: optimum::if): [ShapeInferenceError] Inference error(s): (op_type:Add, node name: /model/decoder/embed_positions/Add): [ShapeInferenceError] Inferred shape and existing shape differ in rank: (1) vs (0)"
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-de\\onnx\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "c61f4102d27f484d7e38e03d7ce94c574e189df0c6cbe38a1508858ea989b1d8",
+      "sourceTensorTypes": {
+        "INT64": 12,
+        "FLOAT": 104
+      },
+      "outputTensorTypes": {
+        "INT64": 12,
+        "FLOAT16": 104
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 97963318,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 3.035,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-es\\onnx\\decoder_model_merged.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:If, node name: optimum::if): [ShapeInferenceError] Inference error(s): (op_type:Add, node name: /model/decoder/embed_positions/Add): [ShapeInferenceError] Inferred shape and existing shape differ in rank: (1) vs (0)"
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-es\\onnx\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "6db5233c7d899fb25fb10b32f4824dea3210062e714cd1265148a5c6eaabfe39",
+      "sourceTensorTypes": {
+        "INT64": 12,
+        "FLOAT": 104
+      },
+      "outputTensorTypes": {
+        "INT64": 12,
+        "FLOAT16": 104
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 105028918,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 5.61,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-fr\\onnx\\decoder_model_merged.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:If, node name: optimum::if): [ShapeInferenceError] Inference error(s): (op_type:Add, node name: /model/decoder/embed_positions/Add): [ShapeInferenceError] Inferred shape and existing shape differ in rank: (1) vs (0)"
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-fr\\onnx\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "15f3560a9982e2172d5fd64dd7221a7c8d7e46fb7ac2c02c9c151f386f62c312",
+      "sourceTensorTypes": {
+        "INT64": 12,
+        "FLOAT": 104
+      },
+      "outputTensorTypes": {
+        "INT64": 12,
+        "FLOAT16": 104
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 99410230,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 3.626,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-it\\onnx\\decoder_model_merged.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:If, node name: optimum::if): [ShapeInferenceError] Inference error(s): (op_type:Add, node name: /model/decoder/embed_positions/Add): [ShapeInferenceError] Inferred shape and existing shape differ in rank: (1) vs (0)"
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-it\\onnx\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "281e14cc8380cad3ec946079810f4a80c349d8a287973d258b948ced797937f8",
+      "sourceTensorTypes": {
+        "INT64": 12,
+        "FLOAT": 104
+      },
+      "outputTensorTypes": {
+        "INT64": 12,
+        "FLOAT16": 104
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 120423734,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 2.76,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-ROMANCE\\onnx\\decoder_model_merged.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:If, node name: optimum::if): [ShapeInferenceError] Inference error(s): (op_type:Add, node name: /model/decoder/embed_positions/Add): [ShapeInferenceError] Inferred shape and existing shape differ in rank: (1) vs (0)"
+    },
+    {
+      "path": "onnx-community\\opus-mt-en-ROMANCE\\onnx\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "fde3634a40d5a3681b58b595267c7264e69f67db80fa8c41a98a11190cd52404",
+      "sourceTensorTypes": {
+        "INT64": 12,
+        "FLOAT": 104
+      },
+      "outputTensorTypes": {
+        "INT64": 12,
+        "FLOAT16": 104
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 105028918,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 2.439,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\opus-mt-es-en\\onnx\\decoder_model_merged.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:If, node name: optimum::if): [ShapeInferenceError] Inference error(s): (op_type:Add, node name: /model/decoder/embed_positions/Add): [ShapeInferenceError] Inferred shape and existing shape differ in rank: (1) vs (0)"
+    },
+    {
+      "path": "onnx-community\\opus-mt-es-en\\onnx\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "fee8396bc1558afbcbee3f7c35a8fc4c92a6423e22b2d8e29f9371fe9e0a0bb0",
+      "sourceTensorTypes": {
+        "INT64": 12,
+        "FLOAT": 104
+      },
+      "outputTensorTypes": {
+        "INT64": 12,
+        "FLOAT16": 104
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 105028918,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 2.546,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\silero-vad\\onnx\\model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808",
+      "sourceTensorTypes": {
+        "INT64": 99,
+        "FLOAT": 32
+      },
+      "outputTensorTypes": {
+        "INT64": 99,
+        "FLOAT16": 32
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 1153198,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.096,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+      "status": "already-fp16-or-nonfloating",
+      "sourceTensorTypes": {
+        "INT64": 99,
+        "FLOAT16": 32
+      },
+      "elapsedSeconds": 0.019,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\silero-vad\\onnx\\model_int8.onnx",
+      "status": "conversion-failed",
+      "error": "No opset import for domain 'com.microsoft'"
+    },
+    {
+      "path": "onnx-community\\whisper-base\\onnx\\decoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "70d26763610c0d6bb407373b7f30d415252ee470e62a0f816c8a46b2caca7326",
+      "sourceTensorTypes": {
+        "FLOAT": 218,
+        "INT64": 453
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 218,
+        "INT64": 453
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 104300537,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 3.089,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\whisper-base\\onnx\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "a9f3b752833b49e880dec91ee5b6d936112be7c3ea07c221024ba493439f46fe",
+      "sourceTensorTypes": {
+        "FLOAT": 153,
+        "INT64": 186
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 153,
+        "INT64": 186
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 41287480,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 1.106,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\whisper-small\\onnx\\decoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "12130ce1e82372a8e54e753d3fb4339f289470cbbe2eceb9c8bf89cb2cc6fe63",
+      "sourceTensorTypes": {
+        "FLOAT": 428,
+        "INT64": 873
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 428,
+        "INT64": 873
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 307737857,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 8.106,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\whisper-small\\onnx\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "b37cd6625dc36f9178ec7539a1876b9680ea26a910097e092be39dc766320c7b",
+      "sourceTensorTypes": {
+        "FLOAT": 291,
+        "INT64": 372
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 291,
+        "INT64": 372
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 176518041,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 3.77,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\whisper-tiny\\onnx\\decoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "ab79e3f2a9a3d98f159f853a3172120a38af7eb5f7863d706aa7d39c228f009e",
+      "sourceTensorTypes": {
+        "FLOAT": 148,
+        "INT64": 313
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 148,
+        "INT64": 313
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 59304712,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 1.507,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "onnx-community\\whisper-tiny\\onnx\\encoder_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "6642befb640f950d4a8cbbd17834d59e7e75f575b81ccf213e06b050623ab1dd",
+      "sourceTensorTypes": {
+        "FLOAT": 107,
+        "INT64": 124
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 107,
+        "INT64": 124
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 16488828,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.374,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "openai\\whisper-base\\decoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "openai\\whisper-base\\encoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "openai\\whisper-large-v3\\decoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "openai\\whisper-large-v3\\encoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "openai\\whisper-medium\\decoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "openai\\whisper-medium\\encoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "openai\\whisper-small\\decoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "openai\\whisper-small\\encoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "openai\\whisper-tiny\\decoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "openai\\whisper-tiny\\encoder.onnx",
+      "status": "conversion-failed",
+      "error": "'NoneType' object has no attribute 'output'"
+    },
+    {
+      "path": "qwen3-forced-aligner-0.6b-q4-onnx\\onnx\\model_q4.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "59b528896d70b34e57838e160d16d5f7cfc02d86c7c6ad46cdc57c25c15497b7",
+      "sourceTensorTypes": {
+        "FLOAT": 1303,
+        "UINT8": 688,
+        "INT64": 3041,
+        "BOOL": 6,
+        "INT32": 1
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 1303,
+        "UINT8": 688,
+        "INT64": 3041,
+        "BOOL": 6,
+        "INT32": 1
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 716023947,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 65.84,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\conditional_decoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "8c43f3a1d0ddb1a86e226a244d7cda5396c67f5c6412789c23900c646e3ffc50",
+      "sourceTensorTypes": {
+        "FLOAT": 1817,
+        "INT64": 40,
+        "INT32": 1
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 1814,
+        "INT64": 40,
+        "FLOAT": 3,
+        "INT32": 1
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 1872411,
+      "outputSidecarBytes": 386758528,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 9.323,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 1619
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\conditional_decoder_fp16.onnx",
+      "status": "conversion-failed",
+      "error": "Graph must be in single static assignment (SSA) form, however '/RandomNormalLike_input_cast_0' has been used as output names multiple times."
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\conditional_decoder_q4f16.onnx",
+      "status": "conversion-failed",
+      "error": "Graph must be in single static assignment (SSA) form, however '/RandomNormalLike_input_cast_0' has been used as output names multiple times."
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\embed_tokens.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "27796e8252f36b463b0421cafdcc35b5f1e670ab0d96c9182f37ac6571c2f4bc",
+      "sourceTensorTypes": {
+        "INT64": 6,
+        "FLOAT": 2
+      },
+      "outputTensorTypes": {
+        "INT64": 6,
+        "FLOAT16": 2
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 2437,
+      "outputSidecarBytes": 116406272,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 1.888,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 2
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\embed_tokens_fp16.onnx",
+      "status": "already-fp16-or-nonfloating",
+      "sourceTensorTypes": {
+        "INT64": 6,
+        "FLOAT16": 2
+      },
+      "elapsedSeconds": 0.015,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\embed_tokens_q4f16.onnx",
+      "status": "already-fp16-or-nonfloating",
+      "sourceTensorTypes": {
+        "INT64": 6,
+        "UINT8": 4,
+        "FLOAT16": 2
+      },
+      "elapsedSeconds": 0.015,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\language_model.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "c12e31df78c74f9589b165c8d51e65171f5028b77b7fedb41900f55f7f410dc8",
+      "sourceTensorTypes": {
+        "FLOAT": 389,
+        "INT64": 2
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 389,
+        "INT64": 2
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 249842,
+      "outputSidecarBytes": 635310918,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 12.223,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 389
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\language_model_fp16.onnx",
+      "status": "already-fp16-or-nonfloating",
+      "sourceTensorTypes": {
+        "FLOAT16": 389,
+        "INT64": 2
+      },
+      "elapsedSeconds": 0.022,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\language_model_q4f16.onnx",
+      "status": "already-fp16-or-nonfloating",
+      "sourceTensorTypes": {
+        "FLOAT16": 389,
+        "UINT8": 292,
+        "INT64": 2
+      },
+      "elapsedSeconds": 0.026,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\speech_encoder.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:STFT, node name: /STFT): [ShapeInferenceError] Input 0 (signal) must have rank 3."
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\speech_encoder_fp16.onnx",
+      "status": "conversion-failed",
+      "error": "Graph must be in single static assignment (SSA) form, however '/s3/Max_input_cast_0' has been used as output names multiple times."
+    },
+    {
+      "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\speech_encoder_q4f16.onnx",
+      "status": "conversion-failed",
+      "error": "Graph must be in single static assignment (SSA) form, however '/s3/Max_input_cast_0' has been used as output names multiple times."
+    },
+    {
+      "path": "Rikorose\\DeepFilterNet3\\df_dec.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "23114ce3b0f6464b763ee62f7bb8aab6b2a129a21eabd5bcfe59413db05f278a",
+      "sourceTensorTypes": {
+        "FLOAT": 16,
+        "INT64": 42
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 16,
+        "INT64": 42
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 1679658,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.091,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "Rikorose\\DeepFilterNet3\\enc.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "7c5399d3da8a50ebef1c1a0ae421b33376aa5e45d0e92df16da7e83c9c131916",
+      "sourceTensorTypes": {
+        "FLOAT": 30,
+        "INT64": 53
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 30,
+        "INT64": 53
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 990089,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.075,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "Rikorose\\DeepFilterNet3\\erb_dec.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "ab669a1d10afe20911728b33053a452071042317a90581092b325da7b2f9d895",
+      "sourceTensorTypes": {
+        "FLOAT": 28,
+        "INT64": 29
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 28,
+        "INT64": 29
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 1654599,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.104,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\campplus.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73",
+      "sourceTensorTypes": {
+        "FLOAT": 620,
+        "INT64": 1051
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 620,
+        "INT64": 1051
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 14487724,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 1.44,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\flow\\encoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "f83cab679c02d5d6e0849f4f833a45bfbb4574b788208ea87896467a744e3ae4",
+      "sourceTensorTypes": {
+        "FLOAT": 154,
+        "INT64": 358
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 154,
+        "INT64": 358
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 52012444,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 1.436,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\flow.decoder.estimator.fp32.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "8c02bc651f599d66e5786b9dc66d7841153a2f1ae682306a5bac84d067f7c947",
+      "sourceTensorTypes": {
+        "FLOAT": 1462,
+        "INT64": 2007
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 1462,
+        "INT64": 2007
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 164943952,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 10.187,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\hift\\f0_predictor.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "efeb8eb58cfa9b249425589a3eef3e545760e346771d6058491f347dd7e652e3",
+      "sourceTensorTypes": {
+        "FLOAT": 12,
+        "INT64": 1
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 12,
+        "INT64": 1
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 6547358,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.184,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\hift\\source.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] (op_type:Mul, node name: /l_sin_gen/Mul_37): B has inconsistent type tensor(float16)"
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\hift\\vocoder.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] Inference error(s): (op_type:STFT, node name: /STFT): [ShapeInferenceError] Input 0 (signal) must have rank 3."
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\llm\\text_encoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "6c4c6d05ade87f0c3b145e81a01121a24aa4d090ae0122b78f18bfd552949d4c",
+      "sourceTensorTypes": {
+        "FLOAT": 155,
+        "INT64": 366
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 155,
+        "INT64": 366
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 240701902,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 5.729,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\llm\\token_generator.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "48efe45da92f155c4b416e7a16e7d71dd8a1c4a9d962df977b9d1007e2d252e4",
+      "sourceTensorTypes": {
+        "FLOAT": 332,
+        "INT64": 814
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 332,
+        "INT64": 814
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 413517350,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 9.945,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\flow\\encoder.int8.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] (op_type:QuantizeLinear, node name: /encoder/embed/out/out.0/Add_output_0_QuantizeLinear): y_scale has inconsistent type tensor(float16)"
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\hift\\f0_predictor.int8.onnx",
+      "status": "already-fp16-or-nonfloating",
+      "sourceTensorTypes": {
+        "INT8": 20,
+        "FLOAT16": 32,
+        "INT64": 1
+      },
+      "elapsedSeconds": 0.03,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\hift\\source.int8.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] (op_type:QuantizeLinear, node name: /l_sin_gen/Cast_2_output_0_QuantizeLinear): x typestr: T1, has unsupported type: tensor(bool)"
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\llm\\text_encoder.int8.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] (op_type:QuantizeLinear, node name: /text_embedding/Gather_output_0_QuantizeLinear): y_scale has inconsistent type tensor(float16)"
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\llm\\token_generator.int8.onnx",
+      "status": "conversion-failed",
+      "error": "[ShapeInferenceError] (op_type:QuantizeLinear, node name: /llm_encoder/embed/out/out.0/Add_output_0_QuantizeLinear): y_scale has inconsistent type tensor(float16)"
+    },
+    {
+      "path": "tonythethompson\\CosyVoice-300M-ONNX\\speech_tokenizer_v1.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "23b5a723ed9143aebfd9ffda14ac4c21231f31c35ef837b6a13bb9e5488abb1e",
+      "sourceTensorTypes": {
+        "FLOAT": 166,
+        "INT64": 172,
+        "INT32": 5
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 166,
+        "INT64": 172,
+        "INT32": 5
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 261366027,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 6.376,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\nemotron-3.5-asr-streaming-0.6b-onnx\\decoder_joint.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "634dfadf24cb4f73c2fae170b36611d68db48186426882cbc8f7e02ed9f2bb29",
+      "sourceTensorTypes": {
+        "FLOAT": 13,
+        "INT64": 16
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 13,
+        "INT64": 16
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 48801196,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 1.363,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\nemotron-3.5-asr-streaming-0.6b-onnx\\encoder.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\decoder_joint-model.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\encoder-model.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\nemo128.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen2.5-1.5B-Instruct\\model.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\qwen3-asr-0.6b-onnx\\decoder_init.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "9d43df2bd332f039422bcf77b4ddfd09c8d15d334879d4ed316727b0eb06e57f",
+      "sourceTensorTypes": {
+        "FLOAT": 314,
+        "INT64": 17
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 314,
+        "INT64": 17
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 275266,
+      "outputSidecarBytes": 1503367168,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 28.124,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 255
+    },
+    {
+      "path": "tonythethompson\\qwen3-asr-0.6b-onnx\\decoder_step.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "c5bb74a3758cd2e2e1bbb0c0b075b368fcca900a087cf688cf7909576b6c497a",
+      "sourceTensorTypes": {
+        "FLOAT": 312,
+        "INT64": 43
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 312,
+        "INT64": 43
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 286446,
+      "outputSidecarBytes": 1192202240,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 20.219,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 254
+    },
+    {
+      "path": "tonythethompson\\qwen3-asr-0.6b-onnx\\encoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "3c027f880f677615de85e1f6934906e1d5d77624b724096d33accef99c753eed",
+      "sourceTensorTypes": {
+        "FLOAT": 304,
+        "INT64": 19
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 304,
+        "INT64": 19
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 372987534,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 8.94,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\qwen3-asr-1.7b-onnx\\decoder_init.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "209662efa6ddc74d2bef5dd1ce922409a3896f6fceddb15ab721393059818e39",
+      "sourceTensorTypes": {
+        "FLOAT": 314,
+        "INT64": 17
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 314,
+        "INT64": 17
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 275477,
+      "outputSidecarBytes": 4063465472,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 80.044,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 255
+    },
+    {
+      "path": "tonythethompson\\qwen3-asr-1.7b-onnx\\decoder_step.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "45e90e376cb937d9c772d1c8d2b8330e34a94555b29730389e0fa8ff0ad2e1c0",
+      "sourceTensorTypes": {
+        "FLOAT": 312,
+        "INT64": 43
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 312,
+        "INT64": 43
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 286675,
+      "outputSidecarBytes": 3441135616,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 81.049,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 254
+    },
+    {
+      "path": "tonythethompson\\qwen3-asr-1.7b-onnx\\encoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "c19ff8d702707693877a509ba1867472b0ad964593b93751091891a143edffec",
+      "sourceTensorTypes": {
+        "FLOAT": 400,
+        "INT64": 19
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 400,
+        "INT64": 19
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 635260767,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 16.856,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\code_predictor.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\speaker_encoder.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\talker_decode.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\talker_prefill.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\tokenizer12hz_encode.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\vocoder.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX\\code_predictor.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX\\talker_decode.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX\\talker_prefill.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX\\vocoder.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\code_predictor.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "73174c9b067719ed65c40c522d9e1b32125a294bae58062187e7f8e0d5f1d305",
+      "sourceTensorTypes": {
+        "FLOAT": 148,
+        "INT64": 436
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 148,
+        "INT64": 436
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 243982,
+      "outputSidecarBytes": 220246016,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 14.629,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 47
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\speaker_encoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "e9c08b0e5dfd8cd5d29053924a00e33e37f789c98a7da7e3b1f2f2956b1205b6",
+      "sourceTensorTypes": {
+        "FLOAT": 81,
+        "INT64": 8
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 81,
+        "INT64": 8
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 426954,
+      "outputSidecarBytes": 24047616,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.768,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 55
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\talker_decode.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "6ac51727cdf5fdc04e45e46b81113a21d1c9f8c73bead9f6dee6d170151632f8",
+      "sourceTensorTypes": {
+        "FLOAT": 316,
+        "INT64": 46
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 316,
+        "INT64": 46
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 4941193,
+      "outputSidecarBytes": 2831618048,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 53.434,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 310
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\talker_prefill.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "a2a849ffa7a1931b25696c3fbe3786b057da9ce29b0634583944334aed3a1691",
+      "sourceTensorTypes": {
+        "FLOAT": 316,
+        "INT64": 19
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 316,
+        "INT64": 19
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 4828402,
+      "outputSidecarBytes": 2831618048,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 49.11,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 310
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\tokenizer12hz_encode.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "6ea63a991d943f156330743501d0e0d516fbf10b3a5c64d02110d144202db7ab",
+      "sourceTensorTypes": {
+        "FLOAT": 150,
+        "INT64": 25
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 150,
+        "INT64": 25
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 1028798,
+      "outputSidecarBytes": 95219712,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 2.367,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 139
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\vocoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "e59c6c8593fd3d099dd892fe8894ca07a78f763e0cb1a1ba7e025407ae67cd42",
+      "sourceTensorTypes": {
+        "FLOAT": 279,
+        "INT64": 30
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 279,
+        "INT64": 30
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 1608186,
+      "outputSidecarBytes": 228556992,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 5.449,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 268
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX\\code_predictor.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "d105cab6ba345304f7e0726b803f50bd00e883d287e43e00efd2c614c5771bff",
+      "sourceTensorTypes": {
+        "FLOAT": 143,
+        "INT64": 438
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 143,
+        "INT64": 438
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 242297,
+      "outputSidecarBytes": 220246016,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 6.523,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 47
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX\\talker_decode.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "84029356b67428816fadf283c9d064f21d105eb1744240d665370f92385c58d1",
+      "sourceTensorTypes": {
+        "FLOAT": 764,
+        "INT64": 5854
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 764,
+        "INT64": 5854
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 2853098,
+      "outputSidecarBytes": 2831388672,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 152.984,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 254
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX\\talker_prefill.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "f55e99902cb22320947285a57dbbb95029247ca3a40a7d3d63811bd5879e52bc",
+      "sourceTensorTypes": {
+        "FLOAT": 764,
+        "INT64": 5777
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 764,
+        "INT64": 5777
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 2842335,
+      "outputSidecarBytes": 2831388672,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 91.061,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 254
+    },
+    {
+      "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX\\vocoder.onnx",
+      "status": "converted-and-checked",
+      "sourceSha256": "3c78ec93a259bdbbbee9b9486247e3447e84aa2dad47819d85eb0000a664b577",
+      "sourceTensorTypes": {
+        "FLOAT": 497,
+        "INT64": 642
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 497,
+        "INT64": 642
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 374783,
+      "outputSidecarBytes": 228385536,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 4.736,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 226
+    },
+    {
+      "path": "tonythethompson\\sepformer-whamr16k-onnx\\osd.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "tonythethompson\\sepformer-whamr16k-onnx\\sepformer.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "wav2vec2-lv60-espeak-cv-ft-onnx\\onnx\\model_fp16.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "wav2vec2-lv60-espeak-cv-ft-onnx\\onnx\\model_int8.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\opus-mt-es-de\\onnx\\decoder_model_merged.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\opus-mt-es-de\\onnx\\encoder_model.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\opus-mt-es-fr\\onnx\\decoder_model_merged.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\opus-mt-es-fr\\onnx\\encoder_model.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\opus-mt-es-it\\onnx\\decoder_model_merged.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\opus-mt-es-it\\onnx\\encoder_model.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\whisper-large-v3\\onnx\\decoder_model.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\whisper-large-v3\\onnx\\encoder_model.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\whisper-medium\\onnx\\decoder_model.onnx",
+      "status": "pending"
+    },
+    {
+      "path": "Xenova\\whisper-medium\\onnx\\encoder_model.onnx",
+      "status": "pending"
+    }
+  ],
+  "limitations": [
+    "Public I/O types are preserved.",
+    "Packed integer/quantized weights are preserved, not expanded to FP16.",
+    "Schema validation is not inference or numerical quality validation.",
+    "Original model cache and production routing are unchanged."
+  ]
+}
