@@ -18,14 +18,13 @@ Keep changes scoped to this directory's purpose. If a task requires crossing bou
 
 ## Windows TensorRT RTX split
 
-The bundled v2.1 graph can use CPU for the pre-encoder and TensorRT RTX for the
-streaming tail. Generate the qualified pair beside the bundled ONNX file with
-Python 3.11 or later and `onnx==1.20.1`.
+On Windows, selecting TensorRT RTX for Sortformer v2.1 selects the `windows-rtx`
+package. Model setup downloads the verified CPU pre-encoder and TensorRT RTX
+streaming tail when either is missing. To preinstall the package with the CLI, run:
 
 ```powershell
-python tools/model-lab/split-sortformer-rtx.py path/to/onnx/model.onnx
+trackdub models download sortformer-4spk --variant windows-rtx
 ```
 
-Select TensorRT RTX explicitly for diarization to use the split. Trackdub verifies
-the source and both generated graph hashes before loading them. The stage reports
+Trackdub verifies the source and both generated graph hashes before loading them. The stage reports
 the tail provider and records the CPU pre-encoder in its execution summary.

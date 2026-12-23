@@ -1771,6 +1771,11 @@ public sealed partial class RuntimePlannerTests
         BundledModelManifestRegistry registry = LoadBundledRegistry();
         string cacheRoot = workspace.CreateCacheRoot(modelId);
         workspace.WriteCacheFile(cacheRoot, "onnx/model.onnx");
+        Assert.True(registry.TryResolve(modelId, out var resolution));
+        foreach (string path in Assert.Single(resolution!.Entry.Variants).DownloadFiles)
+        {
+            workspace.WriteCacheFile(cacheRoot, path);
+        }
         RuntimePlanner planner = CreatePlanner(
             registry,
             [CreateCacheRecord(registry, modelId, cacheRoot)],
@@ -1789,7 +1794,46 @@ public sealed partial class RuntimePlannerTests
         if (expected.HasValue)
         {
             Assert.Equal(modelId, plan.ModelId);
+            Assert.Equal(operatingSystem == "windows" && expected == ExecutionProviderKind.TensorRTRtx
+                ? "windows-rtx"
+                : "default", plan.Variant);
         }
+    }
+
+    [Theory]
+    [InlineData(RuntimeStage.Diarization, "cgus/diar_streaming_sortformer_4spk-v2.1-onnx", "onnx/sortformer-rtx-split/tail.onnx")]
+    [InlineData(RuntimeStage.Asr, "tonythethompson/qwen3-asr-0.6b-onnx", "encoder.trt-rtx.onnx")]
+    public async Task PlanAsync_WindowsRtxRequiresCompanionGraphs(
+        RuntimeStage stage, string modelId, string missingGraph)
+    {
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = LoadBundledRegistry();
+        Assert.True(registry.TryResolve(modelId, out var resolution));
+        var entry = resolution!.Entry;
+        string cacheRoot = workspace.CreateCacheRoot(modelId);
+        workspace.WriteCacheFile(cacheRoot, Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath));
+        foreach (string file in entry.DownloadFiles)
+        {
+            workspace.WriteCacheFile(cacheRoot, file);
+        }
+        foreach (string file in Assert.Single(entry.Variants).DownloadFiles.Where(file => file != missingGraph))
+        {
+            workspace.WriteCacheFile(cacheRoot, file);
+        }
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [CreateCacheRecord(registry, modelId, cacheRoot)],
+            [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            hardwareProvider: new FixedHardwareProfileProvider(new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "NVIDIA RTX")));
+
+        var request = new StageRuntimePlanningRequest(stage, PreferredModelAlias: modelId,
+            PreferredExecutionProvider: ExecutionProviderKind.TensorRTRtx, RequirePreferredExecutionProvider: true);
+        StageRuntimePlan plan = await planner.PlanAsync(request);
+
+        Assert.Equal(StageRuntimePlanStatus.DownloadRequired, plan.Status);
+        Assert.Equal("windows-rtx", plan.Variant);
+        Assert.Contains(missingGraph, plan.RequiredModelRelativePaths.Select(path => path.Replace('\\', '/')));
     }
 
     [Theory]

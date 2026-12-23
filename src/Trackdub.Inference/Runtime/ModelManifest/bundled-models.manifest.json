@@ -91,11 +91,31 @@
       "root_path": "../../../../models/sortformer/cgus-diar_streaming_sortformer_4spk-v2.1-onnx",
       "benchmark_entry": "onnx/model.onnx",
       "download_file_sources": {
-        "onnx/model.onnx": "https://huggingface.co/cgus/diar_streaming_sortformer_4spk-v2.1-onnx/resolve/main/diar_streaming_sortformer_4spk-v2.1.onnx"
+        "onnx/model.onnx": "https://huggingface.co/cgus/diar_streaming_sortformer_4spk-v2.1-onnx/resolve/6418561696a11506e38eb0babd64d7d1081554d5/diar_streaming_sortformer_4spk-v2.1.onnx",
+        "onnx/sortformer-rtx-split/LICENSE.html": "https://huggingface.co/tonythethompson/diar-streaming-sortformer-4spk-v2.1-onnx/resolve/695e96387eeaad062a23b004426ecc4c8c3c41bb/onnx/sortformer-rtx-split/LICENSE.html",
+        "onnx/sortformer-rtx-split/NOTICE.txt": "https://huggingface.co/tonythethompson/diar-streaming-sortformer-4spk-v2.1-onnx/resolve/695e96387eeaad062a23b004426ecc4c8c3c41bb/onnx/sortformer-rtx-split/NOTICE.txt",
+        "onnx/sortformer-rtx-split/pre.onnx": "https://huggingface.co/tonythethompson/diar-streaming-sortformer-4spk-v2.1-onnx/resolve/695e96387eeaad062a23b004426ecc4c8c3c41bb/onnx/sortformer-rtx-split/pre.onnx",
+        "onnx/sortformer-rtx-split/tail.onnx": "https://huggingface.co/tonythethompson/diar-streaming-sortformer-4spk-v2.1-onnx/resolve/695e96387eeaad062a23b004426ecc4c8c3c41bb/onnx/sortformer-rtx-split/tail.onnx"
       },
-      "variants": [],
+      "variants": [
+        {
+          "alias": "windows-rtx",
+          "entry_path": "onnx/model.onnx",
+          "supported_providers": ["trt-rtx"],
+          "download_files": [
+            "onnx/sortformer-rtx-split/LICENSE.html",
+            "onnx/sortformer-rtx-split/NOTICE.txt",
+            "onnx/sortformer-rtx-split/pre.onnx",
+            "onnx/sortformer-rtx-split/tail.onnx"
+          ]
+        }
+      ],
       "download_file_hashes": {
-        "onnx/model.onnx": "82b9c735e1cfc6b36b4ff8a994d9a0573e922d0e80a58a8553b2c58f7aff0c00"
+        "onnx/model.onnx": "82b9c735e1cfc6b36b4ff8a994d9a0573e922d0e80a58a8553b2c58f7aff0c00",
+        "onnx/sortformer-rtx-split/LICENSE.html": "8bbb2c05040ca398141cb57577a1101f952e8ab80c5f4c442bf7b9f38a5a7293",
+        "onnx/sortformer-rtx-split/NOTICE.txt": "a3c613c67df0085d1b6e0d881c514b9797f9d1068785478b2f50c3bce49b3920",
+        "onnx/sortformer-rtx-split/pre.onnx": "3ec27796480ef7526fa1fe81195eeac147abdf21d6ad874f38e3527cb7b4ca7f",
+        "onnx/sortformer-rtx-split/tail.onnx": "f988ccfeaf36b1da0b6bb1789e6366cb2ee62a665952528675a119b9076bcaa8"
       },
       "hash_verification": {
         "mode": "required"
@@ -842,7 +862,18 @@
       },
       "expected_runtime": "trt-rtx|windows-ml|onnxruntime-migraphx|onnxruntime-directml|onnxruntime-cpu",
       "provider_id": "tonythethompson/qwen3-asr-0.6b-onnx",
-      "variants": [],
+      "variants": [
+        {
+          "alias": "windows-rtx",
+          "entry_path": "encoder.onnx",
+          "supported_providers": ["trt-rtx"],
+          "download_files": [
+            "encoder.trt-rtx.onnx",
+            "trt-rtx/LICENSE.txt",
+            "trt-rtx/NOTICE.txt"
+          ]
+        }
+      ],
       "download_file_hashes": {
         "added_tokens.json": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a",
         "config.json": "df31c4689abe9d782366fffd2454b546291d0205d082b3fd01b99fb76a45b11f",
@@ -851,9 +882,12 @@
         "decoder_weights.data": "98ea738a3453fada779aa6c0f6e05489f6ca4da26f3861c8af74637d5d03a3b0",
         "embed_tokens.bin": "e80150119fa5f7e56e85aed64c3a02d5c78eb7a37cfdcb973d0987316f15bee2",
         "encoder.onnx": "3c027f880f677615de85e1f6934906e1d5d77624b724096d33accef99c753eed",
+        "encoder.trt-rtx.onnx": "e59104e142e1dcde0a56e7d0a96e5327dcf5320f027e87ef3d05bc2c46bc424a",
         "preprocessor_config.json": "9c7c558a05f326fe4365e5e59e486383ff127dfd93ce1cd5e6e23f883cd02281",
         "tokenizer.json": "bd2a97b55c8f7f9c328c73ee9b9178771037e9f566dfca8e238a063d41cbac92",
         "tokenizer_config.json": "784c92a0a81fbbc440afb89842f8c16c8da28dfb9ff381fcea585b84f4eed7d1",
+        "trt-rtx/LICENSE.txt": "a44a6081c73ad75f0255bb2bb5cab74ef1829565a895a24e53a4f11290ab7655",
+        "trt-rtx/NOTICE.txt": "bebf31fcf8efec6f5dbed82f7282e056ddd93e6c55c207ad5e08d93ebf759436",
         "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
       },
       "hash_verification": {
@@ -867,9 +901,12 @@
         "decoder_weights.data": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/decoder_weights.data",
         "embed_tokens.bin": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/embed_tokens.bin",
         "encoder.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/encoder.onnx",
+        "encoder.trt-rtx.onnx": "https://huggingface.co/tonythethompson/Qwen3-ASR-0.6B-ONNX/resolve/fb466f2caed65154bb4065f6f9cbe470df74d631/trt-rtx/encoder.trt-rtx.onnx",
         "preprocessor_config.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/preprocessor_config.json",
         "tokenizer.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/tokenizer.json",
         "tokenizer_config.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/tokenizer_config.json",
+        "trt-rtx/LICENSE.txt": "https://huggingface.co/tonythethompson/Qwen3-ASR-0.6B-ONNX/resolve/fb466f2caed65154bb4065f6f9cbe470df74d631/trt-rtx/LICENSE.txt",
+        "trt-rtx/NOTICE.txt": "https://huggingface.co/tonythethompson/Qwen3-ASR-0.6B-ONNX/resolve/fb466f2caed65154bb4065f6f9cbe470df74d631/trt-rtx/NOTICE.txt",
         "vocab.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/vocab.json"
       }
     },

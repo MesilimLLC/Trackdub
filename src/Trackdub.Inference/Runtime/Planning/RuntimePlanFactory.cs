@@ -691,6 +691,21 @@ internal sealed class RuntimePlanFactory
         var seenCandidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var variantsByAlias = entry.Variants.ToDictionary(variant => variant.Alias, StringComparer.OrdinalIgnoreCase);
 
+        // The Windows RTX package uses the same entry point as the base model. Its
+        // companion graphs are required only when planning that provider and platform.
+        const string windowsRtxAlias = "windows-rtx";
+        if (variantsByAlias.Remove(windowsRtxAlias, out BundledModelManifestVariant? windowsRtxVariant) &&
+            hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+            provider == ExecutionProviderKind.TensorRTRtx &&
+            (normalizedPreferredVariantAlias is null ||
+             normalizedPreferredVariantAlias.Equals("default", StringComparison.OrdinalIgnoreCase) ||
+             normalizedPreferredVariantAlias.Equals(windowsRtxAlias, StringComparison.OrdinalIgnoreCase)))
+        {
+            AddVariant(candidates, seenCandidates, entry, windowsRtxAlias,
+                windowsRtxVariant.EntryPath, windowsRtxVariant.DownloadFiles);
+            return candidates;
+        }
+
         if (normalizedPreferredVariantAlias is not null)
         {
             AddLocalVariantCandidates(candidates, seenCandidates, cacheRecords, normalizedPreferredVariantAlias, provider);
@@ -709,7 +724,7 @@ internal sealed class RuntimePlanFactory
             if (normalizedPreferredVariantAlias.Equals("default", StringComparison.OrdinalIgnoreCase))
             {
                 string preferredDefaultRelativeEntryPath = Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath);
-                BundledModelManifestVariant? preferredDefaultVariant = entry.Variants
+                BundledModelManifestVariant? preferredDefaultVariant = variantsByAlias.Values
                     .FirstOrDefault(variant =>
                         Path.GetRelativePath(entry.RootDirectory, variant.EntryPath)
                             .Equals(preferredDefaultRelativeEntryPath, StringComparison.OrdinalIgnoreCase));
@@ -740,7 +755,7 @@ internal sealed class RuntimePlanFactory
         }
 
         string defaultRelativeEntryPath = Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath);
-        BundledModelManifestVariant? defaultVariant = entry.Variants
+        BundledModelManifestVariant? defaultVariant = variantsByAlias.Values
             .FirstOrDefault(variant =>
                 Path.GetRelativePath(entry.RootDirectory, variant.EntryPath)
                     .Equals(defaultRelativeEntryPath, StringComparison.OrdinalIgnoreCase));
@@ -751,7 +766,7 @@ internal sealed class RuntimePlanFactory
             AddVariant(candidates, seenCandidates, entry, "default", entry.DefaultBenchmarkEntryPath, defaultVariantDownloadFiles);
         }
 
-        foreach (BundledModelManifestVariant variant in entry.Variants.OrderBy(variant => variant.Alias, StringComparer.OrdinalIgnoreCase))
+        foreach (BundledModelManifestVariant variant in variantsByAlias.Values.OrderBy(variant => variant.Alias, StringComparer.OrdinalIgnoreCase))
         {
             if (!VariantManifestReadiness.IsManifestVariantEligibleForPlanning(entry, variant, provider))
             {

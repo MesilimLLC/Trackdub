@@ -34,7 +34,7 @@ internal sealed record SortFormerRtxSplit(string PreEncoderPath, string TailPath
 
         throw new InvalidOperationException(
             "TensorRT RTX on Windows requires the qualified SortFormer v2.1 graph split. " +
-            "Generate it beside the bundled model with tools/model-lab/split-sortformer-rtx.py.");
+            "Repair the package with 'trackdub models download sortformer-4spk --variant windows-rtx'.");
     }
 
     internal static Task<OnnxExecutionSessionFactory.SingleSessionLease> AcquirePreEncoderAsync(
