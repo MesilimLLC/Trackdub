@@ -690,5 +690,125 @@
    "firstConversion": "engine build failed",
    "originalFp32": "engine build failed"
   }
+ },
+ "customVoice17VocoderRepair": {
+  "note": "Supersedes the 1.7B CustomVoice vocoder entries in rebuiltOnCpu and vocodersOnCpu, which compare with the broken published FP32 file.",
+  "reference": "Qwen3-TTS-12Hz-1.7B-Base vocoder.onnx, FP32 on CPU",
+  "constant": "onnx::Expand_551",
+  "storedFirstValues": [
+   -1.8325918e+24,
+   8.4218038e-43,
+   0,
+   0
+  ],
+  "publishedFp32Sha256": "3c78ec93a259bdbbbee9b9486247e3447e84aa2dad47819d85eb0000a664b577",
+  "repairedFp32Sha256": "2369a22515add453b153b1aa0efb2693136efa89af96d33580c1a630f0b76008",
+  "rebuiltFp16Sha256": "82f3619f82f01a00a31c0f5f4d38c9e51080556ba592f798cdc3cf54fd42aff9",
+  "fp16WeightsUnchanged": true,
+  "cpu": {
+   "speech, 78 frames": {
+    "published32": {
+     "largestDifference": 0.2384,
+     "correlation": 0.973658
+    },
+    "repaired32": {
+     "largestDifference": 1.393e-06,
+     "correlation": 1.0
+    },
+    "firstFp16": {
+     "largestDifference": 0.2389,
+     "correlation": 0.973372
+    },
+    "repairedFp16": {
+     "largestDifference": 0.004512,
+     "correlation": 0.999997
+    }
+   },
+   "random, 8 frames": {
+    "published32": {
+     "largestDifference": 0.396,
+     "correlation": 0.974342
+    },
+    "repaired32": {
+     "largestDifference": 9.537e-07,
+     "correlation": 1.0
+    },
+    "firstFp16": {
+     "largestDifference": 0.3304,
+     "correlation": 0.981288
+    },
+    "repairedFp16": {
+     "largestDifference": 0.00287,
+     "correlation": 0.999998
+    }
+   },
+   "random, 25 frames": {
+    "published32": {
+     "largestDifference": 0.5231,
+     "correlation": 0.907124
+    },
+    "repaired32": {
+     "largestDifference": 2.414e-06,
+     "correlation": 1.0
+    },
+    "firstFp16": {
+     "largestDifference": 0.5265,
+     "correlation": 0.910006
+    },
+    "repairedFp16": {
+     "largestDifference": 0.01708,
+     "correlation": 0.999983
+    }
+   },
+   "random, 100 frames": {
+    "published32": {
+     "largestDifference": 1.02,
+     "correlation": 0.898141
+    },
+    "repaired32": {
+     "largestDifference": 6.858e-06,
+     "correlation": 1.0
+    },
+    "firstFp16": {
+     "largestDifference": 1.049,
+     "correlation": 0.893669
+    },
+    "repairedFp16": {
+     "largestDifference": 0.03336,
+     "correlation": 0.99999
+    }
+   },
+   "random, 325 frames": {
+    "repaired32": {
+     "largestDifference": 1.946e-05,
+     "correlation": 1.0
+    },
+    "repairedFp16": {
+     "largestDifference": 0.06912,
+     "correlation": 0.999972
+    }
+   }
+  },
+  "tensorRtRtxSpeech": {
+   "firstFp16": {
+    "largestDifference": 1.6045,
+    "correlation": null,
+    "output": "constant value"
+   },
+   "repairedFp16": {
+    "largestDifference": 0.0248,
+    "correlation": 0.999932
+   }
+  },
+  "garbageConstantScan": {
+   "graphFiles": 179,
+   "elementsPerConstant": [
+    2,
+    4096
+   ],
+   "matches": [
+    "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/vocoder.onnx: onnx::Expand_551"
+   ]
+  }
  }
 }

@@ -37,8 +37,9 @@ The conversion batch and the 12 hardware smokes are complete.
   converted have been rebuilt. Only Wav2Vec2, which was downloaded as FP16, still has
   the weakness. See [the overflow](#whisper-fp16-overflow) and
   [the rebuild](#rebuilt-graphs).
-- **The FP16 vocoder of Qwen3-TTS 1.7B CustomVoice is inaccurate even on CPU**, before and
-  after the rebuild. The cause is not known.
+- **The published FP32 vocoder of Qwen3-TTS 1.7B CustomVoice is broken**: one constant holds
+  garbage. The local FP16 copy is repaired; the published file and its manifest pin are not.
+  See [the vocoder](#qwen3-tts-17b-customvoice-vocoder).
 - On 30 s of speech, the provider fix changed no Spleeter, Parakeet or Whisper base
   output. See [real-speech runs](#real-speech-runs).
 - VRAM use was not measured.
@@ -307,7 +308,7 @@ Each rebuilt graph was compared with its FP32 original on CPU, using the same in
 | CosyVoice speech tokenizer | TensorRT RTX | 98.1% of tokens match, the same as before the rebuild; 100% on CPU |
 | Qwen forced aligner | CPU only | largest difference 0.05, correlation 1.00000 |
 | 4 Qwen3-TTS code predictors | CPU only | largest difference 0.014, correlation 1.00000 |
-| 4 Qwen3-TTS vocoders | CPU only | three at correlation 0.99999; 1.7B CustomVoice is inaccurate, see below |
+| 4 Qwen3-TTS vocoders | CPU only | three at correlation 0.99999; 1.7B CustomVoice had a [broken source](#qwen3-tts-17b-customvoice-vocoder) |
 
 No rebuilt graph produced a NaN or infinity in the outputs compared. Seven of the first
 conversions were also rerun on TensorRT RTX, and four were clearly wrong:
@@ -324,17 +325,44 @@ the FP32 transcript.
 
 **Problems the rebuild does not fix:**
 
-- **Qwen3-TTS 1.7B CustomVoice vocoder.** On five random inputs, FP16 on CPU correlates with FP32
-  at 0.967 to 0.998, and the first conversion is off by the same amount. The 0.6B and 1.7B Base
-  vocoders reach at least 0.99999 on the same check.
 - **Qwen3-TTS 0.6B Base vocoder and code predictor on TensorRT RTX.** Engine creation fails for
-  the FP32 originals, the first conversion and the rebuilt graphs. The other three variants were
-  not tried on TensorRT RTX.
+  the FP32 originals, the first conversion and the rebuilt graphs. Of the other three variants,
+  only the repaired 1.7B CustomVoice vocoder was tried there, and it runs.
 - **Wav2Vec2** needs a separate fix, starting from an FP32 export.
 
 **Limits:** Whisper used 6.3 s of speech. The OPUS and Qwen3-TTS inputs were synthetic. These runs
 used ONNX Runtime directly with the locally patched provider, not Trackdub. Only Whisper base has
 run in a Trackdub stage with the fixed conversion.
+
+#### Qwen3-TTS 1.7B CustomVoice vocoder
+
+The decoder transformer's 32 rotary position frequencies should fall from 1 to 0.00013. In the
+published FP32 `vocoder.onnx` that constant, `onnx::Expand_551`, instead starts with -1.8e24 and
+8.4e-43, and the values after them are zero. This looks like uninitialized memory saved by the
+export; the export itself was not reproduced. The other three Qwen3-TTS vocoders have the correct
+values and give the same FP32 output as each other. **FP16 conversion did not cause this**, but it
+clipped the garbage to -65,504.
+
+`repair_qwen_vocoder.py` replaces that one constant and refuses any other source file. The FP16
+graph was rebuilt from the repaired source and replaced in `model-cache-fp16`; its weights did not
+change. Each row is compared with the 1.7B Base FP32 vocoder on CPU:
+
+| CustomVoice vocoder | Speech, CPU | Random codes, CPU | Speech, TensorRT RTX |
+|---|---:|---:|---:|
+| Published FP32 | 0.97366 | 0.898 to 0.974 | not run |
+| Repaired FP32 | 1.00000 | 1.00000 | not run |
+| FP16 from the published file | 0.97337 | 0.894 to 0.981 | constant output, no speech |
+| FP16 from the repaired file | 1.00000 | at least 0.99997 | 0.99993 |
+
+Speech is 6.3 s encoded with the Base tokenizer. Random codes are 8, 25 and 100 frames, plus 325
+frames, Trackdub's longest window, for the two repaired files. The TensorRT RTX run used the locally
+patched provider, and its trace shows the whole graph on the GPU. These runs were outside Trackdub.
+
+A scan of 179 graph files in `model-cache` for similar garbage in constants of 2 to 4,096 values
+found only this one.
+
+**Trackdub still downloads the broken file.** The bundled manifest pins its hash, so the fix needs
+a corrected upload and then a new revision and hash in the manifest.
 
 #### SCRFD timing
 
