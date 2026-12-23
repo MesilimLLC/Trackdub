@@ -34,6 +34,11 @@ internal static class EpContextTrtProfiles
         out string? failureReason)
     {
         failureReason = null;
+        if (Chatterbox.ChatterboxTrtProfiles.Resolve(sourceModelPath) is { } chatterboxProfile)
+        {
+            return chatterboxProfile;
+        }
+
         if (MadladTrtProfiles.Resolve(sourceModelPath) is { } madladProfile)
         {
             return madladProfile;

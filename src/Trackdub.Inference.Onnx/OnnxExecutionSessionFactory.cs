@@ -346,10 +346,13 @@ internal static partial class OnnxExecutionSessionFactory
         WindowsMlExecutionDevicePolicy devicePolicy = await ResolveDevicePolicyAsync(cancellationToken)
             .ConfigureAwait(false);
         string logId = ExtractLogId(modelPath);
+        IReadOnlyDictionary<string, string>? additionalTrtOptions = provider is ExecutionProviderKind.TensorRTRtx
+            ? Chatterbox.ChatterboxTrtProfiles.WithDefaults(modelPath, options?.AdditionalTrtOptions)
+            : options?.AdditionalTrtOptions;
         SessionOptionsSelection sessionOptionsSelection = CreateSessionOptions(new SessionOptionsRequest(
             ResolveSessionOptionsProvider(provider, bootstrapResult.SelectedProvider),
             devicePolicy,
-            options?.AdditionalTrtOptions,
+            additionalTrtOptions,
             LogId: logId,
             TrtModelPath: modelPath));
         InferenceSession? session = null;
@@ -359,7 +362,7 @@ internal static partial class OnnxExecutionSessionFactory
             {
                 Selection = sessionOptionsSelection,
                 DevicePolicy = devicePolicy,
-                AdditionalTrtOptions = options?.AdditionalTrtOptions,
+                AdditionalTrtOptions = additionalTrtOptions,
                 AllowTrtInitFallback = options?.AllowTrtInitFallback ?? true,
                 LogId = logId,
             };

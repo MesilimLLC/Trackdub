@@ -1,0 +1,83 @@
+{
+  "case": "fp16-schema-align-wav2vec2",
+  "phase": "warm",
+  "arguments": [
+    "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.5\\compute-sanitizer\\compute-sanitizer.exe",
+    "--tool",
+    "memcheck",
+    "--target-processes",
+    "all",
+    "--error-exitcode",
+    "86",
+    "--log-file",
+    "D:\\Temp\\td-fp16-smokes-schema-60d24d7d\\fp16-schema-align-wav2vec2\\warm\\memcheck.log",
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tds-o\\169f4509\\models",
+    "--model",
+    "align-wav2vec2"
+  ],
+  "startedAtUnixNs": 1798005614890627600,
+  "elapsedSeconds": 22.273,
+  "exitCode": 2,
+  "timedOut": false,
+  "report": {
+    "ready": true,
+    "scope": "trt-rtx-smoke",
+    "blocker": null,
+    "detail": null,
+    "attempted": 1,
+    "passed": 0,
+    "failed": 1,
+    "skipped": 0,
+    "targets": [
+      {
+        "label": "align-wav2vec2",
+        "modelReference": "wav2vec2-lv60-espeak-cv-ft-onnx",
+        "status": "failed",
+        "detail": "Smoke test requested provider 'tensorrt-rtx' but session creation selected effective provider 'dml'."
+      }
+    ]
+  },
+  "sanitizerSummary": [
+    "0 errors"
+  ],
+  "executedProviderEvents": {},
+  "graphs": [
+    {
+      "ModelPath": "D:\\Temp\\tds-o\\169f4509\\models\\wav2vec2-lv60-espeak-cv-ft-onnx\\onnx\\model_fp16.onnx",
+      "LoadPath": "D:\\Temp\\tds-o\\169f4509\\models\\wav2vec2-lv60-espeak-cv-ft-onnx\\onnx\\model_fp16.onnx",
+      "RequestedSessionProvider": "DirectMl",
+      "ProcessId": 83412,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "1a09c6efa3554f1a8580ebeb13eae524_2026-12-22_22-00-35_116.json",
+          "providers": {},
+          "exampleShapes": {}
+        }
+      ]
+    },
+    {
+      "ModelPath": "D:\\Temp\\tds-o\\169f4509\\models\\wav2vec2-lv60-espeak-cv-ft-onnx\\onnx\\model_fp16.onnx",
+      "LoadPath": "D:\\Temp\\tds-o\\169f4509\\models\\wav2vec2-lv60-espeak-cv-ft-onnx\\onnx\\model_fp16.onnx",
+      "RequestedSessionProvider": "TensorRTRtx",
+      "ProcessId": 83412,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "7f50fe5a98d549dc9ed5c5db518ce08e_2026-12-22_22-00-32_367.json",
+          "providers": {},
+          "exampleShapes": {}
+        }
+      ]
+    }
+  ],
+  "cacheBefore": {},
+  "cacheAfter": {},
+  "epContextsBefore": {},
+  "epContextsAfter": {}
+}

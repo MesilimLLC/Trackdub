@@ -123,7 +123,8 @@ public sealed class TtsEvalRunnerTests
         Assert.Equal([0, 1, 2], results.Select(r => r.JobIndex));
         Assert.Equal("boom", results[1].Error);
         Assert.Equal(12.0, results[0].AudioSeconds);
-        Assert.True(results[0].Rtf > 0);
+        Assert.True(results[0].Rtf.HasValue);
+        Assert.Equal(results[0].BestWallMs / 1000.0 / results[0].AudioSeconds, results[0].Rtf!.Value);
         Assert.Equal("Cpu", results[0].SelectedProvider);
         Assert.True(results[0].PeakWorkingSetBytes >= 150);
         Assert.True(results[0].WarmupPeakWorkingSetBytes >= 150);

@@ -28,7 +28,8 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
     private const long StopTextToken = 0;
     private const long EndOfTextToken = 50256;
     private const long SilenceToken = 4299;
-    private const int MaxNewTokens = 1024;
+    internal const int MaxNewTokens = 1024;
+    internal const int TurboTrailingSilenceTokens = 3;
     private const int MinimumDurationBudgetNewTokens = 128;
     private const double SpeechTokensPerSecond = 25.0d;
     private const double DurationBudgetMultiplier = 1.75d;
@@ -364,7 +365,7 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
             .ToArray();
         if (isTurbo)
         {
-            speechTokens = speechTokens.Concat(Enumerable.Repeat(SilenceToken, 3)).ToArray();
+            speechTokens = speechTokens.Concat(Enumerable.Repeat(SilenceToken, TurboTrailingSilenceTokens)).ToArray();
         }
 
         long[] decoderSpeechTokens = generation.PromptTokenIds.Concat(speechTokens).ToArray();

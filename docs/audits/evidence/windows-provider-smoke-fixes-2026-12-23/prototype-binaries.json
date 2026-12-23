@@ -1,0 +1,10 @@
+{
+  "Trackdub.Cli.exe": {
+    "sizeBytes": 74240,
+    "sha256": "f00edbf2ab573e0c04276994756511322cff7ace636140c785778d0f80db3275"
+  },
+  "Trackdub.Inference.Onnx.dll": {
+    "sizeBytes": 2198528,
+    "sha256": "34637217a163b679e09536bdcb6ad14032616fe505e457d2057e4076769b2344"
+  }
+}

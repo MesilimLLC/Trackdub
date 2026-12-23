@@ -1,0 +1,39 @@
+{
+  "arguments": [
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tdp-miss-60d24d7d\\8f6b4e8e\\models",
+    "--model",
+    "translation-phi"
+  ],
+  "phase": "cold",
+  "startedAtUnixNs": 1797996139170353600,
+  "elapsedSeconds": 1.675,
+  "exitCode": 2,
+  "report": {
+    "ready": true,
+    "scope": "trt-rtx-smoke",
+    "blocker": null,
+    "detail": null,
+    "attempted": 1,
+    "passed": 0,
+    "failed": 1,
+    "skipped": 0,
+    "targets": [
+      {
+        "label": "translation-phi",
+        "modelReference": "microsoft/Phi-4-mini-instruct-onnx",
+        "status": "failed",
+        "detail": "Bundled GenAI exports are excluded from NvTensorRtRtx: the NvTensorRtRtx device terminated the host process in isolated retests (GenAI 0.17.1, ORT 1.31). This is an approved-export guard, not a provider-wide ban. Use cpu or cuda until a TensorRT-targeted GenAI export is retested."
+      }
+    ]
+  },
+  "cacheBefore": {},
+  "cacheAfter": {},
+  "epContextsBefore": {},
+  "epContextsAfter": {},
+  "graphs": []
+}

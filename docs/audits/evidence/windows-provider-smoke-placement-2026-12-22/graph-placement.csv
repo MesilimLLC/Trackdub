@@ -1,0 +1,117 @@
+provider,case,phase,target_labels,graph,loaded_path,ep_context,ort_version,pid,events,providers,unique_node_counts
+trt-rtx,align-qwen,cold,align-qwen,model_q4.onnx,model_q4.onnx,False,1.30.1,92844,0,{},{}
+trt-rtx,align-qwen,warm,align-qwen,model_q4.onnx,model_q4.onnx,False,1.30.1,102176,0,{},{}
+trt-rtx,align-wav2vec2,cold,align-wav2vec2,model_fp16.onnx,model_fp16.onnx,False,1.30.1,103140,0,{},{}
+trt-rtx,align-wav2vec2,cold,align-wav2vec2,model_fp16.onnx,model_fp16.onnx,False,1.30.1,103140,0,{},{}
+trt-rtx,align-wav2vec2,warm,align-wav2vec2,model_fp16.onnx,model_fp16.onnx,False,1.30.1,97708,0,{},{}
+trt-rtx,align-wav2vec2,warm,align-wav2vec2,model_fp16.onnx,model_fp16.onnx,False,1.30.1,97708,0,{},{}
+trt-rtx,asr-nemotron-0.6b,cold,asr-nemotron-0.6b,encoder.onnx,encoder.onnx,False,1.30.1,86432,0,{},{}
+trt-rtx,asr-nemotron-0.6b,cold,asr-nemotron-0.6b,decoder_joint.onnx,decoder_joint.onnx,False,1.30.1,86432,0,{},{}
+trt-rtx,asr-nemotron-0.6b,warm,asr-nemotron-0.6b,decoder_joint.onnx,decoder_joint.onnx,False,1.30.1,32592,0,{},{}
+trt-rtx,asr-nemotron-0.6b,warm,asr-nemotron-0.6b,encoder.onnx,encoder.onnx,False,1.30.1,32592,0,{},{}
+trt-rtx,asr-nemotron-0.6b-short-path,cold,asr-nemotron-0.6b,encoder.onnx,encoder.onnx,False,1.30.1,33252,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-nemotron-0.6b-short-path,cold,asr-nemotron-0.6b,decoder_joint.onnx,decoder_joint.onnx,False,1.30.1,33252,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-nemotron-0.6b-short-path,warm,asr-nemotron-0.6b,decoder_joint.onnx,decoder_joint.onnx,False,1.30.1,68948,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-nemotron-0.6b-short-path,warm,asr-nemotron-0.6b,encoder.onnx,encoder.epc.onnx,True,1.30.1,68948,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-parakeet-tdt-0.6b-v3,cold,asr-parakeet-tdt-0.6b-v3,encoder-model.onnx,encoder-model.onnx,False,1.30.1,46344,0,{},{}
+trt-rtx,asr-parakeet-tdt-0.6b-v3,cold,asr-parakeet-tdt-0.6b-v3,nemo128.onnx,nemo128.onnx,False,1.30.1,46344,0,{},{}
+trt-rtx,asr-parakeet-tdt-0.6b-v3,cold,asr-parakeet-tdt-0.6b-v3,decoder_joint-model.onnx,decoder_joint-model.onnx,False,1.30.1,46344,0,{},{}
+trt-rtx,asr-parakeet-tdt-0.6b-v3,warm,asr-parakeet-tdt-0.6b-v3,nemo128.onnx,nemo128.onnx,False,1.30.1,72688,0,{},{}
+trt-rtx,asr-parakeet-tdt-0.6b-v3,warm,asr-parakeet-tdt-0.6b-v3,decoder_joint-model.onnx,decoder_joint-model.onnx,False,1.30.1,72688,0,{},{}
+trt-rtx,asr-parakeet-tdt-0.6b-v3,warm,asr-parakeet-tdt-0.6b-v3,encoder-model.onnx,encoder-model.onnx,False,1.30.1,72688,0,{},{}
+trt-rtx,asr-parakeet-tdt-0.6b-v3-short-path,cold,asr-parakeet-tdt-0.6b-v3,encoder-model.onnx,encoder-model.onnx,False,1.30.1,15600,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-parakeet-tdt-0.6b-v3-short-path,cold,asr-parakeet-tdt-0.6b-v3,decoder_joint-model.onnx,decoder_joint-model.onnx,False,1.30.1,15600,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-parakeet-tdt-0.6b-v3-short-path,cold,asr-parakeet-tdt-0.6b-v3,nemo128.onnx,nemo128.onnx,False,1.30.1,15600,0,{},{}
+trt-rtx,asr-parakeet-tdt-0.6b-v3-short-path,warm,asr-parakeet-tdt-0.6b-v3,decoder_joint-model.onnx,decoder_joint-model.onnx,False,1.30.1,17636,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-parakeet-tdt-0.6b-v3-short-path,warm,asr-parakeet-tdt-0.6b-v3,encoder-model.onnx,encoder-model.epc.onnx,True,1.30.1,17636,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-parakeet-tdt-0.6b-v3-short-path,warm,asr-parakeet-tdt-0.6b-v3,nemo128.onnx,nemo128.onnx,False,1.30.1,17636,0,{},{}
+trt-rtx,asr-qwen-0.6b,cold,asr-qwen-0.6b,decoder_step.onnx,decoder_step.onnx,False,1.30.1,86972,0,{},{}
+trt-rtx,asr-qwen-0.6b,cold,asr-qwen-0.6b,decoder_init.onnx,decoder_init.onnx,False,1.30.1,86972,0,{},{}
+trt-rtx,asr-qwen-0.6b,cold,asr-qwen-0.6b,encoder.onnx,encoder.onnx,False,1.30.1,86972,0,{},{}
+trt-rtx,asr-qwen-0.6b,warm,asr-qwen-0.6b,decoder_step.onnx,decoder_step.onnx,False,1.30.1,56640,0,{},{}
+trt-rtx,asr-qwen-0.6b,warm,asr-qwen-0.6b,decoder_init.onnx,decoder_init.onnx,False,1.30.1,56640,0,{},{}
+trt-rtx,asr-qwen-0.6b,warm,asr-qwen-0.6b,encoder.onnx,encoder.onnx,False,1.30.1,56640,0,{},{}
+trt-rtx,asr-whisper-tiny-onnx,cold,asr-whisper-tiny-onnx,encoder_model.onnx,encoder_model.onnx,False,1.30.1,60176,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-whisper-tiny-onnx,cold,asr-whisper-tiny-onnx,decoder_model.onnx,decoder_model.onnx,False,1.30.1,60176,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-whisper-tiny-onnx,warm,asr-whisper-tiny-onnx,decoder_model.onnx,decoder_model.onnx,False,1.30.1,66992,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,asr-whisper-tiny-onnx,warm,asr-whisper-tiny-onnx,encoder_model.onnx,encoder_model.onnx,False,1.30.1,66992,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,diarization,cold,diarization,model.onnx,model.onnx,False,1.30.1,20688,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,diarization,warm,diarization,model.onnx,model.epc.onnx,True,1.30.1,24396,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,enhancement-deepfilternet3,cold,enhancement-deepfilternet3,enc.onnx,enc.onnx,False,1.30.1,70616,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,enhancement-deepfilternet3,warm,enhancement-deepfilternet3,enc.onnx,enc.onnx,False,1.30.1,76868,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,face-2d106,cold,face-2d106,2d106det.onnx,2d106det.onnx,False,1.30.1,76096,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,face-2d106,warm,face-2d106,2d106det.onnx,2d106det.onnx,False,1.30.1,86844,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,face-scrfd,cold,face-scrfd,scrfd_500m.onnx,scrfd_500m.onnx,False,1.30.1,51844,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,face-scrfd,warm,face-scrfd,scrfd_500m.onnx,scrfd_500m.onnx,False,1.30.1,48600,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,onnx-community/chatterbox-ONNX,cold,onnx-community/chatterbox-ONNX,conditional_decoder.onnx,conditional_decoder.onnx,False,1.30.1,33656,0,{},{}
+trt-rtx,onnx-community/chatterbox-ONNX,cold,onnx-community/chatterbox-ONNX,conditional_decoder.onnx,conditional_decoder.onnx,False,1.30.1,33656,0,{},{}
+trt-rtx,onnx-community/chatterbox-ONNX,warm,onnx-community/chatterbox-ONNX,conditional_decoder.onnx,conditional_decoder.onnx,False,1.30.1,59868,0,{},{}
+trt-rtx,onnx-community/chatterbox-ONNX,warm,onnx-community/chatterbox-ONNX,conditional_decoder.onnx,conditional_decoder.onnx,False,1.30.1,59868,0,{},{}
+trt-rtx,onnx-community/whisper-base,cold,asr-whisper-base-onnx,decoder_model.onnx,decoder_model.onnx,False,1.30.1,97188,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,onnx-community/whisper-base,cold,asr-whisper-base-onnx,encoder_model.onnx,encoder_model.onnx,False,1.30.1,97188,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,onnx-community/whisper-base,warm,asr-whisper-base-onnx,decoder_model.onnx,decoder_model.onnx,False,1.30.1,82828,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,onnx-community/whisper-base,warm,asr-whisper-base-onnx,encoder_model.onnx,encoder_model.onnx,False,1.30.1,82828,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,onnx-community/whisper-small,cold,asr-whisper-small-onnx,encoder_model.onnx,encoder_model.onnx,False,1.30.1,55404,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,onnx-community/whisper-small,cold,asr-whisper-small-onnx,decoder_model.onnx,decoder_model.onnx,False,1.30.1,55404,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,onnx-community/whisper-small,warm,asr-whisper-small-onnx,decoder_model.onnx,decoder_model.epc.onnx,True,1.30.1,32268,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,onnx-community/whisper-small,warm,asr-whisper-small-onnx,encoder_model.onnx,encoder_model.epc.onnx,True,1.30.1,32268,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,overlap-sepformer,cold,overlap-sepformer,sepformer.onnx,sepformer.onnx,False,1.30.1,98032,0,{},{}
+trt-rtx,overlap-sepformer,cold,overlap-sepformer,sepformer.onnx,sepformer.onnx,False,1.30.1,98032,0,{},{}
+trt-rtx,overlap-sepformer,warm,overlap-sepformer,sepformer.onnx,sepformer.onnx,False,1.30.1,99324,0,{},{}
+trt-rtx,overlap-sepformer,warm,overlap-sepformer,sepformer.onnx,sepformer.onnx,False,1.30.1,99324,0,{},{}
+trt-rtx,ResembleAI/chatterbox-turbo-ONNX,cold,ResembleAI/chatterbox-turbo-ONNX,conditional_decoder_fp16.onnx,conditional_decoder_fp16.onnx,False,1.30.1,103328,0,{},{}
+trt-rtx,ResembleAI/chatterbox-turbo-ONNX,warm,ResembleAI/chatterbox-turbo-ONNX,conditional_decoder_fp16.onnx,conditional_decoder_fp16.onnx,False,1.30.1,100648,0,{},{}
+trt-rtx,separation-spleeter,cold,separation-spleeter,vocals.onnx,vocals.onnx,False,1.30.1,96564,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,separation-spleeter,warm,separation-spleeter,vocals.onnx,vocals.onnx,False,1.30.1,99832,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,translation-madlad-trt-fp16,cold,translation-madlad-trt-fp16,decoder_model.onnx,decoder_model.onnx,False,1.30.1,67000,0,{},{}
+trt-rtx,translation-madlad-trt-fp16,cold,translation-madlad-trt-fp16,encoder_model.onnx,encoder_model.onnx,False,1.30.1,67000,0,{},{}
+trt-rtx,translation-madlad-trt-fp16,warm,translation-madlad-trt-fp16,encoder_model.onnx,encoder_model.onnx,False,1.30.1,59772,0,{},{}
+trt-rtx,translation-madlad-trt-fp16,warm,translation-madlad-trt-fp16,decoder_model.onnx,decoder_model.onnx,False,1.30.1,59772,0,{},{}
+trt-rtx,translation-madlad-trt-fp16-short-path,cold,translation-madlad-trt-fp16,encoder_model.onnx,encoder_model.onnx,False,1.30.1,34288,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,translation-madlad-trt-fp16-short-path,cold,translation-madlad-trt-fp16,decoder_model.onnx,decoder_model.onnx,False,1.30.1,34288,2,"{""NvTensorRTRTXExecutionProvider"": 2}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,translation-madlad-trt-fp16-short-path,warm,translation-madlad-trt-fp16,decoder_model.onnx,decoder_model.epc.onnx,True,1.30.1,6392,2,"{""NvTensorRTRTXExecutionProvider"": 2}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,translation-madlad-trt-fp16-short-path,warm,translation-madlad-trt-fp16,encoder_model.onnx,encoder_model.epc.onnx,True,1.30.1,6392,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,tts-cosyvoice,cold,tts-cosyvoice,flow.decoder.estimator.fp32.onnx,flow.decoder.estimator.fp32.onnx,False,1.30.1,59780,0,{},{}
+trt-rtx,tts-cosyvoice,cold,tts-cosyvoice,campplus.onnx,campplus.onnx,False,1.30.1,59780,0,{},{}
+trt-rtx,tts-cosyvoice,cold,tts-cosyvoice,encoder.onnx,encoder.onnx,False,1.30.1,59780,0,{},{}
+trt-rtx,tts-cosyvoice,cold,tts-cosyvoice,token_generator.onnx,token_generator.onnx,False,1.30.1,59780,0,{},{}
+trt-rtx,tts-cosyvoice,cold,tts-cosyvoice,text_encoder.onnx,text_encoder.onnx,False,1.30.1,59780,0,{},{}
+trt-rtx,tts-cosyvoice,cold,tts-cosyvoice,speech_tokenizer_v1.onnx,speech_tokenizer_v1.onnx,False,1.30.1,59780,0,{},{}
+trt-rtx,tts-cosyvoice,warm,tts-cosyvoice,encoder.onnx,encoder.onnx,False,1.30.1,9708,0,{},{}
+trt-rtx,tts-cosyvoice,warm,tts-cosyvoice,campplus.onnx,campplus.onnx,False,1.30.1,9708,0,{},{}
+trt-rtx,tts-cosyvoice,warm,tts-cosyvoice,flow.decoder.estimator.fp32.onnx,flow.decoder.estimator.fp32.onnx,False,1.30.1,9708,0,{},{}
+trt-rtx,tts-cosyvoice,warm,tts-cosyvoice,speech_tokenizer_v1.onnx,speech_tokenizer_v1.epc.onnx,True,1.30.1,9708,0,{},{}
+trt-rtx,tts-cosyvoice,warm,tts-cosyvoice,token_generator.onnx,token_generator.epc.onnx,True,1.30.1,9708,0,{},{}
+trt-rtx,tts-cosyvoice,warm,tts-cosyvoice,text_encoder.onnx,text_encoder.epc.onnx,True,1.30.1,9708,0,{},{}
+trt-rtx,tts-cosyvoice-long,cold,tts-cosyvoice-long,campplus.onnx,campplus.onnx,False,1.30.1,44864,0,{},{}
+trt-rtx,tts-cosyvoice-long,cold,tts-cosyvoice-long,token_generator.onnx,token_generator.onnx,False,1.30.1,44864,0,{},{}
+trt-rtx,tts-cosyvoice-long,cold,tts-cosyvoice-long,source.onnx,source.onnx,False,1.30.1,44864,0,{},{}
+trt-rtx,tts-cosyvoice-long,cold,tts-cosyvoice-long,encoder.onnx,encoder.onnx,False,1.30.1,44864,0,{},{}
+trt-rtx,tts-cosyvoice-long,cold,tts-cosyvoice-long,speech_tokenizer_v1.onnx,speech_tokenizer_v1.onnx,False,1.30.1,44864,0,{},{}
+trt-rtx,tts-cosyvoice-long,cold,tts-cosyvoice-long,f0_predictor.onnx,f0_predictor.onnx,False,1.30.1,44864,0,{},{}
+trt-rtx,tts-cosyvoice-long,cold,tts-cosyvoice-long,vocoder.onnx,vocoder.onnx,False,1.30.1,44864,0,{},{}
+trt-rtx,tts-cosyvoice-long,cold,tts-cosyvoice-long,flow.decoder.estimator.fp32.onnx,flow.decoder.estimator.fp32.onnx,False,1.30.1,44864,0,{},{}
+trt-rtx,tts-cosyvoice-long,cold,tts-cosyvoice-long,text_encoder.onnx,text_encoder.onnx,False,1.30.1,44864,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,tts-cosyvoice-long,warm,tts-cosyvoice-long,flow.decoder.estimator.fp32.onnx,flow.decoder.estimator.fp32.epc.onnx,True,1.30.1,64668,0,{},{}
+trt-rtx,tts-cosyvoice-long,warm,tts-cosyvoice-long,f0_predictor.onnx,f0_predictor.onnx,False,1.30.1,64668,0,{},{}
+trt-rtx,tts-cosyvoice-long,warm,tts-cosyvoice-long,source.onnx,source.onnx,False,1.30.1,64668,0,{},{}
+trt-rtx,tts-cosyvoice-long,warm,tts-cosyvoice-long,token_generator.onnx,token_generator.epc.onnx,True,1.30.1,64668,0,{},{}
+trt-rtx,tts-cosyvoice-long,warm,tts-cosyvoice-long,vocoder.onnx,vocoder.onnx,False,1.30.1,64668,0,{},{}
+trt-rtx,tts-cosyvoice-long,warm,tts-cosyvoice-long,campplus.onnx,campplus.onnx,False,1.30.1,64668,0,{},{}
+trt-rtx,tts-cosyvoice-long,warm,tts-cosyvoice-long,speech_tokenizer_v1.onnx,speech_tokenizer_v1.epc.onnx,True,1.30.1,64668,0,{},{}
+trt-rtx,tts-cosyvoice-long,warm,tts-cosyvoice-long,encoder.onnx,encoder.onnx,False,1.30.1,64668,0,{},{}
+trt-rtx,tts-cosyvoice-long,warm,tts-cosyvoice-long,text_encoder.onnx,text_encoder.epc.onnx,True,1.30.1,64668,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,tts-qwen-0.6b-base,cold,tts-qwen-0.6b-base,talker_prefill.onnx,talker_prefill.onnx,False,1.30.1,21656,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,tts-qwen-0.6b-base,warm,tts-qwen-0.6b-base,talker_prefill.onnx,talker_prefill.epc.onnx,True,1.30.1,30808,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,tts-qwen-0.6b-custom,cold,tts-qwen-0.6b-custom,talker_prefill.onnx,talker_prefill.onnx,False,1.30.1,57044,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,tts-qwen-0.6b-custom,warm,tts-qwen-0.6b-custom,talker_prefill.onnx,talker_prefill.epc.onnx,True,1.30.1,51544,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,vad-silero,cold,vad-silero,model.onnx,model.onnx,False,1.30.1,100308,0,{},{}
+trt-rtx,vad-silero,cold,vad-silero,model.onnx,model.onnx,False,1.30.1,100308,0,{},{}
+trt-rtx,vad-silero,warm,vad-silero,model.onnx,model.onnx,False,1.30.1,65564,0,{},{}
+trt-rtx,vad-silero,warm,vad-silero,model.onnx,model.onnx,False,1.30.1,65564,0,{},{}
+trt-rtx,Xenova/whisper-medium,cold,asr-whisper-medium-onnx,decoder_model.onnx,decoder_model.onnx,False,1.30.1,96868,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,Xenova/whisper-medium,cold,asr-whisper-medium-onnx,encoder_model.onnx,encoder_model.onnx,False,1.30.1,96868,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,Xenova/whisper-medium,warm,asr-whisper-medium-onnx,encoder_model.onnx,encoder_model.epc.onnx,True,1.30.1,52576,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+trt-rtx,Xenova/whisper-medium,warm,asr-whisper-medium-onnx,decoder_model.onnx,decoder_model.epc.onnx,True,1.30.1,52576,1,"{""NvTensorRTRTXExecutionProvider"": 1}","{""NvTensorRTRTXExecutionProvider"": 1}"
+cuda,tts-kokoro,cold,tts-kokoro,model.onnx,model.onnx,False,1.32.0,48052,2077,"{""CPUExecutionProvider"": 182, ""CUDAExecutionProvider"": 1895}","{""CPUExecutionProvider"": 182, ""CUDAExecutionProvider"": 1895}"
+cuda,tts-kokoro,warm,tts-kokoro,model.onnx,model.onnx,False,1.32.0,80352,2077,"{""CPUExecutionProvider"": 182, ""CUDAExecutionProvider"": 1895}","{""CPUExecutionProvider"": 182, ""CUDAExecutionProvider"": 1895}"

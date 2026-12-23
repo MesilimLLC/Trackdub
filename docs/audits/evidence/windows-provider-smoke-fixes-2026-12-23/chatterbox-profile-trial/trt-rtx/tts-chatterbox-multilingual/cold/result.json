@@ -1,0 +1,36 @@
+{
+  "arguments": [
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tdp-cbp-60d24d7d\\1a7c0fb3\\models",
+    "--model",
+    "tts-chatterbox-multilingual"
+  ],
+  "phase": "cold",
+  "startedAtUnixNs": 1797998443868393500,
+  "elapsedSeconds": 900.454,
+  "exitCode": "timeout",
+  "report": null,
+  "cacheBefore": {},
+  "cacheAfter": {},
+  "epContextsBefore": {},
+  "epContextsAfter": {},
+  "graphs": [
+    {
+      "ModelPath": "D:\\Temp\\tdp-cbp-60d24d7d\\1a7c0fb3\\models\\onnx-community\\chatterbox-multilingual-ONNX\\onnx\\conditional_decoder.onnx",
+      "LoadPath": "D:\\Temp\\tdp-cbp-60d24d7d\\1a7c0fb3\\models\\onnx-community\\chatterbox-multilingual-ONNX\\onnx\\conditional_decoder.onnx",
+      "RequestedSessionProvider": "TensorRTRtx",
+      "ProcessId": 94172,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "4459be24f8c6493b8e6760780cb9aede_2026-12-22_20-00-45_720.json",
+          "error": "Expecting value: line 1 column 1 (char 0)"
+        }
+      ]
+    }
+  ]
+}

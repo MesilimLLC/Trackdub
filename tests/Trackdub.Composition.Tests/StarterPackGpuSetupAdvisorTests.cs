@@ -1,4 +1,6 @@
 using Trackdub.Composition.StarterPacks;
+using Trackdub.Contracts;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.StarterPacks;
 using Trackdub.Domain;
 using Trackdub.Domain.StageRuns;
@@ -163,6 +165,116 @@ public sealed class StarterPackGpuSetupAdvisorTests
             gpuSetup);
 
         Assert.Null(warnings);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_offers_the_tensorrt_rtx_install_to_linux_nvidia_after_a_fallback()
+    {
+        StarterPackGpuSetupHint? hint = await CreateAdvisor("linux", PluginState())
+            .ResolveAsync(CreateReport(CreateStage("vad", "trt-rtx", "cpu")));
+
+        Assert.NotNull(hint);
+        Assert.Equal(StarterPackGpuRuntimeKind.NvidiaTensorRtRtx, hint!.RuntimeKind);
+        Assert.True(hint.CanInstall);
+        Assert.Equal(1, hint.GpuFallbackStageCount);
+    }
+
+    [Theory]
+    [InlineData("windows")]
+    [InlineData("linux")]
+    public async Task ResolveAsync_offers_the_missing_plugin_before_anything_falls_back(string operatingSystem)
+    {
+        StarterPackGpuSetupHint? hint = await CreateAdvisor(operatingSystem, PluginState())
+            .ResolveAsync(CreateReport(CreateStage("vad", "directml", "directml", fallbackApplied: false, reason: null)));
+
+        Assert.NotNull(hint);
+        Assert.Equal(StarterPackGpuRuntimeKind.NvidiaTensorRtRtx, hint!.RuntimeKind);
+        Assert.True(hint.CanInstall);
+        Assert.False(hint.RequiresGpuVariantOptimization);
+        Assert.Equal(0, hint.GpuFallbackStageCount);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_keeps_the_variant_nudge_when_it_also_offers_the_missing_plugin()
+    {
+        StarterPackGpuSetupHint? hint = await CreateAdvisor("windows", PluginState())
+            .ResolveAsync(CreateReport(CreateStage("vad", "directml", "directml", reason: "variant_not_installed")));
+
+        Assert.NotNull(hint);
+        Assert.Equal(StarterPackGpuRuntimeKind.NvidiaTensorRtRtx, hint!.RuntimeKind);
+        Assert.True(hint.CanInstall);
+        Assert.True(hint.RequiresGpuVariantOptimization);
+        Assert.Equal(0, hint.GpuFallbackStageCount);
+    }
+
+    [Theory]
+    [InlineData(TensorRtRtxReadinessBlocker.None, true, true)]
+    [InlineData(TensorRtRtxReadinessBlocker.GpuVendorMismatch, false, false)]
+    [InlineData(TensorRtRtxReadinessBlocker.EpRegisterFailed, false, true)]
+    public async Task ResolveAsync_stays_quiet_without_a_fallback_unless_the_plugin_is_missing(
+        TensorRtRtxReadinessBlocker blocker,
+        bool isReady,
+        bool isEligible)
+    {
+        StarterPackGpuSetupHint? hint = await CreateAdvisor("windows", PluginState(blocker, isReady, isEligible))
+            .ResolveAsync(CreateReport(CreateStage("vad", "directml", "directml", fallbackApplied: false, reason: null)));
+
+        Assert.Null(hint);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_makes_no_offer_without_a_local_compatibility_report()
+    {
+        Assert.Null(await CreateAdvisor("windows", PluginState()).ResolveAsync(compatibilityReport: null));
+    }
+
+    private static StarterPackGpuSetupAdvisor CreateAdvisor(
+        string operatingSystem,
+        TensorRtRtxRuntimeReadinessSnapshot snapshot) =>
+        new(
+            new FixedHardware(new HardwareProfile(
+                operatingSystem, "x64", HasGpu: true, GpuDescription: "NVIDIA GeForce RTX 5070")),
+            tensorRtRtxReadiness: new FixedTensorRtRtxReadiness(snapshot));
+
+    private static TensorRtRtxRuntimeReadinessSnapshot PluginState(
+        TensorRtRtxReadinessBlocker blocker = TensorRtRtxReadinessBlocker.EpNotPresent,
+        bool isReady = false,
+        bool isEligible = true) =>
+        new(
+            IsSupportedPlatform: true,
+            IsReady: isReady,
+            ProviderId: null,
+            RouteDisplay: "EP ABI plugin",
+            StatusLabel: "status",
+            Blocker: blocker,
+            Detail: "detail",
+            IsHardwareEligible: isEligible,
+            IsOrtProviderListed: isReady,
+            IsRegisteredWithOrt: isReady,
+            CanInstallWinMlProvider: !isReady && isEligible,
+            InstallHint: null);
+
+    private static StarterPackCompatibilityReport CreateReport(params StageCompatibilityEntry[] stages) =>
+        new(
+            "premium",
+            "default",
+            "balanced_gpu",
+            stages,
+            AllStagesRunnable: true,
+            AnyFallbackApplied: stages.Any(stage => stage.FallbackApplied));
+
+    private sealed class FixedHardware(HardwareProfile profile) : IHardwareProfileProvider
+    {
+        public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(profile);
+    }
+
+    private sealed class FixedTensorRtRtxReadiness(TensorRtRtxRuntimeReadinessSnapshot snapshot)
+        : ITensorRtRtxRuntimeReadinessService
+    {
+        public Task<TensorRtRtxRuntimeReadinessSnapshot> ProbeAsync(
+            bool allowProviderDownloads,
+            CancellationToken cancellationToken = default) => Task.FromResult(snapshot);
     }
 
     private static StageCompatibilityEntry CreateStage(

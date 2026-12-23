@@ -1,0 +1,153 @@
+{
+  "case": "fp16-schema-face-scrfd",
+  "phase": "cold",
+  "arguments": [
+    "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.5\\compute-sanitizer\\compute-sanitizer.exe",
+    "--tool",
+    "memcheck",
+    "--target-processes",
+    "all",
+    "--error-exitcode",
+    "86",
+    "--log-file",
+    "D:\\Temp\\td-fp16-smokes-schema-60d24d7d\\fp16-schema-face-scrfd\\cold\\memcheck.log",
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tds-o\\8c99dee2\\models",
+    "--model",
+    "face-scrfd"
+  ],
+  "startedAtUnixNs": 1798005121373131600,
+  "elapsedSeconds": 18.508,
+  "exitCode": 0,
+  "timedOut": false,
+  "report": {
+    "ready": true,
+    "scope": "trt-rtx-smoke",
+    "blocker": null,
+    "detail": null,
+    "attempted": 1,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "targets": [
+      {
+        "label": "face-scrfd",
+        "modelReference": "InsightFace/scrfd-500m",
+        "status": "passed",
+        "detail": null
+      }
+    ]
+  },
+  "sanitizerSummary": [
+    "0 errors"
+  ],
+  "executedProviderEvents": {
+    "NvTensorRTRTXExecutionProvider": 1
+  },
+  "graphs": [
+    {
+      "ModelPath": "D:\\Temp\\tds-o\\8c99dee2\\models\\InsightFace\\scrfd-500m\\scrfd_500m.onnx",
+      "LoadPath": "D:\\Temp\\tds-o\\8c99dee2\\models\\InsightFace\\scrfd-500m\\scrfd_500m.onnx",
+      "RequestedSessionProvider": "TensorRTRtx",
+      "ProcessId": 84888,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "5dc1b09d3b1049678cee42f8bdcecafd_2026-12-22_21-52-05_185.json",
+          "providers": {
+            "NvTensorRTRTXExecutionProvider": {
+              "eventCount": 1,
+              "ortDurationUs": 6158016,
+              "nodes": {
+                "NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_8867219359395001413_0_0": "NvTensorRTRTXExecutionProvider_8867219359395001413_0"
+              }
+            }
+          },
+          "exampleShapes": {
+            "NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_8867219359395001413_0_0": {
+              "input_type_shape": [
+                {
+                  "float": [
+                    1,
+                    3,
+                    1,
+                    1
+                  ]
+                }
+              ],
+              "output_type_shape": [
+                {
+                  "float": [
+                    2,
+                    4
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    10
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    1
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    4
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    10
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    1
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    4
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    10
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    1
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "cacheBefore": {},
+  "cacheAfter": {
+    "trt-rtx\\0.5.1+cu13+trt-rtx-1.8.1+smem99k\\NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_8867219359395001413_0_0": [
+      4322711,
+      1798005139238577100
+    ]
+  },
+  "epContextsBefore": {},
+  "epContextsAfter": {}
+}

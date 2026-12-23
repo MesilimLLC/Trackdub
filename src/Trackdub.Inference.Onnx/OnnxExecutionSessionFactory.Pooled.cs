@@ -65,6 +65,14 @@ internal static partial class OnnxExecutionSessionFactory
         PooledSessionRequest request,
         string modelPath)
     {
+        if (request.Provider is ExecutionProviderKind.TensorRTRtx)
+        {
+            request = request with
+            {
+                AdditionalTrtOptions = Chatterbox.ChatterboxTrtProfiles.WithDefaults(modelPath, request.AdditionalTrtOptions)
+            };
+        }
+
         CancellationToken cancellationToken = request.CancellationToken;
         var bootstrapResult = await BootstrapTrackedAsync(request.Provider, allowDownloads: true, cancellationToken)
             .ConfigureAwait(false);

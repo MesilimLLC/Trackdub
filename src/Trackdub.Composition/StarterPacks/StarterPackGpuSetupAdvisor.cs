@@ -1,4 +1,5 @@
 using Trackdub.Contracts;
+using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.StarterPacks;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
@@ -18,7 +19,7 @@ public sealed class StarterPackGpuSetupAdvisor(
         StarterPackCompatibilityReport? compatibilityReport,
         CancellationToken cancellationToken = default)
     {
-        if (compatibilityReport is null || !compatibilityReport.AnyFallbackApplied)
+        if (compatibilityReport is null)
         {
             return null;
         }
@@ -33,6 +34,15 @@ public sealed class StarterPackGpuSetupAdvisor(
 
         if (gpuEpFallbackStages.Count == 0)
         {
+            if (await IsTensorRtRtxPluginMissingAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return new StarterPackGpuSetupHint(
+                    StarterPackGpuRuntimeKind.NvidiaTensorRtRtx,
+                    CanInstall: true,
+                    requiresVariantOptimization,
+                    GpuFallbackStageCount: 0);
+            }
+
             return requiresVariantOptimization
                 ? new StarterPackGpuSetupHint(
                     StarterPackGpuRuntimeKind.None,
@@ -48,9 +58,11 @@ public sealed class StarterPackGpuSetupAdvisor(
 
         StarterPackGpuRuntimeKind runtimeKind = ResolveRecommendedRuntimeKind(hardware, gpuEpFallbackStages);
         bool isWindows = hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
-        // Linux can install only the LinML catalog's plugin EPs: OpenVINO and MIGraphX.
+        // Linux can install only the LinML catalog's plugin EPs: OpenVINO, MIGraphX and TensorRT RTX.
         bool isLinuxCatalogRuntime = hardware.OperatingSystem.Equals("linux", StringComparison.OrdinalIgnoreCase)
-            && runtimeKind is StarterPackGpuRuntimeKind.IntelOpenVino or StarterPackGpuRuntimeKind.AmdMigraphx;
+            && runtimeKind is StarterPackGpuRuntimeKind.IntelOpenVino
+                or StarterPackGpuRuntimeKind.AmdMigraphx
+                or StarterPackGpuRuntimeKind.NvidiaTensorRtRtx;
         if (!isWindows && !isLinuxCatalogRuntime)
         {
             return new StarterPackGpuSetupHint(
@@ -159,6 +171,26 @@ public sealed class StarterPackGpuSetupAdvisor(
         return snapshot.IsSupportedPlatform &&
                snapshot.IsHardwareEligible &&
                snapshot.CanInstallWinMlProvider;
+    }
+
+    // Only a missing plugin is offered up front: an installed one that fails to load must not be offered forever.
+    private async Task<bool> IsTensorRtRtxPluginMissingAsync(CancellationToken cancellationToken)
+    {
+        if (tensorRtRtxReadiness is null)
+        {
+            return false;
+        }
+
+        TensorRtRtxRuntimeReadinessSnapshot snapshot = await tensorRtRtxReadiness
+            .ProbeAsync(allowProviderDownloads: false, cancellationToken)
+            .ConfigureAwait(false);
+        return snapshot is
+        {
+            IsSupportedPlatform: true,
+            IsHardwareEligible: true,
+            CanInstallWinMlProvider: true,
+            Blocker: TensorRtRtxReadinessBlocker.EpNotPresent,
+        };
     }
 
     private async Task<bool> CanInstallMigraphxAsync(CancellationToken cancellationToken)

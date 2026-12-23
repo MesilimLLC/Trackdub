@@ -1,0 +1,158 @@
+{
+  "case": "fp16-schema-face-scrfd",
+  "phase": "warm",
+  "arguments": [
+    "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.5\\compute-sanitizer\\compute-sanitizer.exe",
+    "--tool",
+    "memcheck",
+    "--target-processes",
+    "all",
+    "--error-exitcode",
+    "86",
+    "--log-file",
+    "D:\\Temp\\td-fp16-smokes-schema-60d24d7d\\fp16-schema-face-scrfd\\warm\\memcheck.log",
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tds-o\\8c99dee2\\models",
+    "--model",
+    "face-scrfd"
+  ],
+  "startedAtUnixNs": 1798005139887719700,
+  "elapsedSeconds": 6.081,
+  "exitCode": 0,
+  "timedOut": false,
+  "report": {
+    "ready": true,
+    "scope": "trt-rtx-smoke",
+    "blocker": null,
+    "detail": null,
+    "attempted": 1,
+    "passed": 1,
+    "failed": 0,
+    "skipped": 0,
+    "targets": [
+      {
+        "label": "face-scrfd",
+        "modelReference": "InsightFace/scrfd-500m",
+        "status": "passed",
+        "detail": null
+      }
+    ]
+  },
+  "sanitizerSummary": [
+    "0 errors"
+  ],
+  "executedProviderEvents": {
+    "NvTensorRTRTXExecutionProvider": 1
+  },
+  "graphs": [
+    {
+      "ModelPath": "D:\\Temp\\tds-o\\8c99dee2\\models\\InsightFace\\scrfd-500m\\scrfd_500m.onnx",
+      "LoadPath": "D:\\Temp\\tds-o\\8c99dee2\\models\\InsightFace\\scrfd-500m\\scrfd_500m.onnx",
+      "RequestedSessionProvider": "TensorRTRtx",
+      "ProcessId": 30508,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "7487a46a96484047bd5e8dbf88277b36_2026-12-22_21-52-23_679.json",
+          "providers": {
+            "NvTensorRTRTXExecutionProvider": {
+              "eventCount": 1,
+              "ortDurationUs": 464525,
+              "nodes": {
+                "NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_8867219359395001413_0_0": "NvTensorRTRTXExecutionProvider_8867219359395001413_0"
+              }
+            }
+          },
+          "exampleShapes": {
+            "NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_8867219359395001413_0_0": {
+              "input_type_shape": [
+                {
+                  "float": [
+                    1,
+                    3,
+                    1,
+                    1
+                  ]
+                }
+              ],
+              "output_type_shape": [
+                {
+                  "float": [
+                    2,
+                    4
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    10
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    1
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    4
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    10
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    1
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    4
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    10
+                  ]
+                },
+                {
+                  "float": [
+                    2,
+                    1
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "cacheBefore": {
+    "trt-rtx\\0.5.1+cu13+trt-rtx-1.8.1+smem99k\\NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_8867219359395001413_0_0": [
+      4322711,
+      1798005139238577100
+    ]
+  },
+  "cacheAfter": {
+    "trt-rtx\\0.5.1+cu13+trt-rtx-1.8.1+smem99k\\NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_8867219359395001413_0_0": [
+      4322711,
+      1798005145553302800
+    ]
+  },
+  "epContextsBefore": {},
+  "epContextsAfter": {}
+}

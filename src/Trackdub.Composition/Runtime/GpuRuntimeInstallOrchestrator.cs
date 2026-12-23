@@ -297,6 +297,7 @@ public sealed class GpuRuntimeInstallOrchestrator(
         InvalidateReadinessCache(vitisAiReadinessProbe);
 
         GpuRuntimeInstallResult? trtResult = null;
+        string? trtSkipped = null;
         if (tensorRtRtxReadiness is not null && trtRtxEpInstaller is not null)
         {
             // The certified-catalog install may register execution providers that affect TRT RTX
@@ -310,7 +311,26 @@ public sealed class GpuRuntimeInstallOrchestrator(
                 .ConfigureAwait(false);
             if (trtSnapshot.IsHardwareEligible && trtSnapshot.CanInstallWinMlProvider && !trtSnapshot.IsReady)
             {
-                trtResult = await InstallTensorRtRtxAsync(progress, cancellationToken).ConfigureAwait(false);
+                // Declining NVIDIA's license skips this plugin only; the catalog providers above stay installed.
+                try
+                {
+                    bool licenseAccepted = studioSettings is not null &&
+                        (await studioSettings.LoadAsync(cancellationToken).ConfigureAwait(false))
+                            .NvidiaTensorRtRtxLicenseAccepted;
+                    if (!licenseAccepted)
+                    {
+                        trtSkipped = "TensorRT RTX was not installed because the NVIDIA license was not accepted.";
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    trtSkipped = $"TensorRT RTX was not installed because the NVIDIA license could not be checked: {ex.Message}";
+                }
+
+                if (trtSkipped is null)
+                {
+                    trtResult = await InstallTensorRtRtxAsync(progress, cancellationToken).ConfigureAwait(false);
+                }
             }
         }
 
@@ -322,9 +342,10 @@ public sealed class GpuRuntimeInstallOrchestrator(
                 FailureDetail: trtResult.FailureDetail);
         }
 
-        string detail = trtResult?.Detail is null
+        string? trtDetail = trtSkipped ?? trtResult?.Detail;
+        string detail = trtDetail is null
             ? catalogResult.Detail
-            : $"{catalogResult.Detail} {trtResult.Detail}";
+            : $"{catalogResult.Detail} {trtDetail}";
         return new GpuRuntimeInstallResult(Succeeded: true, Detail: detail);
     }
 }

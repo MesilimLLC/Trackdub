@@ -1,0 +1,2 @@
+name, driver_version, pci.bus_id, memory.total [MiB], memory.free [MiB]
+NVIDIA GeForce RTX 5070, 621.47, 00000000:0B:00.0, 12227 MiB, 8128 MiB

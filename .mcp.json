@@ -8,12 +8,15 @@
         "--context=claude-code",
         "--project-from-cwd"
       ],
-      "env": {}
+      "env": {
+        "USERPROFILE": "${USERPROFILE}",
+        "APPDATA": "${APPDATA}",
+        "LOCALAPPDATA": "${LOCALAPPDATA}"
+      }
     },
     "nvidia-cuda-docs": {
       "type": "http",
-      "url": "https://api.copilot.nsight.ngc.nvidia.com/mcp/cuda-docs",
-      "enabled": false
+      "url": "https://api.copilot.nsight.ngc.nvidia.com/mcp/cuda-docs"
     }
   }
 }
