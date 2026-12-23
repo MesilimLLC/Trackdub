@@ -3,8 +3,10 @@
   "checkpoint_id": "01MAJ6AJN33CYBEWV4CASE8D1V",
   "strategy": "manual-commit",
   "branch": "fix/trt-rtx-bundled-repairs",
-  "checkpoints_count": 18,
-  "files_touched": null,
+  "checkpoints_count": 19,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -33,25 +35,32 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 76,
-    "cache_creation_tokens": 583717,
-    "cache_read_tokens": 10642207,
-    "output_tokens": 28945,
-    "api_call_count": 37
+    "input_tokens": 84,
+    "cache_creation_tokens": 713158,
+    "cache_read_tokens": 11272052,
+    "output_tokens": 30795,
+    "api_call_count": 41
   },
   "redaction": {
-    "replacements": 1254,
+    "replacements": 1291,
     "layers": {
       "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 293,
       "credentialed_uri": 0,
-      "entropy": 1287,
-      "key_context": 56,
+      "entropy": 1346,
+      "key_context": 73,
       "provider_token": 0,
       "shell_stdin": 0
     }

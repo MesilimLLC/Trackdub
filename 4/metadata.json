@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAJ6AJN33CYBEWV4CASE8D1V",
+  "session_id": "9c1232ab-34ef-4a07-b4f5-b6c2ce0e2d3b",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-23T19:33:57.7204785Z",
+  "branch": "fix/trt-rtx-bundled-repairs",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "b25f9ac96360",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 8,
+    "cache_creation_tokens": 129441,
+    "cache_read_tokens": 629845,
+    "output_tokens": 1850,
+    "api_call_count": 4
+  },
+  "session_token_usage": {
+    "input_tokens": 118,
+    "cache_creation_tokens": 715572,
+    "cache_read_tokens": 10893064,
+    "output_tokens": 27172,
+    "api_call_count": 54
+  },
+  "redaction": {
+    "replacements": 37,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 59,
+      "key_context": 17,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 19
+  }
+}
