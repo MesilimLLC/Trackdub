@@ -252,6 +252,71 @@ def write_external(model, sources, output):
     return records
 
 
+def variance_epsilons(graph, base_dir):
+    """Find Pow(2) -> ReduceMean -> Add(epsilon) -> Sqrt, keyed by the Sqrt output."""
+    consumers, constants = {}, {t.name: t for t in graph.initializer}
+    for node in graph.node:
+        for name in node.input:
+            consumers.setdefault(name, []).append(node)
+        if node.op_type == "Constant" and node.attribute[0].name == "value":
+            constants[node.output[0]] = node.attribute[0].t
+
+    def scalar(name):
+        if name not in constants or math.prod(constants[name].dims) != 1:
+            return None
+        return float(onnx.numpy_helper.to_array(constants[name], str(base_dir)).reshape(-1)[0])
+
+    def only_consumer(node, op_type):
+        users = consumers.get(node.output[0], [])
+        return users[0] if len(users) == 1 and users[0].op_type == op_type else None
+
+    found = {}
+    for power in graph.node:
+        if power.op_type != "Pow" or scalar(power.input[1]) != 2:
+            continue
+        mean = only_consumer(power, "ReduceMean")
+        add = mean and only_consumer(mean, "Add")
+        root = add and only_consumer(add, "Sqrt")
+        if root:
+            slot = 1 if add.input[0] == mean.output[0] else 0
+            epsilon = scalar(add.input[slot])
+            if epsilon is not None:
+                found[root.output[0]] = (power.output[0], mean.output[0], add.output[0], slot, epsilon)
+    return found
+
+
+def keep_variance_fp32(graph, found):
+    """Squared activations can exceed FP16's 65,504, so compute layer norm variance in FP32.
+
+    The converter's node_block_list is not used: it silently skips tensors without value_info.
+    """
+    producers = {name: node for node in graph.node for name in node.output}
+    before, after, promoted = {}, {}, set()
+    for index, (root_output, (squared, mean, stable, slot, epsilon)) in enumerate(found.items()):
+        prefix = f"td_fp16_variance_{index}"
+        power, add, root = producers[squared], producers[stable], producers[root_output]
+        graph.initializer.extend([
+            onnx.numpy_helper.from_array(np.array(2, np.float32), prefix + "_exponent"),
+            onnx.numpy_helper.from_array(np.array(epsilon, np.float32), prefix + "_epsilon")])
+        before[squared] = onnx.helper.make_node(
+            "Cast", [power.input[0]], [prefix + "_input"], name=prefix + "_to_fp32", to=onnx.TensorProto.FLOAT)
+        after[prefix + "_root"] = onnx.helper.make_node(
+            "Cast", [prefix + "_root"], [root_output], name=prefix + "_to_fp16", to=onnx.TensorProto.FLOAT16)
+        power.input[0], power.input[1] = prefix + "_input", prefix + "_exponent"
+        add.input[slot] = prefix + "_epsilon"
+        root.output[0] = prefix + "_root"
+        promoted.update((squared, mean, stable))
+    for value in graph.value_info:
+        if value.name in promoted:
+            value.type.tensor_type.elem_type = onnx.TensorProto.FLOAT
+    ordered = []
+    for node in graph.node:
+        ordered += [n for n in (before.get(node.output[0]), node, after.get(node.output[0])) if n is not None]
+    ordered = [onnx.NodeProto.FromString(node.SerializeToString()) for node in ordered]
+    del graph.node[:]
+    graph.node.extend(ordered)
+
+
 def convert(relative):
     global ACTIVE_STAGE
     start = time.monotonic()
@@ -298,10 +363,12 @@ def convert(relative):
                 for attr in node.attribute:
                     if attr.name == "to" and attr.i == onnx.TensorProto.FLOAT:
                         attr.i = onnx.TensorProto.FLOAT16
+        variances = variance_epsilons(model.graph, source.parent)
         model = float16.convert_float_to_float16(
             model, keep_io_types=True, disable_shape_infer=True, check_fp16_ready=False,
             min_positive_val=1e-7, max_finite_val=65504, op_block_list=BLOCK,
             node_block_list=statistics_nodes)
+        keep_variance_fp32(model.graph, variances)
         if signatures(model) != source_signature:
             raise ValueError("Conversion changed the model I/O contract.")
         if integers_before - integer_hashes(model):
@@ -326,6 +393,7 @@ def convert(relative):
             "outputGraphBytes": target.stat().st_size,
             "outputSidecarBytes": sum(p.stat().st_size for p in target.parent.glob(target.name + ".fp16.data")),
             "onnxVersion": onnx.__version__, "converterVersion": "1.16.0",
+            "varianceStepsKeptFp32": len(variances),
             "checkerFullCheck": True, "checkerSchemaSource": ort_schemas.SOURCE,
             "elapsedSeconds": round(time.monotonic()-start, 3),
         }

@@ -160,6 +160,32 @@ class ConversionTests(unittest.TestCase):
         with self.assertRaises(Exception):
             onnx.checker.check_model(model, full_check=True)
 
+    def test_decomposed_layer_norm_survives_large_activations(self):
+        nodes = [helper.make_node("ReduceMean", ["x"], ["mean"], axes=[-1]),
+                 helper.make_node("Sub", ["x", "mean"], ["centered"]),
+                 helper.make_node("Pow", ["centered", "two"], ["squared"]),
+                 helper.make_node("ReduceMean", ["squared"], ["variance"], axes=[-1]),
+                 helper.make_node("Add", ["variance", "epsilon"], ["stable"]),
+                 helper.make_node("Sqrt", ["stable"], ["deviation"]),
+                 helper.make_node("Div", ["centered", "deviation"], ["y"])]
+        for index, node in enumerate(nodes):
+            node.name = f"norm_{index}"
+        shape = [1, 512]
+        graph = helper.make_graph(
+            nodes, "layer_norm",
+            [helper.make_tensor_value_info("x", TensorProto.FLOAT, shape)],
+            [helper.make_tensor_value_info("y", TensorProto.FLOAT, shape)],
+            [numpy_helper.from_array(np.array(2, np.float32), "two"),
+             numpy_helper.from_array(np.array(1e-5, np.float32), "epsilon")])
+        source = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9)
+        path = self.save(source)
+        convert.convert("model.onnx")
+        values = np.random.default_rng(0).normal(size=shape).astype(np.float32)
+        values[0, 7] = 503
+        expected = ReferenceEvaluator(onnx.load(path)).run(None, {"x": values})[0]
+        actual = ReferenceEvaluator(onnx.load(convert.DEST / "model.onnx")).run(None, {"x": values})[0]
+        np.testing.assert_allclose(actual, expected, atol=0.02)
+
 
 if __name__ == "__main__":
     unittest.main()

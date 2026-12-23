@@ -32,8 +32,13 @@ The conversion batch and the 12 hardware smokes are complete.
   that defect. **A locally patched provider cleared both**, and the other ten were
   clean with and without it. See
   [the provider fix](#local-provider-fix-and-trackdub-retest).
-- SCRFD and 2D106 are the only converted graphs compared with their originals,
-  each on one image. VRAM use was not measured.
+- **The converted Whisper base encoder gave wrong transcripts on TensorRT RTX.** Its
+  layer norms overflow FP16. The converter is now fixed, but 38 of the 87 graphs in
+  `model-cache-fp16` still have the same weakness. See
+  [the overflow](#whisper-fp16-overflow).
+- On 30 s of speech, the provider fix changed no Spleeter, Parakeet or Whisper base
+  output. See [real-speech runs](#real-speech-runs).
+- VRAM use was not measured.
 - No converted variant is qualified for production.
 
 ## Microsoft normalization schema
@@ -227,16 +232,62 @@ bytes, against 9,728 for SCRFD.
   Whisper encoders got 3,000 frames and Sortformer 3,040. Separately, SCRFD FP16 at
   640×640 gave byte-identical outputs with both builds outside Trackdub.
 - Only the listed graphs ran. The DeepFilterNet3 decoders, Spleeter accompaniment and
-  the other Qwen3-TTS graphs were not tested.
-- **No real-speech run finished.** Stage runs on 30 s of speech were started for
-  Parakeet but stopped before transcription, so there is no transcript, separation or
-  diarization comparison yet.
+  the other Qwen3-TTS graphs were not tested in the smokes.
 - Trackdub's normal stages reject these FP16 files because their hashes are pinned.
-  The speech attempts used a private copy of the CLI with changed pins.
+  The speech runs below used a private copy of the CLI with changed pins.
 - One RTX 5070 was used, and the provider is a local build, not an NVIDIA release.
 
 Trackdub still uses NVIDIA's 0.5.1 provider. SCRFD and DeepFilterNet3 FP16 stay blocked
 for TensorRT RTX until NVIDIA fixes the defect or Trackdub ships a patched provider.
+
+#### Real-speech runs
+
+Trackdub's own stages ran on 30 s of English speech (a 6.3 s fixture repeated) with FP16
+graphs and each provider build. Every run below is confirmed on TensorRT RTX by its ORT
+trace. The voice-activity model ran on DirectML and the Parakeet feature extractor on CPU.
+
+| Stage | Unmodified and patched provider | Compared with full precision |
+|---|---|---|
+| Spleeter separation | byte-identical stems | at most 77 of 32,768 steps from FP32 on TensorRT RTX |
+| Parakeet TDT 0.6B v3 | identical text and timing | 81 words against 83; differs by a repeated "We will" at a segment join |
+| Whisper base, first conversion | identical text and timing, **both wrong** | unrelated text: "I'm going to be a little bit of the way" |
+| Whisper base, fixed conversion | patched provider only | identical text and timing to FP32 on TensorRT RTX |
+
+- The provider fix neither helps nor harms these stages. None of them hit the
+  allocation defect in the smokes, and SCRFD and DeepFilterNet3 were not run on real media.
+- **Sortformer FP16 was not tested.** The stage stopped before inference, with either
+  provider, reporting its voice-activity model as not cached although the file was present.
+  The cause was not investigated.
+- The first attempts are excluded: they reported success but had fallen back to DirectML,
+  because the isolated test profile had no TensorRT RTX license acceptance.
+- The clip repeats one sentence group, so this is a sanity check, not an accuracy benchmark.
+  Stage times are not reported because other work was using the machine.
+
+#### Whisper FP16 overflow
+
+The Whisper exports spell out layer normalization as separate steps, including squaring
+each centered activation. In Whisper base, activations reach about 503 after the fourth
+encoder layer. Their squares, about 253,000, exceed FP16's maximum of 65,504. On TensorRT RTX,
+22 or 23 values became infinite in each of the last five layer norms.
+
+| Whisper base encoder, against FP32 on CPU | Largest difference | Correlation |
+|---|---:|---:|
+| First conversion on CPU | 0.15 | 1.00000 |
+| First conversion on TensorRT RTX | 11.96 | 0.82682 |
+| Fixed conversion on TensorRT RTX | 1.23 | 0.99998 |
+
+**CPU checks hide this defect**, as did the smokes, which discard outputs. DirectML also
+transcribed the first conversion correctly. The FP16 decoder was accurate on TensorRT RTX.
+
+`convert.py` now computes the square, mean, epsilon and square root in FP32. It inserts the
+casts itself because the conversion library's `node_block_list` silently skips tensors that
+have no `value_info`, as in these exports. A regression test covers it.
+
+**The existing files are not regenerated.** Of the 87 graphs in `model-cache-fp16`, 38 compute
+this variance in FP16: all Whisper sizes, nine OPUS encoders, 16 Qwen3-TTS graphs, the
+CosyVoice speech tokenizer, the Qwen forced aligner and Wav2Vec2. Wav2Vec2 was already FP16 when
+downloaded. Overflow was measured only in the Whisper base encoder; the others are at risk, not
+known to fail. The scan does not cover fused normalization operators or subgraphs.
 
 #### SCRFD timing
 
@@ -390,9 +441,11 @@ Provider builds, Trackdub smoke logs and test scripts for the provider fix:
 
 The last four folders are not copied into this repository. The
 [provider-fix smoke results](evidence/windows-fp16-conversion-2026-12-23/provider-fix-smokes.json)
-are. `smoke-summary.json` covers only the synchronous-allocator runs, so it does not
+and [real-speech results](evidence/windows-fp16-conversion-2026-12-23/provider-fix-speech.json),
+which list the 38 graphs, are. `smoke-summary.json` covers only the synchronous-allocator runs, so it does not
 show the default-allocator SCRFD failures or 2D106 passes.
 
 [Conversion results](evidence/windows-fp16-conversion-2026-12-23/summary.json)
 and [smoke results](evidence/windows-fp16-conversion-2026-12-23/smoke-summary.json)
-are final; both have `complete: true`.
+are final; both have `complete: true`. They describe the graphs made before the layer norm fix
+to `convert.py`.

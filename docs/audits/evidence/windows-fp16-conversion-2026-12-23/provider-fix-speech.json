@@ -1,0 +1,347 @@
+{
+  "date": "2026-12-23",
+  "clip": "30 s English speech, 6.337 s fixture repeated",
+  "gpu": "RTX 5070",
+  "onnxRuntime": "1.30.1",
+  "allocator": "default",
+  "tensorRtRtx": {
+    "spleeterFp16": {
+      "unmodified": {
+        "exitCode": 0,
+        "providerEvents": {
+          "vocals.onnx": {
+            "NvTensorRTRTX": 3
+          },
+          "accompaniment.onnx": {
+            "NvTensorRTRTX": 3
+          }
+        },
+        "stemSha256": {
+          "vocals": "befc0b76917a185cdbd49bb234687a485953758f7f88c3c8881af663318b6224",
+          "music": "98bb91eaa6092a4a4d27e7fe8366c678884d0c9ca808c1718a9a336bc4b637b7",
+          "ambiance": "98bb91eaa6092a4a4d27e7fe8366c678884d0c9ca808c1718a9a336bc4b637b7"
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "providerEvents": {
+          "vocals.onnx": {
+            "NvTensorRTRTX": 3
+          },
+          "accompaniment.onnx": {
+            "NvTensorRTRTX": 3
+          }
+        },
+        "stemSha256": {
+          "vocals": "befc0b76917a185cdbd49bb234687a485953758f7f88c3c8881af663318b6224",
+          "music": "98bb91eaa6092a4a4d27e7fe8366c678884d0c9ca808c1718a9a336bc4b637b7",
+          "ambiance": "98bb91eaa6092a4a4d27e7fe8366c678884d0c9ca808c1718a9a336bc4b637b7"
+        }
+      },
+      "maxSampleDifference16Bit": {
+        "unmodifiedVsPatched": 0,
+        "patchedVsFp32TensorRt": 77,
+        "patchedVsFp32Cpu": 81
+      }
+    },
+    "parakeetFp16": {
+      "unmodified": {
+        "exitCode": 0,
+        "providerEvents": {
+          "model_fp16.onnx": {
+            "Dml": 52192,
+            "CPU": 6524
+          },
+          "nemo128.onnx": {
+            "CPU": 385
+          },
+          "decoder_joint-model.onnx": {
+            "NvTensorRTRTX": 246
+          },
+          "encoder-model.onnx": {
+            "NvTensorRTRTX": 11
+          }
+        },
+        "segments": [
+          "The train leaves at noon. Please.",
+          "bring the blue bag. We",
+          "will meet near the station.",
+          "The train leaves at noon. Please",
+          "bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please",
+          "bring the blue bag.",
+          "We will meet near the station.",
+          "train leaves at noon. Please bring the blue bag. We will",
+          "We will meet near the station. The train leaves at noon. Please bring the blue bag. We will meet the bag."
+        ],
+        "words": 81,
+        "wordsWithZeroConfidence": 0
+      },
+      "patched": {
+        "exitCode": 0,
+        "providerEvents": {
+          "model_fp16.onnx": {
+            "Dml": 52192,
+            "CPU": 6524
+          },
+          "decoder_joint-model.onnx": {
+            "NvTensorRTRTX": 246
+          },
+          "encoder-model.onnx": {
+            "NvTensorRTRTX": 11
+          },
+          "nemo128.onnx": {
+            "CPU": 385
+          }
+        },
+        "segments": [
+          "The train leaves at noon. Please.",
+          "bring the blue bag. We",
+          "will meet near the station.",
+          "The train leaves at noon. Please",
+          "bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please",
+          "bring the blue bag.",
+          "We will meet near the station.",
+          "train leaves at noon. Please bring the blue bag. We will",
+          "We will meet near the station. The train leaves at noon. Please bring the blue bag. We will meet the bag."
+        ],
+        "words": 81,
+        "wordsWithZeroConfidence": 0
+      },
+      "transcriptAndTimingIdentical": true
+    },
+    "whisperBaseFp16": {
+      "unmodified": {
+        "exitCode": 0,
+        "providerEvents": {
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 13
+          },
+          "model_fp16.onnx": {
+            "Dml": 52192,
+            "CPU": 6524
+          },
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 160
+          }
+        },
+        "segments": [
+          "I'm going to be a little bit of the way",
+          "And I think I think",
+          "And I think I think",
+          "I'm not going to be a little bit of the way",
+          "And I think I think",
+          "And I think I think",
+          "I'm.",
+          "I'm going to be a little bit of the way",
+          "And I think I think",
+          "I",
+          "I'm not going to be a little bit of the way"
+        ],
+        "words": 69,
+        "wordsWithZeroConfidence": 67
+      },
+      "patched": {
+        "exitCode": 0,
+        "providerEvents": {
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 13
+          },
+          "model_fp16.onnx": {
+            "Dml": 52192,
+            "CPU": 6524
+          },
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 160
+          }
+        },
+        "segments": [
+          "I'm going to be a little bit of the way",
+          "And I think I think",
+          "And I think I think",
+          "I'm not going to be a little bit of the way",
+          "And I think I think",
+          "And I think I think",
+          "I'm.",
+          "I'm going to be a little bit of the way",
+          "And I think I think",
+          "I",
+          "I'm not going to be a little bit of the way"
+        ],
+        "words": 69,
+        "wordsWithZeroConfidence": 67
+      },
+      "transcriptAndTimingIdentical": true
+    }
+  },
+  "references": {
+    "parakeetFp32TensorRt": {
+      "segments": [
+        "The train leaves at noon. Please.",
+        "bring the blue bag. We",
+        "will meet near the station.",
+        "The train leaves at noon. Please",
+        "bring the blue bag. We will",
+        "We will meet near the station.",
+        "train leaves at noon. Please bring the blue bag. We will",
+        "We will meet near the station.",
+        "train leaves at noon. Please bring the blue bag. We will",
+        "We will meet near the station. The train leaves at noon. Please bring the blue bag. We will meet the bag."
+      ],
+      "words": 83,
+      "wordsWithZeroConfidence": 0
+    },
+    "whisperBaseFp16DirectMl": {
+      "exitCode": 0,
+      "providerEvents": {
+        "model_fp16.onnx": {
+          "Dml": 52192,
+          "CPU": 6524
+        },
+        "encoder_model.onnx": {
+          "Dml": 2535,
+          "CPU": 780
+        },
+        "decoder_model.onnx": {
+          "Dml": 40180,
+          "CPU": 16856
+        }
+      },
+      "segments": [
+        "train leave at noon.",
+        "Please bring the blue bag.",
+        "we will meet near a station.",
+        "train leave at noon",
+        "Please bring the blue bag.",
+        "We will meet near a station.",
+        "A train leave at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "A train leaves at noon. Please bring the blue bag.",
+        "We will meet near the station. The train leaves at noon. Please bring the blue bag."
+      ],
+      "words": 72,
+      "wordsWithZeroConfidence": 0
+    },
+    "whisperBaseFp32TensorRtUnmodified": {
+      "exitCode": 0,
+      "providerEvents": {
+        "model_fp16.onnx": {
+          "Dml": 52192,
+          "CPU": 6524
+        },
+        "encoder_model.onnx": {
+          "NvTensorRTRTX": 13
+        },
+        "decoder_model.onnx": {
+          "NvTensorRTRTX": 98
+        }
+      },
+      "segments": [
+        "train leave at noon.",
+        "Please bring the blue bag.",
+        "we will meet near a station.",
+        "train leave at noon",
+        "Please bring the blue bag.",
+        "We will meet near a station.",
+        "A train leave at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "A train leaves at noon. Please bring the blue bag.",
+        "We will meet near the station. The train leaves at noon. Please bring the blue bag."
+      ],
+      "words": 72,
+      "wordsWithZeroConfidence": 0
+    }
+  },
+  "sortformerFp16": {
+    "result": "not tested",
+    "reason": "the stage failed before inference: voice-activity model reported as not cached"
+  },
+  "whisperEncoderOverflow": {
+    "reference": "original FP32 encoder on CPU, first 6.3 s of the clip",
+    "tensorRtRtx": {
+      "rebuiltEncoder": "nan=0 max|ref|=23.37 max|out|=23.38 maxdiff=1.232 corr=0.99998",
+      "rebuiltDecoder": "nan=0 max|ref|=34.2 max|out|=34.19 maxdiff=0.0402 corr=1.00000",
+      "firstConversionEncoderOnCpu": "nan=0 max|ref|=23.37 max|out|=23.37 maxdiff=0.1462 corr=1.00000",
+      "firstConversionEncoder": "nan=0 max|ref|=23.37 max|out|=22.06 maxdiff=11.96 corr=0.82682"
+    },
+    "trackdubStageWithRebuiltModels": {
+      "exitCode": 0,
+      "providerEvents": {
+        "encoder_model.onnx": {
+          "NvTensorRTRTX": 13
+        },
+        "decoder_model.onnx": {
+          "NvTensorRTRTX": 98
+        },
+        "model_fp16.onnx": {
+          "Dml": 52192,
+          "CPU": 6524
+        }
+      },
+      "segments": [
+        "train leave at noon.",
+        "Please bring the blue bag.",
+        "we will meet near a station.",
+        "train leave at noon",
+        "Please bring the blue bag.",
+        "We will meet near a station.",
+        "A train leave at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "A train leaves at noon. Please bring the blue bag.",
+        "We will meet near the station. The train leaves at noon. Please bring the blue bag."
+      ],
+      "words": 72,
+      "wordsWithZeroConfidence": 0
+    },
+    "transcriptAndTimingMatchFp32TensorRt": true
+  },
+  "graphsComputingVarianceInFp16": {
+    "scanned": 87,
+    "matches": {
+      "Xenova/opus-mt-es-de/onnx/encoder_model.onnx": 12,
+      "Xenova/opus-mt-es-fr/onnx/encoder_model.onnx": 12,
+      "Xenova/opus-mt-es-it/onnx/encoder_model.onnx": 12,
+      "Xenova/whisper-large-v3/onnx/decoder_model.onnx": 97,
+      "Xenova/whisper-large-v3/onnx/encoder_model.onnx": 65,
+      "Xenova/whisper-medium/onnx/decoder_model.onnx": 73,
+      "Xenova/whisper-medium/onnx/encoder_model.onnx": 49,
+      "onnx-community/opus-mt-en-ROMANCE/onnx/encoder_model.onnx": 12,
+      "onnx-community/opus-mt-en-de/onnx/encoder_model.onnx": 12,
+      "onnx-community/opus-mt-en-es/onnx/encoder_model.onnx": 12,
+      "onnx-community/opus-mt-en-fr/onnx/encoder_model.onnx": 12,
+      "onnx-community/opus-mt-en-it/onnx/encoder_model.onnx": 12,
+      "onnx-community/opus-mt-es-en/onnx/encoder_model.onnx": 12,
+      "onnx-community/whisper-base/onnx/decoder_model.onnx": 19,
+      "onnx-community/whisper-base/onnx/encoder_model.onnx": 13,
+      "onnx-community/whisper-small/onnx/decoder_model.onnx": 37,
+      "onnx-community/whisper-small/onnx/encoder_model.onnx": 25,
+      "onnx-community/whisper-tiny/onnx/decoder_model.onnx": 13,
+      "onnx-community/whisper-tiny/onnx/encoder_model.onnx": 9,
+      "qwen3-forced-aligner-0.6b-q4-onnx/onnx/model_q4.onnx": 113,
+      "tonythethompson/CosyVoice-300M-ONNX/speech_tokenizer_v1.onnx": 12,
+      "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/code_predictor.onnx": 21,
+      "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/talker_decode.onnx": 113,
+      "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/talker_prefill.onnx": 113,
+      "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/vocoder.onnx": 17,
+      "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/code_predictor.onnx": 21,
+      "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/talker_decode.onnx": 113,
+      "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/talker_prefill.onnx": 113,
+      "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/vocoder.onnx": 17,
+      "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/code_predictor.onnx": 21,
+      "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/talker_decode.onnx": 113,
+      "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/talker_prefill.onnx": 113,
+      "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/vocoder.onnx": 17,
+      "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/code_predictor.onnx": 21,
+      "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/talker_decode.onnx": 113,
+      "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/talker_prefill.onnx": 113,
+      "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/vocoder.onnx": 17,
+      "wav2vec2-lv60-espeak-cv-ft-onnx/onnx/model_fp16.onnx": 57
+    }
+  }
+}
