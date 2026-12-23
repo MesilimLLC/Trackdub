@@ -1,0 +1,3600 @@
+[
+  {
+    "path": "ByteDance\\LatentSync-1.6\\unet.onnx",
+    "graphBytes": 6803658,
+    "tensorCounts": {
+      "FLOAT": 1578,
+      "INT64": 6177
+    },
+    "elementCounts": {
+      "FLOAT": 1267159166,
+      "INT64": 6339
+    },
+    "externalLocations": [
+      "onnx__Add_23252",
+      "onnx__Add_23254",
+      "onnx__Add_23272",
+      "onnx__Add_23298",
+      "onnx__Add_23300",
+      "onnx__Add_23302",
+      "onnx__Add_23320",
+      "onnx__Add_23346",
+      "onnx__Add_23348",
+      "onnx__Add_23350",
+      "onnx__Add_23376",
+      "onnx__Add_23378",
+      "onnx__Add_23380",
+      "onnx__Add_23406",
+      "onnx__Add_23408",
+      "onnx__Add_23410",
+      "onnx__Add_23428",
+      "onnx__Add_23430",
+      "onnx__Add_23432",
+      "onnx__Add_23434",
+      "onnx__Add_23436",
+      "onnx__Add_23462",
+      "onnx__Add_23464",
+      "onnx__Add_23466",
+      "onnx__Add_23492",
+      "onnx__Add_23494",
+      "onnx__Add_23496",
+      "onnx__Add_23523",
+      "onnx__Add_23525",
+      "onnx__Add_23527",
+      "onnx__Add_23545",
+      "onnx__Add_23571",
+      "onnx__Add_23573",
+      "onnx__Add_23575",
+      "onnx__Add_23593",
+      "onnx__Add_23619",
+      "onnx__Add_23621",
+      "onnx__Add_23623",
+      "onnx__Add_23641",
+      "onnx__Add_23668",
+      "onnx__Add_23716",
+      "onnx__MatMul_23063",
+      "onnx__MatMul_23065",
+      "onnx__MatMul_23066",
+      "onnx__MatMul_23069",
+      "onnx__MatMul_23070",
+      "onnx__MatMul_23072",
+      "onnx__MatMul_23073",
+      "onnx__MatMul_23076",
+      "onnx__MatMul_23077",
+      "onnx__MatMul_23078",
+      "onnx__MatMul_23081",
+      "onnx__MatMul_23085",
+      "onnx__MatMul_23087",
+      "onnx__MatMul_23088",
+      "onnx__MatMul_23091",
+      "onnx__MatMul_23095",
+      "onnx__MatMul_23097",
+      "onnx__MatMul_23098",
+      "onnx__MatMul_23101",
+      "onnx__MatMul_23102",
+      "onnx__MatMul_23103",
+      "onnx__MatMul_23104",
+      "onnx__MatMul_23111",
+      "onnx__MatMul_23113",
+      "onnx__MatMul_23114",
+      "onnx__MatMul_23117",
+      "onnx__MatMul_23118",
+      "onnx__MatMul_23120",
+      "onnx__MatMul_23121",
+      "onnx__MatMul_23124",
+      "onnx__MatMul_23125",
+      "onnx__MatMul_23126",
+      "onnx__MatMul_23129",
+      "onnx__MatMul_23133",
+      "onnx__MatMul_23135",
+      "onnx__MatMul_23136",
+      "onnx__MatMul_23139",
+      "onnx__MatMul_23143",
+      "onnx__MatMul_23145",
+      "onnx__MatMul_23146",
+      "onnx__MatMul_23149",
+      "onnx__MatMul_23150",
+      "onnx__MatMul_23151",
+      "onnx__MatMul_23152",
+      "onnx__MatMul_23159",
+      "onnx__MatMul_23161",
+      "onnx__MatMul_23162",
+      "onnx__MatMul_23165",
+      "onnx__MatMul_23166",
+      "onnx__MatMul_23168",
+      "onnx__MatMul_23169",
+      "onnx__MatMul_23172",
+      "onnx__MatMul_23173",
+      "onnx__MatMul_23174",
+      "onnx__MatMul_23177",
+      "onnx__MatMul_23181",
+      "onnx__MatMul_23183",
+      "onnx__MatMul_23184",
+      "onnx__MatMul_23187",
+      "onnx__MatMul_23191",
+      "onnx__MatMul_23193",
+      "onnx__MatMul_23194",
+      "onnx__MatMul_23197",
+      "onnx__MatMul_23198",
+      "onnx__MatMul_23199",
+      "onnx__MatMul_23200",
+      "onnx__MatMul_23207",
+      "onnx__MatMul_23209",
+      "onnx__MatMul_23210",
+      "onnx__MatMul_23213",
+      "onnx__MatMul_23214",
+      "onnx__MatMul_23216",
+      "onnx__MatMul_23217",
+      "onnx__MatMul_23220",
+      "onnx__MatMul_23221",
+      "onnx__MatMul_23222",
+      "onnx__MatMul_23225",
+      "onnx__MatMul_23229",
+      "onnx__MatMul_23231",
+      "onnx__MatMul_23232",
+      "onnx__MatMul_23235",
+      "onnx__MatMul_23239",
+      "onnx__MatMul_23241",
+      "onnx__MatMul_23242",
+      "onnx__MatMul_23245",
+      "onnx__MatMul_23246",
+      "onnx__MatMul_23247",
+      "onnx__MatMul_23248",
+      "onnx__MatMul_23255",
+      "onnx__MatMul_23257",
+      "onnx__MatMul_23258",
+      "onnx__MatMul_23261",
+      "onnx__MatMul_23262",
+      "onnx__MatMul_23264",
+      "onnx__MatMul_23265",
+      "onnx__MatMul_23268",
+      "onnx__MatMul_23269",
+      "onnx__MatMul_23270",
+      "onnx__MatMul_23273",
+      "onnx__MatMul_23277",
+      "onnx__MatMul_23279",
+      "onnx__MatMul_23280",
+      "onnx__MatMul_23283",
+      "onnx__MatMul_23287",
+      "onnx__MatMul_23289",
+      "onnx__MatMul_23290",
+      "onnx__MatMul_23293",
+      "onnx__MatMul_23294",
+      "onnx__MatMul_23295",
+      "onnx__MatMul_23296",
+      "onnx__MatMul_23303",
+      "onnx__MatMul_23305",
+      "onnx__MatMul_23306",
+      "onnx__MatMul_23309",
+      "onnx__MatMul_23310",
+      "onnx__MatMul_23312",
+      "onnx__MatMul_23313",
+      "onnx__MatMul_23316",
+      "onnx__MatMul_23317",
+      "onnx__MatMul_23318",
+      "onnx__MatMul_23321",
+      "onnx__MatMul_23325",
+      "onnx__MatMul_23327",
+      "onnx__MatMul_23328",
+      "onnx__MatMul_23331",
+      "onnx__MatMul_23335",
+      "onnx__MatMul_23337",
+      "onnx__MatMul_23338",
+      "onnx__MatMul_23341",
+      "onnx__MatMul_23342",
+      "onnx__MatMul_23343",
+      "onnx__MatMul_23344",
+      "onnx__MatMul_23351",
+      "onnx__MatMul_23355",
+      "onnx__MatMul_23357",
+      "onnx__MatMul_23358",
+      "onnx__MatMul_23361",
+      "onnx__MatMul_23365",
+      "onnx__MatMul_23367",
+      "onnx__MatMul_23368",
+      "onnx__MatMul_23371",
+      "onnx__MatMul_23372",
+      "onnx__MatMul_23373",
+      "onnx__MatMul_23374",
+      "onnx__MatMul_23381",
+      "onnx__MatMul_23385",
+      "onnx__MatMul_23387",
+      "onnx__MatMul_23388",
+      "onnx__MatMul_23391",
+      "onnx__MatMul_23395",
+      "onnx__MatMul_23397",
+      "onnx__MatMul_23398",
+      "onnx__MatMul_23401",
+      "onnx__MatMul_23402",
+      "onnx__MatMul_23403",
+      "onnx__MatMul_23404",
+      "onnx__MatMul_23411",
+      "onnx__MatMul_23413",
+      "onnx__MatMul_23414",
+      "onnx__MatMul_23417",
+      "onnx__MatMul_23418",
+      "onnx__MatMul_23420",
+      "onnx__MatMul_23421",
+      "onnx__MatMul_23424",
+      "onnx__MatMul_23425",
+      "onnx__MatMul_23426",
+      "onnx__MatMul_23437",
+      "onnx__MatMul_23441",
+      "onnx__MatMul_23443",
+      "onnx__MatMul_23444",
+      "onnx__MatMul_23447",
+      "onnx__MatMul_23451",
+      "onnx__MatMul_23453",
+      "onnx__MatMul_23454",
+      "onnx__MatMul_23457",
+      "onnx__MatMul_23458",
+      "onnx__MatMul_23459",
+      "onnx__MatMul_23460",
+      "onnx__MatMul_23467",
+      "onnx__MatMul_23471",
+      "onnx__MatMul_23473",
+      "onnx__MatMul_23474",
+      "onnx__MatMul_23477",
+      "onnx__MatMul_23481",
+      "onnx__MatMul_23483",
+      "onnx__MatMul_23484",
+      "onnx__MatMul_23487",
+      "onnx__MatMul_23488",
+      "onnx__MatMul_23489",
+      "onnx__MatMul_23490",
+      "onnx__MatMul_23497",
+      "onnx__MatMul_23501",
+      "onnx__MatMul_23503",
+      "onnx__MatMul_23504",
+      "onnx__MatMul_23507",
+      "onnx__MatMul_23511",
+      "onnx__MatMul_23513",
+      "onnx__MatMul_23514",
+      "onnx__MatMul_23517",
+      "onnx__MatMul_23518",
+      "onnx__MatMul_23519",
+      "onnx__MatMul_23520",
+      "onnx__MatMul_23528",
+      "onnx__MatMul_23530",
+      "onnx__MatMul_23531",
+      "onnx__MatMul_23534",
+      "onnx__MatMul_23535",
+      "onnx__MatMul_23537",
+      "onnx__MatMul_23538",
+      "onnx__MatMul_23541",
+      "onnx__MatMul_23542",
+      "onnx__MatMul_23543",
+      "onnx__MatMul_23546",
+      "onnx__MatMul_23550",
+      "onnx__MatMul_23552",
+      "onnx__MatMul_23553",
+      "onnx__MatMul_23556",
+      "onnx__MatMul_23560",
+      "onnx__MatMul_23562",
+      "onnx__MatMul_23563",
+      "onnx__MatMul_23566",
+      "onnx__MatMul_23567",
+      "onnx__MatMul_23568",
+      "onnx__MatMul_23569",
+      "onnx__MatMul_23576",
+      "onnx__MatMul_23578",
+      "onnx__MatMul_23579",
+      "onnx__MatMul_23582",
+      "onnx__MatMul_23583",
+      "onnx__MatMul_23585",
+      "onnx__MatMul_23586",
+      "onnx__MatMul_23589",
+      "onnx__MatMul_23590",
+      "onnx__MatMul_23591",
+      "onnx__MatMul_23594",
+      "onnx__MatMul_23598",
+      "onnx__MatMul_23600",
+      "onnx__MatMul_23601",
+      "onnx__MatMul_23604",
+      "onnx__MatMul_23608",
+      "onnx__MatMul_23610",
+      "onnx__MatMul_23611",
+      "onnx__MatMul_23614",
+      "onnx__MatMul_23615",
+      "onnx__MatMul_23616",
+      "onnx__MatMul_23617",
+      "onnx__MatMul_23624",
+      "onnx__MatMul_23626",
+      "onnx__MatMul_23627",
+      "onnx__MatMul_23630",
+      "onnx__MatMul_23631",
+      "onnx__MatMul_23633",
+      "onnx__MatMul_23634",
+      "onnx__MatMul_23637",
+      "onnx__MatMul_23638",
+      "onnx__MatMul_23639",
+      "onnx__MatMul_23642",
+      "onnx__MatMul_23646",
+      "onnx__MatMul_23648",
+      "onnx__MatMul_23649",
+      "onnx__MatMul_23652",
+      "onnx__MatMul_23656",
+      "onnx__MatMul_23658",
+      "onnx__MatMul_23659",
+      "onnx__MatMul_23662",
+      "onnx__MatMul_23663",
+      "onnx__MatMul_23664",
+      "onnx__MatMul_23665",
+      "onnx__MatMul_23673",
+      "onnx__MatMul_23675",
+      "onnx__MatMul_23676",
+      "onnx__MatMul_23679",
+      "onnx__MatMul_23680",
+      "onnx__MatMul_23682",
+      "onnx__MatMul_23683",
+      "onnx__MatMul_23686",
+      "onnx__MatMul_23687",
+      "onnx__MatMul_23688",
+      "onnx__MatMul_23691",
+      "onnx__MatMul_23695",
+      "onnx__MatMul_23697",
+      "onnx__MatMul_23698",
+      "onnx__MatMul_23701",
+      "onnx__MatMul_23705",
+      "onnx__MatMul_23707",
+      "onnx__MatMul_23708",
+      "onnx__MatMul_23711",
+      "onnx__MatMul_23712",
+      "onnx__MatMul_23713",
+      "onnx__MatMul_23714",
+      "onnx__MatMul_23721",
+      "onnx__MatMul_23723",
+      "onnx__MatMul_23724",
+      "onnx__MatMul_23727",
+      "onnx__MatMul_23728",
+      "onnx__MatMul_23730",
+      "onnx__MatMul_23731",
+      "onnx__MatMul_23734",
+      "onnx__MatMul_23735",
+      "onnx__MatMul_23736",
+      "onnx__MatMul_23739",
+      "onnx__MatMul_23743",
+      "onnx__MatMul_23745",
+      "onnx__MatMul_23746",
+      "onnx__MatMul_23749",
+      "onnx__MatMul_23753",
+      "onnx__MatMul_23755",
+      "onnx__MatMul_23756",
+      "onnx__MatMul_23759",
+      "onnx__MatMul_23760",
+      "onnx__MatMul_23761",
+      "onnx__MatMul_23762",
+      "onnx__MatMul_23769",
+      "onnx__MatMul_23771",
+      "onnx__MatMul_23772",
+      "onnx__MatMul_23775",
+      "onnx__MatMul_23776",
+      "onnx__MatMul_23778",
+      "onnx__MatMul_23779",
+      "onnx__MatMul_23782",
+      "onnx__MatMul_23783",
+      "onnx__MatMul_23784",
+      "onnx__MatMul_23787",
+      "onnx__MatMul_23791",
+      "onnx__MatMul_23793",
+      "onnx__MatMul_23794",
+      "onnx__MatMul_23797",
+      "onnx__MatMul_23801",
+      "onnx__MatMul_23803",
+      "onnx__MatMul_23804",
+      "onnx__MatMul_23807",
+      "onnx__MatMul_23808",
+      "onnx__MatMul_23809",
+      "onnx__MatMul_23810",
+      "onnx__MatMul_23818",
+      "onnx__MatMul_23820",
+      "onnx__MatMul_23821",
+      "onnx__MatMul_23824",
+      "onnx__MatMul_23825",
+      "onnx__MatMul_23827",
+      "onnx__MatMul_23828",
+      "onnx__MatMul_23831",
+      "onnx__MatMul_23832",
+      "onnx__MatMul_23833",
+      "onnx__MatMul_23836",
+      "onnx__MatMul_23840",
+      "onnx__MatMul_23842",
+      "onnx__MatMul_23843",
+      "onnx__MatMul_23846",
+      "onnx__MatMul_23850",
+      "onnx__MatMul_23852",
+      "onnx__MatMul_23853",
+      "onnx__MatMul_23856",
+      "onnx__MatMul_23857",
+      "onnx__MatMul_23858",
+      "onnx__MatMul_23859",
+      "onnx__MatMul_23866",
+      "onnx__MatMul_23868",
+      "onnx__MatMul_23869",
+      "onnx__MatMul_23872",
+      "onnx__MatMul_23873",
+      "onnx__MatMul_23875",
+      "onnx__MatMul_23876",
+      "onnx__MatMul_23879",
+      "onnx__MatMul_23880",
+      "onnx__MatMul_23881",
+      "onnx__MatMul_23884",
+      "onnx__MatMul_23888",
+      "onnx__MatMul_23890",
+      "onnx__MatMul_23891",
+      "onnx__MatMul_23894",
+      "onnx__MatMul_23898",
+      "onnx__MatMul_23900",
+      "onnx__MatMul_23901",
+      "onnx__MatMul_23904",
+      "onnx__MatMul_23905",
+      "onnx__MatMul_23906",
+      "onnx__MatMul_23907",
+      "onnx__MatMul_23914",
+      "onnx__MatMul_23916",
+      "onnx__MatMul_23917",
+      "onnx__MatMul_23920",
+      "onnx__MatMul_23921",
+      "onnx__MatMul_23923",
+      "onnx__MatMul_23924",
+      "onnx__MatMul_23927",
+      "onnx__MatMul_23928",
+      "onnx__MatMul_23929",
+      "onnx__MatMul_23932",
+      "onnx__MatMul_23936",
+      "onnx__MatMul_23938",
+      "onnx__MatMul_23939",
+      "onnx__MatMul_23942",
+      "onnx__MatMul_23946",
+      "onnx__MatMul_23948",
+      "onnx__MatMul_23949",
+      "onnx__MatMul_23952",
+      "onnx__MatMul_23953",
+      "onnx__MatMul_23954",
+      "onnx__MatMul_23955",
+      "onnx__Mul_23251",
+      "onnx__Mul_23253",
+      "onnx__Mul_23271",
+      "onnx__Mul_23297",
+      "onnx__Mul_23299",
+      "onnx__Mul_23301",
+      "onnx__Mul_23319",
+      "onnx__Mul_23345",
+      "onnx__Mul_23347",
+      "onnx__Mul_23349",
+      "onnx__Mul_23375",
+      "onnx__Mul_23377",
+      "onnx__Mul_23379",
+      "onnx__Mul_23405",
+      "onnx__Mul_23407",
+      "onnx__Mul_23409",
+      "onnx__Mul_23427",
+      "onnx__Mul_23429",
+      "onnx__Mul_23431",
+      "onnx__Mul_23433",
+      "onnx__Mul_23435",
+      "onnx__Mul_23461",
+      "onnx__Mul_23463",
+      "onnx__Mul_23465",
+      "onnx__Mul_23491",
+      "onnx__Mul_23493",
+      "onnx__Mul_23495",
+      "onnx__Mul_23522",
+      "onnx__Mul_23524",
+      "onnx__Mul_23526",
+      "onnx__Mul_23544",
+      "onnx__Mul_23570",
+      "onnx__Mul_23572",
+      "onnx__Mul_23574",
+      "onnx__Mul_23592",
+      "onnx__Mul_23618",
+      "onnx__Mul_23620",
+      "onnx__Mul_23622",
+      "onnx__Mul_23640",
+      "onnx__Mul_23667",
+      "onnx__Mul_23715",
+      "unet.conv_in.weight",
+      "unet.conv_out.weight",
+      "unet.down_blocks.0.attentions.0.proj_in.weight",
+      "unet.down_blocks.0.attentions.0.proj_out.weight",
+      "unet.down_blocks.0.attentions.0.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.0.attentions.1.proj_in.weight",
+      "unet.down_blocks.0.attentions.1.proj_out.weight",
+      "unet.down_blocks.0.attentions.1.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.0.downsamplers.0.conv.weight",
+      "unet.down_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.0.pos_encoder.pe",
+      "unet.down_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.0.resnets.0.conv1.weight",
+      "unet.down_blocks.0.resnets.0.conv2.weight",
+      "unet.down_blocks.0.resnets.0.time_emb_proj.weight",
+      "unet.down_blocks.0.resnets.1.conv1.weight",
+      "unet.down_blocks.0.resnets.1.conv2.weight",
+      "unet.down_blocks.0.resnets.1.time_emb_proj.weight",
+      "unet.down_blocks.1.attentions.0.proj_in.weight",
+      "unet.down_blocks.1.attentions.0.proj_out.weight",
+      "unet.down_blocks.1.attentions.0.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.1.attentions.1.proj_in.weight",
+      "unet.down_blocks.1.attentions.1.proj_out.weight",
+      "unet.down_blocks.1.attentions.1.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.1.downsamplers.0.conv.weight",
+      "unet.down_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.0.pos_encoder.pe",
+      "unet.down_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.1.resnets.0.conv1.weight",
+      "unet.down_blocks.1.resnets.0.conv2.weight",
+      "unet.down_blocks.1.resnets.0.conv_shortcut.weight",
+      "unet.down_blocks.1.resnets.0.time_emb_proj.weight",
+      "unet.down_blocks.1.resnets.1.conv1.weight",
+      "unet.down_blocks.1.resnets.1.conv2.weight",
+      "unet.down_blocks.1.resnets.1.time_emb_proj.weight",
+      "unet.down_blocks.2.attentions.0.proj_in.bias",
+      "unet.down_blocks.2.attentions.0.proj_in.weight",
+      "unet.down_blocks.2.attentions.0.proj_out.bias",
+      "unet.down_blocks.2.attentions.0.proj_out.weight",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.attn1.to_out.0.bias",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.attn2.to_out.0.bias",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.ff.net.2.bias",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.norm1.bias",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.norm1.weight",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.norm2.bias",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.norm2.weight",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.norm3.bias",
+      "unet.down_blocks.2.attentions.0.transformer_blocks.0.norm3.weight",
+      "unet.down_blocks.2.attentions.1.proj_in.bias",
+      "unet.down_blocks.2.attentions.1.proj_in.weight",
+      "unet.down_blocks.2.attentions.1.proj_out.bias",
+      "unet.down_blocks.2.attentions.1.proj_out.weight",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.attn1.to_out.0.bias",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.attn2.to_out.0.bias",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.ff.net.2.bias",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.norm1.bias",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.norm1.weight",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.norm2.bias",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.norm2.weight",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.norm3.bias",
+      "unet.down_blocks.2.attentions.1.transformer_blocks.0.norm3.weight",
+      "unet.down_blocks.2.downsamplers.0.conv.bias",
+      "unet.down_blocks.2.downsamplers.0.conv.weight",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.proj_in.bias",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.proj_out.bias",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.0.pos_encoder.pe",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.down_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.proj_in.bias",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.proj_out.bias",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.down_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.down_blocks.2.resnets.0.conv1.bias",
+      "unet.down_blocks.2.resnets.0.conv1.weight",
+      "unet.down_blocks.2.resnets.0.conv2.bias",
+      "unet.down_blocks.2.resnets.0.conv2.weight",
+      "unet.down_blocks.2.resnets.0.conv_shortcut.bias",
+      "unet.down_blocks.2.resnets.0.conv_shortcut.weight",
+      "unet.down_blocks.2.resnets.0.time_emb_proj.bias",
+      "unet.down_blocks.2.resnets.0.time_emb_proj.weight",
+      "unet.down_blocks.2.resnets.1.conv1.bias",
+      "unet.down_blocks.2.resnets.1.conv1.weight",
+      "unet.down_blocks.2.resnets.1.conv2.bias",
+      "unet.down_blocks.2.resnets.1.conv2.weight",
+      "unet.down_blocks.2.resnets.1.time_emb_proj.bias",
+      "unet.down_blocks.2.resnets.1.time_emb_proj.weight",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.proj_in.bias",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.proj_out.bias",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.down_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.proj_in.bias",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.proj_out.bias",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.down_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.down_blocks.3.resnets.0.conv1.bias",
+      "unet.down_blocks.3.resnets.0.conv1.weight",
+      "unet.down_blocks.3.resnets.0.conv2.bias",
+      "unet.down_blocks.3.resnets.0.conv2.weight",
+      "unet.down_blocks.3.resnets.0.time_emb_proj.bias",
+      "unet.down_blocks.3.resnets.0.time_emb_proj.weight",
+      "unet.down_blocks.3.resnets.1.conv1.bias",
+      "unet.down_blocks.3.resnets.1.conv1.weight",
+      "unet.down_blocks.3.resnets.1.conv2.bias",
+      "unet.down_blocks.3.resnets.1.conv2.weight",
+      "unet.down_blocks.3.resnets.1.time_emb_proj.bias",
+      "unet.down_blocks.3.resnets.1.time_emb_proj.weight",
+      "unet.mid_block.attentions.0.proj_in.bias",
+      "unet.mid_block.attentions.0.proj_in.weight",
+      "unet.mid_block.attentions.0.proj_out.bias",
+      "unet.mid_block.attentions.0.proj_out.weight",
+      "unet.mid_block.attentions.0.transformer_blocks.0.attn1.to_out.0.bias",
+      "unet.mid_block.attentions.0.transformer_blocks.0.attn2.to_out.0.bias",
+      "unet.mid_block.attentions.0.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.mid_block.attentions.0.transformer_blocks.0.ff.net.2.bias",
+      "unet.mid_block.attentions.0.transformer_blocks.0.norm1.bias",
+      "unet.mid_block.attentions.0.transformer_blocks.0.norm1.weight",
+      "unet.mid_block.attentions.0.transformer_blocks.0.norm2.bias",
+      "unet.mid_block.attentions.0.transformer_blocks.0.norm2.weight",
+      "unet.mid_block.attentions.0.transformer_blocks.0.norm3.bias",
+      "unet.mid_block.attentions.0.transformer_blocks.0.norm3.weight",
+      "unet.mid_block.resnets.0.conv1.bias",
+      "unet.mid_block.resnets.0.conv1.weight",
+      "unet.mid_block.resnets.0.conv2.bias",
+      "unet.mid_block.resnets.0.conv2.weight",
+      "unet.mid_block.resnets.0.time_emb_proj.bias",
+      "unet.mid_block.resnets.0.time_emb_proj.weight",
+      "unet.mid_block.resnets.1.conv1.bias",
+      "unet.mid_block.resnets.1.conv1.weight",
+      "unet.mid_block.resnets.1.conv2.bias",
+      "unet.mid_block.resnets.1.conv2.weight",
+      "unet.mid_block.resnets.1.time_emb_proj.bias",
+      "unet.mid_block.resnets.1.time_emb_proj.weight",
+      "unet.time_embedding.linear_1.bias",
+      "unet.time_embedding.linear_1.weight",
+      "unet.time_embedding.linear_2.bias",
+      "unet.time_embedding.linear_2.weight",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.proj_in.bias",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.proj_out.bias",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.up_blocks.0.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.proj_in.bias",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.proj_out.bias",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.up_blocks.0.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.proj_in.bias",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.proj_out.bias",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.up_blocks.0.motion_modules.2.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.up_blocks.0.resnets.0.conv1.bias",
+      "unet.up_blocks.0.resnets.0.conv1.weight",
+      "unet.up_blocks.0.resnets.0.conv2.bias",
+      "unet.up_blocks.0.resnets.0.conv2.weight",
+      "unet.up_blocks.0.resnets.0.conv_shortcut.bias",
+      "unet.up_blocks.0.resnets.0.conv_shortcut.weight",
+      "unet.up_blocks.0.resnets.0.time_emb_proj.bias",
+      "unet.up_blocks.0.resnets.0.time_emb_proj.weight",
+      "unet.up_blocks.0.resnets.1.conv1.bias",
+      "unet.up_blocks.0.resnets.1.conv1.weight",
+      "unet.up_blocks.0.resnets.1.conv2.bias",
+      "unet.up_blocks.0.resnets.1.conv2.weight",
+      "unet.up_blocks.0.resnets.1.conv_shortcut.bias",
+      "unet.up_blocks.0.resnets.1.conv_shortcut.weight",
+      "unet.up_blocks.0.resnets.1.time_emb_proj.bias",
+      "unet.up_blocks.0.resnets.1.time_emb_proj.weight",
+      "unet.up_blocks.0.resnets.2.conv1.bias",
+      "unet.up_blocks.0.resnets.2.conv1.weight",
+      "unet.up_blocks.0.resnets.2.conv2.bias",
+      "unet.up_blocks.0.resnets.2.conv2.weight",
+      "unet.up_blocks.0.resnets.2.conv_shortcut.bias",
+      "unet.up_blocks.0.resnets.2.conv_shortcut.weight",
+      "unet.up_blocks.0.resnets.2.time_emb_proj.bias",
+      "unet.up_blocks.0.resnets.2.time_emb_proj.weight",
+      "unet.up_blocks.0.upsamplers.0.conv.bias",
+      "unet.up_blocks.0.upsamplers.0.conv.weight",
+      "unet.up_blocks.1.attentions.0.proj_in.bias",
+      "unet.up_blocks.1.attentions.0.proj_in.weight",
+      "unet.up_blocks.1.attentions.0.proj_out.bias",
+      "unet.up_blocks.1.attentions.0.proj_out.weight",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.attn1.to_out.0.bias",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.attn2.to_out.0.bias",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.ff.net.2.bias",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.norm1.bias",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.norm1.weight",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.norm2.bias",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.norm2.weight",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.norm3.bias",
+      "unet.up_blocks.1.attentions.0.transformer_blocks.0.norm3.weight",
+      "unet.up_blocks.1.attentions.1.proj_in.bias",
+      "unet.up_blocks.1.attentions.1.proj_in.weight",
+      "unet.up_blocks.1.attentions.1.proj_out.bias",
+      "unet.up_blocks.1.attentions.1.proj_out.weight",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.attn1.to_out.0.bias",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.attn2.to_out.0.bias",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.ff.net.2.bias",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.norm1.bias",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.norm1.weight",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.norm2.bias",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.norm2.weight",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.norm3.bias",
+      "unet.up_blocks.1.attentions.1.transformer_blocks.0.norm3.weight",
+      "unet.up_blocks.1.attentions.2.proj_in.bias",
+      "unet.up_blocks.1.attentions.2.proj_in.weight",
+      "unet.up_blocks.1.attentions.2.proj_out.bias",
+      "unet.up_blocks.1.attentions.2.proj_out.weight",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.attn1.to_out.0.bias",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.attn2.to_out.0.bias",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.ff.net.2.bias",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.norm1.bias",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.norm1.weight",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.norm2.bias",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.norm2.weight",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.norm3.bias",
+      "unet.up_blocks.1.attentions.2.transformer_blocks.0.norm3.weight",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.proj_in.bias",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.proj_out.bias",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.up_blocks.1.motion_modules.0.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.proj_in.bias",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.proj_out.bias",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.up_blocks.1.motion_modules.1.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.proj_in.bias",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.proj_out.bias",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.attention_blocks.0.to_out.0.bias",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.attention_blocks.1.to_out.0.bias",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.ff.net.2.bias",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.ff_norm.bias",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.ff_norm.weight",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.norms.0.bias",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.norms.0.weight",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.norms.1.bias",
+      "unet.up_blocks.1.motion_modules.2.temporal_transformer.transformer_blocks.0.norms.1.weight",
+      "unet.up_blocks.1.resnets.0.conv1.bias",
+      "unet.up_blocks.1.resnets.0.conv1.weight",
+      "unet.up_blocks.1.resnets.0.conv2.bias",
+      "unet.up_blocks.1.resnets.0.conv2.weight",
+      "unet.up_blocks.1.resnets.0.conv_shortcut.bias",
+      "unet.up_blocks.1.resnets.0.conv_shortcut.weight",
+      "unet.up_blocks.1.resnets.0.time_emb_proj.bias",
+      "unet.up_blocks.1.resnets.0.time_emb_proj.weight",
+      "unet.up_blocks.1.resnets.1.conv1.bias",
+      "unet.up_blocks.1.resnets.1.conv1.weight",
+      "unet.up_blocks.1.resnets.1.conv2.bias",
+      "unet.up_blocks.1.resnets.1.conv2.weight",
+      "unet.up_blocks.1.resnets.1.conv_shortcut.bias",
+      "unet.up_blocks.1.resnets.1.conv_shortcut.weight",
+      "unet.up_blocks.1.resnets.1.time_emb_proj.bias",
+      "unet.up_blocks.1.resnets.1.time_emb_proj.weight",
+      "unet.up_blocks.1.resnets.2.conv1.bias",
+      "unet.up_blocks.1.resnets.2.conv1.weight",
+      "unet.up_blocks.1.resnets.2.conv2.bias",
+      "unet.up_blocks.1.resnets.2.conv2.weight",
+      "unet.up_blocks.1.resnets.2.conv_shortcut.bias",
+      "unet.up_blocks.1.resnets.2.conv_shortcut.weight",
+      "unet.up_blocks.1.resnets.2.time_emb_proj.bias",
+      "unet.up_blocks.1.resnets.2.time_emb_proj.weight",
+      "unet.up_blocks.1.upsamplers.0.conv.bias",
+      "unet.up_blocks.1.upsamplers.0.conv.weight",
+      "unet.up_blocks.2.attentions.0.proj_in.weight",
+      "unet.up_blocks.2.attentions.0.proj_out.weight",
+      "unet.up_blocks.2.attentions.0.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.2.attentions.1.proj_in.weight",
+      "unet.up_blocks.2.attentions.1.proj_out.weight",
+      "unet.up_blocks.2.attentions.1.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.2.attentions.2.proj_in.weight",
+      "unet.up_blocks.2.attentions.2.proj_out.weight",
+      "unet.up_blocks.2.attentions.2.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.2.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.2.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.2.motion_modules.2.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.2.resnets.0.conv1.weight",
+      "unet.up_blocks.2.resnets.0.conv2.weight",
+      "unet.up_blocks.2.resnets.0.conv_shortcut.weight",
+      "unet.up_blocks.2.resnets.0.time_emb_proj.weight",
+      "unet.up_blocks.2.resnets.1.conv1.weight",
+      "unet.up_blocks.2.resnets.1.conv2.weight",
+      "unet.up_blocks.2.resnets.1.conv_shortcut.weight",
+      "unet.up_blocks.2.resnets.1.time_emb_proj.weight",
+      "unet.up_blocks.2.resnets.2.conv1.weight",
+      "unet.up_blocks.2.resnets.2.conv2.weight",
+      "unet.up_blocks.2.resnets.2.conv_shortcut.weight",
+      "unet.up_blocks.2.resnets.2.time_emb_proj.weight",
+      "unet.up_blocks.2.upsamplers.0.conv.weight",
+      "unet.up_blocks.3.attentions.0.proj_in.weight",
+      "unet.up_blocks.3.attentions.0.proj_out.weight",
+      "unet.up_blocks.3.attentions.0.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.3.attentions.1.proj_in.weight",
+      "unet.up_blocks.3.attentions.1.proj_out.weight",
+      "unet.up_blocks.3.attentions.1.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.3.attentions.2.proj_in.weight",
+      "unet.up_blocks.3.attentions.2.proj_out.weight",
+      "unet.up_blocks.3.attentions.2.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.3.motion_modules.0.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.3.motion_modules.1.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.3.motion_modules.2.temporal_transformer.transformer_blocks.0.ff.net.0.proj.bias",
+      "unet.up_blocks.3.resnets.0.conv1.weight",
+      "unet.up_blocks.3.resnets.0.conv2.weight",
+      "unet.up_blocks.3.resnets.0.conv_shortcut.weight",
+      "unet.up_blocks.3.resnets.0.time_emb_proj.weight",
+      "unet.up_blocks.3.resnets.1.conv1.weight",
+      "unet.up_blocks.3.resnets.1.conv2.weight",
+      "unet.up_blocks.3.resnets.1.conv_shortcut.weight",
+      "unet.up_blocks.3.resnets.1.time_emb_proj.weight",
+      "unet.up_blocks.3.resnets.2.conv1.weight",
+      "unet.up_blocks.3.resnets.2.conv2.weight",
+      "unet.up_blocks.3.resnets.2.conv_shortcut.weight",
+      "unet.up_blocks.3.resnets.2.time_emb_proj.weight"
+    ],
+    "referencedExternalBytes": 5067951360,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 2534318332,
+    "elapsedSeconds": 1.318
+  },
+  {
+    "path": "ByteDance\\LatentSync-1.6\\unet_int8.onnx",
+    "graphBytes": 1278835775,
+    "tensorCounts": {
+      "FLOAT": 1578,
+      "UINT8": 1044,
+      "INT64": 6275
+    },
+    "elementCounts": {
+      "FLOAT": 873288,
+      "UINT8": 1266286922,
+      "INT64": 6731
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1746576,
+    "elapsedSeconds": 2.128
+  },
+  {
+    "path": "ByteDance\\LatentSync-1.6\\vae_decoder.onnx",
+    "graphBytes": 198078958,
+    "tensorCounts": {
+      "FLOAT": 221,
+      "INT64": 61
+    },
+    "elementCounts": {
+      "FLOAT": 49492149,
+      "INT64": 121
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 98984298,
+    "elapsedSeconds": 0.269
+  },
+  {
+    "path": "ByteDance\\LatentSync-1.6\\vae_encoder.onnx",
+    "graphBytes": 136761065,
+    "tensorCounts": {
+      "FLOAT": 173,
+      "INT64": 94
+    },
+    "elementCounts": {
+      "FLOAT": 34165093,
+      "INT64": 150
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 68330186,
+    "elapsedSeconds": 0.198
+  },
+  {
+    "path": "ByteDance\\LatentSync-1.6\\whisper_encoder.onnx",
+    "graphBytes": 32886141,
+    "tensorCounts": {
+      "FLOAT": 97,
+      "INT64": 68
+    },
+    "elementCounts": {
+      "FLOAT": 8208414,
+      "INT64": 68
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 16416828,
+    "elapsedSeconds": 0.08
+  },
+  {
+    "path": "cgus\\diar_streaming_sortformer_4spk-v2.1-onnx\\onnx\\model.onnx",
+    "graphBytes": 492242946,
+    "tensorCounts": {
+      "FLOAT": 1058,
+      "INT64": 1740,
+      "BOOL": 1
+    },
+    "elementCounts": {
+      "FLOAT": 122794656,
+      "INT64": 1809,
+      "BOOL": 1
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 245589312,
+    "elapsedSeconds": 0.941
+  },
+  {
+    "path": "csukuangfj\\sherpa-onnx-spleeter-2stems\\accompaniment.onnx",
+    "graphBytes": 39318139,
+    "tensorCounts": {
+      "FLOAT": 66,
+      "INT64": 102
+    },
+    "elementCounts": {
+      "FLOAT": 9823725,
+      "INT64": 126
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 19647450,
+    "elapsedSeconds": 0.09
+  },
+  {
+    "path": "csukuangfj\\sherpa-onnx-spleeter-2stems\\vocals.onnx",
+    "graphBytes": 39318132,
+    "tensorCounts": {
+      "FLOAT": 66,
+      "INT64": 102
+    },
+    "elementCounts": {
+      "FLOAT": 9823725,
+      "INT64": 126
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 19647450,
+    "elapsedSeconds": 0.096
+  },
+  {
+    "path": "google\\madlad400-3b-mt\\decoder_model_quantized.onnx",
+    "graphBytes": 1868927672,
+    "tensorCounts": {
+      "FLOAT": 913,
+      "UINT8": 4,
+      "INT8": 706,
+      "INT64": 1129
+    },
+    "elementCounts": {
+      "FLOAT": 100144,
+      "UINT8": 262144514,
+      "INT8": 1604321633,
+      "INT64": 1136
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 200288,
+    "elapsedSeconds": 2.917
+  },
+  {
+    "path": "google\\madlad400-3b-mt\\encoder_model_quantized.onnx",
+    "graphBytes": 1337248123,
+    "tensorCounts": {
+      "FLOAT": 651,
+      "UINT8": 4,
+      "INT8": 448,
+      "INT64": 540
+    },
+    "elementCounts": {
+      "FLOAT": 67146,
+      "UINT8": 262144514,
+      "INT8": 1073742048,
+      "INT64": 540
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 134292,
+    "elapsedSeconds": 1.918
+  },
+  {
+    "path": "google\\madlad400-3b-mt\\mixed_fp16_int4\\decoder_model_merged.onnx",
+    "graphBytes": 3228557,
+    "tensorCounts": {
+      "FLOAT16": 772,
+      "UINT8": 280,
+      "FLOAT": 689,
+      "INT64": 2195
+    },
+    "elementCounts": {
+      "FLOAT16": 702449472,
+      "UINT8": 637534208,
+      "FLOAT": 2294362,
+      "INT64": 2209
+    },
+    "externalLocations": [
+      "decoder_model_merged.onnx.data"
+    ],
+    "referencedExternalBytes": 2051607552,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MatMulNBits"
+    ],
+    "estimatedFloatBytesSaved": 4588724,
+    "elapsedSeconds": 0.664
+  },
+  {
+    "path": "google\\madlad400-3b-mt\\mixed_fp16_int4\\encoder_model.onnx",
+    "graphBytes": 1479063,
+    "tensorCounts": {
+      "FLOAT16": 453,
+      "UINT8": 160,
+      "INT64": 605,
+      "FLOAT": 198
+    },
+    "elementCounts": {
+      "FLOAT16": 620824226,
+      "UINT8": 369098752,
+      "INT64": 605,
+      "FLOAT": 198
+    },
+    "externalLocations": [
+      "encoder_model.onnx.data"
+    ],
+    "referencedExternalBytes": 1610746880,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MatMulNBits"
+    ],
+    "estimatedFloatBytesSaved": 396,
+    "elapsedSeconds": 0.351
+  },
+  {
+    "path": "google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\decoder_model.onnx",
+    "graphBytes": 2594639,
+    "tensorCounts": {
+      "FLOAT": 324,
+      "FLOAT16": 589,
+      "INT64": 1226
+    },
+    "elementCounts": {
+      "FLOAT": 73400621,
+      "FLOAT16": 1793164960,
+      "INT64": 1233
+    },
+    "externalLocations": [
+      "decoder_model.onnx_data"
+    ],
+    "referencedExternalBytes": 3879930880,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 146801242,
+    "elapsedSeconds": 0.373
+  },
+  {
+    "path": "google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\encoder_model.onnx",
+    "graphBytes": 1433988,
+    "tensorCounts": {
+      "FLOAT16": 453,
+      "INT64": 605,
+      "FLOAT": 198
+    },
+    "elementCounts": {
+      "FLOAT16": 1335953058,
+      "INT64": 605,
+      "FLOAT": 198
+    },
+    "externalLocations": [
+      "encoder_model.onnx_data"
+    ],
+    "referencedExternalBytes": 2671905792,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 396,
+    "elapsedSeconds": 0.25
+  },
+  {
+    "path": "InsightFace\\2d106det\\2d106det.onnx",
+    "graphBytes": 5030888,
+    "tensorCounts": {
+      "FLOAT": 172
+    },
+    "elementCounts": {
+      "FLOAT": 1252566
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 2505132,
+    "elapsedSeconds": 0.024
+  },
+  {
+    "path": "InsightFace\\scrfd-500m\\scrfd_500m.onnx",
+    "graphBytes": 2524817,
+    "tensorCounts": {
+      "FLOAT": 119,
+      "INT64": 7
+    },
+    "elementCounts": {
+      "FLOAT": 626322,
+      "INT64": 10
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1252644,
+    "elapsedSeconds": 0.02
+  },
+  {
+    "path": "microsoft\\Phi-4-mini-instruct-onnx\\gpu\\gpu-int4-rtn-block-32\\model.onnx",
+    "graphBytes": 286690,
+    "tensorCounts": {
+      "FLOAT16": 293,
+      "UINT8": 225,
+      "INT64": 3
+    },
+    "elementCounts": {
+      "FLOAT16": 747641856,
+      "UINT8": 1917911040,
+      "INT64": 3
+    },
+    "externalLocations": [
+      "model.onnx.data"
+    ],
+    "referencedExternalBytes": 3413194752,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GroupQueryAttention",
+      "com.microsoft:MatMulNBits",
+      "com.microsoft:RotaryEmbedding",
+      "com.microsoft:SkipSimplifiedLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 0,
+    "elapsedSeconds": 0.374
+  },
+  {
+    "path": "onnx-community\\chatterbox-multilingual-ONNX\\onnx\\conditional_decoder.onnx",
+    "graphBytes": 6350448,
+    "tensorCounts": {
+      "INT64": 58,
+      "FLOAT": 1610,
+      "INT32": 1,
+      "BOOL": 1
+    },
+    "elementCounts": {
+      "INT64": 86,
+      "FLOAT": 133507275,
+      "INT32": 1,
+      "BOOL": 1
+    },
+    "externalLocations": [
+      "conditional_decoder.onnx_data"
+    ],
+    "referencedExternalBytes": 533970816,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 267014550,
+    "elapsedSeconds": 1.127
+  },
+  {
+    "path": "onnx-community\\chatterbox-multilingual-ONNX\\onnx\\embed_tokens.onnx",
+    "graphBytes": 13286,
+    "tensorCounts": {
+      "INT64": 13,
+      "FLOAT": 7
+    },
+    "elementCounts": {
+      "INT64": 17,
+      "FLOAT": 17097730
+    },
+    "externalLocations": [
+      "embed_tokens.onnx_data"
+    ],
+    "referencedExternalBytes": 68390912,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 34195460,
+    "elapsedSeconds": 0.02
+  },
+  {
+    "path": "onnx-community\\chatterbox-multilingual-ONNX\\onnx\\language_model.onnx",
+    "graphBytes": 171387,
+    "tensorCounts": {
+      "FLOAT": 214,
+      "INT64": 2
+    },
+    "elementCounts": {
+      "FLOAT": 520158208,
+      "INT64": 2
+    },
+    "externalLocations": [
+      "language_model.onnx_data"
+    ],
+    "referencedExternalBytes": 2080632832,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GroupQueryAttention",
+      "com.microsoft:SkipSimplifiedLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 1040316416,
+    "elapsedSeconds": 0.149
+  },
+  {
+    "path": "onnx-community\\chatterbox-multilingual-ONNX\\onnx\\speech_encoder.onnx",
+    "graphBytes": 1184608,
+    "tensorCounts": {
+      "INT64": 45,
+      "FLOAT": 760,
+      "INT32": 4
+    },
+    "elementCounts": {
+      "INT64": 83,
+      "FLOAT": 147834158,
+      "INT32": 4
+    },
+    "externalLocations": [
+      "speech_encoder.onnx_data"
+    ],
+    "referencedExternalBytes": 591274880,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 295668316,
+    "elapsedSeconds": 0.417
+  },
+  {
+    "path": "onnx-community\\chatterbox-ONNX\\onnx\\conditional_decoder.onnx",
+    "graphBytes": 6350448,
+    "tensorCounts": {
+      "INT64": 58,
+      "FLOAT": 1610,
+      "INT32": 1,
+      "BOOL": 1
+    },
+    "elementCounts": {
+      "INT64": 86,
+      "FLOAT": 133507275,
+      "INT32": 1,
+      "BOOL": 1
+    },
+    "externalLocations": [
+      "conditional_decoder.onnx_data"
+    ],
+    "referencedExternalBytes": 533970816,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 267014550,
+    "elapsedSeconds": 1.124
+  },
+  {
+    "path": "onnx-community\\chatterbox-ONNX\\onnx\\embed_tokens.onnx",
+    "graphBytes": 13286,
+    "tensorCounts": {
+      "INT64": 13,
+      "FLOAT": 7
+    },
+    "elementCounts": {
+      "INT64": 17,
+      "FLOAT": 15410178
+    },
+    "externalLocations": [
+      "embed_tokens.onnx_data"
+    ],
+    "referencedExternalBytes": 61640704,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 30820356,
+    "elapsedSeconds": 0.02
+  },
+  {
+    "path": "onnx-community\\chatterbox-ONNX\\onnx\\language_model.onnx",
+    "graphBytes": 171387,
+    "tensorCounts": {
+      "FLOAT": 214,
+      "INT64": 2
+    },
+    "elementCounts": {
+      "FLOAT": 520158208,
+      "INT64": 2
+    },
+    "externalLocations": [
+      "language_model.onnx_data"
+    ],
+    "referencedExternalBytes": 2080632832,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GroupQueryAttention",
+      "com.microsoft:SkipSimplifiedLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 1040316416,
+    "elapsedSeconds": 0.16
+  },
+  {
+    "path": "onnx-community\\chatterbox-ONNX\\onnx\\speech_encoder.onnx",
+    "graphBytes": 1184608,
+    "tensorCounts": {
+      "INT64": 45,
+      "FLOAT": 760,
+      "INT32": 4
+    },
+    "elementCounts": {
+      "INT64": 83,
+      "FLOAT": 147834158,
+      "INT32": 4
+    },
+    "externalLocations": [
+      "speech_encoder.onnx_data"
+    ],
+    "referencedExternalBytes": 591274880,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 295668316,
+    "elapsedSeconds": 0.416
+  },
+  {
+    "path": "onnx-community\\Kokoro-82M-v1.0-ONNX\\onnx\\model.onnx",
+    "graphBytes": 325532232,
+    "tensorCounts": {
+      "FLOAT": 513,
+      "INT64": 45,
+      "INT32": 2
+    },
+    "elementCounts": {
+      "FLOAT": 81151942,
+      "INT64": 1094,
+      "INT32": 2
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 162303884,
+    "elapsedSeconds": 0.481
+  },
+  {
+    "path": "onnx-community\\Kokoro-82M-v1.0-ONNX\\onnx\\model_fp16.onnx",
+    "graphBytes": 163234740,
+    "tensorCounts": {
+      "FLOAT16": 505,
+      "INT64": 45,
+      "INT32": 2,
+      "FLOAT": 8
+    },
+    "elementCounts": {
+      "FLOAT16": 81151924,
+      "INT64": 1094,
+      "INT32": 2,
+      "FLOAT": 18
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 36,
+    "elapsedSeconds": 0.229
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-de\\onnx\\decoder_model_merged.onnx",
+    "graphBytes": 221753591,
+    "tensorCounts": {
+      "FLOAT": 179,
+      "INT64": 16
+    },
+    "elementCounts": {
+      "FLOAT": 55292157,
+      "INT64": 22
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 110584314,
+    "elapsedSeconds": 0.683
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-de\\onnx\\encoder_model.onnx",
+    "graphBytes": 195811261,
+    "tensorCounts": {
+      "INT64": 12,
+      "FLOAT": 104
+    },
+    "elementCounts": {
+      "INT64": 19,
+      "FLOAT": 48924166
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 97848332,
+    "elapsedSeconds": 0.343
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-es\\onnx\\decoder_model_merged.onnx",
+    "graphBytes": 235912391,
+    "tensorCounts": {
+      "FLOAT": 179,
+      "INT64": 16
+    },
+    "elementCounts": {
+      "FLOAT": 58831857,
+      "INT64": 22
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 117663714,
+    "elapsedSeconds": 0.734
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-es\\onnx\\encoder_model.onnx",
+    "graphBytes": 209942461,
+    "tensorCounts": {
+      "INT64": 12,
+      "FLOAT": 104
+    },
+    "elementCounts": {
+      "INT64": 19,
+      "FLOAT": 52456966
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 104913932,
+    "elapsedSeconds": 0.392
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-fr\\onnx\\decoder_model_merged.onnx",
+    "graphBytes": 224653067,
+    "tensorCounts": {
+      "FLOAT": 179,
+      "INT64": 16
+    },
+    "elementCounts": {
+      "FLOAT": 56017026,
+      "INT64": 22
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 112034052,
+    "elapsedSeconds": 0.439
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-fr\\onnx\\encoder_model.onnx",
+    "graphBytes": 198705085,
+    "tensorCounts": {
+      "INT64": 12,
+      "FLOAT": 104
+    },
+    "elementCounts": {
+      "INT64": 19,
+      "FLOAT": 49647622
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 99295244,
+    "elapsedSeconds": 0.271
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-it\\onnx\\decoder_model_merged.onnx",
+    "graphBytes": 266762159,
+    "tensorCounts": {
+      "FLOAT": 179,
+      "INT64": 16
+    },
+    "elementCounts": {
+      "FLOAT": 66544299,
+      "INT64": 22
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 133088598,
+    "elapsedSeconds": 0.487
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-it\\onnx\\encoder_model.onnx",
+    "graphBytes": 240732093,
+    "tensorCounts": {
+      "INT64": 12,
+      "FLOAT": 104
+    },
+    "elementCounts": {
+      "INT64": 19,
+      "FLOAT": 60154374
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 120308748,
+    "elapsedSeconds": 0.442
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-ROMANCE\\onnx\\decoder_model_merged.onnx",
+    "graphBytes": 235912391,
+    "tensorCounts": {
+      "FLOAT": 179,
+      "INT64": 16
+    },
+    "elementCounts": {
+      "FLOAT": 58831857,
+      "INT64": 22
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 117663714,
+    "elapsedSeconds": 0.434
+  },
+  {
+    "path": "onnx-community\\opus-mt-en-ROMANCE\\onnx\\encoder_model.onnx",
+    "graphBytes": 209942461,
+    "tensorCounts": {
+      "INT64": 12,
+      "FLOAT": 104
+    },
+    "elementCounts": {
+      "INT64": 19,
+      "FLOAT": 52456966
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 104913932,
+    "elapsedSeconds": 0.267
+  },
+  {
+    "path": "onnx-community\\opus-mt-es-en\\onnx\\decoder_model_merged.onnx",
+    "graphBytes": 235912391,
+    "tensorCounts": {
+      "FLOAT": 179,
+      "INT64": 16
+    },
+    "elementCounts": {
+      "FLOAT": 58831857,
+      "INT64": 22
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 117663714,
+    "elapsedSeconds": 0.654
+  },
+  {
+    "path": "onnx-community\\opus-mt-es-en\\onnx\\encoder_model.onnx",
+    "graphBytes": 209942461,
+    "tensorCounts": {
+      "INT64": 12,
+      "FLOAT": 104
+    },
+    "elementCounts": {
+      "INT64": 19,
+      "FLOAT": 52456966
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 104913932,
+    "elapsedSeconds": 0.384
+  },
+  {
+    "path": "onnx-community\\silero-vad\\onnx\\model.onnx",
+    "graphBytes": 2243022,
+    "tensorCounts": {
+      "INT64": 99,
+      "FLOAT": 32
+    },
+    "elementCounts": {
+      "INT64": 105,
+      "FLOAT": 545286
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1090572,
+    "elapsedSeconds": 0.007
+  },
+  {
+    "path": "onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+    "graphBytes": 1153003,
+    "tensorCounts": {
+      "INT64": 99,
+      "FLOAT16": 32
+    },
+    "elementCounts": {
+      "INT64": 105,
+      "FLOAT16": 545286
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 0,
+    "elapsedSeconds": 0.016
+  },
+  {
+    "path": "onnx-community\\silero-vad\\onnx\\model_int8.onnx",
+    "graphBytes": 639383,
+    "tensorCounts": {
+      "INT64": 109,
+      "FLOAT": 32,
+      "INT8": 32
+    },
+    "elementCounts": {
+      "INT64": 135,
+      "FLOAT": 2838,
+      "INT8": 542480
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:DynamicQuantizeLSTM"
+    ],
+    "estimatedFloatBytesSaved": 5676,
+    "elapsedSeconds": 0.013
+  },
+  {
+    "path": "onnx-community\\whisper-base\\onnx\\decoder_model.onnx",
+    "graphBytes": 208289724,
+    "tensorCounts": {
+      "FLOAT": 218,
+      "INT64": 453
+    },
+    "elementCounts": {
+      "FLOAT": 52003398,
+      "INT64": 453
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 104006796,
+    "elapsedSeconds": 0.67
+  },
+  {
+    "path": "onnx-community\\whisper-base\\onnx\\encoder_model.onnx",
+    "graphBytes": 82468078,
+    "tensorCounts": {
+      "FLOAT": 153,
+      "INT64": 186
+    },
+    "elementCounts": {
+      "FLOAT": 20590648,
+      "INT64": 186
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 41181296,
+    "elapsedSeconds": 0.32
+  },
+  {
+    "path": "onnx-community\\whisper-small\\onnx\\decoder_model.onnx",
+    "graphBytes": 614865004,
+    "tensorCounts": {
+      "FLOAT": 428,
+      "INT64": 873
+    },
+    "elementCounts": {
+      "FLOAT": 153580936,
+      "INT64": 873
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 307161872,
+    "elapsedSeconds": 0.836
+  },
+  {
+    "path": "onnx-community\\whisper-small\\onnx\\encoder_model.onnx",
+    "graphBytes": 352825870,
+    "tensorCounts": {
+      "FLOAT": 291,
+      "INT64": 372
+    },
+    "elementCounts": {
+      "FLOAT": 88154216,
+      "INT64": 372
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 176308432,
+    "elapsedSeconds": 0.377
+  },
+  {
+    "path": "onnx-community\\whisper-tiny\\onnx\\decoder_model.onnx",
+    "graphBytes": 118397483,
+    "tensorCounts": {
+      "FLOAT": 148,
+      "INT64": 313
+    },
+    "elementCounts": {
+      "FLOAT": 29552304,
+      "INT64": 313
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 59104608,
+    "elapsedSeconds": 0.165
+  },
+  {
+    "path": "onnx-community\\whisper-tiny\\onnx\\encoder_model.onnx",
+    "graphBytes": 32904992,
+    "tensorCounts": {
+      "FLOAT": 107,
+      "INT64": 124
+    },
+    "elementCounts": {
+      "FLOAT": 8208424,
+      "INT64": 124
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 16416848,
+    "elapsedSeconds": 0.061
+  },
+  {
+    "path": "openai\\whisper-base\\decoder.onnx",
+    "graphBytes": 70580,
+    "tensorCounts": {
+      "FLOAT": 131,
+      "INT64": 4
+    },
+    "elementCounts": {
+      "FLOAT": 75409408,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "decoder.onnx.data"
+    ],
+    "referencedExternalBytes": 301637632,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MultiHeadAttention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 150818816,
+    "elapsedSeconds": 0.106
+  },
+  {
+    "path": "openai\\whisper-base\\encoder.onnx",
+    "graphBytes": 49715,
+    "tensorCounts": {
+      "FLOAT": 97,
+      "INT64": 1
+    },
+    "elementCounts": {
+      "FLOAT": 23742464,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "encoder.onnx.data"
+    ],
+    "referencedExternalBytes": 94969856,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:Attention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 47484928,
+    "elapsedSeconds": 0.085
+  },
+  {
+    "path": "openai\\whisper-large-v3\\decoder.onnx",
+    "graphBytes": 361898,
+    "tensorCounts": {
+      "FLOAT": 677,
+      "INT64": 4
+    },
+    "elementCounts": {
+      "FLOAT": 868011520,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "decoder.onnx.data"
+    ],
+    "referencedExternalBytes": 3472046080,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MultiHeadAttention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 1736023040,
+    "elapsedSeconds": 0.497
+  },
+  {
+    "path": "openai\\whisper-large-v3\\encoder.onnx",
+    "graphBytes": 255413,
+    "tensorCounts": {
+      "FLOAT": 487,
+      "INT64": 1
+    },
+    "elementCounts": {
+      "FLOAT": 741908480,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "encoder.onnx.data"
+    ],
+    "referencedExternalBytes": 2967633920,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:Attention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 1483816960,
+    "elapsedSeconds": 0.355
+  },
+  {
+    "path": "openai\\whisper-medium\\decoder.onnx",
+    "graphBytes": 271937,
+    "tensorCounts": {
+      "FLOAT": 509,
+      "INT64": 4
+    },
+    "elementCounts": {
+      "FLOAT": 459395072,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "decoder.onnx.data"
+    ],
+    "referencedExternalBytes": 1837580288,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MultiHeadAttention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 918790144,
+    "elapsedSeconds": 0.37
+  },
+  {
+    "path": "openai\\whisper-medium\\encoder.onnx",
+    "graphBytes": 191923,
+    "tensorCounts": {
+      "FLOAT": 367,
+      "INT64": 1
+    },
+    "elementCounts": {
+      "FLOAT": 357597184,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "encoder.onnx.data"
+    ],
+    "referencedExternalBytes": 1430388736,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:Attention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 715194368,
+    "elapsedSeconds": 0.282
+  },
+  {
+    "path": "openai\\whisper-small\\decoder.onnx",
+    "graphBytes": 137220,
+    "tensorCounts": {
+      "FLOAT": 257,
+      "INT64": 4
+    },
+    "elementCounts": {
+      "FLOAT": 179248128,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "decoder.onnx.data"
+    ],
+    "referencedExternalBytes": 716992512,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MultiHeadAttention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 358496256,
+    "elapsedSeconds": 0.202
+  },
+  {
+    "path": "openai\\whisper-small\\encoder.onnx",
+    "graphBytes": 96783,
+    "tensorCounts": {
+      "FLOAT": 187,
+      "INT64": 1
+    },
+    "elementCounts": {
+      "FLOAT": 102328320,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "encoder.onnx.data"
+    ],
+    "referencedExternalBytes": 409313280,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:Attention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 204656640,
+    "elapsedSeconds": 0.144
+  },
+  {
+    "path": "openai\\whisper-tiny\\decoder.onnx",
+    "graphBytes": 48467,
+    "tensorCounts": {
+      "FLOAT": 89,
+      "INT64": 4
+    },
+    "elementCounts": {
+      "FLOAT": 48287232,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "decoder.onnx.data"
+    ],
+    "referencedExternalBytes": 193148928,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MultiHeadAttention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 96574464,
+    "elapsedSeconds": 0.072
+  },
+  {
+    "path": "openai\\whisper-tiny\\encoder.onnx",
+    "graphBytes": 34121,
+    "tensorCounts": {
+      "FLOAT": 67,
+      "INT64": 1
+    },
+    "elementCounts": {
+      "FLOAT": 9391104,
+      "INT64": 4
+    },
+    "externalLocations": [
+      "encoder.onnx.data"
+    ],
+    "referencedExternalBytes": 37564416,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:Attention",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 18782208,
+    "elapsedSeconds": 0.064
+  },
+  {
+    "path": "qwen3-forced-aligner-0.6b-q4-onnx\\onnx\\model_q4.onnx",
+    "graphBytes": 1048397349,
+    "tensorCounts": {
+      "FLOAT": 1303,
+      "UINT8": 688,
+      "INT64": 3041,
+      "BOOL": 6,
+      "INT32": 1
+    },
+    "elementCounts": {
+      "FLOAT": 166187345,
+      "UINT8": 381695520,
+      "INT64": 3064,
+      "BOOL": 6,
+      "INT32": 1
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MatMulNBits"
+    ],
+    "estimatedFloatBytesSaved": 332374690,
+    "elapsedSeconds": 1.516
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\conditional_decoder.onnx",
+    "graphBytes": 1889468,
+    "tensorCounts": {
+      "FLOAT": 1817,
+      "INT64": 40,
+      "INT32": 1
+    },
+    "elementCounts": {
+      "FLOAT": 192163002,
+      "INT64": 149,
+      "INT32": 1
+    },
+    "externalLocations": [
+      "conditional_decoder.onnx_data"
+    ],
+    "referencedExternalBytes": 768593792,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MultiHeadAttention"
+    ],
+    "estimatedFloatBytesSaved": 384326004,
+    "elapsedSeconds": 1.291
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\conditional_decoder_fp16.onnx",
+    "graphBytes": 2104016,
+    "tensorCounts": {
+      "FLOAT16": 1815,
+      "INT64": 40,
+      "FLOAT": 2,
+      "INT32": 1
+    },
+    "elementCounts": {
+      "FLOAT16": 192162996,
+      "INT64": 149,
+      "FLOAT": 6,
+      "INT32": 1
+    },
+    "externalLocations": [
+      "conditional_decoder_fp16.onnx_data"
+    ],
+    "referencedExternalBytes": 384019328,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MultiHeadAttention"
+    ],
+    "estimatedFloatBytesSaved": 12,
+    "elapsedSeconds": 0.901
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\conditional_decoder_q4f16.onnx",
+    "graphBytes": 165465468,
+    "tensorCounts": {
+      "INT64": 528,
+      "FLOAT16": 1937,
+      "FLOAT": 2,
+      "INT32": 1,
+      "UINT8": 1494
+    },
+    "elementCounts": {
+      "INT64": 1979,
+      "FLOAT16": 41576526,
+      "FLOAT": 6,
+      "INT32": 1,
+      "UINT8": 80150928
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GatherBlockQuantized",
+      "com.microsoft:MatMulNBits"
+    ],
+    "estimatedFloatBytesSaved": 12,
+    "elapsedSeconds": 0.31
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\embed_tokens.onnx",
+    "graphBytes": 2058,
+    "tensorCounts": {
+      "INT64": 6,
+      "FLOAT": 2
+    },
+    "elementCounts": {
+      "INT64": 6,
+      "FLOAT": 58203136
+    },
+    "externalLocations": [
+      "embed_tokens.onnx_data"
+    ],
+    "referencedExternalBytes": 232812544,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 116406272,
+    "elapsedSeconds": 0.014
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\embed_tokens_fp16.onnx",
+    "graphBytes": 1754,
+    "tensorCounts": {
+      "INT64": 6,
+      "FLOAT16": 2
+    },
+    "elementCounts": {
+      "INT64": 6,
+      "FLOAT16": 58203136
+    },
+    "externalLocations": [
+      "embed_tokens_fp16.onnx_data"
+    ],
+    "referencedExternalBytes": 116406272,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 0,
+    "elapsedSeconds": 0.013
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\embed_tokens_q4f16.onnx",
+    "graphBytes": 2548,
+    "tensorCounts": {
+      "INT64": 6,
+      "UINT8": 4,
+      "FLOAT16": 2
+    },
+    "elementCounts": {
+      "INT64": 6,
+      "UINT8": 30010992,
+      "FLOAT16": 1818848
+    },
+    "externalLocations": [
+      "embed_tokens_q4f16.onnx_data"
+    ],
+    "referencedExternalBytes": 33648688,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GatherBlockQuantized"
+    ],
+    "estimatedFloatBytesSaved": 0,
+    "elapsedSeconds": 0.017
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\language_model.onnx",
+    "graphBytes": 207266,
+    "tensorCounts": {
+      "FLOAT": 389,
+      "INT64": 2
+    },
+    "elementCounts": {
+      "FLOAT": 317431203,
+      "INT64": 2
+    },
+    "externalLocations": [
+      "language_model.onnx_data"
+    ],
+    "referencedExternalBytes": 1269724812,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GroupQueryAttention"
+    ],
+    "estimatedFloatBytesSaved": 634862406,
+    "elapsedSeconds": 0.346
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\language_model_fp16.onnx",
+    "graphBytes": 209456,
+    "tensorCounts": {
+      "FLOAT16": 389,
+      "INT64": 2
+    },
+    "elementCounts": {
+      "FLOAT16": 317431203,
+      "INT64": 2
+    },
+    "externalLocations": [
+      "language_model_fp16.onnx_data"
+    ],
+    "referencedExternalBytes": 634862406,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GroupQueryAttention"
+    ],
+    "estimatedFloatBytesSaved": 0,
+    "elapsedSeconds": 0.304
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\language_model_q4f16.onnx",
+    "graphBytes": 276803,
+    "tensorCounts": {
+      "FLOAT16": 389,
+      "UINT8": 292,
+      "INT64": 2
+    },
+    "elementCounts": {
+      "FLOAT16": 10237571,
+      "UINT8": 163506288,
+      "INT64": 2
+    },
+    "externalLocations": [
+      "language_model_q4f16.onnx_data"
+    ],
+    "referencedExternalBytes": 183981430,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GatherBlockQuantized",
+      "com.microsoft:GroupQueryAttention",
+      "com.microsoft:MatMulNBits"
+    ],
+    "estimatedFloatBytesSaved": 0,
+    "elapsedSeconds": 0.547
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\speech_encoder.onnx",
+    "graphBytes": 1172072,
+    "tensorCounts": {
+      "INT64": 39,
+      "FLOAT": 817,
+      "INT32": 4
+    },
+    "elementCounts": {
+      "INT64": 76,
+      "FLOAT": 261193644,
+      "INT32": 4
+    },
+    "externalLocations": [
+      "speech_encoder.onnx_data"
+    ],
+    "referencedExternalBytes": 1044712832,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MultiHeadAttention"
+    ],
+    "estimatedFloatBytesSaved": 522387288,
+    "elapsedSeconds": 0.683
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\speech_encoder_fp16.onnx",
+    "graphBytes": 1189888,
+    "tensorCounts": {
+      "INT64": 39,
+      "FLOAT16": 816,
+      "INT32": 4,
+      "FLOAT": 1
+    },
+    "elementCounts": {
+      "INT64": 76,
+      "FLOAT16": 261193643,
+      "INT32": 4,
+      "FLOAT": 1
+    },
+    "externalLocations": [
+      "speech_encoder_fp16.onnx_data"
+    ],
+    "referencedExternalBytes": 522307136,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:MultiHeadAttention"
+    ],
+    "estimatedFloatBytesSaved": 2,
+    "elapsedSeconds": 0.881
+  },
+  {
+    "path": "ResembleAI\\chatterbox-turbo-ONNX\\onnx\\speech_encoder_q4f16.onnx",
+    "graphBytes": 178481267,
+    "tensorCounts": {
+      "INT64": 87,
+      "FLOAT16": 828,
+      "INT32": 4,
+      "FLOAT": 1,
+      "UINT8": 146
+    },
+    "elementCounts": {
+      "INT64": 256,
+      "FLOAT16": 26126359,
+      "INT32": 4,
+      "FLOAT": 1,
+      "UINT8": 125116464
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GatherBlockQuantized",
+      "com.microsoft:MatMulNBits"
+    ],
+    "estimatedFloatBytesSaved": 2,
+    "elapsedSeconds": 0.466
+  },
+  {
+    "path": "Rikorose\\DeepFilterNet3\\df_dec.onnx",
+    "graphBytes": 3340803,
+    "tensorCounts": {
+      "FLOAT": 16,
+      "INT64": 42
+    },
+    "elementCounts": {
+      "FLOAT": 831409,
+      "INT64": 46
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1662818,
+    "elapsedSeconds": 0.032
+  },
+  {
+    "path": "Rikorose\\DeepFilterNet3\\enc.onnx",
+    "graphBytes": 1954042,
+    "tensorCounts": {
+      "FLOAT": 30,
+      "INT64": 53
+    },
+    "elementCounts": {
+      "FLOAT": 483590,
+      "INT64": 61
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 967180,
+    "elapsedSeconds": 0.022
+  },
+  {
+    "path": "Rikorose\\DeepFilterNet3\\erb_dec.onnx",
+    "graphBytes": 3292397,
+    "tensorCounts": {
+      "FLOAT": 28,
+      "INT64": 29
+    },
+    "elementCounts": {
+      "FLOAT": 819650,
+      "INT64": 29
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1639300,
+    "elapsedSeconds": 0.033
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\campplus.onnx",
+    "graphBytes": 28303423,
+    "tensorCounts": {
+      "FLOAT": 620,
+      "INT64": 1051
+    },
+    "elementCounts": {
+      "FLOAT": 6908065,
+      "INT64": 1311
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 13816130,
+    "elapsedSeconds": 0.107
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\flow\\encoder.onnx",
+    "graphBytes": 103848762,
+    "tensorCounts": {
+      "FLOAT": 154,
+      "INT64": 358
+    },
+    "elementCounts": {
+      "FLOAT": 25918575,
+      "INT64": 358
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 51837150,
+    "elapsedSeconds": 0.223
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\flow.decoder.estimator.fp32.onnx",
+    "graphBytes": 328698885,
+    "tensorCounts": {
+      "FLOAT": 1462,
+      "INT64": 2007
+    },
+    "elementCounts": {
+      "FLOAT": 81879905,
+      "INT64": 2121
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 163759810,
+    "elapsedSeconds": 0.672
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\hift\\f0_predictor.onnx",
+    "graphBytes": 13090191,
+    "tensorCounts": {
+      "FLOAT": 12,
+      "INT64": 1
+    },
+    "elementCounts": {
+      "FLOAT": 3271681,
+      "INT64": 1
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 6543362,
+    "elapsedSeconds": 0.096
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\hift\\source.onnx",
+    "graphBytes": 102630,
+    "tensorCounts": {
+      "FLOAT": 35,
+      "INT64": 330,
+      "INT32": 1
+    },
+    "elementCounts": {
+      "FLOAT": 43,
+      "INT64": 359,
+      "INT32": 1
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 86,
+    "elapsedSeconds": 0.034
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\hift\\vocoder.onnx",
+    "graphBytes": 68965754,
+    "tensorCounts": {
+      "FLOAT": 361,
+      "INT64": 232,
+      "DOUBLE": 4
+    },
+    "elementCounts": {
+      "FLOAT": 17186809,
+      "INT64": 305,
+      "DOUBLE": 4
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 34373618,
+    "elapsedSeconds": 0.296
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\llm\\text_encoder.onnx",
+    "graphBytes": 481210480,
+    "tensorCounts": {
+      "FLOAT": 155,
+      "INT64": 366
+    },
+    "elementCounts": {
+      "FLOAT": 120254495,
+      "INT64": 366
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 240508990,
+    "elapsedSeconds": 0.679
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\llm\\token_generator.onnx",
+    "graphBytes": 826612571,
+    "tensorCounts": {
+      "FLOAT": 332,
+      "INT64": 814
+    },
+    "elementCounts": {
+      "FLOAT": 206548026,
+      "INT64": 814
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 413096052,
+    "elapsedSeconds": 1.185
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\flow\\encoder.int8.onnx",
+    "graphBytes": 52445693,
+    "tensorCounts": {
+      "INT8": 192,
+      "FLOAT16": 340,
+      "INT64": 358,
+      "FLOAT": 6
+    },
+    "elementCounts": {
+      "INT8": 62728,
+      "FLOAT16": 25981297,
+      "INT64": 358,
+      "FLOAT": 6
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 12,
+    "elapsedSeconds": 0.092
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\hift\\f0_predictor.int8.onnx",
+    "graphBytes": 6573779,
+    "tensorCounts": {
+      "INT8": 20,
+      "FLOAT16": 32,
+      "INT64": 1
+    },
+    "elementCounts": {
+      "INT8": 5130,
+      "FLOAT16": 3276811,
+      "INT64": 1
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 0,
+    "elapsedSeconds": 0.035
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\hift\\source.int8.onnx",
+    "graphBytes": 171131,
+    "tensorCounts": {
+      "INT8": 10,
+      "FLOAT16": 42,
+      "INT64": 330,
+      "INT32": 1,
+      "FLOAT": 3
+    },
+    "elementCounts": {
+      "INT8": 10,
+      "FLOAT16": 50,
+      "INT64": 359,
+      "INT32": 1,
+      "FLOAT": 3
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 6,
+    "elapsedSeconds": 0.036
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\llm\\text_encoder.int8.onnx",
+    "graphBytes": 241342080,
+    "tensorCounts": {
+      "INT8": 192,
+      "FLOAT16": 341,
+      "INT64": 366,
+      "FLOAT": 6
+    },
+    "elementCounts": {
+      "INT8": 127080,
+      "FLOAT16": 120381569,
+      "INT64": 366,
+      "FLOAT": 6
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 12,
+    "elapsedSeconds": 0.354
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\onnx_quantized_modelopt\\llm\\token_generator.int8.onnx",
+    "graphBytes": 414984641,
+    "tensorCounts": {
+      "INT8": 432,
+      "FLOAT16": 750,
+      "INT64": 814,
+      "FLOAT": 14
+    },
+    "elementCounts": {
+      "INT8": 297194,
+      "FLOAT16": 206845206,
+      "INT64": 814,
+      "FLOAT": 14
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 28,
+    "elapsedSeconds": 0.583
+  },
+  {
+    "path": "tonythethompson\\CosyVoice-300M-ONNX\\speech_tokenizer_v1.onnx",
+    "graphBytes": 522624269,
+    "tensorCounts": {
+      "FLOAT": 166,
+      "INT64": 172,
+      "INT32": 5
+    },
+    "elementCounts": {
+      "FLOAT": 130629190,
+      "INT64": 172,
+      "INT32": 5
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 261258380,
+    "elapsedSeconds": 0.932
+  },
+  {
+    "path": "tonythethompson\\nemotron-3.5-asr-streaming-0.6b-onnx\\decoder_joint.onnx",
+    "graphBytes": 97590054,
+    "tensorCounts": {
+      "FLOAT": 13,
+      "INT64": 16
+    },
+    "elementCounts": {
+      "FLOAT": 24395808,
+      "INT64": 16
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 48791616,
+    "elapsedSeconds": 0.327
+  },
+  {
+    "path": "tonythethompson\\nemotron-3.5-asr-streaming-0.6b-onnx\\encoder.onnx",
+    "graphBytes": 42164972,
+    "tensorCounts": {
+      "FLOAT": 802,
+      "INT64": 2178,
+      "BOOL": 1,
+      "INT32": 3
+    },
+    "elementCounts": {
+      "FLOAT": 623840417,
+      "INT64": 2286,
+      "BOOL": 1,
+      "INT32": 3
+    },
+    "externalLocations": [
+      "encoder.onnx.data"
+    ],
+    "referencedExternalBytes": 2454405120,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1247680834,
+    "elapsedSeconds": 0.611
+  },
+  {
+    "path": "tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\decoder_joint-model.onnx",
+    "graphBytes": 72520893,
+    "tensorCounts": {
+      "FLOAT": 13,
+      "INT64": 16
+    },
+    "elementCounts": {
+      "FLOAT": 18128518,
+      "INT64": 16
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 36257036,
+    "elapsedSeconds": 0.091
+  },
+  {
+    "path": "tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\encoder-model.onnx",
+    "graphBytes": 41770866,
+    "tensorCounts": {
+      "FLOAT": 766,
+      "INT64": 1557,
+      "BOOL": 1
+    },
+    "elementCounts": {
+      "FLOAT": 619094169,
+      "INT64": 1653,
+      "BOOL": 1
+    },
+    "externalLocations": [
+      "encoder-model.onnx.data"
+    ],
+    "referencedExternalBytes": 2435420160,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1238188338,
+    "elapsedSeconds": 0.537
+  },
+  {
+    "path": "tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\nemo128.onnx",
+    "graphBytes": 139764,
+    "tensorCounts": {
+      "FLOAT": 6,
+      "INT64": 9,
+      "DOUBLE": 1
+    },
+    "elementCounts": {
+      "FLOAT": 32901,
+      "INT64": 13,
+      "DOUBLE": 512
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 65802,
+    "elapsedSeconds": 0.016
+  },
+  {
+    "path": "tonythethompson\\Qwen2.5-1.5B-Instruct\\model.onnx",
+    "graphBytes": 169619,
+    "tensorCounts": {
+      "FLOAT": 228,
+      "INT64": 2
+    },
+    "elementCounts": {
+      "FLOAT": 1547908608,
+      "INT64": 2
+    },
+    "externalLocations": [
+      "model.onnx.data"
+    ],
+    "referencedExternalBytes": 6191634432,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:GroupQueryAttention",
+      "com.microsoft:SkipSimplifiedLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 3095817216,
+    "elapsedSeconds": 0.18
+  },
+  {
+    "path": "tonythethompson\\qwen3-asr-0.6b-onnx\\decoder_init.onnx",
+    "graphBytes": 286310,
+    "tensorCounts": {
+      "FLOAT": 314,
+      "INT64": 17
+    },
+    "elementCounts": {
+      "FLOAT": 751632450,
+      "INT64": 20
+    },
+    "externalLocations": [
+      "decoder_weights.data"
+    ],
+    "referencedExternalBytes": 3006500864,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1503264900,
+    "elapsedSeconds": 0.227
+  },
+  {
+    "path": "tonythethompson\\qwen3-asr-0.6b-onnx\\decoder_step.onnx",
+    "graphBytes": 285813,
+    "tensorCounts": {
+      "FLOAT": 312,
+      "INT64": 43
+    },
+    "elementCounts": {
+      "FLOAT": 596049985,
+      "INT64": 146
+    },
+    "externalLocations": [
+      "decoder_weights.data"
+    ],
+    "referencedExternalBytes": 2384171008,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1192099970,
+    "elapsedSeconds": 0.189
+  },
+  {
+    "path": "tonythethompson\\qwen3-asr-0.6b-onnx\\encoder.onnx",
+    "graphBytes": 745762694,
+    "tensorCounts": {
+      "FLOAT": 304,
+      "INT64": 19
+    },
+    "elementCounts": {
+      "FLOAT": 186387842,
+      "INT64": 26
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:BiasGelu",
+      "com.microsoft:Gelu",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 372775684,
+    "elapsedSeconds": 0.971
+  },
+  {
+    "path": "tonythethompson\\qwen3-asr-1.7b-onnx\\decoder_init.onnx",
+    "graphBytes": 286423,
+    "tensorCounts": {
+      "FLOAT": 314,
+      "INT64": 17
+    },
+    "elementCounts": {
+      "FLOAT": 2031739970,
+      "INT64": 20
+    },
+    "externalLocations": [
+      "decoder_weights.data"
+    ],
+    "referencedExternalBytes": 8126930944,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 4063479940,
+    "elapsedSeconds": 0.233
+  },
+  {
+    "path": "tonythethompson\\qwen3-asr-1.7b-onnx\\decoder_step.onnx",
+    "graphBytes": 285925,
+    "tensorCounts": {
+      "FLOAT": 312,
+      "INT64": 43
+    },
+    "elementCounts": {
+      "FLOAT": 1720575041,
+      "INT64": 146
+    },
+    "externalLocations": [
+      "decoder_weights.data"
+    ],
+    "referencedExternalBytes": 6882271232,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 3441150082,
+    "elapsedSeconds": 0.247
+  },
+  {
+    "path": "tonythethompson\\qwen3-asr-1.7b-onnx\\encoder.onnx",
+    "graphBytes": 1270241779,
+    "tensorCounts": {
+      "FLOAT": 400,
+      "INT64": 19
+    },
+    "elementCounts": {
+      "FLOAT": 317490818,
+      "INT64": 26
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [
+      "com.microsoft:BiasGelu",
+      "com.microsoft:Gelu",
+      "com.microsoft:SkipLayerNormalization"
+    ],
+    "estimatedFloatBytesSaved": 634981636,
+    "elapsedSeconds": 1.78
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\code_predictor.onnx",
+    "graphBytes": 440686845,
+    "tensorCounts": {
+      "FLOAT": 148,
+      "INT64": 438
+    },
+    "elementCounts": {
+      "FLOAT": 110113178,
+      "INT64": 439
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 220226356,
+    "elapsedSeconds": 0.792
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\speaker_encoder.onnx",
+    "graphBytes": 412751,
+    "tensorCounts": {
+      "FLOAT": 81,
+      "INT64": 8
+    },
+    "elementCounts": {
+      "FLOAT": 8854341,
+      "INT64": 30
+    },
+    "externalLocations": [
+      "speaker_encoder.onnx.data"
+    ],
+    "referencedExternalBytes": 35411968,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 17708682,
+    "elapsedSeconds": 0.063
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\talker_decode.onnx",
+    "graphBytes": 4763080,
+    "tensorCounts": {
+      "FLOAT": 316,
+      "INT64": 46
+    },
+    "elementCounts": {
+      "FLOAT": 443613253,
+      "INT64": 87
+    },
+    "externalLocations": [
+      "talker_decode.onnx.data"
+    ],
+    "referencedExternalBytes": 1774452736,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 887226506,
+    "elapsedSeconds": 0.304
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\talker_prefill.onnx",
+    "graphBytes": 4625020,
+    "tensorCounts": {
+      "FLOAT": 316,
+      "INT64": 19
+    },
+    "elementCounts": {
+      "FLOAT": 443613253,
+      "INT64": 22
+    },
+    "externalLocations": [
+      "talker_prefill.onnx.data"
+    ],
+    "referencedExternalBytes": 1774452736,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 887226506,
+    "elapsedSeconds": 0.236
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\tokenizer12hz_encode.onnx",
+    "graphBytes": 1027467,
+    "tensorCounts": {
+      "FLOAT": 150,
+      "INT64": 25
+    },
+    "elementCounts": {
+      "FLOAT": 47518022,
+      "INT64": 31
+    },
+    "externalLocations": [
+      "tokenizer12hz_encode.onnx.data"
+    ],
+    "referencedExternalBytes": 190071040,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 95036044,
+    "elapsedSeconds": 0.108
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-Base-ONNX\\vocoder.onnx",
+    "graphBytes": 2713127,
+    "tensorCounts": {
+      "FLOAT": 279,
+      "INT64": 35
+    },
+    "elementCounts": {
+      "FLOAT": 114061034,
+      "INT64": 35
+    },
+    "externalLocations": [
+      "vocoder.onnx.data"
+    ],
+    "referencedExternalBytes": 456243968,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 228122068,
+    "elapsedSeconds": 0.191
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX\\code_predictor.onnx",
+    "graphBytes": 440686845,
+    "tensorCounts": {
+      "FLOAT": 148,
+      "INT64": 438
+    },
+    "elementCounts": {
+      "FLOAT": 110113178,
+      "INT64": 439
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 220226356,
+    "elapsedSeconds": 0.725
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX\\talker_decode.onnx",
+    "graphBytes": 4718468,
+    "tensorCounts": {
+      "FLOAT": 316,
+      "INT64": 161
+    },
+    "elementCounts": {
+      "FLOAT": 443613253,
+      "INT64": 504
+    },
+    "externalLocations": [
+      "talker_decode.onnx.data"
+    ],
+    "referencedExternalBytes": 1774452736,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 887226506,
+    "elapsedSeconds": 0.226
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX\\talker_prefill.onnx",
+    "graphBytes": 4617430,
+    "tensorCounts": {
+      "FLOAT": 316,
+      "INT64": 132
+    },
+    "elementCounts": {
+      "FLOAT": 443613253,
+      "INT64": 135
+    },
+    "externalLocations": [
+      "talker_prefill.onnx.data"
+    ],
+    "referencedExternalBytes": 1774452736,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 887226506,
+    "elapsedSeconds": 0.242
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX\\vocoder.onnx",
+    "graphBytes": 2712067,
+    "tensorCounts": {
+      "FLOAT": 279,
+      "INT64": 85
+    },
+    "elementCounts": {
+      "FLOAT": 114061034,
+      "INT64": 103
+    },
+    "externalLocations": [
+      "vocoder.onnx.data"
+    ],
+    "referencedExternalBytes": 456243968,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 228122068,
+    "elapsedSeconds": 0.182
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\code_predictor.onnx",
+    "graphBytes": 242600,
+    "tensorCounts": {
+      "FLOAT": 148,
+      "INT64": 436
+    },
+    "elementCounts": {
+      "FLOAT": 110113178,
+      "INT64": 437
+    },
+    "externalLocations": [
+      "code_predictor.onnx.data"
+    ],
+    "referencedExternalBytes": 440446976,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 220226356,
+    "elapsedSeconds": 0.054
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\speaker_encoder.onnx",
+    "graphBytes": 426919,
+    "tensorCounts": {
+      "FLOAT": 81,
+      "INT64": 8
+    },
+    "elementCounts": {
+      "FLOAT": 12001093,
+      "INT64": 30
+    },
+    "externalLocations": [
+      "speaker_encoder.onnx.data"
+    ],
+    "referencedExternalBytes": 47998976,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 24002186,
+    "elapsedSeconds": 0.044
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\talker_decode.onnx",
+    "graphBytes": 4913089,
+    "tensorCounts": {
+      "FLOAT": 316,
+      "INT64": 46
+    },
+    "elementCounts": {
+      "FLOAT": 1415701573,
+      "INT64": 87
+    },
+    "externalLocations": [
+      "talker_decode.onnx.data"
+    ],
+    "referencedExternalBytes": 5662806016,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 2831403146,
+    "elapsedSeconds": 0.193
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\talker_prefill.onnx",
+    "graphBytes": 4792291,
+    "tensorCounts": {
+      "FLOAT": 316,
+      "INT64": 19
+    },
+    "elementCounts": {
+      "FLOAT": 1415701573,
+      "INT64": 22
+    },
+    "externalLocations": [
+      "talker_prefill.onnx.data"
+    ],
+    "referencedExternalBytes": 5662806016,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 2831403146,
+    "elapsedSeconds": 0.24
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\tokenizer12hz_encode.onnx",
+    "graphBytes": 1027467,
+    "tensorCounts": {
+      "FLOAT": 150,
+      "INT64": 25
+    },
+    "elementCounts": {
+      "FLOAT": 47518022,
+      "INT64": 31
+    },
+    "externalLocations": [
+      "tokenizer12hz_encode.onnx.data"
+    ],
+    "referencedExternalBytes": 190071040,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 95036044,
+    "elapsedSeconds": 0.1
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-Base-ONNX\\vocoder.onnx",
+    "graphBytes": 1606049,
+    "tensorCounts": {
+      "FLOAT": 279,
+      "INT64": 30
+    },
+    "elementCounts": {
+      "FLOAT": 114061034,
+      "INT64": 31
+    },
+    "externalLocations": [
+      "vocoder.onnx.data"
+    ],
+    "referencedExternalBytes": 456243968,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 228122068,
+    "elapsedSeconds": 0.184
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX\\code_predictor.onnx",
+    "graphBytes": 240905,
+    "tensorCounts": {
+      "FLOAT": 143,
+      "INT64": 438
+    },
+    "elementCounts": {
+      "FLOAT": 110113173,
+      "INT64": 439
+    },
+    "externalLocations": [
+      "code_predictor.onnx.data"
+    ],
+    "referencedExternalBytes": 440446976,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 220226346,
+    "elapsedSeconds": 0.051
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX\\talker_decode.onnx",
+    "graphBytes": 2853421,
+    "tensorCounts": {
+      "FLOAT": 764,
+      "INT64": 5854
+    },
+    "elementCounts": {
+      "FLOAT": 1415702021,
+      "INT64": 6191
+    },
+    "externalLocations": [
+      "talker_decode.onnx.data"
+    ],
+    "referencedExternalBytes": 5662777344,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 2831404042,
+    "elapsedSeconds": 0.256
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX\\talker_prefill.onnx",
+    "graphBytes": 2825000,
+    "tensorCounts": {
+      "FLOAT": 764,
+      "INT64": 5777
+    },
+    "elementCounts": {
+      "FLOAT": 1415702021,
+      "INT64": 6114
+    },
+    "externalLocations": [
+      "talker_prefill.onnx.data"
+    ],
+    "referencedExternalBytes": 5662777344,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 2831404042,
+    "elapsedSeconds": 0.252
+  },
+  {
+    "path": "tonythethompson\\Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX\\vocoder.onnx",
+    "graphBytes": 385887,
+    "tensorCounts": {
+      "FLOAT": 497,
+      "INT64": 642
+    },
+    "elementCounts": {
+      "FLOAT": 114061252,
+      "INT64": 714
+    },
+    "externalLocations": [
+      "vocoder.onnx.data"
+    ],
+    "referencedExternalBytes": 456219776,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 228122504,
+    "elapsedSeconds": 0.151
+  },
+  {
+    "path": "tonythethompson\\sepformer-whamr16k-onnx\\osd.onnx",
+    "graphBytes": 5914168,
+    "tensorCounts": {
+      "FLOAT": 43,
+      "INT64": 48
+    },
+    "elementCounts": {
+      "FLOAT": 1473687,
+      "INT64": 61
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 2947374,
+    "elapsedSeconds": 0.025
+  },
+  {
+    "path": "tonythethompson\\sepformer-whamr16k-onnx\\sepformer.onnx",
+    "graphBytes": 106065245,
+    "tensorCounts": {
+      "FLOAT": 586,
+      "INT64": 861
+    },
+    "elementCounts": {
+      "FLOAT": 26319405,
+      "INT64": 871
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 52638810,
+    "elapsedSeconds": 0.125
+  },
+  {
+    "path": "wav2vec2-lv60-espeak-cv-ft-onnx\\onnx\\model_fp16.onnx",
+    "graphBytes": 632331247,
+    "tensorCounts": {
+      "INT64": 10,
+      "FLOAT16": 428
+    },
+    "elementCounts": {
+      "INT64": 10,
+      "FLOAT16": 315839374
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 0,
+    "elapsedSeconds": 0.752
+  },
+  {
+    "path": "wav2vec2-lv60-espeak-cv-ft-onnx\\onnx\\model_int8.onnx",
+    "graphBytes": 317712780,
+    "tensorCounts": {
+      "INT64": 18,
+      "FLOAT": 428,
+      "INT8": 308
+    },
+    "elementCounts": {
+      "INT64": 34,
+      "FLOAT": 335912,
+      "INT8": 315503770
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 671824,
+    "elapsedSeconds": 0.404
+  },
+  {
+    "path": "Xenova\\opus-mt-es-de\\onnx\\decoder_model_merged.onnx",
+    "graphBytes": 228246836,
+    "tensorCounts": {
+      "FLOAT": 275,
+      "INT64": 515
+    },
+    "elementCounts": {
+      "FLOAT": 56933853,
+      "INT64": 515
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 113867706,
+    "elapsedSeconds": 0.434
+  },
+  {
+    "path": "Xenova\\opus-mt-es-de\\onnx\\encoder_model.onnx",
+    "graphBytes": 202360620,
+    "tensorCounts": {
+      "FLOAT": 131,
+      "INT64": 142
+    },
+    "elementCounts": {
+      "FLOAT": 50562593,
+      "INT64": 142
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 101125186,
+    "elapsedSeconds": 0.251
+  },
+  {
+    "path": "Xenova\\opus-mt-es-fr\\onnx\\decoder_model_merged.onnx",
+    "graphBytes": 255991928,
+    "tensorCounts": {
+      "FLOAT": 275,
+      "INT64": 515
+    },
+    "elementCounts": {
+      "FLOAT": 63870126,
+      "INT64": 515
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 127740252,
+    "elapsedSeconds": 0.624
+  },
+  {
+    "path": "Xenova\\opus-mt-es-fr\\onnx\\encoder_model.onnx",
+    "graphBytes": 230051628,
+    "tensorCounts": {
+      "FLOAT": 131,
+      "INT64": 142
+    },
+    "elementCounts": {
+      "FLOAT": 57485345,
+      "INT64": 142
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 114970690,
+    "elapsedSeconds": 0.435
+  },
+  {
+    "path": "Xenova\\opus-mt-es-it\\onnx\\decoder_model_merged.onnx",
+    "graphBytes": 223588796,
+    "tensorCounts": {
+      "FLOAT": 275,
+      "INT64": 515
+    },
+    "elementCounts": {
+      "FLOAT": 55769343,
+      "INT64": 515
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 111538686,
+    "elapsedSeconds": 0.318
+  },
+  {
+    "path": "Xenova\\opus-mt-es-it\\onnx\\encoder_model.onnx",
+    "graphBytes": 197711660,
+    "tensorCounts": {
+      "FLOAT": 131,
+      "INT64": 142
+    },
+    "elementCounts": {
+      "FLOAT": 49400353,
+      "INT64": 142
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 98800706,
+    "elapsedSeconds": 0.364
+  },
+  {
+    "path": "Xenova\\whisper-large-v3\\onnx\\decoder_model.onnx",
+    "graphBytes": 1688210,
+    "tensorCounts": {
+      "FLOAT": 1128,
+      "INT64": 1461
+    },
+    "elementCounts": {
+      "FLOAT": 906521956,
+      "INT64": 1461
+    },
+    "externalLocations": [
+      "decoder_model.onnx_data"
+    ],
+    "referencedExternalBytes": 3626086400,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1813043912,
+    "elapsedSeconds": 0.589
+  },
+  {
+    "path": "Xenova\\whisper-large-v3\\onnx\\encoder_model.onnx",
+    "graphBytes": 676667,
+    "tensorCounts": {
+      "FLOAT": 751,
+      "INT64": 704
+    },
+    "elementCounts": {
+      "FLOAT": 636969224,
+      "INT64": 704
+    },
+    "externalLocations": [
+      "encoder_model.onnx_data"
+    ],
+    "referencedExternalBytes": 2547875840,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 1273938448,
+    "elapsedSeconds": 0.316
+  },
+  {
+    "path": "Xenova\\whisper-medium\\onnx\\decoder_model.onnx",
+    "graphBytes": 1827707405,
+    "tensorCounts": {
+      "FLOAT": 848,
+      "INT64": 1101
+    },
+    "elementCounts": {
+      "FLOAT": 456641804,
+      "INT64": 1101
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 913283608,
+    "elapsedSeconds": 3.056
+  },
+  {
+    "path": "Xenova\\whisper-medium\\onnx\\encoder_model.onnx",
+    "graphBytes": 1229312445,
+    "tensorCounts": {
+      "FLOAT": 567,
+      "INT64": 528
+    },
+    "elementCounts": {
+      "FLOAT": 307216584,
+      "INT64": 528
+    },
+    "externalLocations": [],
+    "referencedExternalBytes": 0,
+    "functions": 0,
+    "customOps": [],
+    "estimatedFloatBytesSaved": 614433168,
+    "elapsedSeconds": 1.47
+  }
+]

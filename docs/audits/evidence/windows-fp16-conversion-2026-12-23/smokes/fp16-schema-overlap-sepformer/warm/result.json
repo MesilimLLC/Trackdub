@@ -1,0 +1,83 @@
+{
+  "case": "fp16-schema-overlap-sepformer",
+  "phase": "warm",
+  "arguments": [
+    "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.5\\compute-sanitizer\\compute-sanitizer.exe",
+    "--tool",
+    "memcheck",
+    "--target-processes",
+    "all",
+    "--error-exitcode",
+    "86",
+    "--log-file",
+    "D:\\Temp\\td-fp16-smokes-schema-60d24d7d\\fp16-schema-overlap-sepformer\\warm\\memcheck.log",
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tds-o\\47aa3813\\models",
+    "--model",
+    "overlap-sepformer"
+  ],
+  "startedAtUnixNs": 1798005567857404500,
+  "elapsedSeconds": 8.589,
+  "exitCode": 2,
+  "timedOut": false,
+  "report": {
+    "ready": true,
+    "scope": "trt-rtx-smoke",
+    "blocker": null,
+    "detail": null,
+    "attempted": 1,
+    "passed": 0,
+    "failed": 1,
+    "skipped": 0,
+    "targets": [
+      {
+        "label": "overlap-sepformer",
+        "modelReference": "tonythethompson/sepformer-whamr16k-onnx",
+        "status": "failed",
+        "detail": "Smoke test requested provider 'tensorrt-rtx' but session creation selected effective provider 'dml'."
+      }
+    ]
+  },
+  "sanitizerSummary": [
+    "0 errors"
+  ],
+  "executedProviderEvents": {},
+  "graphs": [
+    {
+      "ModelPath": "D:\\Temp\\tds-o\\47aa3813\\models\\tonythethompson\\sepformer-whamr16k-onnx\\sepformer.onnx",
+      "LoadPath": "D:\\Temp\\tds-o\\47aa3813\\models\\tonythethompson\\sepformer-whamr16k-onnx\\sepformer.onnx",
+      "RequestedSessionProvider": "DirectMl",
+      "ProcessId": 37060,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "4a8887f9f90c490d8db8b2b73e100227_2026-12-22_21-59-33_357.json",
+          "providers": {},
+          "exampleShapes": {}
+        }
+      ]
+    },
+    {
+      "ModelPath": "D:\\Temp\\tds-o\\47aa3813\\models\\tonythethompson\\sepformer-whamr16k-onnx\\sepformer.onnx",
+      "LoadPath": "D:\\Temp\\tds-o\\47aa3813\\models\\tonythethompson\\sepformer-whamr16k-onnx\\sepformer.onnx",
+      "RequestedSessionProvider": "TensorRTRtx",
+      "ProcessId": 37060,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "503bbd489615475fb6112a22c67858f3_2026-12-22_21-59-31_577.json",
+          "providers": {},
+          "exampleShapes": {}
+        }
+      ]
+    }
+  ],
+  "cacheBefore": {},
+  "cacheAfter": {},
+  "epContextsBefore": {},
+  "epContextsAfter": {}
+}

@@ -1,0 +1,25 @@
+{
+  "arguments": [
+    "C:\\Program Files\\NVIDIA GPU Computing Toolkit\\CUDA\\v13.5\\compute-sanitizer\\compute-sanitizer.exe",
+    "--tool",
+    "memcheck",
+    "--target-processes",
+    "all",
+    "--error-exitcode",
+    "86",
+    "--log-file",
+    "D:\\Temp\\td-sanitizer-retry-60d24d7d\\whisper-memcheck.log",
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tdp-fix-60d24d7d\\6844c820\\models",
+    "--model",
+    "asr-whisper-large-v3-onnx"
+  ],
+  "exitCode": 0,
+  "elapsedSeconds": 176.698,
+  "windhawkServiceStateAtStart": "Stopped",
+  "cacheState": "reused successful Whisper cold/warm workspace"
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "label": "translation-phi",
+    "reference": "microsoft/Phi-4-mini-instruct-onnx",
+    "variant": "gpu-int4",
+    "fileCount": 11,
+    "sizeBytes": 3435352938
+  },
+  {
+    "label": "asr-whisper-large-v3",
+    "reference": "openai/whisper-large-v3",
+    "variant": "",
+    "fileCount": 8,
+    "sizeBytes": 6444470301
+  },
+  {
+    "label": "asr-whisper-large-v3-onnx",
+    "reference": "Xenova/whisper-large-v3",
+    "variant": "",
+    "fileCount": 9,
+    "sizeBytes": 6177652148
+  },
+  {
+    "label": "tts-chatterbox-multilingual",
+    "reference": "onnx-community/chatterbox-multilingual-ONNX",
+    "variant": "",
+    "fileCount": 13,
+    "sizeBytes": 3284695787
+  },
+  {
+    "label": "tts-qwen-1.7b-custom",
+    "reference": "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX",
+    "variant": "",
+    "fileCount": 36,
+    "sizeBytes": 13821593149
+  },
+  {
+    "label": "tts-qwen-1.7b-base",
+    "reference": "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX",
+    "variant": "",
+    "fileCount": 40,
+    "sizeBytes": 14066610220
+  }
+]

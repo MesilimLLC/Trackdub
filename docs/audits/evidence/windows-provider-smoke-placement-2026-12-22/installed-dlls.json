@@ -1,0 +1,26 @@
+[
+  {
+    "name": "onnxruntime_providers_nv_tensorrt_rtx.dll",
+    "version": "0.5.1",
+    "sha256": "23EEE8C949357DEE9CAE20C5C302CE42CFD6F4641BFFF391BBFD0FC16D987423",
+    "bytes": 2392688
+  },
+  {
+    "name": "tensorrt_onnxparser_rtx_1_8.dll",
+    "version": "1.8.1.40",
+    "sha256": "D84710943EB8F505147FB8658E057C5699656BD211621556E6BF52D12BD7765A",
+    "bytes": 2344560
+  },
+  {
+    "name": "tensorrt_plugins.dll",
+    "version": "0.7.1",
+    "sha256": "974BFC83F7217F7FADE689E812D3A312D511992823BAF653926ED494E68DD2B9",
+    "bytes": 51294320
+  },
+  {
+    "name": "tensorrt_rtx_1_8.dll",
+    "version": "1.8.1.40",
+    "sha256": "DF48523E0CF7C134B76E6F1FDCEFA69DDB87762D65B7F7FA9ACB5232F98CD993",
+    "bytes": 207450736
+  }
+]

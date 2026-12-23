@@ -1,0 +1,4 @@
+[
+{"cat" : "Session","pid" :33584,"tid" :18928,"dur" :164399,"ts" :1957,"ph" : "X","name" :"model_loading_uri","args" : {}},
+{"cat" : "Session","pid" :33584,"tid" :18928,"dur" :72778044,"ts" :187061,"ph" : "X","name" :"session_initialization","args" : {}}
+]

@@ -1,0 +1,1771 @@
+{
+  "date": "2026-12-23",
+  "platform": "Windows",
+  "gpu": "NVIDIA GeForce RTX 5070",
+  "driver": "621.47",
+  "provider": "TensorRT RTX EP ABI 0.5.1 cu13, runtime 1.8.1",
+  "fixture": "D:\\Temp\\td-qualified-smoke-en-speech-30s.wav",
+  "fixtureSource": "six loops of tests/Fixtures/cloud-poc/en-speech.mp4 audio, truncated to 30 s, 16 kHz mono PCM16",
+  "allocator": "default; no TRACKDUB_AUDIT_SYNC_ALLOCATOR override",
+  "cases": [
+    {
+      "name": "parakeet-asr",
+      "projects": {
+        "cpu": "D:\\Temp\\td-qualified-stage-parakeet-cpu",
+        "rtxCold": "D:\\Temp\\td-qualified-stage-parakeet-trt-cold3",
+        "rtxWarm": "D:\\Temp\\td-qualified-stage-parakeet-trt-warm",
+        "rtxMemcheck": "D:\\Temp\\td-qualified-stage-parakeet-trt-memcheck"
+      },
+      "stageRuns": {
+        "cpu": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "silero-vad",
+            "modelVariant": "int8"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "parakeet-tdt-0.6b-v3",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          }
+        ],
+        "rtxCold": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "dml",
+            "selectedProvider": "dml",
+            "modelAlias": "silero-vad",
+            "modelVariant": "fp16"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "parakeet-tdt-0.6b-v3",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          }
+        ],
+        "rtxWarm": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "dml",
+            "selectedProvider": "dml",
+            "modelAlias": "silero-vad",
+            "modelVariant": "fp16"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "parakeet-tdt-0.6b-v3",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          }
+        ],
+        "rtxMemcheck": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "dml",
+            "selectedProvider": "dml",
+            "modelAlias": "silero-vad",
+            "modelVariant": "fp16"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "parakeet-tdt-0.6b-v3",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          }
+        ]
+      },
+      "traceEvents": {
+        "rtxCold": [
+          {
+            "graph": "encoder-model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\encoder-model.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 10
+            }
+          },
+          {
+            "graph": "erb_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\ab669a1d10afe209\\erb_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 360
+            }
+          },
+          {
+            "graph": "nemo128.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\nemo128.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 350
+            }
+          },
+          {
+            "graph": "model_fp16.onnx",
+            "requestedProvider": "DirectMl",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "DmlExecutionProvider": 52136,
+              "CPUExecutionProvider": 6517
+            }
+          },
+          {
+            "graph": "df_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\23114ce3b0f6464b\\df_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 240
+            }
+          },
+          {
+            "graph": "decoder_joint-model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\decoder_joint-model.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 237
+            }
+          },
+          {
+            "graph": "enc.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\7c5399d3da8a50eb\\enc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 5
+            }
+          }
+        ],
+        "rtxWarm": [
+          {
+            "graph": "erb_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\ab669a1d10afe209\\erb_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 360
+            }
+          },
+          {
+            "graph": "df_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\23114ce3b0f6464b\\df_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 240
+            }
+          },
+          {
+            "graph": "decoder_joint-model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models\\tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\decoder_joint-model.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 237
+            }
+          },
+          {
+            "graph": "nemo128.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "D:\\Temp\\td-qualified-models\\tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\nemo128.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 350
+            }
+          },
+          {
+            "graph": "model_fp16.onnx",
+            "requestedProvider": "DirectMl",
+            "loadPath": "D:\\Temp\\td-qualified-models\\onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "DmlExecutionProvider": 52136,
+              "CPUExecutionProvider": 6517
+            }
+          },
+          {
+            "graph": "enc.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\7c5399d3da8a50eb\\enc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 5
+            }
+          },
+          {
+            "graph": "encoder-model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models\\tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\encoder-model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 10
+            }
+          }
+        ],
+        "rtxMemcheck": [
+          {
+            "graph": "model_fp16.onnx",
+            "requestedProvider": "DirectMl",
+            "loadPath": "D:\\Temp\\td-qualified-models\\onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "DmlExecutionProvider": 52136,
+              "CPUExecutionProvider": 6517
+            }
+          },
+          {
+            "graph": "nemo128.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "D:\\Temp\\td-qualified-models\\tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\nemo128.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 350
+            }
+          },
+          {
+            "graph": "encoder-model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models\\tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\encoder-model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 10
+            }
+          },
+          {
+            "graph": "decoder_joint-model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models\\tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\decoder_joint-model.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 237
+            }
+          },
+          {
+            "graph": "enc.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\7c5399d3da8a50eb\\enc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 5
+            }
+          },
+          {
+            "graph": "erb_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\ab669a1d10afe209\\erb_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 360
+            }
+          },
+          {
+            "graph": "df_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\23114ce3b0f6464b\\df_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 240
+            }
+          }
+        ]
+      },
+      "outputs": {
+        "cpuSegments": [
+          "The train leaves at noon. Please.",
+          "bring the blue bag.",
+          "will meet near the station.",
+          "The train leaves at noon. Please",
+          "bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please.",
+          "bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please bring the blue bag. We will",
+          "meet near the station. The train leaves at noon. Please bring the blue bag. We will meet the bag."
+        ],
+        "rtxColdSegments": [
+          "The train leaves at noon. Please.",
+          "bring the blue bag. We",
+          "will meet near the station.",
+          "The train leaves at noon. Please",
+          "bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please bring the blue bag. We will",
+          "We will meet near the station. The train leaves at noon. Please bring the blue bag. We will meet the bag."
+        ],
+        "rtxWarmSegments": [
+          "The train leaves at noon. Please.",
+          "bring the blue bag. We",
+          "will meet near the station.",
+          "The train leaves at noon. Please",
+          "bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please bring the blue bag. We will",
+          "We will meet near the station. The train leaves at noon. Please bring the blue bag. We will meet the bag."
+        ],
+        "rtxMemcheckSegments": [
+          "The train leaves at noon. Please.",
+          "bring the blue bag. We",
+          "will meet near the station.",
+          "The train leaves at noon. Please",
+          "bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please bring the blue bag. We will",
+          "We will meet near the station.",
+          "train leaves at noon. Please bring the blue bag. We will",
+          "We will meet near the station. The train leaves at noon. Please bring the blue bag. We will meet the bag."
+        ]
+      },
+      "rtxOutputsIdentical": true,
+      "cpuNormalizedWords": 97,
+      "rtxNormalizedWords": 99,
+      "memcheckSummary": "0 errors"
+    },
+    {
+      "name": "sortformer-diarization",
+      "projects": {
+        "cpu": "D:\\Temp\\td-qualified-stage-sortformer-cpu",
+        "rtxCold": "D:\\Temp\\td-qualified-stage-sortformer-trt-cold",
+        "rtxWarm": "D:\\Temp\\td-qualified-stage-sortformer-trt-warm",
+        "rtxMemcheckAttempt": "D:\\Temp\\td-qualified-stage-sortformer-trt-memcheck2"
+      },
+      "stageRuns": {
+        "cpu": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "silero-vad",
+            "modelVariant": "int8"
+          },
+          {
+            "stage": "diarization",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "diar-streaming-sortformer-4spk-v2.1",
+            "modelVariant": "default"
+          }
+        ],
+        "rtxCold": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "dml",
+            "selectedProvider": "dml",
+            "modelAlias": "silero-vad",
+            "modelVariant": "fp16"
+          },
+          {
+            "stage": "diarization",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "diar-streaming-sortformer-4spk-v2.1",
+            "modelVariant": "default"
+          }
+        ],
+        "rtxWarm": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "dml",
+            "selectedProvider": "dml",
+            "modelAlias": "silero-vad",
+            "modelVariant": "fp16"
+          },
+          {
+            "stage": "diarization",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "diar-streaming-sortformer-4spk-v2.1",
+            "modelVariant": "default"
+          }
+        ],
+        "rtxMemcheckAttempt": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "dml",
+            "selectedProvider": "dml",
+            "modelAlias": "silero-vad",
+            "modelVariant": "fp16"
+          },
+          {
+            "stage": "diarization",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "diar-streaming-sortformer-4spk-v2.1",
+            "modelVariant": "default"
+          }
+        ]
+      },
+      "traceEvents": {
+        "rtxCold": [
+          {
+            "graph": "model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\cgus\\diar_streaming_sortformer_4spk-v2.1-onnx\\onnx\\model.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 2
+            }
+          },
+          {
+            "graph": "erb_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\ab669a1d10afe209\\erb_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 360
+            }
+          },
+          {
+            "graph": "enc.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\7c5399d3da8a50eb\\enc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 5
+            }
+          },
+          {
+            "graph": "df_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\23114ce3b0f6464b\\df_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 240
+            }
+          },
+          {
+            "graph": "model_fp16.onnx",
+            "requestedProvider": "DirectMl",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "DmlExecutionProvider": 52136,
+              "CPUExecutionProvider": 6517
+            }
+          }
+        ],
+        "rtxWarm": [
+          {
+            "graph": "model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\cgus\\diar_streaming_sortformer_4spk-v2.1-onnx\\onnx\\model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 2
+            }
+          },
+          {
+            "graph": "erb_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\ab669a1d10afe209\\erb_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 360
+            }
+          },
+          {
+            "graph": "model_fp16.onnx",
+            "requestedProvider": "DirectMl",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "DmlExecutionProvider": 52136,
+              "CPUExecutionProvider": 6517
+            }
+          },
+          {
+            "graph": "df_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\23114ce3b0f6464b\\df_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 240
+            }
+          },
+          {
+            "graph": "enc.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\7c5399d3da8a50eb\\enc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 5
+            }
+          }
+        ],
+        "rtxMemcheckAttempt": [
+          {
+            "graph": "model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\cgus\\diar_streaming_sortformer_4spk-v2.1-onnx\\onnx\\model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 2
+            }
+          },
+          {
+            "graph": "df_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\23114ce3b0f6464b\\df_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 240
+            }
+          },
+          {
+            "graph": "model_fp16.onnx",
+            "requestedProvider": "DirectMl",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "DmlExecutionProvider": 52136,
+              "CPUExecutionProvider": 6517
+            }
+          },
+          {
+            "graph": "enc.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\7c5399d3da8a50eb\\enc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 5
+            }
+          },
+          {
+            "graph": "erb_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\ab669a1d10afe209\\erb_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 360
+            }
+          }
+        ]
+      },
+      "speakerTurns": {
+        "cpu": [
+          {
+            "speaker": "Speaker 1",
+            "start": 0.0,
+            "end": 1.7570509383378015,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 2.0765147453083106,
+            "end": 3.9134316353887395,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 4.073163538873994,
+            "end": 5.9899463806970505,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 6.3094101876675595,
+            "end": 8.066461126005361,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 8.38592493297587,
+            "end": 10.2228418230563,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 10.46243967828418,
+            "end": 12.379222520107238,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 12.618820375335119,
+            "end": 14.455737265415548,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 14.695335120643431,
+            "end": 16.53225201072386,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 16.77184986595174,
+            "end": 18.688632707774797,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 18.92823056300268,
+            "end": 20.76514745308311,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 21.00474530831099,
+            "end": 22.84166219839142,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 23.0812600536193,
+            "end": 24.998042895442357,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 25.237640750670238,
+            "end": 27.07455764075067,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 27.394021447721176,
+            "end": 29.151072386058978,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 29.390670241286863,
+            "end": 29.79,
+            "overlap": false
+          }
+        ],
+        "rtxCold": [
+          {
+            "speaker": "Speaker 1",
+            "start": 0.0,
+            "end": 1.9167828418230561,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 2.0765147453083106,
+            "end": 8.226193029490616,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 8.465790884718498,
+            "end": 14.615469168900804,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 14.775201072386057,
+            "end": 20.92487935656836,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 21.164477211796246,
+            "end": 27.154423592493295,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 27.473887399463806,
+            "end": 29.151072386058978,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 29.47053619302949,
+            "end": 29.79,
+            "overlap": false
+          }
+        ],
+        "rtxWarm": [
+          {
+            "speaker": "Speaker 1",
+            "start": 0.0,
+            "end": 1.9167828418230561,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 2.0765147453083106,
+            "end": 8.226193029490616,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 8.465790884718498,
+            "end": 14.615469168900804,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 14.775201072386057,
+            "end": 20.92487935656836,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 21.164477211796246,
+            "end": 27.154423592493295,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 27.473887399463806,
+            "end": 29.151072386058978,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 29.47053619302949,
+            "end": 29.79,
+            "overlap": false
+          }
+        ],
+        "rtxMemcheckAttempt": [
+          {
+            "speaker": "Speaker 1",
+            "start": 0.0,
+            "end": 1.9167828418230561,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 2.0765147453083106,
+            "end": 8.226193029490616,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 8.465790884718498,
+            "end": 14.615469168900804,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 14.775201072386057,
+            "end": 20.92487935656836,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 21.164477211796246,
+            "end": 27.154423592493295,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 27.473887399463806,
+            "end": 29.151072386058978,
+            "overlap": false
+          },
+          {
+            "speaker": "Speaker 1",
+            "start": 29.47053619302949,
+            "end": 29.79,
+            "overlap": false
+          }
+        ]
+      },
+      "rtxColdWarmIdentical": true,
+      "qualification": "execution established; output differs materially from CPU and memcheck has no final summary"
+    },
+    {
+      "name": "spleeter-separation",
+      "projects": {
+        "cpu": "D:\\Temp\\td-qualified-stage-spleeter-cpu",
+        "rtxCold": "D:\\Temp\\td-qualified-stage-spleeter-trt-cold",
+        "rtxWarm": "D:\\Temp\\td-qualified-stage-spleeter-trt-warm",
+        "rtxMemcheckDefaultReporting": "D:\\Temp\\td-qualified-stage-spleeter-trt-memcheck",
+        "rtxMemcheckMemoryOnly": "D:\\Temp\\td-qualified-stage-spleeter-trt-memcheck2"
+      },
+      "stageRuns": {
+        "cpu": [
+          {
+            "stage": "separation",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "spleeter",
+            "modelVariant": "default"
+          }
+        ],
+        "rtxCold": [
+          {
+            "stage": "separation",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "spleeter",
+            "modelVariant": "default"
+          }
+        ],
+        "rtxWarm": [
+          {
+            "stage": "separation",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "spleeter",
+            "modelVariant": "default"
+          }
+        ],
+        "rtxMemcheckDefaultReporting": [
+          {
+            "stage": "separation",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "spleeter",
+            "modelVariant": "default"
+          }
+        ],
+        "rtxMemcheckMemoryOnly": [
+          {
+            "stage": "separation",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "spleeter",
+            "modelVariant": "default"
+          }
+        ]
+      },
+      "traceEvents": {
+        "rtxCold": [
+          {
+            "graph": "accompaniment.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\csukuangfj\\sherpa-onnx-spleeter-2stems\\accompaniment.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 3
+            }
+          },
+          {
+            "graph": "vocals.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\csukuangfj\\sherpa-onnx-spleeter-2stems\\vocals.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 3
+            }
+          }
+        ],
+        "rtxWarm": [
+          {
+            "graph": "vocals.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\csukuangfj\\sherpa-onnx-spleeter-2stems\\vocals.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 3
+            }
+          },
+          {
+            "graph": "accompaniment.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\csukuangfj\\sherpa-onnx-spleeter-2stems\\accompaniment.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 3
+            }
+          }
+        ],
+        "rtxMemcheckDefaultReporting": [
+          {
+            "graph": "accompaniment.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\csukuangfj\\sherpa-onnx-spleeter-2stems\\accompaniment.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 3
+            }
+          },
+          {
+            "graph": "vocals.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\csukuangfj\\sherpa-onnx-spleeter-2stems\\vocals.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 3
+            }
+          }
+        ],
+        "rtxMemcheckMemoryOnly": [
+          {
+            "graph": "accompaniment.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\csukuangfj\\sherpa-onnx-spleeter-2stems\\accompaniment.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 3
+            }
+          },
+          {
+            "graph": "vocals.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\csukuangfj\\sherpa-onnx-spleeter-2stems\\vocals.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 3
+            }
+          }
+        ]
+      },
+      "cpuVsRtxCold": {
+        "ambiance": {
+          "leftSha256": "b865614d8d1cc4a20be48bdf968bae7b747833cb60147f72d3712155c8734a62",
+          "rightSha256": "bb0e4ec320e57069a18be3db76ebe365eb9168fd5a237fb5bba8c4a97cb0125a",
+          "bitIdentical": false,
+          "samples": 1314809,
+          "maxAbsLsb": 11,
+          "rmsLsb": 0.10926397475486656
+        },
+        "music": {
+          "leftSha256": "b865614d8d1cc4a20be48bdf968bae7b747833cb60147f72d3712155c8734a62",
+          "rightSha256": "bb0e4ec320e57069a18be3db76ebe365eb9168fd5a237fb5bba8c4a97cb0125a",
+          "bitIdentical": false,
+          "samples": 1314809,
+          "maxAbsLsb": 11,
+          "rmsLsb": 0.10926397475486656
+        },
+        "vocals": {
+          "leftSha256": "0262a346eed47a8e84113cece614e812b5d689532ec8fcbdfd74bdcc5ab5a62f",
+          "rightSha256": "8c295b75b8c67dbb67fd3acfffd9439b151da77563869f5610ad028b4b46d93d",
+          "bitIdentical": false,
+          "samples": 1314809,
+          "maxAbsLsb": 12,
+          "rmsLsb": 0.11517727704440495
+        }
+      },
+      "rtxColdVsWarm": {
+        "ambiance": {
+          "leftSha256": "bb0e4ec320e57069a18be3db76ebe365eb9168fd5a237fb5bba8c4a97cb0125a",
+          "rightSha256": "bb0e4ec320e57069a18be3db76ebe365eb9168fd5a237fb5bba8c4a97cb0125a",
+          "bitIdentical": true,
+          "samples": 1314809,
+          "maxAbsLsb": 0,
+          "rmsLsb": 0.0
+        },
+        "music": {
+          "leftSha256": "bb0e4ec320e57069a18be3db76ebe365eb9168fd5a237fb5bba8c4a97cb0125a",
+          "rightSha256": "bb0e4ec320e57069a18be3db76ebe365eb9168fd5a237fb5bba8c4a97cb0125a",
+          "bitIdentical": true,
+          "samples": 1314809,
+          "maxAbsLsb": 0,
+          "rmsLsb": 0.0
+        },
+        "vocals": {
+          "leftSha256": "8c295b75b8c67dbb67fd3acfffd9439b151da77563869f5610ad028b4b46d93d",
+          "rightSha256": "8c295b75b8c67dbb67fd3acfffd9439b151da77563869f5610ad028b4b46d93d",
+          "bitIdentical": true,
+          "samples": 1314809,
+          "maxAbsLsb": 0,
+          "rmsLsb": 0.0
+        }
+      },
+      "memcheckDefaultReporting": "1 CUDA API warning, no memory-access fault; exit 86 due warning",
+      "memcheckMemoryOnly": "ERROR SUMMARY: 0 errors with --report-api-errors no"
+    },
+    {
+      "name": "madlad-translation",
+      "projects": {
+        "cpuQuantized": "D:\\Temp\\td-qualified-stage-madlad-cpu",
+        "rtxColdTrtFp16": "D:\\Temp\\td-qualified-stage-madlad-trt-cold",
+        "rtxWarmTrtFp16": "D:\\Temp\\td-qualified-stage-madlad-trt-warm",
+        "rtxMemcheckTrtFp16": "D:\\Temp\\td-qualified-stage-madlad-trt-memcheck"
+      },
+      "stageRuns": {
+        "cpuQuantized": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "silero-vad",
+            "modelVariant": "int8"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "parakeet-tdt-0.6b-v3",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "translation",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "madlad400-mt",
+            "modelVariant": "quantized"
+          }
+        ],
+        "rtxColdTrtFp16": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "silero-vad",
+            "modelVariant": "int8"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "parakeet-tdt-0.6b-v3",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "translation",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "madlad400-mt",
+            "modelVariant": "trt-fp16"
+          }
+        ],
+        "rtxWarmTrtFp16": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "silero-vad",
+            "modelVariant": "int8"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "parakeet-tdt-0.6b-v3",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "translation",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "madlad400-mt",
+            "modelVariant": "trt-fp16"
+          }
+        ],
+        "rtxMemcheckTrtFp16": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "silero-vad",
+            "modelVariant": "int8"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "parakeet-tdt-0.6b-v3",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "translation",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "madlad400-mt",
+            "modelVariant": "trt-fp16"
+          }
+        ]
+      },
+      "traceEvents": {
+        "rtxCold": [
+          {
+            "graph": "decoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\decoder_model.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 142
+            }
+          },
+          {
+            "graph": "encoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\encoder_model.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 15
+            }
+          }
+        ],
+        "rtxWarm": [
+          {
+            "graph": "decoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\decoder_model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 142
+            }
+          },
+          {
+            "graph": "encoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\encoder_model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 15
+            }
+          }
+        ],
+        "rtxMemcheck": [
+          {
+            "graph": "decoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\decoder_model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 142
+            }
+          },
+          {
+            "graph": "encoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\google\\madlad400-3b-mt\\trt_rtx_mixed_fp16_fp32\\encoder_model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 15
+            }
+          }
+        ]
+      },
+      "cpuExecutionProvider": "cpu",
+      "rtxColdExecutionProvider": "tensorrt-rtx",
+      "rtxWarmExecutionProvider": "tensorrt-rtx",
+      "rtxMemcheckExecutionProvider": "tensorrt-rtx",
+      "cpuSegments": [
+        "Le train part à midi.",
+        "Apportez le sac bleu.",
+        "On se retrouvera près de la gare.",
+        "Le train part à midi. S'il vous plaît",
+        "Nous allons vous apporter le sac bleu.",
+        "Nous nous retrouverons près de la gare.",
+        "Le train part à midi.",
+        "Nous allons vous apporter le sac bleu.",
+        "Nous nous retrouverons près de la gare.",
+        "Le train part à midi. Veuillez apporter le sac bleu. Nous vous le ferons parvenir",
+        "Rendez-vous près de la gare. Le train part à midi. Veuillez apporter le sac bleu. Nous allons rencontrer le sac."
+      ],
+      "rtxSegments": [
+        "Le train part à midi.",
+        "Apportez le sac bleu.",
+        "Nous nous retrouverons près de la gare.",
+        "Le train part à midi. S'il vous plaît",
+        "Nous allons vous apporter le sac bleu.",
+        "Nous nous retrouverons près de la gare.",
+        "Le train part à midi.",
+        "Nous allons vous apporter le sac bleu.",
+        "Nous nous retrouverons près de la gare.",
+        "Le train part à midi. Veuillez apporter le sac bleu. Nous vous le rendrons",
+        "Rendez-vous près de la gare. Le train part à midi. Veuillez apporter le sac bleu. Nous allons rencontrer le sac."
+      ],
+      "rtxColdWarmIdentical": true,
+      "rtxMemcheckIdentical": true,
+      "cpuExactMatches": 9,
+      "segmentCount": 11,
+      "differentSegmentIndexes": [
+        2,
+        9
+      ],
+      "memcheckSummary": "0 errors",
+      "memcheckElapsedSeconds": 1922.37
+    },
+    {
+      "name": "whisper-small-asr",
+      "projects": {
+        "cpu": "D:\\Temp\\td-qualified-stage-whisper-small-cpu",
+        "rtxCold": "D:\\Temp\\td-qualified-stage-whisper-small-trt-cold",
+        "rtxWarm": "D:\\Temp\\td-qualified-stage-whisper-small-trt-warm"
+      },
+      "stageRuns": {
+        "cpu": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "silero-vad",
+            "modelVariant": "int8"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "cpu",
+            "selectedProvider": "cpu",
+            "modelAlias": "whisper-small",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          }
+        ],
+        "rtxCold": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "dml",
+            "selectedProvider": "dml",
+            "modelAlias": "silero-vad",
+            "modelVariant": "fp16"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "whisper-small",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          }
+        ],
+        "rtxWarm": [
+          {
+            "stage": "speech-enhancement",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "audio-preparation",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          },
+          {
+            "stage": "vad",
+            "status": "Completed",
+            "requestedProvider": "dml",
+            "selectedProvider": "dml",
+            "modelAlias": "silero-vad",
+            "modelVariant": "fp16"
+          },
+          {
+            "stage": "asr",
+            "status": "Completed",
+            "requestedProvider": "tensorrt-rtx",
+            "selectedProvider": "tensorrt-rtx",
+            "modelAlias": "whisper-small",
+            "modelVariant": "default"
+          },
+          {
+            "stage": "speaker-assignment",
+            "status": "Completed",
+            "requestedProvider": null,
+            "selectedProvider": null,
+            "modelAlias": null,
+            "modelVariant": null
+          }
+        ]
+      },
+      "traceEvents": {
+        "rtxCold": [
+          {
+            "graph": "df_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\23114ce3b0f6464b\\df_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 240
+            }
+          },
+          {
+            "graph": "erb_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\ab669a1d10afe209\\erb_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 360
+            }
+          },
+          {
+            "graph": "model_fp16.onnx",
+            "requestedProvider": "DirectMl",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "DmlExecutionProvider": 52136,
+              "CPUExecutionProvider": 6517
+            }
+          },
+          {
+            "graph": "decoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\whisper-small\\onnx\\decoder_model.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 98
+            }
+          },
+          {
+            "graph": "encoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\whisper-small\\onnx\\encoder_model.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 12
+            }
+          },
+          {
+            "graph": "enc.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\7c5399d3da8a50eb\\enc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 5
+            }
+          }
+        ],
+        "rtxWarm": [
+          {
+            "graph": "erb_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\ab669a1d10afe209\\erb_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 360
+            }
+          },
+          {
+            "graph": "enc.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\7c5399d3da8a50eb\\enc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 5
+            }
+          },
+          {
+            "graph": "df_dec.onnx",
+            "requestedProvider": "Cpu",
+            "loadPath": "C:\\Users\\tonyt\\AppData\\Local\\trackdub\\deepfilternet3-stateful\\v2\\23114ce3b0f6464b\\df_dec.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "CPUExecutionProvider": 240
+            }
+          },
+          {
+            "graph": "decoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\whisper-small\\onnx\\decoder_model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 98
+            }
+          },
+          {
+            "graph": "encoder_model.onnx",
+            "requestedProvider": "TensorRTRtx",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\whisper-small\\onnx\\encoder_model.epc.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "NvTensorRTRTXExecutionProvider": 12
+            }
+          },
+          {
+            "graph": "model_fp16.onnx",
+            "requestedProvider": "DirectMl",
+            "loadPath": "D:\\Temp\\td-qualified-models-cold3\\onnx-community\\silero-vad\\onnx\\model_fp16.onnx",
+            "ortVersion": "1.30.1",
+            "events": {
+              "DmlExecutionProvider": 52136,
+              "CPUExecutionProvider": 6517
+            }
+          }
+        ]
+      },
+      "cpuSegments": [
+        "train leaves at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "train leaves at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "The train leaves at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "The train leaves at noon. Please bring the blue bag.",
+        "We will meet near the station. The train leaves at noon. Please bring the blue bag."
+      ],
+      "rtxColdSegments": [
+        "train leaves at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "train leaves at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "The train leaves at noon. Please bring the blue bag.",
+        "We will meet near the station.",
+        "The train leaves at noon. Please bring the blue bag.",
+        "We will meet near the station. The train leaves at noon. Please bring the blue bag."
+      ],
+      "rtxWarmSegments": [
+        "train leaves at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "train leaves at noon.",
+        "Please bring the blue bag.",
+        "We will meet near the station.",
+        "The train leaves at noon. Please bring the blue bag.",
+        "We will meet near the station.",
+        "The train leaves at noon. Please bring the blue bag.",
+        "We will meet near the station. The train leaves at noon. Please bring the blue bag."
+      ],
+      "rtxColdWarmIdentical": true,
+      "cpuNormalizedWords": 86,
+      "rtxNormalizedWords": 86,
+      "normalizedWordSequenceIdentical": true
+    }
+  ]
+}

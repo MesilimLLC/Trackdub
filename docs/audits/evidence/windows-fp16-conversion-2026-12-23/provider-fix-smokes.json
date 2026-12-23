@@ -1,0 +1,330 @@
+{
+  "date": "2026-12-23",
+  "gpu": "RTX 5070",
+  "onnxRuntime": "1.30.1",
+  "allocator": "default",
+  "tool": "compute-sanitizer memcheck",
+  "providerSource": {
+    "unmodified": "19b2293",
+    "patched": "1809e18"
+  },
+  "providerSha256": {
+    "unmodified": "6274a6ff969b4b9f56a4f0626f88e5b78562c9b2bb0612d7753ea1a6f65c6e99",
+    "patched": "c1b6c9b5a9e689fcc48f6f68ae8d729234cfb69af59c8d0dfaa8c2280677b070"
+  },
+  "runtimeSha256": "df48523e0cf7c134b76e6f1fdcefa69ddb87762d65b7f7fa9acb5232f98cd993",
+  "results": [
+    {
+      "target": "face-scrfd",
+      "unmodified": {
+        "exitCode": 86,
+        "memcheckErrors": 131,
+        "printedRepackerWrites": 20,
+        "providerEvents": {
+          "scrfd_500m.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "scrfd_500m.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "enhancement-deepfilternet3",
+      "unmodified": {
+        "exitCode": 86,
+        "memcheckErrors": 136,
+        "printedRepackerWrites": 32,
+        "providerEvents": {
+          "enc.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "enc.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "face-2d106",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "2d106det.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "2d106det.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "separation-spleeter",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "vocals.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "vocals.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "diarization",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "asr-whisper-tiny-onnx",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "asr-whisper-base-onnx",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "asr-whisper-small-onnx",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "asr-parakeet-tdt-0.6b-v3",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "encoder-model.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "decoder_joint-model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "encoder-model.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "decoder_joint-model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "asr-nemotron-0.6b",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "encoder.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "decoder_joint.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "encoder.onnx": {
+            "NvTensorRTRTX": 1
+          },
+          "decoder_joint.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "translation-madlad-trt-fp16",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 2
+          },
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "decoder_model.onnx": {
+            "NvTensorRTRTX": 2
+          },
+          "encoder_model.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    },
+    {
+      "target": "tts-qwen-0.6b-custom",
+      "unmodified": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "talker_prefill.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      },
+      "patched": {
+        "exitCode": 0,
+        "memcheckErrors": 0,
+        "printedRepackerWrites": 0,
+        "providerEvents": {
+          "talker_prefill.onnx": {
+            "NvTensorRTRTX": 1
+          }
+        }
+      }
+    }
+  ]
+}
