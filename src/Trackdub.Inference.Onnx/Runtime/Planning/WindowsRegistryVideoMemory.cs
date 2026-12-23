@@ -8,7 +8,7 @@ internal static class WindowsRegistryVideoMemory
 {
     private const long BytesPerMegabyte = 1024 * 1024;
 
-    /// <summary>Dedicated memory in MB, or null when neither value holds a positive size.</summary>
+    /// <summary>Dedicated memory in MB, or null when neither value holds at least 1 MB.</summary>
     public static long? ResolveMegabytes(object? qwMemorySize, object? memorySize) =>
         (ReadPositiveBytes(qwMemorySize) ?? ReadPositiveBytes(memorySize)) / BytesPerMegabyte;
 
@@ -22,6 +22,6 @@ internal static class WindowsRegistryVideoMemory
             byte[] { Length: 4 } binary => BitConverter.ToUInt32(binary),
             _ => 0,
         };
-        return bytes > 0 ? bytes : null;
+        return bytes >= BytesPerMegabyte ? bytes : null;
     }
 }
