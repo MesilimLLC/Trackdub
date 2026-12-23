@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Editing;
 using Trackdub.Domain.Editing;
@@ -10,6 +11,8 @@ namespace Trackdub.Media.Tests;
 
 public sealed class FfmpegSequenceRendererTests
 {
+    private const int PcmSampleRate = 48_000;
+
     [RequiresFfmpegAndFfprobeFact]
     public async Task RenderAsync_renders_duplicate_source_ranges_with_linked_audio()
     {
@@ -84,6 +87,102 @@ public sealed class FfmpegSequenceRendererTests
         Assert.Single(rendered.VideoStreams);
         Assert.Single(rendered.AudioStreams);
         Assert.InRange(rendered.DurationSeconds, 0.7, 0.8);
+    }
+
+    [RequiresFfmpegAndFfprobeFact]
+    public async Task RenderAsync_original_audio_keeps_delayed_tone_at_the_source_time()
+    {
+        (double duration, byte[] pcm) = await RenderDelayedAudioCutAsync(
+            0.25, 1.75, TestContext.Current.CancellationToken);
+        Assert.InRange(duration, 1.4, 1.6);
+
+        double earlyRms = MeasurePcmRms(pcm, 0.10, 0.60);
+        double toneRms = MeasurePcmRms(pcm, 0.90, 1.20);
+        Assert.True(
+            earlyRms < 0.005 && toneRms > 0.025,
+            FormattableString.Invariant(
+                $"Expected RMS < 0.005 at 0.10-0.60 s and > 0.025 at 0.90-1.20 s; measured {earlyRms:F6} and {toneRms:F6}, respectively."));
+    }
+
+    [RequiresFfmpegAndFfprobeFact]
+    public async Task RenderAsync_original_audio_handles_nonzero_container_start()
+    {
+        (double duration, byte[] pcm) = await RenderDelayedAudioCutAsync(
+            0.25, 1.75, TestContext.Current.CancellationToken, containerStartSeconds: 5);
+        Assert.InRange(duration, 1.4, 1.6);
+
+        double earlyRms = MeasurePcmRms(pcm, 0.10, 0.60);
+        double toneRms = MeasurePcmRms(pcm, 0.90, 1.20);
+        Assert.True(
+            earlyRms < 0.005 && toneRms > 0.025,
+            FormattableString.Invariant(
+                $"Expected RMS < 0.005 at 0.10-0.60 s and > 0.025 at 0.90-1.20 s; measured {earlyRms:F6} and {toneRms:F6}, respectively."));
+    }
+
+    [RequiresFfmpegAndFfprobeFact]
+    public async Task RenderAsync_original_audio_accepts_a_later_cut_on_a_delayed_track()
+    {
+        (double duration, byte[] pcm) = await RenderDelayedAudioCutAsync(
+            1.25, 2.50, TestContext.Current.CancellationToken);
+        Assert.InRange(duration, 1.15, 1.35);
+
+        double earlyRms = MeasurePcmRms(pcm, 0.10, 0.40);
+        double lateRms = MeasurePcmRms(pcm, 0.90, 1.10);
+        Assert.True(
+            earlyRms > 0.025 && lateRms > 0.025,
+            FormattableString.Invariant(
+                $"Expected RMS > 0.025 at 0.10-0.40 s and 0.90-1.10 s; measured {earlyRms:F6} and {lateRms:F6}, respectively."));
+    }
+
+    private static async Task<(double DurationSeconds, byte[] Pcm)> RenderDelayedAudioCutAsync(
+        double sourceInSeconds,
+        double sourceOutSeconds,
+        CancellationToken cancellationToken,
+        int containerStartSeconds = 0)
+    {
+        using RealMediaFixture fixture = await RealMediaFixture.CreateAsync(cancellationToken, delayedAudioContainerStartSeconds: containerStartSeconds);
+        MediaProbeSnapshot source = await fixture.Probe.ProbeAsync(fixture.SourcePath, cancellationToken);
+        MediaAudioStream sourceAudio = Assert.Single(source.AudioStreams);
+        Assert.InRange(sourceAudio.DurationSeconds, 1.95, 2.05);
+        Assert.InRange(sourceAudio.EndSeconds ?? 0d, 2.95, 3.05);
+
+        Guid projectId = Guid.NewGuid();
+        Guid sourceId = Guid.NewGuid();
+        Guid placementId = Guid.NewGuid();
+        var sequence = new SequenceDocument(
+            SequenceDocument.CurrentVersion,
+            projectId,
+            new SequenceFrame(64, 64),
+            [new SequenceSource(sourceId, projectId, Guid.NewGuid(), null, 3, 64, 64)],
+            [new SequencePlacement(placementId, sourceId, sourceInSeconds, sourceOutSeconds, new SequenceCrop())]);
+        var plan = new SequenceExportPlan(
+            sequence,
+            new Dictionary<Guid, SequenceRenderPlacementAssets>
+            {
+                [placementId] = new(fixture.SourcePath, AudioPath: null)
+            },
+            Path.Join(fixture.Root, "delayed-audio-sequence.mp4"),
+            ExportOutputContainer.Mp4,
+            AudioMode: SequenceExportAudioMode.OriginalSource,
+            VideoEncoder: VideoEncoderPreference.Software,
+            OutputFrameRate: 24);
+        var renderer = new FfmpegSequenceRenderer(fixture.Probe, fixture.FfmpegPath);
+
+        SequenceExportRenderResult result = await renderer.RenderAsync(plan, cancellationToken);
+        MediaProbeSnapshot rendered = await fixture.Probe.ProbeAsync(result.OutputPath, cancellationToken);
+
+        string pcmPath = Path.Join(fixture.Root, "rendered-audio.pcm");
+        ProcessResult decode = await new ProcessRunner().RunAsync(
+            fixture.FfmpegPath,
+            [
+                "-hide_banner", "-loglevel", "error", "-i", result.OutputPath,
+                "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", pcmPath
+            ],
+            cancellationToken,
+            new ProcessRunOptions(Timeout: TimeSpan.FromSeconds(30)));
+        Assert.True(decode.ExitCode == 0, $"ffmpeg failed to decode rendered audio: {decode.StandardError}");
+        byte[] pcm = await File.ReadAllBytesAsync(pcmPath, cancellationToken);
+        return (rendered.DurationSeconds, pcm);
     }
 
     [Fact]
@@ -205,6 +304,64 @@ public sealed class FfmpegSequenceRendererTests
     }
 
     [Theory]
+    [InlineData(0d, 3d, false)]
+    [InlineData(4d, null, false)]
+    [InlineData(4d, double.PositiveInfinity, false)]
+    [InlineData(4d, 0d, false)]
+    [InlineData(0d, null, true)]
+    public async Task RenderAsync_original_audio_validates_coverage_using_the_first_mapped_track(
+        double durationSeconds,
+        double? endSeconds,
+        bool coversCut)
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        string root = CreateTestDirectory();
+        try
+        {
+            var files = new RendererTestFiles(root);
+            await File.WriteAllBytesAsync(files.SourcePath, [1], cancellationToken);
+            await File.WriteAllBytesAsync(files.FfmpegPath, [2], cancellationToken);
+            var runner = new RecordingProcessRunner(async (arguments, _, token) =>
+            {
+                await File.WriteAllBytesAsync(arguments[^1], [3], token);
+                return new ProcessResult(0, string.Empty, string.Empty);
+            });
+            var renderer = new FfmpegSequenceRenderer(
+                runner,
+                new FixedMediaProbe(
+                    [
+                        new MediaAudioStream(0, "aac", 2, 48_000, durationSeconds, endSeconds),
+                        new MediaAudioStream(1, "aac", 2, 48_000, 20, 20)
+                    ]),
+                new EmptyVideoEncoderCapabilities(),
+                gpuHintProvider: null,
+                files.FfmpegPath);
+            SequenceExportPlan plan = CreatePlan(files, includeDub: false) with
+            {
+                AudioMode = SequenceExportAudioMode.OriginalSource
+            };
+
+            if (coversCut)
+            {
+                await renderer.RenderAsync(plan, cancellationToken);
+                Assert.Single(runner.Calls);
+            }
+            else
+            {
+                InvalidDataException exception = await Assert.ThrowsAsync<InvalidDataException>(() =>
+                    renderer.RenderAsync(plan, cancellationToken));
+                Assert.Contains("Original source audio", exception.Message);
+                Assert.Contains("does not contain the selected source range", exception.Message);
+                Assert.Empty(runner.Calls);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RenderAsync_handles_gpu_discovery_failure_and_propagates_cancellation(bool cancel)
@@ -287,6 +444,24 @@ public sealed class FfmpegSequenceRendererTests
         return path;
     }
 
+    private static double MeasurePcmRms(ReadOnlySpan<byte> pcm, double startSeconds, double endSeconds)
+    {
+        int firstSample = (int)Math.Round(startSeconds * PcmSampleRate);
+        int endSample = (int)Math.Round(endSeconds * PcmSampleRate);
+        Assert.True(
+            pcm.Length >= endSample * sizeof(short),
+            FormattableString.Invariant($"Decoded audio is shorter than the {endSeconds:F2} s analysis window."));
+
+        double sumSquares = 0;
+        for (int sampleIndex = firstSample; sampleIndex < endSample; sampleIndex++)
+        {
+            double sample = BinaryPrimitives.ReadInt16LittleEndian(pcm[(sampleIndex * sizeof(short))..]) / 32768.0;
+            sumSquares += sample * sample;
+        }
+
+        return Math.Sqrt(sumSquares / (endSample - firstSample));
+    }
+
     private sealed record RendererTestFiles(string Root)
     {
         public string DubFileName { get; init; } = "dub.wav";
@@ -312,12 +487,11 @@ public sealed class FfmpegSequenceRendererTests
 
         public required FfmpegMediaProbe Probe { get; init; }
 
-        public static async Task<RealMediaFixture> CreateAsync(CancellationToken cancellationToken)
+        public static async Task<RealMediaFixture> CreateAsync(CancellationToken cancellationToken, int? delayedAudioContainerStartSeconds = null)
         {
             string root = CreateTestDirectory();
             try
             {
-                string sourcePath = await MediaFixtureFactory.CreateSampleVideoAsync(root, cancellationToken);
                 string ffmpegPath = FfmpegToolResolver.TryResolveExecutableForCurrentProcess(
                     null,
                     "TRACKDUB_FFMPEG_PATH",
@@ -328,6 +502,9 @@ public sealed class FfmpegSequenceRendererTests
                     "TRACKDUB_FFPROBE_PATH",
                     ["ffprobe.exe", "ffprobe"],
                     allowAutoDownload: false)!;
+                string sourcePath = delayedAudioContainerStartSeconds is int containerStartSeconds
+                    ? await CreateDelayedAudioSourceAsync(root, ffmpegPath, containerStartSeconds, cancellationToken)
+                    : await MediaFixtureFactory.CreateSampleVideoAsync(root, cancellationToken);
                 return new RealMediaFixture
                 {
                     Root = root,
@@ -341,6 +518,28 @@ public sealed class FfmpegSequenceRendererTests
                 Directory.Delete(root, recursive: true);
                 throw;
             }
+        }
+
+        private static async Task<string> CreateDelayedAudioSourceAsync(
+            string root,
+            string ffmpegPath,
+            int containerStartSeconds,
+            CancellationToken cancellationToken)
+        {
+            string sourcePath = Path.Join(root, "delayed-audio-source.mp4");
+            ProcessResult create = await new ProcessRunner().RunAsync(
+                ffmpegPath,
+                [
+                    "-hide_banner", "-loglevel", "error",
+                    "-f", "lavfi", "-i", "color=blue:s=64x64:r=24:d=3",
+                    "-itsoffset", "1", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+                    "-output_ts_offset", containerStartSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture), sourcePath
+                ],
+                cancellationToken,
+                new ProcessRunOptions(Timeout: TimeSpan.FromSeconds(30)));
+            Assert.True(create.ExitCode == 0, $"ffmpeg failed to create delayed-audio source: {create.StandardError}");
+            return sourcePath;
         }
 
         public void Dispose() => Directory.Delete(Root, recursive: true);
@@ -363,8 +562,13 @@ public sealed class FfmpegSequenceRendererTests
         }
     }
 
-    private sealed class FixedMediaProbe(double audioDurationSeconds, bool includeAudio = true) : IMediaProbe
+    private sealed class FixedMediaProbe(IReadOnlyList<MediaAudioStream> audioStreams) : IMediaProbe
     {
+        public FixedMediaProbe(double audioDurationSeconds, bool includeAudio = true)
+            : this(includeAudio ? [new MediaAudioStream(0, "pcm_s16le", 2, 48_000, audioDurationSeconds)] : [])
+        {
+        }
+
         public Task<MediaProbeSnapshot> ProbeAsync(string sourcePath, CancellationToken cancellationToken)
         {
             _ = sourcePath;
@@ -374,7 +578,7 @@ public sealed class FfmpegSequenceRendererTests
                 "test media",
                 20,
                 null,
-                includeAudio ? [new MediaAudioStream(0, "pcm_s16le", 2, 48_000, audioDurationSeconds)] : [],
+                audioStreams,
                 [new MediaVideoStream(0, "h264", 1920, 1080, 30, 20)]));
         }
     }

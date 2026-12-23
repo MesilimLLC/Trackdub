@@ -58,10 +58,16 @@ internal sealed class FfmpegSequenceMediaRangeValidator(IMediaProbe mediaProbe)
             throw new InvalidDataException(CreateRangeFailureMessage(placement, rangeKind, missingStream: true));
         }
 
-        double availableDurationSeconds = rangeKind is MediaRangeKind.SourceVideo
-            ? ResolveStreamDuration(media.VideoStreams, media.DurationSeconds)
-            : ResolveStreamDuration(media.AudioStreams, media.DurationSeconds);
-        if (availableDurationSeconds + MediaDurationToleranceSeconds < placement.SourceOutSeconds)
+        double availableEndSeconds = rangeKind switch
+        {
+            MediaRangeKind.SourceVideo => ResolveStreamDuration(media.VideoStreams, media.DurationSeconds),
+            // Original audio is trimmed on the source timeline, using its first mapped audio track.
+            MediaRangeKind.OriginalSourceAudio when
+                media.AudioStreams[0].EndSeconds is double endSeconds && double.IsFinite(endSeconds) && endSeconds > 0d
+                => endSeconds,
+            _ => ResolveStreamDuration(media.AudioStreams, media.DurationSeconds)
+        };
+        if (availableEndSeconds + MediaDurationToleranceSeconds < placement.SourceOutSeconds)
         {
             throw new InvalidDataException(CreateRangeFailureMessage(placement, rangeKind, missingStream: false));
         }

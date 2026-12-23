@@ -121,8 +121,8 @@ public sealed class FfmpegSequenceRenderCommandBuilderTests
         string[] argumentArray = [.. arguments];
         string filterGraph = arguments[Array.IndexOf(argumentArray, "-filter_complex") + 1];
         Assert.Equal(2, arguments.Count(value => value == "-i"));
-        Assert.Contains("[0:a:0]asetpts=PTS-STARTPTS,atrim=start=0:end=6", filterGraph);
-        Assert.Contains("[1:a:0]asetpts=PTS-STARTPTS,atrim=start=3:end=8", filterGraph);
+        Assert.Contains("[0:a:0]aresample=48000:first_pts=0,atrim=start=0:end=6,asetpts=PTS-STARTPTS,aformat=", filterGraph);
+        Assert.Contains("[1:a:0]aresample=48000:first_pts=0,atrim=start=3:end=8,asetpts=PTS-STARTPTS,aformat=", filterGraph);
         Assert.Contains("concat=n=2:v=1:a=1[vconcat][aout]", filterGraph);
         Assert.Contains("-map", arguments);
         Assert.Contains("[aout]", arguments);
