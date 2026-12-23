@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "premium",
-  "display_name": "Premium / Quality",
+  "display_name": "Premium",
   "tier_preference": "quality",
   "description": "Higher-quality ASR, voice cloning TTS, and dedicated Madlad multilingual translation.",
   "profiles": [

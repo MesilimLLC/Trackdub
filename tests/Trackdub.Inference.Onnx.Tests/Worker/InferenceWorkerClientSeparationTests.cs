@@ -88,6 +88,32 @@ public sealed class InferenceWorkerClientSeparationTests : IDisposable
     }
 
     [Fact]
+    public void WithFullPaths_resolves_video_paths_from_the_caller_working_directory()
+    {
+        string relative = Path.Join("masks", "frame-1.f32");
+        string absolute = Path.Join(directory, "frame-2.f32");
+        var prompt = new StemSeparationPrompt("footsteps", new([new(0.25, relative), new(0.5, absolute)]));
+        StemSeparationRequest request = Request() with { Prompt = prompt };
+
+        StemSeparationPrompt? normalized = InferenceWorkerClient.WithFullPaths(request).Prompt;
+
+        Assert.NotNull(normalized);
+        Assert.Equal(prompt.Text, normalized.Text);
+        Assert.Equal([new StemSeparationVideoFrame(0.25, Path.GetFullPath(relative)), new(0.5, absolute)],
+            normalized.Video!.Frames);
+        Assert.Equal(relative, prompt.Video!.Frames[0].PixelsPath);
+    }
+
+    [Fact]
+    public void WithFullPaths_leaves_requests_without_video_unchanged()
+    {
+        var prompt = new StemSeparationPrompt("footsteps");
+
+        Assert.Null(InferenceWorkerClient.WithFullPaths(Request()).Prompt);
+        Assert.Same(prompt, InferenceWorkerClient.WithFullPaths(Request() with { Prompt = prompt }).Prompt);
+    }
+
+    [Fact]
     public async Task Progress_arrives_in_order_before_the_result()
     {
         await using InferenceWorkerClient client = CreateClient("ok");

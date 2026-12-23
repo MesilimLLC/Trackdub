@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "id": "basic",
-  "display_name": "Basic / Fast",
+  "display_name": "Basic",
   "tier_preference": "fast",
   "description": "Smallest dubbing spine: VAD, tiny ASR, Kokoro TTS, universal Phi translation.",
   "profiles": [
