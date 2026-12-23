@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAH1TWEYGK7WMP2HX3KE7ZF5",
   "strategy": "manual-commit",
   "branch": "fix/chatterbox-trt-rtx-shapes",
-  "checkpoints_count": 2,
+  "checkpoints_count": 5,
   "files_touched": [
     "src/Trackdub.Inference.Onnx/Chatterbox/ChatterboxTrtProfiles.cs",
     "src/Trackdub.Inference.Onnx/Chatterbox/ChatterboxVoiceCloneTtsEngine.cs",
@@ -17,25 +17,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 50,
-    "cache_creation_tokens": 244278,
-    "cache_read_tokens": 6661992,
-    "output_tokens": 28302,
-    "api_call_count": 23
+    "input_tokens": 86,
+    "cache_creation_tokens": 279687,
+    "cache_read_tokens": 11626079,
+    "output_tokens": 46349,
+    "api_call_count": 40
   },
   "redaction": {
-    "replacements": 216,
+    "replacements": 252,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 48,
       "credentialed_uri": 0,
-      "entropy": 252,
-      "key_context": 12,
+      "entropy": 506,
+      "key_context": 19,
       "provider_token": 0,
       "shell_stdin": 0
     }
