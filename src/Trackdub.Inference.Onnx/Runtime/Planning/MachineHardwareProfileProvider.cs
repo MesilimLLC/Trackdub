@@ -62,7 +62,7 @@ public sealed class MachineHardwareProfileProvider : IHardwareProfileProvider
 
                             dedicatedVramMb = WindowsRegistryVideoMemory.ResolveMegabytes(
                                 subkey?.GetValue("HardwareInformation.qwMemorySize"),
-                                subkey?.GetValue("HardwareInformation.MemorySize")) ?? dedicatedVramMb;
+                                subkey?.GetValue("HardwareInformation.MemorySize")) ?? 0;
 
                             // Keep in sync with gpuDescription: both must come from the same
                             // selected adapter, so a later adapter overwrites both together.

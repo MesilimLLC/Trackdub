@@ -30,6 +30,7 @@ public sealed class WindowsRegistryVideoMemoryTests
     [Theory]
     [InlineData(0L)]
     [InlineData(-1L)]
+    [InlineData(1_048_575L)]
     [InlineData("12 GB")]
     public void An_unusable_64_bit_value_falls_back_to_the_32_bit_value(object qwMemorySize)
     {
