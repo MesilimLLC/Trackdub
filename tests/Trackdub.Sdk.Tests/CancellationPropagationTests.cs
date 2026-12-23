@@ -17,7 +17,6 @@ namespace Trackdub.Sdk.Tests;
 public sealed class CancellationPropagationTests : IDisposable
 {
     private readonly List<string> _tempDirs = [];
-    private readonly List<string> _tempFiles = [];
 
     /// <summary>
     /// Property 8: Cancellation propagation — when a pre-cancelled CancellationToken is passed
@@ -302,14 +301,9 @@ public sealed class CancellationPropagationTests : IDisposable
 
     private string CreateTempMediaFile()
     {
-        string dir = Path.Join(Path.GetTempPath(), "TrackdubTests");
-        Directory.CreateDirectory(dir);
-        string filePath = Path.Join(dir, Guid.NewGuid().ToString("N") + ".mp4");
+        string filePath = Path.Join(CreateTempProjectDir(), "media.mp4");
         // Create a minimal file so File.Exists returns true
         File.WriteAllBytes(filePath, [0x00, 0x00, 0x00, 0x1C, 0x66, 0x74, 0x79, 0x70]);
-        _tempFiles.Add(filePath);
-        if (!_tempDirs.Contains(dir))
-            _tempDirs.Add(dir);
         return filePath;
     }
 
@@ -326,12 +320,6 @@ public sealed class CancellationPropagationTests : IDisposable
 
     public void Dispose()
     {
-        foreach (string file in _tempFiles)
-        {
-            try { File.Delete(file); }
-            catch { /* best-effort cleanup */ }
-        }
-
         foreach (string dir in _tempDirs)
         {
             try { Directory.Delete(dir, recursive: true); }
