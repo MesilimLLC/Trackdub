@@ -151,7 +151,8 @@ public sealed class EpContextPublicationTests : IDisposable
     [InlineData("out of memory", false)]
     [InlineData("TensorRT engine build failed", false)]
     [InlineData("EPContext failed to write artifact", true)]
-    public void Native_build_failure_is_not_retried_as_capture_failure(string message, bool retry)
+    [InlineData("[ErrorCode:ShapeInferenceNotRegistered] Serialized engine stream was empty or could not be read.", true)]
+    public void Only_capture_related_errors_are_retried_without_capture(string message, bool retry)
     {
         Assert.Equal(retry, EpContextCapture.IsCaptureWriteFailure(message));
     }
