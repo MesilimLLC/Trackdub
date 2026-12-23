@@ -3,8 +3,11 @@
   "checkpoint_id": "01MAHM77YWKD0CBPQSRTREQE4V",
   "strategy": "manual-commit",
   "branch": "feat/trt-rtx-install-offer",
-  "checkpoints_count": 9,
-  "files_touched": null,
+  "checkpoints_count": 10,
+  "files_touched": [
+    "src/Trackdub.Composition/Runtime/GpuRuntimeInstallOrchestrator.cs",
+    "tests/Trackdub.Composition.Tests/Runtime/GpuRuntimeInstallOrchestratorConsentTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,18 +22,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 9394,
+    "cache_read_tokens": 782105,
+    "output_tokens": 3479,
+    "api_call_count": 3
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 896,
     "layers": {
       "betterleaks": 14,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 78,
+      "credential_value": 222,
       "credentialed_uri": 0,
-      "entropy": 376,
-      "key_context": 0,
+      "entropy": 876,
+      "key_context": 18,
       "provider_token": 0,
       "shell_stdin": 0
     }
