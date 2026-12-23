@@ -212,6 +212,19 @@ public sealed class TrtRtxBundlePinTests
         Assert.Equal(expected, TensorRtRtxProviderConstants.IsSupersededManagedInstallDirectory(candidate, current));
     }
 
+    [Fact]
+    public void IsSupersededManagedInstallDirectory_compares_roots_by_the_platform_path_rules()
+    {
+        string data = Path.GetFullPath(Path.Join(Path.GetTempPath(), "trackdub-pin"));
+        string current = Path.Join(data, "Providers", "trt-rtx", "0.5.0", "cu13", "linux-x64");
+        string differingInCase = Path.Join(data, "providers", "trt-rtx", "0.3.0", "cu13", "linux-x64");
+
+        // Only Windows treats these two roots as one directory.
+        Assert.Equal(
+            OperatingSystem.IsWindows(),
+            TensorRtRtxProviderConstants.IsSupersededManagedInstallDirectory(differingInCase, current));
+    }
+
     private static string ResolveRepoManifestPath()
     {
         string? dir = AppContext.BaseDirectory;

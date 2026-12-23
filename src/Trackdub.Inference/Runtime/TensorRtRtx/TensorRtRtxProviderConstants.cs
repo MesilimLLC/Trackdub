@@ -1,3 +1,4 @@
+using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 
 namespace Trackdub.Inference.Runtime.TensorRtRtx;
@@ -214,14 +215,13 @@ public static class TensorRtRtxProviderConstants
 
             // <root>/<version>/<cudaVariant>/<rid>
             string? managedRoot = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(current)));
-            if (string.IsNullOrEmpty(managedRoot) ||
-                string.Equals(candidate, current, StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(managedRoot) || FilePathComparison.AreSame(candidate, current))
             {
                 return false;
             }
 
             string? candidateRoot = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(candidate)));
-            return string.Equals(candidateRoot, managedRoot, StringComparison.OrdinalIgnoreCase);
+            return !string.IsNullOrEmpty(candidateRoot) && FilePathComparison.AreSame(candidateRoot, managedRoot);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {

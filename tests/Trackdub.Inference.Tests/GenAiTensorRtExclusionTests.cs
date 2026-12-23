@@ -288,6 +288,11 @@ public sealed class GenAiTensorRtExclusionTests
         Assert.Equal("missing-model", reported[0].Label);
     }
 
+    [Fact]
+    public void TensorRtAfterDirectMl_rejects_a_list_without_DirectMl() =>
+        Assert.Throws<InvalidOperationException>(() => StageRuntimeRequirementsCatalog.TensorRtAfterDirectMl(
+            [ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.Cpu]));
+
     private static void AssertSmokeGuard(ExecutionProviderSmokeTestRequest request, bool rejected)
     {
         if (rejected)

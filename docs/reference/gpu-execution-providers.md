@@ -133,9 +133,11 @@ bootstrapper and the session factory are unchanged. The plugin is vendored under
   the bundle step and lets the bootstrap do it.
 - **A directory you chose still wins.** A valid `StudioSettings.TensorRtRtxPluginDirectory` or
   `TRACKDUB_TRT_RTX_EP_DIR` is registered through `TensorRtRtxPluginService` exactly as
-  before, with no download. An invalid one falls through to the catalog. Only the DI-wired
-  app and CLI can read the studio setting, so an existing Linux install whose persisted
-  setting points at a complete managed bundle keeps using it there. The default-path
+  before, with no download. An invalid one falls through to the catalog. A managed
+  `Providers/trt-rtx` bundle of an older version is not a directory you chose: it is ignored
+  even when complete. Only the DI-wired app and CLI can read the studio setting, so an
+  existing Linux install whose persisted setting points at a complete managed bundle of the
+  pinned version keeps using it there. The default-path
   bootstrappers (benchmarks, EP-context compilation, the session factory's fallback
   bootstrapper) no longer discover `Providers/trt-rtx/<version>/cu13/linux-x64` on their own:
   they see the catalog install or the environment variable only.

@@ -93,12 +93,19 @@ internal static class StageRuntimeRequirementsCatalog
 
     // Unlike PreferDirectMl this leaves every other provider where it was, so vendor routes and
     // CUDA still outrank DirectML.
-    private static IReadOnlyList<ExecutionProviderKind> TensorRtAfterDirectMl(
+    internal static IReadOnlyList<ExecutionProviderKind> TensorRtAfterDirectMl(
         IReadOnlyList<ExecutionProviderKind> providers)
     {
         List<ExecutionProviderKind> ordered = [.. WithoutTensorRtFamilies(providers)];
+        int directMlIndex = ordered.IndexOf(ExecutionProviderKind.DirectMl);
+        if (directMlIndex < 0)
+        {
+            throw new InvalidOperationException(
+                $"{nameof(TensorRtAfterDirectMl)} requires {nameof(ExecutionProviderKind.DirectMl)} in the provider list.");
+        }
+
         ordered.InsertRange(
-            ordered.IndexOf(ExecutionProviderKind.DirectMl) + 1,
+            directMlIndex + 1,
             providers.Where(static p => p is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt));
         return ordered;
     }
