@@ -131,6 +131,17 @@
           "type": "object",
           "additionalProperties": { "type": "string", "format": "uri" }
         },
+        "download_mirrors": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DownloadMirror" }
+        },
+        "download_file_mirrors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string", "format": "uri" }
+          }
+        },
         "hash_verification": {
           "type": "object",
           "required": ["mode"],
@@ -148,6 +159,33 @@
         }
       },
       "additionalProperties": true
+    },
+    "DownloadMirror": {
+      "type": "object",
+      "required": ["provider", "base_url", "layout"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": ["r2", "s3", "gcs", "http"]
+        },
+        "base_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "layout": {
+          "type": "string",
+          "enum": ["content-addressed-sha256", "flat-sha256"]
+        },
+        "priority": {
+          "type": "integer",
+          "default": 100
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        }
+      }
     },
     "VariantEntry": {
       "type": "object",

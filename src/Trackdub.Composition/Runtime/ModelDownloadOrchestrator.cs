@@ -146,6 +146,9 @@ public sealed partial class ModelDownloadOrchestrator(
                 IReadOnlyList<string> filesToDownload = SelectDownloadFiles(optionalRepairFiles, deltaFiles, allRequiredFiles);
                 int fileIndex = 0;
 
+                string benchmarkRelativePathForDownload = NormalizeRelativePath(
+                    Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath));
+
                 foreach (string downloadFile in filesToDownload)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -181,16 +184,33 @@ public sealed partial class ModelDownloadOrchestrator(
                         ? null
                         : new AggregateDownloadProgress(progress, fileIndex, filesToDownload.Count);
 
-                    bool downloaded = await DownloadFileAsync(
+                    string? expectedFileSha256 = ModelDownloadManifestFiles.ResolveExpectedSha256(
+                        entry,
+                        NormalizeRelativePath(downloadFile),
+                        benchmarkRelativePathForDownload);
+
+                    (bool downloaded, bool hashMismatch, string? fileError) = await DownloadFileAsync(
                         entry,
                         downloadFile,
                         destinationPath,
+                        expectedFileSha256,
                         fileProgress,
                         cancellationToken).ConfigureAwait(false);
 
                     if (!downloaded)
                     {
-                        string downloadFailureReason = $"Download failed for '{downloadFile}' from '{ModelDownloadManifestFiles.ResolveDownloadSourceDescription(entry, downloadFile)}'.";
+                        if (hashMismatch)
+                        {
+                            string hashFailureReason = fileError ?? $"Hash verification failed for '{downloadFile}'.";
+                            logger?.LogError($"Model download failed for '{modelId}': {hashFailureReason}");
+                            EmitStateChange(modelId, ModelCacheState.Downloading, ModelCacheState.Corrupt, hashFailureReason);
+                            await RecordDownloadedHashFailureAsync(entry, modelRootDirectory, (NormalizeRelativePath(downloadFile), optionalRepairFiles, deltaFiles), cancellationToken)
+                                .ConfigureAwait(false);
+                            return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, hashFailureReason);
+                        }
+
+                        string downloadFailureReason = fileError
+                            ?? $"Download failed for '{downloadFile}' from '{ModelDownloadManifestFiles.ResolveDownloadSourceDescription(entry, downloadFile)}'.";
                         return deltaFiles is not null
                             ? await FailDeltaAsync(modelId, downloadFailureReason, entry, modelRootDirectory, cancellationToken).ConfigureAwait(false)
                             : Fail(modelId, downloadFailureReason, gatedState);
@@ -586,35 +606,121 @@ public sealed partial class ModelDownloadOrchestrator(
         ?? manifestRegistry.Entries.FirstOrDefault(
             e => e.Aliases.Any(alias => alias.Equals(modelId, StringComparison.OrdinalIgnoreCase)));
 
-    private async Task<bool> DownloadFileAsync(
+    private async Task<(bool Succeeded, bool HashMismatch, string? Error)> DownloadFileAsync(
         BundledModelManifestEntry entry,
         string relativePath,
         string destinationPath,
+        string? expectedSha256,
         IProgress<ModelDownloadProgress>? progress,
         CancellationToken cancellationToken)
     {
-        if (ModelDownloadManifestFiles.TryResolveExternalDownloadSource(entry, relativePath, out Uri? sourceUri))
+        IReadOnlyList<ModelDownloadManifestFiles.ModelDownloadCandidate> candidates =
+            ModelDownloadManifestFiles.ResolveDownloadCandidates(entry, relativePath, expectedSha256);
+
+        if (candidates.Count == 0)
         {
-            return await downloader
-                .DownloadUriAsync(sourceUri, destinationPath, progress, cancellationToken)
-                .ConfigureAwait(false);
+            return (false, false, $"No downloadable source configured for '{relativePath}'.");
         }
 
-        if (ModelDownloadManifestFiles.CanDownloadFromHuggingFace(entry))
+        // Fast path: single non-mirror candidate without pre-publish staging changes.
+        if (candidates.Count == 1 && !candidates[0].IsMirror)
         {
-            string hfModelId = ModelDownloadManifestFiles.ResolveHuggingFaceModelId(entry);
-            return await downloader
-                .DownloadAsync(
-                    hfModelId,
-                    relativePath,
-                    destinationPath,
-                    progress,
-                    cancellationToken,
-                    string.IsNullOrWhiteSpace(entry.Revision) ? null : entry.Revision)
-                .ConfigureAwait(false);
+            ModelDownloadManifestFiles.ModelDownloadCandidate single = candidates[0];
+            bool ok = single.SourceUri is not null
+                ? await downloader
+                    .DownloadUriAsync(single.SourceUri, destinationPath, progress, cancellationToken)
+                    .ConfigureAwait(false)
+                : await downloader
+                    .DownloadAsync(single.HuggingFaceModelId!, relativePath, destinationPath, progress, cancellationToken, single.Revision)
+                    .ConfigureAwait(false);
+            return (ok, false, ok ? null : $"Download failed for '{relativePath}' from '{single.Description}'.");
         }
 
-        return false;
+        string stagedPath = $"{destinationPath}.staged";
+        bool anyHashMismatch = false;
+        string? lastError = null;
+
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ModelDownloadManifestFiles.ModelDownloadCandidate candidate = candidates[i];
+            bool hasFallback = i + 1 < candidates.Count;
+
+            bool downloaded;
+            try
+            {
+                downloaded = candidate.SourceUri is not null
+                    ? await downloader
+                        .DownloadUriAsync(candidate.SourceUri, stagedPath, progress, cancellationToken)
+                        .ConfigureAwait(false)
+                    : await downloader
+                        .DownloadAsync(candidate.HuggingFaceModelId!, relativePath, stagedPath, progress, cancellationToken, candidate.Revision)
+                        .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (hasFallback)
+            {
+                logger?.LogWarning($"Download attempt failed for '{relativePath}' from '{candidate.Description}'; falling back.", ex);
+                TryDeleteStagedArtifacts(stagedPath);
+                lastError = ex.Message;
+                continue;
+            }
+
+            if (!downloaded)
+            {
+                TryDeleteStagedArtifacts(stagedPath);
+                lastError = $"Download failed for '{relativePath}' from '{candidate.Description}'.";
+                if (hasFallback)
+                {
+                    logger?.LogWarning($"{lastError} Falling back to next source.");
+                }
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(expectedSha256))
+            {
+                HashVerificationResult check = await hashVerifier
+                    .VerifyAsync(expectedSha256, stagedPath, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!check.IsValid)
+                {
+                    anyHashMismatch = true;
+                    lastError = $"Hash verification failed for '{relativePath}' from '{candidate.Description}': {check.FailureReason}";
+                    logger?.LogWarning(hasFallback
+                        ? $"{lastError} Rejecting corrupt staged artifact and falling back."
+                        : lastError);
+                    TryDeleteStagedArtifacts(stagedPath);
+                    continue;
+                }
+            }
+
+            File.Move(stagedPath, destinationPath, overwrite: true);
+            TryDeleteStagedArtifacts(stagedPath);
+            return (true, false, null);
+        }
+
+        return (false, anyHashMismatch, lastError ?? $"Download failed for '{relativePath}'.");
+    }
+
+    private static void TryDeleteStagedArtifacts(string stagedPath)
+    {
+        foreach (string path in new[] { stagedPath, $"{stagedPath}.partial", $"{stagedPath}.partial.meta.json" })
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+            catch
+            {
+                // Best-effort cleanup of rejected staging artifacts.
+            }
+        }
     }
 
     private string ResolveVerificationModelRootDirectory(

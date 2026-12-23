@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import re
 from typing import Iterable
+from urllib.parse import urlparse
 
 SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 ALLOWED_TIERS = frozenset({"fast", "balanced", "quality", "accurate"})
 ALLOWED_HASH_MODES = frozenset({"none", "required", "verify-if-sha-present"})
+ALLOWED_MIRROR_PROVIDERS = frozenset({"r2", "s3", "gcs", "http"})
+ALLOWED_MIRROR_LAYOUTS = frozenset({"content-addressed-sha256", "flat-sha256"})
+MUTABLE_MIRROR_PATH_MARKERS = ("/latest", "latest.txt", "/resolve/main/", "/resolve/master/")
 ALLOWED_VARIANT_PROVIDER_TOKENS = frozenset(
     {"cpu", "dml", "directml", "cuda", "tensorrt", "trt-rtx", "tensorrt-rtx", "migraphx", "rocm"}
 )
@@ -100,3 +104,30 @@ def audited_manifest_model_ids(catalog: dict) -> list[str]:
 
 def commercial_verified_models(catalog: dict) -> list[dict]:
     return [model for model in catalog.get("models", []) if model.get("commercial_use_verified") is True]
+
+
+def is_commercially_cleared_model(model: dict) -> bool:
+    if not model.get("commercial_allowed"):
+        return False
+    if model.get("commercial_use_verified") is True:
+        return True
+    return bool(model.get("risk_acceptance"))
+
+
+def validate_mirror_url(url: str) -> str | None:
+    """Return an error message if url is unsafe for a model mirror, else None."""
+    if not isinstance(url, str) or not url.strip():
+        return "mirror URL must be a non-empty string."
+    parsed = urlparse(url.strip())
+    if parsed.scheme.lower() != "https":
+        return f"mirror URL '{url}' must use https://."
+    host = (parsed.hostname or "").lower()
+    if not host:
+        return f"mirror URL '{url}' is missing a hostname."
+    if host == "r2.dev" or host.endswith(".r2.dev"):
+        return f"mirror URL '{url}' must not use a Cloudflare R2 development (*.r2.dev) URL."
+    path_lower = (parsed.path or "").lower()
+    for marker in MUTABLE_MIRROR_PATH_MARKERS:
+        if marker in path_lower:
+            return f"mirror URL '{url}' contains mutable pointer marker '{marker}'."
+    return None

@@ -9,12 +9,15 @@ from pathlib import Path
 
 from manifest_schema_common import (
     ALLOWED_HASH_MODES,
+    ALLOWED_MIRROR_LAYOUTS,
+    ALLOWED_MIRROR_PROVIDERS,
     ALLOWED_TIERS,
     ALLOWED_VARIANT_PROVIDER_TOKENS,
     hash_required_paths,
     is_valid_sha256,
     normalized_provider_token,
     normalize_relative_path,
+    validate_mirror_url,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -64,6 +67,7 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
         errors.append(f"{prefix} hash_verification.mode '{hash_mode}' is invalid.")
 
     errors.extend(validate_variant_providers(model, prefix))
+    errors.extend(validate_download_mirrors(model, prefix))
 
     if model.get("commercial_use_verified") is True:
         sha = str(model.get("sha256", "")).strip()
@@ -104,6 +108,68 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
         lang_profiles = (profiles.get("language_coverage") or {})
         if profile_ref not in caps_profiles and profile_ref not in lang_profiles:
             errors.append(f"{prefix} profile_ref '{profile_ref}' not found in bundled-models.profiles.json.")
+
+    return errors
+
+
+def validate_download_mirrors(model: dict, prefix: str) -> list[str]:
+    errors: list[str] = []
+    mirrors = model.get("download_mirrors")
+    file_mirrors = model.get("download_file_mirrors")
+    if mirrors is None and file_mirrors is None:
+        return errors
+
+    if not model.get("commercial_allowed") or not model.get("redistribution_allowed"):
+        errors.append(
+            f"{prefix} download mirrors are forbidden unless commercial_allowed=true and redistribution_allowed=true."
+        )
+
+    if mirrors is not None:
+        if not isinstance(mirrors, list):
+            errors.append(f"{prefix} download_mirrors must be an array.")
+        else:
+            for index, mirror in enumerate(mirrors):
+                if not isinstance(mirror, dict):
+                    errors.append(f"{prefix} download_mirrors[{index}] must be an object.")
+                    continue
+                provider = str(mirror.get("provider", "")).strip().lower()
+                if provider not in ALLOWED_MIRROR_PROVIDERS:
+                    errors.append(
+                        f"{prefix} download_mirrors[{index}].provider '{provider}' is not one of {sorted(ALLOWED_MIRROR_PROVIDERS)}."
+                    )
+                layout = str(mirror.get("layout", "")).strip().lower()
+                if layout not in ALLOWED_MIRROR_LAYOUTS:
+                    errors.append(
+                        f"{prefix} download_mirrors[{index}].layout '{layout}' is not one of {sorted(ALLOWED_MIRROR_LAYOUTS)}."
+                    )
+                url_error = validate_mirror_url(str(mirror.get("base_url", "")))
+                if url_error:
+                    errors.append(f"{prefix} download_mirrors[{index}].base_url {url_error}")
+                priority = mirror.get("priority")
+                if priority is not None and (isinstance(priority, bool) or not isinstance(priority, int)):
+                    errors.append(f"{prefix} download_mirrors[{index}].priority must be an integer.")
+                enabled = mirror.get("enabled")
+                if enabled is not None and not isinstance(enabled, bool):
+                    errors.append(f"{prefix} download_mirrors[{index}].enabled must be a boolean.")
+
+    if file_mirrors is not None:
+        if not isinstance(file_mirrors, dict):
+            errors.append(f"{prefix} download_file_mirrors must be an object.")
+        else:
+            for rel_path, urls in file_mirrors.items():
+                try:
+                    normalize_relative_path(rel_path)
+                except ValueError:
+                    errors.append(f"{prefix} unsafe download_file_mirrors key '{rel_path}'.")
+                if not isinstance(urls, list):
+                    errors.append(f"{prefix} download_file_mirrors['{rel_path}'] must be an array.")
+                    continue
+                for url_index, url in enumerate(urls):
+                    url_error = validate_mirror_url(str(url))
+                    if url_error:
+                        errors.append(
+                            f"{prefix} download_file_mirrors['{rel_path}'][{url_index}] {url_error}"
+                        )
 
     return errors
 
