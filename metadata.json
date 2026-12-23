@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAJE9WM4NJ9YTYH7HF0XT4TJ",
   "strategy": "manual-commit",
   "branch": "fix/trt-rtx-bundled-repairs",
-  "checkpoints_count": 9,
+  "checkpoints_count": 10,
   "files_touched": null,
   "sessions": [
     {
@@ -19,18 +19,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 10,
+    "cache_creation_tokens": 11544,
+    "cache_read_tokens": 1704027,
+    "output_tokens": 5381,
+    "api_call_count": 5
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 843,
     "layers": {
-      "betterleaks": 14,
+      "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 78,
+      "credential_value": 138,
       "credentialed_uri": 0,
-      "entropy": 376,
-      "key_context": 0,
+      "entropy": 781,
+      "key_context": 40,
       "provider_token": 0,
       "shell_stdin": 0
     }
