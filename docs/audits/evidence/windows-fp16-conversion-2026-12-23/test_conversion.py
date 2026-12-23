@@ -195,12 +195,15 @@ class ConversionTests(unittest.TestCase):
         output = helper.make_tensor_value_info(name, TensorProto.FLOAT, [1, 32, 1])
         model = helper.make_model(helper.make_graph([node], "rotary", [], [output]),
                                   opset_imports=[helper.make_opsetid("", 17)])
+        np.testing.assert_array_equal(ReferenceEvaluator(model).run(None, {})[0], garbage)
         repair_qwen_vocoder.repair(model)
         actual = ReferenceEvaluator(model).run(None, {})[0].ravel()
         self.assertEqual(actual[0], 1)
         np.testing.assert_allclose(actual[1:] / actual[:-1], 10000 ** (-1 / 32), rtol=1e-5)
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "already correct"):
             repair_qwen_vocoder.repair(model)
+        with self.assertRaisesRegex(ValueError, "Expected one"):
+            repair_qwen_vocoder.repair(model, "missing")
 
 
 

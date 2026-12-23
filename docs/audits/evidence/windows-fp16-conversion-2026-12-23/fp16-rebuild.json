@@ -19,6 +19,7 @@
    "wav2vec2-lv60-espeak-cv-ft-onnx/onnx/model_fp16.onnx": 57
   }
  },
+ "converterSha256Note": "SHA-256 of the bytes of convert.py followed by ort_schemas.py, so it changes if either script changes. It is not a digest of the onnxconverter-common package. The per-model .conversion.json files use the same field.",
  "converterSha256": "f37c519f1d3bc75c51e424f7c981ebf6b516d70448a84509a05cac137e7c9cfc",
  "varianceStepsKeptFp32": {
   "Xenova/opus-mt-es-de/onnx/encoder_model.onnx": 12,
