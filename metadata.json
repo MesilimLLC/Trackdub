@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAJBJ2YRSDEPGY0EC3CZXM8H",
   "strategy": "manual-commit",
   "branch": "fix/starter-pack-probe-failure",
-  "checkpoints_count": 13,
+  "checkpoints_count": 15,
   "files_touched": null,
   "sessions": [
     {
@@ -26,25 +26,32 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 60,
-    "cache_creation_tokens": 117835,
-    "cache_read_tokens": 9620572,
-    "output_tokens": 31040,
-    "api_call_count": 30
+    "input_tokens": 110,
+    "cache_creation_tokens": 415244,
+    "cache_read_tokens": 16094498,
+    "output_tokens": 57861,
+    "api_call_count": 54
   },
   "redaction": {
-    "replacements": 827,
+    "replacements": 890,
     "layers": {
       "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 138,
+      "credential_value": 142,
       "credentialed_uri": 0,
-      "entropy": 768,
-      "key_context": 37,
+      "entropy": 1089,
+      "key_context": 46,
       "provider_token": 0,
       "shell_stdin": 0
     }
