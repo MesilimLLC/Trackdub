@@ -1754,15 +1754,17 @@ public sealed partial class RuntimePlannerTests
     }
 
     [Theory]
-    [InlineData("windows", null, false, ExecutionProviderKind.Cpu)]
-    [InlineData("windows", ExecutionProviderKind.TensorRTRtx, false, ExecutionProviderKind.TensorRTRtx)]
-    [InlineData("windows", ExecutionProviderKind.TensorRTRtx, true, ExecutionProviderKind.TensorRTRtx)]
-    [InlineData("linux", null, false, ExecutionProviderKind.TensorRTRtx)]
-    public async Task PlanAsync_SortformerDefersAutomaticTensorRtRtxOnWindows(
+    [InlineData("windows", null, false, true, ExecutionProviderKind.Cpu)]
+    [InlineData("windows", null, false, false, null)]
+    [InlineData("windows", ExecutionProviderKind.TensorRTRtx, false, true, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("windows", ExecutionProviderKind.TensorRTRtx, true, true, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("linux", null, false, true, ExecutionProviderKind.TensorRTRtx)]
+    public async Task PlanAsync_BundledSortformerExcludesAutomaticTensorRtRtxOnWindows(
         string operatingSystem,
         ExecutionProviderKind? preferred,
         bool required,
-        ExecutionProviderKind expected)
+        bool cpuAvailable,
+        ExecutionProviderKind? expected)
     {
         const string modelId = "cgus/diar_streaming_sortformer_4spk-v2.1-onnx";
         using var workspace = new RuntimePlannerTestWorkspace();
@@ -1772,7 +1774,7 @@ public sealed partial class RuntimePlannerTests
         RuntimePlanner planner = CreatePlanner(
             registry,
             [CreateCacheRecord(registry, modelId, cacheRoot)],
-            [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.Cpu, true)],
+            [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.Cpu, cpuAvailable)],
             _ => new ExecutionProviderSmokeTestResult(true),
             hardwareProvider: new FixedHardwareProfileProvider(
                 new HardwareProfile(operatingSystem, "x64", HasGpu: true, GpuDescription: "NVIDIA RTX")));
@@ -1782,9 +1784,12 @@ public sealed partial class RuntimePlannerTests
             PreferredExecutionProvider: preferred,
             RequirePreferredExecutionProvider: required));
 
-        Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
-        Assert.Equal(modelId, plan.ModelId);
+        Assert.Equal(expected.HasValue, plan.IsRunnable());
         Assert.Equal(expected, plan.ExecutionProvider);
+        if (expected.HasValue)
+        {
+            Assert.Equal(modelId, plan.ModelId);
+        }
     }
 
     [Theory]

@@ -58,6 +58,17 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
             $"{StreamingChunkShape},spkcache:1x{StreamingSpeakerCacheFrames}x{StreamingEmbeddingDimension},fifo:1x{StreamingFifoFrames}x{StreamingEmbeddingDimension}",
     };
 
+    private static readonly string StreamingEncodedChunkShape =
+        $"{SortFormerRtxSplit.EmbeddingsName}:1x{StreamingChunkModelFrames + StreamingRightContextModelFrames}x{StreamingEmbeddingDimension}";
+
+    internal static readonly IReadOnlyDictionary<string, string> SplitTailTrtOptions = new Dictionary<string, string>
+    {
+        ["enable_cuda_graph"] = "0",
+        ["trt_profile_min_shapes"] = TrtOptions["trt_profile_min_shapes"].Replace(StreamingChunkShape, StreamingEncodedChunkShape),
+        ["trt_profile_opt_shapes"] = TrtOptions["trt_profile_opt_shapes"].Replace(StreamingChunkShape, StreamingEncodedChunkShape),
+        ["trt_profile_max_shapes"] = TrtOptions["trt_profile_max_shapes"].Replace(StreamingChunkShape, StreamingEncodedChunkShape),
+    };
+
     internal static bool IsStreamingExportInputSet(IEnumerable<string> inputNames)
     {
         var names = inputNames as IReadOnlySet<string> ?? inputNames.ToHashSet(StringComparer.Ordinal);
@@ -122,8 +133,21 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         EnsurePlanReady(plan, RuntimeStage.Diarization);
 
         string modelPath = ResolvePlannedModelPath(plan);
+        ExecutionProviderKind provider = plan.ExecutionProvider!.Value;
+        SortFormerRtxSplit? split = SortFormerRtxSplit.Resolve(modelPath, provider);
+        using OnnxExecutionSessionFactory.SingleSessionLease? preEncoder = split is null
+            ? null
+            : await SortFormerRtxSplit.AcquirePreEncoderAsync(split.PreEncoderPath, cancellationToken).ConfigureAwait(false);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "sortformer", Provider = plan.ExecutionProvider!.Value, HasExplicitProviderPreference = plan.HasExplicitProviderPreference, CancellationToken = cancellationToken, AdditionalTrtOptions = TrtOptions, AllowTrtInitFallback = !plan.RequirePreferredExecutionProvider }, modelPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
+            {
+                EngineFamily = EngineFamilyName,
+                Provider = provider,
+                HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
+                CancellationToken = cancellationToken,
+                AdditionalTrtOptions = split is null ? TrtOptions : SplitTailTrtOptions,
+                AllowTrtInitFallback = !plan.RequirePreferredExecutionProvider,
+            }, split?.TailPath ?? modelPath)
             .ConfigureAwait(false);
 
         EnsureModelSpeakerCapacity(sessionLease.Session, plan.ModelAlias);
@@ -135,10 +159,11 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         // Do not hard-mask diarization with VAD regions; VAD misses would permanently erase speech before speaker detection.
 
         IReadOnlyList<DiarizedSpeakerTurn> turns;
-        if (UsesStreamingFeatureInputs(sessionLease.Session))
+        if (preEncoder is not null || UsesStreamingFeatureInputs(sessionLease.Session))
         {
             Tensor<float> probabilityTensor = RunStreamingFeatureModel(
                 sessionLease.Session,
+                preEncoder?.Session,
                 sessionLease.SelectedProvider,
                 targetAudio,
                 cancellationToken,
@@ -170,7 +195,9 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
             plan.ModelId,
             plan.ModelAlias,
             plan.Variant,
-            sessionLease.BootstrapDetail);
+            preEncoder is null
+                ? sessionLease.BootstrapDetail
+                : $"{sessionLease.BootstrapDetail} SortFormer pre-encoder: CPU. Tail: {sessionLease.SelectedProvider}.".TrimStart());
         return turns;
     }
 
@@ -179,6 +206,7 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
 
     private static DenseTensor<float> RunStreamingFeatureModel(
         InferenceSession session,
+        InferenceSession? preEncoder,
         string selectedProviderLabel,
         IAudioSamples audio,
         CancellationToken cancellationToken,
@@ -205,7 +233,7 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         // padded row inside that prefix would leak into attention and corrupt predictions.
         // At full capacity the feed is identical to the exact-length managed feed.
         using SortFormerStreamingRun? streamingRun =
-            string.Equals(
+            preEncoder is null && string.Equals(
                 selectedProviderLabel,
                 ProviderNames.FormatProviderLabel(ExecutionProviderKind.TensorRTRtx),
                 StringComparison.Ordinal)
@@ -226,6 +254,7 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
                 startFrame,
                 currentFeatureFrameCount,
                 cancellationToken);
+            IDisposableReadOnlyCollection<DisposableNamedOnnxValue>? preEncoderOutputs = null;
             IDisposableReadOnlyCollection<DisposableNamedOnnxValue> outputs;
             if (streamingRun is not null && streamingRun.TryLoad(features, currentFeatureFrameCount, state))
             {
@@ -241,18 +270,38 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
             else
             {
                 using var inputSet = CreateStreamingFeatureInputSet(
+                    preEncoder?.InputMetadata ?? session.InputMetadata,
                     session.InputMetadata,
                     features,
                     0,
                     currentFeatureFrameCount,
                     state);
-                outputs = session.RunWithRetry(inputSet.Values, cancellationToken: cancellationToken);
+                if (preEncoder is null)
+                {
+                    outputs = session.RunWithRetry(inputSet.Values, cancellationToken: cancellationToken);
+                }
+                else
+                {
+                    preEncoderOutputs = SortFormerRtxSplit.RunPreEncoder(preEncoder, inputSet.Values, cancellationToken);
+                    try
+                    {
+                        outputs = session.RunWithRetry(
+                            SortFormerRtxSplit.CreateTailInputs(inputSet.Values, preEncoderOutputs),
+                            cancellationToken: cancellationToken);
+                    }
+                    catch
+                    {
+                        preEncoderOutputs.Dispose();
+                        throw;
+                    }
+                }
             }
 
+            using (preEncoderOutputs)
             using (outputs)
             {
                 Tensor<float> rawPredictions = ResolveRequiredFloatTensor(outputs, "spkcache_fifo_chunk_preds");
-                Tensor<float> rawEmbeddings = ResolveRequiredFloatTensor(outputs, "chunk_pre_encode_embs");
+                Tensor<float> rawEmbeddings = ResolveRequiredFloatTensor(preEncoderOutputs ?? outputs, SortFormerRtxSplit.EmbeddingsName);
                 int outputSpeakerCount = ResolveFeatureCount(rawPredictions);
                 if (outputSpeakerCount > MaxSupportedSpeakers)
                 {
@@ -393,14 +442,15 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
     }
 
     private static InputSet CreateStreamingFeatureInputSet(
+        IReadOnlyDictionary<string, NodeMetadata> featureInputs,
         IReadOnlyDictionary<string, NodeMetadata> inputs,
         SortFormerFeatureInputSet features,
         int startFrame,
         int currentFeatureFrameCount,
         SortFormerStreamingState state)
     {
-        EnsureRequiredInput(inputs, "chunk", typeof(float));
-        EnsureRequiredInput(inputs, "chunk_lengths", typeof(long));
+        EnsureRequiredInput(featureInputs, "chunk", typeof(float));
+        EnsureRequiredInput(featureInputs, "chunk_lengths", typeof(long));
         EnsureRequiredInput(inputs, "spkcache", typeof(float));
         EnsureRequiredInput(inputs, "spkcache_lengths", typeof(long));
         EnsureRequiredInput(inputs, "fifo", typeof(float));

@@ -27,15 +27,35 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         ExecutionProviderSmokeTestRequest request,
         CancellationToken cancellationToken)
     {
-        // Same family + TRT profiles as SortFormerDiarizationEngine so the smoke run warms
-        // the session the diarization stage will lease.
+        SortFormerRtxSplit? split = SortFormerRtxSplit.Resolve(request.EntryPath, request.ExecutionProvider);
+        using OnnxExecutionSessionFactory.SingleSessionLease? preEncoder = split is null
+            ? null
+            : await SortFormerRtxSplit.AcquirePreEncoderAsync(split.PreEncoderPath, cancellationToken).ConfigureAwait(false);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = SortFormerDiarizationEngine.EngineFamilyName, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AdditionalTrtOptions = SortFormerDiarizationEngine.TrtOptions, AllowTrtInitFallback = true }, request.EntryPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
+            {
+                EngineFamily = SortFormerDiarizationEngine.EngineFamilyName,
+                Provider = request.ExecutionProvider,
+                HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+                CancellationToken = cancellationToken,
+                AdditionalTrtOptions = split is null ? SortFormerDiarizationEngine.TrtOptions : SortFormerDiarizationEngine.SplitTailTrtOptions,
+                AllowTrtInitFallback = !request.RequirePreferredExecutionProvider,
+            }, split?.TailPath ?? request.EntryPath)
             .ConfigureAwait(false);
         EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
 
-        using var inputs = CreateDiarizationInputs(sessionLease.Session);
-        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> _ = sessionLease.Session.RunWithRetry(inputs.Values, maxAttempts: 1, cancellationToken: cancellationToken, provider: request.ExecutionProvider);
+        using var inputs = preEncoder is null
+            ? CreateDiarizationInputs(sessionLease.Session)
+            : CreateSortFormerStreamingInputs(preEncoder.Session.InputMetadata.Concat(sessionLease.Session.InputMetadata)
+                .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal));
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue>? features = preEncoder is null
+            ? null
+            : SortFormerRtxSplit.RunPreEncoder(preEncoder.Session, inputs.Values, cancellationToken);
+        IReadOnlyList<NamedOnnxValue> sessionInputs = features is null
+            ? inputs.Values
+            : SortFormerRtxSplit.CreateTailInputs(inputs.Values, features);
+        using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> _ = sessionLease.Session.RunWithRetry(sessionInputs,
+            maxAttempts: 1, cancellationToken: cancellationToken, provider: request.ExecutionProvider);
     }
 
     private static InputSet CreateDiarizationInputs(InferenceSession session)

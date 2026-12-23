@@ -213,8 +213,8 @@ internal static class BenchmarkMetadataBuilder
     }
 
     /// <summary>
-    /// True when the model has no external-weights sibling, or the sibling exists and was
-    /// hashed into the graph identity. Only then is the model content fully identified.
+    /// Identifies the external weights alongside the graph hash. Multiple files are
+    /// combined in the order of their declared paths.
     /// </summary>
     internal static bool TryVerifyExternalDataIdentity(
         string sourceModelPath,
@@ -223,16 +223,18 @@ internal static class BenchmarkMetadataBuilder
     {
         externalDataSha256 = null;
         unavailableReason = null;
-        string externalDataPath = EpContextArtifact.GetSourceExternalDataPath(sourceModelPath);
-        if (!File.Exists(externalDataPath))
-        {
-            return true;
-        }
-
         try
         {
-            externalDataSha256 = EpContextArtifact.ComputeSha256(externalDataPath);
-            return !string.IsNullOrWhiteSpace(externalDataSha256);
+            FileInfo[] files = EpContextArtifact.GetSourceExternalDataFiles(sourceModelPath);
+            externalDataSha256 = files.Length switch
+            {
+                0 => null,
+                1 => EpContextArtifact.ComputeSha256(files[0].FullName),
+                _ => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(string.Join('\n',
+                        files.Select(file => EpContextArtifact.ComputeSha256(file.FullName)))))).ToLowerInvariant(),
+            };
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -122,9 +122,10 @@ internal sealed class RuntimePlanFactory
                         exclusions: exclusions);
                 }
 
-                // A local optimized variant is a different graph file from its source model;
-                // a source-sha verdict cannot prove it, so it never consults the verdict store.
-                SmokeVerdictKey? verdictKey = variant.IsLocalOptimizedVariant
+                // Source hashes cannot establish a verdict for a locally derived graph.
+                SmokeVerdictKey? verdictKey = variant.IsLocalOptimizedVariant ||
+                    (hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+                     SmokeVerdictPolicy.UsesLocalGraphForWindowsRtx(candidate.Entry.ModelId, provider))
                     ? null
                     : TryBuildVerdictKey(modelSha256, provider, hardwareProfile);
                 if (verdictKey is not null && smokeVerdictStore.IsVerified(verdictKey))
@@ -571,9 +572,17 @@ internal sealed class RuntimePlanFactory
         bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
         bool isLinux = hardwareProfile.OperatingSystem.Equals("linux", StringComparison.OrdinalIgnoreCase);
 
+        // This bundled graph produced false speaker activity on silence with Windows RTX.
+        // Allow an explicit RTX request for the qualified split.
+        bool excludeAutomaticSortformerRtx = isWindows &&
+            preferredExecutionProvider != ExecutionProviderKind.TensorRTRtx &&
+            entry.ModelId.Equals("cgus/diar_streaming_sortformer_4spk-v2.1-onnx", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(entry.Sha256, "82b9c735e1cfc6b36b4ff8a994d9a0573e922d0e80a58a8553b2c58f7aff0c00", StringComparison.OrdinalIgnoreCase);
+
         // Family overrides may intentionally change priority (for example, DirectML
         // before an expensive TensorRT RTX compile for Qwen ASR).
         var availableProviders = allowedProviders
+            .Where(provider => !excludeAutomaticSortformerRtx || provider != ExecutionProviderKind.TensorRTRtx)
             .Where(provider => Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider))
             .Where(provider => provider == preferredExecutionProvider ||
                                Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows));
@@ -589,7 +598,6 @@ internal sealed class RuntimePlanFactory
         int tensorRtRtxPriority = isWindows ? entry.EngineFamily.ToLowerInvariant() switch
         {
             "sepformer" => -1, // Qualified on Windows through overlap rescue with the fixed input profile.
-            "sortformer" => 1, // The RTX route marked long pauses as speech on identical input.
             _ => 0,
         } : 0;
         IReadOnlyList<ExecutionProviderKind> ordered = amdOrdered

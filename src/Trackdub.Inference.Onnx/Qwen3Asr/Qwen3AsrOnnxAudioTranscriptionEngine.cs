@@ -361,8 +361,6 @@ public sealed class Qwen3AsrOnnxAudioTranscriptionEngine
                 CancellationToken = cancellationToken,
                 ModelId = plan.ModelId,
                 Variant = plan.Variant,
-                AdditionalTrtEncoderOptions = Qwen3AsrTrtProfiles.Encoder,
-                AdditionalTrtDecoderOptions = Qwen3AsrTrtProfiles.Decoder,
             },
             new OnnxExecutionSessionFactory.QwenAsrModelPaths(
                 modelPaths.EncoderPath,

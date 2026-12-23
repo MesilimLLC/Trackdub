@@ -294,6 +294,66 @@ public sealed class EpContextArtifactStampTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Declared_decoder_weights_are_sized_and_stamped(bool multipleFiles)
+    {
+        string directory = Path.Join(Path.GetTempPath(), $"trackdub-epc-declared-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        string sourcePath = Path.Join(directory, "decoder_init.onnx");
+        string weightsPath = Path.Join(directory, "decoder_weights.data");
+        string secondPath = Path.Join(directory, "decoder_weights.aux");
+        try
+        {
+            // ModelProto.graph -> GraphProto.initializer -> TensorProto.external_data.
+            byte[] primary = ExternalInitializer("decoder_weights.data");
+            byte[] graph = multipleFiles ? [.. primary, .. ExternalInitializer("decoder_weights.aux")] : primary;
+            File.WriteAllBytes(sourcePath, [0x3a, (byte)graph.Length, .. graph]);
+            File.WriteAllBytes(weightsPath, [1, 2, 3]);
+            File.WriteAllBytes(sourcePath + ".data", [0]);
+            if (multipleFiles)
+            {
+                File.WriteAllBytes(secondPath, [4, 5]);
+            }
+
+            Assert.Equal(new FileInfo(sourcePath).Length + (multipleFiles ? 5 : 3),
+                EpContextArtifact.GetSourceTotalBytes(sourcePath));
+
+            string epContextPath = EpContextArtifact.GetEpContextPath(sourcePath);
+            File.WriteAllBytes(epContextPath, [9]);
+            var stamp = EpContextArtifact.CreateStamp(sourcePath, new FileInfo(sourcePath), sourceSha256: null,
+                gpuArchitecture: "Blackwell", driverVersion: "32.0.16.2147");
+            EpContextArtifact.WriteStamp(sourcePath, stamp);
+            Assert.Equal(epContextPath, EpContextArtifact.TryResolveValidLoadPath(sourcePath, stamp.EnvironmentFingerprint));
+
+            if (multipleFiles)
+            {
+                Assert.Equal(2, stamp.SourceExternalDataFiles!.Count);
+                File.Delete(secondPath);
+            }
+            else
+            {
+                Assert.Equal(3, stamp.ExternalDataLengthBytes);
+                File.WriteAllBytes(weightsPath, [7, 8, 9, 10]);
+            }
+
+            Assert.Null(EpContextArtifact.TryResolveValidLoadPath(sourcePath, stamp.EnvironmentFingerprint));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+
+        static byte[] ExternalInitializer(string location)
+        {
+            byte[] name = System.Text.Encoding.UTF8.GetBytes(location);
+            byte[] entry = [0x0a, 8, .. "location"u8.ToArray(), 0x12, (byte)name.Length, .. name];
+            byte[] tensor = [0x6a, (byte)entry.Length, .. entry, 0x70, 1];
+            return [0x2a, (byte)tensor.Length, .. tensor];
+        }
+    }
+
     [Fact]
     public void Optimum_onnx_data_sidecar_counts_as_external_data()
     {
