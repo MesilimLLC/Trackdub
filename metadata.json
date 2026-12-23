@@ -3,8 +3,10 @@
   "checkpoint_id": "01MAJBJPDP81VGC7F0RN9R41HP",
   "strategy": "manual-commit",
   "branch": "fix/starter-pack-probe-failure",
-  "checkpoints_count": 15,
-  "files_touched": null,
+  "checkpoints_count": 16,
+  "files_touched": [
+    "tests/Trackdub.Sdk.Tests/CancellationPropagationTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -33,6 +35,13 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
@@ -43,16 +52,16 @@
     "api_call_count": 1
   },
   "redaction": {
-    "replacements": 891,
+    "replacements": 1238,
     "layers": {
-      "betterleaks": 16,
+      "betterleaks": 241,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 142,
       "credentialed_uri": 0,
-      "entropy": 1090,
-      "key_context": 46,
-      "provider_token": 0,
+      "entropy": 1230,
+      "key_context": 47,
+      "provider_token": 212,
       "shell_stdin": 0
     }
   }
