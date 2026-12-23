@@ -1,0 +1,157 @@
+Background (from the session that started this one):
+This continues a handoff dated 2026-12-22. Plan 007 (public export A/V offset) was applied and verified in another session; Plan 008 is the remaining private desktop item and only has a failing test so far.
+
+Task:
+Implement Plan 008 in the private `MesilimLLC/Trackdub-gated` repo: a paused rendered sequence seek in the desktop preview must show the target frame.
+
+This session may open in the public Trackdub repo. Do not edit it. Create your own worktree of `D:\Dev\Trackdub_Workspace\Trackdub-gated` on a new branch from commit `6cfead3` (`git -C D:\Dev\Trackdub_Workspace\Trackdub-gated worktree add ...`) and work there. The user's main gated checkout was last seen on the `model` branch with local changes, so do not touch it. Keep private desktop material out of the public repo.
+
+Inputs in `C:\Users\tonyt\Downloads\plans`: read `008-fix-rendered-sequence-preview-handoff.md` first, then apply `trackdub-plan-008-preview-regression.patch` (failing test and fixture only). `trackdub-plan008-first-wrong-frame.png` shows the wrong frame.
+
+Failing test: `Paused_libvlc_rendered_seek_displays_the_target_frame_and_keeps_the_target_clock`. Likely cause (from code reading, unproven): in `AvaloniaMainWindowViewModel.EditSequence.cs`, `WaitForPreviewVideoFrameAsync` calls `PreparePreviewFrameAsync` again while waiting, which rewinds LibVLC to 0; `RunRenderedSeekAsync` never prepares a new frame for paused seeks. Suggested fix: after preparing at the target only observe while waiting; for paused LibVLC seeks prepare and re-seek inside the existing seek gate and leave the playing path alone; mute around preparation and restore volume (cancelling preparation between Play and Pause can leave it playing).
+
+Run `dotnet test tests/Trackdub.UI.Tests -c Release -f net11.0 -m:1 --filter "FullyQualifiedName~EditSequenceRenderedSeekTests"`, checking the test host's argument syntax if `-m:1` is rejected. Done: the whole class passes, including the later paused-seek assertions that have never run, and format check is clean. Report what remains open from the plan (silent pre-roll, cursor moved during preview open, native LibVLC smoke check). Do not push or open a pull request.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_7b63e0a9-ae3e-4717-b1f1-adc47f9e2aca
+
+---
+
+<task-notification>
+<task-id>b112c98ex</task-id>
+<tool-use-id>toolu_019yvxgUfHw92CSrDehak81G</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\1a8a4103795e9b72\47b3bcf0-d17f-4519-91a6-e891e10c18f9\tasks\b112c98ex.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the rendered seek test class to reproduce" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b8j5e9wq9</task-id>
+<tool-use-id>toolu_01HCMCdzXuzpS7uaCiG91Ur9</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\1a8a4103795e9b72\47b3bcf0-d17f-4519-91a6-e891e10c18f9\tasks\b8j5e9wq9.output</output-file>
+<status>completed</status>
+<summary>Background command "Run full UI tests and Windows focused set" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Finish it here
+
+---
+
+<cross-session-message from="local_7b63e0a9-ae3e-4717-b1f1-adc47f9e2aca" from-name="Trackdub handoff document">
+The user approved finishing the remaining Plan 008 items. They were asked "Should that session finish the silent preparation and cursor handling?" and answered "Yes, finish them".
+
+Scope: mute the first preparation when a preview opens; handle a cursor moved while the preview is opening, including the checks for a superseded open. Add tests that fail without each change where the test doubles allow it. Also run the plan's full-solution -warnaserror build, which was not run. Commit on claude/plan-008-paused-preview-seek. Do not push or open a pull request. The native LibVLC smoke check still needs the user's desktop, so list what to check in your final report.
+</cross-session-message>
+
+---
+
+<task-notification>
+<task-id>b6y9rtuud</task-id>
+<tool-use-id>toolu_01Eiz8MPkGHkMvfBdpDSWyFr</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\1a8a4103795e9b72\47b3bcf0-d17f-4519-91a6-e891e10c18f9\tasks\b6y9rtuud.output</output-file>
+<status>completed</status>
+<summary>Background command "Run full tests, format, and strict build" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+create a .mp3 that suits your needs
+
+---
+
+build a matching red-and-blue MP4 with that audio
+
+---
+
+incorporate as test
+
+---
+
+Test removing it
+
+---
+
+<task-notification>
+<task-id>b9ic8hur3</task-id>
+<tool-use-id>toolu_01YFEArjwDVfQhNfHybwxJnA</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\1a8a4103795e9b72\47b3bcf0-d17f-4519-91a6-e891e10c18f9\tasks\b9ic8hur3.output</output-file>
+<status>completed</status>
+<summary>Background command "Repeat native test with and without removal" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bk206xwiz</task-id>
+<tool-use-id>toolu_016k3RcjgxJfFc6SNNChqrrB</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\1a8a4103795e9b72\47b3bcf0-d17f-4519-91a6-e891e10c18f9\tasks\bk206xwiz.output</output-file>
+<status>completed</status>
+<summary>Background command "Test removal plus pause settling, repeatedly" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Try it
+
+---
+
+<task-notification>
+<task-id>b97glt9rd</task-id>
+<tool-use-id>toolu_017V5ZcdSAB8WRF2wa6toSog</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\1a8a4103795e9b72\47b3bcf0-d17f-4519-91a6-e891e10c18f9\tasks\b97glt9rd.output</output-file>
+<status>completed</status>
+<summary>Background command "Run heavy clip passes and native tests" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bknf1opgv</task-id>
+<tool-use-id>toolu_01Rtp4wB19PpHP4T1jnKiiFL</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\1a8a4103795e9b72\47b3bcf0-d17f-4519-91a6-e891e10c18f9\tasks\bknf1opgv.output</output-file>
+<status>completed</status>
+<summary>Background command "Log seeks and frames until native test fails" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b66ej9ais</task-id>
+<tool-use-id>toolu_01GUmm6ixxCNGRTkcT98VRYg</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\1a8a4103795e9b72\47b3bcf0-d17f-4519-91a6-e891e10c18f9\tasks\b66ej9ais.output</output-file>
+<status>completed</status>
+<summary>Background command "Test preparation with pause wait, repeatedly" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Remove it
+
+---
+
+<task-notification>
+<task-id>bu7jat0si</task-id>
+<tool-use-id>toolu_011dFa6UUDgvsJ2SBPHDDzQX</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\1a8a4103795e9b72\47b3bcf0-d17f-4519-91a6-e891e10c18f9\tasks\bu7jat0si.output</output-file>
+<status>completed</status>
+<summary>Background command "Run build, format, focused and native checks" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Commit push
+
+---
+
+<cross-session-message from="local_7b63e0a9-ae3e-4717-b1f1-adc47f9e2aca" from-name="Trackdub handoff document">
+The user wants a pull request for claude/plan-008-paused-preview-seek in MesilimLLC/Trackdub-gated. They were asked "Should that session open a pull request for it in the gated repo?" and answered "Yes".
+
+Open it against the repo's usual base, following its PR template. State the open limits in the body: LibVLC can still lose the first paused seek after opening, sound and picture were not checked in the real app window, the full-solution strict build fails in the pinned core's DubBench, and one preview-mix test is intermittent on the untouched base too. Do not merge or enable auto-merge. Report the PR link.
+</cross-session-message>
+
+---
+
+Yes
