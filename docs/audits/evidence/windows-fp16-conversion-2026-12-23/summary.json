@@ -4,11 +4,10 @@
   "destinationRoot": "D:\\Trackdub\\model-cache-fp16",
   "statusCounts": {
     "conversion-failed": 47,
-    "converted-and-checked": 76,
-    "already-fp16-or-nonfloating": 8,
-    "pending": 3
+    "converted-and-checked": 79,
+    "already-fp16-or-nonfloating": 8
   },
-  "complete": false,
+  "complete": true,
   "graphs": [
     {
       "path": "ByteDance\\LatentSync-1.6\\unet.onnx",
@@ -2189,15 +2188,75 @@
     },
     {
       "path": "Xenova\\whisper-large-v3\\onnx\\encoder_model.onnx",
-      "status": "pending"
+      "status": "converted-and-checked",
+      "sourceSha256": "8623bca46c12fefa9106b55d8d0f9b7b9c1dbe49e7ecbfff49f5d90d6197692e",
+      "sourceTensorTypes": {
+        "FLOAT": 751,
+        "INT64": 704
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 751,
+        "INT64": 704
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 693702,
+      "outputSidecarBytes": 1274404864,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 35.466,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 487
     },
     {
       "path": "Xenova\\whisper-medium\\onnx\\decoder_model.onnx",
-      "status": "pending"
+      "status": "converted-and-checked",
+      "sourceSha256": "00ea982dc84ad2d2904b46749eab6f27aa56287d523ae4d5dbcd0f2fd5ae902b",
+      "sourceTensorTypes": {
+        "FLOAT": 848,
+        "INT64": 1101
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 848,
+        "INT64": 1101
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 914520475,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 48.174,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
     },
     {
       "path": "Xenova\\whisper-medium\\onnx\\encoder_model.onnx",
-      "status": "pending"
+      "status": "converted-and-checked",
+      "sourceSha256": "2089510b7427f03f3126e35a007b9eaf64bd7497d37d13e763264e9178f4a267",
+      "sourceTensorTypes": {
+        "FLOAT": 567,
+        "INT64": 528
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 567,
+        "INT64": 528
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 614890774,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 22.832,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
     }
   ],
   "limitations": [
