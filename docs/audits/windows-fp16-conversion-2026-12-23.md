@@ -22,10 +22,12 @@ The conversion batch and the 12 hardware smokes are complete.
 | Conversion or checking failed | 47 |
 | Pending | 0 |
 
-- 2D106 is the only converted graph shown executing on TensorRT RTX at its
-  production input size.
-- SCRFD executed only on a 1×1-pixel input.
-- No FP16 output was compared with its original. No speed or VRAM benefit was
+- The original SCRFD graph passed at its 640×640 production size with the default
+  allocator. **The FP16 copy did not:** memcheck exposes an allocation-order
+  defect that appears to be in the TensorRT RTX runtime.
+- FP16 2D106 executed at its production input size, but only with the diagnostic
+  synchronous allocator, which hides that defect.
+- SCRFD is the only converted graph compared with its original. VRAM use was not
   measured.
 - No converted variant is qualified for production.
 
@@ -107,25 +109,91 @@ be compared with the unsanitized FP32 times in the placement audit.
 
 ### SCRFD with the default allocator
 
-An earlier converted SCRFD smoke used the default allocator, which is the
-production configuration. **It failed both cold and warm, with 167 memcheck
-errors each time.** The smoke itself also failed with
-`NvTensorRTRTX EP execution context enqueue failed`.
+The default allocator is the production configuration. The original and converted
+graphs were retested at 640×640 with one real video frame, using the production
+letterbox and normalization. Cold and warm runs gave the same outcomes.
 
-Memcheck printed 100 of the 167 errors in each log. Twenty were 2-byte invalid
-writes in the `k_repacker` kernel, described as an access that "is potentially
-made before memory is allocated". Of the other 80, 41 were CUDA API calls
-returning unknown error 999 and 39 were CUDA sticky-error reports. The total is
-therefore not a count of 167 separate invalid accesses.
+| Default allocator | Original | FP16 |
+|---|---|---|
+| 640×640, 50 inferences, no sanitizer | passed | passed |
+| 640×640, 3 inferences, memcheck | 0 errors | 125 errors, process crashed |
+| 1×1, 1 inference, memcheck | 0 errors | 167 errors, failed |
+| 640×640, 3 inferences, initcheck | 0 errors | 0 errors |
 
-The same case passed with 0 errors when the synchronous allocator was enabled.
-This remains an unresolved hazard:
+**Original:** no correctness problem was found on TensorRT RTX.
 
-- Production does not set the synchronous allocator option.
-- The original SCRFD graph was never run under memcheck, so these results do not
-  show whether FP16 conversion is involved.
-- The converted graph was not run with the default allocator outside memcheck.
-- The wording "potentially" does not establish a confirmed memory-ordering bug.
+**FP16:** blocked for TensorRT RTX routing by the allocation-order defect below.
+
+Both graphs found 13 candidate boxes at the production score threshold of 0.3,
+the same count as the original graph on CPU. Compared with CPU, the largest
+top-box coordinate difference was 0.02 px for the original and 0.14 px for FP16.
+First and last inference outputs were bit-identical across cold and warm runs for
+each graph.
+
+#### FP16 allocation-order defect
+
+Memcheck reports 2-byte writes in the `k_repacker` kernel that are "potentially
+made before memory is allocated". An Nsight Systems trace of the FP16 graph shows
+the cause:
+
+1. During the first inference, the runtime calls `cudaMallocAsync` for five
+   9,728-byte buffers on the CUDA default stream.
+2. It writes to them from a different stream, created as non-blocking.
+3. No wait, event or synchronization call occurs between the allocations and the
+   writes.
+
+CUDA does not order a non-blocking stream after the default stream implicitly.
+NVIDIA documents unsynchronized use of an allocation from another stream as
+undefined behavior. The original graph makes no asynchronous allocations on the
+default stream.
+
+The launches come from `tensorrt_rtx_1_8.dll`, not from Trackdub code. This points
+to a defect in the TensorRT RTX runtime's FP16 convolution setup. It has not been
+confirmed by NVIDIA, and the Compute Sanitizer 2026.4.0 release notes were not
+checked for a related known issue.
+
+No wrong output was observed. In the trace, each buffer reused memory last freed
+on the stream that then wrote to it. That probably explains the correct results,
+but nothing guarantees it for other workloads.
+
+The error totals are not counts of separate defects. Each log contains 20 invalid
+writes. Memcheck destroys the CUDA context after a memory access error by default,
+which explains the later API errors, the failed inference and the crash. With only
+the allocation-order check disabled, FP16 passed with 0 errors.
+
+#### What clears the FP16 finding
+
+| 640×640 configuration | Result |
+|---|---|
+| Graph capture off | still fails memcheck |
+| Kernel launches serialized | still fails memcheck |
+| Synchronous allocator, graph capture on | first inference passes, second fails |
+| Synchronous allocator, graph capture off | 0 memcheck errors; 50 inferences pass |
+
+The second-inference failure affects both graphs and also occurs without the
+sanitizer. Memcheck shows `cudaMalloc` being called during stream capture, which
+CUDA does not permit. **Passes in the synchronous-allocator table above cover one
+inference each**, and that allocator avoids the allocation-order defect. The 2D106
+FP16 pass must be repeated with the default allocator.
+
+The working combination gives bit-identical outputs but removes the speed benefit.
+
+#### SCRFD timing
+
+| 640×640, no sanitizer | First, cold | First, warm | Median of later runs |
+|---|---:|---:|---:|
+| Original, default settings | 7,516 ms | 183 ms | 1.5 ms |
+| FP16, default settings | 5,064 ms | 155 ms | 1.1–1.2 ms |
+| FP16, synchronous allocator, graph capture off | 5,140 ms | 156 ms | 7.7–9.4 ms |
+| Original on CPU | 9–76 ms | not separated | 7.4–10.4 ms |
+
+ORT profiling was enabled for the GPU sessions but not the CPU sessions.
+Production runs one frame per detection call, so first-inference cost matters more
+than the later median. These results do not show a latency benefit from moving
+SCRFD to the GPU.
+
+The retest used one image, one RTX 5070 and a diagnostic build from `60d24d7d`,
+not the current branch.
 
 ### Qwen ASR 0.6B after schema registration
 
@@ -221,9 +289,12 @@ Default-allocator SCRFD and converted forced-aligner results:
 Sanitized runs of the original graphs:
 `D:\Temp\td-sanitizer-others-60d24d7d`.
 
-The last two folders are not copied into this repository. The committed
+SCRFD 640×640 retest, sanitizer controls, harness and Nsight Systems traces:
+`D:\Temp\td-scrfd640`.
+
+The last three folders are not copied into this repository. The committed
 `smoke-summary.json` covers only the synchronous-allocator runs, so it does not
-show the 167-error SCRFD failures.
+show the default-allocator SCRFD failures.
 
 [Conversion results](evidence/windows-fp16-conversion-2026-12-23/summary.json)
 and [smoke results](evidence/windows-fp16-conversion-2026-12-23/smoke-summary.json)
