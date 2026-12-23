@@ -430,7 +430,7 @@ Manifest wiring: `download_file_sources` overrides on the upstream `model_id` en
 - notes: Preset voices only (`voice_cloning: false`). Upstream: <https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice>
 
 - name: Qwen3-TTS 1.7B CustomVoice ONNX
-- version / revision: `a2b73f56ffec086c75f154024d5fc7f391f228af`
+- version / revision: `35ee83c8c801698777eb5fbfc4fd889a5c098b68`
 - source URL: <https://huggingface.co/tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX>
 - license: Apache-2.0
 - commercial use allowed? yes (per manifest `commercial_use_verified`)

@@ -6,6 +6,7 @@ import onnx
 from onnx import helper, TensorProto, numpy_helper
 from onnx.reference import ReferenceEvaluator
 import convert
+import repair_qwen_vocoder
 
 
 class ConversionTests(unittest.TestCase):
@@ -185,6 +186,25 @@ class ConversionTests(unittest.TestCase):
         expected = ReferenceEvaluator(onnx.load(path)).run(None, {"x": values})[0]
         actual = ReferenceEvaluator(onnx.load(convert.DEST / "model.onnx")).run(None, {"x": values})[0]
         np.testing.assert_allclose(actual, expected, atol=0.02)
+
+    def test_vocoder_repair_restores_rotary_frequencies(self):
+        name = repair_qwen_vocoder.CONSTANT
+        garbage = np.zeros((1, 32, 1), np.float32)
+        garbage[0, 0, 0] = -1.8e24
+        node = helper.make_node("Constant", [], [name], value=numpy_helper.from_array(garbage, name))
+        output = helper.make_tensor_value_info(name, TensorProto.FLOAT, [1, 32, 1])
+        model = helper.make_model(helper.make_graph([node], "rotary", [], [output]),
+                                  opset_imports=[helper.make_opsetid("", 17)])
+        np.testing.assert_array_equal(ReferenceEvaluator(model).run(None, {})[0], garbage)
+        repair_qwen_vocoder.repair(model)
+        actual = ReferenceEvaluator(model).run(None, {})[0].ravel()
+        self.assertEqual(actual[0], 1)
+        np.testing.assert_allclose(actual[1:] / actual[:-1], 10000 ** (-1 / 32), rtol=1e-5)
+        with self.assertRaisesRegex(ValueError, "already correct"):
+            repair_qwen_vocoder.repair(model)
+        with self.assertRaisesRegex(ValueError, "Expected one"):
+            repair_qwen_vocoder.repair(model, "missing")
+
 
 
 if __name__ == "__main__":

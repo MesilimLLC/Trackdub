@@ -1,0 +1,817 @@
+{
+ "method": {
+  "reference": "original FP32 graph on CPU, same inputs",
+  "tensorRtRtx": "locally patched provider 1809e18, runtime 1.8.1, ORT 1.32.0 Python, RTX 5070, outside Trackdub",
+  "whisperInput": "first 6.3 s of the English speech clip",
+  "otherInputs": "synthetic; CosyVoice and the aligner used speech features"
+ },
+ "fileCheck": {
+  "graphs": 37,
+  "weightsIdenticalToFirstConversion": true,
+  "sidecarsByteIdentical": true,
+  "ioUnchanged": true,
+  "onlyAddedOperator": "Cast, two per variance step",
+  "installedHashesMatchTestedCopies": true
+ },
+ "scanAfterRebuild": {
+  "scanned": 87,
+  "matches": {
+   "wav2vec2-lv60-espeak-cv-ft-onnx/onnx/model_fp16.onnx": 57
+  }
+ },
+ "converterSha256Note": "SHA-256 of the bytes of convert.py followed by ort_schemas.py, so it changes if either script changes. It is not a digest of the onnxconverter-common package. The per-model .conversion.json files use the same field.",
+ "converterSha256": "f37c519f1d3bc75c51e424f7c981ebf6b516d70448a84509a05cac137e7c9cfc",
+ "varianceStepsKeptFp32": {
+  "Xenova/opus-mt-es-de/onnx/encoder_model.onnx": 12,
+  "Xenova/opus-mt-es-fr/onnx/encoder_model.onnx": 12,
+  "Xenova/opus-mt-es-it/onnx/encoder_model.onnx": 12,
+  "Xenova/whisper-large-v3/onnx/decoder_model.onnx": 97,
+  "Xenova/whisper-large-v3/onnx/encoder_model.onnx": 65,
+  "Xenova/whisper-medium/onnx/decoder_model.onnx": 73,
+  "Xenova/whisper-medium/onnx/encoder_model.onnx": 49,
+  "onnx-community/opus-mt-en-ROMANCE/onnx/encoder_model.onnx": 12,
+  "onnx-community/opus-mt-en-de/onnx/encoder_model.onnx": 12,
+  "onnx-community/opus-mt-en-es/onnx/encoder_model.onnx": 12,
+  "onnx-community/opus-mt-en-fr/onnx/encoder_model.onnx": 12,
+  "onnx-community/opus-mt-en-it/onnx/encoder_model.onnx": 12,
+  "onnx-community/opus-mt-es-en/onnx/encoder_model.onnx": 12,
+  "onnx-community/whisper-base/onnx/decoder_model.onnx": 19,
+  "onnx-community/whisper-base/onnx/encoder_model.onnx": 13,
+  "onnx-community/whisper-small/onnx/decoder_model.onnx": 37,
+  "onnx-community/whisper-small/onnx/encoder_model.onnx": 25,
+  "onnx-community/whisper-tiny/onnx/decoder_model.onnx": 13,
+  "onnx-community/whisper-tiny/onnx/encoder_model.onnx": 9,
+  "qwen3-forced-aligner-0.6b-q4-onnx/onnx/model_q4.onnx": 113,
+  "tonythethompson/CosyVoice-300M-ONNX/speech_tokenizer_v1.onnx": 12,
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/code_predictor.onnx": 21,
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/talker_decode.onnx": 113,
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/talker_prefill.onnx": 113,
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/vocoder.onnx": 17,
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/code_predictor.onnx": 21,
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/talker_decode.onnx": 113,
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/talker_prefill.onnx": 113,
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/vocoder.onnx": 17,
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/code_predictor.onnx": 21,
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/talker_decode.onnx": 113,
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/talker_prefill.onnx": 113,
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/vocoder.onnx": 17,
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/code_predictor.onnx": 21,
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/talker_decode.onnx": 113,
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/talker_prefill.onnx": 113,
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/vocoder.onnx": 17
+ },
+ "rebuiltOnTensorRtRtx": {
+  "Xenova/opus-mt-es-de/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 12.71,
+    "largestDifference": 0.01064,
+    "correlation": 1.0
+   }
+  },
+  "Xenova/opus-mt-es-fr/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 9.301,
+    "largestDifference": 0.008668,
+    "correlation": 1.0
+   }
+  },
+  "Xenova/opus-mt-es-it/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 2.532,
+    "largestDifference": 0.005465,
+    "correlation": 1.0
+   }
+  },
+  "onnx-community/opus-mt-en-ROMANCE/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 2.624,
+    "largestDifference": 0.005214,
+    "correlation": 1.0
+   }
+  },
+  "onnx-community/opus-mt-en-de/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 8.998,
+    "largestDifference": 0.009969,
+    "correlation": 1.0
+   }
+  },
+  "onnx-community/opus-mt-en-es/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 2.737,
+    "largestDifference": 0.004407,
+    "correlation": 1.0
+   }
+  },
+  "onnx-community/opus-mt-en-fr/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 6.451,
+    "largestDifference": 0.005839,
+    "correlation": 1.0
+   }
+  },
+  "onnx-community/opus-mt-en-it/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 5.415,
+    "largestDifference": 0.006496,
+    "correlation": 1.0
+   }
+  },
+  "onnx-community/opus-mt-es-en/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 2.766,
+    "largestDifference": 0.004103,
+    "correlation": 1.0
+   }
+  },
+  "onnx-community/whisper-base/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 23.37,
+    "largestDifference": 1.232,
+    "correlation": 0.99998
+   }
+  },
+  "tonythethompson/CosyVoice-300M-ONNX/speech_tokenizer_v1.onnx": {
+   "indices": {
+    "tokenMatch": 0.981
+   }
+  },
+  "onnx-community/whisper-base/onnx/decoder_model.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 34.2,
+    "largestDifference": 0.0402,
+    "correlation": 1.0
+   }
+  },
+  "Xenova/whisper-medium/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 35.13,
+    "largestDifference": 16.54,
+    "correlation": 0.99971
+   }
+  },
+  "onnx-community/whisper-small/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 33.58,
+    "largestDifference": 2.379,
+    "correlation": 0.99997
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/talker_prefill.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 17.15,
+    "largestDifference": 0.8681,
+    "correlation": 0.99884
+   },
+   "hidden_states": {
+    "nonFinite": 0,
+    "largestReference": 75.32,
+    "largestDifference": 2.153,
+    "correlation": 0.99965
+   }
+  },
+  "Xenova/whisper-medium/onnx/decoder_model.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 35.74,
+    "largestDifference": 0.08313,
+    "correlation": 1.0
+   }
+  },
+  "onnx-community/whisper-small/onnx/decoder_model.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 27.34,
+    "largestDifference": 0.0441,
+    "correlation": 0.99999
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/talker_decode.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 16.01,
+    "largestDifference": 0.1747,
+    "correlation": 0.99997
+   },
+   "hidden_states": {
+    "nonFinite": 0,
+    "largestReference": 23.03,
+    "largestDifference": 0.2125,
+    "correlation": 0.99997
+   }
+  },
+  "Xenova/whisper-large-v3/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 21.76,
+    "largestDifference": 11.84,
+    "correlation": 0.99806
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/talker_prefill.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 17.21,
+    "largestDifference": 1.27,
+    "correlation": 0.99745
+   },
+   "hidden_states": {
+    "nonFinite": 0,
+    "largestReference": 103.6,
+    "largestDifference": 9.091,
+    "correlation": 0.99673
+   }
+  },
+  "Xenova/whisper-large-v3/onnx/decoder_model.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 24.44,
+    "largestDifference": 0.03717,
+    "correlation": 1.0
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/talker_decode.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 18.2,
+    "largestDifference": 0.3916,
+    "correlation": 0.99981
+   },
+   "hidden_states": {
+    "nonFinite": 0,
+    "largestReference": 40.27,
+    "largestDifference": 0.5393,
+    "correlation": 0.99981
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/talker_prefill.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 12.1,
+    "largestDifference": 0.7239,
+    "correlation": 0.99856
+   },
+   "hidden_states": {
+    "nonFinite": 0,
+    "largestReference": 22.92,
+    "largestDifference": 1.517,
+    "correlation": 0.99899
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/talker_decode.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 11.94,
+    "largestDifference": 0.07642,
+    "correlation": 0.99999
+   },
+   "hidden_states": {
+    "nonFinite": 0,
+    "largestReference": 19.02,
+    "largestDifference": 0.09572,
+    "correlation": 0.99998
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/talker_prefill.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 18.9,
+    "largestDifference": 0.9729,
+    "correlation": 0.99709
+   },
+   "hidden_states": {
+    "nonFinite": 0,
+    "largestReference": 17.88,
+    "largestDifference": 1.421,
+    "correlation": 0.99816
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/talker_decode.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 20.0,
+    "largestDifference": 0.07276,
+    "correlation": 0.99998
+   },
+   "hidden_states": {
+    "nonFinite": 0,
+    "largestReference": 14.9,
+    "largestDifference": 0.08351,
+    "correlation": 0.99998
+   }
+  },
+  "onnx-community/whisper-tiny/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 17.34,
+    "largestDifference": 1.895,
+    "correlation": 0.99996
+   }
+  },
+  "onnx-community/whisper-tiny/onnx/decoder_model.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 29.32,
+    "largestDifference": 0.07446,
+    "correlation": 1.0
+   }
+  }
+ },
+ "firstConversionOnTensorRtRtx": {
+  "onnx-community/opus-mt-en-es/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 2.737,
+    "largestDifference": 1.0,
+    "correlation": 0.84718
+   }
+  },
+  "onnx-community/whisper-small/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 33.58,
+    "largestDifference": 12.74,
+    "correlation": 0.94873
+   }
+  },
+  "onnx-community/whisper-tiny/onnx/encoder_model.onnx": {
+   "last_hidden_state": {
+    "nonFinite": 0,
+    "largestReference": 17.34,
+    "largestDifference": 12.75,
+    "correlation": 0.99948
+   }
+  },
+  "tonythethompson/CosyVoice-300M-ONNX/speech_tokenizer_v1.onnx": {
+   "indices": {
+    "tokenMatch": 0.981
+   }
+  },
+  "onnx-community/whisper-small/onnx/decoder_model.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 27.34,
+    "largestDifference": 28.53,
+    "correlation": 0.10783
+   }
+  },
+  "onnx-community/whisper-tiny/onnx/decoder_model.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 29.32,
+    "largestDifference": 0.07824,
+    "correlation": 1.0
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/talker_prefill.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 17.15,
+    "largestDifference": 4.755,
+    "correlation": 0.94541
+   },
+   "hidden_states": {
+    "nonFinite": 0,
+    "largestReference": 75.32,
+    "largestDifference": 75.32,
+    "correlation": 0.87895
+   }
+  }
+ },
+ "rebuiltOnCpu": {
+  "tonythethompson/CosyVoice-300M-ONNX/speech_tokenizer_v1.onnx": {
+   "indices": {
+    "tokenMatch": 1.0
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/code_predictor.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 6.696,
+    "largestDifference": 0.006535,
+    "correlation": 1.0
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/vocoder.onnx": {
+   "waveform": {
+    "nonFinite": 0,
+    "largestReference": 0.9726,
+    "largestDifference": 0.009387,
+    "correlation": 0.99999
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/code_predictor.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 6.628,
+    "largestDifference": 0.01367,
+    "correlation": 1.0
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/vocoder.onnx": {
+   "waveform": {
+    "nonFinite": 0,
+    "largestReference": 0.9495,
+    "largestDifference": 0.01058,
+    "correlation": 0.99999
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/code_predictor.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 8.567,
+    "largestDifference": 0.007879,
+    "correlation": 1.0
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX/vocoder.onnx": {
+   "waveform": {
+    "nonFinite": 0,
+    "largestReference": 0.6978,
+    "largestDifference": 0.0117,
+    "correlation": 0.99999
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/code_predictor.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 8.453,
+    "largestDifference": 0.01064,
+    "correlation": 1.0
+   }
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/vocoder.onnx": {
+   "waveform": {
+    "nonFinite": 0,
+    "largestReference": 0.6879,
+    "largestDifference": 0.3249,
+    "correlation": 0.9914
+   }
+  },
+  "qwen3-forced-aligner-0.6b-q4-onnx/onnx/model_q4.onnx": {
+   "logits": {
+    "nonFinite": 0,
+    "largestReference": 14.12,
+    "largestDifference": 0.04929,
+    "correlation": 1.0
+   }
+  }
+ },
+ "whisperGreedyTranscripts": {
+  "onnx-community/whisper-base": {
+   "rebuilt": {
+    "tokensMatchFp32": true,
+    "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station."
+   }
+  },
+  "onnx-community/whisper-small": {
+   "rebuilt": {
+    "tokensMatchFp32": true,
+    "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station."
+   },
+   "firstConversion": {
+    "tokensMatchFp32": false,
+    "text": "The train leaves at noon. The train leaves at noon. The train leaves at noon. The train leaves at noon."
+   }
+  },
+  "onnx-community/whisper-tiny": {
+   "rebuilt": {
+    "tokensMatchFp32": true,
+    "text": "The train leave at noon. Please bring the blue bag. We will meet near a station."
+   }
+  },
+  "Xenova/whisper-medium": {
+   "rebuilt": {
+    "tokensMatchFp32": true,
+    "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station."
+   }
+  },
+  "Xenova/whisper-large-v3": {
+   "rebuilt": {
+    "tokensMatchFp32": true,
+    "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station."
+   }
+  }
+ },
+ "vocodersOnCpuNote": "The 0.6B and 1.7B Base vocoders have byte-identical weights (vocoder.onnx.data SHA-256 f4cd93d2b48b833a6aaca7d5a3c95dd99853baba565514cb91777e3ce3c4cc8d), so equal results on the shared seed inputs are expected. The input named \"same\" differs between models. Each model was run separately.",
+ "vocodersOnCpu": {
+  "Qwen3-TTS-12Hz-0.6B-Base-ONNX": [
+   {
+    "input": "same",
+    "firstConversion": {
+     "largestDifference": 0.0091,
+     "correlation": 0.99999
+    },
+    "rebuilt": {
+     "largestDifference": 0.0094,
+     "correlation": 0.99999
+    }
+   },
+   {
+    "input": "seed0",
+    "firstConversion": {
+     "largestDifference": 0.0072,
+     "correlation": 1.0
+    },
+    "rebuilt": {
+     "largestDifference": 0.0065,
+     "correlation": 1.0
+    }
+   },
+   {
+    "input": "seed1",
+    "firstConversion": {
+     "largestDifference": 0.0122,
+     "correlation": 0.99999
+    },
+    "rebuilt": {
+     "largestDifference": 0.0115,
+     "correlation": 0.99999
+    }
+   },
+   {
+    "input": "seed2",
+    "firstConversion": {
+     "largestDifference": 0.0083,
+     "correlation": 1.0
+    },
+    "rebuilt": {
+     "largestDifference": 0.0081,
+     "correlation": 1.0
+    }
+   },
+   {
+    "input": "seed3",
+    "firstConversion": {
+     "largestDifference": 0.0041,
+     "correlation": 1.0
+    },
+    "rebuilt": {
+     "largestDifference": 0.0042,
+     "correlation": 1.0
+    }
+   }
+  ],
+  "Qwen3-TTS-12Hz-1.7B-Base-ONNX": [
+   {
+    "input": "same",
+    "firstConversion": {
+     "largestDifference": 0.0119,
+     "correlation": 0.99999
+    },
+    "rebuilt": {
+     "largestDifference": 0.0117,
+     "correlation": 0.99999
+    }
+   },
+   {
+    "input": "seed0",
+    "firstConversion": {
+     "largestDifference": 0.0072,
+     "correlation": 1.0
+    },
+    "rebuilt": {
+     "largestDifference": 0.0065,
+     "correlation": 1.0
+    }
+   },
+   {
+    "input": "seed1",
+    "firstConversion": {
+     "largestDifference": 0.0122,
+     "correlation": 0.99999
+    },
+    "rebuilt": {
+     "largestDifference": 0.0115,
+     "correlation": 0.99999
+    }
+   },
+   {
+    "input": "seed2",
+    "firstConversion": {
+     "largestDifference": 0.0083,
+     "correlation": 1.0
+    },
+    "rebuilt": {
+     "largestDifference": 0.0081,
+     "correlation": 1.0
+    }
+   },
+   {
+    "input": "seed3",
+    "firstConversion": {
+     "largestDifference": 0.0041,
+     "correlation": 1.0
+    },
+    "rebuilt": {
+     "largestDifference": 0.0042,
+     "correlation": 1.0
+    }
+   }
+  ],
+  "Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX": [
+   {
+    "input": "same",
+    "firstConversion": {
+     "largestDifference": 0.3249,
+     "correlation": 0.99139
+    },
+    "rebuilt": {
+     "largestDifference": 0.3249,
+     "correlation": 0.9914
+    }
+   },
+   {
+    "input": "seed0",
+    "firstConversion": {
+     "largestDifference": 0.742,
+     "correlation": 0.97309
+    },
+    "rebuilt": {
+     "largestDifference": 0.7423,
+     "correlation": 0.97306
+    }
+   },
+   {
+    "input": "seed1",
+    "firstConversion": {
+     "largestDifference": 0.2061,
+     "correlation": 0.99761
+    },
+    "rebuilt": {
+     "largestDifference": 0.2053,
+     "correlation": 0.99762
+    }
+   },
+   {
+    "input": "seed2",
+    "firstConversion": {
+     "largestDifference": 0.2749,
+     "correlation": 0.99166
+    },
+    "rebuilt": {
+     "largestDifference": 0.2752,
+     "correlation": 0.99166
+    }
+   },
+   {
+    "input": "seed3",
+    "firstConversion": {
+     "largestDifference": 0.3946,
+     "correlation": 0.96678
+    },
+    "rebuilt": {
+     "largestDifference": 0.3946,
+     "correlation": 0.96677
+    }
+   }
+  ]
+ },
+ "tensorRtRtxEngineBuild": {
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/code_predictor.onnx": {
+   "rebuilt": "engine build failed",
+   "firstConversion": "engine build failed",
+   "originalFp32": "engine build failed"
+  },
+  "tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX/vocoder.onnx": {
+   "rebuilt": "engine build failed",
+   "firstConversion": "engine build failed",
+   "originalFp32": "engine build failed"
+  }
+ },
+ "customVoice17VocoderRepair": {
+  "note": "Supersedes the 1.7B CustomVoice vocoder entries in rebuiltOnCpu and vocodersOnCpu, which compare with the broken published FP32 file.",
+  "reference": "Qwen3-TTS-12Hz-1.7B-Base vocoder.onnx, FP32 on CPU",
+  "constant": "onnx::Expand_551",
+  "storedFirstValues": [
+   -1.8325918e+24,
+   8.4218038e-43,
+   0,
+   0
+  ],
+  "publishedFp32Sha256": "3c78ec93a259bdbbbee9b9486247e3447e84aa2dad47819d85eb0000a664b577",
+  "repairedFp32Sha256": "2369a22515add453b153b1aa0efb2693136efa89af96d33580c1a630f0b76008",
+  "rebuiltFp16Sha256": "82f3619f82f01a00a31c0f5f4d38c9e51080556ba592f798cdc3cf54fd42aff9",
+  "fp16WeightsUnchanged": true,
+  "cpu": {
+   "speech, 78 frames": {
+    "published32": {
+     "largestDifference": 0.2384,
+     "correlation": 0.973658
+    },
+    "repaired32": {
+     "largestDifference": 1.393e-06,
+     "correlation": 1.0
+    },
+    "firstFp16": {
+     "largestDifference": 0.2389,
+     "correlation": 0.973372
+    },
+    "repairedFp16": {
+     "largestDifference": 0.004512,
+     "correlation": 0.999997
+    }
+   },
+   "random, 8 frames": {
+    "published32": {
+     "largestDifference": 0.396,
+     "correlation": 0.974342
+    },
+    "repaired32": {
+     "largestDifference": 9.537e-07,
+     "correlation": 1.0
+    },
+    "firstFp16": {
+     "largestDifference": 0.3304,
+     "correlation": 0.981288
+    },
+    "repairedFp16": {
+     "largestDifference": 0.00287,
+     "correlation": 0.999998
+    }
+   },
+   "random, 25 frames": {
+    "published32": {
+     "largestDifference": 0.5231,
+     "correlation": 0.907124
+    },
+    "repaired32": {
+     "largestDifference": 2.414e-06,
+     "correlation": 1.0
+    },
+    "firstFp16": {
+     "largestDifference": 0.5265,
+     "correlation": 0.910006
+    },
+    "repairedFp16": {
+     "largestDifference": 0.01708,
+     "correlation": 0.999983
+    }
+   },
+   "random, 100 frames": {
+    "published32": {
+     "largestDifference": 1.02,
+     "correlation": 0.898141
+    },
+    "repaired32": {
+     "largestDifference": 6.858e-06,
+     "correlation": 1.0
+    },
+    "firstFp16": {
+     "largestDifference": 1.049,
+     "correlation": 0.893669
+    },
+    "repairedFp16": {
+     "largestDifference": 0.03336,
+     "correlation": 0.99999
+    }
+   },
+   "random, 325 frames": {
+    "repaired32": {
+     "largestDifference": 1.946e-05,
+     "correlation": 1.0
+    },
+    "repairedFp16": {
+     "largestDifference": 0.06912,
+     "correlation": 0.999972
+    }
+   }
+  },
+  "tensorRtRtxSpeech": {
+   "firstFp16": {
+    "largestDifference": 1.6045,
+    "correlation": null,
+    "output": "constant value"
+   },
+   "repairedFp16": {
+    "largestDifference": 0.0248,
+    "correlation": 0.999932
+   }
+  },
+  "garbageConstantScan": {
+   "graphFiles": 179,
+   "elementsPerConstant": [
+    2,
+    4096
+   ],
+   "matches": [
+    "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/vocoder.onnx: onnx::Expand_551"
+   ]
+  },
+  "repairedFp32Revision": "35ee83c8c801698777eb5fbfc4fd889a5c098b68"
+ }
+}

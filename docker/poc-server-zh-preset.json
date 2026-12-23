@@ -23,7 +23,7 @@
       "modelId": "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX",
       "variant": "default",
       "provider": "cuda",
-      "revision": "a2b73f56ffec086c75f154024d5fc7f391f228af"
+      "revision": "35ee83c8c801698777eb5fbfc4fd889a5c098b68"
     },
     "vad": {
       "modelId": "onnx-community/silero-vad",
