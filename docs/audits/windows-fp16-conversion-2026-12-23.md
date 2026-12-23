@@ -28,6 +28,10 @@ The conversion batch and the 12 hardware smokes are complete.
 - Original and FP16 2D106 both passed at their 192×192 production size with the
   default allocator and no memcheck errors. FP16 2D106 does not have the SCRFD
   defect.
+- In Trackdub smokes of 12 FP16 targets, SCRFD and the DeepFilterNet3 encoder hit
+  that defect. **A locally patched provider cleared both**, and the other ten were
+  clean with and without it. See
+  [the provider fix](#local-provider-fix-and-trackdub-retest).
 - SCRFD and 2D106 are the only converted graphs compared with their originals,
   each on one image. VRAM use was not measured.
 - No converted variant is qualified for production.
@@ -123,7 +127,8 @@ letterbox and normalization. Cold and warm runs gave the same outcomes.
 
 **Original:** no correctness problem was found on TensorRT RTX.
 
-**FP16:** blocked for TensorRT RTX routing by the allocation-order defect below.
+**FP16:** blocked for TensorRT RTX routing by the allocation-order defect below. The
+local provider fix clears it, but Trackdub does not ship that provider.
 
 Both graphs found 13 candidate boxes at the production score threshold of 0.3,
 the same count as the original graph on CPU. Compared with CPU, the largest
@@ -184,6 +189,54 @@ inference each**, and that allocator avoids the allocation-order defect. 2D106 w
 therefore [retested with the default allocator](#2d106-with-the-default-allocator).
 
 The working combination gives bit-identical outputs but removes the speed benefit.
+
+#### Local provider fix and Trackdub retest
+
+The TensorRT RTX runtime is closed source, but its provider is open and can supply
+the allocator. The local fix installs one that waits for each default-stream
+allocation to finish before returning the buffer. It is commit `1809e18` on a
+[public branch](https://github.com/tonythethompson/TensorRT-RTX-EP-ABI/tree/fix/async-allocator-default-stream),
+based on NVIDIA's `19b2293`, and is described in
+[a comment on the NVIDIA issue](https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/issues/19#issuecomment-7988363844).
+
+The provider was built with and without the fix. Both builds ran the same smokes in
+the diagnostic Trackdub CLI with FP16 graphs from `model-cache-fp16`, the official
+1.8.1 runtime, ORT 1.30.1, the default allocator and memcheck:
+
+| Trackdub smoke target | FP16 graphs run on TensorRT RTX | Unmodified | With fix |
+|---|---|---:|---:|
+| SCRFD | `scrfd_500m` | 131 errors, failed | 0, passed |
+| DeepFilterNet3 | `enc` | 136 errors, failed | 0, passed |
+| 2D106 | `2d106det` | 0, passed | 0, passed |
+| Spleeter | `vocals` | 0, passed | 0, passed |
+| Sortformer | `model` | 0, passed | 0, passed |
+| Whisper tiny, base, small | encoder and decoder of each | 0, passed | 0, passed |
+| Parakeet TDT 0.6B v3 | encoder and joint decoder | 0, passed | 0, passed |
+| Nemotron ASR 0.6B | encoder and joint decoder | 0, passed | 0, passed |
+| MADLAD `trt-fp16` | encoder and decoder | 0, passed | 0, passed |
+| Qwen3-TTS 0.6B CustomVoice | `talker_prefill` | 0, passed | 0, passed |
+
+Both failing logs show `k_repacker` writes to memory that is potentially not yet
+allocated: 20 for SCRFD and 32 for DeepFilterNet3. DeepFilterNet3's buffer is 20,480
+bytes, against 9,728 for SCRFD.
+
+**What this does not show:**
+
+- The smokes use synthetic inputs and discard the outputs, so they do not test output
+  quality. Input sizes vary: SCRFD ran at 1×1 and DeepFilterNet3 on one frame, while the
+  Whisper encoders got 3,000 frames and Sortformer 3,040. Separately, SCRFD FP16 at
+  640×640 gave byte-identical outputs with both builds outside Trackdub.
+- Only the listed graphs ran. The DeepFilterNet3 decoders, Spleeter accompaniment and
+  the other Qwen3-TTS graphs were not tested.
+- **No real-speech run finished.** Stage runs on 30 s of speech were started for
+  Parakeet but stopped before transcription, so there is no transcript, separation or
+  diarization comparison yet.
+- Trackdub's normal stages reject these FP16 files because their hashes are pinned.
+  The speech attempts used a private copy of the CLI with changed pins.
+- One RTX 5070 was used, and the provider is a local build, not an NVIDIA release.
+
+Trackdub still uses NVIDIA's 0.5.1 provider. SCRFD and DeepFilterNet3 FP16 stay blocked
+for TensorRT RTX until NVIDIA fixes the defect or Trackdub ships a patched provider.
 
 #### SCRFD timing
 
@@ -332,8 +385,12 @@ SCRFD 640×640 and 2D106 192×192 retests, sanitizer controls, harness and Nsigh
 Systems traces:
 `D:\Temp\td-scrfd640`.
 
-The last three folders are not copied into this repository. The committed
-`smoke-summary.json` covers only the synchronous-allocator runs, so it does not
+Provider builds, Trackdub smoke logs and test scripts for the provider fix:
+`D:\Temp\trt-ep-build`.
+
+The last four folders are not copied into this repository. The
+[provider-fix smoke results](evidence/windows-fp16-conversion-2026-12-23/provider-fix-smokes.json)
+are. `smoke-summary.json` covers only the synchronous-allocator runs, so it does not
 show the default-allocator SCRFD failures or 2D106 passes.
 
 [Conversion results](evidence/windows-fp16-conversion-2026-12-23/summary.json)

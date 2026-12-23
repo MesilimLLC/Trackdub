@@ -3,6 +3,11 @@
 Filed on 2026-12-23 as [NVIDIA/TensorRT-RTX-EP-ABI#19](https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/issues/19).
 The text below is the report as filed.
 
+A [follow-up comment](https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/issues/19#issuecomment-7988363844)
+describes a local provider fix that clears the errors and names a second affected
+model, the DeepFilterNet3 encoder. Trackdub's results with that fix are in the
+[FP16 audit](windows-fp16-conversion-2026-12-23.md#local-provider-fix-and-trackdub-retest).
+
 ## Summary
 
 On the first inference of an FP16 convolution, the TensorRT-RTX runtime allocates a
