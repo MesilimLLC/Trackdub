@@ -11,6 +11,24 @@ The target is **TensorRT RTX**, using EP ABI **0.5.1**, CUDA **13**, and the pin
 TensorRT RTX runtime **1.8.1**. These are read from
 `runtime/trt-rtx-ep.manifest.json`; this work does not upgrade them.
 
+## Outcome
+
+The conversion batch and the 12 hardware smokes are complete.
+
+| Conversion state | Graphs |
+|---|---:|
+| Converted and passed standalone checking | 79 |
+| Already FP16 or nonfloating | 8 |
+| Conversion or checking failed | 47 |
+| Pending | 0 |
+
+- 2D106 is the only converted graph shown executing on TensorRT RTX at its
+  production input size.
+- SCRFD executed only on a 1×1-pixel input.
+- No FP16 output was compared with its original. No speed or VRAM benefit was
+  measured.
+- No converted variant is qualified for production.
+
 ## Microsoft normalization schema
 
 The Qwen ASR decoder exports contain `SimplifiedLayerNormalization` in the
@@ -49,8 +67,7 @@ operators retain floating boundaries and receive casts.
 
 Packed quantized weights remain packed. In particular, the Qwen forced aligner
 still contains `MatMulNBits`; changing its floating tensors does not make it a
-fully FP16 export. Its earlier TensorRT RTX rejection of UINT8 zero points
-therefore remains unresolved.
+fully FP16 export. See the forced-aligner result below.
 
 Schema validation establishes graph consistency, not numerical parity,
 task quality, accelerator support or successful execution.
@@ -70,6 +87,46 @@ The runner records provider node events separately from the sanitizer verdict.
 Zero sanitizer errors without TensorRT RTX execution is not a GPU pass.
 Windhawk remains stopped, as observed before these runs.
 
+Generic smokes set every dynamic input dimension to 1, feed default-filled
+tensors and discard the outputs. A pass shows that the graph executed at that
+shape, not that its results are correct.
+
+### Results with the synchronous allocator
+
+| Case | Input exercised | Cold | Warm | TensorRT RTX events per run | Memcheck |
+|---|---|---|---|---:|---|
+| 2D106 | `1x3x192x192`, production size | passed 15.197 s | passed 4.529 s | 1 | 0 errors |
+| SCRFD | `1x3x1x1`; production uses 640×640 | passed 18.508 s | passed 6.081 s | 1 | 0 errors |
+| Qwen ASR 0.6B | none recorded | failed 83.910 s | failed 86.180 s | 0 | 0 errors, not a GPU verdict |
+| Silero | none recorded | failed 19.050 s | failed 2.693 s | 0 | 0 errors, not a GPU verdict |
+| SepFormer | none recorded | failed 12.085 s | failed 8.589 s | 0 | 0 errors, not a GPU verdict |
+| Wav2Vec2 alignment | none recorded | failed 38.416 s | failed 22.273 s | 0 | 0 errors, not a GPU verdict |
+
+Times include Compute Sanitizer overhead and the allocator override. They cannot
+be compared with the unsanitized FP32 times in the placement audit.
+
+### SCRFD with the default allocator
+
+An earlier converted SCRFD smoke used the default allocator, which is the
+production configuration. **It failed both cold and warm, with 167 memcheck
+errors each time.** The smoke itself also failed with
+`NvTensorRTRTX EP execution context enqueue failed`.
+
+Memcheck printed 100 of the 167 errors in each log. Twenty were 2-byte invalid
+writes in the `k_repacker` kernel, described as an access that "is potentially
+made before memory is allocated". Of the other 80, 41 were CUDA API calls
+returning unknown error 999 and 39 were CUDA sticky-error reports. The total is
+therefore not a count of 167 separate invalid accesses.
+
+The same case passed with 0 errors when the synchronous allocator was enabled.
+This remains an unresolved hazard:
+
+- Production does not set the synchronous allocator option.
+- The original SCRFD graph was never run under memcheck, so these results do not
+  show whether FP16 conversion is involved.
+- The converted graph was not run with the default allocator outside memcheck.
+- The wording "potentially" does not establish a confirmed memory-ordering bug.
+
 ### Qwen ASR 0.6B after schema registration
 
 All three converted graphs (`encoder`, `decoder_init`, `decoder_step`) passed
@@ -81,10 +138,39 @@ full ONNX checking. Hardware smokes used ORT 1.30.1 on an RTX 5070 with driver
 | Cold | 83.910 s | 2 | 0 errors | none |
 | Warm attempt | 86.180 s | 2 | 0 errors | none |
 
-TensorRT RTX reported inconsistent dynamic profiles, including maximum tensor
-volume and minimum reshape failures. Session creation selected CPU and the
-strict smoke rejected that fallback. These are failed GPU smokes; no successful
-cold artifact or warm GPU execution was established.
+TensorRT RTX warned that no explicit optimization profile was supplied and that
+its assumed minimum and maximum profiles were not self-consistent. Session
+creation selected CPU and the strict smoke rejected that fallback. The original
+graphs produced the same warnings and the same fallback.
+
+**The cause of the fallback is not established.** The profile messages are
+warnings; neither log contains a TensorRT RTX error. ORT traces were missing or
+unreadable for some graphs, so "none" means that no execution was recorded. These
+are failed GPU smokes; no warm GPU execution was established.
+
+### SepFormer and Wav2Vec2 alignment
+
+Both fail while TensorRT RTX builds the engine, before inference. Without an
+explicit profile, the assumed optimization length is too short for the first
+convolution and gives a negative output dimension. The original graphs fail the
+same way. Changing precision cannot fix this; explicit shape profiles are the
+next thing to test.
+
+The Wav2Vec2 smoke loaded `model_fp16.onnx`, which was already FP16 and is
+byte-identical to the source file. It did not test a conversion.
+
+### Qwen forced aligner
+
+Conversion changed the failure; it did not make the model work.
+
+| Graph | TensorRT RTX error |
+|---|---|
+| Original | `importMatMulNBits`: `input tensor A must be FP16` |
+| Converted | `zero_points: invalid weights type of UInt8` |
+
+FP16 conversion cleared the first blocker and exposed the UINT8 zero-point
+incompatibility, which remains unresolved. Both versions fell back to CPU with no
+recorded GPU execution.
 
 ### Other conversion failures
 
@@ -99,10 +185,24 @@ in 19.050 s and 2.693 s respectively, with zero memcheck errors and no executed
 nodes. This is a runtime-invalid candidate despite its standalone checker pass.
 It must not be promoted.
 
-Other failures found so far include FP16 `Resize` scale parsing in LatentSync
-UNet/VAE graphs and inconsistent quantized multiplication scale types in
-LatentSync/MADLAD INT8 graphs. Their failed outputs were not published. These
-conversion issues are separate from the resolved normalization-schema blocker.
+The 47 failures group as follows:
+
+| Failure | Graphs |
+|---|---:|
+| Converter raised `'NoneType' object has no attribute 'output'` | 13 |
+| FP32/FP16 type mismatch in `Mul`, `Concat` or `QuantizeLinear` | 11 |
+| `STFT` signal rank inference | 8 |
+| Rank mismatch in merged OPUS decoders | 6 |
+| Duplicate output names in existing FP16/Q4F16 exports | 5 |
+| FP16 `Resize` scale parsing in LatentSync UNet and VAE decoder | 2 |
+| Missing `com.microsoft` opset import in Silero INT8 | 1 |
+| `QuantizeLinear` on a boolean tensor | 1 |
+
+The 13 `NoneType` failures are Python exceptions during conversion. They cover
+the GenAI Whisper exports, two Chatterbox language models and Qwen2.5 1.5B, and
+do not show that those models are incompatible with FP16. Failed outputs were not
+published. These issues are separate from the resolved normalization-schema
+blocker.
 
 ## Evidence
 
@@ -115,12 +215,16 @@ Raw conversion logs:
 Raw smoke results and profiles:
 `D:\Temp\td-fp16-smokes-schema-60d24d7d`.
 
-Conversion and remaining hardware smokes are running in background processes.
-`summary.json` and `smoke-summary.json` in the evidence directory are refreshed
-every 30 seconds while the collector runs. Each has a `complete` flag. Failed
-conversions are recorded explicitly; stale error files from earlier batches are
-excluded. The converter fingerprints its own source and the schema helper
-before reusing outputs.
+Default-allocator SCRFD and converted forced-aligner results:
+`D:\Temp\td-fp16-smokes-60d24d7d`.
 
-Final counts and results must be read from those summaries, not inferred from
-registration or test discovery.
+Sanitized runs of the original graphs:
+`D:\Temp\td-sanitizer-others-60d24d7d`.
+
+The last two folders are not copied into this repository. The committed
+`smoke-summary.json` covers only the synchronous-allocator runs, so it does not
+show the 167-error SCRFD failures.
+
+[Conversion results](evidence/windows-fp16-conversion-2026-12-23/summary.json)
+and [smoke results](evidence/windows-fp16-conversion-2026-12-23/smoke-summary.json)
+are final; both have `complete: true`.

@@ -61,10 +61,11 @@ The tagged NVIDIA CUDA app had no tools available in this session's tool invento
 ## Checks and evidence
 
 - Windows CLI Release build: zero warnings, zero errors.
-- New Chatterbox checks: 11 passed on each target (`net11.0` and the Windows target).
+- New Chatterbox checks: the same 11 passed on each target (`net11.0` and the Windows target).
 - Existing Windows EP-context artifact-stamp checks: 14 passed.
 - Existing Windows EP-context profile checks: 22 passed.
-- Total focused checks: 58 passed.
+- Total: 58 passing executions of 47 distinct checks. Only the 11 Chatterbox checks are new.
+- These checks do not cover hardware execution. The Chatterbox hardware trials used the diagnostic prototype, not a build of this branch.
 
 [Source patch](evidence/windows-provider-smoke-fixes-2026-12-23/source-fix.patch), [check summary](evidence/windows-provider-smoke-fixes-2026-12-23/checks.json), [diagnostic prototype patch](evidence/windows-provider-smoke-fixes-2026-12-23/diagnostic-prototype.patch), and [prototype binary hashes](evidence/windows-provider-smoke-fixes-2026-12-23/prototype-binaries.json).
 
