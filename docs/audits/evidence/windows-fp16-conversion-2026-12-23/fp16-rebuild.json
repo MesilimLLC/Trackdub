@@ -506,6 +506,7 @@
    }
   }
  },
+ "vocodersOnCpuNote": "The 0.6B and 1.7B Base vocoders have byte-identical weights (vocoder.onnx.data SHA-256 f4cd93d2b48b833a6aaca7d5a3c95dd99853baba565514cb91777e3ce3c4cc8d), so equal results on the shared seed inputs are expected. The input named \"same\" differs between models. Each model was run separately.",
  "vocodersOnCpu": {
   "Qwen3-TTS-12Hz-0.6B-Base-ONNX": [
    {
