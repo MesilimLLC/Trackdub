@@ -25,10 +25,11 @@ The conversion batch and the 12 hardware smokes are complete.
 - The original SCRFD graph passed at its 640×640 production size with the default
   allocator. **The FP16 copy did not:** memcheck exposes an allocation-order
   defect that appears to be in the TensorRT RTX runtime.
-- FP16 2D106 executed at its production input size, but only with the diagnostic
-  synchronous allocator, which hides that defect.
-- SCRFD is the only converted graph compared with its original. VRAM use was not
-  measured.
+- Original and FP16 2D106 both passed at their 192×192 production size with the
+  default allocator and no memcheck errors. FP16 2D106 does not have the SCRFD
+  defect.
+- SCRFD and 2D106 are the only converted graphs compared with their originals,
+  each on one image. VRAM use was not measured.
 - No converted variant is qualified for production.
 
 ## Microsoft normalization schema
@@ -173,8 +174,8 @@ the allocation-order check disabled, FP16 passed with 0 errors.
 The second-inference failure affects both graphs and also occurs without the
 sanitizer. Memcheck shows `cudaMalloc` being called during stream capture, which
 CUDA does not permit. **Passes in the synchronous-allocator table above cover one
-inference each**, and that allocator avoids the allocation-order defect. The 2D106
-FP16 pass must be repeated with the default allocator.
+inference each**, and that allocator avoids the allocation-order defect. 2D106 was
+therefore [retested with the default allocator](#2d106-with-the-default-allocator).
 
 The working combination gives bit-identical outputs but removes the speed benefit.
 
@@ -194,6 +195,38 @@ SCRFD to the GPU.
 
 The retest used one image, one RTX 5070 and a diagnostic build from `60d24d7d`,
 not the current branch.
+
+### 2D106 with the default allocator
+
+Both graphs were run at 192×192 on a face crop from the SCRFD test frame, using
+the production crop and normalization. Cold and warm runs gave the same outcomes.
+
+| Default allocator | Original | FP16 |
+|---|---|---|
+| 50 inferences, no sanitizer | passed | passed |
+| 3 inferences, memcheck | 0 errors | 0 errors |
+| Largest landmark coordinate difference from CPU | 1.41 crop px | 0.69 crop px |
+| Mean landmark coordinate difference from CPU | 0.56 crop px | 0.26 crop px |
+| First GPU inference, cold / warm | 4,776 / 106 ms | 3,847 / 77 ms |
+| Median of later GPU runs | 0.4–0.5 ms | 0.5 ms |
+
+The CPU reference is the original graph. Its first inference took 5–8 ms.
+
+**The clean FP16 result is not an artifact of the allocator.** An Nsight Systems
+trace shows no asynchronous allocations on the default stream and no `k_repacker`
+launches. The SCRFD defect therefore does not affect every FP16 graph, and each
+one needs its own default-allocator check.
+
+**The original graph is less accurate than FP16 on TensorRT RTX for this image.**
+Its output was bit-identical in every GPU run. Disabling ONNX Runtime graph
+optimizations on CPU moved the CPU result by at most 0.0002 crop px. The FP16 graph
+on CPU was within 0.59 crop px of the original on CPU. The cause is not
+established; reduced-precision execution of the original graph is one possibility.
+
+FP16 2D106 has no known correctness blocker, but it is not qualified for routing:
+only one face was tested. There is also no latency case. Production creates a new
+session and runs one inference per call. Timings are approximate because other
+tests were running on the machine.
 
 ### Qwen ASR 0.6B after schema registration
 
@@ -289,12 +322,13 @@ Default-allocator SCRFD and converted forced-aligner results:
 Sanitized runs of the original graphs:
 `D:\Temp\td-sanitizer-others-60d24d7d`.
 
-SCRFD 640×640 retest, sanitizer controls, harness and Nsight Systems traces:
+SCRFD 640×640 and 2D106 192×192 retests, sanitizer controls, harness and Nsight
+Systems traces:
 `D:\Temp\td-scrfd640`.
 
 The last three folders are not copied into this repository. The committed
 `smoke-summary.json` covers only the synchronous-allocator runs, so it does not
-show the default-allocator SCRFD failures.
+show the default-allocator SCRFD failures or 2D106 passes.
 
 [Conversion results](evidence/windows-fp16-conversion-2026-12-23/summary.json)
 and [smoke results](evidence/windows-fp16-conversion-2026-12-23/smoke-summary.json)
