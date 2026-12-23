@@ -2,7 +2,7 @@
   "cli_version": "0.14.1",
   "checkpoint_id": "01MAJHJ08PTNMNKFEPAZNG7GF9",
   "strategy": "manual-commit",
-  "checkpoints_count": 21,
+  "checkpoints_count": 27,
   "files_touched": [
     "tests/Trackdub.Inference.Onnx.Tests/RoutedStemSeparationEngineTests.cs"
   ],
@@ -34,25 +34,32 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 166,
-    "cache_creation_tokens": 1072301,
-    "cache_read_tokens": 26300830,
-    "output_tokens": 87335,
-    "api_call_count": 79
+    "input_tokens": 254,
+    "cache_creation_tokens": 1378454,
+    "cache_read_tokens": 40820384,
+    "output_tokens": 130412,
+    "api_call_count": 120
   },
   "redaction": {
-    "replacements": 1098,
+    "replacements": 1615,
     "layers": {
       "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 171,
+      "credential_value": 355,
       "credentialed_uri": 0,
-      "entropy": 1377,
-      "key_context": 68,
+      "entropy": 2099,
+      "key_context": 101,
       "provider_token": 0,
       "shell_stdin": 0
     }
