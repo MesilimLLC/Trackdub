@@ -13,6 +13,95 @@ namespace Trackdub.Application.Tests;
 public sealed class StemSeparationStageHandlerTests
 {
     [Fact]
+    public async Task Prompted_target_and_residual_do_not_replace_dialogue_stems()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var store = new FakeArtifactStore(directory);
+            (MediaAsset media, ProjectArtifact source) = SeedSource(store, directory);
+            var repository = new FakeMediaAssetRepository();
+            var runs = new FakeProjectStageRunStore();
+            var engine = new RecordingStemSeparationEngine("sam-audio", "sam-audio-small-tv-onnx", true, false, [])
+            {
+                StemChannelCounts = new Dictionary<string, int> { ["ambiance"] = 2 },
+            };
+            var handler = new StemSeparationStageHandler(engine, store, new FakeFileFingerprintService(), repository, runs);
+            var request = new StemSeparationStageRequest(media.ProjectId, media, source, []);
+            StemSeparationStageResult dialogue = await handler.HandleAsync(request, null, TestContext.Current.CancellationToken);
+            StemSeparationStageResult prompted = await handler.HandleAsync(
+                request with { Prompt = new StemSeparationPrompt("dog barking") }, null, TestContext.Current.CancellationToken);
+
+            Assert.Equal(StageRunStatus.Completed, prompted.StageRun.Status);
+            Assert.Collection(prompted.Artifacts,
+                artifact =>
+                {
+                    Assert.Equal(ArtifactKind.SeparationTarget, artifact.Kind);
+                    Assert.EndsWith("/target.wav", artifact.RelativePath, StringComparison.Ordinal);
+                    Assert.Equal(1, artifact.ChannelCount);
+                    Assert.Contains(";separation-conditioning=", artifact.Provenance, StringComparison.Ordinal);
+                },
+                artifact =>
+                {
+                    Assert.Equal(ArtifactKind.SeparationResidual, artifact.Kind);
+                    Assert.EndsWith("/residual.wav", artifact.RelativePath, StringComparison.Ordinal);
+                    Assert.Equal(2, artifact.ChannelCount);
+                });
+            Assert.All(prompted.Artifacts, artifact => Assert.True(store.Exists(artifact.RelativePath)));
+            Assert.Null(TranscriptWorkflowUtilities.GetLatestAcceptedVocalStem(prompted.Artifacts, runs.All));
+            Assert.Null(TranscriptWorkflowUtilities.GetLatestAcceptedAmbianceStem(prompted.Artifacts, runs.All));
+            Assert.Equal(dialogue.VocalsArtifact, TranscriptWorkflowUtilities.GetLatestAcceptedVocalStem(repository.Artifacts, runs.All));
+            Assert.Equal(dialogue.AmbianceArtifact, TranscriptWorkflowUtilities.GetLatestAcceptedAmbianceStem(repository.Artifacts, runs.All));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(directory);
+        }
+    }
+
+    [Fact]
+    public async Task Video_conditioning_hashes_the_frames_read_by_the_engine()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            CancellationToken token = TestContext.Current.CancellationToken;
+            var store = new FakeArtifactStore(directory);
+            (MediaAsset media, ProjectArtifact source) = SeedSource(store, directory);
+            string originalPath = Path.Join(directory, "frame.bin");
+            byte[] originalPixels = [1, 2, 3];
+            await File.WriteAllBytesAsync(originalPath, originalPixels, token);
+            var prompt = new StemSeparationPrompt("dog barking", new([new(0.5, originalPath)]));
+            string? originalIdentity = StemSeparationResumeIdentity.Capture(prompt, token);
+            string? stagedPath = null;
+            var engine = new RecordingStemSeparationEngine("sam-audio", "sam-audio-small-tv-onnx", false, false, [])
+            {
+                InspectRequest = request =>
+                {
+                    File.WriteAllBytes(originalPath, [4, 5, 6]);
+                    StemSeparationVideoFrame frame = Assert.Single(request.Prompt!.Video!.Frames);
+                    stagedPath = frame.PixelsPath;
+                    Assert.NotEqual(originalPath, stagedPath);
+                    Assert.Equal(0.5, frame.TimestampSeconds);
+                    Assert.Equal(originalPixels, File.ReadAllBytes(stagedPath));
+                },
+            };
+            var handler = new StemSeparationStageHandler(engine, store, new FakeFileFingerprintService(),
+                new FakeMediaAssetRepository(), new FakeProjectStageRunStore());
+
+            StemSeparationStageResult result = await handler.HandleAsync(new(media.ProjectId, media, source, [], Prompt: prompt), null, token);
+
+            Assert.EndsWith($";{StemSeparationResumeIdentity.Key}={originalIdentity}", result.VocalsArtifact.Provenance, StringComparison.Ordinal);
+            Assert.NotEqual(originalIdentity, StemSeparationResumeIdentity.Capture(prompt, token));
+            Assert.False(File.Exists(stagedPath));
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(directory);
+        }
+    }
+
+    [Fact]
     public async Task Cancelled_second_stem_save_preserves_prior_pair()
     {
         string directory = CreateTempDirectory();
@@ -726,12 +815,14 @@ public sealed class StemSeparationStageHandlerTests
         private readonly IReadOnlyList<string> reportedRawStemNames = reportedRawStemNames ?? rawStemNames;
 
         public IReadOnlyDictionary<string, int>? StemChannelCounts { get; init; }
+        public Action<StemSeparationRequest>? InspectRequest { get; init; }
 
         public async Task<StemSeparationResult> SeparateAsync(
             StemSeparationRequest request,
             IProgress<StemSeparationProgress>? progress,
             CancellationToken cancellationToken)
         {
+            InspectRequest?.Invoke(request);
             await File.WriteAllBytesAsync(request.VocalsOutputPath, [1, 2, 3], cancellationToken);
             await File.WriteAllBytesAsync(request.AmbianceOutputPath, [4, 5, 6], cancellationToken);
             if (writeMusic && !string.IsNullOrWhiteSpace(request.MusicOutputPath))

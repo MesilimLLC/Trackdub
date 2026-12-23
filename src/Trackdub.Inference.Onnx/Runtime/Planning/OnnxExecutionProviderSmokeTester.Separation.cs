@@ -91,7 +91,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     {
         if (SamAudioSmokeInputs.Matches(session))
         {
-            return new InputSet(SamAudioSmokeInputs.Create());
+            return new InputSet(SamAudioSmokeInputs.Create(session));
         }
 
         (string inputName, NodeMetadata metadata) = session.InputMetadata.First();

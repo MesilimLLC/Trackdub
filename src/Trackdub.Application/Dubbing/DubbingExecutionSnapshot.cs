@@ -49,7 +49,9 @@ internal static class DubbingExecutionSnapshot
     /// <summary>
     /// Captures an immutable snapshot of provider/model/voice decisions at run start.
     /// </summary>
-    internal static Dictionary<string, string> CaptureExecutionSnapshot(DubbingSessionOptions options)
+    internal static Dictionary<string, string> CaptureExecutionSnapshot(
+        DubbingSessionOptions options,
+        CancellationToken cancellationToken = default)
     {
         var snapshot = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -66,6 +68,11 @@ internal static class DubbingExecutionSnapshot
         if (options.TranslationScope != TranslationRunScope.All)
         {
             snapshot["TranslationScope"] = options.TranslationScope.ToString();
+        }
+
+        if (StemSeparationResumeIdentity.Capture(options.StemSeparationPrompt, cancellationToken) is { } conditioning)
+        {
+            snapshot[StemSeparationResumeIdentity.Key] = conditioning;
         }
 
         AddTtsTimingEntries(snapshot, options.TtsTiming);

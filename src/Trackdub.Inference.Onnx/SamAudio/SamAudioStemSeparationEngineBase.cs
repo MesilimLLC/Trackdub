@@ -90,7 +90,7 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
 
             (float[][] channels, double durationSeconds) = await ReadChannelsAsync(request.SourceAudioPath, cancellationToken).ConfigureAwait(false);
             SamAudioSeparation separated = await separator
-                .SeparateAsync(new SamAudioSeparatorRequest(modelRootPath, plan, channels), progress, cancellationToken)
+                .SeparateAsync(new SamAudioSeparatorRequest(modelRootPath, plan, channels, request.Prompt), progress, cancellationToken)
                 .ConfigureAwait(false);
 
             await WriteOutputsAsync(request, separated, cancellationToken).ConfigureAwait(false);

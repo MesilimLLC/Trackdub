@@ -515,7 +515,7 @@ public static class TranscriptWorkflowUtilities
         return null;
     }
 
-    private static bool TryGetProvenanceValue(string? provenance, string key, out string? value)
+    internal static bool TryGetProvenanceValue(string? provenance, string key, out string? value)
     {
         value = null;
         if (string.IsNullOrWhiteSpace(provenance))

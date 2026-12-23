@@ -8041,6 +8041,95 @@
       ]
     },
     {
+      "model_id": "tonythethompson/sam-audio-small-tv-onnx",
+      "display_name": "SAM-Audio Small TV",
+      "task": "separation",
+      "engine_family": "sam-audio",
+      "capabilities": [
+        "speech-music-sfx-separation",
+        "text-prompted-separation",
+        "video-prompted-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 6144,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx",
+      "revision": "a59ae1adc45df4d93d4ad38c7706574702897e3e",
+      "sha256": "a619572c0aab763de0bf556ecaab1df97cbfaadf4293c54f44e60ffb747d1f5f",
+      "aliases": [
+        "sam-audio-small-tv-onnx"
+      ],
+      "root_path": "../../../../models/sam-audio-small-tv-onnx",
+      "benchmark_entry": "dit_step.onnx",
+      "download_files": [
+        "codec_decoder.onnx",
+        "codec_encoder.onnx",
+        "codec_encoder.onnx.data",
+        "dit_step.onnx",
+        "dit_step.onnx.data",
+        "LICENSE",
+        "LICENSE-T5",
+        "sam_audio_onnx.json",
+        "text_encoder.onnx",
+        "text_encoder.onnx.data",
+        "tokenizer/spiece.model",
+        "tokenizer/tokenizer_config.json",
+        "tokenizer/tokenizer.json",
+        "vision_encoder.onnx",
+        "vision_encoder.onnx.data"
+      ],
+      "download_file_sources": {
+        "codec_decoder.onnx": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/codec_decoder.onnx",
+        "codec_encoder.onnx": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/codec_encoder.onnx",
+        "codec_encoder.onnx.data": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/codec_encoder.onnx.data",
+        "dit_step.onnx": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/dit_step.onnx",
+        "dit_step.onnx.data": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/dit_step.onnx.data",
+        "LICENSE": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/LICENSE-T5",
+        "sam_audio_onnx.json": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/sam_audio_onnx.json",
+        "text_encoder.onnx": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/text_encoder.onnx",
+        "text_encoder.onnx.data": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/text_encoder.onnx.data",
+        "tokenizer/spiece.model": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/tokenizer/spiece.model",
+        "tokenizer/tokenizer_config.json": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/tokenizer/tokenizer_config.json",
+        "tokenizer/tokenizer.json": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/tokenizer/tokenizer.json",
+        "vision_encoder.onnx": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/vision_encoder.onnx",
+        "vision_encoder.onnx.data": "https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/resolve/a59ae1adc45df4d93d4ad38c7706574702897e3e/vision_encoder.onnx.data"
+      },
+      "download_file_hashes": {
+        "codec_decoder.onnx": "594278389ef561db4fdc3ed653c8315f644da8a1524e3e928903c2ff68d5a579",
+        "codec_encoder.onnx": "d126f6b70eccf8c04d671abad783ced72e9ea65a02c29ccdfcaed9a2f0efdfea",
+        "codec_encoder.onnx.data": "6cdcf37f46bb1f1fcee99df58805cdf6bb7732dfedf440cbcbca3815f2eebda4",
+        "dit_step.onnx": "a619572c0aab763de0bf556ecaab1df97cbfaadf4293c54f44e60ffb747d1f5f",
+        "dit_step.onnx.data": "9d07d9864faf710dcafdeea47f386f277e137acab98e4d2044e75417f5d4beaf",
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam_audio_onnx.json": "6fa9816f6c3658194d5da0f451f8b9ff2b258e1118939528555b3d7e9d3a1a0b",
+        "text_encoder.onnx": "bf028b5620f31b6e42ca8c30516344f57f505f6fda9d32c0bd5e780acb98977c",
+        "text_encoder.onnx.data": "1ba4b4b64b002fac0347bfd4db57169feee42df4e631b9cd8a50d9265f53fcf8",
+        "tokenizer/spiece.model": "d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86",
+        "tokenizer/tokenizer_config.json": "5a22da374f374c24e53ed5cf630969f136c01a6fbd40a15c38e82b82f0ecde5f",
+        "tokenizer/tokenizer.json": "2432e8aa83414a69884a5cbd54a68f528c042d1f30780affbefcbb85091f022e",
+        "vision_encoder.onnx": "6e7c990fde86a15ab07f48938de2f4861fb07e291fc36787e36d5c8ff5723b1f",
+        "vision_encoder.onnx.data": "68069d95097c84b674e6a3b0a3fa5f8f16ed53fa51a6b2edcd942316af4b2d6d"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "dit_step.onnx"
+        }
+      ]
+    },
+    {
       "model_id": "audio-cpp/SAM-Audio-GGUF",
       "display_name": "SAM-Audio small (Vulkan)",
       "task": "separation",
@@ -8058,8 +8147,8 @@
       "requires_user_consent": false,
       "voice_cloning": false,
       "commercial_use_verified": true,
-      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
-      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "source_url": "https://huggingface.co/tonythethompson/sam-audio-small-vulkan",
+      "revision": "267b568befc062809f55de46b41a713afefc3083",
       "sha256": "82e7aaf7b8c458f67183a4924950dbb10ad1979a9c057f1a906c79752a4ba243",
       "aliases": [
         "sam-audio-vulkan",
@@ -8073,9 +8162,9 @@
         "sam-audio-small-q8_0.gguf"
       ],
       "download_file_sources": {
-        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
-        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
-        "sam-audio-small-q8_0.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-small-q8_0.gguf"
+        "LICENSE": "https://huggingface.co/tonythethompson/sam-audio-small-vulkan/resolve/267b568befc062809f55de46b41a713afefc3083/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/tonythethompson/sam-audio-small-vulkan/resolve/267b568befc062809f55de46b41a713afefc3083/LICENSE-T5",
+        "sam-audio-small-q8_0.gguf": "https://huggingface.co/tonythethompson/sam-audio-small-vulkan/resolve/267b568befc062809f55de46b41a713afefc3083/sam-audio-small-q8_0.gguf"
       },
       "download_file_hashes": {
         "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",

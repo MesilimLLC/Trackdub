@@ -355,6 +355,17 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             SoundEffectsOutputPath = FullPathOrNull(request.SoundEffectsOutputPath),
             RawStemOutputPaths = request.RawStemOutputPaths?.ToDictionary(
                 static pair => pair.Key, static pair => Path.GetFullPath(pair.Value), StringComparer.OrdinalIgnoreCase),
+            Prompt = request.Prompt is { Video: { } video } prompt
+                ? prompt with
+                {
+                    Video = video with
+                    {
+                        Frames = [.. video.Frames.Select(static frame => Path.IsPathFullyQualified(frame.PixelsPath)
+                            ? frame
+                            : frame with { PixelsPath = Path.GetFullPath(frame.PixelsPath) })],
+                    },
+                }
+                : request.Prompt,
         };
 
     private static string? FullPathOrNull(string? path) =>

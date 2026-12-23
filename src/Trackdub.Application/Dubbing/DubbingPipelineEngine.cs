@@ -117,7 +117,7 @@ public sealed partial class DubbingPipelineEngine(
         string projectOutputDirectory = EnsureProjectDirectory(options);
 
         // --- Capture immutable ExecutionSnapshot ---
-        Dictionary<string, string> executionSnapshot = DubbingExecutionSnapshot.CaptureExecutionSnapshot(options);
+        Dictionary<string, string> executionSnapshot = DubbingExecutionSnapshot.CaptureExecutionSnapshot(options, cancellationToken);
 
         // --- Create session ---
         IDubbingSession? session;
