@@ -40,6 +40,7 @@ internal static class ProviderNames
             [ExecutionProviderKind.OpenVinoCatalog] = "openvino-catalog",
             [ExecutionProviderKind.AmdGpu] = "amdgpu",
             [ExecutionProviderKind.VitisAi] = "vitisai",
+            [ExecutionProviderKind.Vulkan] = "vulkan",
         };
 
     internal static string FormatProviderLabel(ExecutionProviderKind provider) =>

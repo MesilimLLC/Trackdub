@@ -43,6 +43,36 @@ public sealed class BenchmarkModelPathResolver(
 
     public BenchmarkModelResolutionResult Discover(string reference)
     {
+        BenchmarkModelResolutionResult result = DiscoverAnyFormat(reference);
+        BenchmarkModelCandidate[] runnable = [.. result.Candidates.Where(static candidate => !IsGguf(candidate.ModelPath))];
+        if (runnable.Length == result.Candidates.Count)
+        {
+            return result;
+        }
+
+        return runnable.Length == 0
+            ? RefuseGguf(result.RequestedReference, result.ScopeKey)
+            : result with
+            {
+                Candidates = runnable,
+                DefaultCandidateKey = runnable.Any(candidate => candidate.CandidateKey == result.DefaultCandidateKey)
+                    ? result.DefaultCandidateKey
+                    : SelectDefaultCandidateKey(runnable),
+            };
+    }
+
+    private static bool IsGguf(string path) => Path.GetExtension(path).Equals(".gguf", StringComparison.OrdinalIgnoreCase);
+
+    private static BenchmarkModelResolutionResult RefuseGguf(string reference, string scopeKey) =>
+        new(
+            reference,
+            scopeKey,
+            [],
+            null,
+            $"'{reference}' is a GGUF model. It does not run on ONNX Runtime, so it cannot be benchmarked here.");
+
+    private BenchmarkModelResolutionResult DiscoverAnyFormat(string reference)
+    {
         if (string.IsNullOrWhiteSpace(reference))
         {
             return new BenchmarkModelResolutionResult(reference, "empty:", [], null);
@@ -317,6 +347,14 @@ public sealed class BenchmarkModelPathResolver(
         if (!manifestRegistry.TryResolve(alias, out BundledModelManifestResolution? defaultResolution))
         {
             return false;
+        }
+
+        // A manifest with an ONNX variant beside its GGUF default goes on, and Discover drops the GGUF files.
+        if (IsGguf(defaultResolution!.Entry.DefaultBenchmarkEntryPath) &&
+            defaultResolution.Entry.Variants.All(static variant => IsGguf(variant.EntryPath)))
+        {
+            result = RefuseGguf(reference, $"manifest:{alias}");
+            return true;
         }
 
         var candidates = new List<BenchmarkModelCandidate>();

@@ -37,6 +37,9 @@ public static class HardwareOverrideCatalog
         new(ExecutionProviderKind.TensorRt, "TensorRT")
     ];
 
+    // Not an ONNX Runtime provider: only SAM-Audio's audio.cpp engine can use it.
+    private static readonly HardwareOverrideProviderChoice VulkanChoice = new(ExecutionProviderKind.Vulkan, "Vulkan (SAM-Audio only)");
+
     public static IReadOnlyList<HardwareOverrideStageChoice> StageChoices { get; } =
     [
         new("Vad", "Voice Activity Detection"),
@@ -58,6 +61,11 @@ public static class HardwareOverrideCatalog
             return ProviderChoices
                 .Where(static c => c.Provider is not ExecutionProviderKind.TensorRTRtx and not ExecutionProviderKind.TensorRt)
                 .ToArray();
+        }
+
+        if (string.Equals(stageKey, "Separation", StringComparison.OrdinalIgnoreCase))
+        {
+            return [.. ProviderChoices, VulkanChoice];
         }
 
         // GenAI stages exclude AMDGPU and MIGraphX: the bundled GenAI exports are not validated

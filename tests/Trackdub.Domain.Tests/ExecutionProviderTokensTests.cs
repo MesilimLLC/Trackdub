@@ -23,6 +23,7 @@ public sealed class ExecutionProviderTokensTests
     [InlineData("qnn", ExecutionProviderKind.Qnn)]
     [InlineData("vitisai", ExecutionProviderKind.VitisAi)]
     [InlineData("coreml", ExecutionProviderKind.CoreMl)]
+    [InlineData("vulkan", ExecutionProviderKind.Vulkan)]
     public void TryParse_accepts_canonical_and_alias_tokens(string token, ExecutionProviderKind expected)
     {
         Assert.True(ExecutionProviderTokens.TryParse(token, out ExecutionProviderKind actual));

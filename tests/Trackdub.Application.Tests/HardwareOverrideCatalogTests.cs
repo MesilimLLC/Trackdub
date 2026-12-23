@@ -21,6 +21,15 @@ public sealed class HardwareOverrideCatalogTests
         Assert.Contains(choices, choice => choice.Provider is ExecutionProviderKind.TensorRt && choice.DisplayName == "TensorRT");
     }
 
+    [Theory]
+    [InlineData("Separation", true)]
+    [InlineData("Vad", false)]
+    [InlineData("Tts", false)]
+    public void GetProviderChoicesForStage_offers_vulkan_for_separation_only(string stage, bool offered) =>
+        Assert.Equal(
+            offered,
+            HardwareOverrideCatalog.GetProviderChoicesForStage(stage).Any(choice => choice.Provider is ExecutionProviderKind.Vulkan));
+
     [Fact]
     public void BuildDiscoveredProviderChoices_filters_to_loadable_providers()
     {

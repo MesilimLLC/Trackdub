@@ -410,6 +410,7 @@ internal static class CliParseHelpers
             ExecutionProviderKind.VitisAi or ExecutionProviderKind.AmdGpu => BuildHasWindowsMlRoutes,
             ExecutionProviderKind.Migraphx => BuildHasWindowsMlRoutes || OperatingSystem.IsLinux(),
             ExecutionProviderKind.CoreMl => OperatingSystem.IsMacOS(),
+            ExecutionProviderKind.Vulkan => OperatingSystem.IsWindows() || OperatingSystem.IsLinux(),
             _ => true,
         };
 
