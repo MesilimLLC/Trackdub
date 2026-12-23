@@ -29,7 +29,7 @@ Mapping: `WindowsMlExecutionDevicePolicyMapper` in `Trackdub.Inference.Onnx` (`#
 
 1. **Mutual exclusion:** Per session, either policy mode **or** explicit append — never both.
 2. **Catalog only:** Policy applies to Windows ML catalog routes (`DirectMl`, `AMDGPU`, `MIGraphX`). It does **not** select TensorRT RTX — TRT RTX uses the standalone EP ABI plugin (`trackdub providers trt-rtx`, Model Manager Install, or `Fetch-TrtRtxEp.ps1`). `AMDGPU` is the promoted Windows AMD route; `MIGraphX` is deprecated and explicit legacy on Windows.
-3. **CPU / Kokoro:** CPU sessions never set policy; Kokoro CPU-only override unchanged.
+3. **CPU / Kokoro:** CPU sessions never set policy; Kokoro runs CUDA in the inference worker or CPU, never DirectML/TensorRT RTX.
 4. **Planner / smoke:** Unchanged — `RuntimePlanFactory` and `OnnxExecutionProviderSmokeTester` still gate readiness.
 5. **Fingerprint:** `BuildSessionOptionsFingerprint` includes policy key so pooled sessions do not mix explicit vs policy options.
 

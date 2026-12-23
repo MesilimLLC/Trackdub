@@ -8,7 +8,7 @@ using Trackdub.Inference.Runtime.Planning;
 namespace Trackdub.Inference.Onnx.Worker;
 
 /// <summary>
-/// Wire format between the application and the ORT 1.30 inference worker (ADR-0017): each
+/// Wire format between the application and the stock-ORT inference worker (ADR-0017): each
 /// message is a 4-byte little-endian JSON length followed by that many bytes of UTF-8 JSON. When
 /// the JSON message declares <see cref="WorkerMessage.BinaryPayloadLength"/>, exactly that many
 /// binary bytes immediately follow. Large values such as TTS audio travel as attachments rather

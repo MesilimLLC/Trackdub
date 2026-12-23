@@ -10,11 +10,11 @@ on Windows:
 
 | Target framework | Providers that can actually create sessions |
 |------------------|---------------------------------------------|
-| `net10.0` (portable, every OS) | CPU, **TensorRT RTX** (EP ABI plugin, Windows/Linux NVIDIA) |
-| `net10.0-windows10.0.19041.0` | CPU, TensorRT RTX, **DirectML**, Windows ML catalog EPs (**AMDGPU** (promoted Windows AMD route), MIGraphX (deprecated, explicit legacy pin), OpenVINO catalog, QNN, VitisAI) |
-| Linux `net10.0` | CPU, native CUDA/TensorRT (system ORT GPU build), and the plugin EPs **TensorRT RTX**, **OpenVINO** and **MIGraphX**, all via [LinML.Catalog](https://github.com/Mesililm-LLC/LinML) |
+| `net11.0` (portable, every OS) | CPU, **TensorRT RTX** (EP ABI plugin, Windows/Linux NVIDIA) |
+| `net11.0-windows10.0.19041.0` | CPU, TensorRT RTX, **DirectML**, Windows ML catalog EPs (**AMDGPU** (promoted Windows AMD route), MIGraphX (deprecated, explicit legacy pin), OpenVINO catalog, QNN, VitisAI) |
+| Linux `net11.0` | CPU, native CUDA/TensorRT (system ORT GPU build), and the plugin EPs **TensorRT RTX**, **OpenVINO** and **MIGraphX**, all via [LinML.Catalog](https://github.com/Mesililm-LLC/LinML) |
 
-The portable `net10.0` build compiles the Linux and macOS code paths on every build host and
+The portable `net11.0` build compiles the Linux and macOS code paths on every build host and
 picks the bootstrapper, device enumerator and native routes with `OperatingSystem.IsLinux()` /
 `IsMacOS()` at run time, so the same artifact behaves the same whichever OS built it.
 
@@ -47,7 +47,7 @@ offer and accept `IntelOpenVino` (only on hardware with an Intel CPU or an Intel
 display/NPU PCI device) and `AmdMigraphx` (see below); other runtime kinds stay
 Windows-only. The caller obtains Intel license consent first, as on Windows.
 Opt-in check: `TRACKDUB_LINML_OPENVINO_INSTALL_E2E=1 dotnet test
-tests/Trackdub.Composition.Tests -f net10.0 --filter Installer_end_to_end`. The standalone OpenVINO runtime component
+tests/Trackdub.Composition.Tests -f net11.0 --filter Installer_end_to_end`. The standalone OpenVINO runtime component
 (`libopenvino_c.so`) registers no ORT execution provider and no longer decides
 OpenVINO readiness on Linux.
 
@@ -55,7 +55,7 @@ Opt-in end-to-end check on an Intel host:
 
 ```bash
 TRACKDUB_LINML_OPENVINO_MODEL=/path/to/small-model.onnx \
-  dotnet test tests/Trackdub.Inference.Tests -f net10.0 --filter LinuxOpenVinoSessionE2ETests
+  dotnet test tests/Trackdub.Inference.Tests -f net11.0 --filter LinuxOpenVinoSessionE2ETests
 ```
 
 ### AMDGPU on Windows (promoted AMD route)
@@ -259,15 +259,19 @@ these as `AllowedProvidersByEngineFamily` overrides:
 
 | Stage | Family | Reason |
 |-------|--------|--------|
-| ASR | `whisper-onnx` | Olive exports use contrib ops TRT RTX cannot import |
+| VAD | every VAD model (stage-level rule, not a family override) | Both TensorRT providers excluded: silero-vad's `If`/else subgraph fails TensorRT engine building |
+| ASR | `qwen3-asr` | Classic TensorRT excluded (terminated the host on retest); DirectML preferred, TensorRT RTX later in the list |
 | ASR | `whisper-genai` | ORT GenAI `NvTensorRtRtx` can terminate the process |
 | Translation | `opus-mt` | InferenceSession ctor stack overflow under TRT RTX |
 | Translation | `madlad` | Not excluded: TRT RTX first (the `trt-fp16` variant), then CPU, then DirectML |
 | Translation | `phi-genai` | Same GenAI crash class as `whisper-genai` |
 | TextRefinement | `qwen-instruct`, `phi-genai` | Same GenAI crash class (observed on Qwen2.5-1.5B) |
-| TTS | `kokoro` | CPU-only (ConvTranspose block) |
+| TTS | `kokoro` | CUDA or CPU only: DirectML fails the decoder `ConvTranspose`, TensorRT RTX cannot infer duration-dependent shapes. On Windows CUDA runs in the inference worker (ADR-0017) |
 | TTS | `chatterbox`, `qwen3-tts` | Contrib ops / graphs TRT RTX cannot import |
 | LipSynthesis | `latentsync-diffusion` | `MultiHeadAttention` TRT RTX cannot import |
+| Separation | `sam-audio` | CUDA or CPU only (verified providers). Automatic planning keeps it only on NVIDIA GPUs with at least 6144 MB dedicated VRAM, otherwise it selects Spleeter. Not worker-hosted: with default settings Windows automatic planning executes CPU; with `AllowNativeCudaTensorRtOnWindows` enabled and cuDNN 9 available, in-process CUDA can be selected |
+| Separation | `sam-audio-vulkan` | Vulkan only (audio.cpp, not ONNX Runtime); used only when a request names it |
+| Translation | `qwen-genai` | GenAI exclusions as above; on Windows CUDA runs in the inference worker (ADR-0017) |
 
 MADLAD-400 3B runs on TRT RTX through its `trt-fp16` variant (the mixed fp16/fp32 export, the
 only variant listing `trt-rtx`). TRT RTX compiles kernels for every new input shape, so the engine
