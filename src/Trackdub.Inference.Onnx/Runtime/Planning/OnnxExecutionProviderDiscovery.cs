@@ -1,4 +1,5 @@
 using Trackdub.Contracts.ApplicationContracts;
+using Trackdub.Inference.Onnx.AudioCpp;
 using Trackdub.Inference.Onnx.Dnnl;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Migraphx;
@@ -28,6 +29,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
     private readonly Func<CancellationToken, Task<bool>> _isTensorRtRtxEnabled;
     private readonly Func<string?> _directMlUnavailableReason;
     private readonly IInferenceWorkerClient? _workerClient;
+    private readonly IAudioCppVulkanReadinessProbe? _audioCppVulkanReadinessProbe;
 
     /// <summary>Engine families the ORT 1.30 inference worker runs on CUDA (ADR-0017).</summary>
     internal static IReadOnlyList<string> WorkerCudaEngineFamilies { get; } = ["kokoro", "qwen-genai"];
@@ -89,7 +91,8 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         Func<string?>? directMlUnavailableReason = null,
         IInferenceWorkerClient? workerClient = null,
         ExecutionProviders.LinMl.ILinuxOpenVinoCatalog? linuxOpenVinoCatalog = null,
-        IAmdGpuCatalogReadinessProbe? amdGpuCatalogReadinessProbe = null)
+        IAmdGpuCatalogReadinessProbe? amdGpuCatalogReadinessProbe = null,
+        IAudioCppVulkanReadinessProbe? audioCppVulkanReadinessProbe = null)
     {
         _openVino = openVino ?? throw new ArgumentNullException(nameof(openVino));
         _linuxOpenVinoCatalog = linuxOpenVinoCatalog ?? DefaultLinuxOpenVinoCatalog();
@@ -109,6 +112,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         _isTensorRtRtxEnabled = isTensorRtRtxEnabled ?? (static _ => Task.FromResult(false));
         _directMlUnavailableReason = directMlUnavailableReason ?? DirectMlRuntimeProbe.GetUnavailableReason;
         _workerClient = workerClient;
+        _audioCppVulkanReadinessProbe = audioCppVulkanReadinessProbe;
     }
 
     private static ExecutionProviders.LinMl.ILinuxOpenVinoCatalog? DefaultLinuxOpenVinoCatalog() =>
@@ -276,8 +280,19 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
 
         await AddWindowsCatalogAvailabilityAsync(availabilities, hardwareProfile, cancel: cancellationToken)
             .ConfigureAwait(false);
+        availabilities.Add(ResolveVulkanAvailability());
         return availabilities;
     }
+
+    public Task<ExecutionProviderAvailability?> RecheckAsync(
+        ExecutionProviderKind provider, CancellationToken cancellationToken = default) =>
+        Task.FromResult(provider is ExecutionProviderKind.Vulkan ? ResolveVulkanAvailability() : null);
+
+    private ExecutionProviderAvailability ResolveVulkanAvailability() =>
+        OnnxRuntimeBuildCapabilities.IsProviderSupportedInThisBuild(ExecutionProviderKind.Vulkan) &&
+        _audioCppVulkanReadinessProbe is { } probe
+            ? probe.Probe()
+            : AudioCppVulkanReadinessProbe.Unavailable("Vulkan needs the audio.cpp runtime on Windows or Linux.");
 
     private async Task AddWindowsCatalogAvailabilityAsync(
         List<ExecutionProviderAvailability> availabilities, HardwareProfile hardwareProfile, CancellationToken cancel)

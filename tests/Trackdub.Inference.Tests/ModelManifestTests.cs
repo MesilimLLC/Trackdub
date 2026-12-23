@@ -1812,7 +1812,7 @@ public sealed partial class ModelManifestLoaderTests
 
         ModelManifestCatalog catalog = ModelManifestLoader.LoadCatalog(manifestPath);
 
-        string[] supportedSeparationEngineFamilies = ["spleeter", "sam-audio"];
+        string[] supportedSeparationEngineFamilies = ["spleeter", "sam-audio", "sam-audio-vulkan"];
 
         Assert.All(
             catalog.Models.Where(manifest => manifest.Task is ModelTask.Separation),

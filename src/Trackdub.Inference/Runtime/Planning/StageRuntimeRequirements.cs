@@ -14,11 +14,13 @@ public sealed record StageRuntimeRequirements(
     IReadOnlyList<string>? AllowedEngineFamilies = null,
     IReadOnlyList<string>? RequiredCapabilities = null,
     bool PreferTopRankedModelUntilReady = false,
-    IReadOnlyList<string>? NvidiaOnlyAutomaticEngineFamilies = null);
+    IReadOnlyList<string>? NvidiaOnlyAutomaticEngineFamilies = null,
+    IReadOnlyList<string>? AmdOnlyAutomaticEngineFamilies = null);
 
 internal static class Milestone5PlanningPolicy
 {
-    public static IReadOnlyList<ExecutionProviderKind> SupportedProvidersThisMilestone { get; } =
+    /// <summary>ONNX Runtime providers in probe order; what an ONNX stage may use unless it says otherwise.</summary>
+    public static IReadOnlyList<ExecutionProviderKind> OnnxProvidersThisMilestone { get; } =
     [
         ExecutionProviderKind.TensorRTRtx,
         ExecutionProviderKind.AmdGpu,
@@ -34,6 +36,10 @@ internal static class Milestone5PlanningPolicy
         ExecutionProviderKind.Dnnl,
         ExecutionProviderKind.Cpu
     ];
+
+    /// <summary>Every provider the planner may select. Vulkan is reachable only through a per-family allow list.</summary>
+    public static IReadOnlyList<ExecutionProviderKind> SupportedProvidersThisMilestone { get; } =
+        [.. OnnxProvidersThisMilestone, ExecutionProviderKind.Vulkan];
 
     /// <summary>
     /// True when <paramref name="provider"/> is eligible for automatic selection on the current
@@ -52,7 +58,7 @@ internal static class Milestone5PlanningPolicy
 internal static class StageRuntimeRequirementsCatalog
 {
     private static IReadOnlyList<ExecutionProviderKind> DefaultOnnxStageAllowedProviders =>
-        Milestone5PlanningPolicy.SupportedProvidersThisMilestone;
+        Milestone5PlanningPolicy.OnnxProvidersThisMilestone;
 
     private static IReadOnlyList<ExecutionProviderKind> WithoutTensorRtFamilies(
         IReadOnlyList<ExecutionProviderKind> providers) =>
@@ -194,11 +200,16 @@ internal static class StageRuntimeRequirementsCatalog
                 AllowedProvidersByEngineFamily: new Dictionary<string, IReadOnlyList<ExecutionProviderKind>>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["sam-audio"] = [ExecutionProviderKind.Cuda, ExecutionProviderKind.Cpu],
+                    ["sam-audio-vulkan"] = [ExecutionProviderKind.Vulkan],
                 },
+                // "sam-audio-vulkan" is left out, so it runs only when a request names it: it has not run on Radeon hardware
+                // yet. To make it the automatic choice on Radeon, add it here and to the preferred aliases above, before
+                // "spleeter". AmdOnlyAutomaticEngineFamilies already keeps it off other GPUs.
                 AllowedEngineFamilies: ["sam-audio", "spleeter"],
                 PreferTopRankedModelUntilReady: true,
                 // SAM-Audio's graphs are verified on NVIDIA/CUDA only, so other GPUs keep Spleeter unless SAM is named.
-                NvidiaOnlyAutomaticEngineFamilies: ["sam-audio"]),
+                NvidiaOnlyAutomaticEngineFamilies: ["sam-audio"],
+                AmdOnlyAutomaticEngineFamilies: ["sam-audio-vulkan"]),
             [RuntimeStage.OverlapRescue] = new(
                 RuntimeStage.OverlapRescue,
                 ModelTask.OverlapRescue,

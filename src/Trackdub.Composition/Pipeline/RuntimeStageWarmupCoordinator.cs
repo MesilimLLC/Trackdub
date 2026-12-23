@@ -331,6 +331,7 @@ public sealed class RuntimeStageWarmupCoordinator(
                 plan.ModelRevisionHash)
             {
                 NonEvictingWarmup = true,
+                DeviceIndex = plan.DeviceIndex,
                 HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
                 RequirePreferredExecutionProvider = plan.RequirePreferredExecutionProvider,
             },

@@ -69,6 +69,8 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_AGENT_WORKSPACE", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_ALLOW_OPENVINO_OVERRIDE", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_ATTEMPT_ID", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_AUDIOCPP_DEVICE", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_AUDIOCPP_DIR", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_AUTO_IMPORT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BDN_COSYVOICE_MODEL_ROOT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BDN_GENAI_DECODE_TOKENS", EnvironmentVariableExposure.EnvironmentOnly),

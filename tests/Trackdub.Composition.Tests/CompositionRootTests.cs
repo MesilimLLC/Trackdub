@@ -54,6 +54,19 @@ public sealed class CompositionRootTests : IDisposable
     }
 
     [Fact]
+    public void AddTrackdub_registers_an_adapter_for_every_separation_engine_family()
+    {
+        using ServiceProvider provider = BuildProvider();
+        using IServiceScope scope = provider.CreateScope();
+        string[] families = scope.ServiceProvider.GetServices<IStemSeparationEngineAdapter>()
+            .Select(adapter => adapter.EngineFamily).ToArray();
+
+        Assert.All(
+            new[] { "sam-audio", "sam-audio-vulkan", "spleeter" },
+            family => Assert.Contains(family, families));
+    }
+
+    [Fact]
     public void AddTrackdub_builds_with_scope_validation()
     {
         using ServiceProvider provider = BuildProvider();

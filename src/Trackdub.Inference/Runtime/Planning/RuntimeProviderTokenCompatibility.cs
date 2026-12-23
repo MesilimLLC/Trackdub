@@ -86,6 +86,7 @@ public static class RuntimeProviderTokenCompatibility
             "tensorrt-rtx" or "trt-rtx" => provider is ExecutionProviderKind.TensorRTRtx,
             "onnxruntime-migraphx" => provider is ExecutionProviderKind.Migraphx,
             "onnxruntime-coreml" or "coreml" => provider is ExecutionProviderKind.CoreMl,
+            "audiocpp-vulkan" => provider is ExecutionProviderKind.Vulkan,
             _ => false
         };
     }
@@ -109,6 +110,7 @@ public static class RuntimeProviderTokenCompatibility
             "trt-rtx" or
             "onnxruntime-migraphx" or
             "onnxruntime-coreml" or
-            "coreml";
+            "coreml" or
+            "audiocpp-vulkan";
     }
 }
