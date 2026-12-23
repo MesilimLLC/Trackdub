@@ -98,7 +98,7 @@ Rules: commercial license only; unknown license is unsafe; `ModelManifestLoader`
 ```bash
 python tools/ci/validate-manifest-schema.py
 python tools/ci/audit-bundled-model-manifest.py
-python tools/ci/verify-manifest-hashes.py --structural --all-families
+python tools/ci/verify-manifest-hashes.py --structural --all-audited
 dotnet test --project tests/Trackdub.Inference.Tests --filter-class "*ModelManifest*" --max-parallel-test-modules 1 --minimum-expected-tests 1
 ```
 
