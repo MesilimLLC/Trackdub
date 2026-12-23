@@ -160,30 +160,21 @@ public sealed class StarterPackGpuSetupAdvisor(
 
     private async Task<bool> CanInstallTensorRtRtxAsync(CancellationToken cancellationToken)
     {
-        if (tensorRtRtxReadiness is null)
+        TensorRtRtxRuntimeReadinessSnapshot? snapshot =
+            await TryProbeTensorRtRtxAsync(cancellationToken).ConfigureAwait(false);
+        return snapshot is
         {
-            return false;
-        }
-
-        TensorRtRtxRuntimeReadinessSnapshot snapshot = await tensorRtRtxReadiness
-            .ProbeAsync(allowProviderDownloads: false, cancellationToken)
-            .ConfigureAwait(false);
-        return snapshot.IsSupportedPlatform &&
-               snapshot.IsHardwareEligible &&
-               snapshot.CanInstallWinMlProvider;
+            IsSupportedPlatform: true,
+            IsHardwareEligible: true,
+            CanInstallWinMlProvider: true,
+        };
     }
 
     // Only a missing plugin is offered up front: an installed one that fails to load must not be offered forever.
     private async Task<bool> IsTensorRtRtxPluginMissingAsync(CancellationToken cancellationToken)
     {
-        if (tensorRtRtxReadiness is null)
-        {
-            return false;
-        }
-
-        TensorRtRtxRuntimeReadinessSnapshot snapshot = await tensorRtRtxReadiness
-            .ProbeAsync(allowProviderDownloads: false, cancellationToken)
-            .ConfigureAwait(false);
+        TensorRtRtxRuntimeReadinessSnapshot? snapshot =
+            await TryProbeTensorRtRtxAsync(cancellationToken).ConfigureAwait(false);
         return snapshot is
         {
             IsSupportedPlatform: true,
@@ -191,6 +182,27 @@ public sealed class StarterPackGpuSetupAdvisor(
             CanInstallWinMlProvider: true,
             Blocker: TensorRtRtxReadinessBlocker.EpNotPresent,
         };
+    }
+
+    // The hint is optional, and an exception here would fail the whole starter pack listing.
+    private async Task<TensorRtRtxRuntimeReadinessSnapshot?> TryProbeTensorRtRtxAsync(
+        CancellationToken cancellationToken)
+    {
+        if (tensorRtRtxReadiness is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await tensorRtRtxReadiness
+                .ProbeAsync(allowProviderDownloads: false, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private async Task<bool> CanInstallMigraphxAsync(CancellationToken cancellationToken)
