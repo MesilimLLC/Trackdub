@@ -44,7 +44,17 @@ The earlier cold CUDA OOM did not reproduce in this run. No Whisper memory defau
 
 Installed tool: Compute Sanitizer 2026.4.0.0 from CUDA Toolkit 13.5. The memcheck attempt returned `Target application terminated before first instrumented API call`, with no application report or graph metadata.
 
-Launcher probes also failed for `dotnet --version`, `whoami.exe`, and a `cmd.exe` command that should have written a diagnostic marker; the marker was not created. There is no successful sanitizer verdict and no claim of zero memory errors. The separate launch problem remains unresolved.
+Initial launcher probes also failed for `dotnet --version`, `whoami.exe`, and a `cmd.exe` command that should have written a diagnostic marker; the marker was not created. Those attempts produced no successful sanitizer verdict.
+
+### Retry with Windhawk stopped
+
+On the subsequent retry, Windhawk's service was observed `Stopped` with PID 0. A native CUDA allocation/free probe ran successfully under memcheck with exit 0 and `ERROR SUMMARY: 0 errors`. The sanitizer and Trackdub processes were inspected during the model run; neither had `windhawk.dll` loaded.
+
+The cached ONNX Whisper large-v3 smoke then **passed under memcheck** in **176.698 seconds**, exit **0**, with **0 reported errors**. ORT 1.30.1 traces recorded one `NvTensorRTRTXExecutionProvider` event on each of the encoder and decoder, both loaded from EP contexts. This validates that the model actually executed in this cached smoke; it does not establish that the earlier cold OOM is fixed or that other models are clean.
+
+The launcher blocker is resolved in this configuration. Windhawk injection is strongly implicated by the before/after observations; it was not deliberately re-enabled for a controlled reversal. No service or security setting was changed by the retry.
+
+[Retry result](evidence/windows-provider-smoke-fixes-2026-12-23/sanitizer-retry/result.json), [memcheck log](evidence/windows-provider-smoke-fixes-2026-12-23/sanitizer-retry/whisper-memcheck.log), [graph placement](evidence/windows-provider-smoke-fixes-2026-12-23/sanitizer-retry/placement.json), and [native probe log](evidence/windows-provider-smoke-fixes-2026-12-23/sanitizer-retry/native-probe-memcheck.log).
 
 The tagged NVIDIA CUDA app had no tools available in this session's tool inventory; diagnostics were run locally.
 
