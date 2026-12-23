@@ -27,6 +27,14 @@ public interface IExecutionProviderDiscovery
     Task<IReadOnlyList<ExecutionProviderAvailability>> DiscoverAsync(
         HardwareProfile hardwareProfile,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Checks one provider again after discovery found it unavailable, so a runtime installed since then is noticed without
+    /// a restart. Null when the provider has no check that is cheap enough to repeat.
+    /// </summary>
+    Task<ExecutionProviderAvailability?> RecheckAsync(
+        ExecutionProviderKind provider,
+        CancellationToken cancellationToken = default) => Task.FromResult<ExecutionProviderAvailability?>(null);
 }
 
 public interface IExecutionProviderSmokeTester

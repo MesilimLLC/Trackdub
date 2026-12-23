@@ -109,6 +109,7 @@ public sealed class RuntimeSelectionService(
                 ExecutionProviderKind.AmdGpu =>
                     hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
                     AmdGpuProviderOrdering.IsAmdGpuHardware(hardware),
+                ExecutionProviderKind.Vulkan => hardware.HasGpu,
                 _ => false
             },
             // RuntimePackageInstalled reflects whether the EP runtime package is present. Discovery

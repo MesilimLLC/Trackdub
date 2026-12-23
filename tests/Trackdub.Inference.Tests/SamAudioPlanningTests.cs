@@ -35,7 +35,7 @@ public sealed class SamAudioPlanningTests
     public void Hardware_that_cannot_run_sam_audio_falls_back_to_spleeter(bool hasGpu, long vramMb, bool nvidia, string expectedFamily)
     {
         RankedManifestEntry[] ranked = RuntimePlannerRankingStrategy.FilterEntriesTheHardwareCanRun(
-            Automatic, Requirements, Hardware(hasGpu, vramMb, nvidia), Rank(Automatic));
+            Automatic, Requirements, Hardware(hasGpu, vramMb, nvidia), [], Rank(Automatic));
 
         Assert.Equal(expectedFamily, ranked[0].Entry.EngineFamily);
     }
@@ -48,7 +48,7 @@ public sealed class SamAudioPlanningTests
         StageRuntimePlanningRequest request = new(RuntimeStage.Separation, PreferredModelAlias: alias);
         RankedManifestEntry[] ranked = Rank(request);
 
-        RankedManifestEntry[] kept = RuntimePlannerRankingStrategy.FilterEntriesTheHardwareCanRun(request, Requirements, Hardware(false, 0, nvidia: false), ranked);
+        RankedManifestEntry[] kept = RuntimePlannerRankingStrategy.FilterEntriesTheHardwareCanRun(request, Requirements, Hardware(false, 0, nvidia: false), [], ranked);
 
         Assert.Equal("sam-audio", kept[0].Entry.EngineFamily);
     }
@@ -67,7 +67,7 @@ public sealed class SamAudioPlanningTests
     {
         RankedManifestEntry[] onlySam = [.. Rank(Automatic).Where(candidate => candidate.Entry.EngineFamily == "sam-audio")];
 
-        RankedManifestEntry[] kept = RuntimePlannerRankingStrategy.FilterEntriesTheHardwareCanRun(Automatic, Requirements, Hardware(false, 0, nvidia: false), onlySam);
+        RankedManifestEntry[] kept = RuntimePlannerRankingStrategy.FilterEntriesTheHardwareCanRun(Automatic, Requirements, Hardware(false, 0, nvidia: false), [], onlySam);
 
         Assert.Equal(onlySam, kept);
     }

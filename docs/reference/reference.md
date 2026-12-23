@@ -1418,7 +1418,7 @@ Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto
 |ASR|Milestone default|`whisper-genai` → no TensorRT/DirectML; `qwen3-asr` → DirectML first, no classic TensorRT; `whisper-onnx`, `parakeet-tdt` → TensorRT RTX allowed|
 |Translation|Milestone default|`madlad`, `phi-genai`|
 |Diarization|Milestone default| - |
-|Separation|Milestone default|`sam-audio` → CUDA or CPU (NVIDIA ≥ 6144 MB for automatic selection; Windows executes CPU unless `AllowNativeCudaTensorRtOnWindows` is enabled); `spleeter` → milestone default|
+|Separation|Milestone default|`sam-audio` → CUDA or CPU (NVIDIA ≥ 6144 MB for automatic selection; Windows executes CPU unless `AllowNativeCudaTensorRtOnWindows` is enabled); `sam-audio-vulkan` → Vulkan only, used only when a request names it; `spleeter` → milestone default|
 |OverlapRescue|Milestone default|`sepformer`|
 |SpeechEnhancement|Milestone default|`deepfilternet3`|
 |LipSync|Milestone default|`onnx-ctc-phoneme-aligner`|

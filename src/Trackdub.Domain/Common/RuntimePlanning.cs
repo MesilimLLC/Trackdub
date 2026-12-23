@@ -41,7 +41,12 @@ public enum ExecutionProviderKind
     /// Intel oneDNN / DNNL ONNX Runtime CPU execution provider.
     /// </summary>
     Dnnl = 12,
-    AmdGpu = 13 // Windows ML AMD GPU catalog EP; distinct from Linux MIGraphX.
+    AmdGpu = 13, // Windows ML AMD GPU catalog EP; distinct from Linux MIGraphX.
+    /// <summary>
+    /// Vulkan through the audio.cpp native library, not an ONNX Runtime provider. Only engine families that run on
+    /// audio.cpp can use it.
+    /// </summary>
+    Vulkan = 14
 }
 
 public enum StageRuntimePlanStatus

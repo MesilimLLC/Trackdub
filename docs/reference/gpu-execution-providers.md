@@ -167,6 +167,65 @@ the provider unavailable at discovery and bootstrap instead of passing on the dr
 failing at session creation. The catalog caches that result for the life of the process.
 TensorRT falls back to CUDA only when CUDA is usable, otherwise to CPU.
 
+### Vulkan (SAM-Audio on audio.cpp)
+
+Vulkan is not an ONNX Runtime provider here. It runs one engine family, `sam-audio-vulkan`: SAM-Audio small from a GGUF
+file, through the C API of [audio.cpp](https://github.com/0xShug0/audio.cpp) (`audiocpp.dll` or `libaudiocpp.so`), on
+Windows and Linux. No other model can be planned on it. It needs the GPU vendor's normal driver and no ROCm.
+
+It has not run on Radeon hardware yet, so nothing selects it by itself: Radeon keeps Spleeter. To use it:
+
+1. Get the audio.cpp Vulkan library archive for your system from the project's releases (built against v0.9.9;
+   `audio-v0.9.9-lib-windows-x64-vulkan.zip` or `audio-v0.9.9-lib-ubuntu-x64-vulkan.tar.gz`). Use the `-portable` archive
+   on a CPU without AVX2. Trackdub does not download it.
+2. Extract it to `audiocpp-vulkan` in Trackdub's component cache, or set `TRACKDUB_AUDIOCPP_DIR` to the folder.
+   `trackdub providers list` shows the exact folder and whether Vulkan is ready.
+3. Download the model with alias `sam-audio-vulkan` and name that alias as the separation model.
+
+Measured with audio.cpp v0.9.9 on an RTX 5070 (12 GB, Windows, Vulkan), 40 s of audio:
+
+| Window | GPU memory added at peak | Result |
+|---|---|---|
+| 8 s with 2 s overlap (what Trackdub uses) | 4.5 to 4.8 GB | 0.8 s per window and channel |
+| 15 s | 6.0 GB | works |
+| 20 s | 6.8 GB | works, separation scores within 0.4 dB of 8 s |
+| 30 s (the ONNX lane's window) | needs a 9 GB decoder buffer | out of memory with 8.6 GB free |
+
+Separating the 40 s stereo clip in the pipeline took 17 s, and 64 s the first time. The first window is
+slow the first time, most likely while the driver compiles shaders. No figures exist for Radeon.
+
+Naming the model skips the memory check. The manifest asks for 8 GB, which leaves room for what else uses the card.
+
+`SamAudioVulkanNativeTests` repeats the check on a real GPU. It is skipped unless `TRACKDUB_AUDIOCPP_DIR` and
+`TRACKDUB_SAM_AUDIO_GGUF_PATH` are set; the separation test also needs `TRACKDUB_SAM_AUDIO_SPEECH_WAV`.
+
+Trackdub opens a discrete GPU that is not excluded, else an integrated one, and the plan decides between several. Vulkan
+numbers GPUs in its own order, so the two lists are matched by adapter LUID on Windows and by PCI address on Linux, never by
+index. Vulkan's own GPU type decides what is discrete: the Linux device list calls every AMD GPU discrete, so the plan can
+name the integrated one. The result metadata names the GPU used.
+
+A GPU excluded for the current run after a failure is never opened. If the driver reports no identifier, cards of the same
+vendor cannot be told apart, and excluding one of them excludes all of them. When no GPU is left, separation fails with that
+reason.
+
+`TRACKDUB_AUDIOCPP_DEVICE` overrides the planned GPU with an audio.cpp device number, but not an exclusion. audio.cpp leaves
+out GPUs without 16-bit storage and second drivers for one GPU (for example RADV next to AMDVLK), and Trackdub repeats those
+rules to get the same numbers. If they still differ, separation stops with a message that names this variable. Two cards with
+the same name are the exception: a wrong number between them is not noticed.
+
+Limits:
+
+- audio.cpp runs inside the Trackdub process, so a crash in the library or driver ends the process.
+- Its memory is not part of the ONNX session pool's accounting.
+- A library built without Vulkan is only found out when separation starts, because the C API cannot list its backends.
+- Cancelling takes effect after the current 8 s window.
+- On Windows the model folder path must fit the system code page; other characters are rejected with a message.
+- audio.cpp does not add the output watermark that Meta's code and Trackdub's ONNX lane add.
+
+To make it the automatic choice on Radeon, add `sam-audio-vulkan` to the separation stage's `AllowedEngineFamilies` and,
+before `spleeter`, to its preferred aliases in `StageRuntimeRequirements.cs`. The rules that keep it off other GPUs, small
+cards and machines without the library are already in place.
+
 ## Provider order
 
 On Windows with an NVIDIA GPU the effective preference chain is:
@@ -175,8 +234,8 @@ On Windows with an NVIDIA GPU the effective preference chain is:
 TensorRT RTX (EP ABI plugin) → DirectML → CPU
 ```
 
-More precisely, `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` orders
-all providers (`TensorRTRtx → AmdGpu → Migraphx → OpenVinoCatalog → Qnn → VitisAi →
+More precisely, `Milestone5PlanningPolicy.OnnxProvidersThisMilestone` orders
+all ONNX Runtime providers (`TensorRTRtx → AmdGpu → Migraphx → OpenVinoCatalog → Qnn → VitisAi →
 TensorRt → Cuda → OpenVino → CoreMl → DirectMl → Dnnl → Cpu`), and each stage intersects
 that with its own allow-list. The planner picks the first provider that is
 discovered **and** passes the per-model smoke test; smoke failure falls through
@@ -211,6 +270,7 @@ these as `AllowedProvidersByEngineFamily` overrides:
 | TTS | `chatterbox`, `qwen3-tts` | Contrib ops / graphs TRT RTX cannot import |
 | LipSynthesis | `latentsync-diffusion` | `MultiHeadAttention` TRT RTX cannot import |
 | Separation | `sam-audio` | CUDA or CPU only (verified providers). Automatic planning keeps it only on NVIDIA GPUs with at least 6144 MB dedicated VRAM, otherwise it selects Spleeter. Not worker-hosted: with default settings Windows automatic planning executes CPU; with `AllowNativeCudaTensorRtOnWindows` enabled and cuDNN 9 available, in-process CUDA can be selected |
+| Separation | `sam-audio-vulkan` | Vulkan only (audio.cpp, not ONNX Runtime); used only when a request names it |
 | Translation | `qwen-genai` | GenAI exclusions as above; on Windows CUDA runs in the inference worker (ADR-0017) |
 
 MADLAD-400 3B runs on TRT RTX through its `trt-fp16` variant (the mixed fp16/fp32 export, the

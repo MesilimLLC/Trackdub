@@ -32,6 +32,9 @@ public static class OnnxRuntimeBuildCapabilities
 
             ExecutionProviderKind.CoreMl => SupportsCoreMlRoute,
 
+            // audio.cpp publishes Vulkan libraries for Windows and Linux only.
+            ExecutionProviderKind.Vulkan => OperatingSystem.IsWindows() || OperatingSystem.IsLinux(),
+
             _ => true,
         };
 }

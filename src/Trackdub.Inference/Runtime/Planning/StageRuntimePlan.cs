@@ -64,7 +64,8 @@ public sealed record StageRuntimePlan
     /// entry). Drives device-fallback exclusion routing, not session placement —
     /// pooled session creation keys on <c>deviceId: null</c> and binds provider device 0
     /// (CUDA/DirectML), so on same-provider multi-GPU hosts a fallback replan can still
-    /// bind the failed physical device. Null when planning ran without a device list.
+    /// bind the failed physical device. Vulkan plans are the exception: they name a discrete GPU
+    /// first, and the engine opens the named GPU. Null when planning ran without a device list.
     /// </summary>
     public int? DeviceIndex { get; init; }
 
@@ -120,6 +121,9 @@ public sealed record ExecutionProviderSmokeTestRequest(
     string EntryPath,
     string? ModelRevisionHash = null)
 {
+    /// <summary>Mirrors <see cref="StageRuntimePlan.DeviceIndex"/>. Only the Vulkan smoke test binds to it.</summary>
+    public int? DeviceIndex { get; init; }
+
     /// <summary>Use explicit catalog selection when the stage has a provider override.</summary>
     public bool HasExplicitProviderPreference { get; init; }
 
