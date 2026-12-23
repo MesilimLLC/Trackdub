@@ -35,4 +35,14 @@ internal sealed class RecordingWorkerClient : IInferenceWorkerClient
         StageRuntimePlan plan,
         CancellationToken cancellationToken) =>
         throw new NotSupportedException();
+
+    public Task<WorkerSeparationResult> SeparateAsync(
+        StemSeparationRequest request,
+        StageRuntimePlan plan,
+        IProgress<StemSeparationProgress>? progress,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<WorkerSeparationSmokeResult> SmokeTestSeparationAsync(StageRuntimePlan plan, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 }

@@ -165,9 +165,9 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
     /// <summary>
     /// Drops entries the machine cannot run automatically: the declared <c>min_vram_mb</c> is not met (no GPU, or less
     /// dedicated VRAM), the engine family is verified on NVIDIA only and the GPU is not NVIDIA, or the family is for AMD
-    /// GPUs only and there is no AMD GPU with a usable provider for it. An automatic choice then falls back to the
-    /// next-ranked model. A request that names a model by alias is honoured as asked, and if no entry would remain the
-    /// ranking is kept rather than leaving the stage with nothing to plan.
+    /// GPUs only and there is no AMD GPU. Either vendor's family also needs a usable provider. An automatic choice then
+    /// falls back to the next-ranked model. A request that names a model by alias is honoured as asked, and if no entry
+    /// would remain the ranking is kept rather than leaving the stage with nothing to plan.
     /// </summary>
     public static RankedManifestEntry[] FilterEntriesTheHardwareCanRun(
         StageRuntimePlanningRequest request,
@@ -183,7 +183,9 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
 
         RankedManifestEntry[] runnable =
             [.. rankedEntries.Where(candidate => CanRunAutomatically(candidate.Entry, requirements, hardware) &&
-                MeetsAmdRequirement(candidate.Entry, requirements, hardware, providerAvailabilities))];
+                (!RequiresNvidia(candidate.Entry, requirements) ||
+                 HasUsableAccelerator(candidate.Entry, request, requirements, providerAvailabilities)) &&
+                MeetsAmdRequirement(candidate.Entry, request, requirements, hardware, providerAvailabilities))];
         return runnable.Length > 0 ? runnable : rankedEntries;
     }
 
@@ -197,27 +199,45 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
         requirements.NvidiaOnlyAutomaticEngineFamilies?.Contains(entry.EngineFamily, StringComparer.OrdinalIgnoreCase) == true;
 
     /// <summary>
-    /// An AMD-only family depends on an optional native runtime and has no CPU route, so it also needs a usable provider;
-    /// otherwise the automatic choice would be a blocked plan instead of the next-ranked model. The plan names the first
-    /// discrete GPU of any vendor, so another vendor's card next to an AMD GPU also rules it out.
+    /// The GPU alone does not make the family usable: its provider can be missing, or offered only to other families that
+    /// the inference worker hosts. The plan would then be blocked, or a CPU run that takes many times the audio's length.
     /// </summary>
-    private static bool MeetsAmdRequirement(
+    private static bool HasUsableAccelerator(
         BundledModelManifestEntry entry,
+        StageRuntimePlanningRequest request,
         StageRuntimeRequirements requirements,
-        HardwareProfile hardware,
         IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities)
     {
-        if (requirements.AmdOnlyAutomaticEngineFamilies?.Contains(entry.EngineFamily, StringComparer.OrdinalIgnoreCase) != true)
+        if (request.PreferredExecutionProvider is ExecutionProviderKind.Cpu)
         {
-            return true;
+            return false;
         }
 
         IReadOnlyList<ExecutionProviderKind> allowed =
             requirements.AllowedProvidersByEngineFamily?.GetValueOrDefault(entry.EngineFamily) ?? requirements.AllowedProvidersThisMilestone;
-        return AmdGpuProviderOrdering.IsAmdGpuHardware(hardware) &&
-            !HasOtherDiscreteGpu(hardware) &&
-            providerAvailabilities.Any(availability => availability.IsAvailable && allowed.Contains(availability.Provider));
+        return providerAvailabilities.Any(availability =>
+            availability.IsAvailable &&
+            availability.Provider is not ExecutionProviderKind.Cpu &&
+            allowed.Contains(availability.Provider) &&
+            (!request.RequirePreferredExecutionProvider || availability.Provider == request.PreferredExecutionProvider) &&
+            (availability.EngineFamilies is not { } hostedFamilies ||
+             hostedFamilies.Contains(entry.EngineFamily, StringComparer.OrdinalIgnoreCase)));
     }
+
+    /// <summary>
+    /// The plan names the first discrete GPU of any vendor, so another vendor's card next to an AMD GPU also rules out an
+    /// AMD-only family.
+    /// </summary>
+    private static bool MeetsAmdRequirement(
+        BundledModelManifestEntry entry,
+        StageRuntimePlanningRequest request,
+        StageRuntimeRequirements requirements,
+        HardwareProfile hardware,
+        IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities) =>
+        requirements.AmdOnlyAutomaticEngineFamilies?.Contains(entry.EngineFamily, StringComparer.OrdinalIgnoreCase) != true ||
+        (AmdGpuProviderOrdering.IsAmdGpuHardware(hardware) &&
+         !HasOtherDiscreteGpu(hardware) &&
+         HasUsableAccelerator(entry, request, requirements, providerAvailabilities));
 
     private static bool HasOtherDiscreteGpu(HardwareProfile hardware) =>
         hardware.Devices?.Any(static device =>

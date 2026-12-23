@@ -53,8 +53,9 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     public void Turning_it_on_leaves_other_machines_as_they_are(string gpu, long vramMb, bool vulkanReady, string expected)
     {
         ExecutionProviderAvailability vulkan = VulkanReady with { IsAvailable = vulkanReady };
+        ExecutionProviderAvailability cuda = new(ExecutionProviderKind.Cuda, gpu.StartsWith("NVIDIA", StringComparison.Ordinal));
 
-        Assert.Equal(expected, Filter(AutomaticOnRadeon, Gpu(gpu, vramMb), vulkan)[0].Entry.EngineFamily);
+        Assert.Equal(expected, Filter(AutomaticOnRadeon, Gpu(gpu, vramMb), vulkan, cuda)[0].Entry.EngineFamily);
     }
 
     [Fact]

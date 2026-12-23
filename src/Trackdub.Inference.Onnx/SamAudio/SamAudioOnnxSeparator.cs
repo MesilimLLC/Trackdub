@@ -8,8 +8,21 @@ namespace Trackdub.Inference.Onnx.SamAudio;
 /// graph at a time (never two held together), so memory admission only ever has to fit one of these graphs plus whatever
 /// else is already loaded.
 /// </summary>
-internal sealed class SamAudioOnnxSeparator : ISamAudioSeparator
+/// <param name="ownsGpuProcess">
+/// True in the inference worker, whose GPU memory the application cannot see: each graph is unloaded as soon as its pass
+/// ends, and a session that landed on another provider than the plan's fails instead of running for hours on the CPU.
+/// </param>
+internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamAudioSeparator
 {
+    /// <summary>Unloads every idle SAM-Audio graph of this process.</summary>
+    public static async Task ReleaseModelAsync()
+    {
+        foreach (SamAudioGraph graph in Enum.GetValues<SamAudioGraph>())
+        {
+            await InferenceSessionPool.Shared.EvictModelAsync(SamAudioGraphInfo.PoolKey(graph)).ConfigureAwait(false);
+        }
+    }
+
     public async Task<SamAudioSeparation> SeparateAsync(
         SamAudioSeparatorRequest request,
         IProgress<StemSeparationProgress>? progress,
@@ -20,12 +33,15 @@ internal sealed class SamAudioOnnxSeparator : ISamAudioSeparator
         SamAudioPrompt prompt = SamAudioPrompt.Load(request.ModelRootPath);
 
         // The runner executes on a worker thread (Task.Run below), so waiting on the async lease there blocks nothing else.
-        using SamAudioSessionLeases leases = new(graph => OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(
-                providerRequest.ToSessionRequest(SamAudioGraphInfo.PoolKey(graph), cancellationToken),
-                SamAudioModelConstants.ResolveModelPath(request.ModelRootPath, SamAudioGraphInfo.FileName(graph)))
-            .GetAwaiter()
-            .GetResult());
+        using SamAudioSessionLeases leases = new(
+            graph => OnnxExecutionSessionFactory
+                .CreatePooledSingleAsync(
+                    providerRequest.ToSessionRequest(SamAudioGraphInfo.PoolKey(graph), cancellationToken),
+                    SamAudioModelConstants.ResolveModelPath(request.ModelRootPath, SamAudioGraphInfo.FileName(graph)))
+                .GetAwaiter()
+                .GetResult(),
+            ownsGpuProcess ? ProviderNames.FormatProviderLabel(providerRequest.Provider) : null,
+            ownsGpuProcess ? static () => ReleaseModelAsync().GetAwaiter().GetResult() : null);
         OrtSamAudioGraphs graphs = new(leases.Open, prompt);
 
         SamAudioSeparation separation = await Task
