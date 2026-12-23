@@ -72,7 +72,7 @@ internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] Attent
         int nearest = 0;
         for (int frame = 0; frame < frames; frame++)
         {
-            double seconds = (startSample + (long)frame * SamAudioModelConstants.HopLength) / (double)SamAudioModelConstants.SampleRate;
+            double seconds = (startSample + ((long)frame * SamAudioModelConstants.HopLength)) / (double)SamAudioModelConstants.SampleRate;
             while (nearest + 1 < Timestamps.Length &&
                    Math.Abs(Timestamps[nearest + 1] - seconds) < Math.Abs(Timestamps[nearest] - seconds))
             {
@@ -81,7 +81,7 @@ internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] Attent
 
             for (int channel = 0; channel < VideoChannels; channel++)
             {
-                video[channel * frames + frame] = Embeddings[nearest][channel];
+                video[(channel * frames) + frame] = Embeddings[nearest][channel];
             }
         }
 
