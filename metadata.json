@@ -1,0 +1,56 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAGWP1R770KKK2H5B4D431R6",
+  "strategy": "manual-commit",
+  "branch": "fix/trt-rtx-default-route",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/reference/gpu-execution-providers.md",
+    "src/Trackdub.Composition/Runtime/TensorRtRtxRuntimeReadinessService.cs",
+    "src/Trackdub.Contracts/ApplicationContracts/TensorRtRtxExecutionProviderContracts.cs",
+    "src/Trackdub.Inference.Onnx/ExecutionProviders/LinMl/LinMlTensorRtRtxBootstrap.cs",
+    "src/Trackdub.Inference.Onnx/ExecutionProviders/LinMl/LinMlWsl2TensorRtRtxPlugin.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderSmokeTester.cs",
+    "src/Trackdub.Inference.Onnx/TensorRtRtx/TensorRtRtxPluginLocator.cs",
+    "src/Trackdub.Inference.Onnx/TensorRtRtx/TensorRtRtxProviderBootstrapFactory.cs",
+    "src/Trackdub.Inference/Runtime/Planning/StageRuntimeRequirements.cs",
+    "src/Trackdub.Inference/Runtime/TensorRtRtx/TensorRtRtxProviderConstants.cs",
+    "tests/Trackdub.Inference.Tests/GenAiTensorRtExclusionTests.cs",
+    "tests/Trackdub.Inference.Tests/LinMlTensorRtRtxBootstrapTests.cs",
+    "tests/Trackdub.Inference.Tests/LinMlTensorRtRtxPinTests.cs",
+    "tests/Trackdub.Inference.Tests/RuntimePlannerTests.cs",
+    "tests/Trackdub.Inference.Tests/SepFormerSmokeInputTests.cs",
+    "tests/Trackdub.Inference.Tests/Trackdub.Inference.Tests.csproj",
+    "tests/Trackdub.Inference.Tests/TrtRtxBundlePinTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 10,
+    "cache_creation_tokens": 278481,
+    "cache_read_tokens": 889156,
+    "output_tokens": 8529,
+    "api_call_count": 5
+  },
+  "redaction": {
+    "replacements": 49,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 24,
+      "credentialed_uri": 0,
+      "entropy": 24,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
