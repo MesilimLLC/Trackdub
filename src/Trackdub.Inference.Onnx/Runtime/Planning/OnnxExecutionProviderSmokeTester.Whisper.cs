@@ -49,16 +49,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             using OnnxExecutionSessionFactory.WhisperSessionLease sessionLease = await OnnxExecutionSessionFactory
                 .CreatePooledWhisperAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = WhisperOnnxAudioTranscriptionEngine.EngineFamilyName, Provider = provider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AdditionalTrtEncoderOptions = encoderOptions, AdditionalTrtDecoderOptions = decoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
                 .ConfigureAwait(false);
-            try
-            {
-                EnsureSelectedProviderMatchesRequested(provider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new InvalidOperationException(
-                    $"{ex.Message} Session bootstrap: {sessionLease.BootstrapDetail}",
-                    ex);
-            }
+            EnsureSelectedProviderMatchesRequested(
+                provider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
 
             using var encoderInputs = CreateWhisperEncoderInputs(sessionLease.EncoderSession.InputMetadata, melBins);
             using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> encoderResults = sessionLease.EncoderSession.RunWithRetry(encoderInputs.Values, maxAttempts: 1, cancellationToken: cancellationToken, provider: provider);
