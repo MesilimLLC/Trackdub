@@ -1,4 +1,6 @@
-"""Repair the rotary frequencies in the published Qwen3-TTS 1.7B CustomVoice vocoder.
+"""Repair the rotary frequencies in the first published Qwen3-TTS 1.7B CustomVoice vocoder.
+
+The result is published as revision 35ee83c8c801698777eb5fbfc4fd889a5c098b68.
 
 Usage: repair_qwen_vocoder.py <published vocoder.onnx> <repaired vocoder.onnx>
 """

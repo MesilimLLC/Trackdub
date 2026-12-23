@@ -810,6 +810,7 @@
    "matches": [
     "tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX/vocoder.onnx: onnx::Expand_551"
    ]
-  }
+  },
+  "repairedFp32Revision": "35ee83c8c801698777eb5fbfc4fd889a5c098b68"
  }
 }
