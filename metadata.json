@@ -3,8 +3,11 @@
   "checkpoint_id": "01MAJBMEK25SZVRKNX3XPG5M0H",
   "strategy": "manual-commit",
   "branch": "docs/fp16-rebuild-results",
-  "checkpoints_count": 9,
-  "files_touched": null,
+  "checkpoints_count": 13,
+  "files_touched": [
+    "docs/audits/evidence/windows-fp16-conversion-2026-12-23/fp16-rebuild.json",
+    "docs/audits/windows-fp16-conversion-2026-12-23.md"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,18 +22,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 4,
+    "cache_creation_tokens": 9890,
+    "cache_read_tokens": 740936,
+    "output_tokens": 4048,
+    "api_call_count": 2
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 829,
     "layers": {
-      "betterleaks": 14,
+      "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 78,
+      "credential_value": 138,
       "credentialed_uri": 0,
-      "entropy": 376,
-      "key_context": 0,
+      "entropy": 770,
+      "key_context": 37,
       "provider_token": 0,
       "shell_stdin": 0
     }
