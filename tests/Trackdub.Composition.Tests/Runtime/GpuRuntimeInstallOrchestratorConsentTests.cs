@@ -42,6 +42,29 @@ public sealed class GpuRuntimeInstallOrchestratorConsentTests
             result.Detail!.Contains("NVIDIA license was not accepted", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task Catalog_bundle_skips_tensorrt_rtx_when_the_license_cannot_be_verified()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var installer = new CountingTrtRtxInstaller(licenseAccepted: false);
+        var orchestrator = new GpuRuntimeInstallOrchestrator(
+            trtRtxEpInstaller: installer,
+            certifiedCatalogInstaller: new SucceedingCatalogInstaller(),
+            tensorRtRtxReadiness: new MissingPluginReadiness());
+
+        GpuRuntimeInstallResult result = await orchestrator.InstallAsync(
+            StarterPackGpuRuntimeKind.WindowsMlCatalogBundle,
+            new Progress<string>(),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.FailureDetail);
+        Assert.Equal(0, installer.Calls);
+    }
+
     private sealed class CountingTrtRtxInstaller(bool licenseAccepted) : ITrtRtxEpInstaller
     {
         public int Calls { get; private set; }

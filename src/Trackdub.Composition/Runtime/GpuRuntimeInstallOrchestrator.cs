@@ -312,9 +312,10 @@ public sealed class GpuRuntimeInstallOrchestrator(
             if (trtSnapshot.IsHardwareEligible && trtSnapshot.CanInstallWinMlProvider && !trtSnapshot.IsReady)
             {
                 // Declining NVIDIA's license skips this plugin only; the catalog providers above stay installed.
-                if (studioSettings is not null &&
-                    !(await studioSettings.LoadAsync(cancellationToken).ConfigureAwait(false))
-                        .NvidiaTensorRtRtxLicenseAccepted)
+                bool licenseAccepted = studioSettings is not null &&
+                    (await studioSettings.LoadAsync(cancellationToken).ConfigureAwait(false))
+                        .NvidiaTensorRtRtxLicenseAccepted;
+                if (!licenseAccepted)
                 {
                     trtSkipped = "TensorRT RTX was not installed because the NVIDIA license was not accepted.";
                 }
