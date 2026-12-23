@@ -3,7 +3,7 @@
   <!--
     ORT 1.32 inference worker (ADR-0017, amended 2026-10-09). The application process loads
     Windows ML's ORT. GenAI stays in that process. This process loads the ORT 1.32 GPU build
-    only for native-CUDA engines (Kokoro). It ships under inference-worker/ so the two
+    only for native-CUDA engines (Kokoro, SAM-Audio). It ships under inference-worker/ so the two
     onnxruntime.dll files never share a directory.
   -->
   <PropertyGroup>

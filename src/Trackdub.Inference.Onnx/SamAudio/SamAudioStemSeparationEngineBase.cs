@@ -5,6 +5,7 @@ using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.SamAudio;
@@ -80,6 +81,13 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
 
         try
         {
+            if (await SeparateInWorkerAsync(request, plan, progress, cancellationToken).ConfigureAwait(false) is { } hosted)
+            {
+                LastExecutionSummary = hosted.ExecutionSummary
+                    ?? CreateExecutionSummary(plan, FormatProvider(plan), $"{lane.DisplayName} separation completed in the inference worker.");
+                return hosted.Result;
+            }
+
             (float[][] channels, double durationSeconds) = await ReadChannelsAsync(request.SourceAudioPath, cancellationToken).ConfigureAwait(false);
             SamAudioSeparation separated = await separator
                 .SeparateAsync(new SamAudioSeparatorRequest(modelRootPath, plan, channels), progress, cancellationToken)
@@ -108,12 +116,26 @@ public abstract class SamAudioStemSeparationEngineBase : IStemSeparationEngineAd
             SamAudioStemOutputs.DeleteAll(request);
             throw;
         }
+        catch (InferenceWorkerException)
+        {
+            // Already says what failed and where; the worker's own message names SAM-Audio.
+            SamAudioStemOutputs.DeleteAll(request);
+            throw;
+        }
         catch (Exception ex)
         {
             SamAudioStemOutputs.DeleteAll(request);
             throw new InvalidOperationException($"SAM-Audio separation failed: {ex.Message}", ex);
         }
     }
+
+    /// <summary>Runs the plan in the inference worker, or returns null when it runs in this process.</summary>
+    private protected virtual Task<WorkerSeparationResult?> SeparateInWorkerAsync(
+        StemSeparationRequest request,
+        StageRuntimePlan plan,
+        IProgress<StemSeparationProgress>? progress,
+        CancellationToken cancellationToken) =>
+        Task.FromResult<WorkerSeparationResult?>(null);
 
     private void EnsurePlanReady(StageRuntimePlan plan)
     {

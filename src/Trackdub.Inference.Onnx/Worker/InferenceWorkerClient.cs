@@ -46,6 +46,21 @@ public interface IInferenceWorkerClient
     Task<WorkerWarmResult> WarmTtsAsync(
         StageRuntimePlan plan,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Separates a source in the worker, which writes the stem files itself. A cancelled call returns only once the
+    /// worker has stopped, so the caller can delete the output directory.
+    /// </summary>
+    Task<WorkerSeparationResult> SeparateAsync(
+        StemSeparationRequest request,
+        StageRuntimePlan plan,
+        IProgress<StemSeparationProgress>? progress,
+        CancellationToken cancellationToken);
+
+    /// <summary>Runs one short inference of the plan's separation model in the worker.</summary>
+    Task<WorkerSeparationSmokeResult> SmokeTestSeparationAsync(
+        StageRuntimePlan plan,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -60,6 +75,9 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
 
     /// <summary>Cold-start evidence source label for worker-hosted TTS completions.</summary>
     internal const string SynthesisSource = "inference-worker:tts";
+
+    /// <summary>Cold-start evidence source label for worker-hosted separation completions.</summary>
+    internal const string SeparationSource = "inference-worker:separation";
     public const string WorkerDirectoryName = "inference-worker";
     public const string WorkerExecutableName = "Trackdub.InferenceWorker.exe";
     private const int MaxStarts = 3;
@@ -81,6 +99,9 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     // A failed tuning refresh is not retried for the same tuning environment until this delay
     // passes, so idle requests keep using the healthy worker instead of spawning a candidate each.
     internal TimeSpan RefreshRetryDelay { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long a cancelled separation may take to stop before its worker is killed.</summary>
+    internal TimeSpan SeparationCancelGrace { get; init; } = TimeSpan.FromSeconds(15);
     private volatile IReadOnlyDictionary<string, string>? failedRefreshEnvironment;
     private long refreshRetryAfterTicks;
 
@@ -286,6 +307,58 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task<WorkerSeparationResult> SeparateAsync(
+        StemSeparationRequest request,
+        StageRuntimePlan plan,
+        IProgress<StemSeparationProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(plan);
+        WorkerMessage response = await SendAsync(
+            InferenceWorkerProtocol.Separation,
+            InferenceWorkerProtocol.ToPayload(new WorkerSeparationRequest(WithFullPaths(request), WorkerPlan.From(plan))),
+            cancellationToken,
+            new SendOptions(
+                message =>
+                {
+                    if (!cancellationToken.IsCancellationRequested)
+                    {
+                        progress?.Report(InferenceWorkerProtocol.FromPayload<StemSeparationProgress>(message.Payload));
+                    }
+                },
+                SeparationCancelGrace)).ConfigureAwait(false);
+        ColdStartCapture.MarkInferenceCompleted(SeparationSource);
+        return InferenceWorkerProtocol.FromPayload<WorkerSeparationResult>(response.Payload);
+    }
+
+    public Task<WorkerSeparationSmokeResult> SmokeTestSeparationAsync(
+        StageRuntimePlan plan,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        return SendRequestAsync<WorkerSeparationSmokeRequest, WorkerSeparationSmokeResult>(
+            InferenceWorkerProtocol.SeparationSmoke,
+            new WorkerSeparationSmokeRequest(WorkerPlan.From(plan)),
+            cancellationToken);
+    }
+
+    // The worker runs in its own working directory, so a relative path would name another file there.
+    internal static StemSeparationRequest WithFullPaths(StemSeparationRequest request) =>
+        request with
+        {
+            SourceAudioPath = Path.GetFullPath(request.SourceAudioPath),
+            VocalsOutputPath = Path.GetFullPath(request.VocalsOutputPath),
+            AmbianceOutputPath = Path.GetFullPath(request.AmbianceOutputPath),
+            MusicOutputPath = FullPathOrNull(request.MusicOutputPath),
+            SoundEffectsOutputPath = FullPathOrNull(request.SoundEffectsOutputPath),
+            RawStemOutputPaths = request.RawStemOutputPaths?.ToDictionary(
+                static pair => pair.Key, static pair => Path.GetFullPath(pair.Value), StringComparer.OrdinalIgnoreCase),
+        };
+
+    private static string? FullPathOrNull(string? path) =>
+        string.IsNullOrWhiteSpace(path) ? null : Path.GetFullPath(path);
+
     private async Task<TResponse> SendRequestAsync<TRequest, TResponse>(
         string messageKind,
         TRequest request,
@@ -305,7 +378,11 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     internal Task<WorkerMessage> SendRawAsync(string kind, CancellationToken cancellationToken) =>
         SendAsync(kind, InferenceWorkerProtocol.ToPayload(0), cancellationToken);
 
-    private async Task<WorkerMessage> SendAsync(string kind, JsonElement payload, CancellationToken cancellationToken)
+    private async Task<WorkerMessage> SendAsync(
+        string kind,
+        JsonElement payload,
+        CancellationToken cancellationToken,
+        SendOptions? options = null)
     {
         long id = Interlocked.Increment(ref nextId);
         var completion = new TaskCompletionSource<WorkerMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -321,7 +398,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                 // process already chosen for termination, so repeat the selection instead.
                 if (ReferenceEquals(current?.Process, running) && !draining.Contains(running) && !channelClosed.Contains(running))
                 {
-                    pending[id] = new PendingCall(running, completion);
+                    pending[id] = new PendingCall(running, completion, options?.OnProgress);
                     break;
                 }
             }
@@ -331,7 +408,9 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         {
             await WriteAsync(running, new WorkerMessage(id, kind, payload), cancellationToken).ConfigureAwait(false);
             using CancellationTokenRegistration registration = cancellationToken.Register(() => _ = SendCancelAsync(running, id));
-            WorkerMessage response = await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            WorkerMessage response = options?.CancelGrace is { } grace
+                ? await WaitUntilStoppedAsync(running, completion.Task, grace, cancellationToken).ConfigureAwait(false)
+                : await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
             if (response.Kind == InferenceWorkerProtocol.Error)
             {
                 if (response.ErrorType == nameof(OperationCanceledException))
@@ -348,6 +427,53 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         {
             pending.TryRemove(id, out _);
             KillIfDrained(running);
+        }
+    }
+
+    /// <summary>
+    /// Awaits the reply. When cancelled, waits for the worker to confirm that it stopped, and kills it after
+    /// <paramref name="grace"/>, because a request that writes files must not outlive its caller.
+    /// </summary>
+    private static async Task<WorkerMessage> WaitUntilStoppedAsync(
+        Process owner,
+        Task<WorkerMessage> reply,
+        TimeSpan grace,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await reply.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await reply.WaitAsync(grace, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (TimeoutException)
+            {
+                KillQuietly(owner);
+                await WaitForExitQuietlyAsync(owner).ConfigureAwait(false);
+            }
+            catch (InferenceWorkerException)
+            {
+                // The worker is gone, so it cannot write any more files.
+            }
+
+            throw;
+        }
+    }
+
+    private static async Task WaitForExitQuietlyAsync(Process target)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await target.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException)
+        {
+            // Killed already; a handle that lingers or was released changes nothing for the caller.
         }
     }
 
@@ -759,7 +885,14 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             {
                 if (pending.TryGetValue(message.Id, out PendingCall? call))
                 {
-                    call.Completion.TrySetResult(message);
+                    if (message.Kind == InferenceWorkerProtocol.Progress)
+                    {
+                        ReportQuietly(call, message);
+                    }
+                    else
+                    {
+                        call.Completion.TrySetResult(message);
+                    }
                 }
             }
         }
@@ -788,6 +921,19 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         foreach (PendingCall call in pending.Values.Where(call => ReferenceEquals(call.Owner, owner)))
         {
             call.Completion.TrySetException(new InferenceWorkerException(reason));
+        }
+    }
+
+    // This loop serves every call on the worker, so one caller's faulty progress handler must not end it.
+    private static void ReportQuietly(PendingCall call, WorkerMessage message)
+    {
+        try
+        {
+            call.OnProgress?.Invoke(message);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Inference worker progress #{message.Id} was not delivered: {ex.Message}");
         }
     }
 
@@ -935,7 +1081,13 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         public IReadOnlyDictionary<string, string>? TuningEnvironment { get; init; }
     }
 
-    private sealed record PendingCall(Process Owner, TaskCompletionSource<WorkerMessage> Completion);
+    private sealed record PendingCall(
+        Process Owner,
+        TaskCompletionSource<WorkerMessage> Completion,
+        Action<WorkerMessage>? OnProgress = null);
+
+    /// <param name="CancelGrace">Set when a cancelled call must wait for the worker to stop.</param>
+    private sealed record SendOptions(Action<WorkerMessage>? OnProgress, TimeSpan? CancelGrace);
 }
 
 public sealed class InferenceWorkerException(string message) : InvalidOperationException(message);
