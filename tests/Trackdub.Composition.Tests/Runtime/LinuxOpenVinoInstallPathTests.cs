@@ -97,8 +97,8 @@ public sealed class LinuxOpenVinoInstallPathTests
 
     [Theory]
     [InlineData("Intel(R) Arc(TM) A770 Graphics", StarterPackGpuRuntimeKind.IntelOpenVino, true)]
-    [InlineData("NVIDIA GeForce RTX 5070", StarterPackGpuRuntimeKind.None, false)]
-    public async Task Advisor_offers_only_OpenVino_on_Linux(
+    [InlineData("NVIDIA GeForce RTX 5070", StarterPackGpuRuntimeKind.NvidiaTensorRtRtx, false)]
+    public async Task Advisor_offers_an_install_on_Linux_only_with_a_ready_installer(
         string gpu,
         StarterPackGpuRuntimeKind expectedKind,
         bool expectedCanInstall)
