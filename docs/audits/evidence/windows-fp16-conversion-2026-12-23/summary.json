@@ -4,9 +4,9 @@
   "destinationRoot": "D:\\Trackdub\\model-cache-fp16",
   "statusCounts": {
     "conversion-failed": 41,
-    "converted-and-checked": 57,
+    "converted-and-checked": 59,
     "already-fp16-or-nonfloating": 7,
-    "pending": 29
+    "pending": 27
   },
   "complete": false,
   "graphs": [
@@ -1302,11 +1302,55 @@
     },
     {
       "path": "tonythethompson\\nemotron-3.5-asr-streaming-0.6b-onnx\\encoder.onnx",
-      "status": "pending"
+      "status": "converted-and-checked",
+      "sourceSha256": "d569fbe78b48fbb04e169d324f5d25463838ceed7b5fc3bfe209872441979bd9",
+      "sourceTensorTypes": {
+        "FLOAT": 802,
+        "INT64": 2178,
+        "BOOL": 1,
+        "INT32": 3
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 802,
+        "INT64": 2178,
+        "INT32": 3,
+        "BOOL": 1
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 21702138,
+      "outputSidecarBytes": 1227972608,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 37.536,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 640
     },
     {
       "path": "tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\decoder_joint-model.onnx",
-      "status": "pending"
+      "status": "converted-and-checked",
+      "sourceSha256": "e978ddf6688527182c10fde2eb4b83068421648985ef23f7a86be732be8706c1",
+      "sourceTensorTypes": {
+        "FLOAT": 13,
+        "INT64": 16
+      },
+      "outputTensorTypes": {
+        "FLOAT16": 13,
+        "INT64": 16
+      },
+      "keepIoTypes": true,
+      "integerTensorDataPreserved": true,
+      "outputGraphBytes": 36266615,
+      "outputSidecarBytes": 0,
+      "onnxVersion": "1.24.0",
+      "converterVersion": "1.16.0",
+      "checkerFullCheck": true,
+      "checkerSchemaSource": "microsoft/onnxruntime@296b0cd68f736d06d098b7e6b28eb929875fc7fc:onnxruntime/core/graph/contrib_ops/contrib_defs.cc:4349-4406",
+      "elapsedSeconds": 0.834,
+      "converterSha256": "7da1cd7e07fcb20f0f4e1e6454bf99ed5f262c7996a52c91501f3e4eafaa774f",
+      "externalRangeCount": 0
     },
     {
       "path": "tonythethompson\\parakeet-tdt-0.6b-v3-onnx\\encoder-model.onnx",
