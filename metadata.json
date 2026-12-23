@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAGX8E2T2ZW8BSFHSV2SM1D5",
   "strategy": "manual-commit",
   "branch": "fix/chatterbox-trt-rtx-shapes",
-  "checkpoints_count": 13,
+  "checkpoints_count": 14,
   "files_touched": [
     "tests/Trackdub.Benchmarks.Tests/TtsEvalRunnerTests.cs"
   ],
@@ -21,25 +21,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 194,
-    "cache_creation_tokens": 681414,
-    "cache_read_tokens": 27565029,
-    "output_tokens": 118094,
-    "api_call_count": 93
+    "input_tokens": 232,
+    "cache_creation_tokens": 724521,
+    "cache_read_tokens": 32032115,
+    "output_tokens": 129378,
+    "api_call_count": 112
   },
   "redaction": {
-    "replacements": 105,
+    "replacements": 120,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 30,
       "credentialed_uri": 0,
-      "entropy": 248,
-      "key_context": 9,
+      "entropy": 262,
+      "key_context": 10,
       "provider_token": 0,
       "shell_stdin": 0
     }
