@@ -1,0 +1,25 @@
+is it true that TensorRT RTX no longer needs to be a seperate ORT?
+
+---
+
+so how does trackdub need to be reconfigured to support this by default/only /plan
+
+---
+
+Trackdub codebase (src/Trackdub.Inference.Onnx/WindowsMl/WindowsMlProviderRegistrationPolicy.cs): Trackdub currently returns Route.None for TensorRTRtx by choice — because Trackdub uses its standalone ORT EP ABI plugin (TensorRtRtxPluginService) for strict version pinning and Windows/Linux parity, not because Windows ML lacks a catalog entry.
+
+---
+
+yes
+
+---
+
+yes
+
+---
+
+CI is failing on the PR. Find out why, fix it, and push.
+
+---
+
+is the ORT or Plugin EP newer?
