@@ -3,8 +3,17 @@
   "checkpoint_id": "01MAJE9WM4NJ9YTYH7HF0XT4TJ",
   "strategy": "manual-commit",
   "branch": "fix/trt-rtx-bundled-repairs",
-  "checkpoints_count": 10,
-  "files_touched": null,
+  "checkpoints_count": 11,
+  "files_touched": [
+    "src/Trackdub.Composition/StarterPacks/TrtRtxStarterPackSmokeRunner.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.CatalogResolution.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json",
+    "src/Trackdub.Inference/Runtime/Planning/RuntimePlanFactory.cs",
+    "src/Trackdub.Inference/Runtime/Planning/StageRuntimeRequirements.cs",
+    "tests/Trackdub.Inference.Tests/OnnxExecutionSessionFactoryCatalogPlacementTests.cs",
+    "tests/Trackdub.Inference.Tests/RuntimePlannerTests.cs",
+    "tools/model-lab/specialize-silero-vad-rtx.py"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -26,25 +35,32 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 10,
-    "cache_creation_tokens": 11544,
-    "cache_read_tokens": 1704027,
-    "output_tokens": 5381,
-    "api_call_count": 5
+    "input_tokens": 22,
+    "cache_creation_tokens": 187539,
+    "cache_read_tokens": 2803879,
+    "output_tokens": 10231,
+    "api_call_count": 11
   },
   "redaction": {
-    "replacements": 843,
+    "replacements": 856,
     "layers": {
       "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 138,
+      "credential_value": 149,
       "credentialed_uri": 0,
-      "entropy": 781,
-      "key_context": 40,
+      "entropy": 782,
+      "key_context": 41,
       "provider_token": 0,
       "shell_stdin": 0
     }
