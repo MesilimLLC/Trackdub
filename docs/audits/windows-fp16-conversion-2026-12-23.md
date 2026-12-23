@@ -33,9 +33,12 @@ The conversion batch and the 12 hardware smokes are complete.
   clean with and without it. See
   [the provider fix](#local-provider-fix-and-trackdub-retest).
 - **The converted Whisper base encoder gave wrong transcripts on TensorRT RTX.** Its
-  layer norms overflow FP16. The converter is now fixed, but 38 of the 87 graphs in
-  `model-cache-fp16` still have the same weakness. See
-  [the overflow](#whisper-fp16-overflow).
+  layer norms overflow FP16. The converter is fixed and the 37 affected graphs we
+  converted have been rebuilt. Only Wav2Vec2, which was downloaded as FP16, still has
+  the weakness. See [the overflow](#whisper-fp16-overflow) and
+  [the rebuild](#rebuilt-graphs).
+- **The FP16 vocoder of Qwen3-TTS 1.7B CustomVoice is inaccurate even on CPU**, before and
+  after the rebuild. The cause is not known.
 - On 30 s of speech, the provider fix changed no Spleeter, Parakeet or Whisper base
   output. See [real-speech runs](#real-speech-runs).
 - VRAM use was not measured.
@@ -283,11 +286,55 @@ transcribed the first conversion correctly. The FP16 decoder was accurate on Ten
 casts itself because the conversion library's `node_block_list` silently skips tensors that
 have no `value_info`, as in these exports. A regression test covers it.
 
-**The existing files are not regenerated.** Of the 87 graphs in `model-cache-fp16`, 38 compute
-this variance in FP16: all Whisper sizes, nine OPUS encoders, 16 Qwen3-TTS graphs, the
-CosyVoice speech tokenizer, the Qwen forced aligner and Wav2Vec2. Wav2Vec2 was already FP16 when
-downloaded. Overflow was measured only in the Whisper base encoder; the others are at risk, not
-known to fail. The scan does not cover fused normalization operators or subgraphs.
+After the first conversion, 38 of the 87 graphs in `model-cache-fp16` computed this variance in
+FP16: all Whisper sizes, nine OPUS encoders, 16 Qwen3-TTS graphs, the CosyVoice speech
+tokenizer, the Qwen forced aligner and Wav2Vec2. Wav2Vec2 was already FP16 when downloaded.
+
+#### Rebuilt graphs
+
+The other 37 were rebuilt with the fixed converter and replaced in `model-cache-fp16`. Their
+weights, inputs and outputs are identical to the first conversion; the only added operators are
+the FP32 casts. A repeat scan of all 87 graphs finds the pattern only in Wav2Vec2. The scan does
+not cover fused normalization operators or subgraphs.
+
+Each rebuilt graph was compared with its FP32 original on CPU, using the same inputs:
+
+| Rebuilt graphs | Run on | Result |
+|---|---|---|
+| Whisper tiny, base, small, medium, large-v3 | TensorRT RTX | greedy transcript identical to FP32 for each size |
+| 9 OPUS encoders | TensorRT RTX | largest difference 0.011, correlation 1.00000 |
+| 8 Qwen3-TTS talker graphs | TensorRT RTX | correlation at least 0.9967 |
+| CosyVoice speech tokenizer | TensorRT RTX | 98.1% of tokens match, the same as before the rebuild; 100% on CPU |
+| Qwen forced aligner | CPU only | largest difference 0.05, correlation 1.00000 |
+| 4 Qwen3-TTS code predictors | CPU only | largest difference 0.014, correlation 1.00000 |
+| 4 Qwen3-TTS vocoders | CPU only | three at correlation 0.99999; 1.7B CustomVoice is inaccurate, see below |
+
+No rebuilt graph produced a NaN or infinity in the outputs compared. Seven of the first
+conversions were also rerun on TensorRT RTX, and four were clearly wrong:
+
+| First conversion on TensorRT RTX | Correlation | Rebuilt |
+|---|---:|---:|
+| OPUS en-es encoder | 0.84718 | 1.00000 |
+| Whisper small encoder | 0.94873 | 0.99997 |
+| Whisper small decoder | 0.10783 | 0.99999 |
+| Qwen3-TTS 0.6B CustomVoice `talker_prefill` hidden states | 0.87895 | 0.99965 |
+
+Whisper small repeated "The train leaves at noon" until the token limit. The rebuilt pair gives
+the FP32 transcript.
+
+**Problems the rebuild does not fix:**
+
+- **Qwen3-TTS 1.7B CustomVoice vocoder.** On five random inputs, FP16 on CPU correlates with FP32
+  at 0.967 to 0.998, and the first conversion is off by the same amount. The 0.6B and 1.7B Base
+  vocoders reach at least 0.99999 on the same check.
+- **Qwen3-TTS 0.6B Base vocoder and code predictor on TensorRT RTX.** Engine creation fails for
+  the FP32 originals, the first conversion and the rebuilt graphs. The other three variants were
+  not tried on TensorRT RTX.
+- **Wav2Vec2** needs a separate fix, starting from an FP32 export.
+
+**Limits:** Whisper used 6.3 s of speech. The OPUS and Qwen3-TTS inputs were synthetic. These runs
+used ONNX Runtime directly with the locally patched provider, not Trackdub. Only Whisper base has
+run in a Trackdub stage with the fixed conversion.
 
 #### SCRFD timing
 
@@ -442,7 +489,8 @@ Provider builds, Trackdub smoke logs and test scripts for the provider fix:
 The last four folders are not copied into this repository. The
 [provider-fix smoke results](evidence/windows-fp16-conversion-2026-12-23/provider-fix-smokes.json)
 and [real-speech results](evidence/windows-fp16-conversion-2026-12-23/provider-fix-speech.json),
-which list the 38 graphs, are. `smoke-summary.json` covers only the synchronous-allocator runs, so it does not
+which list the 38 graphs, are. So are the
+[rebuild results](evidence/windows-fp16-conversion-2026-12-23/fp16-rebuild.json). `smoke-summary.json` covers only the synchronous-allocator runs, so it does not
 show the default-allocator SCRFD failures or 2D106 passes.
 
 [Conversion results](evidence/windows-fp16-conversion-2026-12-23/summary.json)
