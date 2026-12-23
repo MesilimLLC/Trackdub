@@ -547,7 +547,7 @@ public sealed class ModelInventoryService(
                 capability.DeviceDetected && capability.ProviderLoadable,
             ExecutionProviderKind.Qnn or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.VitisAi =>
                 capability.DeviceDetected && capability.ProviderLoadable,
-            ExecutionProviderKind.AmdGpu =>
+            ExecutionProviderKind.AmdGpu or ExecutionProviderKind.Vulkan =>
                 capability.DeviceDetected && capability.ProviderLoadable,
             _ => false
         };

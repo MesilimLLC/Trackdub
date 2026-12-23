@@ -11,7 +11,7 @@ public static class ExecutionProviderProbeOrder
     // AMDGPU is the promoted Windows AMD route (discovery reports it unavailable until the
     // catalog EP is installed and registered); MIGraphX stays available as an explicit legacy pin.
     public static IReadOnlyList<ExecutionProviderKind> Global { get; } =
-        Milestone5PlanningPolicy.SupportedProvidersThisMilestone;
+        Milestone5PlanningPolicy.OnnxProvidersThisMilestone;
 
     /// <summary>
     /// Discovered providers that this process can use for any model, in <see cref="Global"/>

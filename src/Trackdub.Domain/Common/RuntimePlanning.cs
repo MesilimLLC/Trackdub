@@ -41,7 +41,12 @@ public enum ExecutionProviderKind
     /// Intel oneDNN / DNNL ONNX Runtime CPU execution provider.
     /// </summary>
     Dnnl = 12,
-    AmdGpu = 13 // Windows ML AMD GPU catalog EP; distinct from Linux MIGraphX.
+    AmdGpu = 13, // Windows ML AMD GPU catalog EP; distinct from Linux MIGraphX.
+    /// <summary>
+    /// Vulkan through the audio.cpp native library, not an ONNX Runtime provider. Only engine families that run on
+    /// audio.cpp can use it.
+    /// </summary>
+    Vulkan = 14
 }
 
 public enum StageRuntimePlanStatus
@@ -86,7 +91,7 @@ public enum RuntimePlanWarningCode
     ExpectedRuntimeMismatch = 8,
     /// <summary>
     /// Preferred execution provider was skipped because the selected engine family does not allow it
-    /// (for example Kokoro TTS is CPU-only).
+    /// (for example Kokoro TTS allows only CUDA or CPU).
     /// </summary>
     PreferredExecutionProviderNotAllowedForEngine = 9
 }

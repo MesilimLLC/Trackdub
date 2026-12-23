@@ -81,7 +81,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         }
 
         IReadOnlyDictionary<string, IReadOnlyList<LocalModelCacheRecord>> cacheIndex = await cacheIndexBuilder.BuildAsync(cancellationToken).ConfigureAwait(false);
-        (RankedManifestEntry[] planEntries, StageRuntimePlan? blockedPlan) = SelectPlanEntries(request, requirements, snapshot.HardwareProfile);
+        (RankedManifestEntry[] planEntries, StageRuntimePlan? blockedPlan) = SelectPlanEntries(request, requirements, snapshot);
         if (blockedPlan is not null)
         {
             return blockedPlan;
@@ -129,9 +129,71 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             return resolvedPlan;
         }
 
+        // A model whose engine family has a single provider fails for that provider's reason, for example a runtime that is
+        // not installed. "No compatible variant" would send the user to import a model they already have.
+        if (planEntries is [{ Entry: var onlyEntry }] &&
+            RuntimePlanFactory.FindUnavailableOnlyProvider(requirements, onlyEntry, snapshot.ProviderAvailabilities) is { } unavailable)
+        {
+            // A provider that discovery found available is unavailable only because its devices are excluded for this
+            // run, which a new check cannot change.
+            bool missingFromMachine = snapshot.BaseProviderAvailabilities.Any(
+                candidate => candidate.Provider == unavailable.Provider && !candidate.IsAvailable);
+            ExecutionProviderAvailability current = missingFromMachine
+                ? await RecheckProviderAsync(unavailable, cancellationToken).ConfigureAwait(false)
+                : unavailable;
+            return current.IsAvailable
+                ? await PlanCoreAsync(request, cancellationToken).ConfigureAwait(false)
+                : BlockedByProvider(request, current);
+        }
+
         return request.NormalizedPreferredModelVariantAlias is string preferredVariantAlias
             ? await ResolveWithoutPreferredVariantAsync(context, snapshot.CacheKey, preferredVariantAlias, cancellationToken).ConfigureAwait(false)
             : BlockedNoCompatibleVariant(request, DescribeNoCompatibleVariant(request, requirements));
+    }
+
+    private StageRuntimePlan BlockedByProvider(StageRuntimePlanningRequest request, ExecutionProviderAvailability unavailable) =>
+        StampRequirePreferred(
+            planFactory.CreateBlockedPlan(
+                request.Stage,
+                new RuntimePlanFallback(
+                    RuntimePlanFallbackCode.ProviderUnavailable,
+                    unavailable.Detail ?? $"{unavailable.Provider} is not available on this machine.")),
+            request.RequirePreferredExecutionProvider);
+
+    /// <summary>
+    /// Asks discovery about one unavailable provider again and keeps the answer. When another request has already found
+    /// it available, returns that answer.
+    /// </summary>
+    private async Task<ExecutionProviderAvailability> RecheckProviderAsync(
+        ExecutionProviderAvailability unavailable,
+        CancellationToken cancellationToken)
+    {
+        await _hardwareCacheLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_cachedProviderAvailabilities is not { } cached ||
+                cached.FirstOrDefault(candidate => candidate.Provider == unavailable.Provider) is not { } latest)
+            {
+                return unavailable;
+            }
+
+            if (latest.IsAvailable)
+            {
+                return latest;
+            }
+
+            if (await executionProviderDiscovery.RecheckAsync(unavailable.Provider, cancellationToken).ConfigureAwait(false) is not { } current)
+            {
+                return unavailable;
+            }
+
+            _cachedProviderAvailabilities = [.. cached.Select(candidate => candidate.Provider == current.Provider ? current : candidate)];
+            return current;
+        }
+        finally
+        {
+            _hardwareCacheLock.Release();
+        }
     }
 
     private async Task<PlanningSnapshot> CaptureSnapshotAsync(
@@ -182,7 +244,8 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             ExclusionSetSnapshot: exclusionSnapshot,
             NvidiaGpuArchitecture: hardwareProfile.NvidiaGpuArchitecture,
             SkipProviderSmokeTest: request.SkipProviderSmokeTest);
-        return new PlanningSnapshot(hardwareProfile, providerAvailabilities, devices, effectiveExclusions, cacheKey);
+        return new PlanningSnapshot(
+            hardwareProfile, baseProviderAvailabilities, providerAvailabilities, devices, effectiveExclusions, cacheKey);
     }
 
     /// <summary>
@@ -192,7 +255,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
     private (RankedManifestEntry[] PlanEntries, StageRuntimePlan? BlockedPlan) SelectPlanEntries(
         StageRuntimePlanningRequest request,
         StageRuntimeRequirements requirements,
-        HardwareProfile hardware)
+        PlanningSnapshot snapshot)
     {
         RankedManifestEntry[] rankedEntries = rankingStrategy.RankEntries(request, requirements);
         if (rankedEntries.Length == 0)
@@ -220,7 +283,12 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             }
         }
 
-        rankedEntries = RuntimePlannerRankingStrategy.FilterEntriesTheHardwareCanRun(request, requirements, hardware, rankedEntries);
+        rankedEntries = RuntimePlannerRankingStrategy.FilterEntriesTheHardwareCanRun(
+            request,
+            requirements,
+            snapshot.HardwareProfile with { Devices = snapshot.Devices ?? snapshot.HardwareProfile.Devices },
+            snapshot.ProviderAvailabilities,
+            rankedEntries);
         return (RuntimePlannerRankingStrategy.FilterTopRankedEntriesIfRequired(requirements, rankedEntries), null);
     }
 
@@ -372,6 +440,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
 
     private sealed record PlanningSnapshot(
         HardwareProfile HardwareProfile,
+        IReadOnlyList<ExecutionProviderAvailability> BaseProviderAvailabilities,
         IReadOnlyList<ExecutionProviderAvailability> ProviderAvailabilities,
         IReadOnlyList<DeviceEntry>? Devices,
         DeviceExclusionSet? EffectiveExclusions,

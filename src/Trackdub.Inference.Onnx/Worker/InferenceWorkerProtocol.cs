@@ -8,7 +8,7 @@ using Trackdub.Inference.Runtime.Planning;
 namespace Trackdub.Inference.Onnx.Worker;
 
 /// <summary>
-/// Wire format between the application and the ORT 1.30 inference worker (ADR-0017): each
+/// Wire format between the application and the stock-ORT inference worker (ADR-0017): each
 /// message is a 4-byte little-endian JSON length followed by that many bytes of UTF-8 JSON. When
 /// the JSON message declares <see cref="WorkerMessage.BinaryPayloadLength"/>, exactly that many
 /// binary bytes immediately follow. Large values such as TTS audio travel as attachments rather
@@ -16,13 +16,18 @@ namespace Trackdub.Inference.Onnx.Worker;
 /// </summary>
 public static class InferenceWorkerProtocol
 {
-    public const int Version = 3;
+    public const int Version = 4;
     public const int MaxMessageBytes = 256 * 1024 * 1024;
 
     public const string Hello = "hello";
     public const string TtsSynthesize = "tts.synthesize";
     public const string TtsWarm = "tts.warm";
     public const string Translation = "translation.run";
+    public const string Separation = "separation.run";
+    public const string SeparationSmoke = "separation.smoke";
+
+    /// <summary>Worker to application, zero or more times before the <see cref="Result"/> with the same id.</summary>
+    public const string Progress = "progress";
     public const string Cancel = "cancel";
     public const string Shutdown = "shutdown";
     public const string Result = "result";
@@ -305,6 +310,18 @@ public sealed record WorkerTranslationResult(
 /// construction on the next <see cref="InferenceWorkerProtocol.TtsSynthesize"/> intact.
 /// </summary>
 public sealed record WorkerWarmRequest(WorkerPlan Plan);
+
+/// <summary>
+/// Separation request. The worker reads the source and writes the stems itself, at the full paths named here, so audio
+/// never crosses the pipe.
+/// </summary>
+public sealed record WorkerSeparationRequest(StemSeparationRequest Request, WorkerPlan Plan);
+
+public sealed record WorkerSeparationResult(StemSeparationResult Result, StageRuntimeExecutionSummary? ExecutionSummary);
+
+public sealed record WorkerSeparationSmokeRequest(WorkerPlan Plan);
+
+public sealed record WorkerSeparationSmokeResult(bool Passed, string? Detail);
 
 public sealed record WorkerWarmResult(
     string? ModelId,

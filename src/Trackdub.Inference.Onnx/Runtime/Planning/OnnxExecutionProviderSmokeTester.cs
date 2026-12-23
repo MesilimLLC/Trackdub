@@ -38,7 +38,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     }
 
     /// <summary>
-    /// Smoke-tests engine families hosted by the ORT 1.30 inference worker on CUDA through that
+    /// Smoke-tests engine families hosted by the stock-ORT inference worker on CUDA through that
     /// worker when it is installed, because the Windows application process's ONNX Runtime cannot
     /// create CUDA sessions (ADR-0017). Without a worker the smoke test runs in process, as on the
     /// Linux server image, except Windows Qwen CUDA translation, which still requires the worker.
@@ -90,10 +90,23 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         ExecutionProviderSmokeTestRequest request,
         StageRuntimePlan plan,
         CancellationToken cancellationToken) =>
-        request.Stage == RuntimeStage.Translation &&
-        string.Equals(request.EngineFamily, "qwen-genai", StringComparison.OrdinalIgnoreCase)
-            ? SmokeTestQwenTranslationWorkerAsync(plan, request.NonEvictingWarmup, cancellationToken)
-            : SmokeTestTtsWorkerAsync(request, plan, cancellationToken);
+        request.Stage switch
+        {
+            RuntimeStage.Translation when string.Equals(request.EngineFamily, "qwen-genai", StringComparison.OrdinalIgnoreCase) =>
+                SmokeTestQwenTranslationWorkerAsync(plan, request.NonEvictingWarmup, cancellationToken),
+            RuntimeStage.Separation => SmokeTestSeparationWorkerAsync(plan, cancellationToken),
+            _ => SmokeTestTtsWorkerAsync(request, plan, cancellationToken),
+        };
+
+    private async Task<ExecutionProviderSmokeTestResult> SmokeTestSeparationWorkerAsync(
+        StageRuntimePlan plan,
+        CancellationToken cancellationToken)
+    {
+        WorkerSeparationSmokeResult result = await workerClient!
+            .SmokeTestSeparationAsync(plan, cancellationToken)
+            .ConfigureAwait(false);
+        return new ExecutionProviderSmokeTestResult(result.Passed, $"Inference worker: {result.Detail}");
+    }
 
     private async Task<ExecutionProviderSmokeTestResult> SmokeTestQwenTranslationWorkerAsync(
         StageRuntimePlan plan,

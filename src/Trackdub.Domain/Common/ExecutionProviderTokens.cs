@@ -21,6 +21,7 @@ public static class ExecutionProviderTokens
         [ExecutionProviderKind.Qnn] = "qnn",
         [ExecutionProviderKind.VitisAi] = "vitisai",
         [ExecutionProviderKind.CoreMl] = "coreml",
+        [ExecutionProviderKind.Vulkan] = "vulkan",
     };
 
     public static IReadOnlyList<string> CliTags { get; } = BuildCliTags();
@@ -53,6 +54,7 @@ public static class ExecutionProviderTokens
             ["amdgpu"] = ExecutionProviderKind.AmdGpu,
             ["vitisai"] = ExecutionProviderKind.VitisAi,
             ["coreml"] = ExecutionProviderKind.CoreMl,
+            ["vulkan"] = ExecutionProviderKind.Vulkan,
         };
 
     public static bool TryParse(string? token, out ExecutionProviderKind kind)

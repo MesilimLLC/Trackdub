@@ -128,8 +128,16 @@ public sealed class RuntimeProviderTokenCompatibilityTests
             ExecutionProviderKind.CoreMl,
             ExecutionProviderKind.DirectMl,
             ExecutionProviderKind.Dnnl,
-            ExecutionProviderKind.Cpu
+            ExecutionProviderKind.Cpu,
+            ExecutionProviderKind.Vulkan
         ],
             providers);
     }
+
+    [Theory]
+    [InlineData(ExecutionProviderKind.Vulkan, true)]
+    [InlineData(ExecutionProviderKind.Cpu, false)]
+    [InlineData(ExecutionProviderKind.AmdGpu, false)]
+    public void AudioCppVulkanToken_matchesVulkanOnly(ExecutionProviderKind provider, bool expected) =>
+        Assert.Equal(expected, RuntimeProviderTokenCompatibility.IsExpectedRuntimeCompatible("audiocpp-vulkan", provider));
 }

@@ -224,6 +224,86 @@ public sealed class BenchmarkModelPathResolverTests
         }
     }
 
+    [Fact]
+    public void An_onnx_variant_beside_a_gguf_default_still_resolves()
+    {
+        string root = Path.Join(Path.GetTempPath(), $"trackdub-mixed-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(root);
+        try
+        {
+            File.WriteAllBytes(Path.Join(root, "model.gguf"), []);
+            File.WriteAllBytes(Path.Join(root, "model.onnx"), []);
+            string manifest = Path.Join(root, "bundled-models.manifest.json");
+            File.WriteAllText(manifest, """
+                {
+                  "schema_version": 1,
+                  "models": [
+                    {
+                      "model_id": "example/mixed",
+                      "task": "separation",
+                      "engine_family": "mixed",
+                      "capabilities": [ "separation" ],
+                      "language_coverage": { "source_languages": [ "auto" ], "target_languages": [], "supports_auto_detect": false },
+                      "tier": "fast",
+                      "license": "MIT",
+                      "commercial_allowed": true,
+                      "redistribution_allowed": true,
+                      "requires_attribution": false,
+                      "requires_user_consent": false,
+                      "voice_cloning": false,
+                      "commercial_safe_mode": true,
+                      "source_url": "https://example.invalid/model",
+                      "revision": "main",
+                      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                      "aliases": [ "mixed" ],
+                      "root_path": ".",
+                      "benchmark_entry": "model.gguf",
+                      "download_files": [ "model.gguf" ],
+                      "variants": [ { "alias": "onnx", "entry_path": "model.onnx", "sha256": "def456", "download_files": [ "model.onnx" ] } ],
+                      "hash_verification": { "mode": "required", "algorithm": "SHA-256" }
+                    }
+                  ]
+                }
+                """);
+            BundledModelManifestRegistry registry = BundledModelManifestRegistry.Load(manifest);
+
+            BenchmarkModelCandidate candidate = new BenchmarkModelPathResolver(registry, null).ResolveSingle("mixed@onnx");
+
+            Assert.EndsWith("model.onnx", candidate.ModelPath, StringComparison.Ordinal);
+        }
+        finally
+        {
+            DeleteDirectory(root);
+        }
+    }
+
+    [Fact]
+    public void A_gguf_model_is_refused_instead_of_being_given_to_onnx_runtime()
+    {
+        BenchmarkModelResolutionResult result = new BenchmarkModelPathResolver(LoadDefaultManifestRegistry(), null).Discover("sam-audio-vulkan");
+
+        Assert.Empty(result.Candidates);
+        Assert.Contains("GGUF", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_gguf_file_is_refused_when_it_is_named_by_path()
+    {
+        string path = Path.Join(Path.GetTempPath(), $"trackdub-{Guid.NewGuid():N}.gguf");
+        File.WriteAllBytes(path, []);
+        try
+        {
+            BenchmarkModelResolutionResult result = new BenchmarkModelPathResolver(LoadDefaultManifestRegistry(), null).Discover(path);
+
+            Assert.Empty(result.Candidates);
+            Assert.Contains("GGUF", result.Error, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static BundledModelManifestRegistry LoadDefaultManifestRegistry()
     {
         Assert.True(

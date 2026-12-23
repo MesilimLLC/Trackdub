@@ -82,17 +82,20 @@ public sealed class LinuxDeviceEnumeratorTests
 
     // ── AMD GPU detection ────────────────────────────────────────────────────
 
-    [Fact]
-    public async Task Amd_gpu_produces_entry_with_Cpu_provider_only()
+    [Theory]
+    [InlineData(false, new[] { ExecutionProviderKind.Cpu, ExecutionProviderKind.Vulkan })]
+    [InlineData(true, new[] { ExecutionProviderKind.Migraphx, ExecutionProviderKind.Cpu, ExecutionProviderKind.Vulkan })]
+    public async Task Amd_gpu_lists_MIGraphX_first_only_when_its_runtime_is_present(bool hasMigraphx, ExecutionProviderKind[] expected)
     {
         var sysfs = new FakeSysfsReader()
             .AddAmdGpu("0000:02:00.0");
-        var enumerator = Make(sysfs, openVinoAvailable: false);
+        var enumerator = Make(sysfs, openVinoAvailable: false, hasMigraphx: hasMigraphx);
 
         IReadOnlyList<DeviceEntry> devices = await enumerator.GetDevicesAsync();
 
         DeviceEntry gpu = Assert.Single(devices, d => d.Kind == DeviceKind.DiscreteGpu);
-        Assert.Equal([ExecutionProviderKind.Cpu], gpu.SupportedProviders);
+        Assert.Equal(expected, gpu.SupportedProviders);
+        Assert.Equal("0000:02:00.0", gpu.PciAddress);
         Assert.Equal("AMD", gpu.VendorName);
     }
 
@@ -185,10 +188,12 @@ public sealed class LinuxDeviceEnumeratorTests
     private static LinuxDeviceEnumerator Make(
         FakeSysfsReader sysfs,
         bool openVinoAvailable,
-        bool useOpenVinoCpuProxy = false) =>
+        bool useOpenVinoCpuProxy = false,
+        bool hasMigraphx = false) =>
         new(new StubOpenVinoProvider(openVinoAvailable, useOpenVinoCpuProxy),
             sysfs,
-            NullLogger<LinuxDeviceEnumerator>.Instance);
+            NullLogger<LinuxDeviceEnumerator>.Instance,
+            () => hasMigraphx);
 
     private sealed class StubOpenVinoProvider : IOpenVinoAvailabilityProvider
     {

@@ -13,6 +13,7 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
     private readonly IOpenVinoAvailabilityProvider _openVino;
     private readonly ISysfsReader _sysfs;
     private readonly ILogger<LinuxDeviceEnumerator> _logger;
+    private readonly Func<bool> _hasMigraphx;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private IReadOnlyList<DeviceEntry>? _cachedDevices;
 
@@ -20,10 +21,20 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
         IOpenVinoAvailabilityProvider openVino,
         ISysfsReader sysfs,
         ILogger<LinuxDeviceEnumerator> logger)
+        : this(openVino, sysfs, logger, static () => MigraphxOrtProbe.IsProviderListed() || LinuxMigraphxRuntimeProbe.IsRuntimePresent())
+    {
+    }
+
+    internal LinuxDeviceEnumerator(
+        IOpenVinoAvailabilityProvider openVino,
+        ISysfsReader sysfs,
+        ILogger<LinuxDeviceEnumerator> logger,
+        Func<bool> hasMigraphx)
     {
         _openVino = openVino ?? throw new ArgumentNullException(nameof(openVino));
         _sysfs = sysfs ?? throw new ArgumentNullException(nameof(sysfs));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _hasMigraphx = hasMigraphx ?? throw new ArgumentNullException(nameof(hasMigraphx));
     }
 
     public async Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default)
@@ -73,7 +84,7 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
                 {
                     LinuxPciDeviceScanner.GpuVendor.Nvidia =>
                         (DeviceKind.DiscreteGpu, "NVIDIA",
-                         (IReadOnlyList<ExecutionProviderKind>)[ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRt]),
+                         (IReadOnlyList<ExecutionProviderKind>)[ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRt, ExecutionProviderKind.Vulkan]),
 
                     LinuxPciDeviceScanner.GpuVendor.Amd =>
                         (DeviceKind.DiscreteGpu, "AMD",
@@ -81,7 +92,7 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
 
                     LinuxPciDeviceScanner.GpuVendor.Intel =>
                         (DeviceKind.IntegratedGpu, "Intel",
-                         (IReadOnlyList<ExecutionProviderKind>)[ExecutionProviderKind.OpenVino]),
+                         (IReadOnlyList<ExecutionProviderKind>)[ExecutionProviderKind.OpenVino, ExecutionProviderKind.Vulkan]),
 
                     _ =>
                         (DeviceKind.DiscreteGpu, "Unknown",
@@ -95,7 +106,8 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
                 VendorName: vendor,
                 DedicatedVramMb: (int)Math.Min(gpu.VramMb, int.MaxValue),
                 SharedMemoryMb: 0,
-                SupportedProviders: providers));
+                SupportedProviders: providers,
+                PciAddress: gpu.Address));
 
             _logger.LogDebug(
                 "Linux PCI GPU: {Address} vendor={Vendor} vram={VramMb}MB",
@@ -141,12 +153,12 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
         return entries;
     }
 
-    private static IReadOnlyList<ExecutionProviderKind> BuildAmdSupportedProviders()
+    private IReadOnlyList<ExecutionProviderKind> BuildAmdSupportedProviders()
     {
-        var providers = new List<ExecutionProviderKind> { ExecutionProviderKind.Cpu };
+        var providers = new List<ExecutionProviderKind> { ExecutionProviderKind.Cpu, ExecutionProviderKind.Vulkan };
         // With the ROCm MIGraphX runtime present, the LinML catalog's plugin EP can serve MIGraphX
         // even before it is installed; bootstrap installs or falls back to CPU.
-        if (MigraphxOrtProbe.IsProviderListed() || LinuxMigraphxRuntimeProbe.IsRuntimePresent())
+        if (_hasMigraphx())
         {
             providers.Insert(0, ExecutionProviderKind.Migraphx);
         }

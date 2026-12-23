@@ -449,7 +449,8 @@ public sealed class StemSeparationStageHandler(
 
     private static bool IsSamAudio(StemSeparationResult result) =>
         TryGetMetadataValue(result, "engine_family", out string? family) &&
-        family.Equals("sam-audio", StringComparison.OrdinalIgnoreCase);
+        (family.Equals("sam-audio", StringComparison.OrdinalIgnoreCase) ||
+         family.Equals("sam-audio-vulkan", StringComparison.OrdinalIgnoreCase));
 
     private static string StemProvenanceName(ArtifactKind kind) =>
         kind switch

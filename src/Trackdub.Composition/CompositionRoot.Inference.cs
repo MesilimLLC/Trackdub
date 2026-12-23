@@ -59,6 +59,7 @@ using Trackdub.Inference.Onnx.Dnnl;
 using Trackdub.Inference.Onnx.Chatterbox;
 using Trackdub.Inference.Onnx.CosyVoice;
 using Trackdub.Inference.Onnx.SepFormer;
+using Trackdub.Inference.Onnx.AudioCpp;
 using Trackdub.Inference.Onnx.SamAudio;
 using Trackdub.Inference.Onnx.Spleeter;
 using Trackdub.Inference.Onnx.Kokoro;
@@ -176,13 +177,28 @@ public static partial class CompositionRoot
                         .ConfigureAwait(false))
                     .NvidiaTensorRtRtxLicenseAccepted,
                 workerClient: sp.GetService<IInferenceWorkerClient>(),
-                amdGpuCatalogReadinessProbe: sp.GetRequiredService<IAmdGpuCatalogReadinessProbe>()));
-        services.TryAddSingleton<IExecutionProviderSmokeTester, OnnxExecutionProviderSmokeTester>();
+                amdGpuCatalogReadinessProbe: sp.GetRequiredService<IAmdGpuCatalogReadinessProbe>(),
+                audioCppVulkanReadinessProbe: new AudioCppVulkanReadinessProbe(AudioCppDirectory(sp))));
+        services.TryAddSingleton<OnnxExecutionProviderSmokeTester>();
+        services.TryAddSingleton<IExecutionProviderSmokeTester>(sp =>
+            new AudioCppSmokeTester(
+                sp.GetRequiredService<OnnxExecutionProviderSmokeTester>(),
+                sp.GetRequiredService<ISamAudioCppRuntime>()));
+        services.TryAddSingleton<IAudioCppVulkanHost>(sp =>
+            new AudioCppVulkanHost(AudioCppLibraryLocator.FromEnvironment(AudioCppDirectory(sp))));
+        services.TryAddSingleton<ISamAudioCppRuntime>(sp =>
+            new SamAudioCppRuntime(
+                sp.GetRequiredService<IAudioCppVulkanHost>(),
+                sp.GetService<IDeviceEnumerator>(),
+                sp.GetService<IPipelineDeviceExclusionProvider>()));
         services.TryAddSingleton<ISmokeVerdictStore>(sp =>
             new FileSmokeVerdictStore(Path.Join(
                 sp.GetRequiredService<TrackdubStoragePaths>().UserCacheRoot,
                 "smoke-verdicts.json")));
     }
+
+    private static string AudioCppDirectory(IServiceProvider sp) =>
+        Path.Join(sp.GetRequiredService<TrackdubStoragePaths>().ComponentCacheDirectory, AudioCppVulkanReadinessProbe.ComponentId);
 
     private static void AddRuntimePlanning(IServiceCollection services)
     {
@@ -252,8 +268,13 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, ParakeetTdtOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, SortFormerDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SpleeterStemSeparationEngine>());
-        // Opt-in only: planned when a request names the sam-audio alias, never by automatic ranking.
+        // The automatic choice on an NVIDIA GPU that can run it; otherwise planned only when a request names its alias.
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SamAudioStemSeparationEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SamAudioVulkanStemSeparationEngine>(sp =>
+            new SamAudioVulkanStemSeparationEngine(
+                sp.GetRequiredService<ISamAudioCppRuntime>(),
+                sp.GetRequiredService<IRuntimePlanner>(),
+                sp.GetService<IRuntimePlanningPreferences>())));
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IOverlapRescueEngineAdapter, SepFormerOverlapRescueEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, OpusMtTranslationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, MadladTranslationEngine>());

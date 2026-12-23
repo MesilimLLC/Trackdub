@@ -95,6 +95,33 @@ public sealed class SamAudioSessionLeasesTests
     }
 
     [Fact]
+    public void A_session_on_another_provider_than_the_required_one_fails_before_it_runs()
+    {
+        StubSource source = new("cpu");
+        using SamAudioSessionLeases leases = new(source.Lease, requiredProvider: "cuda");
+
+        InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => leases.Open(SamAudioGraph.Encoder));
+
+        Assert.Contains("cpu instead of cuda", error.Message, StringComparison.Ordinal);
+        AssertDisposed(source.Opened[0].Session);
+    }
+
+    [Fact]
+    public void Each_returned_lease_is_announced_before_the_next_graph_opens()
+    {
+        StubSource source = new();
+        List<int> openedWhenReleased = [];
+        SamAudioSessionLeases leases = new(source.Lease, released: () => openedWhenReleased.Add(source.Opened.Count));
+
+        leases.Open(SamAudioGraph.Encoder);
+        leases.Open(SamAudioGraph.Flow);
+        leases.Dispose();
+        leases.Dispose();
+
+        Assert.Equal([1, 2], openedWhenReleased);
+    }
+
+    [Fact]
     public void EnsureSameProvider_refuses_mixed_execution()
     {
         SamAudioSessionLeases.EnsureSameProvider(null, "cuda");
