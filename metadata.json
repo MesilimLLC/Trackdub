@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAH1TWEYGK7WMP2HX3KE7ZF5",
   "strategy": "manual-commit",
   "branch": "fix/chatterbox-trt-rtx-shapes",
-  "checkpoints_count": 8,
+  "checkpoints_count": 23,
   "files_touched": [
     "docs/audits/windows-provider-smoke-fixes-2026-12-23.md",
     "src/Trackdub.Inference.Onnx/Chatterbox/ChatterboxTrtProfiles.cs",
@@ -32,6 +32,13 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
@@ -42,15 +49,15 @@
     "api_call_count": 81
   },
   "redaction": {
-    "replacements": 575,
+    "replacements": 604,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 131,
       "credentialed_uri": 0,
-      "entropy": 874,
-      "key_context": 30,
+      "entropy": 929,
+      "key_context": 43,
       "provider_token": 0,
       "shell_stdin": 0
     }
