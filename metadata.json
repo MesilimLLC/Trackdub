@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAGXHFM6XG57NFQQRGKN86FT",
   "strategy": "manual-commit",
   "branch": "fix/chatterbox-trt-rtx-shapes",
-  "checkpoints_count": 2,
+  "checkpoints_count": 3,
   "files_touched": [
     "docs/audits/windows-fp16-conversion-2026-12-23.md",
     "docs/audits/windows-provider-smoke-fixes-2026-12-23.md",
@@ -17,25 +17,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 4,
-    "cache_creation_tokens": 2025,
-    "cache_read_tokens": 694140,
-    "output_tokens": 957,
-    "api_call_count": 2
+    "input_tokens": 16,
+    "cache_creation_tokens": 32072,
+    "cache_read_tokens": 2166008,
+    "output_tokens": 9672,
+    "api_call_count": 7
   },
   "redaction": {
-    "replacements": 78,
+    "replacements": 112,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 30,
       "credentialed_uri": 0,
-      "entropy": 91,
-      "key_context": 3,
+      "entropy": 306,
+      "key_context": 10,
       "provider_token": 0,
       "shell_stdin": 0
     }
