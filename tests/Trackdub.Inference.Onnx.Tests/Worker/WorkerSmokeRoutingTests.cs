@@ -13,6 +13,7 @@ public sealed class WorkerSmokeRoutingTests
     [Theory]
     [InlineData(RuntimeStage.Tts, "kokoro", true, 0)]
     [InlineData(RuntimeStage.Tts, "kokoro", false, 0)]
+    [InlineData(RuntimeStage.Separation, "sam-audio", true, 0)]
     [InlineData(RuntimeStage.Translation, "qwen-genai", false, 0)]
     [InlineData(RuntimeStage.Translation, "qwen-genai", true, 1)]
     public async Task Smoke_without_an_installed_worker_asks_for_it_only_for_Windows_qwen(
@@ -55,6 +56,16 @@ public sealed class WorkerSmokeRoutingTests
             throw NotInstalled();
 
         public Task<WorkerWarmResult> WarmTtsAsync(StageRuntimePlan plan, CancellationToken cancellationToken) =>
+            throw NotInstalled();
+
+        public Task<WorkerSeparationResult> SeparateAsync(
+            StemSeparationRequest request,
+            StageRuntimePlan plan,
+            IProgress<StemSeparationProgress>? progress,
+            CancellationToken cancellationToken) =>
+            throw NotInstalled();
+
+        public Task<WorkerSeparationSmokeResult> SmokeTestSeparationAsync(StageRuntimePlan plan, CancellationToken cancellationToken) =>
             throw NotInstalled();
 
         private InvalidOperationException NotInstalled()

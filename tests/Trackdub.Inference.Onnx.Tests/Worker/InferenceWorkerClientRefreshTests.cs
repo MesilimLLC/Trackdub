@@ -47,7 +47,7 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
             if message["kind"] != "hello":
                 continue
             reply = {"id": message["id"], "kind": "result", "payload": {
-                "protocolVersion": 3, "buildStamp": stamp, "onnxRuntimeVersion": "start-%d" % n,
+                "protocolVersion": 4, "buildStamp": stamp, "onnxRuntimeVersion": "start-%d" % n,
                 "cudaAvailable": False, "cudaDetail": ""}}
             body = json.dumps(reply).encode()
             out.write(struct.pack("<i", len(body)) + body)

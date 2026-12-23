@@ -7,6 +7,7 @@ using Trackdub.Inference.Onnx.Phi;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Runtime;
+using Trackdub.Inference.Onnx.SamAudio;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
@@ -72,6 +73,10 @@ var kokoroHost = new KokoroWorkerHost(() => new KokoroTtsEngine(
     new PlanSuppliedByApplication(),
     BenchmarkModelPathResolver.CreateDefault(),
     new EspeakNgPhonemizer()));
+var samAudioHost = new SamAudioWorkerHost(
+    SamAudioStemSeparationEngine.CreateForInferenceWorker,
+    new OnnxExecutionProviderSmokeTester(),
+    SamAudioOnnxSeparator.ReleaseModelAsync);
 
 async Task RespondAsync(WorkerMessage message)
 {
@@ -99,6 +104,16 @@ async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, Cancellatio
         InferenceWorkerProtocol.Translation => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
             InferenceWorkerProtocol.ToPayload(await TranslateAsync(
                 InferenceWorkerProtocol.FromPayload<WorkerTranslationRequest>(request.Payload),
+                cancellationToken).ConfigureAwait(false))),
+        InferenceWorkerProtocol.Separation => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
+            InferenceWorkerProtocol.ToPayload(await samAudioHost.SeparateAsync(
+                InferenceWorkerProtocol.FromPayload<WorkerSeparationRequest>(request.Payload),
+                new PipeProgress(progress => RespondAsync(new WorkerMessage(request.Id, InferenceWorkerProtocol.Progress,
+                    InferenceWorkerProtocol.ToPayload(progress)))),
+                cancellationToken).ConfigureAwait(false))),
+        InferenceWorkerProtocol.SeparationSmoke => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
+            InferenceWorkerProtocol.ToPayload(await samAudioHost.SmokeTestAsync(
+                InferenceWorkerProtocol.FromPayload<WorkerSeparationSmokeRequest>(request.Payload).Plan,
                 cancellationToken).ConfigureAwait(false))),
         _ => throw new NotSupportedException($"Unknown inference worker request '{request.Kind}'."),
     };
@@ -283,4 +298,13 @@ internal sealed class SuppliedTranslationPlan(StageRuntimePlan plan) : IRuntimeP
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(plan);
     }
+}
+
+/// <summary>
+/// Writes each report before the engine goes on. <see cref="Progress{T}"/> would post it to the thread pool, where it could
+/// be written after the result.
+/// </summary>
+internal sealed class PipeProgress(Func<StemSeparationProgress, Task> writeAsync) : IProgress<StemSeparationProgress>
+{
+    public void Report(StemSeparationProgress value) => writeAsync(value).GetAwaiter().GetResult();
 }

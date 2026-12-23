@@ -129,3 +129,23 @@ payload, excluding model execution, the round trip improved from 6340.3-7099.7 u
 (15.6-17.5x) and managed client allocation fell from 2086.2 KiB to 268.5 KiB. The remaining
 allocation is close to the unavoidable returned WAV byte array. Evidence:
 `docs/benchmarks/runtime-async-compiler-mode.md`.
+
+## Amendment (2026-12-22): protocol v4, SAM-Audio separation in the worker
+
+The worker also hosts SAM-Audio small (ONNX, engine family `sam-audio`) on CUDA, because Windows
+ML's ONNX Runtime has no CUDA provider and a CPU run takes many times the audio's length. CUDA
+plans for it go to the worker whenever the application process does not list CUDA itself, so it
+is the choice both when a request names `sam-audio` and in the automatic choice on an NVIDIA GPU
+with enough memory. Without a usable worker, CUDA is not offered to the family.
+
+- **Files stay out of the pipe.** `separation.run` carries the source and stem paths. The worker
+  reads and writes the files and returns only the result metadata.
+- **Progress.** The worker sends `progress` messages with the request's id before its result.
+- **Cancellation waits.** A cancelled separation returns only after the worker stopped, so the
+  caller can delete the output directory. A worker that does not stop within 15 s is killed.
+- **Smoke test.** `separation.smoke` runs the flow graph once in the worker.
+- **No silent CPU run.** In the worker a graph whose session lands on another provider fails.
+- **GPU memory.** The worker holds one graph at a time and unloads each when its pass ends, so
+  nothing of SAM-Audio stays loaded between requests. While it runs, the application reserves
+  4.5 GB in its own session pool, which evicts idle models to make room. If the pool cannot free
+  that within 10 s, the worker runs in what is free.
