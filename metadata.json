@@ -3,8 +3,18 @@
   "checkpoint_id": "01MAJEPJXX6RMXVGTM1D50C92D",
   "strategy": "manual-commit",
   "branch": "docs/fp16-rebuild-results",
-  "checkpoints_count": 9,
-  "files_touched": null,
+  "checkpoints_count": 10,
+  "files_touched": [
+    "docker/poc-server-quality-preset.json",
+    "docker/poc-server-zh-preset.json",
+    "docs/audits/evidence/windows-fp16-conversion-2026-12-23/fp16-rebuild.json",
+    "docs/audits/evidence/windows-fp16-conversion-2026-12-23/repair_qwen_vocoder.py",
+    "docs/audits/windows-fp16-conversion-2026-12-23.md",
+    "docs/legal/THIRD_PARTY_NOTICES.md",
+    "docs/legal/legal.md",
+    "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json",
+    "tools/ci/hashes-qwen3-tts-12hz-1-7b-customvoice-onnx.json"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,18 +29,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 26843,
+    "cache_read_tokens": 4092780,
+    "output_tokens": 7779,
+    "api_call_count": 11
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 855,
     "layers": {
-      "betterleaks": 14,
+      "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 78,
+      "credential_value": 144,
       "credentialed_uri": 0,
-      "entropy": 376,
-      "key_context": 0,
+      "entropy": 786,
+      "key_context": 41,
       "provider_token": 0,
       "shell_stdin": 0
     }
