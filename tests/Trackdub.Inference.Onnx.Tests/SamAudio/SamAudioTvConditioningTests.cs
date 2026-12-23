@@ -19,6 +19,18 @@ public sealed class SamAudioTvConditioningTests
         Assert.Equal(new float[] { 1, 2, 2, 3 }, aligned.AsSpan(aligned.Length - 4).ToArray());
     }
 
+    [Theory]
+    [InlineData(0, 1f)]
+    [InlineData(24000, 1f)]
+    [InlineData(48000, 3f)]
+    public void AlignVideo_uses_the_first_duplicate_without_hiding_later_timestamps(int sample, float expected)
+    {
+        var conditioning = new SamAudioTvConditioning(new SamAudioPrompt([0], 1, 1), [1], [0d, 0d, 1d],
+            Enumerable.Range(1, 3).Select(value => Enumerable.Repeat((float)value, SamAudioTvConditioning.VideoChannels).ToArray()).ToArray());
+
+        Assert.All(conditioning.AlignVideo(sample, 1), value => Assert.Equal(expected, value));
+    }
+
     [Fact]
     public void Exported_graphs_accept_track_and_optional_text_through_the_csharp_runner()
     {

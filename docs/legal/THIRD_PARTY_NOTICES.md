@@ -224,7 +224,16 @@ Each entry should include:
 - attribution required? yes
 - notes: Runs SAM-Audio separation on Vulkan GPUs. The archive statically or dynamically includes ggml and other components under their own licenses; review those before Trackdub ships or downloads the archive itself.
 
-## Bundled inference models (GGUF, run by audio.cpp)
+## Bundled inference models (SAM-Audio)
+
+### tonythethompson/sam-audio-small-tv-onnx
+
+- name: SAM-Audio Small TV, FP32 ONNX export
+- version / revision: export `a59ae1adc45df4d93d4ad38c7706574702897e3e` from Meta checkpoint `afc58d67609fee0086b9c032d91b7db8ebec1aa7`
+- source URLs: [pinned export](https://huggingface.co/tonythethompson/sam-audio-small-tv-onnx/tree/a59ae1adc45df4d93d4ad38c7706574702897e3e), [Meta checkpoint](https://huggingface.co/facebook/sam-audio-small-tv), [Meta PE-Core](https://github.com/facebookresearch/perception_models/tree/main/apps/pe)
+- license: Meta SAM License for SAM-Audio, Apache-2.0 for the T5 text encoder and PE-Core vision encoder. The export supplies the SAM and Apache-2.0 license texts as `LICENSE` and `LICENSE-T5`.
+- attribution required? yes
+- notes: The export preserves the upstream text and masked-video conditioning. Trackdub checks each downloaded file against its pinned hash.
 
 ### audio-cpp/SAM-Audio-GGUF (SAM-Audio separation on Vulkan)
 

@@ -70,13 +70,15 @@ internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] Attent
         }
 
         int nearest = 0;
+        int next = NextDistinctTimestamp(nearest);
         for (int frame = 0; frame < frames; frame++)
         {
             double seconds = (startSample + ((long)frame * SamAudioModelConstants.HopLength)) / (double)SamAudioModelConstants.SampleRate;
-            while (nearest + 1 < Timestamps.Length &&
-                   Math.Abs(Timestamps[nearest + 1] - seconds) < Math.Abs(Timestamps[nearest] - seconds))
+            while (next < Timestamps.Length &&
+                   Math.Abs(Timestamps[next] - seconds) < Math.Abs(Timestamps[nearest] - seconds))
             {
-                nearest++;
+                nearest = next;
+                next = NextDistinctTimestamp(nearest);
             }
 
             for (int channel = 0; channel < VideoChannels; channel++)
@@ -86,6 +88,18 @@ internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] Attent
         }
 
         return video;
+    }
+
+    // Keep the first embedding at a timestamp and compare it with the next distinct time.
+    private int NextDistinctTimestamp(int index)
+    {
+        int next = index + 1;
+        while (next < Timestamps.Length && Timestamps[next] == Timestamps[index])
+        {
+            next++;
+        }
+
+        return next;
     }
 
     private static float[] Run(InferenceSession session, CancellationToken cancellationToken, params NamedOnnxValue[] inputs)

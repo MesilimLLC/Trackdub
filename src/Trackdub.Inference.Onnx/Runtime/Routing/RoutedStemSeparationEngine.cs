@@ -41,7 +41,7 @@ public sealed class RoutedStemSeparationEngine(IRuntimePlanner runtimePlanner,
             new StageRuntimePlanningRequest(
                 RuntimeStage.Separation,
                 request.PreferredModelAlias,
-                RequirePreferredModelAlias: string.Equals(request.PreferredModelAlias, "sam-audio-small-tv-onnx", StringComparison.OrdinalIgnoreCase),
+                RequirePreferredModelAlias: IsSmallTvSelection(request.PreferredModelAlias),
                 PreferredExecutionProvider: ExecutionProviderRequest.ParsePreferredExecutionProvider(
                     request.PreferredExecutionProvider,
                     request.RequirePreferredExecutionProvider),
@@ -51,13 +51,19 @@ public sealed class RoutedStemSeparationEngine(IRuntimePlanner runtimePlanner,
             cancellationToken).ConfigureAwait(false);
 
         StageRuntimePlan plan = await runtimePlanner.PlanAsync(planningRequest, cancellationToken).ConfigureAwait(false);
-        if (request.Prompt is not null && !string.Equals(plan.ModelId,
-            "tonythethompson/sam-audio-small-tv-onnx", StringComparison.OrdinalIgnoreCase))
+        if (request.Prompt is not null && plan.IsRunnable() && !IsSmallTvSelection(plan.ModelId ?? plan.ModelAlias))
         {
             throw new InvalidOperationException("The selected separation model does not support custom prompts. Select SAM-Audio Small TV.");
         }
 
         IStemSeparationEngineAdapter adapter = InferenceEngineAdapterSelector.SelectForPlan(RuntimeStage.Separation, plan, adapters);
         return (adapter, plan);
+    }
+
+    private static bool IsSmallTvSelection(string? selection)
+    {
+        string? normalized = selection?.Trim();
+        return string.Equals(normalized, "sam-audio-small-tv-onnx", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(normalized, "tonythethompson/sam-audio-small-tv-onnx", StringComparison.OrdinalIgnoreCase);
     }
 }
