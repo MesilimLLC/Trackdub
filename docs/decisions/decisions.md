@@ -173,7 +173,7 @@ On Windows, Trackdub treats **Windows ML as the ONNX integration surface**, not 
 
 4. **DirectML as legacy GPU fallback** — `ExecutionProviderKind.DirectMl` uses the Windows ML **packaged DirectML route** (`WindowsMlProviderRegistrationRoute.PackagedDirectMl`). It is a supported compatibility fallback when catalog/plugin/vendor EPs are unavailable or fail smoke tests—not the primary forward acceleration strategy.
 
-5. **Explicit selection and gates** — Runtime routing stays **manifest-driven, stage-scoped, and smoke-test verified** per model/provider pair. Provider registration does not imply model readiness. Per-model allowed-provider lists (for example Kokoro CPU-only) remain authoritative.
+5. **Explicit selection and gates** — Runtime routing stays **manifest-driven, stage-scoped, and smoke-test verified** per model/provider pair. Provider registration does not imply model readiness. Per-model allowed-provider lists (for example Kokoro CUDA-or-CPU, with Windows CUDA in the inference worker per ADR-0017) remain authoritative.
 
 6. **User-visible honesty** — Discovery messages, Model Manager hints, and hardware override labels should describe TRT RTX as a plugin route, Windows ML catalog EPs as catalog routes, and DirectML as legacy GPU fallback where shown explicitly.
 

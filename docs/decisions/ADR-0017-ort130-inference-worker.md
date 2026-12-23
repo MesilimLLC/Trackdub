@@ -1,6 +1,7 @@
 # ADR-0017: Out-of-process ORT 1.30 inference worker on Windows
 
-- Status: Proposed (amended 2026-10-09: GenAI runs in-process on Windows ML 2.4; see Amendment)
+- Status: Accepted and implemented (amended 2026-10-09: GenAI runs in-process on Windows ML 2.4; see Amendment. Amended 2026-12-22: current versions and hosted families below)
+- Amendment 2026-12-22: the worker now hosts Kokoro TTS and qwen-genai CUDA translation. Current pins are stock ORT 1.32.0 and GenAI 0.20.0 in the worker, Windows ML ORT 1.30.1 in the application process (`Directory.Packages.props`). Version numbers in the context and decision sections below are the 2026-10-08 record, not current pins.
 - Date: 2026-10-08
 - Decided by: Tony, 2026-10-08 (choice of "split GenAI out of process" over downgrading GenAI or
   dropping DirectML)
@@ -76,6 +77,8 @@ Negative:
   and keeps Kokoro on the CPU.
 
 ## Amendment (2026-10-09): GenAI moves to Windows ML, not to the worker
+
+> Partly superseded by the 2026-12-22 amendment above: the worker now also hosts `qwen-genai` CUDA translation.
 
 A Microsoft-supported route removes the GenAI half of the conflict. ORT GenAI ships a Windows ML
 flavor, `Microsoft.ML.OnnxRuntimeGenAI.WinML` (same 0.17.1 release; it depends on
