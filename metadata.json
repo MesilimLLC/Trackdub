@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAHKYR218S4EJ5V70JVN9F4G",
   "strategy": "manual-commit",
   "branch": "fix/chatterbox-trt-rtx-shapes",
-  "checkpoints_count": 14,
+  "checkpoints_count": 15,
   "files_touched": [
     "docs/audits/evidence/windows-fp16-conversion-2026-12-23/convert.py",
     "docs/audits/evidence/windows-fp16-conversion-2026-12-23/provider-fix-speech.json",
@@ -38,25 +38,32 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 102,
-    "cache_creation_tokens": 494763,
-    "cache_read_tokens": 13857467,
-    "output_tokens": 51417,
-    "api_call_count": 49
+    "input_tokens": 104,
+    "cache_creation_tokens": 677787,
+    "cache_read_tokens": 13920819,
+    "output_tokens": 52016,
+    "api_call_count": 50
   },
   "redaction": {
-    "replacements": 847,
+    "replacements": 1263,
     "layers": {
       "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 138,
+      "credential_value": 276,
       "credentialed_uri": 0,
-      "entropy": 1009,
-      "key_context": 41,
+      "entropy": 1504,
+      "key_context": 58,
       "provider_token": 0,
       "shell_stdin": 0
     }
