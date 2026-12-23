@@ -207,10 +207,12 @@ internal static class FfmpegSequenceRenderCommandBuilder
             : index;
         string start = FormatNumber(placement.SourceInSeconds);
         string end = FormatNumber(placement.SourceOutSeconds);
-        string filters =
-            $"asetpts=PTS-STARTPTS,atrim=start={start}:end={end},asetpts=PTS-STARTPTS,aresample=48000," +
-            "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo";
-        return $"[{audioInputIndex}:a:0]{filters}[a{index}]";
+        string trimAndRebase = $"atrim=start={start}:end={end},asetpts=PTS-STARTPTS";
+        // Fill any leading silence on the source timeline before cutting the original audio.
+        string filters = plan.AudioMode is SequenceExportAudioMode.OriginalSource
+            ? $"aresample=48000:first_pts=0,{trimAndRebase}"
+            : $"asetpts=PTS-STARTPTS,{trimAndRebase},aresample=48000";
+        return $"[{audioInputIndex}:a:0]{filters},aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo[a{index}]";
     }
 
     private static string BuildConcatenationFilter(SequenceExportPlan plan)
