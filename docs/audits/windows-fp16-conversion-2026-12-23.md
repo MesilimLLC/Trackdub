@@ -149,9 +149,14 @@ undefined behavior. The original graph makes no asynchronous allocations on the
 default stream.
 
 The launches come from `tensorrt_rtx_1_8.dll`, not from Trackdub code. This points
-to a defect in the TensorRT RTX runtime's FP16 convolution setup. It has not been
-confirmed by NVIDIA, and the Compute Sanitizer 2026.4.0 release notes were not
-checked for a related known issue.
+to a defect in the TensorRT RTX runtime's FP16 convolution setup.
+
+The defect was reported to NVIDIA as
+[NVIDIA/TensorRT-RTX-EP-ABI#19](https://github.com/NVIDIA/TensorRT-RTX-EP-ABI/issues/19).
+The [report](nvidia-trt-rtx-fp16-conv-report-2026-12-23.md) reproduces it with a single FP16
+convolution and a standalone program that contains no Trackdub code. NVIDIA had not
+confirmed it when this audit was updated, and the Compute Sanitizer 2026.4.0 release
+notes were not checked for a related known issue.
 
 No wrong output was observed. In the trace, each buffer reused memory last freed
 on the stream that then wrote to it. That probably explains the correct results,
@@ -173,7 +178,8 @@ the allocation-order check disabled, FP16 passed with 0 errors.
 
 The second-inference failure affects both graphs and also occurs without the
 sanitizer. Memcheck shows `cudaMalloc` being called during stream capture, which
-CUDA does not permit. **Passes in the synchronous-allocator table above cover one
+CUDA does not permit. The NVIDIA report mentions this failure, but it has not been
+filed separately. **Passes in the synchronous-allocator table above cover one
 inference each**, and that allocator avoids the allocation-order defect. 2D106 was
 therefore [retested with the default allocator](#2d106-with-the-default-allocator).
 
