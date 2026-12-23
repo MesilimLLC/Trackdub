@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAJ6CSKPZX3P3E50ZGZTYNBK",
   "strategy": "manual-commit",
   "branch": "feat/sam-audio-small-tv",
-  "checkpoints_count": 10,
+  "checkpoints_count": 18,
   "files_touched": null,
   "sessions": [
     {
@@ -26,25 +26,32 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 4,
-    "cache_creation_tokens": 10947,
-    "cache_read_tokens": 463952,
-    "output_tokens": 3800,
-    "api_call_count": 2
+    "input_tokens": 8,
+    "cache_creation_tokens": 21857,
+    "cache_read_tokens": 1165134,
+    "output_tokens": 6111,
+    "api_call_count": 4
   },
   "redaction": {
-    "replacements": 802,
+    "replacements": 1256,
     "layers": {
       "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 138,
+      "credential_value": 293,
       "credentialed_uri": 0,
-      "entropy": 747,
-      "key_context": 33,
+      "entropy": 1289,
+      "key_context": 56,
       "provider_token": 0,
       "shell_stdin": 0
     }
