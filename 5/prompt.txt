@@ -1,0 +1,27 @@
+Background (from the session that started this one):
+Trackdub-gated is the desktop repo that pins the core repo as the read-only submodule `external/Trackdub`. Its repin skill lists commands to verify a pin bump. Two of the core commands no longer work, found while repinning core to `c435365c` on Windows.
+
+Task:
+Work in the Trackdub-gated repository (`D:/Dev/Trackdub_Workspace/Trackdub-gated`), not the core checkout: if your worktree is in core, make your own worktree of Trackdub-gated from its `origin/main` first.
+
+Update `.agents/skills/repin-core-submodule/SKILL.md`, Step 4, core commands:
+1. `dotnet test ... -m:1` fails: core uses xunit v3 on Microsoft.Testing.Platform, so every test app exits with code 5, "Unknown option '--m'", zero tests run. What worked: from inside `external/Trackdub` (so its `global.json` applies), `dotnet test --solution Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1`.
+2. `verify-manifest-hashes.py` with no arguments exits 2 asking for a selector. Core CI (`.github/workflows/model-audit.yml`) uses `--structural --all-audited`.
+
+Also check the process docs the skill references (`.opencode/context/processes/submodule-pin-bump.md`) and any copy of this skill under other agent folders for the same two commands. Do not edit anything under `external/Trackdub`. Done when the documented commands run as written; report what you changed and ask before opening a PR.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_e054c994-a74f-4da3-b348-6a3f8ea5912f
+
+---
+
+<task-notification>
+<task-id>bl9o8csoe</task-id>
+<tool-use-id>toolu_01TysX74k5tMidbmA4QxLgtX</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\0113359587ea5394\b0d24d25-5e0c-44dd-a051-7a90639f7583\tasks\bl9o8csoe.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the core verification block as documented" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Open the PR
