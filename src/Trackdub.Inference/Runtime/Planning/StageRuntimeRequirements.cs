@@ -91,6 +91,25 @@ internal static class StageRuntimeRequirementsCatalog
         IReadOnlyList<ExecutionProviderKind> providers) =>
         [ExecutionProviderKind.DirectMl, .. providers.Where(static p => p != ExecutionProviderKind.DirectMl)];
 
+    // Unlike PreferDirectMl this leaves every other provider where it was, so vendor routes and
+    // CUDA still outrank DirectML.
+    internal static IReadOnlyList<ExecutionProviderKind> TensorRtAfterDirectMl(
+        IReadOnlyList<ExecutionProviderKind> providers)
+    {
+        List<ExecutionProviderKind> ordered = [.. WithoutTensorRtFamilies(providers)];
+        int directMlIndex = ordered.IndexOf(ExecutionProviderKind.DirectMl);
+        if (directMlIndex < 0)
+        {
+            throw new InvalidOperationException(
+                $"{nameof(TensorRtAfterDirectMl)} requires {nameof(ExecutionProviderKind.DirectMl)} in the provider list.");
+        }
+
+        ordered.InsertRange(
+            directMlIndex + 1,
+            providers.Where(static p => p is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt));
+        return ordered;
+    }
+
     public static IReadOnlyDictionary<RuntimeStage, StageRuntimeRequirements> All { get; } =
         new Dictionary<RuntimeStage, StageRuntimeRequirements>
         {
@@ -217,6 +236,12 @@ internal static class StageRuntimeRequirementsCatalog
                 DefaultOnnxStageAllowedProviders,
                 ["default"],
                 ["default"],
+                // TensorRT RTX cannot build this graph, so trying it first only costs a failed
+                // session. It stays allowed so an explicit pin can retest it.
+                new Dictionary<string, IReadOnlyList<ExecutionProviderKind>>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["sepformer"] = TensorRtAfterDirectMl(DefaultOnnxStageAllowedProviders),
+                },
                 AllowedEngineFamilies: ["sepformer"]),
             [RuntimeStage.SpeechEnhancement] = new(
                 RuntimeStage.SpeechEnhancement,
@@ -249,6 +274,9 @@ internal static class StageRuntimeRequirementsCatalog
                     ["kokoro"] = [ExecutionProviderKind.Cuda, ExecutionProviderKind.Cpu],
                     ["chatterbox"] = WithoutTensorRtFamilies(DefaultOnnxStageAllowedProviders),
                     ["qwen3-tts"] = WithoutTensorRtFamilies(DefaultOnnxStageAllowedProviders),
+                    // On Windows the TensorRT RTX bundle smoke ended on CPU after minutes of
+                    // engine building; DirectML passes. RTX stays reachable by explicit pin.
+                    ["cosyvoice"] = TensorRtAfterDirectMl(DefaultOnnxStageAllowedProviders),
                 },
                 AllowedEngineFamilies: ["kokoro", "chatterbox", "cosyvoice", "qwen3-tts"]),
             [RuntimeStage.LipSync] = new(

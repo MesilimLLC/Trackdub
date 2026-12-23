@@ -35,7 +35,8 @@ internal static class TensorRtRtxPluginLocator
         directoryExists ??= Directory.Exists;
         fileExists ??= File.Exists;
 
-        if (!string.IsNullOrWhiteSpace(explicitPluginDirectory))
+        if (!string.IsNullOrWhiteSpace(explicitPluginDirectory) &&
+            !TensorRtRtxProviderConstants.IsOtherVersionManagedInstallDirectory(explicitPluginDirectory, defaultInstallDirectory))
         {
             TensorRtRtxPluginResolution explicitResolution = ValidateCandidate(
                 explicitPluginDirectory,
@@ -54,7 +55,8 @@ internal static class TensorRtRtxPluginLocator
         }
 
         string? environmentDirectory = getEnvironmentVariable(TensorRtRtxProviderConstants.PluginDirectoryEnvironmentVariable);
-        if (!string.IsNullOrWhiteSpace(environmentDirectory))
+        if (!string.IsNullOrWhiteSpace(environmentDirectory) &&
+            !TensorRtRtxProviderConstants.IsOtherVersionManagedInstallDirectory(environmentDirectory, defaultInstallDirectory))
         {
             // Same staleness rule: tools/dev/Fetch-TrtRtxEp.ps1 prints the managed install directory
             // for this variable, so a persisted value outlives the pin it was set for.

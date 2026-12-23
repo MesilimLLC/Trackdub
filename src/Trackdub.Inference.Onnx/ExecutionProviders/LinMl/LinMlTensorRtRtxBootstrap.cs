@@ -3,6 +3,7 @@ using LinML.Catalog;
 using LinML.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.TensorRtRtx;
+using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Onnx.ExecutionProviders.LinMl;
 
@@ -51,20 +52,50 @@ internal sealed class LinMlTensorRtRtxBootstrap : ITensorRtRtxProviderBootstrap
 
     public static LinMlTensorRtRtxBootstrap Create(
         Func<CancellationToken, ValueTask<string?>> explicitPluginDirectory,
-        Func<CancellationToken, ValueTask<bool>> isLicenseAccepted)
+        Func<CancellationToken, ValueTask<bool>> isLicenseAccepted,
+        Func<CancellationToken, ValueTask<string?>>? managedInstallDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(explicitPluginDirectory);
 
+        Func<CancellationToken, ValueTask<string?>> overrideDirectory = PinnedOverrideDirectory(
+            explicitPluginDirectory,
+            managedInstallDirectory,
+            Environment.GetEnvironmentVariable);
+
         return new LinMlTensorRtRtxBootstrap(
             ExecutionProviderCatalog.GetDefault(),
-            new TensorRtRtxPluginService(explicitPluginDirectory, static _ => ValueTask.FromResult<string?>(null)),
-            explicitPluginDirectory,
+            new TensorRtRtxPluginService(overrideDirectory, static _ => ValueTask.FromResult<string?>(null)),
+            overrideDirectory,
             isLicenseAccepted,
             LinuxNvidiaHardwareGate.Evaluate,
-            static explicitDirectory => TensorRtRtxPluginLocator.Resolve(explicitDirectory).Succeeded,
+            static directory => !string.IsNullOrWhiteSpace(directory)
+                && TensorRtRtxPluginLocator.Resolve(directory).Succeeded,
             LinMlWsl2TensorRtRtxPlugin.CreateDefault(),
             TensorRtRtxOrtProbe.IsPluginProviderListed);
     }
+
+    /// <summary>
+    /// The setting's directory, else the environment variable's, skipping managed bundles of a version
+    /// other than the pin. <paramref name="managedInstallDirectory"/> only names the pin: LinML, not that
+    /// directory, supplies the plugin when neither override applies.
+    /// </summary>
+    internal static Func<CancellationToken, ValueTask<string?>> PinnedOverrideDirectory(
+        Func<CancellationToken, ValueTask<string?>> explicitPluginDirectory,
+        Func<CancellationToken, ValueTask<string?>>? managedInstallDirectory,
+        Func<string, string?> getEnvironmentVariable) =>
+        async cancellationToken =>
+        {
+            string? pin = managedInstallDirectory is null
+                ? null
+                : await managedInstallDirectory(cancellationToken).ConfigureAwait(false);
+            string?[] candidates =
+            [
+                await explicitPluginDirectory(cancellationToken).ConfigureAwait(false),
+                getEnvironmentVariable(TensorRtRtxProviderConstants.PluginDirectoryEnvironmentVariable),
+            ];
+            return candidates.FirstOrDefault(directory => !string.IsNullOrWhiteSpace(directory)
+                && !TensorRtRtxProviderConstants.IsOtherVersionManagedInstallDirectory(directory, pin));
+        };
 
     public async Task<TensorRtRtxBootstrapResult> EnsureRegisteredAsync(
         bool allowProviderDownloads,

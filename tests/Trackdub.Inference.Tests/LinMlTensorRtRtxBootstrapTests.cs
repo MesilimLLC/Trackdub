@@ -5,6 +5,7 @@ using Microsoft.ML.OnnxRuntime;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.ExecutionProviders.LinMl;
 using Trackdub.Inference.Onnx.TensorRtRtx;
+using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Tests;
 
@@ -14,6 +15,31 @@ public sealed class LinMlTensorRtRtxBootstrapTests : IDisposable
 {
     // Leave no mark behind for tests that run later in this process.
     public void Dispose() => LinMlTensorRtRtxRegistrationRecord.Reset();
+
+    [Theory]
+    [InlineData("stale", null, null)]
+    [InlineData("stale", "stale", null)]
+    [InlineData("stale", "custom", "custom")]
+    [InlineData("custom", "stale", "custom")]
+    [InlineData(null, "custom", "custom")]
+    public async Task Overrides_never_name_a_superseded_managed_bundle(string? setting, string? variable, string? expected)
+    {
+        string root = Path.GetFullPath(Path.Join(Path.GetTempPath(), "trackdub-pin", "Providers", "trt-rtx"));
+        string Bundle(string name) => Path.Join(root, name, "cu13", "linux-x64");
+        string? Chosen(string? kind) => kind switch
+        {
+            "stale" => Bundle("0.3.0"),
+            "custom" => "/opt/my-trt-rtx",
+            _ => null
+        };
+
+        Func<CancellationToken, ValueTask<string?>> resolve = LinMlTensorRtRtxBootstrap.PinnedOverrideDirectory(
+            _ => ValueTask.FromResult(Chosen(setting)),
+            _ => ValueTask.FromResult<string?>(Bundle(TensorRtRtxProviderConstants.BundledVersion)),
+            _ => Chosen(variable));
+
+        Assert.Equal(Chosen(expected), await resolve(CancellationToken.None));
+    }
 
     [Fact]
     public async Task Without_an_nvidia_driver_the_catalog_is_never_touched()

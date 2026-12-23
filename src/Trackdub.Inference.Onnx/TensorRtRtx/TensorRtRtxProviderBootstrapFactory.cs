@@ -53,7 +53,8 @@ public static class TensorRtRtxProviderBootstrapFactory
         {
             return LinMlTensorRtRtxBootstrap.Create(
                 explicitPluginDirectoryProvider,
-                isLicenseAccepted ?? (static _ => ValueTask.FromResult(false)));
+                isLicenseAccepted ?? (static _ => ValueTask.FromResult(false)),
+                defaultInstallDirectoryProvider);
         }
 #endif
 
