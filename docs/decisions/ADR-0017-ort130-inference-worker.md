@@ -146,5 +146,6 @@ with enough memory. Without a usable worker, CUDA is not offered to the family.
 - **Smoke test.** `separation.smoke` runs the flow graph once in the worker.
 - **No silent CPU run.** In the worker a graph whose session lands on another provider fails.
 - **GPU memory.** The worker holds one graph at a time and unloads each when its pass ends, so
-  nothing of SAM-Audio stays loaded between requests. While it runs, the application reserves the
-  same amount in its own session pool, which evicts idle models to make room.
+  nothing of SAM-Audio stays loaded between requests. While it runs, the application reserves
+  4.5 GB in its own session pool, which evicts idle models to make room. If the pool cannot free
+  that within 10 s, the worker runs in what is free.
