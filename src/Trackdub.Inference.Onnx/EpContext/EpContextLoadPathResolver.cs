@@ -94,8 +94,13 @@ internal static class EpContextLoadPathResolver
     /// <summary>Identity of the options an engine for <paramref name="sourceModelPath"/> is built with.</summary>
     public static string BuildCompileOptionsIdentity(
         string sourceModelPath,
-        IReadOnlyDictionary<string, string> effectiveTrtOptions) =>
-        EpContextArtifact.BuildCompileOptionsIdentity(
+        IReadOnlyDictionary<string, string> effectiveTrtOptions)
+    {
+        string identity = EpContextArtifact.BuildCompileOptionsIdentity(
             effectiveTrtOptions,
             EpContextArtifact.ShouldEmbedEpContext(sourceModelPath));
+        return Chatterbox.ChatterboxTrtProfiles.IsConditionalDecoder(sourceModelPath)
+            ? identity + "\n" + Chatterbox.ChatterboxTrtProfiles.SessionIdentity
+            : identity;
+    }
 }

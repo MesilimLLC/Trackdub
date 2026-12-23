@@ -1,0 +1,39 @@
+{
+  "arguments": [
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tdp-miss-60d24d7d\\322020fe\\models",
+    "--model",
+    "tts-qwen-1.7b-base"
+  ],
+  "phase": "cold",
+  "startedAtUnixNs": 1797996609400116600,
+  "elapsedSeconds": 1.489,
+  "exitCode": 2,
+  "report": {
+    "ready": true,
+    "scope": "trt-rtx-smoke",
+    "blocker": null,
+    "detail": null,
+    "attempted": 1,
+    "passed": 0,
+    "failed": 1,
+    "skipped": 0,
+    "targets": [
+      {
+        "label": "tts-qwen-1.7b-base",
+        "modelReference": "tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX",
+        "status": "failed",
+        "detail": "'qwen3-tts' needs ~10938 MB, which exceeds the accelerator device 0 admission budget of 8957 MB."
+      }
+    ]
+  },
+  "cacheBefore": {},
+  "cacheAfter": {},
+  "epContextsBefore": {},
+  "epContextsAfter": {},
+  "graphs": []
+}

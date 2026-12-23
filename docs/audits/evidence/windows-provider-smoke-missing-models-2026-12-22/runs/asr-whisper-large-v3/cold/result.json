@@ -1,0 +1,353 @@
+{
+  "arguments": [
+    "D:\\Dev\\td-win-ep-placement-60d24d7d\\src\\Trackdub.Cli\\bin\\Release\\net11.0-windows10.0.19041.0\\Trackdub.Cli.exe",
+    "providers",
+    "trt-rtx",
+    "smoke",
+    "--model-directory",
+    "D:\\Temp\\tdp-miss-60d24d7d\\aefbf2f6\\models",
+    "--model",
+    "asr-whisper-large-v3"
+  ],
+  "phase": "cold",
+  "startedAtUnixNs": 1797995975921382300,
+  "elapsedSeconds": 116.138,
+  "exitCode": 2,
+  "report": {
+    "ready": true,
+    "scope": "trt-rtx-smoke",
+    "blocker": null,
+    "detail": null,
+    "attempted": 2,
+    "passed": 0,
+    "failed": 2,
+    "skipped": 0,
+    "targets": [
+      {
+        "label": "asr-whisper-large-v3",
+        "modelReference": "openai/whisper-large-v3",
+        "status": "failed",
+        "detail": "Bundled GenAI exports are excluded from NvTensorRtRtx: the NvTensorRtRtx device terminated the host process in isolated retests (GenAI 0.17.1, ORT 1.31). This is an approved-export guard, not a provider-wide ban. Use cpu or cuda until a TensorRT-targeted GenAI export is retested."
+      },
+      {
+        "label": "asr-whisper-large-v3-onnx",
+        "modelReference": "Xenova/whisper-large-v3",
+        "status": "failed",
+        "detail": "[ErrorCode:RuntimeException] Non-zero status code returned while running NvTensorRTRTXExecutionProvider_7858266447224861056_0 node. Name:'NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_7858266447224861056_0_0' Status Message: CUDA failure 2: out of memory ; GPU=0 ; hostname=? ; file=U:\\AI-Assistant\\release-related\\1D-Release\\TensorRT-RTX-EP-ABI\\src\\tensorrt_rtx_allocator.cc ; line=198 ; expr=cudaMalloc((void**)&p, size); "
+      }
+    ]
+  },
+  "cacheBefore": {},
+  "cacheAfter": {},
+  "epContextsBefore": {},
+  "epContextsAfter": {
+    "Xenova\\whisper-large-v3\\onnx\\decoder_model.epc.onnx": [
+      24497,
+      1797996079141376900
+    ],
+    "Xenova\\whisper-large-v3\\onnx\\decoder_model.epc.onnx.publish.lock": [
+      0,
+      1797996079152677600
+    ],
+    "Xenova\\whisper-large-v3\\onnx\\decoder_model.epc.stamp.json": [
+      1453,
+      1797996084404396200
+    ],
+    "Xenova\\whisper-large-v3\\onnx\\encoder_model.epc.onnx": [
+      3965,
+      1797996035892480900
+    ],
+    "Xenova\\whisper-large-v3\\onnx\\encoder_model.epc.onnx.publish.lock": [
+      0,
+      1797996035909486800
+    ],
+    "Xenova\\whisper-large-v3\\onnx\\encoder_model.epc.stamp.json": [
+      1382,
+      1797996039925480100
+    ]
+  },
+  "graphs": [
+    {
+      "ModelPath": "D:\\Temp\\tdp-miss-60d24d7d\\aefbf2f6\\models\\Xenova\\whisper-large-v3\\onnx\\encoder_model.onnx",
+      "LoadPath": "D:\\Temp\\tdp-miss-60d24d7d\\aefbf2f6\\models\\Xenova\\whisper-large-v3\\onnx\\encoder_model.onnx",
+      "RequestedSessionProvider": "TensorRTRtx",
+      "ProcessId": 33584,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "61185eed32304a03a0c82cab7ae2123a_2026-12-22_19-20-06_178.json",
+          "providers": {
+            "NvTensorRTRTXExecutionProvider": {
+              "eventCount": 1,
+              "ortDurationUs": 7197179,
+              "nodes": {
+                "NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_7858266447224861056_0_0": "NvTensorRTRTXExecutionProvider_7858266447224861056_0"
+              }
+            }
+          },
+          "exampleShapes": {
+            "NvTensorRTRTXExecutionProvider_NvTensorRTRTXExecutionProvider_7858266447224861056_0_0": {
+              "input_type_shape": [
+                {
+                  "float": [
+                    1,
+                    128,
+                    3000
+                  ]
+                }
+              ],
+              "output_type_shape": [
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                },
+                {
+                  "float": [
+                    1,
+                    20,
+                    1500,
+                    1500
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "ModelPath": "D:\\Temp\\tdp-miss-60d24d7d\\aefbf2f6\\models\\Xenova\\whisper-large-v3\\onnx\\decoder_model.onnx",
+      "LoadPath": "D:\\Temp\\tdp-miss-60d24d7d\\aefbf2f6\\models\\Xenova\\whisper-large-v3\\onnx\\decoder_model.onnx",
+      "RequestedSessionProvider": "TensorRTRtx",
+      "ProcessId": 33584,
+      "OrtVersion": "1.30.1",
+      "profiles": [
+        {
+          "file": "c31d190cd52b4026a6177d50325ee43b_2026-12-22_19-20-06_178.json",
+          "providers": {},
+          "exampleShapes": {}
+        }
+      ]
+    }
+  ]
+}

@@ -297,6 +297,11 @@ internal static partial class OnnxExecutionSessionFactory
             tensorRtRtx: provider is ExecutionProviderKind.TensorRTRtx, logId: request.LogId,
             tuning: request.Tuning);
 
+        if (provider is ExecutionProviderKind.TensorRTRtx)
+        {
+            Chatterbox.ChatterboxTrtProfiles.ApplySessionOptions(options, request.TrtModelPath);
+        }
+
         if (provider is ExecutionProviderKind.Cpu)
         {
             return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,

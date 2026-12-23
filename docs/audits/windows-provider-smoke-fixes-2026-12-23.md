@@ -1,0 +1,65 @@
+# Windows provider smoke failure investigation — 2026-12-23
+
+Follow-up to [the six downloaded-model smokes](windows-provider-smoke-missing-models-2026-12-22.md). Times below are single smoke observations, not benchmarks. Work is local on `fix/chatterbox-trt-rtx-shapes`, based on `60d24d7d746fca7c3f7586066459e4270c59cfbc`. Provider routing, export guards, admission budgets and package pins were not changed.
+
+**The Chatterbox correction remains an unqualified candidate. These results do not establish that all smoke failures are fixed.**
+
+## Chatterbox changes
+
+The multilingual conditional decoder failed before inference because its squeeze-or-identity `If` branches return different ranks. Trackdub's production adapter feeds one voice at a time. A static `batch_size=1` session override folds these branches without modifying the downloaded model.
+
+An isolated graph copy with only its input batch dimensions specialized passed the original rank error, then failed TensorRT's default one-token optimization shape with `960 != 480` at `/Mul_218`. The existing smoke already uses eight speech tokens because one token is too short for the decoder's 960-sample / 480-hop ISTFT. Session creation lacked a matching valid optimization profile.
+
+The implementation adds:
+
+- Batch size 1 for TensorRT-RTX conditional-decoder sessions.
+- Explicit profiles with speech-token min/opt/max of 2/8/1024, speaker width 192, and speaker-feature min/opt/max of 1/8/1024 frames at width 80.
+- The same profiles in pooled runtime sessions, direct session creation and AOT compilation.
+- Preservation of explicit caller profiles and inclusion of defaults in pooled session fingerprints.
+- A batch-specialization marker in EP-context identity, preventing reuse of artifacts stamped without the override.
+
+The profile is bounded. Longer prompt-plus-generated token sequences or reference features require caller profiles with sufficient maxima. This change does not establish complete synthesis coverage or output quality.
+
+Hardware qualification remains incomplete. The diagnostic trial with equivalent batch/profile values passed the earlier parser errors but timed out in session creation after **900.454 seconds**. It recorded no executed node events, no runtime-cache files and no EP-context files. Passing the earlier parser errors does not establish successful inference.
+
+A retry using the same workspace also timed out after **240.429 seconds**, again with no executed nodes or complete cache artifacts. With no complete cold artifact, it cannot establish warm-cache performance. The automatic first warm attempt was interrupted to use this shorter bound; its partial logs are preserved separately.
+
+| Trial | Result | Executed nodes | Complete cache/context files |
+|---|---|---:|---:|
+| Cold, 900 s bound | timeout at 900.454 s | 0 | 0 |
+| Same-workspace retry, 240 s bound | timeout at 240.429 s | 0 | 0 |
+
+## Whisper retest
+
+Fresh isolated, unmodified ONNX Whisper large-v3:
+
+| Phase | Result | Elapsed | Executed graph placement |
+|---|---|---:|---|
+| Cold | passed, exit 0 | 138.477 s | encoder and decoder each recorded one TensorRT-RTX event |
+| Warm | passed, exit 0 | 31.465 s | encoder and decoder each recorded one TensorRT-RTX event, using EP contexts |
+
+The earlier cold CUDA OOM did not reproduce in this run. No Whisper memory default was changed. This does not explain or invalidate the original OOM.
+
+## Compute Sanitizer
+
+Installed tool: Compute Sanitizer 2026.4.0.0 from CUDA Toolkit 13.5. The memcheck attempt returned `Target application terminated before first instrumented API call`, with no application report or graph metadata.
+
+Launcher probes also failed for `dotnet --version`, `whoami.exe`, and a `cmd.exe` command that should have written a diagnostic marker; the marker was not created. There is no successful sanitizer verdict and no claim of zero memory errors. The separate launch problem remains unresolved.
+
+The tagged NVIDIA CUDA app had no tools available in this session's tool inventory; diagnostics were run locally.
+
+## Checks and evidence
+
+- Windows CLI Release build: zero warnings, zero errors.
+- New Chatterbox checks: 11 passed on each target (`net11.0` and the Windows target).
+- Existing Windows EP-context artifact-stamp checks: 14 passed.
+- Existing Windows EP-context profile checks: 22 passed.
+- Total focused checks: 58 passed.
+
+[Source patch](evidence/windows-provider-smoke-fixes-2026-12-23/source-fix.patch), [check summary](evidence/windows-provider-smoke-fixes-2026-12-23/checks.json), [diagnostic prototype patch](evidence/windows-provider-smoke-fixes-2026-12-23/diagnostic-prototype.patch), and [prototype binary hashes](evidence/windows-provider-smoke-fixes-2026-12-23/prototype-binaries.json).
+
+Whisper raw results and ORT profiles are under `evidence/windows-provider-smoke-fixes-2026-12-23/whisper-retest/`, sanitizer logs under `evidence/windows-provider-smoke-fixes-2026-12-23/sanitizer-attempt/`, and Chatterbox logs/results under `evidence/windows-provider-smoke-fixes-2026-12-23/chatterbox-profile-trial/`.
+
+The Chatterbox hardware trial uses diagnostic instrumentation in `D:\Dev\td-win-ep-placement-60d24d7d`, with equivalent static batch and profile values. Raw trial files are under `D:\Temp\td-chatterbox-profile-60d24d7d`; the preceding batch-only experiment is under `D:\Temp\td-chatterbox-batch1-60d24d7d`.
+
+Phi and GenAI Whisper still require qualified TensorRT-targeted exports. Both Qwen 1.7B models still exceed the existing admission budget. Their earlier rejection results remain applicable.

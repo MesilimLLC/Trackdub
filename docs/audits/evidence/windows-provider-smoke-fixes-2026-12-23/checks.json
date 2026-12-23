@@ -1,0 +1,14 @@
+{
+  "windowsCliBuild": {
+    "configuration": "Release",
+    "warnings": 0,
+    "errors": 0
+  },
+  "chatterboxProfileTests": {
+    "windows": 11,
+    "portable": 11
+  },
+  "windowsEpContextArtifactStampTests": 14,
+  "windowsExistingEpContextTrtProfilesTests": 22,
+  "note": "Counts transcribed from completed commands in this session; hardware Chatterbox smoke is recorded separately."
+}

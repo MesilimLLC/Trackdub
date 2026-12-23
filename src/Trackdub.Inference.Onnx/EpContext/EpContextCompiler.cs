@@ -127,6 +127,7 @@ public sealed class EpContextCompiler
             using SessionOptions sessionOptions = CreateCompileSessionOptions(
                 modelTrtOptions,
                 out ExecutionProviderKind selectedProvider);
+            Chatterbox.ChatterboxTrtProfiles.ApplySessionOptions(sessionOptions, sourceModelPath);
             string selectedLabel = selectedProvider.ToString();
             // EP context engines are provider-specific. Compiling on anything but TensorRT RTX
             // only reserializes (and graph-optimizes) the source — it cannot skip engine rebuild.
