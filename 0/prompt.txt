@@ -1,0 +1,15 @@
+Background (from the session that started this one):
+This continues a handoff dated 2026-12-22. Plan 007 (public export A/V offset) was applied and verified in another session; Plan 008 is the remaining private desktop item and only has a failing test so far.
+
+Task:
+Implement Plan 008 in the private `MesilimLLC/Trackdub-gated` repo: a paused rendered sequence seek in the desktop preview must show the target frame.
+
+This session may open in the public Trackdub repo. Do not edit it. Create your own worktree of `D:\Dev\Trackdub_Workspace\Trackdub-gated` on a new branch from commit `6cfead3` (`git -C D:\Dev\Trackdub_Workspace\Trackdub-gated worktree add ...`) and work there. The user's main gated checkout was last seen on the `model` branch with local changes, so do not touch it. Keep private desktop material out of the public repo.
+
+Inputs in `C:\Users\tonyt\Downloads\plans`: read `008-fix-rendered-sequence-preview-handoff.md` first, then apply `trackdub-plan-008-preview-regression.patch` (failing test and fixture only). `trackdub-plan008-first-wrong-frame.png` shows the wrong frame.
+
+Failing test: `Paused_libvlc_rendered_seek_displays_the_target_frame_and_keeps_the_target_clock`. Likely cause (from code reading, unproven): in `AvaloniaMainWindowViewModel.EditSequence.cs`, `WaitForPreviewVideoFrameAsync` calls `PreparePreviewFrameAsync` again while waiting, which rewinds LibVLC to 0; `RunRenderedSeekAsync` never prepares a new frame for paused seeks. Suggested fix: after preparing at the target only observe while waiting; for paused LibVLC seeks prepare and re-seek inside the existing seek gate and leave the playing path alone; mute around preparation and restore volume (cancelling preparation between Play and Pause can leave it playing).
+
+Run `dotnet test tests/Trackdub.UI.Tests -c Release -f net11.0 -m:1 --filter "FullyQualifiedName~EditSequenceRenderedSeekTests"`, checking the test host's argument syntax if `-m:1` is rejected. Done: the whole class passes, including the later paused-seek assertions that have never run, and format check is clean. Report what remains open from the plan (silent pre-roll, cursor moved during preview open, native LibVLC smoke check). Do not push or open a pull request.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_7b63e0a9-ae3e-4717-b1f1-adc47f9e2aca
