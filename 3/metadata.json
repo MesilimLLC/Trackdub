@@ -1,0 +1,112 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAJHJ08PTNMNKFEPAZNG7GF9",
+  "session_id": "47b3bcf0-d17f-4519-91a6-e891e10c18f9",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-23T22:50:31.5429738Z",
+  "checkpoints_count": 5,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "a7399a4641db",
+  "checkpoint_transcript_start": 3363,
+  "transcript_lines_at_start": 3363,
+  "compact_transcript_start": 278,
+  "token_usage": {
+    "input_tokens": 82,
+    "cache_creation_tokens": 345702,
+    "cache_read_tokens": 11782499,
+    "output_tokens": 49417,
+    "api_call_count": 38
+  },
+  "session_token_usage": {
+    "input_tokens": 454,
+    "cache_creation_tokens": 1813791,
+    "cache_read_tokens": 63069716,
+    "output_tokens": 250903,
+    "api_call_count": 216
+  },
+  "redaction": {
+    "replacements": 179,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 8,
+      "credentialed_uri": 0,
+      "entropy": 510,
+      "key_context": 19,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_012LTNjSxmKLSGq9H3GfEdqx",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:systematic-debugging"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "327fde05df85",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 62,
+        "end": 63,
+        "entry_ids": [
+          "da67cd1f-31ef-4ccc-aeb5-2ca957f9d32f"
+        ],
+        "tool_use_id": "toolu_012LTNjSxmKLSGq9H3GfEdqx"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_012LTNjSxmKLSGq9H3GfEdqx"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:systematic-debugging",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_014kfNMxBrqj1xv5Mh2T7Eth",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:receiving-code-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "162266f8fdfc",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 2408,
+        "end": 2409,
+        "entry_ids": [
+          "3073a7ae-7fe1-4c5f-ac59-d545b5680c10"
+        ],
+        "tool_use_id": "toolu_014kfNMxBrqj1xv5Mh2T7Eth"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_014kfNMxBrqj1xv5Mh2T7Eth"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:receiving-code-review",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 33
+  }
+}
