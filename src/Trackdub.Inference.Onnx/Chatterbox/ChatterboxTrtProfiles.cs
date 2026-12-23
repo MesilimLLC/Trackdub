@@ -7,12 +7,20 @@ internal static class ChatterboxTrtProfiles
     internal const string BatchDimension = "batch_size";
     internal const string SessionIdentity = "chatterbox-decoder-batch-size=1";
 
+    // The exported speech encoder truncates the reference clip to 10 s, so it returns at most 250 prompt tokens.
+    private const int MaxPromptTokens = 250;
+    private const int MaxSpeechTokens = MaxPromptTokens
+        + ChatterboxVoiceCloneTtsEngine.MaxNewTokens
+        + ChatterboxVoiceCloneTtsEngine.TurboTrailingSilenceTokens;
+
     internal static bool IsConditionalDecoder(string? modelPath)
     {
         string fileName = Path.GetFileName(modelPath ?? string.Empty);
         return fileName.Equals("conditional_decoder.onnx", StringComparison.OrdinalIgnoreCase)
             || fileName.Equals("conditional_decoder_fp16.onnx", StringComparison.OrdinalIgnoreCase)
-            || fileName.Equals("conditional_decoder_quantized.onnx", StringComparison.OrdinalIgnoreCase);
+            || fileName.Equals("conditional_decoder_quantized.onnx", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("conditional_decoder_q4.onnx", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("conditional_decoder_q4f16.onnx", StringComparison.OrdinalIgnoreCase);
     }
 
     internal static IReadOnlyDictionary<string, string>? Resolve(string? modelPath) =>
@@ -22,7 +30,7 @@ internal static class ChatterboxTrtProfiles
                 // A one-token optimization shape cannot satisfy the decoder's 960/480 ISTFT.
                 ["trt_profile_min_shapes"] = "speech_tokens:1x2,speaker_embeddings:1x192,speaker_features:1x1x80",
                 ["trt_profile_opt_shapes"] = "speech_tokens:1x8,speaker_embeddings:1x192,speaker_features:1x8x80",
-                ["trt_profile_max_shapes"] = "speech_tokens:1x1024,speaker_embeddings:1x192,speaker_features:1x1024x80",
+                ["trt_profile_max_shapes"] = $"speech_tokens:1x{MaxSpeechTokens},speaker_embeddings:1x192,speaker_features:1x1024x80",
             }
             : null;
 

@@ -12,15 +12,17 @@ An isolated graph copy with only its input batch dimensions specialized passed t
 
 The implementation adds:
 
-- Batch size 1 for TensorRT-RTX conditional-decoder sessions.
-- Explicit profiles with speech-token min/opt/max of 2/8/1024, speaker width 192, and speaker-feature min/opt/max of 1/8/1024 frames at width 80.
+- Batch size 1 for TensorRT-RTX conditional-decoder sessions (plain, fp16, quantized, q4 and q4f16 file names).
+- Explicit profiles with speech-token min/opt/max of 2/8/1277, speaker width 192, and speaker-feature min/opt/max of 1/8/1024 frames at width 80.
 - The same profiles in pooled runtime sessions, direct session creation and AOT compilation.
 - Preservation of explicit caller profiles and inclusion of defaults in pooled session fingerprints.
 - A batch-specialization marker in EP-context identity, preventing reuse of artifacts stamped without the override.
 
-The profile is bounded. Longer prompt-plus-generated token sequences or reference features require caller profiles with sufficient maxima. This change does not establish complete synthesis coverage or output quality.
+The profile is bounded. The speech-token maximum is the longest sequence the engine sends: 250 reference prompt tokens, 1024 generated tokens and 3 turbo silence tokens. The 250 comes from a CPU probe of the turbo and multilingual speech encoders, which truncated longer reference clips to 10 s (500 feature frames). The maximum of 1277 has not been run on TensorRT-RTX. This change does not establish complete synthesis coverage or output quality.
 
-Hardware qualification remains incomplete. The diagnostic trial with equivalent batch/profile values passed the earlier parser errors but timed out in session creation after **900.454 seconds**. It recorded no executed node events, no runtime-cache files and no EP-context files. Passing the earlier parser errors does not establish successful inference.
+Trackdub's TensorRT-RTX op scan rejects the downloaded turbo decoders (`MultiHeadAttention`), so the profile cannot take effect on them.
+
+Hardware qualification remains incomplete. The diagnostic trial used a speech-token maximum of 1024 and otherwise equivalent batch/profile values. It passed the earlier parser errors but timed out in session creation after **900.454 seconds**. It recorded no executed node events, no runtime-cache files and no EP-context files. Passing the earlier parser errors does not establish successful inference.
 
 A retry using the same workspace also timed out after **240.429 seconds**, again with no executed nodes or complete cache artifacts. With no complete cold artifact, it cannot establish warm-cache performance. The automatic first warm attempt was interrupted to use this shorter bound; its partial logs are preserved separately.
 
@@ -66,6 +68,8 @@ The tagged NVIDIA CUDA app had no tools available in this session's tool invento
 - Existing Windows EP-context profile checks: 22 passed.
 - Total: 58 passing executions of 47 distinct checks. Only the 11 Chatterbox checks are new.
 - These checks do not cover hardware execution. The Chatterbox hardware trials used the diagnostic prototype, not a build of this branch.
+
+The counts and source patch above describe the original run. After review added the two file names, the larger speech-token maximum and a test for the batch-size wiring, the Chatterbox class has 15 checks, which passed on both targets.
 
 [Source patch](evidence/windows-provider-smoke-fixes-2026-12-23/source-fix.patch), [check summary](evidence/windows-provider-smoke-fixes-2026-12-23/checks.json), [diagnostic prototype patch](evidence/windows-provider-smoke-fixes-2026-12-23/diagnostic-prototype.patch), and [prototype binary hashes](evidence/windows-provider-smoke-fixes-2026-12-23/prototype-binaries.json).
 

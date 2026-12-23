@@ -280,6 +280,12 @@ internal static partial class OnnxExecutionSessionFactory
         string? TrtModelPath = null,
         InferenceTuningValues? Tuning = null);
 
+    internal static SessionOptions CreateSessionOptionsForTesting(ExecutionProviderKind provider, string modelPath) =>
+        CreateSessionOptions(new SessionOptionsRequest(
+            provider,
+            WindowsMlExecutionDevicePolicy.Explicit,
+            TrtModelPath: modelPath)).Options;
+
     private static SessionOptionsSelection CreateSessionOptions(SessionOptionsRequest request)
     {
         // One snapshot builds the options and is carried on the selection for the pool key.

@@ -11,7 +11,32 @@ public sealed class ChatterboxTrtProfilesTests
     [Theory]
     [InlineData("conditional_decoder.onnx", 1)]
     [InlineData("speech_encoder.onnx", -1)]
-    public void SessionOverrideOnlySpecializesTheDecoderBatch(string fileName, int expectedBatch)
+    public void SessionOverrideOnlySpecializesTheDecoderBatch(string fileName, int expectedBatch) =>
+        AssertBatchDimension(
+            fileName,
+            expectedBatch,
+            modelPath =>
+            {
+                var options = new SessionOptions();
+                ChatterboxTrtProfiles.ApplySessionOptions(options, modelPath);
+                return options;
+            });
+
+    [Theory]
+    [InlineData(ExecutionProviderKind.TensorRTRtx, 1)]
+    [InlineData(ExecutionProviderKind.Cpu, -1)]
+    public void ProviderSessionOptionsSpecializeTheDecoderBatchForTensorRtRtxOnly(
+        ExecutionProviderKind provider,
+        int expectedBatch) =>
+        AssertBatchDimension(
+            "conditional_decoder.onnx",
+            expectedBatch,
+            modelPath => OnnxExecutionSessionFactory.CreateSessionOptionsForTesting(provider, modelPath));
+
+    private static void AssertBatchDimension(
+        string fileName,
+        int expectedBatch,
+        Func<string, SessionOptions> createOptions)
     {
         byte[] model = Convert.FromBase64String(
             "CAk6YAoQCgF4EgF5IghJZGVudGl0eRIOYmF0Y2gtaWRlbnRpdHlaHQoBeBIYChYIARISCgwSCmJhdGNoX3NpemUKAggCYh0KAXkSGAoWCAESEgoMEgpiYXRjaF9zaXplCgIIAkIECgAQDQ==");
@@ -21,8 +46,7 @@ public sealed class ChatterboxTrtProfilesTests
         {
             Directory.CreateDirectory(directory);
             File.WriteAllBytes(modelPath, model);
-            using var options = new SessionOptions();
-            ChatterboxTrtProfiles.ApplySessionOptions(options, modelPath);
+            using SessionOptions options = createOptions(modelPath);
             using var session = new InferenceSession(modelPath, options);
             Assert.Equal(expectedBatch, session.InputMetadata["x"].Dimensions[0]);
         }
@@ -40,13 +64,15 @@ public sealed class ChatterboxTrtProfilesTests
     [InlineData("conditional_decoder.onnx")]
     [InlineData("conditional_decoder_fp16.onnx")]
     [InlineData("conditional_decoder_quantized.onnx")]
+    [InlineData("conditional_decoder_q4.onnx")]
+    [InlineData("conditional_decoder_q4f16.onnx")]
     public void DecoderProfilesUseValidTokenLengthsAndMatchAot(string modelPath)
     {
         IReadOnlyDictionary<string, string>? profile = ChatterboxTrtProfiles.Resolve(modelPath);
         Assert.NotNull(profile);
         Assert.Equal("speech_tokens:1x2,speaker_embeddings:1x192,speaker_features:1x1x80", profile["trt_profile_min_shapes"]);
         Assert.Equal("speech_tokens:1x8,speaker_embeddings:1x192,speaker_features:1x8x80", profile["trt_profile_opt_shapes"]);
-        Assert.Equal("speech_tokens:1x1024,speaker_embeddings:1x192,speaker_features:1x1024x80", profile["trt_profile_max_shapes"]);
+        Assert.Equal("speech_tokens:1x1277,speaker_embeddings:1x192,speaker_features:1x1024x80", profile["trt_profile_max_shapes"]);
         Assert.Equal(profile, EpContextTrtProfiles.Resolve(modelPath));
     }
 
