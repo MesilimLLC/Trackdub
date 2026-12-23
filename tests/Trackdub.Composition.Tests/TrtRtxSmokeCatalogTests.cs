@@ -78,6 +78,24 @@ public sealed class TrtRtxSmokeCatalogTests
     }
 
     [Fact]
+    public void SelectTensorRtRtxTargets_WithoutFilters_UsesDefaultCatalog()
+    {
+        Assert.Equal(TrtRtxSmokeCatalog.RemainingOnnxGpu, TrtRtxSmokeCatalog.SelectTensorRtRtxTargets(null));
+        Assert.Equal(TrtRtxSmokeCatalog.RemainingOnnxGpu, TrtRtxSmokeCatalog.SelectTensorRtRtxTargets([]));
+    }
+
+    [Fact]
+    public void SelectTensorRtRtxTargets_FilterMatchesDistinctVariantsAcrossCatalogs()
+    {
+        IReadOnlyList<TrtRtxSmokeCatalog.Target> targets =
+            TrtRtxSmokeCatalog.SelectTensorRtRtxTargets(["MADLAD400", "translation-madlad", "diarization"]);
+
+        Assert.Equal(
+            ["translation-madlad-trt-fp16", "diarization", "translation-madlad"],
+            targets.Select(target => target.Label));
+    }
+
+    [Fact]
     public void TargetsForProvider_UnsupportedProvider_ReturnsEmpty()
     {
         Assert.Empty(TrtRtxSmokeCatalog.TargetsForProvider(ExecutionProviderKind.Cpu));

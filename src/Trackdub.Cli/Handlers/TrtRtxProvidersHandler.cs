@@ -167,9 +167,8 @@ internal static class TrtRtxProvidersHandler
         ITensorRtRtxRuntimeReadinessService readinessService =
             factory.GetRequiredService<ITensorRtRtxRuntimeReadinessService>();
 
-        IReadOnlyList<TrtRtxSmokeCatalog.Target> targets = FilterTargets(
-            TrtRtxSmokeCatalog.RemainingOnnxGpu,
-            modelFilter);
+        IReadOnlyList<TrtRtxSmokeCatalog.Target> targets =
+            TrtRtxSmokeCatalog.SelectTensorRtRtxTargets(modelFilter);
 
         TensorRtRtxRuntimeReadinessSnapshot snapshot = await readinessService
             .ProbeAsync(allowProviderDownloads: false, cancellationToken)
@@ -380,23 +379,6 @@ internal static class TrtRtxProvidersHandler
 
     private static Task EvictIdleSessionsAsync(TrackdubSessionFactory factory) =>
         factory.GetRequiredService<IInferenceSessionPoolEvictor>().EvictAllIdleAsync(CancellationToken.None);
-
-    private static IReadOnlyList<TrtRtxSmokeCatalog.Target> FilterTargets(
-        IReadOnlyList<TrtRtxSmokeCatalog.Target> targets,
-        IReadOnlyList<string>? modelFilter)
-    {
-        if (modelFilter is null || modelFilter.Count == 0)
-        {
-            return targets;
-        }
-
-        return targets
-            .Where(target => modelFilter.Any(filter =>
-                !string.IsNullOrWhiteSpace(filter)
-                && (target.Label.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                    || target.ModelReference.Contains(filter, StringComparison.OrdinalIgnoreCase))))
-            .ToArray();
-    }
 
     private static readonly JsonSerializerOptions SmokeJsonOptions = new()
     {

@@ -322,7 +322,8 @@ internal static class ProvidersCommand
     private static Command CreateSmokeCommand()
     {
         var command = new Command("smoke", """
-            Run planner-style ONNX smoke tests for bundled models not in the turbo starter-pack catalog.
+            Run planner-style ONNX smoke tests for bundled models.
+            Supply --model to select targets from either the default or turbo starter-pack catalog.
             Skips Kokoro and models that are not cached locally.
 
             Examples:
