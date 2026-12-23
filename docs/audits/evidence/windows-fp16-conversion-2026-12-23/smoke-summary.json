@@ -1,6 +1,28 @@
 {
-  "complete": false,
+  "complete": true,
   "results": [
+    {
+      "case": "fp16-schema-align-wav2vec2",
+      "phase": "cold",
+      "exitCode": 2,
+      "elapsedSeconds": 38.416,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {}
+    },
+    {
+      "case": "fp16-schema-align-wav2vec2",
+      "phase": "warm",
+      "exitCode": 2,
+      "elapsedSeconds": 22.273,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {}
+    },
     {
       "case": "fp16-schema-asr-qwen-0.6b",
       "phase": "cold",
@@ -74,6 +96,28 @@
       "executedProviderEvents": {
         "NvTensorRTRTXExecutionProvider": 1
       }
+    },
+    {
+      "case": "fp16-schema-overlap-sepformer",
+      "phase": "cold",
+      "exitCode": 2,
+      "elapsedSeconds": 12.085,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {}
+    },
+    {
+      "case": "fp16-schema-overlap-sepformer",
+      "phase": "warm",
+      "exitCode": 2,
+      "elapsedSeconds": 8.589,
+      "timedOut": false,
+      "sanitizerSummary": [
+        "0 errors"
+      ],
+      "executedProviderEvents": {}
     },
     {
       "case": "fp16-schema-vad-silero",
