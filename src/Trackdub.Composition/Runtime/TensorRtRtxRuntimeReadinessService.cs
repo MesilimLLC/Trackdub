@@ -70,8 +70,6 @@ public sealed class TensorRtRtxRuntimeReadinessService(ITensorRtRtxReadinessProb
                 OperatingSystem.IsLinux()
                     ? TensorRtRtxProviderConstants.LinuxInstallHint
                     : TensorRtRtxProviderConstants.WindowsInstallHint,
-            TensorRtRtxPlatformRoute.NativeTensorRt =>
-                TensorRtRtxProviderConstants.LinuxInstallHint,
             _ => null
         };
 
@@ -95,7 +93,6 @@ public sealed class TensorRtRtxRuntimeReadinessService(ITensorRtRtxReadinessProb
         {
             TensorRtRtxPlatformRoute.PluginEpAbi when OperatingSystem.IsLinux() => "Linux (EP ABI plugin)",
             TensorRtRtxPlatformRoute.PluginEpAbi => "Windows (EP ABI plugin)",
-            TensorRtRtxPlatformRoute.NativeTensorRt => "Linux (native TensorRT)",
             _ => "Not supported"
         };
 

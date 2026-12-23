@@ -472,6 +472,14 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
                 NamedOnnxValue.CreateFromTensor(name, new DenseTensor<bool>(new bool[count], dims)),
         };
 
+    // SepFormer's convolutional encoder rejects a length-1 waveform, and a failed warmup smoke
+    // skips the stage. Its dynamic time axis gets one production chunk instead.
+    internal static int[] ResolveSmokeInputDimensions(string inputName, IReadOnlyList<int> modelDimensions) =>
+        [.. modelDimensions.Select((dimension, axis) =>
+            dimension > 0 ? dimension
+            : inputName == "mix" && axis == 1 ? 64_000
+            : 1)];
+
     private static NamedOnnxValue CreateSmokeTensorInput(string inputName, NodeMetadata metadata)
     {
         if (!metadata.IsTensor)
@@ -479,7 +487,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             throw new NotSupportedException($"Smoke test input '{inputName}' is not a tensor input.");
         }
 
-        int[] dimensions = metadata.Dimensions.Select(static dimension => dimension > 0 ? dimension : 1).ToArray();
+        int[] dimensions = ResolveSmokeInputDimensions(inputName, metadata.Dimensions);
         int elementCount = dimensions.Aggregate(1, static (product, dimension) => checked(product * dimension));
 
         if (SmokeTensorFactories.TryGetValue(metadata.ElementDataType, out Func<string, int, int[], NamedOnnxValue>? factory))

@@ -147,6 +147,45 @@ public sealed class TrtRtxBundlePinTests
         Assert.Equal(userChosen, resolution.DirectoryPath);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Resolve_skips_a_complete_bundle_of_another_managed_version(bool fromEnvironment)
+    {
+        string root = Path.GetFullPath(Path.Join(Path.GetTempPath(), "trackdub-pin", "Providers", "trt-rtx"));
+        string stale = Path.Join(root, "0.3.0", TensorRtRtxProviderConstants.BundledCudaVariant, "win-x64");
+        string current = Path.Join(root, TensorRtRtxProviderConstants.BundledVersion, TensorRtRtxProviderConstants.BundledCudaVariant, "win-x64");
+
+        TensorRtRtxPluginResolution resolution = TensorRtRtxPluginLocator.Resolve(
+            explicitPluginDirectory: fromEnvironment ? null : stale,
+            defaultInstallDirectory: current,
+            getEnvironmentVariable: _ => fromEnvironment ? stale : null,
+            directoryExists: _ => true,
+            fileExists: _ => true);
+
+        Assert.True(resolution.Succeeded);
+        Assert.Equal(TensorRtRtxPluginDirectorySource.InstalledBundle, resolution.Source);
+        Assert.Equal(current, resolution.DirectoryPath);
+    }
+
+    [Fact]
+    public void Resolve_honors_a_complete_other_cuda_variant_of_the_pinned_version()
+    {
+        string root = Path.GetFullPath(Path.Join(Path.GetTempPath(), "trackdub-pin", "Providers", "trt-rtx"));
+        string chosen = Path.Join(root, TensorRtRtxProviderConstants.BundledVersion, "cu12", "win-x64");
+        string current = Path.Join(root, TensorRtRtxProviderConstants.BundledVersion, "cu13", "win-x64");
+
+        TensorRtRtxPluginResolution resolution = TensorRtRtxPluginLocator.Resolve(
+            explicitPluginDirectory: chosen,
+            defaultInstallDirectory: current,
+            getEnvironmentVariable: _ => null,
+            directoryExists: _ => true,
+            fileExists: _ => true);
+
+        Assert.Equal(TensorRtRtxPluginDirectorySource.ExplicitStudioSetting, resolution.Source);
+        Assert.Equal(chosen, resolution.DirectoryPath);
+    }
+
     [Fact]
     public void Runtime_cache_path_is_scoped_to_the_bundled_fingerprint()
     {

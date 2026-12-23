@@ -148,6 +148,26 @@ public sealed class GenAiTensorRtExclusionTests
         AssertSmokeGuard(request, rejected);
     }
 
+    [Theory]
+    [InlineData(RuntimeStage.OverlapRescue, "sepformer")]
+    [InlineData(RuntimeStage.Tts, "cosyvoice")]
+    public void Families_that_fail_TensorRtRtx_rank_it_after_DirectML_and_move_nothing_else(
+        RuntimeStage stage, string family)
+    {
+        Assert.True(
+            StageRuntimeRequirementsCatalog.All[stage].AllowedProvidersByEngineFamily!
+                .TryGetValue(family, out IReadOnlyList<ExecutionProviderKind>? allowed));
+        static bool IsTensorRt(ExecutionProviderKind p) =>
+            p is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt;
+        IReadOnlyList<ExecutionProviderKind> defaults = Milestone5PlanningPolicy.OnnxProvidersThisMilestone;
+        int directMl = allowed!.ToList().IndexOf(ExecutionProviderKind.DirectMl);
+
+        Assert.Equal(
+            [ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.TensorRt],
+            allowed!.Skip(directMl + 1).Take(2));
+        Assert.Equal(defaults.Where(p => !IsTensorRt(p)), allowed!.Where(p => !IsTensorRt(p)));
+    }
+
     [Fact]
     public void Qwen3AsrStageOverride_ExcludesClassicTensorRtButKeepsTensorRtRtx()
     {

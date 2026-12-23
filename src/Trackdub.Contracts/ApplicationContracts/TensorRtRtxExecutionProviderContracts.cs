@@ -25,8 +25,7 @@ public enum TensorRtRtxReadinessBlocker
 public enum TensorRtRtxPlatformRoute
 {
     None = 0,
-    PluginEpAbi,
-    NativeTensorRt
+    PluginEpAbi
 }
 
 public sealed record TensorRtRtxReadinessReport(

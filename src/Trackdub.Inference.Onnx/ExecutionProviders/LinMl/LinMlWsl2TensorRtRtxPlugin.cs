@@ -38,7 +38,7 @@ internal sealed class LinMlWsl2TensorRtRtxPlugin
 {
     internal const string InstallHint =
         "On WSL2 the stock TensorRT-RTX plugin exposes no device. Vendor LinML's WSL2 build with "
-        + "`bash scripts/fetch-ep-plugins.sh trt-rtx-wsl2` (LinML release ep-trt-rtx-wsl2-0.4.0-wsl2p1), then restart.";
+        + "`bash scripts/fetch-ep-plugins.sh trt-rtx-wsl2` (LinML release ep-trt-rtx-wsl2-0.4.0-wsl2p2), then restart.";
 
     internal const string StockMissingHint =
         "Restart after the stock TensorRT-RTX plugin is installed so LinML's WSL2 build registers first.";

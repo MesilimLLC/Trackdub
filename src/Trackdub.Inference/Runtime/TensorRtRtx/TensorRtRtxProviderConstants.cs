@@ -168,6 +168,34 @@ public static class TensorRtRtxProviderConstants
             runtimeIdentifier);
 
     /// <summary>
+    /// True when <paramref name="candidateDirectory"/> is a managed bundle of a version other than the
+    /// default's. Such a bundle is never loaded, even when complete, so the plugin stays at the pin.
+    /// </summary>
+    public static bool IsOtherVersionManagedInstallDirectory(string? candidateDirectory, string? defaultInstallDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(candidateDirectory) || string.IsNullOrWhiteSpace(defaultInstallDirectory))
+        {
+            return false;
+        }
+
+        string candidate = Environment.ExpandEnvironmentVariables(candidateDirectory);
+        if (!IsSupersededManagedInstallDirectory(candidate, defaultInstallDirectory))
+        {
+            return false;
+        }
+
+        return !string.Equals(
+            VersionSegment(candidate),
+            VersionSegment(Environment.ExpandEnvironmentVariables(defaultInstallDirectory)),
+            StringComparison.OrdinalIgnoreCase);
+
+        // <root>/<version>/<cudaVariant>/<rid>
+        static string? VersionSegment(string directory) =>
+            Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)))));
+    }
+
+    /// <summary>
     /// True when <paramref name="candidateDirectory"/> is a different version/variant directory under
     /// the same managed <c>Providers/trt-rtx</c> root as <paramref name="defaultInstallDirectory"/>.
     /// </summary>

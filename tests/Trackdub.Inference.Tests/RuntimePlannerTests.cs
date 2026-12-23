@@ -1753,8 +1753,12 @@ public sealed partial class RuntimePlannerTests
         Assert.Empty(smokeRequests);
     }
 
-    [Fact]
-    public async Task PlanAsync_CurrentBundledOverlapRescueSepformerCached_UsesTensorRtRtxWithoutSmoke()
+    [Theory]
+    [InlineData(ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.DirectMl)]
+    [InlineData(ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.Cuda)]
+    [InlineData(ExecutionProviderKind.Qnn, ExecutionProviderKind.DirectMl, ExecutionProviderKind.Qnn)]
+    public async Task PlanAsync_CurrentBundledOverlapRescueSepformerCached_RanksProviders(
+        ExecutionProviderKind first, ExecutionProviderKind second, ExecutionProviderKind expected)
     {
         using var workspace = new RuntimePlannerTestWorkspace();
         BundledModelManifestRegistry registry = LoadBundledRegistry();
@@ -1768,8 +1772,8 @@ public sealed partial class RuntimePlannerTests
             registry,
             [CreateCacheRecord(registry, "tonythethompson/sepformer-whamr16k-onnx", cacheRoot)],
             [
-                new(ExecutionProviderKind.DirectMl, true),
-                new(ExecutionProviderKind.TensorRTRtx, true)
+                new(first, true),
+                new(second, true)
             ],
             request =>
             {
@@ -1783,7 +1787,7 @@ public sealed partial class RuntimePlannerTests
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal("tonythethompson/sepformer-whamr16k-onnx", plan.ModelId);
         Assert.Equal("sepformer", plan.ModelAlias);
-        Assert.Equal(ExecutionProviderKind.TensorRTRtx, plan.ExecutionProvider);
+        Assert.Equal(expected, plan.ExecutionProvider);
         Assert.Equal("default", plan.Variant);
         Assert.Empty(smokeRequests);
     }
