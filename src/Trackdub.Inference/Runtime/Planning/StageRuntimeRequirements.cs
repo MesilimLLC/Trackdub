@@ -236,8 +236,7 @@ internal static class StageRuntimeRequirementsCatalog
                 DefaultOnnxStageAllowedProviders,
                 ["default"],
                 ["default"],
-                // TensorRT RTX cannot build this graph, so trying it first only costs a failed
-                // session. It stays allowed so an explicit pin can retest it.
+                // Windows applies the qualified SepFormer RTX priority in RuntimePlanFactory.
                 new Dictionary<string, IReadOnlyList<ExecutionProviderKind>>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["sepformer"] = TensorRtAfterDirectMl(DefaultOnnxStageAllowedProviders),

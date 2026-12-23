@@ -1788,11 +1788,19 @@ public sealed partial class RuntimePlannerTests
     }
 
     [Theory]
-    [InlineData(ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.DirectMl)]
-    [InlineData(ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.Cuda)]
-    [InlineData(ExecutionProviderKind.Qnn, ExecutionProviderKind.DirectMl, ExecutionProviderKind.Qnn)]
+    [InlineData("windows", ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, true, null, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("windows", ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, true, null, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("windows", ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, false, null, ExecutionProviderKind.DirectMl)]
+    [InlineData("windows", ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, true, ExecutionProviderKind.DirectMl, ExecutionProviderKind.DirectMl)]
+    [InlineData("windows", ExecutionProviderKind.Qnn, ExecutionProviderKind.DirectMl, true, null, ExecutionProviderKind.Qnn)]
+    [InlineData("linux", ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, true, null, ExecutionProviderKind.Cuda)]
     public async Task PlanAsync_CurrentBundledOverlapRescueSepformerCached_RanksProviders(
-        ExecutionProviderKind first, ExecutionProviderKind second, ExecutionProviderKind expected)
+        string operatingSystem,
+        ExecutionProviderKind first,
+        ExecutionProviderKind second,
+        bool secondAvailable,
+        ExecutionProviderKind? preferred,
+        ExecutionProviderKind expected)
     {
         using var workspace = new RuntimePlannerTestWorkspace();
         BundledModelManifestRegistry registry = LoadBundledRegistry();
@@ -1807,16 +1815,19 @@ public sealed partial class RuntimePlannerTests
             [CreateCacheRecord(registry, "tonythethompson/sepformer-whamr16k-onnx", cacheRoot)],
             [
                 new(first, true),
-                new(second, true)
+                new(second, secondAvailable)
             ],
             request =>
             {
                 smokeRequests.Add(request);
                 return new ExecutionProviderSmokeTestResult(true);
-            });
+            },
+            hardwareProvider: new FixedHardwareProfileProvider(
+                new HardwareProfile(operatingSystem, "x64", HasGpu: true)));
 
         StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(
-            RuntimeStage.OverlapRescue));
+            RuntimeStage.OverlapRescue,
+            PreferredExecutionProvider: preferred));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal("tonythethompson/sepformer-whamr16k-onnx", plan.ModelId);
