@@ -27,13 +27,23 @@
       "benchmark_entry": "onnx/model.onnx",
       "download_file_sources": {
         "onnx/model_fp16.onnx": "https://huggingface.co/tonythethompson/trackdub-silero-vad-fp16/resolve/main/onnx/model_fp16.onnx",
-        "onnx/model_int8.onnx": "https://huggingface.co/tonythethompson/trackdub-silero-vad-int8/resolve/main/onnx/model_int8.onnx"
+        "onnx/model_int8.onnx": "https://huggingface.co/tonythethompson/trackdub-silero-vad-int8/resolve/main/onnx/model_int8.onnx",
+        "onnx/model_windows_rtx.onnx": "https://huggingface.co/tonythethompson/trackdub-silero-vad-windows-rtx/resolve/9cfda3a7ecb159dc5d6e987f5e087dff5b267664/onnx/model_windows_rtx.onnx",
+        "windows-rtx/LICENSE.txt": "https://huggingface.co/tonythethompson/trackdub-silero-vad-windows-rtx/resolve/9cfda3a7ecb159dc5d6e987f5e087dff5b267664/LICENSE.txt"
       },
       "download_file_hashes": {
         "onnx/model_fp16.onnx": "7ed49c2c170aefe81e7e91b472a761d922ef3c064b6051068c2dc0ccc98bd53b",
-        "onnx/model_int8.onnx": "90b026c95f054d59d7bf79387b0ed93c8950f35a4d8b741cd78d4bb23a7d2776"
+        "onnx/model_int8.onnx": "90b026c95f054d59d7bf79387b0ed93c8950f35a4d8b741cd78d4bb23a7d2776",
+        "onnx/model_windows_rtx.onnx": "c5d6034266b7eff1041588e4c01e7576c108312f87df39d39b5260efcb43cd60",
+        "windows-rtx/LICENSE.txt": "2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b"
       },
       "variants": [
+        {
+          "alias": "windows-rtx",
+          "entry_path": "onnx/model_windows_rtx.onnx",
+          "supported_providers": ["trt-rtx"],
+          "download_files": ["windows-rtx/LICENSE.txt"]
+        },
         {
           "alias": "fp16",
           "entry_path": "onnx/model_fp16.onnx"

@@ -209,6 +209,40 @@ public sealed partial class RuntimePlannerTests
         Assert.Equal("int8", plan.Variant);
     }
 
+    [Theory]
+    [InlineData("windows", false, StageRuntimePlanStatus.DownloadRequired)]
+    [InlineData("windows", true, StageRuntimePlanStatus.Ready)]
+    [InlineData("linux", true, StageRuntimePlanStatus.Blocked)]
+    public async Task PlanAsync_SileroRtxRequiresTheWindowsExport(
+        string operatingSystem, bool installVariant, StageRuntimePlanStatus expected)
+    {
+        const string modelId = "onnx-community/silero-vad";
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = LoadBundledRegistry();
+        string root = workspace.CreateCacheRoot(modelId);
+        workspace.WriteCacheFile(root, "onnx/model.onnx");
+        if (installVariant)
+        {
+            workspace.WriteCacheFile(root, "onnx/model_windows_rtx.onnx");
+            workspace.WriteCacheFile(root, "windows-rtx/LICENSE.txt");
+        }
+
+        RuntimePlanner planner = CreatePlanner(registry, [CreateCacheRecord(registry, modelId, root)],
+            [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            hardwareProvider: new FixedHardwareProfileProvider(new HardwareProfile(operatingSystem, "x64", HasGpu: true)));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad,
+            PreferredExecutionProvider: ExecutionProviderKind.TensorRTRtx, RequirePreferredExecutionProvider: true));
+
+        Assert.Equal(expected, plan.Status);
+        if (operatingSystem == "windows")
+        {
+            Assert.Equal("windows-rtx", plan.Variant);
+            Assert.Equal(ExecutionProviderKind.TensorRTRtx, plan.ExecutionProvider);
+            Assert.Contains("onnx/model_windows_rtx.onnx", plan.RequiredModelRelativePaths.Select(path => path.Replace('\\', '/')));
+        }
+    }
+
     [Fact]
     public async Task PlanAsync_NoVerdict_RequiredCuda_ReturnsReadyWithoutSmoke()
     {

@@ -117,15 +117,15 @@ internal static class StageRuntimeRequirementsCatalog
                 RuntimeStage.Vad,
                 ModelTask.Vad,
                 ["silero-vad", "silero"],
-                // Both TensorRT providers are excluded for VAD. Silero-vad's If/else-branch
+                // The general VAD provider list excludes both TensorRT providers. Silero's If/else-branch
                 // subgraph fails TensorRT engine building on both: TensorRT-RTX rejects it
                 // (EP ABI 0.4.2/cu13, TensorRT-RTX 1.6.1: "squeeze index (1) must be less than
                 // length (0)", then IConditionalOutputLayer rank mismatch, #329), and the
                 // 2026-10-18 isolated retest showed classic TensorRT rejecting the same export
                 // with a catchable shape-inference failure ("TensorRT input ... has no shape
                 // specified"). Session-init fallback recovers it to CPU/DirectML, but each run
-                // paid a failed engine build. The model is tiny, so CPU/DirectML cost nothing
-                // meaningful. Revisit if a shape-inferred Silero export ships.
+                // paid a failed engine build. The planner allows explicit Windows RTX requests
+                // when the manifest provides the fixed-shape Windows export.
                 WithoutTensorRtFamilies(DefaultOnnxStageAllowedProviders),
                 ["fp16", "q4f16"],
                 ["int8", "quantized", "uint8", "q4"]),

@@ -10,6 +10,8 @@ namespace Trackdub.Inference.Runtime.Planning;
 
 internal sealed class RuntimePlanFactory
 {
+    private const string WindowsRtxVariantAlias = "windows-rtx";
+    private const string BundledSileroModelId = "onnx-community/silero-vad";
     private readonly ISmokeVerdictStore smokeVerdictStore;
 
     // The smoke tester parameter is retained for constructor compatibility with existing
@@ -55,6 +57,7 @@ internal sealed class RuntimePlanFactory
         bool preferredForbiddenForEngine = IsPreferredProviderForbiddenForEngine(
             requirements,
             candidate.Entry,
+            hardwareProfile,
             preferredExecutionProvider);
 
         RuntimePlanFallback? providerFallback = null;
@@ -217,6 +220,7 @@ internal sealed class RuntimePlanFactory
         bool preferredForbiddenForEngine = IsPreferredProviderForbiddenForEngine(
             requirements,
             candidate.Entry,
+            hardwareProfile,
             preferredExecutionProvider);
 
         foreach (ExecutionProviderKind provider in orderedProviders)
@@ -557,7 +561,7 @@ internal sealed class RuntimePlanFactory
         bool preferMigraphxOnAmdGpu,
         IReadOnlyList<DeviceEntry>? devices)
     {
-        IReadOnlyList<ExecutionProviderKind> allowedProviders = ResolveAllowedProviders(requirements, entry);
+        IReadOnlyList<ExecutionProviderKind> allowedProviders = ResolveAllowedProviders(requirements, entry, hardwareProfile, preferredExecutionProvider);
         if (requirePreferredExecutionProvider && preferredExecutionProvider is ExecutionProviderKind requiredProvider)
         {
             if (allowedProviders.Contains(requiredProvider))
@@ -620,31 +624,31 @@ internal sealed class RuntimePlanFactory
             : null;
 
     private static IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(
-        StageRuntimeRequirements requirements, BundledModelManifestEntry entry) =>
-        requirements.AllowedProvidersByEngineFamily is { } families &&
-        families.TryGetValue(entry.EngineFamily, out var providers)
+        StageRuntimeRequirements requirements, BundledModelManifestEntry entry,
+        HardwareProfile? hardwareProfile = null, ExecutionProviderKind? preferredExecutionProvider = null)
+    {
+        IReadOnlyList<ExecutionProviderKind> allowed = requirements.AllowedProvidersByEngineFamily is { } families &&
+            families.TryGetValue(entry.EngineFamily, out var providers)
             ? providers
             : requirements.AllowedProvidersThisMilestone;
+
+        // Silero's original export still has rank-changing branches. The fixed-shape
+        // package is available for explicit Windows RTX requests.
+        return preferredExecutionProvider == ExecutionProviderKind.TensorRTRtx &&
+               hardwareProfile?.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) == true &&
+               entry.ModelId.Equals(BundledSileroModelId, StringComparison.OrdinalIgnoreCase) &&
+               entry.Variants.Any(variant => variant.Alias.Equals(WindowsRtxVariantAlias, StringComparison.OrdinalIgnoreCase))
+            ? [.. allowed, ExecutionProviderKind.TensorRTRtx]
+            : allowed;
+    }
 
     private static bool IsPreferredProviderForbiddenForEngine(
         StageRuntimeRequirements requirements,
         BundledModelManifestEntry entry,
-        ExecutionProviderKind? preferredExecutionProvider)
-    {
-        if (preferredExecutionProvider is not ExecutionProviderKind preferred)
-        {
-            return false;
-        }
-
-        IReadOnlyList<ExecutionProviderKind> allowedProviders = requirements.AllowedProvidersThisMilestone;
-        if (requirements.AllowedProvidersByEngineFamily is not null &&
-            requirements.AllowedProvidersByEngineFamily.TryGetValue(entry.EngineFamily, out IReadOnlyList<ExecutionProviderKind>? engineFamilyProviders))
-        {
-            allowedProviders = engineFamilyProviders;
-        }
-
-        return !allowedProviders.Contains(preferred);
-    }
+        HardwareProfile hardwareProfile,
+        ExecutionProviderKind? preferredExecutionProvider) =>
+        preferredExecutionProvider is ExecutionProviderKind preferred &&
+        !ResolveAllowedProviders(requirements, entry, hardwareProfile, preferred).Contains(preferred);
 
     private static ExecutionProviderAvailability GetAvailability(
         IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities,
@@ -693,16 +697,21 @@ internal sealed class RuntimePlanFactory
 
         // The Windows RTX package uses the same entry point as the base model. Its
         // companion graphs are required only when planning that provider and platform.
-        const string windowsRtxAlias = "windows-rtx";
-        if (variantsByAlias.Remove(windowsRtxAlias, out BundledModelManifestVariant? windowsRtxVariant) &&
+        if (variantsByAlias.Remove(WindowsRtxVariantAlias, out BundledModelManifestVariant? windowsRtxVariant) &&
             hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
             provider == ExecutionProviderKind.TensorRTRtx &&
             (normalizedPreferredVariantAlias is null ||
              normalizedPreferredVariantAlias.Equals("default", StringComparison.OrdinalIgnoreCase) ||
-             normalizedPreferredVariantAlias.Equals(windowsRtxAlias, StringComparison.OrdinalIgnoreCase)))
+             normalizedPreferredVariantAlias.Equals(WindowsRtxVariantAlias, StringComparison.OrdinalIgnoreCase)))
         {
-            AddVariant(candidates, seenCandidates, entry, windowsRtxAlias,
+            AddVariant(candidates, seenCandidates, entry, WindowsRtxVariantAlias,
                 windowsRtxVariant.EntryPath, windowsRtxVariant.DownloadFiles);
+            return candidates;
+        }
+
+        if (provider == ExecutionProviderKind.TensorRTRtx &&
+            entry.ModelId.Equals(BundledSileroModelId, StringComparison.OrdinalIgnoreCase))
+        {
             return candidates;
         }
 
