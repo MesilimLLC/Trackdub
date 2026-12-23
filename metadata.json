@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAJEPJXX6RMXVGTM1D50C92D",
   "strategy": "manual-commit",
   "branch": "docs/fp16-rebuild-results",
-  "checkpoints_count": 10,
+  "checkpoints_count": 11,
   "files_touched": [
     "docker/poc-server-quality-preset.json",
     "docker/poc-server-zh-preset.json",
@@ -36,25 +36,32 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 22,
-    "cache_creation_tokens": 26843,
-    "cache_read_tokens": 4092780,
-    "output_tokens": 7779,
-    "api_call_count": 11
+    "input_tokens": 34,
+    "cache_creation_tokens": 40039,
+    "cache_read_tokens": 5570655,
+    "output_tokens": 12320,
+    "api_call_count": 17
   },
   "redaction": {
-    "replacements": 855,
+    "replacements": 869,
     "layers": {
       "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 144,
+      "credential_value": 155,
       "credentialed_uri": 0,
-      "entropy": 786,
-      "key_context": 41,
+      "entropy": 788,
+      "key_context": 42,
       "provider_token": 0,
       "shell_stdin": 0
     }
