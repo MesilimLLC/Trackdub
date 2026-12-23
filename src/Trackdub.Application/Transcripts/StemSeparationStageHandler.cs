@@ -63,7 +63,8 @@ public sealed class StemSeparationStageHandler(
                     RawStemOutputPaths: rawStemTempPaths,
                     PreferredExecutionProvider: request.PreferredExecutionProvider?.ToString(),
                     RequirePreferredExecutionProvider: request.RequirePreferredExecutionProvider,
-                    PreferredModelVariantAlias: request.PreferredModelVariantAlias),
+                    PreferredModelVariantAlias: request.PreferredModelVariantAlias,
+                    Prompt: request.Prompt),
                 progress,
                 cancellationToken).ConfigureAwait(false);
 
@@ -471,7 +472,8 @@ public sealed record StemSeparationStageRequest(
     string? PreferredModelAlias = null,
     ExecutionProviderKind? PreferredExecutionProvider = null,
     bool RequirePreferredExecutionProvider = false,
-    string? PreferredModelVariantAlias = null);
+    string? PreferredModelVariantAlias = null,
+    StemSeparationPrompt? Prompt = null);
 
 public sealed record StemSeparationStageResult(
     StageRunRecord StageRun,

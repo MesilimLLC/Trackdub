@@ -130,6 +130,8 @@ public sealed record DubbingSessionOptions
     /// </summary>
     public bool EnableStemSeparation { get; init; } = true;
 
+    public global::Trackdub.Contracts.Pipeline.StemSeparationPrompt? StemSeparationPrompt { get; init; }
+
     /// <summary>
     /// When true, the Diarization stage produces speaker turns during transcription.
     /// Defaults to true to preserve the historical headless behavior.

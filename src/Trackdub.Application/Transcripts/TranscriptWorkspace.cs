@@ -208,14 +208,16 @@ public sealed partial class TranscriptWorkspace(
         CancellationToken cancellationToken,
         IProgress<StemSeparationProgress>? progress = null,
         string? preferredModelAlias = null,
-        InferenceModelPreferences? modelPreferences = null) =>
+        InferenceModelPreferences? modelPreferences = null,
+        StemSeparationPrompt? prompt = null) =>
         RunPipelineAsync(
             nameof(RunStemSeparationAsync),
             ct => Project.RunStemSeparationAsync(
                 ct,
                 progress,
                 preferredModelAlias,
-                modelPreferences),
+                modelPreferences,
+                prompt),
             cancellationToken);
 
     public Task<TranscriptProjectState> RunOverlapRescueAsync(

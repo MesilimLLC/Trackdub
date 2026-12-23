@@ -16,6 +16,8 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
         return manifestRegistry.Entries
             .Where(entry => string.Equals(entry.Task, requirements.RequiredTask.ToManifestValue(), StringComparison.OrdinalIgnoreCase))
             .Where(entry => IsEngineFamilyAllowed(entry, requirements, request))
+            .Where(entry => !entry.Capabilities.Contains("video-prompted-separation", StringComparer.OrdinalIgnoreCase) ||
+                request.NormalizedPreferredModelAlias is string alias && ManifestEntryMatchesPreferredAlias(entry, alias))
             .Where(entry => HasRequiredCapabilities(entry, requirements))
             .Where(entry => IsLanguageCompatible(entry, request))
             .Select(entry => new RankedManifestEntry(

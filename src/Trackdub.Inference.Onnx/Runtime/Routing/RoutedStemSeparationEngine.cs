@@ -41,6 +41,7 @@ public sealed class RoutedStemSeparationEngine(IRuntimePlanner runtimePlanner,
             new StageRuntimePlanningRequest(
                 RuntimeStage.Separation,
                 request.PreferredModelAlias,
+                RequirePreferredModelAlias: string.Equals(request.PreferredModelAlias, "sam-audio-small-tv-onnx", StringComparison.OrdinalIgnoreCase),
                 PreferredExecutionProvider: ExecutionProviderRequest.ParsePreferredExecutionProvider(
                     request.PreferredExecutionProvider,
                     request.RequirePreferredExecutionProvider),
@@ -50,6 +51,11 @@ public sealed class RoutedStemSeparationEngine(IRuntimePlanner runtimePlanner,
             cancellationToken).ConfigureAwait(false);
 
         StageRuntimePlan plan = await runtimePlanner.PlanAsync(planningRequest, cancellationToken).ConfigureAwait(false);
+        if (request.Prompt is not null && !string.Equals(plan.ModelId,
+            "tonythethompson/sam-audio-small-tv-onnx", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("The selected separation model does not support custom prompts. Select SAM-Audio Small TV.");
+        }
 
         IStemSeparationEngineAdapter adapter = InferenceEngineAdapterSelector.SelectForPlan(RuntimeStage.Separation, plan, adapters);
         return (adapter, plan);
