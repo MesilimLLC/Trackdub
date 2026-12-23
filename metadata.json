@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAG7EZSQ20SDZRRMHW1D772W",
   "strategy": "manual-commit",
   "branch": "docs/provider-doc-drift",
-  "checkpoints_count": 1,
+  "checkpoints_count": 2,
   "files_touched": [
     ".serena/project.yml",
     "docs/legal/THIRD_PARTY_NOTICES.md",
@@ -79,17 +79,24 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 14,
-    "cache_creation_tokens": 602283,
-    "cache_read_tokens": 1784882,
-    "output_tokens": 3604,
-    "api_call_count": 6
+    "input_tokens": 18,
+    "cache_creation_tokens": 792390,
+    "cache_read_tokens": 1968518,
+    "output_tokens": 5063,
+    "api_call_count": 8
   },
   "redaction": {
-    "replacements": 70,
+    "replacements": 71,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
@@ -97,7 +104,7 @@
       "credential_value": 26,
       "credentialed_uri": 0,
       "entropy": 79,
-      "key_context": 4,
+      "key_context": 5,
       "provider_token": 0,
       "shell_stdin": 0
     }
