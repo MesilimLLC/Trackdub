@@ -215,6 +215,9 @@ internal static class EpContextCapture
         (exception is OnnxRuntimeException && IsCaptureWriteFailure(exception.Message));
 
     internal static bool IsCaptureWriteFailure(string message) =>
+        // The EP can report a long-path failure writing the serialized engine as a
+        // stream read error. A retry with capture disabled still surfaces a bad source graph.
+        message.Contains("Serialized engine stream was empty or could not be read", StringComparison.OrdinalIgnoreCase) ||
         message.Contains("ep.context", StringComparison.OrdinalIgnoreCase) ||
         message.Contains("EP-context", StringComparison.OrdinalIgnoreCase) ||
         message.Contains("EPContext", StringComparison.OrdinalIgnoreCase) ||

@@ -11,6 +11,7 @@ using Trackdub.Inference.Onnx.Phi;
 using Trackdub.Inference.Onnx.CosyVoice;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.SortFormer;
+using Trackdub.Inference.Onnx.SepFormer;
 using Trackdub.Inference.Onnx.Spleeter;
 using Trackdub.Inference.Onnx.Whisper;
 using Microsoft.ML.OnnxRuntime;
@@ -317,16 +318,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
                 .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = SileroVadPoolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
                 .ConfigureAwait(false);
-            try
-            {
-                EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new InvalidOperationException(
-                    $"{ex.Message} Session bootstrap: {sessionLease.BootstrapDetail}",
-                    ex);
-            }
+            EnsureSelectedProviderMatchesRequested(
+                request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
 
             using var input = CreateVadInputs();
             using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> _ = sessionLease.Session.RunWithRetry(input.Values, maxAttempts: 1, cancellationToken: cancellationToken, provider: request.ExecutionProvider);
@@ -347,9 +340,18 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     {
         string poolFamily = ResolveGenericPoolFamily(request);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = poolFamily, Provider = request.ExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AllowTrtInitFallback = true }, request.EntryPath)
+            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
+            {
+                EngineFamily = poolFamily,
+                Provider = request.ExecutionProvider,
+                HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+                CancellationToken = cancellationToken,
+                AllowTrtInitFallback = true,
+                AdditionalTrtOptions = poolFamily == "sepformer" ? SepFormerOnnxSeparator.SeparatorTrtOptions : null,
+            }, request.EntryPath)
             .ConfigureAwait(false);
-        EnsureSelectedProviderMatchesRequested(request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection);
+        EnsureSelectedProviderMatchesRequested(
+            request.ExecutionProvider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);
 
         using var inputs = CreateMetadataDrivenInputs(sessionLease.Session.InputMetadata);
         using IDisposableReadOnlyCollection<DisposableNamedOnnxValue> _ = sessionLease.Session.RunWithRetry(inputs.Values, maxAttempts: 1, cancellationToken: cancellationToken, provider: request.ExecutionProvider);
@@ -477,7 +479,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     internal static int[] ResolveSmokeInputDimensions(string inputName, IReadOnlyList<int> modelDimensions) =>
         [.. modelDimensions.Select((dimension, axis) =>
             dimension > 0 ? dimension
-            : inputName == "mix" && axis == 1 ? 64_000
+            : inputName == "mix" && axis == 1 ? SepFormerOnnxSeparator.SepChunkSamples
             : 1)];
 
     private static NamedOnnxValue CreateSmokeTensorInput(string inputName, NodeMetadata metadata)
@@ -499,10 +501,11 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             $"Smoke test input '{inputName}' uses unsupported tensor element type '{metadata.ElementDataType}'.");
     }
 
-    private static void EnsureSelectedProviderMatchesRequested(
+    internal static void EnsureSelectedProviderMatchesRequested(
         ExecutionProviderKind requestedProvider,
         string selectedProvider,
-        bool allowPolicyProviderSelection = false)
+        bool allowPolicyProviderSelection = false,
+        string? bootstrapDetail = null)
     {
         string requestedProviderLabel = FormatProviderLabel(requestedProvider);
         bool matchesRequestedProvider = string.Equals(
@@ -520,8 +523,14 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             return;
         }
 
-        throw new InvalidOperationException(
-            $"Smoke test requested provider '{requestedProviderLabel}' but session creation selected effective provider '{selectedProvider}'.");
+        string message =
+            $"Smoke test requested provider '{requestedProviderLabel}' but session creation selected effective provider '{selectedProvider}'.";
+        if (!string.IsNullOrWhiteSpace(bootstrapDetail))
+        {
+            message += $" Session bootstrap: {bootstrapDetail}";
+        }
+
+        throw new InvalidOperationException(message);
     }
 
     private static string FormatProviderLabel(ExecutionProviderKind provider) =>

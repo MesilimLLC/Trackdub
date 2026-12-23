@@ -7,6 +7,7 @@ using Trackdub.Inference.Onnx.NemotronAsr;
 using Trackdub.Inference.Onnx.ParakeetTdt;
 using Trackdub.Inference.Onnx.Qwen3Asr;
 using Trackdub.Inference.Onnx.SortFormer;
+using Trackdub.Inference.Onnx.SepFormer;
 
 namespace Trackdub.Inference.Onnx.EpContext;
 
@@ -59,6 +60,12 @@ internal static class EpContextTrtProfiles
             };
             using InferenceSession session = new(sourceModelPath, optionsForMetadata);
             inputNames = session.InputMetadata.Keys.ToArray();
+            if (string.Equals(Path.GetFileName(sourceModelPath), "sepformer.onnx", StringComparison.OrdinalIgnoreCase)
+                && inputNames.Count == 1 && inputNames.Contains("mix", StringComparer.Ordinal))
+            {
+                return SepFormerOnnxSeparator.SeparatorTrtOptions;
+            }
+
             // No-past whisper decoder: the hidden width comes from the declared dims, so the
             // profile needs the opened session, not just names.
             if (session.InputMetadata.ContainsKey("input_ids")
@@ -192,6 +199,11 @@ internal static class EpContextTrtProfiles
         if (SortFormerDiarizationEngine.IsStreamingExportInputSet(names))
         {
             return SortFormerDiarizationEngine.TrtOptions;
+        }
+
+        if (SortFormerRtxSplit.IsTailInputSet(names))
+        {
+            return SortFormerDiarizationEngine.SplitTailTrtOptions;
         }
 
         if (names.Contains("processed_signal") && names.Contains("cache_last_channel"))

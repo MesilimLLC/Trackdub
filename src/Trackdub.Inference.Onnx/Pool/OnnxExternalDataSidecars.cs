@@ -31,7 +31,7 @@ internal static class OnnxExternalDataSidecars
     private static readonly StringComparer PathComparer =
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
-    private static readonly ConcurrentDictionary<string, (long Length, long WriteTicks, string[] Sidecars)> Cache =
+    private static readonly ConcurrentDictionary<string, (long Length, long WriteTicks, string[] Sidecars, bool UsesFallbackPaths)> Cache =
         new(PathComparer);
 
     /// <summary>
@@ -65,8 +65,12 @@ internal static class OnnxExternalDataSidecars
     /// Full paths of the distinct sidecar files <paramref name="modelPath"/> references, whether
     /// or not they exist. Empty when the model keeps its weights inline or cannot be read.
     /// </summary>
-    internal static IReadOnlyList<string> GetSidecarPaths(string modelPath)
+    internal static IReadOnlyList<string> GetSidecarPaths(string modelPath) =>
+        GetSidecarPaths(modelPath, out _);
+
+    internal static IReadOnlyList<string> GetSidecarPaths(string modelPath, out bool usesFallbackPaths)
     {
+        usesFallbackPaths = false;
         string fullPath;
         long length;
         long writeTicks;
@@ -91,6 +95,7 @@ internal static class OnnxExternalDataSidecars
         if (Cache.TryGetValue(fullPath, out var cached) &&
             cached.Length == length && cached.WriteTicks == writeTicks)
         {
+            usesFallbackPaths = cached.UsesFallbackPaths;
             return cached.Sidecars;
         }
 
@@ -102,6 +107,7 @@ internal static class OnnxExternalDataSidecars
         catch (Exception ex) when (ex is InvalidDataException or OverflowException or EndOfStreamException)
         {
             // Not a parseable ONNX graph: fall back to the naming conventions exporters use.
+            usesFallbackPaths = true;
             sidecars = [fullPath + ".data", fullPath + "_data"];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -109,10 +115,11 @@ internal static class OnnxExternalDataSidecars
             // Transient read failure: do not cache, so the next key build retries the walk.
             System.Diagnostics.Trace.TraceWarning(
                 $"OnnxExternalDataSidecars: failed to read '{fullPath}': {ex.Message}");
+            usesFallbackPaths = true;
             return [fullPath + ".data", fullPath + "_data"];
         }
 
-        Cache[fullPath] = (length, writeTicks, sidecars);
+        Cache[fullPath] = (length, writeTicks, sidecars, usesFallbackPaths);
         return sidecars;
     }
 

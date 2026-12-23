@@ -12,6 +12,7 @@ using Trackdub.Inference.Onnx.Dnnl;
 using Trackdub.Inference.Onnx.EpContext;
 using Trackdub.Inference.Onnx.ExecutionProviders;
 using Trackdub.Inference.Onnx.Pool;
+using Trackdub.Inference.Onnx.Qwen3Asr;
 #if WINDOWS
 using Trackdub.Inference.Onnx.WindowsMl;
 #endif
@@ -42,9 +43,16 @@ internal static partial class OnnxExecutionSessionFactory
         public required ExecutionProviderKind DecoderProvider { get; init; }
         public string? GraphFallbackReason { get; init; }
         public BootstrapContext? Bootstrap { get; init; }
-        public DualOptionsSelections? Selections { get; init; }
+        public QwenAsrOptionsSelections? Selections { get; init; }
         public QwenAsrPoolKeys? Keys { get; init; }
     }
+
+    private sealed record QwenAsrOptionsSelections(
+        QwenAsrGraphOptions Encoder,
+        QwenAsrGraphOptions DecoderInit,
+        QwenAsrGraphOptions DecoderStep);
+
+    private sealed record QwenAsrGraphOptions(SessionOptionsSelection Selection, string Fingerprint);
 
     /// <summary>The three pool keys for a Qwen3-ASR bundle, in bundle order.</summary>
     private sealed record QwenAsrPoolKeys(
@@ -58,9 +66,15 @@ internal static partial class OnnxExecutionSessionFactory
         ExecutionProviderKind DecoderInit,
         ExecutionProviderKind DecoderStep)
     {
-        /// <summary>Shared effective provider, or Cpu when the graphs disagree.</summary>
-        public ExecutionProviderKind Shared =>
-            Encoder == DecoderInit && Encoder == DecoderStep ? Encoder : ExecutionProviderKind.Cpu;
+        public string SelectedProvider =>
+            Encoder == DecoderInit && Encoder == DecoderStep
+                ? ProviderNames.FormatProviderLabel(Encoder)
+                : "mixed";
+
+        public string DescribePlacement() =>
+            $"Qwen3-ASR placement: encoder={ProviderNames.FormatProviderLabel(Encoder)}, " +
+            $"decoder-init={ProviderNames.FormatProviderLabel(DecoderInit)}, " +
+            $"decoder-step={ProviderNames.FormatProviderLabel(DecoderStep)}.";
     }
 
     public static async Task<Qwen3AsrSessionLease> CreatePooledQwen3AsrAsync(
@@ -69,10 +83,16 @@ internal static partial class OnnxExecutionSessionFactory
     {
         ArgumentNullException.ThrowIfNull(request.EngineFamily);
 
+        if (OperatingSystem.IsWindows() && request.Provider == ExecutionProviderKind.TensorRTRtx)
+        {
+            paths = paths with { Encoder = Qwen3AsrTrtProfiles.ResolveRtxEncoderPath(paths.Encoder) };
+        }
+
         QwenAsrCreate create = ResolveQwenAsrProviders(request, paths);
         create = await PrepareQwenAsrOptionsAsync(create).ConfigureAwait(false);
-        using SessionOptions encoderOptions = create.Selections!.Encoder.Options;
-        using SessionOptions decoderOptions = create.Selections.Decoder.Options;
+        using SessionOptions encoderOptions = create.Selections!.Encoder.Selection.Options;
+        using SessionOptions decoderInitOptions = create.Selections.DecoderInit.Selection.Options;
+        using SessionOptions decoderStepOptions = create.Selections.DecoderStep.Selection.Options;
         create = create with { Keys = await BuildQwenAsrPoolKeysAsync(create).ConfigureAwait(false) };
         return await AcquireQwenAsrBundleAsync(create).ConfigureAwait(false);
     }
@@ -97,7 +117,7 @@ internal static partial class OnnxExecutionSessionFactory
         };
     }
 
-    /// <summary>Bootstraps under whichever role still targets TRT-RTX, then builds both selections.</summary>
+    /// <summary>Bootstraps under whichever role still targets TRT-RTX, then builds a selection for each graph.</summary>
     private static async Task<QwenAsrCreate> PrepareQwenAsrOptionsAsync(QwenAsrCreate create)
     {
         ExecutionProviderKind bootstrapProvider =
@@ -110,22 +130,45 @@ internal static partial class OnnxExecutionSessionFactory
             .ConfigureAwait(false);
         WindowsMlExecutionDevicePolicy devicePolicy = await ResolveDevicePolicyAsync(create.Request.CancellationToken, create.Request.HasExplicitProviderPreference)
             .ConfigureAwait(false);
-        SessionOptionsSelection encoderSelection = CreateSessionOptions(new SessionOptionsRequest(
-            ResolveQwenRoleOptionsProvider(create.EncoderProvider, bootstrapProvider, bootstrapResult),
-            devicePolicy,
-            create.Request.AdditionalTrtEncoderOptions,
-            TrtModelPath: create.Paths.Encoder));
-        SessionOptionsSelection decoderSelection = CreateSessionOptions(new SessionOptionsRequest(
-            ResolveQwenRoleOptionsProvider(create.DecoderProvider, bootstrapProvider, bootstrapResult),
-            devicePolicy,
-            create.Request.AdditionalTrtDecoderOptions,
-            TrtModelPath: create.Paths.DecoderInit));
-        return create with
+        ExecutionProviderKind encoderProvider = ResolveQwenRoleOptionsProvider(create.EncoderProvider, bootstrapProvider, bootstrapResult);
+        ExecutionProviderKind decoderProvider = ResolveQwenRoleOptionsProvider(create.DecoderProvider, bootstrapProvider, bootstrapResult);
+        QwenAsrGraphOptions? encoder = null;
+        QwenAsrGraphOptions? decoderInit = null;
+        QwenAsrGraphOptions? decoderStep = null;
+        try
         {
-            Bootstrap = new BootstrapContext(
-                bootstrapResult, devicePolicy, ProviderNames.FormatProviderLabel(create.Request.Provider)),
-            Selections = new DualOptionsSelections(encoderSelection, decoderSelection),
-        };
+            encoder = ForPath(encoderProvider, create.Paths.Encoder,
+                create.Request.AdditionalTrtEncoderOptions ?? Qwen3AsrTrtProfiles.Encoder);
+            decoderInit = ForPath(decoderProvider, create.Paths.DecoderInit, DecoderProfile(create.Paths.DecoderInit));
+            decoderStep = ForPath(decoderProvider, create.Paths.DecoderStep, DecoderProfile(create.Paths.DecoderStep));
+            return create with
+            {
+                Bootstrap = new BootstrapContext(
+                    bootstrapResult, devicePolicy, ProviderNames.FormatProviderLabel(create.Request.Provider)),
+                Selections = new QwenAsrOptionsSelections(encoder, decoderInit, decoderStep),
+            };
+        }
+        catch
+        {
+            decoderStep?.Selection.Options.Dispose();
+            decoderInit?.Selection.Options.Dispose();
+            encoder?.Selection.Options.Dispose();
+            throw;
+        }
+
+        IReadOnlyDictionary<string, string> DecoderProfile(string path) =>
+            create.Request.AdditionalTrtDecoderOptions ?? (decoderProvider == ExecutionProviderKind.TensorRTRtx
+                ? Qwen3AsrTrtProfiles.ResolveRtxDecoder(path)
+                : Qwen3AsrTrtProfiles.Decoder);
+
+        QwenAsrGraphOptions ForPath(
+            ExecutionProviderKind provider, string path, IReadOnlyDictionary<string, string> profile)
+        {
+            SessionOptionsSelection selection = CreateSessionOptions(new SessionOptionsRequest(
+                provider, devicePolicy, profile, TrtModelPath: path));
+            return new QwenAsrGraphOptions(selection, BuildSessionOptionsFingerprintForTuning(
+                selection.SelectedProvider, devicePolicy, profile, tuning: selection.Tuning));
+        }
     }
 
     /// <summary>
@@ -142,25 +185,18 @@ internal static partial class OnnxExecutionSessionFactory
 
     private static async Task<QwenAsrPoolKeys> BuildQwenAsrPoolKeysAsync(QwenAsrCreate create)
     {
-        DualOptionsSelections selections = create.Selections!;
-        WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
-        string encoderFingerprint = BuildSessionOptionsFingerprintForTuning(
-            selections.Encoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtEncoderOptions,
-            tuning: selections.Encoder.Tuning);
-        string decoderFingerprint = BuildSessionOptionsFingerprintForTuning(
-            selections.Decoder.SelectedProvider, devicePolicy, create.Request.AdditionalTrtDecoderOptions,
-            tuning: selections.Decoder.Tuning);
+        QwenAsrOptionsSelections selections = create.Selections!;
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
             [
                 new SessionPoolKey.PooledKeyRequest(
                     create.Request.EngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.Encoder.SelectedProvider, create.Paths.Encoder, null, "encoder", encoderFingerprint),
+                    selections.Encoder.Selection.SelectedProvider, create.Paths.Encoder, null, "encoder", selections.Encoder.Fingerprint),
                 new SessionPoolKey.PooledKeyRequest(
                     create.Request.EngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.Decoder.SelectedProvider, create.Paths.DecoderInit, null, "decoder-init", decoderFingerprint),
+                    selections.DecoderInit.Selection.SelectedProvider, create.Paths.DecoderInit, null, "decoder-init", selections.DecoderInit.Fingerprint),
                 new SessionPoolKey.PooledKeyRequest(
                     create.Request.EngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.Decoder.SelectedProvider, create.Paths.DecoderStep, null, "decoder-step", decoderFingerprint),
+                    selections.DecoderStep.Selection.SelectedProvider, create.Paths.DecoderStep, null, "decoder-step", selections.DecoderStep.Fingerprint),
             ],
             create.Request.CancellationToken).ConfigureAwait(false);
         return new QwenAsrPoolKeys(
@@ -175,21 +211,21 @@ internal static partial class OnnxExecutionSessionFactory
         PooledSessionRequest request = create.Request;
         InferenceSessionPool pool = request.Pool ?? InferenceSessionPool.Shared;
         WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
-        DualOptionsSelections selections = create.Selections!;
+        QwenAsrOptionsSelections selections = create.Selections!;
         QwenAsrPoolKeys keys = create.Keys!;
 
         SessionLeaseBundle bundle = await pool.GetLeaseBundleAsync(
             [
                 BuildGraphLeaseRequest(
-                    new GraphLeaseSpec(keys.Encoder, create.Paths.Encoder, selections.Encoder),
+                    new GraphLeaseSpec(keys.Encoder, create.Paths.Encoder, selections.Encoder.Selection),
                     devicePolicy,
                     request.SessionFactory),
                 BuildGraphLeaseRequest(
-                    new GraphLeaseSpec(keys.DecoderInit, create.Paths.DecoderInit, selections.Decoder),
+                    new GraphLeaseSpec(keys.DecoderInit, create.Paths.DecoderInit, selections.DecoderInit.Selection),
                     devicePolicy,
                     request.SessionFactory),
                 BuildGraphLeaseRequest(
-                    new GraphLeaseSpec(keys.DecoderStep, create.Paths.DecoderStep, selections.Decoder),
+                    new GraphLeaseSpec(keys.DecoderStep, create.Paths.DecoderStep, selections.DecoderStep.Selection),
                     devicePolicy,
                     request.SessionFactory),
             ],
@@ -212,17 +248,19 @@ internal static partial class OnnxExecutionSessionFactory
         SessionLease decoderInitPoolLease = bundle.LeaseAt(1);
         SessionLease decoderStepPoolLease = bundle.LeaseAt(2);
         WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
-        DualOptionsSelections selections = create.Selections!;
+        QwenAsrOptionsSelections selections = create.Selections!;
 
         QwenAsrEffectives effectives = new(
-            ResolveEffectiveProvider(encoderPoolLease.Session, selections.Encoder, devicePolicy),
-            ResolveEffectiveProvider(decoderInitPoolLease.Session, selections.Decoder, devicePolicy),
-            ResolveEffectiveProvider(decoderStepPoolLease.Session, selections.Decoder, devicePolicy));
+            ResolveEffectiveProvider(encoderPoolLease.Session, selections.Encoder.Selection, devicePolicy),
+            ResolveEffectiveProvider(decoderInitPoolLease.Session, selections.DecoderInit.Selection, devicePolicy),
+            ResolveEffectiveProvider(decoderStepPoolLease.Session, selections.DecoderStep.Selection, devicePolicy));
         string? bootstrapDetail = FormatBootstrapDetail(
             create.Bootstrap!.Bootstrap.Detail,
-            MergeFallbackReasons(
-                create.GraphFallbackReason,
-                BuildQwenAsrFallbackReasons(create.Request.Provider, selections, effectives)));
+            BuildQwenAsrFallbackReasons(create, selections, effectives));
+        if (effectives.SelectedProvider == "mixed")
+        {
+            bootstrapDetail = $"{bootstrapDetail} {effectives.DescribePlacement()}".TrimStart();
+        }
 
         TrackLeasedSession(encoderPoolLease, effectives.Encoder);
         TrackLeasedSession(decoderInitPoolLease, effectives.DecoderInit);
@@ -232,7 +270,7 @@ internal static partial class OnnxExecutionSessionFactory
             decoderInitPoolLease.Session,
             decoderStepPoolLease.Session,
             create.Bootstrap!.RequestedProviderLabel,
-            ProviderNames.FormatProviderLabel(effectives.Shared),
+            effectives.SelectedProvider,
             bootstrapDetail)
         {
             PoolBundle = bundle,
@@ -243,12 +281,23 @@ internal static partial class OnnxExecutionSessionFactory
     }
 
     private static string? BuildQwenAsrFallbackReasons(
-        ExecutionProviderKind requestedProvider,
-        DualOptionsSelections selections,
-        QwenAsrEffectives effectives) =>
-        MergeFallbackReasons(
-            BuildSessionOptionsFallbackReason(requestedProvider, effectives.Encoder, selections.Encoder),
-            MergeFallbackReasons(
-                BuildSessionOptionsFallbackReason(requestedProvider, effectives.DecoderInit, selections.Decoder),
-                BuildSessionOptionsFallbackReason(requestedProvider, effectives.DecoderStep, selections.Decoder)));
+        QwenAsrCreate create,
+        QwenAsrOptionsSelections selections,
+        QwenAsrEffectives effectives)
+    {
+        string?[] reasons =
+        [
+            create.GraphFallbackReason,
+            ForGraph("Encoder", effectives.Encoder, selections.Encoder),
+            ForGraph("Decoder prefill", effectives.DecoderInit, selections.DecoderInit),
+            ForGraph("Decoder step", effectives.DecoderStep, selections.DecoderStep),
+        ];
+        string detail = string.Join(' ', reasons.OfType<string>());
+        return detail.Length == 0 ? null : detail;
+
+        string? ForGraph(string role, ExecutionProviderKind provider, QwenAsrGraphOptions graph) =>
+            BuildSessionOptionsFallbackReason(create.Request.Provider, provider, graph.Selection) is { } reason
+                ? $"{role}: {reason}"
+                : null;
+    }
 }

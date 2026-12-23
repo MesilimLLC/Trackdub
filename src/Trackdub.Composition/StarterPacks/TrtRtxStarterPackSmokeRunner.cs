@@ -115,10 +115,17 @@ public static class TrtRtxStarterPackSmokeRunner
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            string? requestedVariant = target.Variant;
+            if (requestedVariant is null && OperatingSystem.IsWindows() && provider == ExecutionProviderKind.TensorRTRtx &&
+                target.ModelReference.Equals("onnx-community/silero-vad", StringComparison.OrdinalIgnoreCase))
+            {
+                requestedVariant = "windows-rtx";
+            }
+
             BenchmarkModelCandidate candidate;
             try
             {
-                candidate = resolver.ResolveSingle(target.ModelReference, target.Variant);
+                candidate = resolver.ResolveSingle(target.ModelReference, requestedVariant);
             }
             catch (FileNotFoundException ex)
             {
@@ -146,7 +153,7 @@ public static class TrtRtxStarterPackSmokeRunner
 
             string modelRootPath = ResolveSmokeModelRootPath(candidate);
 
-            string variantAlias = target.Variant
+            string variantAlias = requestedVariant
                 ?? candidate.VariantAlias
                 ?? "default";
 

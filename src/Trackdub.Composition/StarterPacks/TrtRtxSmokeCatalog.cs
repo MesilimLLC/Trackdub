@@ -100,6 +100,20 @@ public static class TrtRtxSmokeCatalog
         _ => [],
     };
 
+    public static IReadOnlyList<Target> SelectTensorRtRtxTargets(IReadOnlyList<string>? modelFilters)
+    {
+        if (modelFilters is null || modelFilters.Count == 0)
+        {
+            return RemainingOnnxGpu;
+        }
+
+        return DeduplicateByLabel(RemainingOnnxGpu.Concat(StarterPackTurboGpu)
+            .Where(target => modelFilters.Any(filter =>
+                !string.IsNullOrWhiteSpace(filter)
+                && (target.Label.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                    || target.ModelReference.Contains(filter, StringComparison.OrdinalIgnoreCase)))));
+    }
+
     private static IReadOnlyList<Target> DeduplicateByLabel(IEnumerable<Target> targets) =>
         targets.DistinctBy(target => target.Label, StringComparer.OrdinalIgnoreCase).ToArray();
 }

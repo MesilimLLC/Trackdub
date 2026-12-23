@@ -209,6 +209,40 @@ public sealed partial class RuntimePlannerTests
         Assert.Equal("int8", plan.Variant);
     }
 
+    [Theory]
+    [InlineData("windows", false, StageRuntimePlanStatus.DownloadRequired)]
+    [InlineData("windows", true, StageRuntimePlanStatus.Ready)]
+    [InlineData("linux", true, StageRuntimePlanStatus.Blocked)]
+    public async Task PlanAsync_SileroRtxRequiresTheWindowsExport(
+        string operatingSystem, bool installVariant, StageRuntimePlanStatus expected)
+    {
+        const string modelId = "onnx-community/silero-vad";
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = LoadBundledRegistry();
+        string root = workspace.CreateCacheRoot(modelId);
+        workspace.WriteCacheFile(root, "onnx/model.onnx");
+        if (installVariant)
+        {
+            workspace.WriteCacheFile(root, "onnx/model_windows_rtx.onnx");
+            workspace.WriteCacheFile(root, "windows-rtx/LICENSE.txt");
+        }
+
+        RuntimePlanner planner = CreatePlanner(registry, [CreateCacheRecord(registry, modelId, root)],
+            [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            hardwareProvider: new FixedHardwareProfileProvider(new HardwareProfile(operatingSystem, "x64", HasGpu: true)));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad,
+            PreferredExecutionProvider: ExecutionProviderKind.TensorRTRtx, RequirePreferredExecutionProvider: true));
+
+        Assert.Equal(expected, plan.Status);
+        if (operatingSystem == "windows")
+        {
+            Assert.Equal("windows-rtx", plan.Variant);
+            Assert.Equal(ExecutionProviderKind.TensorRTRtx, plan.ExecutionProvider);
+            Assert.Contains("onnx/model_windows_rtx.onnx", plan.RequiredModelRelativePaths.Select(path => path.Replace('\\', '/')));
+        }
+    }
+
     [Fact]
     public async Task PlanAsync_NoVerdict_RequiredCuda_ReturnsReadyWithoutSmoke()
     {
@@ -1754,11 +1788,102 @@ public sealed partial class RuntimePlannerTests
     }
 
     [Theory]
-    [InlineData(ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.DirectMl)]
-    [InlineData(ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.Cuda)]
-    [InlineData(ExecutionProviderKind.Qnn, ExecutionProviderKind.DirectMl, ExecutionProviderKind.Qnn)]
+    [InlineData("windows", null, false, true, ExecutionProviderKind.Cpu)]
+    [InlineData("windows", null, false, false, null)]
+    [InlineData("windows", ExecutionProviderKind.TensorRTRtx, false, true, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("windows", ExecutionProviderKind.TensorRTRtx, true, true, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("linux", null, false, true, ExecutionProviderKind.TensorRTRtx)]
+    public async Task PlanAsync_BundledSortformerExcludesAutomaticTensorRtRtxOnWindows(
+        string operatingSystem,
+        ExecutionProviderKind? preferred,
+        bool required,
+        bool cpuAvailable,
+        ExecutionProviderKind? expected)
+    {
+        const string modelId = "cgus/diar_streaming_sortformer_4spk-v2.1-onnx";
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = LoadBundledRegistry();
+        string cacheRoot = workspace.CreateCacheRoot(modelId);
+        workspace.WriteCacheFile(cacheRoot, "onnx/model.onnx");
+        Assert.True(registry.TryResolve(modelId, out var resolution));
+        foreach (string path in Assert.Single(resolution!.Entry.Variants).DownloadFiles)
+        {
+            workspace.WriteCacheFile(cacheRoot, path);
+        }
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [CreateCacheRecord(registry, modelId, cacheRoot)],
+            [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.Cpu, cpuAvailable)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            hardwareProvider: new FixedHardwareProfileProvider(
+                new HardwareProfile(operatingSystem, "x64", HasGpu: true, GpuDescription: "NVIDIA RTX")));
+
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(
+            RuntimeStage.Diarization,
+            PreferredExecutionProvider: preferred,
+            RequirePreferredExecutionProvider: required));
+
+        Assert.Equal(expected.HasValue, plan.IsRunnable());
+        Assert.Equal(expected, plan.ExecutionProvider);
+        if (expected.HasValue)
+        {
+            Assert.Equal(modelId, plan.ModelId);
+            Assert.Equal(operatingSystem == "windows" && expected == ExecutionProviderKind.TensorRTRtx
+                ? "windows-rtx"
+                : "default", plan.Variant);
+        }
+    }
+
+    [Theory]
+    [InlineData(RuntimeStage.Diarization, "cgus/diar_streaming_sortformer_4spk-v2.1-onnx", "onnx/sortformer-rtx-split/tail.onnx")]
+    [InlineData(RuntimeStage.Asr, "tonythethompson/qwen3-asr-0.6b-onnx", "encoder.trt-rtx.onnx")]
+    public async Task PlanAsync_WindowsRtxRequiresCompanionGraphs(
+        RuntimeStage stage, string modelId, string missingGraph)
+    {
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = LoadBundledRegistry();
+        Assert.True(registry.TryResolve(modelId, out var resolution));
+        var entry = resolution!.Entry;
+        string cacheRoot = workspace.CreateCacheRoot(modelId);
+        workspace.WriteCacheFile(cacheRoot, Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath));
+        foreach (string file in entry.DownloadFiles)
+        {
+            workspace.WriteCacheFile(cacheRoot, file);
+        }
+        foreach (string file in Assert.Single(entry.Variants).DownloadFiles.Where(file => file != missingGraph))
+        {
+            workspace.WriteCacheFile(cacheRoot, file);
+        }
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [CreateCacheRecord(registry, modelId, cacheRoot)],
+            [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            hardwareProvider: new FixedHardwareProfileProvider(new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "NVIDIA RTX")));
+
+        var request = new StageRuntimePlanningRequest(stage, PreferredModelAlias: modelId,
+            PreferredExecutionProvider: ExecutionProviderKind.TensorRTRtx, RequirePreferredExecutionProvider: true);
+        StageRuntimePlan plan = await planner.PlanAsync(request);
+
+        Assert.Equal(StageRuntimePlanStatus.DownloadRequired, plan.Status);
+        Assert.Equal("windows-rtx", plan.Variant);
+        Assert.Contains(missingGraph, plan.RequiredModelRelativePaths.Select(path => path.Replace('\\', '/')));
+    }
+
+    [Theory]
+    [InlineData("windows", ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, true, null, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("windows", ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, true, null, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("windows", ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, false, null, ExecutionProviderKind.DirectMl)]
+    [InlineData("windows", ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, true, ExecutionProviderKind.DirectMl, ExecutionProviderKind.DirectMl)]
+    [InlineData("windows", ExecutionProviderKind.Qnn, ExecutionProviderKind.DirectMl, true, null, ExecutionProviderKind.Qnn)]
+    [InlineData("linux", ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, true, null, ExecutionProviderKind.Cuda)]
     public async Task PlanAsync_CurrentBundledOverlapRescueSepformerCached_RanksProviders(
-        ExecutionProviderKind first, ExecutionProviderKind second, ExecutionProviderKind expected)
+        string operatingSystem,
+        ExecutionProviderKind first,
+        ExecutionProviderKind second,
+        bool secondAvailable,
+        ExecutionProviderKind? preferred,
+        ExecutionProviderKind expected)
     {
         using var workspace = new RuntimePlannerTestWorkspace();
         BundledModelManifestRegistry registry = LoadBundledRegistry();
@@ -1773,16 +1898,19 @@ public sealed partial class RuntimePlannerTests
             [CreateCacheRecord(registry, "tonythethompson/sepformer-whamr16k-onnx", cacheRoot)],
             [
                 new(first, true),
-                new(second, true)
+                new(second, secondAvailable)
             ],
             request =>
             {
                 smokeRequests.Add(request);
                 return new ExecutionProviderSmokeTestResult(true);
-            });
+            },
+            hardwareProvider: new FixedHardwareProfileProvider(
+                new HardwareProfile(operatingSystem, "x64", HasGpu: true)));
 
         StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(
-            RuntimeStage.OverlapRescue));
+            RuntimeStage.OverlapRescue,
+            PreferredExecutionProvider: preferred));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal("tonythethompson/sepformer-whamr16k-onnx", plan.ModelId);

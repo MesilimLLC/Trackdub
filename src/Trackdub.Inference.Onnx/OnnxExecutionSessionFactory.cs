@@ -478,6 +478,10 @@ internal static partial class OnnxExecutionSessionFactory
         };
     }
 
+    // ORT registers the TensorRT custom-op domain lazily while opening the first EP-context
+    // artifact. Parallel artifact loads can both try to add the domain to ORT's process-wide map.
+    private static readonly Lock TensorRtRtxContextLoadLock = new();
+
     /// <summary>Builds the session from the load plan; poisons the TRT-RTX guard on OOM.</summary>
     private static InferenceSession CreateSessionFromPlan(
         SessionLoadPlan plan,
@@ -486,12 +490,25 @@ internal static partial class OnnxExecutionSessionFactory
     {
         try
         {
-            return
-                plan.CaptureCandidate && EpContext.EpContextCapture.ShouldCapture(plan.ModelPath)
-                    ? EpContext.EpContextCapture.CreateSession(plan.ModelPath, options, plan.TrtOptions!, static (path, o) => new InferenceSession(path, o))
-                    : sessionFactory is null
-                        ? new InferenceSession(plan.LoadPath, options)
-                        : sessionFactory(plan.LoadPath, options);
+            if (plan.CaptureCandidate && EpContext.EpContextCapture.ShouldCapture(plan.ModelPath))
+            {
+                return EpContext.EpContextCapture.CreateSession(
+                    plan.ModelPath, options, plan.TrtOptions!, static (path, o) => new InferenceSession(path, o));
+            }
+
+            if (plan.SelectedProvider == ExecutionProviderKind.TensorRTRtx && EpContext.EpContextArtifact.IsEpContextPath(plan.LoadPath))
+            {
+                lock (TensorRtRtxContextLoadLock)
+                {
+                    return CreateSessionFromFile();
+                }
+            }
+
+            return CreateSessionFromFile();
+
+            InferenceSession CreateSessionFromFile() => sessionFactory is null
+                ? new InferenceSession(plan.LoadPath, options)
+                : sessionFactory(plan.LoadPath, options);
         }
         catch (Exception ex) when (plan.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
         {

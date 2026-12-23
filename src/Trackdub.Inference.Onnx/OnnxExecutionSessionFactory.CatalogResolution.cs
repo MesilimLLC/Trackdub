@@ -164,9 +164,9 @@ internal static partial class OnnxExecutionSessionFactory
         device is not null && WinMlCatalog.AmdGpuOrtDevice.Matches(device.EpName, device.HardwareDevice.Type);
 
     internal static EffectiveProviderResolution ResolveCatalogEffectiveProviderSelection(
-        IReadOnlyList<OrtEpDevice> devices)
+        IReadOnlyList<OrtEpDevice?> devices)
     {
-        if (!devices.Any(device => TryMapCatalogEpNameToExecutionProviderKind(device.EpName, out _)))
+        if (!devices.Any(device => device is not null && TryMapCatalogEpNameToExecutionProviderKind(device.EpName, out _)))
         {
             return new EffectiveProviderResolution(
                 ExecutionProviderKind.Cpu,
@@ -275,7 +275,7 @@ internal static partial class OnnxExecutionSessionFactory
                 BuildEpFallbackReason(requestedProvider, effectiveProvider)),
             providerResolutionFallbackReason);
 
-    private static IReadOnlyList<OrtEpDevice> GetEpDevicesForInputs(InferenceSession session)
+    private static IReadOnlyList<OrtEpDevice?> GetEpDevicesForInputs(InferenceSession session)
     {
         try
         {
@@ -287,11 +287,12 @@ internal static partial class OnnxExecutionSessionFactory
         }
     }
 
-    private static ExecutionProviderKind ResolveBestCatalogProvider(IReadOnlyList<OrtEpDevice> devices)
+    private static ExecutionProviderKind ResolveBestCatalogProvider(IReadOnlyList<OrtEpDevice?> devices)
     {
         ExecutionProviderKind? bestProvider = null;
         int bestRank = int.MaxValue;
-        foreach (OrtEpDevice device in devices)
+        // ORT can return an empty device slot for an unused graph input.
+        foreach (OrtEpDevice device in devices.OfType<OrtEpDevice>())
         {
             (ExecutionProviderKind provider, int rank) = RankCatalogDevice(device, devices.Count);
             if (rank >= bestRank)

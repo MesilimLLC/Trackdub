@@ -26,12 +26,19 @@ namespace Trackdub.Inference.Onnx.SepFormer;
 internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
 {
     private const int OsdWindowSamples = 16000 * 10;   // 10-second OSD window
-    private const int SepChunkSamples = 16000 * 4;     // 4-second SepFormer chunks
+    internal const int SepChunkSamples = 16000 * 4;    // 4-second SepFormer chunks
     private const int OverlapSamples = 16000 / 2;      // 0.5-second crossfade overlap
     private const float OsdOverlapThreshold = 0.5f;
     private const int OsdOverlapClassIndex = 3;         // class 3 = overlapping speech
     private const string SepModelFileName = "sepformer.onnx";
     private const string OsdModelFileName = "osd.onnx";
+
+    internal static readonly IReadOnlyDictionary<string, string> SeparatorTrtOptions = new Dictionary<string, string>
+    {
+        ["trt_profile_min_shapes"] = $"mix:1x{SepChunkSamples}",
+        ["trt_profile_opt_shapes"] = $"mix:1x{SepChunkSamples}",
+        ["trt_profile_max_shapes"] = $"mix:1x{SepChunkSamples}",
+    };
 
     public async Task<SepFormerSeparation> SeparateAsync(
         SepFormerSeparatorRequest request,
@@ -249,7 +256,9 @@ internal sealed class SepFormerOnnxSeparator : ISepFormerSeparator
         float[] fadeOut = BuildLinearRamp(OverlapSamples, rising: false);
 
         using OnnxExecutionSessionFactory.SingleSessionLease sepLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(providerRequest.ToSessionRequest("sepformer", cancellationToken), sepPath)
+            .CreatePooledSingleAsync(
+                providerRequest.ToSessionRequest("sepformer", cancellationToken) with { AdditionalTrtOptions = SeparatorTrtOptions },
+                sepPath)
             .ConfigureAwait(false);
         string selectedProvider = sepLease.SelectedProvider;
         string? bootstrapDetail = sepLease.BootstrapDetail;

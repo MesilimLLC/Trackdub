@@ -14,4 +14,14 @@ public sealed class OnnxExecutionSessionFactoryCatalogPlacementTests
         Assert.Equal(ExecutionProviderKind.Cpu, resolution.Provider);
         Assert.Contains("placement could not be established", resolution.FallbackReason, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ResolveCatalogEffectiveProviderSelection_ignores_inputs_without_devices()
+    {
+        OnnxExecutionSessionFactory.EffectiveProviderResolution resolution =
+            OnnxExecutionSessionFactory.ResolveCatalogEffectiveProviderSelection([null]);
+
+        Assert.Equal(ExecutionProviderKind.Cpu, resolution.Provider);
+        Assert.Contains("placement could not be established", resolution.FallbackReason, StringComparison.Ordinal);
+    }
 }

@@ -312,7 +312,8 @@ public sealed class RuntimeStageWarmupCoordinator(
             return true;
         }
 
-        return !SmokeVerdictPolicy.IsWindowsMlPolicyDependent(provider);
+        return !SmokeVerdictPolicy.IsWindowsMlPolicyDependent(provider) &&
+            !SmokeVerdictPolicy.UsesLocalGraphForWindowsRtx(plan.ModelId, provider);
     }
     private Task<ExecutionProviderSmokeTestResult> SmokeAsync(
         StageRuntimePlan plan,

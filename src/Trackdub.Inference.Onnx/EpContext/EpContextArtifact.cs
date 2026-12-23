@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Runtime.TensorRtRtx;
 
 namespace Trackdub.Inference.Onnx.EpContext;
@@ -38,7 +39,8 @@ public static class EpContextArtifact
         IReadOnlyList<ArtifactFile>? ArtifactFiles = null,
         string? ExternalDataSha256 = null,
         string? OrtRuntimeVersion = null,
-        string? CompileOptionsIdentity = null)
+        string? CompileOptionsIdentity = null,
+        IReadOnlyList<SourceExternalDataFile>? SourceExternalDataFiles = null)
     {
         public string EnvironmentFingerprint =>
             $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}";
@@ -64,7 +66,10 @@ public static class EpContextArtifact
         /// (audit: replacing external data must invalidate the artifact even though the
         /// .onnx container's length and mtime do not change).
         /// </summary>
-        public bool MatchesSource(FileInfo source, FileInfo? externalData = null)
+        public bool MatchesSource(FileInfo source, FileInfo? externalData = null) =>
+            MatchesSourceFiles(source, externalData is { Exists: true } ? [externalData] : []);
+
+        internal bool MatchesSourceFiles(FileInfo source, IReadOnlyList<FileInfo> externalData)
         {
             if (SchemaVersion < CurrentSchemaVersion || string.IsNullOrWhiteSpace(SourceSha256))
             {
@@ -78,23 +83,27 @@ public static class EpContextArtifact
                 return false;
             }
 
-            bool externalExists = externalData?.Exists ?? false;
-            if (externalExists != ExternalDataLengthBytes.HasValue)
+            if (SourceExternalDataFiles is { } stampedFiles)
             {
-                return false;
+                return stampedFiles.Count == externalData.Count &&
+                    stampedFiles.Zip(externalData).All(pair =>
+                        pair.First.RelativePath == Path.GetRelativePath(source.DirectoryName!, pair.Second.FullName) &&
+                        MatchesExternalData(pair.Second, pair.First.LengthBytes, pair.First.LastWriteUtcTicks, pair.First.Sha256));
             }
 
-            if (!externalExists)
+            // Older stamps store the identity of a single external weights file.
+            return externalData.Count switch
             {
-                return ExternalDataSha256 is null;
-            }
-
-            return externalData is not null &&
-                externalData.Length == ExternalDataLengthBytes &&
-                externalData.LastWriteTimeUtc.Ticks == ExternalDataLastWriteUtcTicks &&
-                !string.IsNullOrWhiteSpace(ExternalDataSha256) &&
-                string.Equals(ComputeSha256(externalData.FullName), ExternalDataSha256, StringComparison.OrdinalIgnoreCase);
+                0 => ExternalDataLengthBytes is null && ExternalDataSha256 is null,
+                1 => MatchesExternalData(externalData[0], ExternalDataLengthBytes, ExternalDataLastWriteUtcTicks, ExternalDataSha256),
+                _ => false,
+            };
         }
+
+        private static bool MatchesExternalData(FileInfo file, long? length, long? writeTicks, string? sha256) =>
+            file.Exists && file.Length == length && file.LastWriteTimeUtc.Ticks == writeTicks &&
+            !string.IsNullOrWhiteSpace(sha256) &&
+            string.Equals(ComputeSha256(file.FullName), sha256, StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Checks the engine files a non-embedded artifact loads from its own directory. Stamps
@@ -116,6 +125,8 @@ public static class EpContextArtifact
             string.IsNullOrWhiteSpace(value) ||
             value.Trim().Equals("unknown", StringComparison.OrdinalIgnoreCase);
     }
+
+    public sealed record SourceExternalDataFile(string RelativePath, long LengthBytes, long LastWriteUtcTicks, string Sha256);
 
     /// <summary>A file published beside the EP-context model, such as a serialized engine.</summary>
     public sealed record ArtifactFile(string Name, long LengthBytes, long LastWriteUtcTicks = 0);
@@ -139,24 +150,26 @@ public static class EpContextArtifact
     }
 
     /// <summary>
-    /// Sibling external-weights file for <paramref name="sourceModelPath"/>: the
-    /// <c>&lt;model&gt;.onnx.data</c> convention this codebase writes (see
-    /// <c>OliveModelOptimizationService</c>), or the <c>&lt;model&gt;.onnx_data</c> convention of
-    /// Optimum exports when only that exists. Not every model has one.
+    /// Returns the external weights path for a single-file export, or the conventional
+    /// <c>&lt;model&gt;.onnx.data</c> path when no single file can be identified.
     /// </summary>
     public static string GetSourceExternalDataPath(string sourceModelPath)
     {
-        string dotData = sourceModelPath + ".data";
-        string underscoreData = sourceModelPath + "_data";
-        return !File.Exists(dotData) && File.Exists(underscoreData) ? underscoreData : dotData;
+        return GetSourceExternalDataFiles(sourceModelPath) is [var file] ? file.FullName : sourceModelPath + ".data";
     }
 
     /// <summary>Bytes of the model file plus its external weights, which the engine roughly mirrors.</summary>
     public static long GetSourceTotalBytes(string sourceModelPath)
     {
         var source = new FileInfo(sourceModelPath);
-        var externalData = new FileInfo(GetSourceExternalDataPath(sourceModelPath));
-        return (source.Exists ? source.Length : 0) + (externalData.Exists ? externalData.Length : 0);
+        return (source.Exists ? source.Length : 0) + GetSourceExternalDataFiles(sourceModelPath)
+            .Where(file => file.Exists).Sum(file => file.Length);
+    }
+
+    internal static FileInfo[] GetSourceExternalDataFiles(string sourceModelPath)
+    {
+        IReadOnlyList<string> paths = OnnxExternalDataSidecars.GetSidecarPaths(sourceModelPath, out bool usesFallbackPaths);
+        return paths.Select(path => new FileInfo(path)).Where(file => !usesFallbackPaths || file.Exists).ToArray();
     }
 
     /// <summary>
@@ -241,13 +254,12 @@ public static class EpContextArtifact
 
         try
         {
-            string externalDataPath = GetSourceExternalDataPath(sourceModelPath);
-            FileInfo? externalData = File.Exists(externalDataPath) ? new FileInfo(externalDataPath) : null;
+            FileInfo[] externalData = GetSourceExternalDataFiles(sourceModelPath);
             string sidecarPath = GetArtifactExternalInitializersPath(epContextPath);
             FileInfo? sidecar = File.Exists(sidecarPath) ? new FileInfo(sidecarPath) : null;
             // Stamps that predate ArtifactFiles cannot say what a non-embedded artifact needs, so
             // they keep requiring the external-initializers sidecar.
-            return stamp.MatchesSource(new FileInfo(sourceModelPath), externalData) &&
+            return stamp.MatchesSourceFiles(new FileInfo(sourceModelPath), externalData) &&
                 stamp.MatchesArtifactExternalInitializers(
                     sidecar,
                     sidecarRequired: stamp.ArtifactFiles is null && !ShouldEmbedEpContext(sourceModelPath)) &&
@@ -314,8 +326,8 @@ public static class EpContextArtifact
         string? outputPath = null,
         string? compileOptionsIdentity = null)
     {
-        string externalDataPath = GetSourceExternalDataPath(sourceModelPath);
-        var externalData = new FileInfo(externalDataPath);
+        FileInfo[] externalData = GetSourceExternalDataFiles(sourceModelPath);
+        FileInfo? singleFile = externalData is [var file] ? file : null;
         string epContextPath = outputPath ?? GetEpContextPath(sourceModelPath);
         var artifactSidecar = new FileInfo(GetArtifactExternalInitializersPath(epContextPath));
         return new(
@@ -327,15 +339,20 @@ public static class EpContextArtifact
             GpuArchitecture: gpuArchitecture,
             DriverVersion: driverVersion,
             TrtRtxEpVersion: TensorRtRtxProviderConstants.ActiveFingerprintVersion,
-            ExternalDataLengthBytes: externalData.Exists ? externalData.Length : null,
-            ExternalDataLastWriteUtcTicks: externalData.Exists ? externalData.LastWriteTimeUtc.Ticks : null,
+            ExternalDataLengthBytes: singleFile?.Length,
+            ExternalDataLastWriteUtcTicks: singleFile?.LastWriteTimeUtc.Ticks,
             CreatedAtUtc: DateTimeOffset.UtcNow,
             ArtifactExternalInitializersLengthBytes: artifactSidecar.Exists ? artifactSidecar.Length : null,
             ArtifactExternalInitializersLastWriteUtcTicks: artifactSidecar.Exists ? artifactSidecar.LastWriteTimeUtc.Ticks : null,
             ArtifactFiles: artifactFiles,
-            ExternalDataSha256: externalData.Exists ? ComputeSha256(externalData.FullName) : null,
+            ExternalDataSha256: singleFile is null ? null : ComputeSha256(singleFile.FullName),
             OrtRuntimeVersion: HostOrtRuntimeVersion,
-            CompileOptionsIdentity: compileOptionsIdentity);
+            CompileOptionsIdentity: compileOptionsIdentity,
+            SourceExternalDataFiles: externalData.Length > 1
+                ? externalData.Select(sidecar => new SourceExternalDataFile(
+                    Path.GetRelativePath(source.DirectoryName!, sidecar.FullName),
+                    sidecar.Length, sidecar.LastWriteTimeUtc.Ticks, ComputeSha256(sidecar.FullName))).ToArray()
+                : null);
     }
 
     /// <summary>

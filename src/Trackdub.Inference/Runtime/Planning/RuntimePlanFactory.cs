@@ -10,6 +10,8 @@ namespace Trackdub.Inference.Runtime.Planning;
 
 internal sealed class RuntimePlanFactory
 {
+    private const string WindowsRtxVariantAlias = "windows-rtx";
+    private const string BundledSileroModelId = "onnx-community/silero-vad";
     private readonly ISmokeVerdictStore smokeVerdictStore;
 
     // The smoke tester parameter is retained for constructor compatibility with existing
@@ -55,6 +57,7 @@ internal sealed class RuntimePlanFactory
         bool preferredForbiddenForEngine = IsPreferredProviderForbiddenForEngine(
             requirements,
             candidate.Entry,
+            hardwareProfile,
             preferredExecutionProvider);
 
         RuntimePlanFallback? providerFallback = null;
@@ -122,9 +125,10 @@ internal sealed class RuntimePlanFactory
                         exclusions: exclusions);
                 }
 
-                // A local optimized variant is a different graph file from its source model;
-                // a source-sha verdict cannot prove it, so it never consults the verdict store.
-                SmokeVerdictKey? verdictKey = variant.IsLocalOptimizedVariant
+                // Source hashes cannot establish a verdict for a locally derived graph.
+                SmokeVerdictKey? verdictKey = variant.IsLocalOptimizedVariant ||
+                    (hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+                     SmokeVerdictPolicy.UsesLocalGraphForWindowsRtx(candidate.Entry.ModelId, provider))
                     ? null
                     : TryBuildVerdictKey(modelSha256, provider, hardwareProfile);
                 if (verdictKey is not null && smokeVerdictStore.IsVerified(verdictKey))
@@ -216,6 +220,7 @@ internal sealed class RuntimePlanFactory
         bool preferredForbiddenForEngine = IsPreferredProviderForbiddenForEngine(
             requirements,
             candidate.Entry,
+            hardwareProfile,
             preferredExecutionProvider);
 
         foreach (ExecutionProviderKind provider in orderedProviders)
@@ -556,7 +561,7 @@ internal sealed class RuntimePlanFactory
         bool preferMigraphxOnAmdGpu,
         IReadOnlyList<DeviceEntry>? devices)
     {
-        IReadOnlyList<ExecutionProviderKind> allowedProviders = ResolveAllowedProviders(requirements, entry);
+        IReadOnlyList<ExecutionProviderKind> allowedProviders = ResolveAllowedProviders(requirements, entry, hardwareProfile, preferredExecutionProvider);
         if (requirePreferredExecutionProvider && preferredExecutionProvider is ExecutionProviderKind requiredProvider)
         {
             if (allowedProviders.Contains(requiredProvider))
@@ -571,9 +576,17 @@ internal sealed class RuntimePlanFactory
         bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
         bool isLinux = hardwareProfile.OperatingSystem.Equals("linux", StringComparison.OrdinalIgnoreCase);
 
+        // This bundled graph produced false speaker activity on silence with Windows RTX.
+        // Allow an explicit RTX request for the qualified split.
+        bool excludeAutomaticSortformerRtx = isWindows &&
+            preferredExecutionProvider != ExecutionProviderKind.TensorRTRtx &&
+            entry.ModelId.Equals("cgus/diar_streaming_sortformer_4spk-v2.1-onnx", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(entry.Sha256, "82b9c735e1cfc6b36b4ff8a994d9a0573e922d0e80a58a8553b2c58f7aff0c00", StringComparison.OrdinalIgnoreCase);
+
         // Family overrides may intentionally change priority (for example, DirectML
         // before an expensive TensorRT RTX compile for Qwen ASR).
         var availableProviders = allowedProviders
+            .Where(provider => !excludeAutomaticSortformerRtx || provider != ExecutionProviderKind.TensorRTRtx)
             .Where(provider => Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider))
             .Where(provider => provider == preferredExecutionProvider ||
                                Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows));
@@ -586,8 +599,14 @@ internal sealed class RuntimePlanFactory
             : MigraphxProviderOrdering.ApplyAmdMigraphxFirst(
                 allowedList,
                 isLinux && preferMigraphxOnAmdGpu);
+        int tensorRtRtxPriority = isWindows ? entry.EngineFamily.ToLowerInvariant() switch
+        {
+            "sepformer" => -1, // Qualified on Windows through overlap rescue with the fixed input profile.
+            _ => 0,
+        } : 0;
         IReadOnlyList<ExecutionProviderKind> ordered = amdOrdered
             .OrderByDescending(provider => provider == preferredExecutionProvider)
+            .ThenBy(provider => provider is ExecutionProviderKind.TensorRTRtx ? tensorRtRtxPriority : 0)
             .ToArray();
         return QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
             ordered,
@@ -605,31 +624,31 @@ internal sealed class RuntimePlanFactory
             : null;
 
     private static IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(
-        StageRuntimeRequirements requirements, BundledModelManifestEntry entry) =>
-        requirements.AllowedProvidersByEngineFamily is { } families &&
-        families.TryGetValue(entry.EngineFamily, out var providers)
+        StageRuntimeRequirements requirements, BundledModelManifestEntry entry,
+        HardwareProfile? hardwareProfile = null, ExecutionProviderKind? preferredExecutionProvider = null)
+    {
+        IReadOnlyList<ExecutionProviderKind> allowed = requirements.AllowedProvidersByEngineFamily is { } families &&
+            families.TryGetValue(entry.EngineFamily, out var providers)
             ? providers
             : requirements.AllowedProvidersThisMilestone;
+
+        // Silero's original export still has rank-changing branches. The fixed-shape
+        // package is available for explicit Windows RTX requests.
+        return preferredExecutionProvider == ExecutionProviderKind.TensorRTRtx &&
+               hardwareProfile?.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) == true &&
+               entry.ModelId.Equals(BundledSileroModelId, StringComparison.OrdinalIgnoreCase) &&
+               entry.Variants.Any(variant => variant.Alias.Equals(WindowsRtxVariantAlias, StringComparison.OrdinalIgnoreCase))
+            ? [.. allowed, ExecutionProviderKind.TensorRTRtx]
+            : allowed;
+    }
 
     private static bool IsPreferredProviderForbiddenForEngine(
         StageRuntimeRequirements requirements,
         BundledModelManifestEntry entry,
-        ExecutionProviderKind? preferredExecutionProvider)
-    {
-        if (preferredExecutionProvider is not ExecutionProviderKind preferred)
-        {
-            return false;
-        }
-
-        IReadOnlyList<ExecutionProviderKind> allowedProviders = requirements.AllowedProvidersThisMilestone;
-        if (requirements.AllowedProvidersByEngineFamily is not null &&
-            requirements.AllowedProvidersByEngineFamily.TryGetValue(entry.EngineFamily, out IReadOnlyList<ExecutionProviderKind>? engineFamilyProviders))
-        {
-            allowedProviders = engineFamilyProviders;
-        }
-
-        return !allowedProviders.Contains(preferred);
-    }
+        HardwareProfile hardwareProfile,
+        ExecutionProviderKind? preferredExecutionProvider) =>
+        preferredExecutionProvider is ExecutionProviderKind preferred &&
+        !ResolveAllowedProviders(requirements, entry, hardwareProfile, preferred).Contains(preferred);
 
     private static ExecutionProviderAvailability GetAvailability(
         IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities,
@@ -676,6 +695,26 @@ internal sealed class RuntimePlanFactory
         var seenCandidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var variantsByAlias = entry.Variants.ToDictionary(variant => variant.Alias, StringComparer.OrdinalIgnoreCase);
 
+        // The Windows RTX package uses the same entry point as the base model. Its
+        // companion graphs are required only when planning that provider and platform.
+        if (variantsByAlias.Remove(WindowsRtxVariantAlias, out BundledModelManifestVariant? windowsRtxVariant) &&
+            hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+            provider == ExecutionProviderKind.TensorRTRtx &&
+            (normalizedPreferredVariantAlias is null ||
+             normalizedPreferredVariantAlias.Equals("default", StringComparison.OrdinalIgnoreCase) ||
+             normalizedPreferredVariantAlias.Equals(WindowsRtxVariantAlias, StringComparison.OrdinalIgnoreCase)))
+        {
+            AddVariant(candidates, seenCandidates, entry, WindowsRtxVariantAlias,
+                windowsRtxVariant.EntryPath, windowsRtxVariant.DownloadFiles);
+            return candidates;
+        }
+
+        if (provider == ExecutionProviderKind.TensorRTRtx &&
+            entry.ModelId.Equals(BundledSileroModelId, StringComparison.OrdinalIgnoreCase))
+        {
+            return candidates;
+        }
+
         if (normalizedPreferredVariantAlias is not null)
         {
             AddLocalVariantCandidates(candidates, seenCandidates, cacheRecords, normalizedPreferredVariantAlias, provider);
@@ -694,7 +733,7 @@ internal sealed class RuntimePlanFactory
             if (normalizedPreferredVariantAlias.Equals("default", StringComparison.OrdinalIgnoreCase))
             {
                 string preferredDefaultRelativeEntryPath = Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath);
-                BundledModelManifestVariant? preferredDefaultVariant = entry.Variants
+                BundledModelManifestVariant? preferredDefaultVariant = variantsByAlias.Values
                     .FirstOrDefault(variant =>
                         Path.GetRelativePath(entry.RootDirectory, variant.EntryPath)
                             .Equals(preferredDefaultRelativeEntryPath, StringComparison.OrdinalIgnoreCase));
@@ -725,7 +764,7 @@ internal sealed class RuntimePlanFactory
         }
 
         string defaultRelativeEntryPath = Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath);
-        BundledModelManifestVariant? defaultVariant = entry.Variants
+        BundledModelManifestVariant? defaultVariant = variantsByAlias.Values
             .FirstOrDefault(variant =>
                 Path.GetRelativePath(entry.RootDirectory, variant.EntryPath)
                     .Equals(defaultRelativeEntryPath, StringComparison.OrdinalIgnoreCase));
@@ -736,7 +775,7 @@ internal sealed class RuntimePlanFactory
             AddVariant(candidates, seenCandidates, entry, "default", entry.DefaultBenchmarkEntryPath, defaultVariantDownloadFiles);
         }
 
-        foreach (BundledModelManifestVariant variant in entry.Variants.OrderBy(variant => variant.Alias, StringComparer.OrdinalIgnoreCase))
+        foreach (BundledModelManifestVariant variant in variantsByAlias.Values.OrderBy(variant => variant.Alias, StringComparer.OrdinalIgnoreCase))
         {
             if (!VariantManifestReadiness.IsManifestVariantEligibleForPlanning(entry, variant, provider))
             {
