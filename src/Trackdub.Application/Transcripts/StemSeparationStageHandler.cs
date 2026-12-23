@@ -53,7 +53,8 @@ public sealed class StemSeparationStageHandler(
             cancellationToken.ThrowIfCancellationRequested();
             StemSeparationTempDirectories.CleanupStale(DateTimeOffset.UtcNow);
             Directory.CreateDirectory(tempDirectory);
-            string? conditioningIdentity = StemSeparationResumeIdentity.Capture(request.Prompt, cancellationToken);
+            StemSeparationPrompt? prompt = StagePromptFrames(request.Prompt, tempDirectory, cancellationToken);
+            string? conditioningIdentity = StemSeparationResumeIdentity.Capture(prompt, cancellationToken);
             StemSeparationResult result = await stemSeparationEngine.SeparateAsync(
                 new StemSeparationRequest(
                     artifactStore.GetPath(request.SourceAudioArtifact.RelativePath),
@@ -66,7 +67,7 @@ public sealed class StemSeparationStageHandler(
                     PreferredExecutionProvider: request.PreferredExecutionProvider?.ToString(),
                     RequirePreferredExecutionProvider: request.RequirePreferredExecutionProvider,
                     PreferredModelVariantAlias: request.PreferredModelVariantAlias,
-                    Prompt: request.Prompt),
+                    Prompt: prompt),
                 progress,
                 cancellationToken).ConfigureAwait(false);
 
@@ -234,6 +235,29 @@ public sealed class StemSeparationStageHandler(
         {
             StemSeparationTempDirectories.DeleteIfExists(tempDirectory);
         }
+    }
+
+    private static StemSeparationPrompt? StagePromptFrames(
+        StemSeparationPrompt? prompt,
+        string tempDirectory,
+        CancellationToken cancellationToken)
+    {
+        if (prompt?.Video is not { } video)
+        {
+            return prompt;
+        }
+
+        var frames = new StemSeparationVideoFrame[video.Frames.Count];
+        for (int index = 0; index < frames.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            StemSeparationVideoFrame frame = video.Frames[index];
+            string path = Path.Join(tempDirectory, $"prompt-frame-{index}.bin");
+            File.Copy(frame.PixelsPath, path);
+            frames[index] = frame with { PixelsPath = path };
+        }
+
+        return prompt with { Video = video with { Frames = frames } };
     }
 
     private async Task CleanupRegisteredStemArtifactsAsync(IEnumerable<Guid> registeredStemArtifactIds)

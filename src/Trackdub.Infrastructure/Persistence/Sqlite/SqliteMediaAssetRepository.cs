@@ -361,7 +361,11 @@ public sealed class SqliteMediaAssetRepository(
         command.Parameters.AddWithValue("$projectId", artifact.ProjectId.ToString("D"));
         command.Parameters.AddWithValue("$mediaAssetId", artifact.MediaAssetId.ToString("D"));
         command.Parameters.AddWithValue("$stageRunId", artifact.StageRunId?.ToString("D") ?? (object)DBNull.Value);
-        command.Parameters.AddWithValue("$kind", artifact.Kind.ToString());
+        // Older readers can parse an undefined numeric enum value, but throw on an unknown name.
+        string kind = artifact.Kind is ArtifactKind.SeparationTarget or ArtifactKind.SeparationResidual
+            ? artifact.Kind.ToString("D")
+            : artifact.Kind.ToString();
+        command.Parameters.AddWithValue("$kind", kind);
         command.Parameters.AddWithValue("$relativePath", artifact.RelativePath);
         command.Parameters.AddWithValue("$sha256", artifact.Sha256);
         command.Parameters.AddWithValue("$sizeBytes", artifact.SizeBytes);
