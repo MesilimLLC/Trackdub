@@ -1,0 +1,116 @@
+**Does any of this not pass the sniff test?**
+
+D:\Dev\Trackdub_Workspace\Trackdub\docs\audits
+
+Yes: we established substantially more actual GPU compatibility. The FP16 work has produced some working variants, but has not yet demonstrated a speed or VRAM improvement or unlocked the main failing families. Production routing remains unchanged. Annotation 1
+
+## 1. What changed since that original response
+
+- Installed and verified the missing **TensorRT RTX 0.5.1/cu13 plugin**, loading runtime **1.8.1.40**.
+- Downloaded and retested all **six missing model bundles**.
+- Added actual **per-graph ORT execution traces**, replacing assumptions based on provider labels.
+- Ran fresh-workspace cold tests and subsequent warm attempts.
+- Got Compute Sanitizer working and investigated the failures.
+- Started converting the cached ONNX graphs into separate FP16 candidates.
+- LinML.Catalog was already **0.7.5**, matching the latest published version when checked; no package upgrade was needed.
+
+The main sweep tested **TensorRT RTX through Windows ML ORT 1.30.1**. Kokoro was tested separately through the **stock CUDA worker using ORT 1.32.0**. We did not establish new classic TensorRT qualifications.
+
+## 2. What actually executed on the GPU
+
+The initial RTX sweep had **14 targets pass both phases out of 45 targets**. Later testing also established cold/warm execution for ONNX Whisper large-v3.
+
+| Model or family | Actual execution established | Coverage limit |
+|---|---|---|
+| Whisper ONNX tiny/base/small/medium/large-v3 | RTX encoder and decoder execution | Short smoke, without full transcription-quality qualification |
+| Sortformer | RTX model execution | One synthetic chunk |
+| Nemotron and Parakeet | RTX encoder and decoder/joint execution | Streaming and repeated state updates remain unverified |
+| MADLAD dedicated `trt-fp16` export | RTX encoder and decoder execution | Short translation probe |
+| Qwen3-TTS 0.6B Base/CustomVoice | RTX **prefill** execution | Decode, code predictor and vocoder remain untested |
+| Spleeter / DeepFilterNet | RTX vocals graph / encoder graph | Remaining graphs and complete audio processing remain unverified |
+| SCRFD and 2D106 | RTX execution, including converted FP16 variants | Production face paths still use CPU or lack accelerator selection |
+| Kokoro | **1,895 CUDA and 182 CPU execution events** per run | Short synthesis test; execution is mixed |
+
+**The face models are particularly useful routing candidates:** their standalone graphs demonstrably execute on RTX, while production currently does not select that route. That supports further qualification before changing routing.
+
+CosyVoice remains a failed bundle: its **text encoder executed on RTX**, but its other eight graphs were initialization-only probes.
+
+[Detailed placement results](D:/Dev/Trackdub_Workspace/Trackdub/docs/audits/windows-provider-smoke-placement-2026-12-22.md)
+
+## 3. Several apparent provider failures had other causes
+
+- **Long model paths:** Nemotron, Parakeet and MADLAD changed from serialized-engine failures to successful RTX execution in short workspaces. The exact path-length threshold remains unknown.
+- **Sanitizer launch failure:** Windhawk injection was strongly implicated. With Windhawk stopped, the native CUDA probe and Whisper ran successfully under memcheck.
+- **Silero access violation:** the diagnostic profiler called `EndProfiling()` after session disposal. Fixing that instrumentation removed the crash; the underlying model/provider failure remained.
+- **Whisper large-v3 cold OOM:** reproduced initially, then did not recur in a fresh retest. We established successful subsequent runs, without explaining or fixing the original OOM.
+
+## 4. What remains unsupported or unqualified
+
+| Case | Current finding |
+|---|---|
+| Qwen ASR 0.6B | RTX dynamic-profile/reshape failures; CPU fallback rejected |
+| Qwen ASR/TTS 1.7B | Original runs exceeded admission budgets; conversion has not established working GPU inference |
+| Qwen forced aligner | Packed `MatMulNBits` UINT8 zero-point incompatibility remains |
+| SepFormer / Wav2Vec2 alignment | Shape/profile failures and fallback; generic smoke inputs are also inadequate |
+| Chatterbox | Batch/profile correction passed earlier parser errors, then timed out during session creation; no executed GPU nodes |
+| Phi, GenAI Whisper and related GenAI exports | Existing export guards remain; ONNX Whisper success does not qualify these exports |
+| LatentSync | Admission and conversion issues; complete diffusion/VAE execution remains unqualified |
+
+The Chatterbox candidate passed **58 focused checks**, but its hardware attempts timed out at approximately **900 seconds** and **240 seconds**. It remains unqualified.
+
+## 5. Did FP16 help?
+
+**It established compatibility for some converted graphs, but we have no measured end-to-end performance benefit yet.**
+
+Specific results:
+
+- Converted **SCRFD and 2D106** passed cold/warm RTX smokes with actual GPU events and zero memcheck errors **using the diagnostic synchronous allocator**.
+- Both face models already worked on RTX before conversion, so these results add FP16 compatibility evidence.
+- SCRFD initially produced **167 memcheck errors** with the default allocator. The synchronous allocator eliminated those errors in the tested configuration; that override is not a production fix.
+- Qwen ASR conversion did **not** resolve its RTX profile failures.
+- Adding Microsoft’s `SimplifiedLayerNormalization` checker schema allowed the Qwen decoders to pass full ONNX checking. **Ten focused tests pass.** This repairs validation coverage; it does not add a GPU kernel.
+- Packed quantized weights remain packed. The current conversion does not produce fully FP16 replacements for all quantized exports.
+- Converted Silero passed the standalone checker but **failed ORT loading with an FP32/FP16 mismatch**. It is an invalid runtime candidate.
+
+At my latest live check, the **134-graph batch** contained:
+
+| State | Graphs |
+|---|---:|
+| Converted and passed standalone checking | 46 |
+| Already FP16 or nonfloating | 6 |
+| Conversion/checking failed | 32 |
+| Pending | 50 |
+
+These are **graph-checker counts**, with runtime qualification tracked separately. The batch is still running.
+
+[FP16 findings and live evidence](D:/Dev/Trackdub_Workspace/Trackdub/docs/audits/windows-fp16-conversion-2026-12-23.md)
+
+## 6. What improved performance demonstrably?
+
+**Warm artifact reuse showed substantial reductions in total smoke time:**
+
+| Case | Cold | Warm |
+|---|---:|---:|
+| MADLAD dedicated TRT-FP16 | 212 s | 26 s |
+| Whisper large-v3 ONNX retest | 138 s | 31 s |
+| Sortformer | 86 s | 24 s |
+| Parakeet | 76 s | 19 s |
+
+These are single observations including startup, compilation, profiling and teardown. They demonstrate useful cache/context reuse; they do not measure the benefit of the new bulk FP16 conversion.
+D:\Dev\Trackdub_Workspace\Trackdub\docs\audits
+## 7. Overall backend assessment
+
+The original architecture recommendation still holds: **keep RTX in process and stock CUDA isolated in the worker**.
+
+The remaining engineering priorities are:
+
+1. Qualify complete production graph chains and realistic inputs.
+2. Report actual execution and fallback separately from selected-provider labels.
+3. Account for GPU demand across both host and worker processes; the audit identified an accounting gap, without reproducing an overcommit.
+4. Promote exact model/export/profile combinations only after runtime and output checks.
+
+**We gained stronger execution evidence and identified concrete compatibility candidates. Broad FP16 optimization and complete production qualification are still unfinished.** Routing, allow-lists, export guards and admission budgets were preserved.
+
+---
+
+Correct the docs
