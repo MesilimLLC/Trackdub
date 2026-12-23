@@ -1,0 +1,84 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAJJ3JFRRFS52HKW4WVRVDSS",
+  "session_id": "f110edcd-dd66-468a-90e9-f825a2076717",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-23T22:59:49.7193305Z",
+  "branch": "claude/infallible-bhabha-a5d36b",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    ".opencode/commands/pin.md",
+    ".opencode/context/domain/inference-stack.md",
+    ".opencode/context/standards/validation-gates.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "d0ebfcf80729",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 35,
+    "cache_creation_tokens": 186917,
+    "cache_read_tokens": 3865366,
+    "output_tokens": 9733,
+    "api_call_count": 17
+  },
+  "session_token_usage": {
+    "input_tokens": 35,
+    "cache_creation_tokens": 186917,
+    "cache_read_tokens": 3865366,
+    "output_tokens": 9733,
+    "api_call_count": 17
+  },
+  "redaction": {
+    "replacements": 5,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 52,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_013BtBGHqhcCyYHPuj5rb2i5",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "githits-mcp"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "d0ebfcf80729",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 125,
+        "end": 126,
+        "entry_ids": [
+          "24b7e8d7-b08f-4c8b-8964-ff7effe7e513"
+        ],
+        "tool_use_id": "toolu_013BtBGHqhcCyYHPuj5rb2i5"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_013BtBGHqhcCyYHPuj5rb2i5"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: githits-mcp",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 1
+  }
+}

@@ -3,8 +3,12 @@
   "checkpoint_id": "01MAJJ3JFRRFS52HKW4WVRVDSS",
   "strategy": "manual-commit",
   "branch": "claude/infallible-bhabha-a5d36b",
-  "checkpoints_count": 9,
-  "files_touched": null,
+  "checkpoints_count": 10,
+  "files_touched": [
+    ".opencode/commands/pin.md",
+    ".opencode/context/domain/inference-stack.md",
+    ".opencode/context/standards/validation-gates.md"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,18 +23,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 35,
+    "cache_creation_tokens": 186917,
+    "cache_read_tokens": 3865366,
+    "output_tokens": 9733,
+    "api_call_count": 17
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 473,
     "layers": {
       "betterleaks": 14,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 78,
       "credentialed_uri": 0,
-      "entropy": 376,
-      "key_context": 0,
+      "entropy": 428,
+      "key_context": 1,
       "provider_token": 0,
       "shell_stdin": 0
     }

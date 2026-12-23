@@ -1,0 +1,24 @@
+Background (from the session that started this one):
+The Trackdub-gated repin skill had the same two commands and has been corrected; its core block then passed as written (build, 10465 tests with 0 failed, both manifest checks). The core repo's own `/pin` command still carries the old versions.
+
+Task:
+In the Trackdub core repository, fix two commands in `.opencode/commands/pin.md` (base it on `origin/main`).
+
+1. The `verify-manifest-hashes.py` call (around line 136) passes no arguments, so it exits 2 asking for a selector. Use `--structural --all-audited`, as `.github/workflows/model-audit.yml` does.
+2. The core `dotnet test` call (around line 105) passes a solution path under `$GATED_ROOT/external/Trackdub` with `--max-parallel-test-modules 1`. `dotnet test` picks its runner from the `global.json` found from the current directory, so from the gated repo root it runs in VSTest mode and fails with `MSBUILD : error MSB1001: Unknown switch`. Use a subshell that works from either directory: `(cd "$GATED_ROOT/external/Trackdub" && dotnet test --solution Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1)`. Check that the surrounding prose still matches.
+
+Optional cleanup: `.opencode/context/domain/inference-stack.md` and `.opencode/context/standards/validation-gates.md` use `--all-families`, a deprecated alias for `--all-audited` that still works.
+
+Done when the edited commands run as written, with `GATED_ROOT` set to a Trackdub-gated checkout or worktree whose `external/Trackdub` submodule is initialised (do not edit files inside that submodule). Commit, and ask before opening a PR.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_cbefece1-6f34-4467-b5fc-b71ca792e62d
+
+---
+
+<task-notification>
+<task-id>bh8bmr3sa</task-id>
+<tool-use-id>toolu_011pt9a91bDqpbgxHXWYSfFV</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\c5a26b9b6bd37b22\f110edcd-dd66-468a-90e9-f825a2076717\tasks\bh8bmr3sa.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the edited core restore, build and test block from the gated root" completed (exit code 0)</summary>
+</task-notification>
