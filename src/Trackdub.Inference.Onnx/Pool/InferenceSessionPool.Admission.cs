@@ -284,7 +284,7 @@ internal sealed partial class InferenceSessionPool
         {
             device = source();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return null;
         }

@@ -235,7 +235,7 @@ public static class HeadlessCompositionRoot
                 SharedPoolOptions.UseCudaPrimaryDevice(() => CudaPrimaryDeviceResolver.Resolve(devices));
             }
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Without a source, admission keeps counting CUDA memory against the planned device.
         }

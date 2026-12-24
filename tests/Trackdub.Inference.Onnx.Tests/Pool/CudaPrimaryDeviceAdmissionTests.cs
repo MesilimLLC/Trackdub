@@ -159,7 +159,7 @@ public sealed class CudaPrimaryDeviceAdmissionTests
             _ =>
             {
                 registered = () => DeviceZero;
-                return Task.FromResult(new InferenceSession(model));
+                return Task.FromResult(CreateSession(model));
             });
 
         using (await pool.GetLeaseBundleAsync([Graph("a"), Graph("b")], TestContext.Current.CancellationToken))
@@ -184,6 +184,9 @@ public sealed class CudaPrimaryDeviceAdmissionTests
         Assert.Null(CudaPrimaryDeviceResolver.Match(devices, new(30, null)));
         Assert.Null(CudaPrimaryDeviceResolver.Match(devices, null));
     }
+
+    // The pool owns and disposes the sessions its factories return.
+    private static InferenceSession CreateSession(byte[] model) => new(model);
 
     private static InferenceSessionPool Pool(Func<CudaPrimaryDevice?> primary) =>
         new(maxSessions: 8, memoryBudgetMb: 100, cudaPrimaryDeviceSource: () => primary);
