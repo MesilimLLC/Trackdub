@@ -753,7 +753,14 @@ internal static partial class OnnxExecutionSessionFactory
     // Direct DML path — no WinML catalog/WinAppSDK bootstrap required.
     // Used when the catalog path is unavailable (e.g., test processes, headless runners).
     internal static bool TryAppendDirectMlProviderDirect(SessionOptions options, out string? failureReason) =>
-        TryAppendProvider(options, static target => target.AppendExecutionProvider_DML(deviceId: 0), out failureReason);
+        TryAppendProvider(
+            options,
+            static target =>
+            {
+                target.AppendExecutionProvider_DML(deviceId: 0);
+                RecordDxgiAdapterZero(target);
+            },
+            out failureReason);
 
     private static bool TryAppendDirectMlProviderAtDevice(
         SessionOptions options,

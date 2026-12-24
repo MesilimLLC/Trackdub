@@ -91,20 +91,22 @@ internal sealed partial class InferenceSessionPool
         /// pending reservation immediately instead of leaving phantom pending until the
         /// whole bundle finishes warming.
         /// </summary>
-        public bool TryRelinquish(AdmissionBucket bucket, SessionPoolKey key, out long mb)
+        public bool TryRelinquish(SessionPoolKey key, out AdmissionBucket bucket, out long mb)
         {
             lock (gate)
             {
-                mb = 0;
-                if (!creditByKey.TryGetValue(bucket, out Dictionary<SessionPoolKey, long>? byKey)
-                    || !byKey.TryGetValue(key, out long credit))
+                foreach (KeyValuePair<AdmissionBucket, Dictionary<SessionPoolKey, long>> pair in creditByKey)
                 {
-                    return false;
+                    if (pair.Value.Remove(key, out mb))
+                    {
+                        bucket = pair.Key;
+                        return mb > 0;
+                    }
                 }
 
-                byKey.Remove(key);
-                mb = credit;
-                return mb > 0;
+                bucket = default;
+                mb = 0;
+                return false;
             }
         }
 
@@ -163,7 +165,7 @@ internal sealed partial class InferenceSessionPool
         try
         {
             IEnumerable<IGrouping<AdmissionBucket, SessionLeaseRequest>> groups = ordered
-                .GroupBy(request => BucketOf(request.Key))
+                .GroupBy(request => BucketFor(request.Key))
                 .OrderBy(group => group.Key.IsHost ? 0 : 1)
                 .ThenBy(group => group.Key.DeviceId)
                 .ThenBy(group => group.Key.AcceleratorProvider?.ToString(), StringComparer.Ordinal);
@@ -221,7 +223,7 @@ internal sealed partial class InferenceSessionPool
                  ordered.GroupBy(request =>
                      entries.TryGetValue(request.Key, out PoolEntry? entry) && entry is not null
                          ? entry.Bucket
-                         : BucketOf(request.Key)))
+                         : BucketFor(request.Key)))
         {
             long totalMb = group.Sum(request => ResolveReservationMb(request.Key));
             long budgetMb = BudgetFor(group.Key);
