@@ -163,7 +163,7 @@ internal sealed partial class InferenceSessionPool
         try
         {
             IEnumerable<IGrouping<AdmissionBucket, SessionLeaseRequest>> groups = ordered
-                .GroupBy(request => BucketOf(request.Key))
+                .GroupBy(request => BucketFor(request.Key))
                 .OrderBy(group => group.Key.IsHost ? 0 : 1)
                 .ThenBy(group => group.Key.DeviceId)
                 .ThenBy(group => group.Key.AcceleratorProvider?.ToString(), StringComparer.Ordinal);
@@ -221,7 +221,7 @@ internal sealed partial class InferenceSessionPool
                  ordered.GroupBy(request =>
                      entries.TryGetValue(request.Key, out PoolEntry? entry) && entry is not null
                          ? entry.Bucket
-                         : BucketOf(request.Key)))
+                         : BucketFor(request.Key)))
         {
             long totalMb = group.Sum(request => ResolveReservationMb(request.Key));
             long budgetMb = BudgetFor(group.Key);

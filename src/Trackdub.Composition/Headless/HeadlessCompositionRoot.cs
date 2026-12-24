@@ -9,6 +9,7 @@ using Trackdub.Composition.NvidiaAfx;
 using Trackdub.Composition.Runtime;
 using Trackdub.Infrastructure.Diagnostics;
 using Trackdub.Infrastructure.Settings;
+using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -217,6 +218,30 @@ public static class HeadlessCompositionRoot
     }
 
     /// <summary>
+    /// Lets the shared pool find which enumerated adapter is CUDA device 0, where every CUDA session
+    /// runs. The CUDA driver is not touched until a CUDA admission needs it. Best-effort: telemetry
+    /// must never fail composition.
+    /// </summary>
+    internal static void BindSharedPoolCudaPrimaryDevice(IServiceProvider services)
+    {
+        try
+        {
+            if (services.GetService<IDeviceEnumerator>() is { } enumerator)
+            {
+                IReadOnlyList<DeviceEntry> devices = enumerator
+                    .GetDevicesAsync(CancellationToken.None)
+                    .GetAwaiter()
+                    .GetResult();
+                SharedPoolOptions.UseCudaPrimaryDevice(() => CudaPrimaryDeviceResolver.Resolve(devices));
+            }
+        }
+        catch
+        {
+            // Without a source, admission keeps counting CUDA memory against the planned device.
+        }
+    }
+
+    /// <summary>
     /// Hands the container's device-index to adapter-LUID map to the shared ONNX session pool so
     /// the process-GPU observation can be attributed per adapter instead of charging every
     /// device the process total. Every composition owner that binds the reader must bind this
@@ -226,6 +251,9 @@ public static class HeadlessCompositionRoot
     /// <returns>The bound map (null when there is nothing to bind).</returns>
     public static IReadOnlyDictionary<int, long>? BindSharedPoolAdapterLuidMap(IServiceProvider services)
     {
+        // Bound here so that every host binding the map, including ones outside this repository,
+        // also gets CUDA memory counted against the right card.
+        BindSharedPoolCudaPrimaryDevice(services);
         IReadOnlyDictionary<int, long>? map = null;
 #if WINDOWS
         try

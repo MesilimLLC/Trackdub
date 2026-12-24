@@ -105,6 +105,22 @@ public static class SharedPoolOptions
     public static bool TryClearProcessGpuMemoryReader(IProcessGpuMemoryReader? expected) =>
         ReferenceEquals(Interlocked.CompareExchange(ref processGpuMemoryReader, null, expected), expected);
 
+    private static Func<CudaPrimaryDevice?>? cudaPrimaryDeviceSource;
+
+    /// <summary>
+    /// Finds the adapter that is CUDA device 0, or <see langword="null"/> when no host registered
+    /// a source. Without it, CUDA memory is counted against the planned or ordinal device.
+    /// </summary>
+    public static Func<CudaPrimaryDevice?>? CudaPrimaryDeviceSource =>
+        Volatile.Read(ref cudaPrimaryDeviceSource);
+
+    /// <summary>
+    /// Registers the source of CUDA device 0's adapter. The shared pool asks it once, at its first
+    /// CUDA admission, and keeps the answer.
+    /// </summary>
+    public static void UseCudaPrimaryDevice(Func<CudaPrimaryDevice?>? source) =>
+        Volatile.Write(ref cudaPrimaryDeviceSource, source);
+
     private static IReadOnlyDictionary<int, long>? adapterLuidMap;
 
     /// <summary>

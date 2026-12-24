@@ -1,0 +1,99 @@
+using Trackdub.Domain;
+using Trackdub.Inference.Onnx.Pool;
+
+namespace Trackdub.Inference.Onnx.Tests.Pool;
+
+public sealed class CudaPrimaryDeviceAdmissionTests
+{
+    // CUDA device 0 is deliberately not enumerator index 0.
+    private static readonly CudaPrimaryDevice DeviceZero = new(1, "card-b");
+
+    [Fact]
+    public async Task OrdinalCudaReservation_EvictsIdleModelBoundToCudaDeviceZero()
+    {
+        using InferenceSessionPool pool = Pool(() => DeviceZero);
+        using ExternalMemoryReservation bound = await ReserveAsync(pool, deviceId: 1, "card-b");
+        int evictions = 0;
+        Assert.True(await bound.TrySetIdleEvictionCallbackAsync(() =>
+        {
+            evictions++;
+            bound.Dispose();
+            return true;
+        }, TestContext.Current.CancellationToken));
+
+        using ExternalMemoryReservation samAudio = await ReserveAsync(pool, deviceId: 0, bindingKey: null);
+
+        Assert.Equal(1, evictions);
+    }
+
+    [Theory]
+    [InlineData("card-a")]
+    [InlineData(null)]
+    public async Task OrdinalCudaReservation_DoesNotShareWithAnotherCard(string? primaryKey)
+    {
+        using InferenceSessionPool pool = Pool(() => primaryKey is null ? null : new CudaPrimaryDevice(0, primaryKey));
+        using ExternalMemoryReservation bound = await ReserveAsync(pool, deviceId: 1, "card-b", ExecutionProviderKind.DirectMl);
+        bool evicted = false;
+        Assert.True(await bound.TrySetIdleEvictionCallbackAsync(() => evicted = true, TestContext.Current.CancellationToken));
+
+        using ExternalMemoryReservation samAudio = await ReserveAsync(pool, deviceId: 0, bindingKey: null);
+
+        Assert.False(evicted);
+    }
+
+    [Fact]
+    public async Task CudaReservationPlannedForAnotherCard_IsReportedOnCudaDeviceZero()
+    {
+        using InferenceSessionPool pool = Pool(() => DeviceZero);
+        using ExternalMemoryReservation planned = await ReserveAsync(pool, deviceId: 0, "card-a");
+
+        var snapshot = pool.CaptureResourceSnapshot(1, 0, [Gpu(0, "card-a"), Gpu(1, "card-b")]);
+
+        Assert.Equal([0L, 60L], snapshot.DeviceMemory.OrderBy(d => d.DeviceIndex).Select(d => (long)d.ExternalMb));
+    }
+
+    [Fact]
+    public async Task CudaDeviceZeroWithoutBindingKey_IsReportedUnderItsEnumeratorIndex()
+    {
+        using InferenceSessionPool pool = Pool(() => new CudaPrimaryDevice(1, null));
+        using ExternalMemoryReservation samAudio = await ReserveAsync(pool, deviceId: 0, bindingKey: null);
+
+        var snapshot = pool.CaptureResourceSnapshot(1, 0, [Gpu(0, null), Gpu(1, null)]);
+
+        Assert.Equal([0L, 60L], snapshot.DeviceMemory.OrderBy(d => d.DeviceIndex).Select(d => (long)d.ExternalMb));
+    }
+
+    [Fact]
+    public void Match_FindsTheAdapterByLuidOrPciAddress()
+    {
+        DeviceEntry[] devices =
+        [
+            Gpu(0, "card-a") with { AdapterLuid = 10, PciAddress = "0000:01:00.0" },
+            Gpu(1, "card-b") with { AdapterLuid = 20, PciAddress = "0000:0a:00.0" },
+        ];
+
+        Assert.Equal(DeviceZero, CudaPrimaryDeviceResolver.Match(devices, new(20, null)));
+        Assert.Equal(DeviceZero, CudaPrimaryDeviceResolver.Match(devices, new(null, "0000:0A:00.0")));
+        Assert.Null(CudaPrimaryDeviceResolver.Match(devices, new(30, null)));
+        Assert.Null(CudaPrimaryDeviceResolver.Match(devices, null));
+    }
+
+    private static InferenceSessionPool Pool(Func<CudaPrimaryDevice?> primary) =>
+        new(maxSessions: 8, memoryBudgetMb: 100, cudaPrimaryDevice: primary);
+
+    private static Task<ExternalMemoryReservation> ReserveAsync(
+        InferenceSessionPool pool,
+        int deviceId,
+        string? bindingKey,
+        ExecutionProviderKind provider = ExecutionProviderKind.Cuda) =>
+        pool.ReserveExternalAsync(
+                new(provider, deviceId, 60, HardwareBindingKey: bindingKey),
+                TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+    private static DeviceEntry Gpu(int index, string? bindingKey) =>
+        new(DeviceKind.DiscreteGpu, index, $"gpu-{index}", "NVIDIA", 8192, 0, [ExecutionProviderKind.Cuda])
+        {
+            HardwareBindingKey = bindingKey
+        };
+}

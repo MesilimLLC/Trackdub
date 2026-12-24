@@ -49,7 +49,7 @@ internal sealed partial class InferenceSessionPool
         return SharedPool.Value.CaptureResourceSnapshot(capacity, activePermits, hardwareDevices);
     }
 
-    private HardwareRuntimeResourceSnapshot CaptureResourceSnapshot(
+    internal HardwareRuntimeResourceSnapshot CaptureResourceSnapshot(
         int cpuCapacity,
         int activeCpuPermits,
         IReadOnlyList<DeviceEntry> hardwareDevices)
@@ -229,10 +229,29 @@ internal sealed partial class InferenceSessionPool
         int? deviceId,
         string? hardwareBindingKey) =>
         new(false, provider, deviceId ?? (hardwareBindingKey is null ? 0 : UnknownBoundDeviceId), hardwareBindingKey);
-    private static AdmissionBucket BucketOf(SessionPoolKey key, ExecutionProviderKind createdProvider) =>
+    private AdmissionBucket BucketFor(SessionPoolKey key) =>
+        OnCudaPrimaryDevice(key.Provider, BucketOf(key));
+
+    private AdmissionBucket BucketFor(
+        ExecutionProviderKind provider,
+        int? deviceId,
+        bool useOpenVinoCpuProxy,
+        string? hardwareBindingKey) =>
+        OnCudaPrimaryDevice(provider, BucketOf(provider, deviceId, useOpenVinoCpuProxy, hardwareBindingKey));
+
+    private AdmissionBucket BucketFor(SessionPoolKey key, ExecutionProviderKind createdProvider) =>
         createdProvider == key.Provider
-            ? BucketOf(key)
-            : BucketOf(createdProvider, key.DeviceId, key.UseOpenVinoCpuProxy, key.HardwareBindingKey);
+            ? BucketFor(key)
+            : BucketFor(createdProvider, key.DeviceId, key.UseOpenVinoCpuProxy, key.HardwareBindingKey);
+
+    // CUDA and classic TensorRT sessions are created on CUDA device 0 whatever device was planned,
+    // so that is the card their memory is counted against.
+    private AdmissionBucket OnCudaPrimaryDevice(ExecutionProviderKind provider, AdmissionBucket bucket) =>
+        provider is ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt
+        && cudaPrimaryDevice.Value is { } device
+            ? bucket with { DeviceId = device.DeviceIndex, HardwareBindingKey = device.HardwareBindingKey }
+            : bucket;
+
     private long BudgetFor(AdmissionBucket bucket) =>
         bucket.IsHost ? hostMemoryBudgetMb : memoryBudgetMb;
     private static string DescribeBucket(AdmissionBucket bucket) =>
@@ -528,7 +547,7 @@ internal sealed partial class InferenceSessionPool
         }
 
         foreach (IGrouping<AdmissionBucket, ConcurrentLeaseGraph> group in
-                 graphs.GroupBy(graph => BucketOf(
+                 graphs.GroupBy(graph => BucketFor(
                      graph.Provider,
                      graph.DeviceId,
                      graph.UseOpenVinoCpuProxy,
