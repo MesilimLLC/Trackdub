@@ -1,0 +1,63 @@
+<pasted_content id="47b5">
+In `src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs` at lines 238-241 — review comment from ＠github-code-quality[bot]:
+```csharp
+        catch
+        {
+            // Without a source, admission keeps counting CUDA memory against the planned device.
+        }
+```
+## Generic catch clause
+
+Generic catch clause.
+
+---
+
+To fix this without changing functionality, replace the generic <code>catch</code> with a **filtered set of specific exception catches** that represent expected operational failures for this best-effort telemetry path.</p>
+<p>Best approach in this snippet:</p>
+<ul>
+<li>Keep the existing <code>try</code> block unchanged.</li>
+<li>Replace <code>catch { ... }</code> with:
+<ul>
+<li><code>catch (OperationCanceledException)</code> (defensive for cancellation paths),</li>
+<li><code>catch (ObjectDisposedException)</code> (service/enumerator disposed),</li>
+<li><code>catch (InvalidOperationException)</code> (common DI/runtime state issues in best-effort setup).</li>
+</ul>
+</li>
+<li>Keep comments indicating why exceptions are intentionally ignored.</li>
+</ul>
+<p>This preserves current behavior (do not fail composition) while satisfying the “no generic catch-all” requirement and improving clarity of what failures are intentionally tolerated.
+</pasted_content id="47b5">
+
+Note from the app to Claude: the user added the review comments above so that you address them.
+
+<pasted_content id="47b5">
+In `tests/Trackdub.Inference.Onnx.Tests/Pool/CudaPrimaryDeviceAdmissionTests.cs` at line 162 — review comment from ＠github-code-quality[bot]:
+```csharp
+                return Task.FromResult(new InferenceSession(model));
+```
+## Missing Dispose call on local IDisposable
+
+Disposable 'InferenceSession' is created but not disposed.
+
+---
+
+To fix this without changing behavior, update the session factory in <code>BundleSpanningRegistration_LeavesNoPendingMemory</code> so the created <code>InferenceSession</code> is assigned to a local variable before being returned. This makes ownership transfer clearer and is the minimal code-only change within the provided snippet. We should **not** wrap it in <code>using</code>, because that would dispose the session before consumers use it. We also should not change pool APIs or add new infrastructure since only this file/snippet is in scope.</p>
+<p>**File/region to change:**</p>
+<ul>
+<li><code>tests/Trackdub.Inference.Onnx.Tests/Pool/CudaPrimaryDeviceAdmissionTests.cs</code></li>
+<li>Inside method <code>BundleSpanningRegistration_LeavesNoPendingMemory</code>, in the lambda at lines 114–118.</li>
+</ul>
+<p>No imports, new methods, or dependencies are required.
+</pasted_content id="47b5">
+
+Note from the app to Claude: the user added the review comments above so that you address them.
+
+---
+
+<task-notification>
+<task-id>bmjsd19p0</task-id>
+<tool-use-id>toolu_01SQ7LYmk9yXgeRBLjMU27mU</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\c5a26b9b6bd37b22\4f373894-52f1-4b2e-8248-6ef3d23cfaca\tasks\bmjsd19p0.output</output-file>
+<status>completed</status>
+<summary>Background command "Apply both changes, then build and run the tests" completed (exit code 0)</summary>
+</task-notification>
