@@ -296,17 +296,29 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
     private static bool RequiresRoutedModelAlias(TranslationRequest request) =>
         !string.IsNullOrWhiteSpace(request.PreferredModelAlias);
 
+    // Production leases MADLAD from the planned stage, so the smoke must carry the same identity and
+    // strictness to prove the session, on the device, that the stage will use.
+    internal static StageRuntimePlan BuildSmokePlan(ExecutionProviderSmokeTestRequest request) => new()
+    {
+        ModelId = request.ModelId,
+        Variant = request.Variant,
+        ExecutionProvider = request.ExecutionProvider,
+        DeviceIndex = request.DeviceIndex,
+        AdapterLuid = request.AdapterLuid,
+        PlannedDeviceKind = request.PlannedDeviceKind,
+        HardwareVendorId = request.HardwareVendorId,
+        HardwareDeviceId = request.HardwareDeviceId,
+        HardwareBindingKey = request.HardwareBindingKey,
+        HasExplicitProviderPreference = request.HasExplicitProviderPreference,
+        RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider
+    };
+
     internal static async Task SmokeTestAsync(
         ExecutionProviderSmokeTestRequest request, string encoderPath, string decoderPath,
         CancellationToken cancellationToken)
     {
         using OnnxExecutionSessionFactory.OpusSessionLease lease = await AcquireLeaseAsync(
-            new StageRuntimePlan
-            {
-                ExecutionProvider = request.ExecutionProvider,
-                HasExplicitProviderPreference = request.HasExplicitProviderPreference
-            },
-            encoderPath, decoderPath, cancellationToken).ConfigureAwait(false);
+            BuildSmokePlan(request), encoderPath, decoderPath, cancellationToken).ConfigureAwait(false);
         if (lease.SelectedProviderKind != request.ExecutionProvider)
         {
             throw new InvalidOperationException($"MADLAD smoke requested {request.ExecutionProvider} but selected {lease.SelectedProvider}.");
