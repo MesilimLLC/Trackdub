@@ -14,29 +14,13 @@ public sealed record CudaPrimaryDevice(int DeviceIndex, string? HardwareBindingK
 /// </summary>
 public static class CudaPrimaryDeviceResolver
 {
-    internal readonly record struct CudaDeviceAddress(long? AdapterLuid, string? PciBusId);
-
     public static CudaPrimaryDevice? Resolve(IReadOnlyList<DeviceEntry> devices) =>
         Match(devices, QueryDeviceZero());
 
-    internal static CudaPrimaryDevice? Match(IReadOnlyList<DeviceEntry> devices, CudaDeviceAddress? address)
-    {
-        if (address is not { } found)
-        {
-            return null;
-        }
-
-        DeviceEntry[] matches = devices
-            .Where(device => device.Kind is DeviceKind.DiscreteGpu or DeviceKind.IntegratedGpu)
-            .Where(device =>
-                (found.AdapterLuid is long luid && device.AdapterLuid == luid)
-                || (found.PciBusId is string busId
-                    && string.Equals(device.PciAddress, busId, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-        return matches.Length == 1
-            ? new CudaPrimaryDevice(matches[0].DeviceIndex, matches[0].HardwareBindingKey)
+    internal static CudaPrimaryDevice? Match(IReadOnlyList<DeviceEntry> devices, GpuAdapterAddress? address) =>
+        address?.FindIn(devices) is { } device
+            ? new CudaPrimaryDevice(device.DeviceIndex, device.HardwareBindingKey)
             : null;
-    }
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate int CuInit(uint flags);
@@ -50,7 +34,7 @@ public static class CudaPrimaryDeviceResolver
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate int CuDeviceGetPciBusId([Out] byte[] pciBusId, int length, int device);
 
-    private static CudaDeviceAddress? QueryDeviceZero()
+    private static GpuAdapterAddress? QueryDeviceZero()
     {
         string? library = OperatingSystem.IsWindows() ? "nvcuda.dll"
             : OperatingSystem.IsLinux() ? "libcuda.so.1"
@@ -73,7 +57,7 @@ public static class CudaPrimaryDeviceResolver
             {
                 byte[] luid = new byte[sizeof(long)];
                 return Bind<CuDeviceGetLuid>(handle, "cuDeviceGetLuid")(luid, out _, device) == 0
-                    ? new CudaDeviceAddress(BitConverter.ToInt64(luid), null)
+                    ? new GpuAdapterAddress(BitConverter.ToInt64(luid), null)
                     : null;
             }
 
@@ -84,7 +68,7 @@ public static class CudaPrimaryDeviceResolver
             }
 
             int end = Array.IndexOf(busId, (byte)0);
-            return new CudaDeviceAddress(null, Encoding.ASCII.GetString(busId, 0, end < 0 ? busId.Length : end));
+            return new GpuAdapterAddress(null, Encoding.ASCII.GetString(busId, 0, end < 0 ? busId.Length : end));
         }
         catch (EntryPointNotFoundException)
         {

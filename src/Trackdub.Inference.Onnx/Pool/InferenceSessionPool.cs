@@ -90,7 +90,8 @@ internal sealed partial class InferenceSessionPool : IDisposable
             // SharedPoolOptions.UseProcessGpuMemoryReader, which can happen after this static
             // pool was first resolved.
             processGpuMemoryReader: static () => SharedPoolOptions.ProcessGpuMemoryReader,
-            cudaPrimaryDeviceSource: static () => SharedPoolOptions.CudaPrimaryDeviceSource),
+            cudaPrimaryDeviceSource: static () => SharedPoolOptions.CudaPrimaryDeviceSource,
+            adapterDeviceSource: static () => SharedPoolOptions.AdapterDeviceSource),
         LazyThreadSafetyMode.ExecutionAndPublication);
 
     // Sized for a full dub working set (VAD + separation + diarization + ASR encoder/decoder
@@ -278,6 +279,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
     private readonly Func<InferenceSession, string, bool> setWeightStreamingBudget;
     private readonly Func<Func<CudaPrimaryDevice?>?> cudaPrimaryDeviceSource;
     private CudaPrimaryDeviceAnswer? cudaPrimaryDeviceAnswer;
+    private readonly Func<Func<GpuAdapterAddress, DeviceEntry?>?> adapterDeviceSource;
     private volatile bool disposed;
     private int pooledCount;
     private int disposeOnce; // 0 = not yet, 1 = disposed; Interlocked guard for single-winner teardown
@@ -289,7 +291,8 @@ internal sealed partial class InferenceSessionPool : IDisposable
         long? hostMemoryBudgetMb = null,
         Func<IProcessGpuMemoryReader?>? processGpuMemoryReader = null,
         Func<InferenceSession, string, bool>? setWeightStreamingBudget = null,
-        Func<Func<CudaPrimaryDevice?>?>? cudaPrimaryDeviceSource = null)
+        Func<Func<CudaPrimaryDevice?>?>? cudaPrimaryDeviceSource = null,
+        Func<Func<GpuAdapterAddress, DeviceEntry?>?>? adapterDeviceSource = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxSessions, 1);
         long resolvedMemoryBudgetMb = memoryBudgetMb ?? DefaultMemoryBudgetMb;
@@ -302,6 +305,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
         this.hostMemoryBudgetMb = resolvedHostBudgetMb;
         this.processGpuMemoryReader = processGpuMemoryReader;
         this.cudaPrimaryDeviceSource = cudaPrimaryDeviceSource ?? (static () => null);
+        this.adapterDeviceSource = adapterDeviceSource ?? (static () => null);
         this.setWeightStreamingBudget = setWeightStreamingBudget ?? DefaultSetWeightStreamingBudget;
     }
 
@@ -493,6 +497,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
         public ProcessGpuObservation? Observation;
         public InferenceSession? Session;
         public ExecutionProviderKind CreatedProvider;
+        public GpuAdapterAddress? CreatedAdapter;
         public PoolEntry? FreshEntry;
     }
 
@@ -834,6 +839,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
 
             attempt.Session = created.Session;
             attempt.CreatedProvider = created.Provider;
+            attempt.CreatedAdapter = created.Adapter;
         }
         catch (Exception ex)
         {
@@ -862,7 +868,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
         LeaseAttempt attempt,
         CancellationToken cancellationToken)
     {
-        AdmissionBucket createdBucket = BucketFor(attempt.Key, attempt.CreatedProvider);
+        AdmissionBucket createdBucket = BucketFor(attempt.Key, attempt.CreatedProvider, attempt.CreatedAdapter);
         if (createdBucket == attempt.Bucket)
         {
             return;

@@ -240,7 +240,7 @@ internal sealed partial class InferenceSessionPool
         string? hardwareBindingKey) =>
         new(false, provider, deviceId ?? (hardwareBindingKey is null ? 0 : UnknownBoundDeviceId), hardwareBindingKey);
     private AdmissionBucket BucketFor(SessionPoolKey key) =>
-        OnCudaPrimaryDevice(key.Provider, BucketOf(key));
+        OnSessionAdapter(key.SessionAdapter, OnCudaPrimaryDevice(key.Provider, BucketOf(key)));
 
     private AdmissionBucket BucketFor(
         ExecutionProviderKind provider,
@@ -249,10 +249,35 @@ internal sealed partial class InferenceSessionPool
         string? hardwareBindingKey) =>
         OnCudaPrimaryDevice(provider, BucketOf(provider, deviceId, useOpenVinoCpuProxy, hardwareBindingKey));
 
-    private AdmissionBucket BucketFor(SessionPoolKey key, ExecutionProviderKind createdProvider) =>
+    // A fallback can create the session on another adapter than the key names, so only the
+    // address reported by that creation counts then.
+    private AdmissionBucket BucketFor(
+        SessionPoolKey key,
+        ExecutionProviderKind createdProvider,
+        GpuAdapterAddress? createdAdapter) =>
         createdProvider == key.Provider
             ? BucketFor(key)
-            : BucketFor(createdProvider, key.DeviceId, key.UseOpenVinoCpuProxy, key.HardwareBindingKey);
+            : OnSessionAdapter(
+                createdAdapter,
+                BucketFor(createdProvider, key.DeviceId, key.UseOpenVinoCpuProxy, key.HardwareBindingKey));
+
+    // With no planned device, DirectML and TensorRT RTX sessions run on the adapter the runtime picks.
+    private AdmissionBucket OnSessionAdapter(GpuAdapterAddress? address, AdmissionBucket bucket) =>
+        !bucket.IsHost && address is not null && FindAdapterDevice(address) is { } device
+            ? bucket with { DeviceId = device.DeviceIndex, HardwareBindingKey = device.HardwareBindingKey }
+            : bucket;
+
+    private DeviceEntry? FindAdapterDevice(GpuAdapterAddress address)
+    {
+        try
+        {
+            return adapterDeviceSource()?.Invoke(address);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
 
     // CUDA and classic TensorRT sessions are created on CUDA device 0 whatever device was planned,
     // so that is the card their memory is counted against.

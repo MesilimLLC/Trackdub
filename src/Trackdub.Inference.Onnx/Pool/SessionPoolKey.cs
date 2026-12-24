@@ -168,6 +168,12 @@ internal sealed record SessionPoolKey
     /// </summary>
     public long EstimatedVramMb { get; init; } = 0;
 
+    /// <summary>
+    /// The adapter the session options bind to when no device was planned. Not part of the key's
+    /// identity: it follows from the provider and the process's adapter enumeration.
+    /// </summary>
+    internal GpuAdapterAddress? SessionAdapter { get; init; }
+
     public bool Equals(SessionPoolKey? other) =>
         other is not null &&
         string.Equals(_engineFamily, other._engineFamily, StringComparison.Ordinal) &&

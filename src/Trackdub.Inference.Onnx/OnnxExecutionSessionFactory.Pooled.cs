@@ -122,6 +122,7 @@ internal static partial class OnnxExecutionSessionFactory
                 DefaultEnableCudaGraph,
                 optionsSelection.Tuning);
             key = WithWeightStreamingBudget(key, optionsSelection.SelectedProvider, weightStreamingBudget);
+            key = key with { SessionAdapter = UnplannedSessionAdapter(request, optionsSelection.Options) };
 
             if (request.AllowTrtInitFallback && optionsSelection.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
             {
@@ -154,6 +155,16 @@ internal static partial class OnnxExecutionSessionFactory
             Key = key,
         };
     }
+
+    // A request naming any part of a planned device keeps that identity for admission.
+    private static GpuAdapterAddress? UnplannedSessionAdapter(PooledSessionRequest request, SessionOptions options) =>
+        request.DeviceIndex is null
+        && request.AdapterLuid is null
+        && request.HardwareBindingKey is null
+        && request.HardwareVendorId is null
+        && request.HardwareDeviceId is null
+            ? TryGetAppendedAdapter(options)
+            : null;
 
     private static async Task<SingleSessionLease> AcquirePooledSingleLeaseAsync(PooledSingleCreate create)
     {
@@ -204,7 +215,10 @@ internal static partial class OnnxExecutionSessionFactory
                             selection,
                             useCatalogDevicePolicy).Provider;
                         TensorRtRtxTeardownGuard.ReconcileTracking(session, placed);
-                        return Task.FromResult(new CreatedPoolSession(session, placed));
+                        return Task.FromResult(new CreatedPoolSession(
+                            session,
+                            placed,
+                            UnplannedSessionAdapter(request, selection.Options)));
                     },
                     request.CancellationToken)
                 .ConfigureAwait(false);

@@ -5,6 +5,9 @@ using Trackdub.Composition.Headless;
 using Trackdub.Composition.Runtime;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Benchmarking;
+using Trackdub.Domain;
+using Trackdub.Inference.Onnx;
+using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Infrastructure.Diagnostics;
 using Trackdub.Inference.Onnx.Pool;
 
@@ -251,6 +254,47 @@ public sealed class ResourceTelemetryRegistrationTests
         {
             SharedPoolOptions.UseProcessGpuMemoryReader(previous);
         }
+    }
+
+    [Fact]
+    public void Headless_composition_lets_the_pool_name_the_card_of_an_unplanned_session()
+    {
+        var previousAdapters = SharedPoolOptions.AdapterDeviceSource;
+        var previousCuda = SharedPoolOptions.CudaPrimaryDeviceSource;
+        var services = new ServiceCollection();
+        services.AddSingleton<IDeviceEnumerator>(new SingleCardEnumerator());
+        using var provider = services.BuildServiceProvider();
+
+        try
+        {
+            HeadlessCompositionRoot.BindSharedPoolDeviceIdentity(provider);
+
+            DeviceEntry? card = SharedPoolOptions.AdapterDeviceSource?.Invoke(new GpuAdapterAddress(20, null));
+            Assert.Equal("card-b", card?.HardwareBindingKey);
+        }
+        finally
+        {
+            SharedPoolOptions.UseAdapterDevices(previousAdapters);
+            SharedPoolOptions.UseCudaPrimaryDevice(previousCuda);
+        }
+    }
+
+    private sealed class SingleCardEnumerator : IDeviceEnumerator
+    {
+        private static readonly IReadOnlyList<DeviceEntry> Devices =
+        [
+            new(DeviceKind.DiscreteGpu, 1, "gpu-1", "NVIDIA", 8192, 0, [ExecutionProviderKind.DirectMl])
+            {
+                AdapterLuid = 20,
+                HardwareBindingKey = "card-b",
+            },
+        ];
+
+        public Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Devices);
+
+        public Task<IReadOnlyList<DeviceEntry>> ReEnumerateAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Devices);
     }
 
     [Fact]

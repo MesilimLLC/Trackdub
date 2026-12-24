@@ -26,7 +26,10 @@ internal sealed record SessionLeaseRequest(
 /// from <see cref="SessionPoolKey.Provider"/> when the factory's provider fallback ran after the
 /// key was admitted (for example TensorRT RTX init failing over to CPU).
 /// </summary>
-internal sealed record CreatedPoolSession(InferenceSession Session, ExecutionProviderKind Provider);
+internal sealed record CreatedPoolSession(
+    InferenceSession Session,
+    ExecutionProviderKind Provider,
+    GpuAdapterAddress? Adapter = null);
 
 /// <summary>
 /// Scoped, exclusive handle to a pooled <see cref="InferenceSession"/>.
