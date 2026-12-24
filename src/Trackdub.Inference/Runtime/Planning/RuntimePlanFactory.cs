@@ -18,11 +18,15 @@ internal sealed class RuntimePlanFactory
     // hosts/tests; planning no longer smokes (see TryCreateReadyPlanAsync), so it is unused.
     public RuntimePlanFactory(
         IExecutionProviderSmokeTester executionProviderSmokeTester,
-        ISmokeVerdictStore? smokeVerdictStore = null)
+        ISmokeVerdictStore? smokeVerdictStore = null,
+        IHardwareMatrix? hardwareMatrix = null)
     {
         ArgumentNullException.ThrowIfNull(executionProviderSmokeTester);
         this.smokeVerdictStore = smokeVerdictStore ?? NullSmokeVerdictStore.Instance;
+        this.hardwareMatrix = hardwareMatrix ?? new HardwareMatrix();
     }
+
+    private readonly IHardwareMatrix hardwareMatrix;
 
     public async Task<StageRuntimePlan?> TryCreateReadyPlanAsync(
         RuntimeStage stage,
@@ -394,7 +398,7 @@ internal sealed class RuntimePlanFactory
         return null;
     }
 
-    private static StageRuntimePlan CreatePlan(
+    private StageRuntimePlan CreatePlan(
         RuntimeStage stage,
         StageRuntimePlanStatus status,
         RankedManifestEntry candidate,
@@ -413,7 +417,21 @@ internal sealed class RuntimePlanFactory
         IReadOnlyList<DeviceEntry>? devices = null,
         DeviceExclusionSet? exclusions = null)
     {
-        (int? deviceIndex, string? deviceAdapterDescription) = ResolvePlanDevice(provider, devices, exclusions);
+        var selectedDevice = ResolvePlanDevice(stage, provider, devices, exclusions);
+        IReadOnlyList<RuntimePlanWarning> warnings = BuildWarnings(
+            candidate.Entry,
+            provider,
+            includeCpuFallbackWarning,
+            modelIntegrityStatus,
+            preferredExecutionProviderSkippedForEngine);
+        if (selectedDevice.Kind is not null and not DeviceKind.Cpu && selectedDevice.BindingKey is null)
+        {
+            warnings = warnings.Append(new RuntimePlanWarning(
+                RuntimePlanWarningCode.HardwareBindingUnavailable,
+                "The selected accelerator has no reliable physical-device binding key; placement is uncertain."))
+                .ToArray();
+        }
+
         return new StageRuntimePlan
         {
             Stage = stage,
@@ -431,21 +449,21 @@ internal sealed class RuntimePlanFactory
             RequiredModelRelativePaths = requiredModelRelativePaths ?? [],
             IsLocalOptimizedVariant = isLocalOptimizedVariant,
             ModelRevisionHash = modelRevisionHash,
-            DeviceIndex = deviceIndex,
-            DeviceAdapterDescription = deviceAdapterDescription,
+            DeviceIndex = selectedDevice.DeviceIndex,
+            AdapterLuid = selectedDevice.AdapterLuid,
+            PlannedDeviceKind = selectedDevice.Kind,
+            DeviceAdapterDescription = selectedDevice.AdapterDescription,
+            HardwareVendorId = selectedDevice.VendorId,
+            HardwareDeviceId = selectedDevice.HardwareDeviceId,
+            HardwareBindingKey = selectedDevice.BindingKey,
             Fallback = fallback,
-            Warnings = BuildWarnings(
-                candidate.Entry,
-                provider,
-                includeCpuFallbackWarning,
-                modelIntegrityStatus,
-                preferredExecutionProviderSkippedForEngine)
+            Warnings = warnings
         };
     }
 
     /// <summary>
-    /// Selects the device the planned execution provider will run on: the lowest-index
-    /// device advertising the provider that is not in the run's exclusion set.
+    /// Selects the device the planned execution provider will run on from the hardware
+    /// matrix's stage ranking, after filtering for provider support and run exclusions.
     /// CPU-only providers (<see cref="ExecutionProviderKind.Cpu"/> and
     /// <see cref="ExecutionProviderKind.Dnnl"/>) additionally require
     /// <see cref="DeviceKind.Cpu"/>: on Linux an AMD GPU advertises
@@ -456,28 +474,34 @@ internal sealed class RuntimePlanFactory
     /// failure propagate instead of recording a bogus exclusion.
     /// </summary>
     /// <remarks>
-    /// The stamp is the planner-ranked device used for exclusion routing, not a session
-    /// binding: pooled session creation keys on <c>deviceId: null</c> and appends the
-    /// provider with device id 0 (CUDA/DirectML), so on multi-GPU hosts a replan that
-    /// excludes the stamped index can still bind the same physical device. Wiring the
-    /// planned index into session creation (per-provider device-id mapping, pool-key
-    /// sharding) is intentionally out of scope here; see
-    /// <see cref="StageRuntimePlan.DeviceIndex"/>. Vulkan is the exception: its engine opens the
-    /// stamped GPU, so a discrete GPU is stamped before an integrated one with a lower index.
+    /// The inventory index routes exclusions. Hardware vendor and device IDs provide
+    /// provider-independent matching data when a runtime device catalog exposes them.
+    /// Vulkan engines open the stamped GPU directly. Vulkan is allowed per engine family,
+    /// which the stage-level matrix does not see, so it takes inventory order with a
+    /// discrete GPU before an integrated one.
     /// </remarks>
-    private static (int? DeviceIndex, string? AdapterDescription) ResolvePlanDevice(
+    private (int? DeviceIndex, string? AdapterDescription, DeviceKind? Kind, uint? VendorId, uint? HardwareDeviceId, string? BindingKey, long? AdapterLuid) ResolvePlanDevice(
+        RuntimeStage stage,
         ExecutionProviderKind provider,
         IReadOnlyList<DeviceEntry>? devices,
         DeviceExclusionSet? exclusions)
     {
         if (devices is null)
         {
-            return (null, null);
+            return (null, null, null, null, null, null, null);
         }
 
-        foreach (DeviceEntry device in devices
-            .OrderBy(candidate => provider is ExecutionProviderKind.Vulkan ? candidate.Kind : default)
-            .ThenBy(static candidate => candidate.DeviceIndex))
+        IEnumerable<DeviceEntry> inventory = devices
+            .Where(candidate => exclusions?.IsExcluded(candidate.DeviceIndex) != true)
+            .OrderBy(static candidate => candidate.DeviceIndex);
+        // The matrix leaves out GPUs with little dedicated memory, integrated ones included. The provider is
+        // already chosen here, so the plan still has to name a device for fallback to exclude.
+        IEnumerable<DeviceEntry> ordered = provider is ExecutionProviderKind.Vulkan
+            ? inventory.OrderBy(static candidate => candidate.Kind)
+            : hardwareMatrix.RankDevices(stage, devices, exclusions: exclusions)
+                .Select(static candidate => candidate.Device)
+                .Concat(inventory);
+        foreach (DeviceEntry device in ordered)
         {
             if (!device.SupportedProviders.Contains(provider))
             {
@@ -493,15 +517,19 @@ internal sealed class RuntimePlanFactory
                 continue;
             }
 
-            if (exclusions is not null && exclusions.IsExcluded(device.DeviceIndex))
-            {
-                continue;
-            }
-
-            return (device.DeviceIndex, device.AdapterDescription);
+            return (
+                device.DeviceIndex,
+                device.AdapterDescription,
+                device.Kind,
+                device.HardwareVendorId,
+                device.HardwareDeviceId,
+                device.HardwareBindingKey,
+                HardwareRuntimeBindingTokens.TryGetDxgiAdapterLuid(device.RuntimeBindingToken, out long adapterLuid)
+                    ? adapterLuid
+                    : null);
         }
 
-        return (null, null);
+        return (null, null, null, null, null, null, null);
     }
 
     private static IReadOnlyList<RuntimePlanWarning> BuildWarnings(

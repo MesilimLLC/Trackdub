@@ -9,6 +9,34 @@ namespace Trackdub.Inference.Onnx.Tests;
 
 public sealed class MadladFallbackTests
 {
+    [Fact]
+    public void Smoke_plan_leases_on_the_same_request_as_the_planned_stage()
+    {
+        var request = new ExecutionProviderSmokeTestRequest(
+            RuntimeStage.Translation,
+            "madlad-400",
+            "madlad400",
+            MadladTranslationEngine.EngineFamilyName,
+            "fp16",
+            ExecutionProviderKind.TensorRTRtx,
+            "root",
+            "encoder.onnx")
+        {
+            DeviceIndex = 1,
+            AdapterLuid = 42,
+            PlannedDeviceKind = DeviceKind.DiscreteGpu,
+            HardwareVendorId = 0x10DE,
+            HardwareDeviceId = 0x2F04,
+            HardwareBindingKey = "gpu-1",
+            HasExplicitProviderPreference = true,
+            RequirePreferredExecutionProvider = true,
+        };
+
+        PooledProviderRequest smoke = PooledProviderRequest.ForPlan(MadladTranslationEngine.BuildSmokePlan(request));
+
+        Assert.Equal(PooledProviderRequest.ForPlan(request), smoke);
+    }
+
     [Theory]
     [InlineData(StageRuntimePlanStatus.Ready)]
     [InlineData(StageRuntimePlanStatus.DownloadRequired)]

@@ -4,6 +4,7 @@ using Microsoft.ML.OnnxRuntime;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Diagnostics;
+using Trackdub.Contracts.Hardware;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.TensorRtRtx;
 
@@ -13,6 +14,163 @@ namespace Trackdub.Inference.Onnx.Pool;
 // budget gate every create passes through.
 internal sealed partial class InferenceSessionPool
 {
+    internal static HardwareRuntimeResourceSnapshot CaptureSharedResourceSnapshot(
+        IReadOnlyList<DeviceEntry> hardwareDevices)
+    {
+        ArgumentNullException.ThrowIfNull(hardwareDevices);
+        (int capacity, int activePermits) = CpuExecutionAdmission.CaptureSharedState();
+        if (!SharedPool.IsValueCreated)
+        {
+            return new HardwareRuntimeResourceSnapshot(
+                capacity,
+                activePermits,
+                SharedPoolOptions.HostMemoryBudgetMb,
+                HostRamResidentMb: 0,
+                HostRamPendingMb: 0,
+                HostRamExternalMb: 0,
+                DeviceMemory: hardwareDevices
+                    .Where(device => device.Kind is not DeviceKind.Cpu)
+                    .OrderBy(device => device.DeviceIndex)
+                    .Select(device => new DeviceMemorySnapshot(
+                        device.DeviceIndex,
+                        Provider: null,
+                        BudgetMb: SharedPoolOptions.MemoryBudgetMb,
+                        ResidentMb: 0,
+                        PendingMb: 0,
+                        ExternalMb: 0,
+                        ObservedProcessMb: 0)
+                    {
+                        Kind = device.Kind,
+                        HardwareBindingKey = device.HardwareBindingKey
+                    })
+                    .ToArray());
+        }
+
+        return SharedPool.Value.CaptureResourceSnapshot(capacity, activePermits, hardwareDevices);
+    }
+
+    private HardwareRuntimeResourceSnapshot CaptureResourceSnapshot(
+        int cpuCapacity,
+        int activeCpuPermits,
+        IReadOnlyList<DeviceEntry> hardwareDevices)
+    {
+        // Observed outside the lock: the first Windows performance-counter read can be slow.
+        ProcessGpuObservation? observation = ReadObservedProcessGpu();
+        // Reservations move from pending to live under creationLock, so an unlocked read can miss both.
+        creationLock.Wait();
+        try
+        {
+            return ReadReservations(cpuCapacity, activeCpuPermits, hardwareDevices, observation);
+        }
+        finally
+        {
+            creationLock.Release();
+        }
+    }
+
+    private HardwareRuntimeResourceSnapshot ReadReservations(
+        int cpuCapacity,
+        int activeCpuPermits,
+        IReadOnlyList<DeviceEntry> hardwareDevices,
+        ProcessGpuObservation? observation)
+    {
+        var hostBucket = new AdmissionBucket(true, null, 0);
+        long hostResidentMb = entries
+            .Where(pair => pair.Value.Bucket == hostBucket)
+            .Sum(pair => ResolveReservationMb(pair.Key));
+        long hostExternalMb = externalReservations.Values
+            .Where(state => state.Bucket == hostBucket)
+            .Sum(state => state.EstimatedMemoryMb);
+        pendingCreateMbByBucket.TryGetValue(hostBucket, out long hostPendingMb);
+
+        var buckets = entries.Values.Select(entry => entry.Bucket)
+            .Concat(externalReservations.Values.Select(state => state.Bucket))
+            .Concat(pendingCreateMbByBucket.Keys)
+            .Where(bucket => !bucket.IsHost)
+            .Distinct()
+            .OrderBy(bucket => bucket.AcceleratorProvider)
+            .ThenBy(bucket => bucket.DeviceId)
+            .ToArray();
+        var bucketSnapshots = new List<DeviceMemorySnapshot>(buckets.Length);
+        foreach (AdmissionBucket bucket in buckets)
+        {
+            long residentMb = entries
+                .Where(pair => pair.Value.Bucket == bucket)
+                .Sum(pair => ResolveReservationMb(pair.Key));
+            long externalMb = externalReservations.Values
+                .Where(state => state.Bucket == bucket)
+                .Sum(state => state.EstimatedMemoryMb);
+            pendingCreateMbByBucket.TryGetValue(bucket, out long pendingMb);
+            int observedDeviceIndex = bucket.HardwareBindingKey is string bindingKey
+                ? hardwareDevices.FirstOrDefault(device => device.HardwareBindingKey == bindingKey)?.DeviceIndex ?? bucket.DeviceId
+                : bucket.DeviceId;
+            bucketSnapshots.Add(new DeviceMemorySnapshot(
+                bucket.DeviceId,
+                bucket.AcceleratorProvider,
+                BudgetFor(bucket),
+                residentMb,
+                pendingMb,
+                externalMb,
+                ObservedProcessGpuUsageMb(bucket with { DeviceId = observedDeviceIndex }, observation))
+            {
+                HardwareBindingKey = bucket.HardwareBindingKey
+            });
+        }
+
+        DeviceMemorySnapshot[] byDevice = hardwareDevices
+            .Where(device => device.Kind is not DeviceKind.Cpu)
+            .GroupBy(device => device.HardwareBindingKey is string bindingKey
+                ? $"binding:{bindingKey}"
+                : $"ordinal:{(int)device.Kind}:{device.DeviceIndex}")
+            .Select(group => group.First())
+            .OrderBy(device => device.DeviceIndex)
+            .Select(device =>
+            {
+                DeviceMemorySnapshot[] matches = bucketSnapshots
+                    .Where(snapshot => device.HardwareBindingKey is string bindingKey
+                        ? string.Equals(snapshot.HardwareBindingKey, bindingKey, StringComparison.Ordinal)
+                        : snapshot.HardwareBindingKey is null && snapshot.DeviceIndex == device.DeviceIndex)
+                    .ToArray();
+                return matches.Length == 0
+                    ? new DeviceMemorySnapshot(
+                        device.DeviceIndex,
+                        Provider: null,
+                        BudgetMb: SharedPoolOptions.MemoryBudgetMb,
+                        ResidentMb: 0,
+                        PendingMb: 0,
+                        ExternalMb: 0,
+                        ObservedProcessMb: 0)
+                    {
+                        Kind = device.Kind,
+                        HardwareBindingKey = device.HardwareBindingKey
+                    }
+                    : new DeviceMemorySnapshot(
+                        device.DeviceIndex,
+                        matches.Select(snapshot => snapshot.Provider).Distinct().Count() == 1
+                            ? matches[0].Provider
+                            : null,
+                        matches.Min(snapshot => snapshot.BudgetMb),
+                        matches.Sum(snapshot => snapshot.ResidentMb),
+                        matches.Sum(snapshot => snapshot.PendingMb),
+                        matches.Sum(snapshot => snapshot.ExternalMb),
+                        matches.Max(snapshot => snapshot.ObservedProcessMb))
+                    {
+                        Kind = device.Kind,
+                        HardwareBindingKey = device.HardwareBindingKey
+                    };
+            })
+            .ToArray();
+
+        return new HardwareRuntimeResourceSnapshot(
+            cpuCapacity,
+            activeCpuPermits,
+            hostMemoryBudgetMb,
+            hostResidentMb,
+            hostPendingMb,
+            hostExternalMb,
+            byDevice);
+    }
+
     /// <summary>
     /// Late-bound source of this process's dedicated GPU reading, resolved once per accelerator
     /// admission decision. <see langword="null"/> when the host registered no reader, in which
@@ -27,36 +185,66 @@ internal sealed partial class InferenceSessionPool
     /// Admission accounting bucket: CPU/DNNL and OpenVINO CPU-proxy sessions share host RAM;
     /// standalone OpenVINO accelerator sessions use an NPU-specific bucket, separate from GPU 0.
     /// </summary>
-    private readonly record struct AdmissionBucket(bool IsHost, ExecutionProviderKind? AcceleratorProvider, int DeviceId);
+    internal readonly record struct AdmissionBucket(
+        bool IsHost,
+        ExecutionProviderKind? AcceleratorProvider,
+        int DeviceId,
+        string? HardwareBindingKey = null)
+    {
+        // The binding key alone identifies a bound device. Its index only finds the adapter whose
+        // observed memory is charged, and can change when adapters are enumerated again.
+        private int? OrdinalIdentity => HardwareBindingKey is null ? DeviceId : null;
+
+        public bool Equals(AdmissionBucket other) =>
+            IsHost == other.IsHost &&
+            AcceleratorProvider == other.AcceleratorProvider &&
+            OrdinalIdentity == other.OrdinalIdentity &&
+            string.Equals(HardwareBindingKey, other.HardwareBindingKey, StringComparison.Ordinal);
+
+        public override int GetHashCode() =>
+            HashCode.Combine(IsHost, AcceleratorProvider, OrdinalIdentity, HardwareBindingKey);
+    }
+
+    private const int UnknownBoundDeviceId = -1;
     private static bool IsHostProvider(ExecutionProviderKind provider) =>
         provider is ExecutionProviderKind.Cpu or ExecutionProviderKind.Dnnl;
-    private static AdmissionBucket BucketOf(SessionPoolKey key) =>
+    internal static AdmissionBucket BucketOf(SessionPoolKey key) =>
         IsHostProvider(key.Provider) || (key.Provider is ExecutionProviderKind.OpenVino && key.UseOpenVinoCpuProxy)
             ? new(true, null, 0)
             : key.Provider is ExecutionProviderKind.OpenVino
-                ? new(false, ExecutionProviderKind.OpenVino, key.DeviceId ?? 0)
-                : new(false, null, key.DeviceId ?? 0);
+                ? AcceleratorBucket(ExecutionProviderKind.OpenVino, key.DeviceId, key.HardwareBindingKey)
+                : AcceleratorBucket(null, key.DeviceId, key.HardwareBindingKey);
     private static AdmissionBucket BucketOf(
         ExecutionProviderKind provider,
         int? deviceId,
-        bool useOpenVinoCpuProxy = false) =>
+        bool useOpenVinoCpuProxy = false,
+        string? hardwareBindingKey = null) =>
         IsHostProvider(provider) || (provider is ExecutionProviderKind.OpenVino && useOpenVinoCpuProxy)
             ? new(true, null, 0)
             : provider is ExecutionProviderKind.OpenVino
-                ? new(false, ExecutionProviderKind.OpenVino, deviceId ?? 0)
-                : new(false, null, deviceId ?? 0);
+                ? AcceleratorBucket(ExecutionProviderKind.OpenVino, deviceId, hardwareBindingKey)
+                : AcceleratorBucket(null, deviceId, hardwareBindingKey);
+    private static AdmissionBucket AcceleratorBucket(
+        ExecutionProviderKind? provider,
+        int? deviceId,
+        string? hardwareBindingKey) =>
+        new(false, provider, deviceId ?? (hardwareBindingKey is null ? 0 : UnknownBoundDeviceId), hardwareBindingKey);
     private static AdmissionBucket BucketOf(SessionPoolKey key, ExecutionProviderKind createdProvider) =>
         createdProvider == key.Provider
             ? BucketOf(key)
-            : BucketOf(createdProvider, key.DeviceId, key.UseOpenVinoCpuProxy);
+            : BucketOf(createdProvider, key.DeviceId, key.UseOpenVinoCpuProxy, key.HardwareBindingKey);
     private long BudgetFor(AdmissionBucket bucket) =>
         bucket.IsHost ? hostMemoryBudgetMb : memoryBudgetMb;
     private static string DescribeBucket(AdmissionBucket bucket) =>
         bucket.IsHost
             ? "host RAM"
             : bucket.AcceleratorProvider is ExecutionProviderKind.OpenVino
-                ? $"OpenVINO NPU device {bucket.DeviceId}"
-                : $"accelerator device {bucket.DeviceId}";
+                ? bucket.HardwareBindingKey is null
+                    ? $"OpenVINO NPU device {bucket.DeviceId}"
+                    : "OpenVINO NPU bound device"
+                : bucket.HardwareBindingKey is null
+                    ? $"accelerator device {bucket.DeviceId}"
+                    : "accelerator bound device";
     private long CurrentReservedMb(AdmissionBucket bucket, bool allowShrunkReservations = false)
     {
         long pooled = 0;
@@ -324,7 +512,8 @@ internal sealed partial class InferenceSessionPool
         ExecutionProviderKind Provider,
         int? DeviceId,
         long EstimatedMb,
-        bool UseOpenVinoCpuProxy = false);
+        bool UseOpenVinoCpuProxy = false,
+        string? HardwareBindingKey = null);
 
     /// <summary>
     /// Fails before anything is leased when the graphs a caller holds together cannot all fit their
@@ -339,7 +528,11 @@ internal sealed partial class InferenceSessionPool
         }
 
         foreach (IGrouping<AdmissionBucket, ConcurrentLeaseGraph> group in
-                 graphs.GroupBy(graph => BucketOf(graph.Provider, graph.DeviceId, graph.UseOpenVinoCpuProxy)))
+                 graphs.GroupBy(graph => BucketOf(
+                     graph.Provider,
+                     graph.DeviceId,
+                     graph.UseOpenVinoCpuProxy,
+                     graph.HardwareBindingKey)))
         {
             long totalMb = group.Sum(graph => graph.EstimatedMb);
             long budgetMb = BudgetFor(group.Key);

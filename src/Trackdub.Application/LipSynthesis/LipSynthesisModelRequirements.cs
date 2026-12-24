@@ -5,12 +5,12 @@ namespace Trackdub.Application.LipSynthesis;
 /// </summary>
 public static class LipSynthesisModelRequirements
 {
-    public const string ScfrdManifestAlias = "InsightFace/scrfd-500m";
-    public const string LandmarkManifestAlias = "InsightFace/2d106det";
+    public const string FaceDetectorManifestAlias = "MediaPipe/blaze-face-full-range";
+    public const string FaceLandmarksManifestAlias = "MediaPipe/face-landmarks-detector";
 
     public static readonly IReadOnlyList<string> CompanionManifestAliases =
     [
-        ScfrdManifestAlias,
-        LandmarkManifestAlias
+        FaceDetectorManifestAlias,
+        FaceLandmarksManifestAlias
     ];
 }

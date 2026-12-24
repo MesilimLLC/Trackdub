@@ -29,6 +29,22 @@ internal sealed class CpuExecutionAdmission
 
     internal static CpuExecutionAdmission Shared => shared.Value;
 
+    internal int ActivePermits => Math.Max(0, MaxConcurrency - gate.CurrentCount);
+
+    internal static (int Capacity, int ActivePermits) CaptureSharedState()
+    {
+        if (shared.IsValueCreated)
+        {
+            CpuExecutionAdmission admission = shared.Value;
+            return (admission.MaxConcurrency, admission.ActivePermits);
+        }
+
+        int capacity = ParseSharedLimit(
+            Environment.GetEnvironmentVariable(MaxConcurrencyEnvironmentVariable),
+            Trackdub.Contracts.Diagnostics.InferenceTuning.Current.CpuInferenceMaxConcurrency);
+        return (capacity, 0);
+    }
+
     internal int MaxConcurrency { get; }
 
     internal void RegisterSession(InferenceSession session, ExecutionProviderKind provider)

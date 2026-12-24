@@ -335,3 +335,4 @@ qodana.sarif.json
 
 # srt-refine eval-only s1-mini weights (staged by hand, never shipped)
 /tools/localization/srt-refine/s1-mini-onnx/
+/.entire

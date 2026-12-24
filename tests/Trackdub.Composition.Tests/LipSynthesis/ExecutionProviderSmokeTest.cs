@@ -16,22 +16,19 @@ using Trackdub.Infrastructure.Settings;
 namespace Trackdub.Composition.Tests.LipSynthesis;
 
 /// <summary>
-/// Hardware-agnostic execution-provider smoke. Loads a small cached ONNX model (SCRFD 500m), creates a real
+/// Hardware-agnostic execution-provider smoke. Loads a small ONNX vision model from disk, creates a real
 /// ORT session on the requested EP, and runs a fixed-duration compute loop to prove the EP executes.
 ///
 /// Opt-in via <c>TRACKDUB_EP_SMOKE</c>=&lt;CPU|DIRECTML|TENSORRTRTX|CUDA&gt; (one EP per run, so GPU utilization
 /// can be attributed cleanly with an external sampler such as <c>nvidia-smi</c>). Optional
-/// <c>TRACKDUB_EP_SMOKE_SECONDS</c> sets the loop budget (default 12). Skips when the env var is unset or the
-/// SCRFD model is not cached. Results (throughput + any provider error) are written to
+/// <c>TRACKDUB_EP_SMOKE_SECONDS</c> sets the loop budget (default 12). <c>TRACKDUB_EP_SMOKE_MODEL</c> names the
+/// ONNX file to load. Skips when the env var is unset or the file is missing. Results (throughput + any provider error) are written to
 /// <c>%TEMP%\trackdub_ep_smoke.txt</c>; the path is also emitted to test output.
 ///
 /// This is a deliberate EP-capability probe, independent of the LatentSync pipeline.
 /// </summary>
 public sealed class ExecutionProviderSmokeTest(Xunit.ITestOutputHelper output)
 {
-    private const string ScrfdModelId = "InsightFace/scrfd-500m";
-    private const string ScrfdModelFile = "scrfd_500m.onnx";
-
     [Fact]
     [Trait("Category", "Diagnostic")]
     public async Task EpSmoke()
@@ -43,11 +40,10 @@ public sealed class ExecutionProviderSmokeTest(Xunit.ITestOutputHelper output)
         }
         ep = ep.ToUpperInvariant();
 
-        string modelPath = Path.Join(
-            LipSynthesisIntegrationSupport.ResolveModelRoot(ScrfdModelId), ScrfdModelFile);
+        string? modelPath = Environment.GetEnvironmentVariable("TRACKDUB_EP_SMOKE_MODEL");
         if (!File.Exists(modelPath))
         {
-            output.WriteLine($"SKIP: SCRFD model not cached at {modelPath}");
+            output.WriteLine($"SKIP: TRACKDUB_EP_SMOKE_MODEL does not name an ONNX file ('{modelPath}').");
             return;
         }
 
@@ -65,7 +61,7 @@ public sealed class ExecutionProviderSmokeTest(Xunit.ITestOutputHelper output)
         }
 
         Log("============================================================");
-        Log($"EP smoke: requested={ep} model={ScrfdModelFile} budget={seconds}s out={outPath}");
+        Log($"EP smoke: requested={ep} model={Path.GetFileName(modelPath)} budget={seconds}s out={outPath}");
 
         // Native CUDA/TensorRT require the GPU onnxruntime.dll (shipped dormant under runtimes/win-x64/native).
         // For those, load that build instead of the Windows ML onnxruntime.dll; everything else uses WinML.
@@ -249,7 +245,7 @@ public sealed class ExecutionProviderSmokeTest(Xunit.ITestOutputHelper output)
         {
             int rank = kv.Value.Dimensions.Length;
             // Concrete sizes for dynamic dims: batch (index 0) -> 1; spatial dims of a 4D image tensor
-            // (indices 2,3) -> 640 (SCRFD native size); any other dynamic dim -> 1.
+            // (indices 2,3) -> 640 (a common vision input size); any other dynamic dim -> 1.
             int[] dims = kv.Value.Dimensions
                 .Select((d, i) => d > 0 ? d : (rank == 4 && i >= 2 ? 640 : 1))
                 .ToArray();

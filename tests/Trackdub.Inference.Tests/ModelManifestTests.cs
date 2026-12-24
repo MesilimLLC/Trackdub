@@ -1717,18 +1717,16 @@ public sealed partial class ModelManifestLoaderTests
             manifest.CommercialUseVerified &&
             manifest.Lane is ModelLane.Commercial &&
             manifest.EngineFamily.Equals("latentsync-diffusion", StringComparison.Ordinal));
-        Assert.Contains(catalog.Models, manifest =>
-            manifest.ModelId.Equals("InsightFace/scrfd-500m", StringComparison.Ordinal) &&
-            manifest.Task is ModelTask.FaceDetection &&
-            manifest.CommercialAllowed &&
-            manifest.EngineFamily.Equals("scrfd", StringComparison.Ordinal) &&
-            manifest.Aliases.Contains("scrfd-500m", StringComparer.OrdinalIgnoreCase));
-        Assert.Contains(catalog.Models, manifest =>
-            manifest.ModelId.Equals("InsightFace/2d106det", StringComparison.Ordinal) &&
-            manifest.Task is ModelTask.FaceLandmarks &&
-            manifest.CommercialAllowed &&
-            manifest.EngineFamily.Equals("insightface-2d106", StringComparison.Ordinal) &&
-            manifest.Aliases.Contains("2d106det", StringComparer.OrdinalIgnoreCase));
+        Assert.All(["MediaPipe/blaze-face-full-range", "MediaPipe/face-landmarks-detector"], modelId =>
+        {
+            var manifest = Assert.Single(catalog.Models, model => model.ModelId.Equals(modelId, StringComparison.Ordinal));
+            Assert.Equal(ModelLicenseKind.Apache20, manifest.License);
+            Assert.True(manifest.CommercialAllowed && manifest.CommercialUseVerified);
+        });
+        // InsightFace weights are non-commercial research only, so policy keeps them out of the bundled manifest.
+        Assert.DoesNotContain(catalog.Models, manifest =>
+            manifest.ModelId.StartsWith("InsightFace/", StringComparison.OrdinalIgnoreCase) ||
+            manifest.SourceUrl.Contains("insightface", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

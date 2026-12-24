@@ -11,7 +11,7 @@
 .EXAMPLE
     .\tools\winml\Audit-NonGenModels.ps1
     .\tools\winml\Audit-NonGenModels.ps1 -Wave All
-    .\tools\winml\Audit-NonGenModels.ps1 -ModelId InsightFace/scrfd-500m -CheckOptim
+    .\tools\winml\Audit-NonGenModels.ps1 -ModelId onnx-community/silero-vad -CheckOptim
 #>
 [CmdletBinding()]
 param(

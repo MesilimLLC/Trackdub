@@ -23,6 +23,29 @@ public sealed class HardwareMatrixScoringPropertyTests
     private static readonly RuntimeStage[] AllStages =
         StageWorkloadProfileCatalog.All.Keys.ToArray();
 
+    [Fact]
+    public void RankDevices_PartialOffloadScore_ClampsMemoryFactorToZero()
+    {
+        var device = new DeviceEntry(
+            DeviceKind.DiscreteGpu,
+            DeviceIndex: 4,
+            AdapterDescription: "Small accelerator",
+            VendorName: "Test",
+            DedicatedVramMb: 100,
+            SharedMemoryMb: 4096,
+            SupportedProviders: [ExecutionProviderKind.Cuda]);
+
+        ScoredDevice ranked = Matrix.RankDevices(
+            RuntimeStage.Separation,
+            [device],
+            peakVramMb: 1000,
+            minVramMb: 64).Single();
+
+        Assert.True(ranked.IsPartialOffload);
+        Assert.Equal(0.0, ranked.Score.MemoryHeadroomFactor);
+        Assert.True(double.IsFinite(ranked.Score.TotalScore));
+    }
+
     /// <summary>
     /// Custom Arbitrary for generating DeviceEntry values that will NOT be excluded
     /// by the HardwareMatrix for a given stage. Ensures:

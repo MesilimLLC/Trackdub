@@ -307,7 +307,7 @@ public sealed class RuntimeModelSetupWorkflowTests
 
         RuntimeModelSetupResult result = await RuntimeModelSetupWorkflow.EnsureManifestCompanionModelsAvailableAsync(
             workflow,
-            ["InsightFace/scrfd-500m", "InsightFace/2d106det"],
+            ["test/face-detector", "test/face-landmarks"],
             RuntimeStage.LipSynthesis,
             new RuntimeModelSetupCallbacks(
                 ResolveDecisionAsync: _ => Task.FromResult(RuntimeModelSetupDecision.Download),
@@ -330,7 +330,7 @@ public sealed class RuntimeModelSetupWorkflowTests
 
         RuntimeModelSetupResult result = await RuntimeModelSetupWorkflow.EnsureManifestCompanionModelsAvailableAsync(
             workflow,
-            ["InsightFace/scrfd-500m"],
+            ["test/face-detector"],
             RuntimeStage.LipSynthesis,
             new RuntimeModelSetupCallbacks(
                 ResolveDecisionAsync: _ => Task.FromResult(RuntimeModelSetupDecision.Download),
