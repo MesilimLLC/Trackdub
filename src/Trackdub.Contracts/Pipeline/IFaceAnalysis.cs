@@ -26,10 +26,13 @@ public interface IFaceDetector
         CancellationToken cancellationToken);
 }
 
+/// <param name="PrimaryFace">Face box in source-frame pixels. It can extend past the frame edge.</param>
+/// <param name="EyeLineRollDegrees">In-plane tilt of the line between the eyes; positive is clockwise.</param>
 public sealed record FaceDetectionResult(
     bool FaceFound,
     double Confidence,
-    FaceRegion? PrimaryFace);
+    FaceRegion? PrimaryFace,
+    double EyeLineRollDegrees = 0d);
 
 /// <summary>Provides facial landmarks and basic stability/occlusion signals for a turn.</summary>
 public interface IFaceLandmarkProvider
@@ -41,12 +44,15 @@ public interface IFaceLandmarkProvider
         CancellationToken cancellationToken);
 }
 
+/// <param name="LandmarkPoints">Landmarks in source-frame pixels.</param>
+/// <param name="LandmarkDepths">Relative depth per landmark, on the same scale; smaller is closer.</param>
 public sealed record FaceLandmarkResult(
     bool LandmarksFound,
     bool IsStable,
     bool MouthOccluded,
     int LandmarkCount,
-    IReadOnlyList<(float X, float Y)>? LandmarkPoints = null);
+    IReadOnlyList<(float X, float Y)>? LandmarkPoints = null,
+    IReadOnlyList<float>? LandmarkDepths = null);
 
 /// <summary>Estimates head pose so non-frontal turns can be skipped rather than hallucinated.</summary>
 public interface IFacePoseEstimator

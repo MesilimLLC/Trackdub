@@ -11,7 +11,7 @@
     fails the script instead of staging a directory that looks successful.
 
 .EXAMPLE
-    .\tools\winml\Invoke-AutoOptimizeRun.ps1 -ModelId InsightFace/scrfd-500m -TargetEp qnn
+    .\tools\winml\Invoke-AutoOptimizeRun.ps1 -ModelId onnx-community/silero-vad -TargetEp qnn
     .\tools\winml\Invoke-AutoOptimizeRun.ps1 -ModelId onnx-community/silero-vad -TargetEp cpu
 #>
 [CmdletBinding()]

@@ -72,8 +72,6 @@ public static class TrtRtxSmokeCatalog
         new("wav2vec2-lv60-espeak-cv-ft-onnx", null, "align-wav2vec2"),
         new("qwen3-forced-aligner-0.6b-q4-onnx", null, "align-qwen"),
         new("ByteDance/LatentSync-1.6", "fp16", "lip-latentsync"),
-        new("InsightFace/scrfd-500m", null, "face-scrfd"),
-        new("InsightFace/2d106det", null, "face-2d106"),
     ];
 
     /// <summary>

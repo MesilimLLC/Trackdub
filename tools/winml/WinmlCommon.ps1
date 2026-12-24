@@ -424,8 +424,6 @@ function Get-TrackdubNonGenerativeModels {
     )
 
     $waveMap = @{
-        'InsightFace/scrfd-500m'                        = 'Wave1'
-        'InsightFace/2d106det'                          = 'Wave1'
         'onnx-community/silero-vad'                     = 'Wave1'
         'cgus/diar_streaming_sortformer_4spk-v2.1-onnx' = 'Wave1'
         'csukuangfj/sherpa-onnx-spleeter-2stems'        = 'Wave2'

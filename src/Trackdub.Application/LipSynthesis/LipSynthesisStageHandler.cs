@@ -133,15 +133,20 @@ public sealed class LipSynthesisStageHandler(
                 return new LipSynthesisStageResult(stageRun, gated);
             }
 
-            if (!lipSynthesisEngine.IsAvailable || !faceDetector.IsAvailable
-                || !faceLandmarkProvider.IsAvailable || !facePoseEstimator.IsAvailable)
+            string? unavailableReason =
+                !lipSynthesisEngine.IsAvailable
+                    ? "Synthesis engine is not installed/available."
+                    : !faceDetector.IsAvailable || !faceLandmarkProvider.IsAvailable || !facePoseEstimator.IsAvailable
+                        ? "The face detection or face landmark model is not installed."
+                        : null;
+            if (unavailableReason is not null)
             {
                 var gated = BuildUniformSkip(request, LipSynthesisSegmentStatus.SkippedRuntimeUnavailable,
-                    "Synthesis engine or a face-analysis provider is not installed/available.");
+                    unavailableReason);
                 await _segmentRepository.SaveAllAsync(request.ProjectId, stageRun.Id, gated, cancellationToken)
                     .ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                stageRun = await SkipStageAsync(stageRun, "Lip-synthesis runtime unavailable.",
+                stageRun = await SkipStageAsync(stageRun, $"Lip-synthesis runtime unavailable. {unavailableReason}",
                     "LipSynthesisRuntimeUnavailable", request).ConfigureAwait(false);
                 return new LipSynthesisStageResult(stageRun, gated);
             }
