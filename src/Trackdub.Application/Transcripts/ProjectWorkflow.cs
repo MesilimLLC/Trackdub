@@ -213,7 +213,8 @@ public sealed class ProjectWorkflow(
         CancellationToken cancellationToken,
         IProgress<StemSeparationProgress>? progress = null,
         string? preferredModelAlias = null,
-        InferenceModelPreferences? modelPreferences = null)
+        InferenceModelPreferences? modelPreferences = null,
+        StemSeparationPrompt? prompt = null)
     {
         TranscriptProjectState currentState = await OpenAsync(cancellationToken).ConfigureAwait(false);
         MediaAsset mediaAsset = TranscriptWorkflowUtilities.GetRequiredMediaAsset(currentState);
@@ -237,7 +238,8 @@ public sealed class ProjectWorkflow(
                     preferredModelAlias,
                     modelPreferences?.GetPreferredExecutionProvider(RuntimeStage.Separation),
                     modelPreferences?.RequiresPreferredExecutionProvider(RuntimeStage.Separation) == true,
-                    modelPreferences?.GetPreferredModelVariantAlias(RuntimeStage.Separation)),
+                    modelPreferences?.GetPreferredModelVariantAlias(RuntimeStage.Separation),
+                    prompt),
                 progress,
                 cancellationToken).ConfigureAwait(false);
         }

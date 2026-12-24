@@ -46,7 +46,19 @@ public sealed record ModelManifest(
 
     public IReadOnlyDictionary<string, string> DownloadFileHashes { get; init; } =
         DownloadFileHashes ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<ModelDownloadMirror> DownloadMirrors { get; init; } = [];
+
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> DownloadFileMirrors { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 }
+
+public sealed record ModelDownloadMirror(
+    string Provider,
+    string BaseUrl,
+    string Layout,
+    int Priority = 100,
+    bool Enabled = true);
 
 /// <summary>
 /// Owner-recorded exception for a model whose licence grants commercial use but whose

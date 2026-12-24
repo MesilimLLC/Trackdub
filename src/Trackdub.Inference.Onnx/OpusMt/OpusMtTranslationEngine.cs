@@ -4,6 +4,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Planning;
@@ -15,7 +16,8 @@ namespace Trackdub.Inference.Onnx.OpusMt;
 public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
     BenchmarkModelPathResolver modelPathResolver,
     IRuntimePlanningPreferences? runtimePlanningPreferences = null,
-    IApplicationLogger? applicationLogger = null)
+    IApplicationLogger? applicationLogger = null,
+    IInferenceWorkerClient? workerClient = null)
     : IStreamingTranslationEngineAdapter, IStageRuntimeExecutionReporter, ITranslationExecutionMetadataReporter
 {
     public const string EngineFamilyName = "opus-mt";
@@ -52,6 +54,11 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
             cancellationToken),
             cancellationToken).ConfigureAwait(false);
         EnsurePlanReady(plan, RuntimeStage.Translation);
+
+        if (CudaSpeechWorkerRoutes.UseWorker(plan, workerClient))
+        {
+            return await TranslateThroughWorkerAsync(request, plan, cancellationToken).ConfigureAwait(false);
+        }
 
         string encoderModelPath = ResolveEncoderModelPath(plan, request.ResolvedModelEntryPath);
         string decoderModelPath = ResolveDecoderModelPath(plan, encoderModelPath);
@@ -137,6 +144,25 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
             cancellationToken).ConfigureAwait(false);
         EnsurePlanReady(plan, RuntimeStage.Translation);
 
+        if (CudaSpeechWorkerRoutes.UseWorker(plan, workerClient))
+        {
+            long workerSequence = 0;
+            if (request.Segments.Count == 0)
+            {
+                await TranslateThroughWorkerAsync(request, plan, cancellationToken).ConfigureAwait(false);
+            }
+
+            foreach (TranslationInputSegment segment in request.Segments.OrderBy(static segment => segment.Index))
+            {
+                var result = await TranslateThroughWorkerAsync(request with { Segments = [segment] }, plan, cancellationToken)
+                    .ConfigureAwait(false);
+                yield return PipelineStreamItemFactory.CreateTranslation(
+                    result.Single(), runId, snapshotId, sourceRevisionId, workerSequence++);
+            }
+
+            yield break;
+        }
+
         string encoderModelPath = ResolveEncoderModelPath(plan, request.ResolvedModelEntryPath);
         string decoderModelPath = ResolveDecoderModelPath(plan, encoderModelPath);
         string modelRootPath = ResolveModelRootPath(encoderModelPath);
@@ -188,6 +214,20 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
             yield return PipelineStreamItemFactory.CreateTranslation(
                 translated, runId, snapshotId, sourceRevisionId, sequence++);
         }
+    }
+
+    private async Task<IReadOnlyList<TranslatedTextSegment>> TranslateThroughWorkerAsync(
+        TranslationRequest request, StageRuntimePlan plan, CancellationToken cancellationToken)
+    {
+        if (request.ResolvedModelEntryPath is string path)
+        {
+            request = request with { ResolvedModelEntryPath = Path.GetFullPath(path) };
+        }
+
+        var result = await workerClient!.TranslateAsync(request, plan, cancellationToken).ConfigureAwait(false);
+        LastExecutionSummary = result.ExecutionSummary;
+        LastExecutionMetadata = result.TranslationMetadata;
+        return result.Segments;
     }
 
     /// <summary>

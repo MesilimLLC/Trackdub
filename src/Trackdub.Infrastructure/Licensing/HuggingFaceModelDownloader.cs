@@ -150,6 +150,7 @@ public sealed class HuggingFaceModelDownloader : IModelDownloader
                 }
 
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                ModelDownloadHttpClientFactory.ApplyAuthentication(request);
                 if (existingBytes > 0)
                 {
                     request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(existingBytes, null);

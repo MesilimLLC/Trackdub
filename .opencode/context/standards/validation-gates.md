@@ -140,7 +140,7 @@ Run this job for every validation, not only when benchmark files changed.
 ```bash
 python tools/ci/validate-manifest-schema.py
 python tools/ci/audit-bundled-model-manifest.py
-python tools/ci/verify-manifest-hashes.py --structural --all-families
+python tools/ci/verify-manifest-hashes.py --structural --all-audited
 ```
 
 Also gated by `tools/validation/validate-repo.ts` (Deno; targets `all`, `manifest`, `openapi`). Python validators are the CI gate.

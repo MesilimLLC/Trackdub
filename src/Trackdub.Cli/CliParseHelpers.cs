@@ -433,8 +433,8 @@ internal static class CliParseHelpers
 
     /// <summary>
     /// Parses a CLI/preset execution-provider token. Empty or auto yields <c>null</c> kind.
-    /// On Windows, <c>cuda</c> and <c>tensorrt</c> are rejected with remediation (native
-    /// CUDA/TensorRT are not wired on Windows); use <c>trt-rtx</c> instead.
+    /// On Windows, native CUDA is available through the inference worker for its hosted families.
+    /// Classic TensorRT is a Linux route.
     /// </summary>
     internal static bool TryParseExecutionProvider(
         string? value,
@@ -449,21 +449,12 @@ internal static class CliParseHelpers
             return false;
         }
 
-        if (kind is ExecutionProviderKind parsedKind)
+        if (OperatingSystem.IsWindows() && kind is ExecutionProviderKind.TensorRt)
         {
-            if (OperatingSystem.IsWindows()
-                && parsedKind is ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt)
-            {
-                string tag = ExecutionProviderTokens.ToCanonicalTag(parsedKind);
-                warning =
-                    $"Execution provider '{tag}' is not available on Windows: native CUDA/TensorRT "
-                    + "are wired for Linux only. Use --execution-provider trt-rtx for NVIDIA "
-                    + "acceleration on Windows, or run on Linux for native CUDA.";
-                kind = null;
-                return false;
-            }
-
-            kind = ExecutionProviderTokens.ResolvePlatformPin(parsedKind, out _);
+            warning = "Execution provider 'tensorrt' is available on Linux. "
+                + "Use --execution-provider trt-rtx for TensorRT RTX on Windows.";
+            kind = null;
+            return false;
         }
 
         return true;

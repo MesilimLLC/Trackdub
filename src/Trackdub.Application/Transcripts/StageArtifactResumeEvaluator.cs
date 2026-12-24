@@ -211,6 +211,12 @@ public static class StageArtifactResumeEvaluator
             return false;
         }
 
+        if (string.Equals(stageName, StageNames.Separation, StringComparison.OrdinalIgnoreCase) &&
+            SeparationConditioningMatches(state, artifactStore, latestRun, snapshot) is { } canResume)
+        {
+            return canResume;
+        }
+
         return OutputsPresent(
             state,
             artifactStore,
@@ -218,6 +224,33 @@ public static class StageArtifactResumeEvaluator
             projectRootPath,
             targetLanguageCode,
             exportPath);
+    }
+
+    // Null leaves the existing unprompted resume rules in place.
+    private static bool? SeparationConditioningMatches(
+        TranscriptProjectState state,
+        IArtifactStore artifactStore,
+        StageRunRecord run,
+        IReadOnlyDictionary<string, string> snapshot)
+    {
+        IReadOnlyList<ProjectArtifact> artifacts = state.ProjectState.Artifacts;
+        ProjectArtifact? target = artifacts.FirstOrDefault(
+            artifact => artifact.StageRunId == run.Id && artifact.Kind == ArtifactKind.SeparationTarget);
+        if (!snapshot.TryGetValue(StemSeparationResumeIdentity.Key, out string? expected))
+        {
+            return target is null ? null : false;
+        }
+
+        if (expected.Length == 0 || run.Status != StageRunStatus.Completed ||
+            !TranscriptWorkflowUtilities.TryGetProvenanceValue(target?.Provenance, StemSeparationResumeIdentity.Key, out string? actual) ||
+            !string.Equals(actual, expected, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ProjectArtifact? residual = artifacts.FirstOrDefault(
+            artifact => artifact.StageRunId == run.Id && artifact.Kind == ArtifactKind.SeparationResidual);
+        return ArtifactExists(artifactStore, target) && ArtifactExists(artifactStore, residual);
     }
 
     /// <summary>

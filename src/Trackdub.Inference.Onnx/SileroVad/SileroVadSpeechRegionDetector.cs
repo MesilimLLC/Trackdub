@@ -3,6 +3,7 @@ using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Planning;
@@ -13,7 +14,8 @@ namespace Trackdub.Inference.Onnx.SileroVad;
 
 public sealed class SileroVadSpeechRegionDetector(IRuntimePlanner runtimePlanner,
     BenchmarkModelPathResolver modelPathResolver,
-    IRuntimePlanningPreferences? runtimePlanningPreferences = null)
+    IRuntimePlanningPreferences? runtimePlanningPreferences = null,
+    IInferenceWorkerClient? workerClient = null)
     : ISpeechRegionDetectorAdapter, IStageRuntimeExecutionReporter
 {
     public const string EngineFamilyName = "silero-vad";
@@ -76,6 +78,15 @@ public sealed class SileroVadSpeechRegionDetector(IRuntimePlanner runtimePlanner
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(plan);
         EnsurePlanReady(plan, RuntimeStage.Vad);
+
+        if (CudaSpeechWorkerRoutes.UseWorker(plan, workerClient))
+        {
+            var result = await workerClient!.RunSpeechAnalysisAsync<SpeechRegionDetectionRequest, IReadOnlyList<SpeechRegion>>(
+                request with { NormalizedAudioPath = Path.GetFullPath(request.NormalizedAudioPath) },
+                plan, cancellationToken).ConfigureAwait(false);
+            LastExecutionSummary = result.ExecutionSummary;
+            return result.Result;
+        }
 
         string modelPath = ResolvePlannedModelPath(plan);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory

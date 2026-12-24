@@ -300,7 +300,9 @@ public sealed class BundledModelManifestRegistry
             Deprecated: model.Deprecated ?? false,
             DeprecatedReason: model.DeprecatedReason)
         {
-            RiskAcceptance = model.RiskAcceptance
+            RiskAcceptance = model.RiskAcceptance,
+            DownloadMirrors = model.DownloadMirrors,
+            DownloadFileMirrors = model.DownloadFileMirrors,
         };
     }
 
@@ -382,8 +384,30 @@ public sealed class BundledModelManifestRegistry
             ExpectedRuntime = !string.IsNullOrWhiteSpace(existing.ExpectedRuntime) ? existing.ExpectedRuntime : incoming.ExpectedRuntime,
             EstimatedVramMb = existing.EstimatedVramMb != 0 ? existing.EstimatedVramMb : incoming.EstimatedVramMb,
             MinVramMb = existing.MinVramMb != 0 ? existing.MinVramMb : incoming.MinVramMb,
-            SupportsPartialOffload = existing.SupportsPartialOffload || incoming.SupportsPartialOffload
+            SupportsPartialOffload = existing.SupportsPartialOffload || incoming.SupportsPartialOffload,
+            DownloadMirrors = existing.DownloadMirrors.Concat(incoming.DownloadMirrors).Distinct().ToArray(),
+            DownloadFileMirrors = MergeDownloadFileMirrors(existing.DownloadFileMirrors, incoming.DownloadFileMirrors),
         };
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> MergeDownloadFileMirrors(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> existing,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> incoming)
+    {
+        var merged = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string key, IReadOnlyList<string> urls) in existing)
+        {
+            merged[key] = urls.ToArray();
+        }
+
+        foreach ((string key, IReadOnlyList<string> urls) in incoming)
+        {
+            merged[key] = merged.TryGetValue(key, out IReadOnlyList<string>? existingUrls)
+                ? existingUrls.Concat(urls).Distinct(StringComparer.Ordinal).ToArray()
+                : urls.ToArray();
+        }
+
+        return merged;
     }
 
     private static bool HasConflictingManifestMetadata(string? existingValue, string? incomingValue) =>
@@ -742,6 +766,11 @@ public sealed record BundledModelManifestEntry(
     public bool CommercialSafeMode => ModelRiskAcceptanceReader.IsCommercialSafe(CommercialUseVerified, RiskAcceptance);
 
     public ModelRiskAcceptance? RiskAcceptance { get; init; }
+
+    public IReadOnlyList<ModelDownloadMirror> DownloadMirrors { get; init; } = [];
+
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> DownloadFileMirrors { get; init; } =
+        new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed record BundledModelManifestVariant(

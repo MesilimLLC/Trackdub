@@ -15,9 +15,10 @@ This command ships in the **core** repo but the submodule it bumps lives in
 **Trackdub-gated**. So it must work when invoked from core, which is where it is installed.
 
 Resolve `GATED_ROOT` once and use it for every subsequent command. Every git command below
-therefore carries an explicit `-C`, and every dotnet command an absolute solution path, so the
-procedure is correct no matter which directory you invoked it from. Do not assume you are in
-the gated repo, and do not `cd` — resolve, then address everything.
+therefore carries an explicit `-C`, and every dotnet restore and build an absolute solution path,
+so the procedure is correct no matter which directory you invoked it from. Do not assume you are in
+the gated repo, and do not `cd` — resolve, then address everything. The one exception is the core
+`dotnet test` in Step 4, which changes directory inside a subshell and leaves yours unchanged.
 
 **Use the quoted forms exactly as written** — `"$GATED_ROOT"` and
 `"$GATED_ROOT/external/Trackdub"`. This agent's bash allow-list matches on command text and a
@@ -97,12 +98,15 @@ dotnet build "$GATED_ROOT/Trackdub.slnx" -m:1
 Both must succeed. Verify each root with `rev-parse` before its build, and record both in the report. If only one ran, that repo is `NOT VERIFIED` — do not emit a PASS row for the one you skipped.
 
 For a stronger core gate, run the sequence against the submodule (note the `-C` on the git calls
-and the submodule path on the dotnet calls):
+and the submodule path on the dotnet calls). `dotnet test` picks its runner from the `global.json`
+found from the current directory, not from the solution path, so it runs from inside the submodule
+and takes the solution through `--solution`. From the gated root it would run in VSTest mode and
+fail with `MSB1001: Unknown switch`.
 ```bash
 git -C "$GATED_ROOT/external/Trackdub" rev-parse --show-toplevel
 dotnet restore "$GATED_ROOT/external/Trackdub/Trackdub.slnx" -m:1
 dotnet build "$GATED_ROOT/external/Trackdub/Trackdub.slnx" --configuration Release --no-restore -m:1 -warnaserror
-dotnet test "$GATED_ROOT/external/Trackdub/Trackdub.slnx" --configuration Release --no-build --max-parallel-test-modules 1
+(cd "$GATED_ROOT/external/Trackdub" && dotnet test --solution Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1)
 ```
 
 ## Step 5 — breaking-change triage
@@ -133,7 +137,7 @@ to its consumer.
 - **Model manifest changes** — added/removed models, license field changes, checksum changes. Commercial-only; unknown license is unsafe. The manifest tooling lives in the submodule, so validate from there and report it as a core-side result:
   ```bash
   python3 "$GATED_ROOT/external/Trackdub/tools/ci/validate-manifest-schema.py"
-  python3 "$GATED_ROOT/external/Trackdub/tools/ci/verify-manifest-hashes.py"
+  python3 "$GATED_ROOT/external/Trackdub/tools/ci/verify-manifest-hashes.py" --structural --all-audited
   ```
 - **Banned API / analyzer changes** — new `BannedSymbols.txt` entries or analyzer diagnostics will surface as warnings in the gated build.
 - **Build/property changes** — TFM changes, package additions, `packages.lock.json` regen. Lock files are never hand-merged; regenerate with `dotnet restore "$GATED_ROOT/Trackdub.slnx" --force-evaluate -m:1`.

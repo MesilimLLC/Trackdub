@@ -30,7 +30,11 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
     {
         ArgumentNullException.ThrowIfNull(request);
         PooledProviderRequest providerRequest = PooledProviderRequest.ForPlan(request.Plan);
-        SamAudioPrompt prompt = SamAudioPrompt.Load(request.ModelRootPath);
+        bool isSmallTv = File.Exists(Path.Join(request.ModelRootPath, SamAudioGraphInfo.FileName(SamAudioGraph.Vision)));
+        if (!isSmallTv && request.Prompt is not null)
+        {
+            throw new InvalidOperationException("This SAM-Audio model does not support custom separation prompts.");
+        }
 
         // The runner executes on a worker thread (Task.Run below), so waiting on the async lease there blocks nothing else.
         using SamAudioSessionLeases leases = new(
@@ -42,10 +46,16 @@ internal sealed class SamAudioOnnxSeparator(bool ownsGpuProcess = false) : ISamA
                 .GetResult(),
             ownsGpuProcess ? ProviderNames.FormatProviderLabel(providerRequest.Provider) : null,
             ownsGpuProcess ? static () => ReleaseModelAsync().GetAwaiter().GetResult() : null);
-        OrtSamAudioGraphs graphs = new(leases.Open, prompt);
-
         SamAudioSeparation separation = await Task
-            .Run(() => SamAudioSeparationRunner.Run(request.Channels, graphs, progress, cancellationToken), cancellationToken)
+            .Run(() =>
+            {
+                SamAudioTvConditioning? conditioning = isSmallTv
+                    ? SamAudioTvConditioning.Load(request.ModelRootPath, request.Prompt, leases.Open, cancellationToken)
+                    : null;
+                SamAudioPrompt prompt = conditioning?.Text ?? SamAudioPrompt.Load(request.ModelRootPath);
+                OrtSamAudioGraphs graphs = new(leases.Open, prompt, conditioning);
+                return SamAudioSeparationRunner.Run(request.Channels, graphs, progress, cancellationToken);
+            }, cancellationToken)
             .ConfigureAwait(false);
 
         return separation with { Metadata = BuildMetadata(leases) };

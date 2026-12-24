@@ -12,7 +12,7 @@ namespace Trackdub.Inference.Onnx.Tests.Worker;
 public sealed class InferenceWorkerClientSeparationTests : IDisposable
 {
     // Speaks the framed protocol; "mode" selects how it answers separation.run.
-    private const string FakeWorkerScript = """
+    private static readonly string FakeWorkerScript = $$$"""
         #!/usr/bin/env python3
         import json, os, struct, sys, time
         d = os.path.dirname(os.path.abspath(__file__))
@@ -43,7 +43,7 @@ public sealed class InferenceWorkerClientSeparationTests : IDisposable
             if kind == "shutdown":
                 break
             if kind == "hello":
-                send(id, "result", payload={"protocolVersion": 4, "buildStamp": text("stamp"),
+                send(id, "result", payload={"protocolVersion": {{{InferenceWorkerProtocol.Version}}}, "buildStamp": text("stamp"),
                     "onnxRuntimeVersion": "fake", "cudaAvailable": True, "cudaDetail": ""})
             elif kind == "separation.run":
                 running = id
@@ -85,6 +85,32 @@ public sealed class InferenceWorkerClientSeparationTests : IDisposable
         {
             // A worker that is still exiting may hold the directory briefly; temp cleanup is best effort.
         }
+    }
+
+    [Fact]
+    public void WithFullPaths_resolves_video_paths_from_the_caller_working_directory()
+    {
+        string relative = Path.Join("masks", "frame-1.f32");
+        string absolute = Path.Join(directory, "frame-2.f32");
+        var prompt = new StemSeparationPrompt("footsteps", new([new(0.25, relative), new(0.5, absolute)]));
+        StemSeparationRequest request = Request() with { Prompt = prompt };
+
+        StemSeparationPrompt? normalized = InferenceWorkerClient.WithFullPaths(request).Prompt;
+
+        Assert.NotNull(normalized);
+        Assert.Equal(prompt.Text, normalized.Text);
+        Assert.Equal([new StemSeparationVideoFrame(0.25, Path.GetFullPath(relative)), new(0.5, absolute)],
+            normalized.Video!.Frames);
+        Assert.Equal(relative, prompt.Video!.Frames[0].PixelsPath);
+    }
+
+    [Fact]
+    public void WithFullPaths_leaves_requests_without_video_unchanged()
+    {
+        var prompt = new StemSeparationPrompt("footsteps");
+
+        Assert.Null(InferenceWorkerClient.WithFullPaths(Request()).Prompt);
+        Assert.Same(prompt, InferenceWorkerClient.WithFullPaths(Request() with { Prompt = prompt }).Prompt);
     }
 
     [Fact]

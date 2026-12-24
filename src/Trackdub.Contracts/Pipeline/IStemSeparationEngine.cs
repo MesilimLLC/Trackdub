@@ -19,7 +19,17 @@ public sealed record StemSeparationRequest(
     IReadOnlyDictionary<string, string>? RawStemOutputPaths = null,
     string? PreferredExecutionProvider = null,
     bool RequirePreferredExecutionProvider = false,
-    string? PreferredModelVariantAlias = null);
+    string? PreferredModelVariantAlias = null,
+    StemSeparationPrompt? Prompt = null);
+
+/// <summary>Optional conditioning for a model that supports target prompts.</summary>
+public sealed record StemSeparationPrompt(string? Text = null, StemSeparationVideoPrompt? Video = null);
+
+/// <summary>Timestamped, masked source frames aligned to the extracted audio's time origin.</summary>
+public sealed record StemSeparationVideoPrompt(IReadOnlyList<StemSeparationVideoFrame> Frames);
+
+/// <summary>The timestamp and path to a masked frame in normalized 336 × 336 CHW float32 RGB format.</summary>
+public sealed record StemSeparationVideoFrame(double TimestampSeconds, string PixelsPath);
 
 public sealed partial record StemSeparationResult(
     double DurationSeconds,

@@ -95,7 +95,8 @@ public sealed class ModelDownloaderAdapter(
             logger,
             cancellationToken).ConfigureAwait(false);
 
-        if (IsHuggingFaceHost(effectiveUri) &&
+        if ((IsHuggingFaceHost(effectiveUri) ||
+             string.Equals(effectiveUri.Scheme, "https", StringComparison.OrdinalIgnoreCase)) &&
             existingBytes == 0)
         {
             try
@@ -143,6 +144,7 @@ public sealed class ModelDownloaderAdapter(
                 }
 
                 using var request = new HttpRequestMessage(HttpMethod.Get, effectiveUri);
+                ModelDownloadHttpClientFactory.ApplyAuthentication(request);
                 if (existingBytes > 0)
                 {
                     request.Headers.Range = new RangeHeaderValue(existingBytes, null);

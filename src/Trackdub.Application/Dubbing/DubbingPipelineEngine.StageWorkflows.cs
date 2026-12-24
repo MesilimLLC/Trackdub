@@ -105,7 +105,8 @@ public sealed partial class DubbingPipelineEngine
         TranscriptProjectState separationState = await context.Workspace.RunStemSeparationAsync(
             cancellationToken,
             preferredModelAlias: context.RuntimeSelections.SeparationModelAlias,
-            modelPreferences: context.ModelPreferences).ConfigureAwait(false);
+            modelPreferences: context.ModelPreferences,
+            prompt: context.Options.StemSeparationPrompt).ConfigureAwait(false);
 
         return BuildStageWorkflowResultFromStageRun(
             separationState,

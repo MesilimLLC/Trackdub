@@ -6,6 +6,8 @@ internal enum SamAudioGraph
     Encoder,
     Flow,
     Decoder,
+    Text,
+    Vision,
 }
 
 internal static class SamAudioGraphInfo
@@ -15,6 +17,8 @@ internal static class SamAudioGraphInfo
         SamAudioGraph.Encoder => SamAudioModelConstants.EncoderFileName,
         SamAudioGraph.Flow => SamAudioModelConstants.DitFileName,
         SamAudioGraph.Decoder => SamAudioModelConstants.DecoderFileName,
+        SamAudioGraph.Text => "text_encoder.onnx",
+        SamAudioGraph.Vision => "vision_encoder.onnx",
         _ => throw new ArgumentOutOfRangeException(nameof(graph), graph, "Unknown SAM-Audio graph."),
     };
 
@@ -24,6 +28,8 @@ internal static class SamAudioGraphInfo
         SamAudioGraph.Encoder => "sam-audio-encoder",
         SamAudioGraph.Flow => "sam-audio-dit",
         SamAudioGraph.Decoder => "sam-audio-decoder",
+        SamAudioGraph.Text => "sam-audio-text",
+        SamAudioGraph.Vision => "sam-audio-vision",
         _ => throw new ArgumentOutOfRangeException(nameof(graph), graph, "Unknown SAM-Audio graph."),
     };
 }

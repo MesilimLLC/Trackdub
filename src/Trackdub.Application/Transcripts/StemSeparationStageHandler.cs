@@ -34,6 +34,7 @@ public sealed class StemSeparationStageHandler(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        bool isPrompted = request.Prompt is not null;
 
         StageRunRecord stageRun = await StageRunHelper
             .StartAsync(stageRunStore, request.ProjectId, StageNames.Separation, cancellationToken)
@@ -45,25 +46,28 @@ public sealed class StemSeparationStageHandler(
         string tempAmbiancePath = Path.Join(tempDirectory, "ambiance.wav");
         string tempMusicPath = Path.Join(tempDirectory, "music.wav");
         string tempSoundEffectsPath = Path.Join(tempDirectory, "sfx.wav");
-        IReadOnlyDictionary<string, string> rawStemTempPaths = BuildRawStemTempPaths(tempDirectory);
+        IReadOnlyDictionary<string, string>? rawStemTempPaths = isPrompted ? null : BuildRawStemTempPaths(tempDirectory);
 
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
             StemSeparationTempDirectories.CleanupStale(DateTimeOffset.UtcNow);
             Directory.CreateDirectory(tempDirectory);
+            StemSeparationPrompt? prompt = StagePromptFrames(request.Prompt, tempDirectory, cancellationToken);
+            string? conditioningIdentity = StemSeparationResumeIdentity.Capture(prompt, cancellationToken);
             StemSeparationResult result = await stemSeparationEngine.SeparateAsync(
                 new StemSeparationRequest(
                     artifactStore.GetPath(request.SourceAudioArtifact.RelativePath),
                     tempVocalsPath,
                     tempAmbiancePath,
                     request.PreferredModelAlias,
-                    MusicOutputPath: tempMusicPath,
-                    SoundEffectsOutputPath: tempSoundEffectsPath,
+                    MusicOutputPath: isPrompted ? null : tempMusicPath,
+                    SoundEffectsOutputPath: isPrompted ? null : tempSoundEffectsPath,
                     RawStemOutputPaths: rawStemTempPaths,
                     PreferredExecutionProvider: request.PreferredExecutionProvider?.ToString(),
                     RequirePreferredExecutionProvider: request.RequirePreferredExecutionProvider,
-                    PreferredModelVariantAlias: request.PreferredModelVariantAlias),
+                    PreferredModelVariantAlias: request.PreferredModelVariantAlias,
+                    Prompt: prompt),
                 progress,
                 cancellationToken).ConfigureAwait(false);
 
@@ -106,8 +110,12 @@ public sealed class StemSeparationStageHandler(
                     }
                 }
             }
-            string vocalsRelativePath = ProjectArtifactPaths.GetStemVocalsRelativePath(stageRun.Id, engineFamily);
-            string ambianceRelativePath = ProjectArtifactPaths.GetStemAmbianceRelativePath(stageRun.Id, engineFamily);
+            string vocalsRelativePath = isPrompted
+                ? ProjectArtifactPaths.GetRawStemRelativePath(stageRun.Id, engineFamily, "target")
+                : ProjectArtifactPaths.GetStemVocalsRelativePath(stageRun.Id, engineFamily);
+            string ambianceRelativePath = isPrompted
+                ? ProjectArtifactPaths.GetRawStemRelativePath(stageRun.Id, engineFamily, "residual")
+                : ProjectArtifactPaths.GetStemAmbianceRelativePath(stageRun.Id, engineFamily);
             string musicRelativePath = ProjectArtifactPaths.GetStemMusicRelativePath(stageRun.Id, engineFamily);
             string soundEffectsRelativePath = ProjectArtifactPaths.GetStemSoundEffectsRelativePath(stageRun.Id, engineFamily);
 
@@ -151,14 +159,15 @@ public sealed class StemSeparationStageHandler(
             ProjectArtifact vocalsArtifact = CreateArtifact(
                 request,
                 stageRun,
-                ArtifactKind.Vocals,
+                isPrompted ? ArtifactKind.SeparationTarget : ArtifactKind.Vocals,
                 vocalsRelativePath,
                 vocalsFingerprint,
-                result);
+                result,
+                conditioningIdentity);
             ProjectArtifact ambianceArtifact = CreateArtifact(
                 request,
                 stageRun,
-                ArtifactKind.Ambiance,
+                isPrompted ? ArtifactKind.SeparationResidual : ArtifactKind.Ambiance,
                 ambianceRelativePath,
                 ambianceFingerprint,
                 result);
@@ -226,6 +235,29 @@ public sealed class StemSeparationStageHandler(
         {
             StemSeparationTempDirectories.DeleteIfExists(tempDirectory);
         }
+    }
+
+    private static StemSeparationPrompt? StagePromptFrames(
+        StemSeparationPrompt? prompt,
+        string tempDirectory,
+        CancellationToken cancellationToken)
+    {
+        if (prompt?.Video is not { } video)
+        {
+            return prompt;
+        }
+
+        var frames = new StemSeparationVideoFrame[video.Frames.Count];
+        for (int index = 0; index < frames.Length; index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            StemSeparationVideoFrame frame = video.Frames[index];
+            string path = Path.Join(tempDirectory, $"prompt-frame-{index}.bin");
+            File.Copy(frame.PixelsPath, path);
+            frames[index] = frame with { PixelsPath = path };
+        }
+
+        return prompt with { Video = video with { Frames = frames } };
     }
 
     private async Task CleanupRegisteredStemArtifactsAsync(IEnumerable<Guid> registeredStemArtifactIds)
@@ -347,9 +379,9 @@ public sealed class StemSeparationStageHandler(
 
     private static IEnumerable<KeyValuePair<string, string>> ResolveRawStemOutputs(
         StemSeparationResult result,
-        IReadOnlyDictionary<string, string> rawStemTempPaths)
+        IReadOnlyDictionary<string, string>? rawStemTempPaths)
     {
-        if (!TryGetMetadataValue(result, "raw_stems", out string? rawStems))
+        if (rawStemTempPaths is null || !TryGetMetadataValue(result, "raw_stems", out string? rawStems))
         {
             yield break;
         }
@@ -402,8 +434,22 @@ public sealed class StemSeparationStageHandler(
         ArtifactKind kind,
         string relativePath,
         FileFingerprint fingerprint,
-        StemSeparationResult result)
+        StemSeparationResult result,
+        string? conditioningIdentity = null)
     {
+        string provenance = BuildStemProvenance(ResolveBaseProvenance(result, kind), result.Metadata);
+        if (conditioningIdentity is not null)
+        {
+            provenance += $";{StemSeparationResumeIdentity.Key}={conditioningIdentity}";
+        }
+
+        string engineStemName = kind switch
+        {
+            ArtifactKind.SeparationTarget => "vocals",
+            ArtifactKind.SeparationResidual => "ambiance",
+            _ => StemProvenanceName(kind),
+        };
+
         // Never overwrite an accepted producer's metadata while publishing a new run.
         return new ProjectArtifact(
             Guid.NewGuid(),
@@ -415,10 +461,10 @@ public sealed class StemSeparationStageHandler(
             fingerprint.SizeBytes,
             result.DurationSeconds,
             result.SampleRate,
-            result.ChannelCountOf(StemProvenanceName(kind)),
+            result.ChannelCountOf(engineStemName),
             DateTimeOffset.UtcNow,
             StageRunId: stageRun.Id,
-            Provenance: BuildStemProvenance(ResolveBaseProvenance(result, kind), result.Metadata));
+            Provenance: provenance);
     }
 
     private static string BuildStemProvenance(
@@ -459,6 +505,8 @@ public sealed class StemSeparationStageHandler(
             ArtifactKind.Ambiance => "ambiance",
             ArtifactKind.Music => "music",
             ArtifactKind.SoundEffects => "sfx",
+            ArtifactKind.SeparationTarget => "target",
+            ArtifactKind.SeparationResidual => "residual",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a stem artifact kind."),
         };
 }
@@ -471,7 +519,8 @@ public sealed record StemSeparationStageRequest(
     string? PreferredModelAlias = null,
     ExecutionProviderKind? PreferredExecutionProvider = null,
     bool RequirePreferredExecutionProvider = false,
-    string? PreferredModelVariantAlias = null);
+    string? PreferredModelVariantAlias = null,
+    StemSeparationPrompt? Prompt = null);
 
 public sealed record StemSeparationStageResult(
     StageRunRecord StageRun,

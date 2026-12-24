@@ -1,0 +1,78 @@
+using Microsoft.ML.OnnxRuntime;
+using Trackdub.Contracts.Pipeline;
+using Trackdub.Inference.Onnx.SamAudio;
+
+namespace Trackdub.Inference.Onnx.Tests.SamAudio;
+
+public sealed class SamAudioTvConditioningTests
+{
+    [Fact]
+    public void AlignVideo_uses_absolute_window_time_and_resolves_ties_to_earlier_frame()
+    {
+        var conditioning = new SamAudioTvConditioning(new SamAudioPrompt([0], 1, 1), [1],
+            [0.46, 0.54, 0.62],
+            Enumerable.Range(1, 3).Select(value => Enumerable.Repeat((float)value, SamAudioTvConditioning.VideoChannels).ToArray()).ToArray());
+
+        float[] aligned = conditioning.AlignVideo(24000, 4);
+
+        Assert.Equal(new float[] { 1, 2, 2, 3 }, aligned.AsSpan(0, 4).ToArray());
+        Assert.Equal(new float[] { 1, 2, 2, 3 }, aligned.AsSpan(aligned.Length - 4).ToArray());
+    }
+
+    [Theory]
+    [InlineData(0, 1f)]
+    [InlineData(24000, 1f)]
+    [InlineData(48000, 3f)]
+    public void AlignVideo_uses_the_first_duplicate_without_hiding_later_timestamps(int sample, float expected)
+    {
+        var conditioning = new SamAudioTvConditioning(new SamAudioPrompt([0], 1, 1), [1], [0d, 0d, 1d],
+            Enumerable.Range(1, 3).Select(value => Enumerable.Repeat((float)value, SamAudioTvConditioning.VideoChannels).ToArray()).ToArray());
+
+        Assert.All(conditioning.AlignVideo(sample, 1), value => Assert.Equal(expected, value));
+    }
+
+    [Fact]
+    public void Exported_graphs_accept_track_and_optional_text_through_the_csharp_runner()
+    {
+        string? root = Environment.GetEnvironmentVariable("TRACKDUB_SAM_AUDIO_TV_ONNX_PATH");
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(root), "Set TRACKDUB_SAM_AUDIO_TV_ONNX_PATH to run the real Small TV graphs.");
+        string pixelsPath = Path.Join(Path.GetTempPath(), $"trackdub-tv-{Guid.NewGuid():N}.f32");
+        var sessions = new Dictionary<SamAudioGraph, InferenceSession>();
+        using var options = new SessionOptions { IntraOpNumThreads = 4 };
+        try
+        {
+            File.WriteAllBytes(pixelsPath, new byte[3 * 336 * 336 * sizeof(float)]);
+            var prompt = new StemSeparationPrompt("footsteps", new StemSeparationVideoPrompt([new(0, pixelsPath)]));
+            SamAudioTvConditioning conditioning = SamAudioTvConditioning.Load(root!, prompt, Open, CancellationToken.None);
+            Assert.Equal(2, conditioning.Text.Tokens);
+            Assert.Equal(SamAudioTvConditioning.VideoChannels, Assert.Single(conditioning.Embeddings).Length);
+            var graphs = new OrtSamAudioGraphs(Open, conditioning.Text, conditioning);
+            float[] wave = Enumerable.Range(0, 24000).Select(i => (float)Math.Sin(i * 0.04)).ToArray();
+            SamAudioSeparation separated = SamAudioSeparationRunner.Run([wave], graphs, null, CancellationToken.None);
+
+            Assert.Equal(wave.Length, Assert.Single(separated.Speech).Length);
+            Assert.Equal(wave.Length, Assert.Single(separated.Bed).Length);
+            Assert.All(separated.Speech[0], sample => Assert.True(float.IsFinite(sample)));
+        }
+        finally
+        {
+            foreach (InferenceSession session in sessions.Values)
+            {
+                session.Dispose();
+            }
+
+            File.Delete(pixelsPath);
+        }
+
+        InferenceSession Open(SamAudioGraph graph)
+        {
+            if (!sessions.TryGetValue(graph, out InferenceSession? session))
+            {
+                session = new InferenceSession(Path.Join(root, SamAudioGraphInfo.FileName(graph)), options);
+                sessions.Add(graph, session);
+            }
+
+            return session;
+        }
+    }
+}

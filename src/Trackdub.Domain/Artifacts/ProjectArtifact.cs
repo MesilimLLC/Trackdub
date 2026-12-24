@@ -28,7 +28,9 @@ public enum ArtifactKind
     OverlapSourceCandidate = 23,
     OverlapRescueMetadata = 24,
     OverlapRescueCandidateTranscript = 25,
-    LipSynthesisTake = 26
+    LipSynthesisTake = 26,
+    SeparationTarget = 27,
+    SeparationResidual = 28
 }
 
 public sealed record ProjectArtifact(

@@ -41,25 +41,36 @@ public static class ModelDownloadHttpClientFactory
             Timeout = TimeSpan.FromHours(6),
         };
 
-        ApplyAuthentication(client);
         return client;
+    }
+
+    internal static bool IsHuggingFaceAuthHost(Uri? uri)
+    {
+        if (uri is not { IsAbsoluteUri: true } ||
+            !string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string host = uri.Host.ToLowerInvariant();
+        return host == "huggingface.co" ||
+               host == "hf.co" ||
+               host.EndsWith(".huggingface.co", StringComparison.Ordinal) ||
+               host.EndsWith(".hf.co", StringComparison.Ordinal);
     }
 
     internal static void ApplyAuthentication(HttpRequestMessage request)
     {
+        if (!IsHuggingFaceAuthHost(request.RequestUri))
+        {
+            request.Headers.Authorization = null;
+            return;
+        }
+
         string? token = ResolveHubToken();
         if (!string.IsNullOrWhiteSpace(token))
         {
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
-    }
-
-    private static void ApplyAuthentication(HttpClient client)
-    {
-        string? token = ResolveHubToken();
-        if (!string.IsNullOrWhiteSpace(token))
-        {
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
     }
 
