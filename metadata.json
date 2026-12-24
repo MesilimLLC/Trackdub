@@ -3,8 +3,11 @@
   "checkpoint_id": "01MAKDA3ZF9N179SMRTX57N8GJ",
   "strategy": "manual-commit",
   "branch": "codex/hardware-matrix-implementation",
-  "checkpoints_count": 9,
-  "files_touched": null,
+  "checkpoints_count": 13,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/Madlad/MadladTranslationEngine.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/MadladFallbackTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,18 +22,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 82,
+    "cache_creation_tokens": 98805,
+    "cache_read_tokens": 15257130,
+    "output_tokens": 37600,
+    "api_call_count": 40
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 1194,
     "layers": {
       "betterleaks": 14,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 78,
+      "credential_value": 153,
       "credentialed_uri": 0,
-      "entropy": 376,
-      "key_context": 0,
+      "entropy": 1129,
+      "key_context": 7,
       "provider_token": 0,
       "shell_stdin": 0
     }
