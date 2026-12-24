@@ -84,22 +84,6 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
 
     private IReadOnlyList<DeviceEntry> EnumerateDevices()
     {
-        if (_bindingIdentityProvider is not null)
-        {
-            try
-            {
-                IReadOnlyList<DeviceEntry> metalEntries = EnumerateViaMetalPInvoke();
-                if (metalEntries.Any(entry => entry.Kind != DeviceKind.Cpu))
-                {
-                    return metalEntries;
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Metal enumeration for device identity failed; trying system_profiler.");
-            }
-        }
-
         try
         {
             var profilerEntries = EnumerateViaSystemProfiler();
