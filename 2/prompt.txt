@@ -1,0 +1,35 @@
+&#x20;The main implementation is in [Trackdub PR #829](https://github.com/MesilimLLC/Trackdub/pull/829), which is still open.
+
+| Rollout requirement                                      | Status                                                                                   |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Small TV model, pinned hashes and commercial eligibility | ✅ #829                                                                                   |
+| Text, video and combined prompting                       | ✅ #829 core implementation                                                               |
+| CUDA inference worker                                    | ✅ [#823](https://github.com/MesilimLLC/Trackdub/pull/823) merged                         |
+| Small Vulkan support                                     | ✅ [#821](https://github.com/MesilimLLC/Trackdub/pull/821) merged, package pinned in #829 |
+| Desktop model picker and first-download preferences      | ❌ No matching gated PR found                                                             |
+| Click-to-track, mask preview and correction              | ❌ No matching gated PR found                                                             |
+| Full quality validation and installed-app verification   | ⚠️ Incomplete                                                                            |
+
+I also verified that **Trackdub-gated's current core pin predates both Small TV and Vulkan integration.**
+
+
+
+The backend is substantially implemented. The desktop experience and end-to-end release validation are still outstanding.
+
+implement the remaining desktop work in a Trackdub-gated PR, pin it to #829 and verify end to end
+
+---
+
+<send_user_message_question_reply>
+[{"questionItemId":"[\"request_user_input_async\",\"call_yfxFJOyuIdqZ9QMzhlEO8dri\",0]","question":"Click-to-track needs a core tracker API outside Avalonia. May I open a follow-up core PR and ultimately pin the desktop to a later core main commit that contains both #829 and the tracker?","answer":"Allow a core follow-up and later pin"}]
+</send_user_message_question_reply>
+
+---
+
+# Files pasted by the user:
+
+## "Give Trackdub users three entry-level stem separation choices, ordered from low…": C:\Users\tonyt\.codex/attachments/cff3e13c-5c82-4617-ac0b-fcbeb227174a/Pasted text.txt
+
+Pasted text contains the user's request.
+
+## My request:
