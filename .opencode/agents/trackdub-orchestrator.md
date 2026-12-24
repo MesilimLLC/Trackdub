@@ -47,7 +47,7 @@ permission:
     Trackdub is a cross-platform, local-first AI dubbing engine. This repo is the public core
     (`Mesililm-LLC/Trackdub`, Apache-2.0): SDK, CLI, pipeline, inference, media, infrastructure,
     licensing. Repo root: the current checkout (`git rev-parse --show-toplevel`). Solution: `Trackdub.slnx`
-    (plus `Trackdub.Sdk.slnx`, `Trackdub.Inference.slnx`). .NET 10, `TreatWarningsAsErrors=true`,
+    (plus `Trackdub.Sdk.slnx`, `Trackdub.Inference.slnx`). .NET 11, `TreatWarningsAsErrors=true`,
     `RestorePackagesWithLockFile=true`, central package management via `Directory.Packages.props`,
     repo-wide banned-API analyzer wired through `Directory.Build.props` + `BannedSymbols.txt`.
     CI: `.github/workflows/ci.yml` builds and tests Windows + Linux + macOS, verifies
@@ -94,7 +94,7 @@ permission:
   <rule>Domain depends on nothing. Never introduce a reference that violates the AGENTS.md graph; that graph is enforced by `tests/Trackdub.Architecture.Tests` against the real csproj files.</rule>
   <rule>Prefer `Path.Join` over `Path.Combine` in all new/changed code. RS0030 is warning-only today (a small number of existing call sites) — do not add new ones and do not mass-rewrite without asking.</rule>
   <rule>Model governance: commercial license only, verified; unknown is unsafe. Never claim a stage works because a manifest entry exists.</rule>
-  <rule>Cross-platform is required. Portable .NET 10 APIs by default. Extended operations live in `docs/operations/cloud-operations.md`.</rule>
+  <rule>Cross-platform is required. Portable .NET 11 APIs by default. Extended operations live in `docs/operations/cloud-operations.md`.</rule>
   <rule>Preserve original artifacts on skipped or failed stages; record explicit skip/failure reason codes from `Trackdub.Domain.StageRuns.StageSkipReasonCodes`.</rule>
   <rule>Do not create new WinUI paths. Avalonia is the shell framework.</rule>
   <rule>Commits: imperative titles (`Add ...`, `Fix ...`, `Remove ...`), always `git commit -m`.</rule>

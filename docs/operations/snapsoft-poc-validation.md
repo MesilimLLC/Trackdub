@@ -70,15 +70,15 @@ risks; those were fixed and covered locally.
 Reproduction commands:
 
 ```sh
-dotnet test tests/Trackdub.Cloud.Tests -c Release -m:1
-dotnet test tests/Trackdub.Api.Tests -c Release -m:1
+dotnet test tests/Trackdub.Cloud.Tests -c Release
+dotnet test tests/Trackdub.Api.Tests -c Release
 docker run -d --rm --name trackdub-dynamodb-local -p 18000:8000 amazon/dynamodb-local
-TRACKDUB_DYNAMODB_LOCAL=http://127.0.0.1:18000 dotnet test tests/Trackdub.Cloud.Aws.Tests -c Release -m:1
+TRACKDUB_DYNAMODB_LOCAL=http://127.0.0.1:18000 dotnet test tests/Trackdub.Cloud.Aws.Tests -c Release
 docker stop trackdub-dynamodb-local
-dotnet test tests/Trackdub.CloudJobAdapter.Tests -c Release -m:1
-dotnet test tests/Trackdub.Architecture.Tests -m:1
-dotnet test tests/Trackdub.Application.Tests -m:1 --filter 'FullyQualifiedName~DubbingPipelineEngineTests|FullyQualifiedName~RuntimeModelRequestFactory'
-dotnet test tests/Trackdub.Sdk.Tests -f net11.0 -m:1 --filter 'FullyQualifiedName~CliMachineBoundaryTests|FullyQualifiedName~RunPipelineHandlerGoalTests|FullyQualifiedName~CancellationPropagationTests|FullyQualifiedName~ProjectLockTests|FullyQualifiedName~RunManifestWriterTests'
+dotnet test tests/Trackdub.CloudJobAdapter.Tests -c Release
+dotnet test tests/Trackdub.Architecture.Tests
+dotnet test tests/Trackdub.Application.Tests --filter 'FullyQualifiedName~DubbingPipelineEngineTests|FullyQualifiedName~RuntimeModelRequestFactory'
+dotnet test tests/Trackdub.Sdk.Tests -f net11.0 --filter 'FullyQualifiedName~CliMachineBoundaryTests|FullyQualifiedName~RunPipelineHandlerGoalTests|FullyQualifiedName~CancellationPropagationTests|FullyQualifiedName~ProjectLockTests|FullyQualifiedName~RunManifestWriterTests'
 dotnet build src/Trackdub.Cli -f net11.0 -c Release -m:1 -warnaserror
 dotnet build src/Trackdub.CloudJobAdapter -c Release -m:1 -warnaserror
 bash scripts/docker/tests/smoke-gpu-matrix.test.sh

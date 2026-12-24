@@ -287,12 +287,13 @@ Select-String -Path "$env:LOCALAPPDATA\Trackdub\trackdub.log" -Pattern 'Snap\.'
 
 ```powershell
 # SQLite EXPLAIN audit
-dotnet test tests/Trackdub.Infrastructure.Tests --filter "FullyQualifiedName~Explain" -m:1
+dotnet test tests/Trackdub.Infrastructure.Tests --filter "FullyQualifiedName~Explain"
 
-# UI component evidence (Windows TFM)
+# UI component evidence (Windows TFM). Run from the Trackdub-gated repository root:
+# Trackdub.UI.Tests is not in this repository.
 $env:CAPTURE_UI_SCREENSHOTS = "1"
 dotnet test tests/Trackdub.UI.Tests -f net11.0-windows10.0.19041.0 --filter "FullyQualifiedName~ComponentScreenshot" -m:1
 
 # Full solution build
-dotnet build Trackdub.sln -m:1
+dotnet build Trackdub.slnx -m:1
 ```

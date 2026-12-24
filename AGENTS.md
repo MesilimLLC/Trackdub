@@ -62,8 +62,9 @@ dotnet run --project src/Trackdub.Cli --framework net11.0 -- --help   # Windows 
 `-m:1` is rejected there — keep it on `restore` and `build` only. Use
 `--max-parallel-test-modules 1` for solution-wide runs (as CI does) and for multi-targeted test
 projects, where each TFM is a separate test module that would otherwise run in parallel. Filter
-with xUnit v3's `--filter-class` / `--filter-method` / `--filter-namespace`; VSTest's
-`--filter "FullyQualifiedName~..."` is not recognized. Force in-process serial execution with
+with xUnit v3's `--filter-class` / `--filter-method` / `--filter-namespace`. VSTest's
+`--filter "FullyQualifiedName~..."` also works, but cannot be combined with those.
+Force in-process serial execution with
 `-- --parallel none`.
 
 ## packages.lock.json conflicts

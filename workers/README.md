@@ -15,7 +15,7 @@ contract they share.
 
 ## The C# sidecar host (`tools/Trackdub.SidecarHost`)
 
-A small .NET 10 library that closes the loop from the managed side: it spawns
+A small .NET 11 library that closes the loop from the managed side: it spawns
 the worker process with piped stdio, speaks protocol v1 end-to-end
 (health → load → infer → shutdown), enforces the protocol version stamp,
 poisons the connection on timeout or id-mismatch, and kills the child on
@@ -37,7 +37,7 @@ lane + `ISidecarHost` + stage integration) is explicitly out of scope.
 ```bash
 cargo test --manifest-path workers/supervisor/Cargo.toml   # Rust supervisor: 14 tests
 cd workers/chatterbox && uv sync --dev && uv run pytest tests -q && cd ../..   # Python protocol: 15 tests
-dotnet test tools/Trackdub.SidecarHost.Tests -m:1          # C# host: 13 pass, 3 honest skips
+dotnet test tools/Trackdub.SidecarHost.Tests               # C# host: 13 pass, 3 honest skips
 ```
 
 Live-worker tests (`ChatterboxLiveWorkerTests`, `SupervisorGateTests`,
@@ -49,7 +49,7 @@ honest, never fake-ready — the repo's `RequiresBundledModelFact` pattern.
 
 ```bash
 cd workers/chatterbox && uv sync --extra model && cd ../..
-TRACKDUB_SIDECAR_TESTS=1 dotnet test tools/Trackdub.SidecarHost.Tests -m:1
+TRACKDUB_SIDECAR_TESTS=1 dotnet test tools/Trackdub.SidecarHost.Tests
 ```
 
 **Stage the model snapshot first.** The live tests assert the snapshot

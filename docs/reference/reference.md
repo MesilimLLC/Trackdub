@@ -1128,7 +1128,7 @@ Provider registration alone is not model readiness. A failed TRT RTX plugin rout
 Readiness/probe slices:
 
 ```powershell
-dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~TensorRtRtxPluginLocator|FullyQualifiedName~OnnxExecutionSessionFactory" --no-restore -m:1
+dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~TensorRtRtxPluginLocator|FullyQualifiedName~OnnxExecutionSessionFactory" --no-restore --max-parallel-test-modules 1
 ```
 
 Benchmark smoke on a Windows NVIDIA RTX machine with the plugin bundle available:
@@ -1297,9 +1297,9 @@ Production closeout for Windows ML device policies (Phase 3) and ONNX runtime al
 
 ## Workstream A  -  Land Phase 3
 
-- Build: `dotnet build Trackdub.sln`
-- Tests: `dotnet test tests/Trackdub.Infrastructure.Tests tests/Trackdub.Inference.Tests`
-- Windows TFM (local): `dotnet build Trackdub.sln -f net11.0-windows10.0.19041.0`
+- Build: `dotnet build Trackdub.slnx`
+- Tests: `dotnet test tests/Trackdub.Infrastructure.Tests` and `dotnet test tests/Trackdub.Inference.Tests --max-parallel-test-modules 1`
+- Windows TFM (local): `dotnet build src/Trackdub.Cli -f net11.0-windows10.0.19041.0`
 
 ## Workstream F  -  ORT native alignment (P0)
 
@@ -1455,7 +1455,7 @@ Run on a machine with the relevant catalog EP installed before claiming GPU read
 Suggested commands:
 
 ```powershell
-dotnet build Trackdub.sln
+dotnet build Trackdub.slnx
 dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~RuntimePlanner"
 dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --help
 ```

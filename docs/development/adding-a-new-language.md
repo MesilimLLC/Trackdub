@@ -2,6 +2,9 @@
 
 This guide explains how to add a new display language to Trackdub. No code changes are required — only a resource file.
 
+The desktop app and its tests live in the private Trackdub-gated repository. Create the file and run
+the commands below from that repository's root.
+
 ## Steps
 
 ### 1. Create the resource file
@@ -43,7 +46,7 @@ Some values contain format placeholders (e.g. `{0} speakers`). Preserve the `{0}
 ### 3. Build
 
 ```powershell
-dotnet build Trackdub.sln -m:1
+dotnet build Trackdub.slnx -m:1
 ```
 
 The build compiles the `.resx` into a satellite assembly placed in a culture-named subdirectory (e.g. `bin/.../fr/Trackdub.App.Avalonia.resources.dll`).

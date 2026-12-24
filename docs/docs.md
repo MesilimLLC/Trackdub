@@ -45,7 +45,7 @@ assets/       — Demo media
 ## Contribution Guidelines
 
 - Follow the dependency direction rules in [AGENTS.md](../AGENTS.md).
-- Run `dotnet build Trackdub.slnx -m:1` and `dotnet test Trackdub.slnx -m:1`
+- Run `dotnet build Trackdub.slnx -m:1` and `dotnet test Trackdub.slnx --max-parallel-test-modules 1`
   before submitting changes.
 - Use imperative commit titles: `Add ...`, `Fix ...`, `Remove ...`
 - Changes that affect model governance must update the bundled manifest.

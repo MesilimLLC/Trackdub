@@ -136,7 +136,8 @@ dotnet run --project src/Trackdub.Benchmarks.Micro -c Release -- --list flat
 `net11.0-windows10.0.19041.0` (`Benchmarks.Tests`, `Composition.Tests`, `Inference.Tests`,
 `Inference.Onnx.Tests`, `Sdk.Tests`) run one test module per TFM and need the flag; single-target
 projects run one module and do not. Filter with xUnit v3's `--filter-method` / `--filter-class` /
-`--filter-namespace`; VSTest's `--filter "FullyQualifiedName~..."` is not recognized.
+`--filter-namespace`. VSTest's `--filter "FullyQualifiedName~..."` also works, but cannot be
+combined with those.
 
 ## Cross-repo relationship
 
