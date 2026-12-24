@@ -38,8 +38,9 @@ public sealed class SamAudioChunkedDecoderTests
     }
 
     private static float[] Latent(int frames) =>
-        [.. Enumerable.Range(0, frames * SamAudioModelConstants.LatentChannels)
-            .Select(i => i % SamAudioModelConstants.LatentChannels == 0 ? (float)(i / SamAudioModelConstants.LatentChannels + 1) : 0f)];
+        [.. Enumerable.Range(0, frames)
+            .SelectMany(frame => Enumerable.Range(0, SamAudioModelConstants.LatentChannels)
+                .Select(channel => channel == 0 ? frame + 1f : 0f))];
 
     [Theory]
     [InlineData(40)]
