@@ -87,7 +87,7 @@ public sealed record CosyVoiceModelFiles(
         }
 
         string[] variantParts = variantRelativeParts
-            .Select(part => part.Contains("{0}", StringComparison.Ordinal) ? string.Format(part, variant) : part)
+            .Select(part => part.Contains("{0}", StringComparison.Ordinal) ? part.Replace("{0}", variant, StringComparison.Ordinal) : part)
             .ToArray();
         string variantPath = Path.Join([root, .. variantParts]);
         return File.Exists(variantPath) ? variantPath : defaultPath;
