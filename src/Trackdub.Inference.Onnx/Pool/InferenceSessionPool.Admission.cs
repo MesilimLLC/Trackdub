@@ -189,7 +189,23 @@ internal sealed partial class InferenceSessionPool
         bool IsHost,
         ExecutionProviderKind? AcceleratorProvider,
         int DeviceId,
-        string? HardwareBindingKey = null);
+        string? HardwareBindingKey = null)
+    {
+        // The binding key alone identifies a bound device. Its index only finds the adapter whose
+        // observed memory is charged, and can change when adapters are enumerated again.
+        private int? OrdinalIdentity => HardwareBindingKey is null ? DeviceId : null;
+
+        public bool Equals(AdmissionBucket other) =>
+            IsHost == other.IsHost &&
+            AcceleratorProvider == other.AcceleratorProvider &&
+            OrdinalIdentity == other.OrdinalIdentity &&
+            string.Equals(HardwareBindingKey, other.HardwareBindingKey, StringComparison.Ordinal);
+
+        public override int GetHashCode() =>
+            HashCode.Combine(IsHost, AcceleratorProvider, OrdinalIdentity, HardwareBindingKey);
+    }
+
+    private const int UnknownBoundDeviceId = -1;
     private static bool IsHostProvider(ExecutionProviderKind provider) =>
         provider is ExecutionProviderKind.Cpu or ExecutionProviderKind.Dnnl;
     internal static AdmissionBucket BucketOf(SessionPoolKey key) =>
@@ -212,7 +228,7 @@ internal sealed partial class InferenceSessionPool
         ExecutionProviderKind? provider,
         int? deviceId,
         string? hardwareBindingKey) =>
-        new(false, provider, hardwareBindingKey is null ? deviceId ?? 0 : 0, hardwareBindingKey);
+        new(false, provider, deviceId ?? (hardwareBindingKey is null ? 0 : UnknownBoundDeviceId), hardwareBindingKey);
     private static AdmissionBucket BucketOf(SessionPoolKey key, ExecutionProviderKind createdProvider) =>
         createdProvider == key.Provider
             ? BucketOf(key)
