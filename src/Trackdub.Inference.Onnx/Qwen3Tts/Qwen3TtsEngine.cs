@@ -7,6 +7,7 @@ using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Qwen3Tts.Models;
 using Trackdub.Inference.Onnx.Qwen3Tts.Pipeline;
 using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.Qwen3Tts;
@@ -23,7 +24,8 @@ namespace Trackdub.Inference.Onnx.Qwen3Tts;
 /// </remarks>
 public sealed class Qwen3TtsEngine(
     IConsentService consentService,
-    BenchmarkModelPathResolver modelPathResolver)
+    BenchmarkModelPathResolver modelPathResolver,
+    IInferenceWorkerClient? workerClient = null)
     : ITtsEngineAdapter, IStageRuntimeExecutionReporter, IDisposable
 {
     public const string EngineFamilyName = "qwen3-tts";
@@ -90,6 +92,15 @@ public sealed class Qwen3TtsEngine(
         }
 
         ThrowIfDisposed();
+        if (workerClient is InferenceWorkerClient client && CudaSpeechWorkerRoutes.UseWorker(plan, client))
+        {
+            TtsSynthesisResult result = await client.SynthesizeTtsAsync(request, plan, cancellationToken, isCloneRequest)
+                .ConfigureAwait(false);
+            LastExecutionSummary = new StageRuntimeExecutionSummary(
+                "cuda", result.Provider, plan.ModelId, plan.ModelAlias, plan.Variant, "Native CUDA inference worker.");
+            return result;
+        }
+
         await sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

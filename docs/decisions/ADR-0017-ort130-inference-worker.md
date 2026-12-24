@@ -153,3 +153,15 @@ with enough memory. Without a usable worker, CUDA is not offered to the family.
   nothing of SAM-Audio stays loaded between requests. While it runs, the application reserves
   4.5 GB in its own session pool, which evicts idle models to make room. If the pool cannot free
   that within 10 s, the worker runs in what is free.
+
+## Amendment (2026-12-24): CUDA speech models in the worker
+
+The worker also serves Silero VAD, Sortformer, OPUS-MT, Qwen3-TTS and CosyVoice for
+native CUDA plans. The application's adapters retain model selection and voice-cloning
+consent checks. The VAD and diarization requests carry file paths and return timestamped
+results. OPUS-MT uses the translation request and returns translation provenance. TTS
+continues to return a binary WAV attachment. The same worker hosts the provider smoke
+for each new route.
+
+These operations use protocol v5. The Windows pipeline CLI accepts a native CUDA pin with
+`--execution-provider cuda`. The `trt-rtx` token selects TensorRT RTX.
