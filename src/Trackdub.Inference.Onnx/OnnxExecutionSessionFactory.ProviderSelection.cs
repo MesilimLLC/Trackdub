@@ -758,7 +758,7 @@ internal static partial class OnnxExecutionSessionFactory
             static target =>
             {
                 target.AppendExecutionProvider_DML(deviceId: 0);
-                RecordDefaultDirectMlAdapter(target);
+                RecordDxgiAdapterZero(target);
             },
             out failureReason);
 

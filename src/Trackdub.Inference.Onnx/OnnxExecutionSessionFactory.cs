@@ -868,8 +868,8 @@ internal static partial class OnnxExecutionSessionFactory
         }
     }
 
-    // DirectML appended without a device binds DXGI adapter 0.
-    private static void RecordDefaultDirectMlAdapter(SessionOptions options)
+    // DirectML device id 0 is DXGI adapter 0.
+    private static void RecordDxgiAdapterZero(SessionOptions options)
     {
 #if WINDOWS
         if (OperatingSystem.IsWindows()
@@ -902,8 +902,8 @@ internal static partial class OnnxExecutionSessionFactory
 
         try
         {
+            // With no device id ORT picks from DXCore by performance preference, so no adapter is recorded.
             options.AppendExecutionProvider(ProviderNames.DirectMlExecutionProviderName);
-            RecordDefaultDirectMlAdapter(options);
         }
         catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
         {
