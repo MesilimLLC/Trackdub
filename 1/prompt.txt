@@ -1,0 +1,27 @@
+Background (from the session that started this one):
+PR https://github.com/MesilimLLC/Trackdub/pull/847 makes the shared session pool count CUDA and classic TensorRT memory against the adapter that is CUDA device 0. It does not cover DirectML or TensorRT RTX sessions that have no planned device. Check whether PR 847 is merged; if not, branch from `fix/gpu-reservation-physical-device`, because both change pool admission. LatentSync on non-CUDA providers is a related but separate issue and stays out of this task. Follow the repository's `CLAUDE.md`.
+
+Task:
+In the Trackdub repo, make GPU memory reservations for `DeepFilterNet` and `ResidentInferenceHost` record which physical card they use when they run on DirectML or TensorRT RTX.
+
+Where to look:
+- `src/Trackdub.Inference.Onnx/DeepFilterNet/DeepFilterNetModelSessions.cs` builds a `PooledSessionRequest` with no `DeviceIndex`, `HardwareBindingKey` or `AdapterLuid`. `DeepFilterNetEnhancementEngine` receives only a provider preference, no planned device.
+- `src/Trackdub.Inference.Onnx/Serving/ResidentInferenceHost.cs` (`PinPooledSingleAsync`) has the same shape. Check which pool it uses.
+- `OnnxExecutionSessionFactory.ProviderSelection.cs`: `CreateDirectMlSelection` and `CreateTensorRtRtxSelection` without a hardware target. Establish from the code which adapter such a session really lands on before assigning it an identity.
+- Bucketing is in `Pool/InferenceSessionPool.Admission.cs`: a bucket with a binding key never equals an ordinal-only one.
+
+Do not guess a card. Either pass a real planned device through to the session and its pool key, or resolve the adapter the session actually uses; if neither is possible for a path, keep current behaviour and say so.
+
+Done means: tests that fail before the fix (shares a bucket with a model bound to the same card, not with a different card), `Trackdub.Inference.Tests`, `Trackdub.Inference.Onnx.Tests` and `Trackdub.Composition.Tests` pass, and a PR against `main` using `.github/pull_request_template.md`. State plainly whether it was tried on a multi-GPU machine. Do not merge.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_a8e67346-2b0c-458e-8ee1-2be0c5a3a353
+
+---
+
+<task-notification>
+<task-id>b9ii1np5n</task-id>
+<tool-use-id>toolu_01WNMTFaKgutYznBh3TRMVmx</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\56754e8275c3a4c6\1200bc91-8071-4d0e-b2be-b02f14b4809c\tasks\b9ii1np5n.output</output-file>
+<status>completed</status>
+<summary>Background command "Build and run the three test projects" completed (exit code 0)</summary>
+</task-notification>
