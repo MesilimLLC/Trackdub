@@ -35,8 +35,10 @@ Windows TFM:
 ```powershell
 dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --help
 dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --provider dml
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --windows-ml-device-policy prefer-npu
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -r win-arm64 -- --model <model-id> --provider qnn --windows-ml-device-policy prefer-npu
 ```
+
+A device policy applies only to Windows ML catalog providers, not to CPU (the default `--provider`) or DirectML, so the last command names `qnn`. Run it on a Snapdragon host after installing the QNN catalog EP (see [QNN on a Snapdragon host](#qnn-on-a-snapdragon-windows-on-arm-host)). With a policy set, ONNX Runtime chooses the EP, and the run fails if neither the session's input placement nor a profile probe shows QNN. A `qnn` label taken from input placement is accepted without a node profile, so it does not prove that QNN executed the model's nodes.
 
 For TRT RTX smoke commands, use the plugin doc instead of this catalog checklist.
 
