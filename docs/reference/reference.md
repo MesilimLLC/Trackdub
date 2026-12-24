@@ -1024,6 +1024,9 @@ Companion libraries such as `tensorrt_plugins.dll` / `libtensorrt_plugins.so` ar
 2. `TRACKDUB_TRT_RTX_EP_DIR`
 3. Default installed bundle under the Trackdub user data root (see below)
 
+A setting or variable that points at a managed bundle of another plugin version is ignored, even
+when that bundle is complete, so the plugin stays at the pin.
+
 If the bundle is missing, use **Install** in Model Manager (downloads v0.5.1 cu13 on Windows; on Linux LinML.Catalog installs its pinned 0.5.1 wheel, persists the studio path, then registers), or run the dev fetch script.
 
 ## Fetch script (dev/CI)
