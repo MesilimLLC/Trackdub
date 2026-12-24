@@ -287,6 +287,11 @@ internal sealed partial class InferenceSessionPool
             ? bucket with { DeviceId = device.DeviceIndex, HardwareBindingKey = device.HardwareBindingKey }
             : bucket;
 
+    private bool CudaDeviceZeroMatches((uint VendorId, uint DeviceId) filter) =>
+        FindCudaPrimaryDevice() is { } device
+        && device.HardwareVendorId == filter.VendorId
+        && device.HardwareDeviceId == filter.DeviceId;
+
     private sealed record CudaPrimaryDeviceAnswer(Func<CudaPrimaryDevice?> Source, CudaPrimaryDevice Device);
 
     // An answer is kept until a host registers another source. A failed lookup is not kept, so a

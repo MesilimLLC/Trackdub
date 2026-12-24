@@ -5,7 +5,11 @@ using Trackdub.Domain;
 namespace Trackdub.Inference.Onnx;
 
 /// <summary>The enumerated adapter that is CUDA device 0 in this process.</summary>
-public sealed record CudaPrimaryDevice(int DeviceIndex, string? HardwareBindingKey);
+public sealed record CudaPrimaryDevice(
+    int DeviceIndex,
+    string? HardwareBindingKey,
+    uint? HardwareVendorId = null,
+    uint? HardwareDeviceId = null);
 
 /// <summary>
 /// Finds the adapter that is CUDA device 0. The CUDA driver is asked directly because its ordinals
@@ -19,7 +23,11 @@ public static class CudaPrimaryDeviceResolver
 
     internal static CudaPrimaryDevice? Match(IReadOnlyList<DeviceEntry> devices, GpuAdapterAddress? address) =>
         address?.FindIn(devices) is { } device
-            ? new CudaPrimaryDevice(device.DeviceIndex, device.HardwareBindingKey)
+            ? new CudaPrimaryDevice(
+                device.DeviceIndex,
+                device.HardwareBindingKey,
+                device.HardwareVendorId,
+                device.HardwareDeviceId)
             : null;
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]

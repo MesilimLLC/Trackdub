@@ -656,28 +656,27 @@ internal sealed class GenAiModelPool : IDisposable
                 return (null, nonEvictingWarmup);
             }
 
+            ExternalReservationRequest admission = new(
+                key.Provider,
+                key.DeviceId,
+                key.EstimatedMemoryMb,
+                key.UseOpenVinoCpuProxy,
+                key.ModelId,
+                key.Variant,
+                key.EngineFamily,
+                key.HardwareBindingKey,
+                CudaDeviceFilter(
+                    key.Provider,
+                    key.HardwareVendorId,
+                    key.HardwareDeviceId,
+                    cudaPluginPossible: !OperatingSystem.IsWindows()
+                        || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ORT_CUDA_PLUGIN_EP_PATH"))));
             ExternalMemoryReservation? reservation = nonEvictingWarmup
                 ? await admissionPool
-                    .TryReserveExternalWithoutEvictionAsync(new(
-                        key.Provider,
-                        key.DeviceId,
-                        key.EstimatedMemoryMb,
-                        key.UseOpenVinoCpuProxy,
-                        key.ModelId,
-                        key.Variant,
-                        key.EngineFamily,
-                        key.HardwareBindingKey), cancellationToken)
+                    .TryReserveExternalWithoutEvictionAsync(admission, cancellationToken)
                     .ConfigureAwait(false)
                 : await admissionPool
-                    .ReserveExternalAsync(new(
-                        key.Provider,
-                        key.DeviceId,
-                        key.EstimatedMemoryMb,
-                        key.UseOpenVinoCpuProxy,
-                        key.ModelId,
-                        key.Variant,
-                        key.EngineFamily,
-                        key.HardwareBindingKey), cancellationToken)
+                    .ReserveExternalAsync(admission, cancellationToken)
                     .ConfigureAwait(false);
             if (reservation is null)
             {
@@ -975,6 +974,23 @@ internal sealed class GenAiModelPool : IDisposable
         }
         return new NativeGenAiModelResource(new Model(config));
     }
+
+    /// <summary>
+    /// The PCI identity GenAI picks its CUDA card by, or <see langword="null"/> when it runs on
+    /// CUDA device 0. GenAI applies the filter set above only to a CUDA provider it loads as a
+    /// plugin; on Windows without <c>ORT_CUDA_PLUGIN_EP_PATH</c> it uses the built-in provider.
+    /// </summary>
+    internal static (uint VendorId, uint DeviceId)? CudaDeviceFilter(
+        ExecutionProviderKind provider,
+        uint? hardwareVendorId,
+        uint? hardwareDeviceId,
+        bool cudaPluginPossible) =>
+        cudaPluginPossible
+        && provider is ExecutionProviderKind.Cuda
+        && hardwareVendorId is { } vendorId
+        && hardwareDeviceId is { } deviceId
+            ? (vendorId, deviceId)
+            : null;
 
     private sealed class NativeGenAiModelResource(Model model) : IGenAiModelResource
     {
