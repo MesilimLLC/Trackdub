@@ -115,8 +115,8 @@ public static class SharedPoolOptions
         Volatile.Read(ref cudaPrimaryDeviceSource);
 
     /// <summary>
-    /// Registers the source of CUDA device 0's adapter. The shared pool asks it once, at the first
-    /// CUDA admission after registration, and keeps the answer.
+    /// Registers the source of CUDA device 0's adapter. The shared pool asks it at a CUDA
+    /// admission and keeps a successful answer until another source is registered.
     /// </summary>
     public static void UseCudaPrimaryDevice(Func<CudaPrimaryDevice?>? source) =>
         Volatile.Write(ref cudaPrimaryDeviceSource, source);

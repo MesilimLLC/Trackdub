@@ -93,6 +93,51 @@ public sealed class CudaPrimaryDeviceAdmissionTests
     }
 
     [Fact]
+    public async Task LaterRegistration_ReplacesTheEarlierAnswer()
+    {
+        Func<CudaPrimaryDevice?> registered = () => new CudaPrimaryDevice(0, "card-a");
+        using var pool = new InferenceSessionPool(
+            maxSessions: 8, memoryBudgetMb: 100, cudaPrimaryDeviceSource: () => registered);
+        (await ReserveAsync(pool, deviceId: 0, bindingKey: null)).Dispose();
+
+        registered = () => DeviceZero;
+        using ExternalMemoryReservation later = await ReserveAsync(pool, deviceId: 0, bindingKey: null);
+
+        var snapshot = pool.CaptureResourceSnapshot(1, 0, [Gpu(0, "card-a"), Gpu(1, "card-b")]);
+        Assert.Equal([0L, 60L], snapshot.DeviceMemory.OrderBy(d => d.DeviceIndex).Select(d => (long)d.ExternalMb));
+    }
+
+    [Fact]
+    public async Task FailedLookup_IsAskedAgain()
+    {
+        int calls = 0;
+        using InferenceSessionPool pool = Pool(
+            () => ++calls == 1 ? throw new InvalidOperationException("driver") : DeviceZero);
+        (await ReserveAsync(pool, deviceId: 0, bindingKey: null)).Dispose();
+
+        using ExternalMemoryReservation later = await ReserveAsync(pool, deviceId: 0, bindingKey: null);
+
+        var snapshot = pool.CaptureResourceSnapshot(1, 0, [Gpu(0, "card-a"), Gpu(1, "card-b")]);
+        Assert.Equal([0L, 60L], snapshot.DeviceMemory.OrderBy(d => d.DeviceIndex).Select(d => (long)d.ExternalMb));
+    }
+
+    [Fact]
+    public async Task SuccessfulLookup_IsAskedOnce()
+    {
+        int calls = 0;
+        using InferenceSessionPool pool = Pool(() =>
+        {
+            calls++;
+            return DeviceZero;
+        });
+
+        (await ReserveAsync(pool, deviceId: 0, bindingKey: null)).Dispose();
+        (await ReserveAsync(pool, deviceId: 0, bindingKey: null)).Dispose();
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task ThrowingSource_IsTreatedAsUnidentified()
     {
         using InferenceSessionPool pool = Pool(() => throw new InvalidOperationException("driver"));

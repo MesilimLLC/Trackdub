@@ -262,29 +262,39 @@ internal sealed partial class InferenceSessionPool
             ? bucket with { DeviceId = device.DeviceIndex, HardwareBindingKey = device.HardwareBindingKey }
             : bucket;
 
-    // The driver is asked once, but only after a source is registered: a host can register one
-    // after the shared pool's first admission.
+    private sealed record CudaPrimaryDeviceAnswer(Func<CudaPrimaryDevice?> Source, CudaPrimaryDevice Device);
+
+    // An answer is kept until a host registers another source. A failed lookup is not kept, so a
+    // driver error at the first admission does not leave the card unidentified for good.
     private CudaPrimaryDevice? FindCudaPrimaryDevice()
     {
-        if (Volatile.Read(ref cudaPrimaryDevice) is null && cudaPrimaryDeviceSource() is { } query)
+        if (cudaPrimaryDeviceSource() is not { } source)
         {
-            Interlocked.CompareExchange(
-                ref cudaPrimaryDevice,
-                new Lazy<CudaPrimaryDevice?>(() =>
-                {
-                    try
-                    {
-                        return query();
-                    }
-                    catch (Exception)
-                    {
-                        return null;
-                    }
-                }),
-                null);
+            return null;
         }
 
-        return Volatile.Read(ref cudaPrimaryDevice)?.Value;
+        CudaPrimaryDeviceAnswer? answer = Volatile.Read(ref cudaPrimaryDeviceAnswer);
+        if (ReferenceEquals(answer?.Source, source))
+        {
+            return answer!.Device;
+        }
+
+        CudaPrimaryDevice? device;
+        try
+        {
+            device = source();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+
+        if (device is not null)
+        {
+            Volatile.Write(ref cudaPrimaryDeviceAnswer, new CudaPrimaryDeviceAnswer(source, device));
+        }
+
+        return device;
     }
 
     private long BudgetFor(AdmissionBucket bucket) =>

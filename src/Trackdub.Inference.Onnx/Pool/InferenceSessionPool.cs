@@ -277,7 +277,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
     private readonly long hostMemoryBudgetMb;
     private readonly Func<InferenceSession, string, bool> setWeightStreamingBudget;
     private readonly Func<Func<CudaPrimaryDevice?>?> cudaPrimaryDeviceSource;
-    private Lazy<CudaPrimaryDevice?>? cudaPrimaryDevice;
+    private CudaPrimaryDeviceAnswer? cudaPrimaryDeviceAnswer;
     private volatile bool disposed;
     private int pooledCount;
     private int disposeOnce; // 0 = not yet, 1 = disposed; Interlocked guard for single-winner teardown
