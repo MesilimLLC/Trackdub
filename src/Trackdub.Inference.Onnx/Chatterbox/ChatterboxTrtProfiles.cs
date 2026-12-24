@@ -29,7 +29,8 @@ internal static class ChatterboxTrtProfiles
             {
                 // A one-token optimization shape cannot satisfy the decoder's 960/480 ISTFT.
                 ["trt_profile_min_shapes"] = "speech_tokens:1x2,speaker_embeddings:1x192,speaker_features:1x1x80",
-                ["trt_profile_opt_shapes"] = "speech_tokens:1x8,speaker_embeddings:1x192,speaker_features:1x8x80",
+                // Typical input sizes, not timed: a 10 s reference clip (250 tokens, 500 frames) plus about 4 s of speech (100 tokens).
+                ["trt_profile_opt_shapes"] = "speech_tokens:1x350,speaker_embeddings:1x192,speaker_features:1x500x80",
                 ["trt_profile_max_shapes"] = $"speech_tokens:1x{MaxSpeechTokens},speaker_embeddings:1x192,speaker_features:1x1024x80",
             }
             : null;
