@@ -73,7 +73,7 @@ internal sealed record SamAudioTvConditioning(SamAudioPrompt Text, long[] Attent
         int next = NextDistinctTimestamp(nearest);
         for (int frame = 0; frame < frames; frame++)
         {
-            double seconds = (startSample + ((long)frame * SamAudioModelConstants.HopLength)) / (double)SamAudioModelConstants.SampleRate;
+            double seconds = (startSample + ((double)frame * SamAudioModelConstants.HopLength)) / SamAudioModelConstants.SampleRate;
             while (next < Timestamps.Length &&
                    Math.Abs(Timestamps[next] - seconds) < Math.Abs(Timestamps[nearest] - seconds))
             {
