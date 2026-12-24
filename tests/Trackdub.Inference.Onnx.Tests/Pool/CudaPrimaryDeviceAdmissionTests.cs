@@ -1,3 +1,4 @@
+using Microsoft.ML.OnnxRuntime;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Pool;
 
@@ -64,6 +65,67 @@ public sealed class CudaPrimaryDeviceAdmissionTests
     }
 
     [Fact]
+    public async Task UnidentifiedCudaReservation_IsReportedWithoutNamingACard()
+    {
+        using InferenceSessionPool pool = Pool(() => null);
+        using ExternalMemoryReservation samAudio = await ReserveAsync(pool, deviceId: 0, bindingKey: null);
+
+        var snapshot = pool.CaptureResourceSnapshot(1, 0, [Gpu(0, "card-a"), Gpu(1, "card-b")]);
+
+        var row = Assert.Single(snapshot.DeviceMemory, d => d.ExternalMb > 0);
+        Assert.Null(row.HardwareBindingKey);
+        Assert.Equal(3, snapshot.DeviceMemory.Count);
+    }
+
+    [Fact]
+    public async Task ReservationBeforeRegistration_DoesNotFixTheAnswer()
+    {
+        Func<CudaPrimaryDevice?>? registered = null;
+        using var pool = new InferenceSessionPool(
+            maxSessions: 8, memoryBudgetMb: 100, cudaPrimaryDeviceSource: () => registered);
+        (await ReserveAsync(pool, deviceId: 0, bindingKey: null)).Dispose();
+
+        registered = () => DeviceZero;
+        using ExternalMemoryReservation later = await ReserveAsync(pool, deviceId: 0, bindingKey: null);
+
+        var snapshot = pool.CaptureResourceSnapshot(1, 0, [Gpu(0, "card-a"), Gpu(1, "card-b")]);
+        Assert.Equal([0L, 60L], snapshot.DeviceMemory.OrderBy(d => d.DeviceIndex).Select(d => (long)d.ExternalMb));
+    }
+
+    [Fact]
+    public async Task ThrowingSource_IsTreatedAsUnidentified()
+    {
+        using InferenceSessionPool pool = Pool(() => throw new InvalidOperationException("driver"));
+
+        using ExternalMemoryReservation samAudio = await ReserveAsync(pool, deviceId: 0, bindingKey: null);
+
+        Assert.NotNull(samAudio);
+    }
+
+    [Fact]
+    public async Task BundleSpanningRegistration_LeavesNoPendingMemory()
+    {
+        Func<CudaPrimaryDevice?>? registered = null;
+        using var pool = new InferenceSessionPool(
+            maxSessions: 8, memoryBudgetMb: 1_000_000, cudaPrimaryDeviceSource: () => registered);
+        byte[] model = TestOnnxModels.BuildUnaryModel("input", "output", [1]);
+        SessionLeaseRequest Graph(string hash) => new(
+            new SessionPoolKey("matrix-test", null, null, ExecutionProviderKind.Cuda, hash, 0, "default", "options"),
+            _ =>
+            {
+                registered = () => DeviceZero;
+                return Task.FromResult(new InferenceSession(model));
+            });
+
+        using (await pool.GetLeaseBundleAsync([Graph("a"), Graph("b")], TestContext.Current.CancellationToken))
+        {
+        }
+
+        var snapshot = pool.CaptureResourceSnapshot(1, 0, [Gpu(0, "card-a"), Gpu(1, "card-b")]);
+        Assert.All(snapshot.DeviceMemory, d => Assert.Equal(0, d.PendingMb));
+    }
+
+    [Fact]
     public void Match_FindsTheAdapterByLuidOrPciAddress()
     {
         DeviceEntry[] devices =
@@ -79,7 +141,7 @@ public sealed class CudaPrimaryDeviceAdmissionTests
     }
 
     private static InferenceSessionPool Pool(Func<CudaPrimaryDevice?> primary) =>
-        new(maxSessions: 8, memoryBudgetMb: 100, cudaPrimaryDevice: primary);
+        new(maxSessions: 8, memoryBudgetMb: 100, cudaPrimaryDeviceSource: () => primary);
 
     private static Task<ExternalMemoryReservation> ReserveAsync(
         InferenceSessionPool pool,

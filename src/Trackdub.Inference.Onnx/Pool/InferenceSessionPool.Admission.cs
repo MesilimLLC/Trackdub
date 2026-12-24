@@ -117,19 +117,25 @@ internal sealed partial class InferenceSessionPool
             });
         }
 
-        DeviceMemorySnapshot[] byDevice = hardwareDevices
+        static bool BelongsTo(DeviceMemorySnapshot snapshot, DeviceEntry device) =>
+            device.HardwareBindingKey is string bindingKey
+                ? string.Equals(snapshot.HardwareBindingKey, bindingKey, StringComparison.Ordinal)
+                : snapshot.HardwareBindingKey is null && snapshot.DeviceIndex == device.DeviceIndex;
+
+        DeviceEntry[] accelerators = hardwareDevices
             .Where(device => device.Kind is not DeviceKind.Cpu)
             .GroupBy(device => device.HardwareBindingKey is string bindingKey
                 ? $"binding:{bindingKey}"
                 : $"ordinal:{(int)device.Kind}:{device.DeviceIndex}")
             .Select(group => group.First())
             .OrderBy(device => device.DeviceIndex)
+            .ToArray();
+
+        DeviceMemorySnapshot[] byDevice = accelerators
             .Select(device =>
             {
                 DeviceMemorySnapshot[] matches = bucketSnapshots
-                    .Where(snapshot => device.HardwareBindingKey is string bindingKey
-                        ? string.Equals(snapshot.HardwareBindingKey, bindingKey, StringComparison.Ordinal)
-                        : snapshot.HardwareBindingKey is null && snapshot.DeviceIndex == device.DeviceIndex)
+                    .Where(snapshot => BelongsTo(snapshot, device))
                     .ToArray();
                 return matches.Length == 0
                     ? new DeviceMemorySnapshot(
@@ -159,6 +165,10 @@ internal sealed partial class InferenceSessionPool
                         HardwareBindingKey = device.HardwareBindingKey
                     };
             })
+            // Memory that no card can be named for still has to show up somewhere.
+            .Concat(bucketSnapshots.Where(snapshot =>
+                snapshot.ResidentMb + snapshot.PendingMb + snapshot.ExternalMb > 0
+                && !accelerators.Any(device => BelongsTo(snapshot, device))))
             .ToArray();
 
         return new HardwareRuntimeResourceSnapshot(
@@ -248,9 +258,34 @@ internal sealed partial class InferenceSessionPool
     // so that is the card their memory is counted against.
     private AdmissionBucket OnCudaPrimaryDevice(ExecutionProviderKind provider, AdmissionBucket bucket) =>
         provider is ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt
-        && cudaPrimaryDevice.Value is { } device
+        && FindCudaPrimaryDevice() is { } device
             ? bucket with { DeviceId = device.DeviceIndex, HardwareBindingKey = device.HardwareBindingKey }
             : bucket;
+
+    // The driver is asked once, but only after a source is registered: a host can register one
+    // after the shared pool's first admission.
+    private CudaPrimaryDevice? FindCudaPrimaryDevice()
+    {
+        if (Volatile.Read(ref cudaPrimaryDevice) is null && cudaPrimaryDeviceSource() is { } query)
+        {
+            Interlocked.CompareExchange(
+                ref cudaPrimaryDevice,
+                new Lazy<CudaPrimaryDevice?>(() =>
+                {
+                    try
+                    {
+                        return query();
+                    }
+                    catch (Exception)
+                    {
+                        return null;
+                    }
+                }),
+                null);
+        }
+
+        return Volatile.Read(ref cudaPrimaryDevice)?.Value;
+    }
 
     private long BudgetFor(AdmissionBucket bucket) =>
         bucket.IsHost ? hostMemoryBudgetMb : memoryBudgetMb;

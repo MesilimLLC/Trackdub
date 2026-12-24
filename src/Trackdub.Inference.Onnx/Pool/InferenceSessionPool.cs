@@ -90,7 +90,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
             // SharedPoolOptions.UseProcessGpuMemoryReader, which can happen after this static
             // pool was first resolved.
             processGpuMemoryReader: static () => SharedPoolOptions.ProcessGpuMemoryReader,
-            cudaPrimaryDevice: static () => SharedPoolOptions.CudaPrimaryDeviceSource?.Invoke()),
+            cudaPrimaryDeviceSource: static () => SharedPoolOptions.CudaPrimaryDeviceSource),
         LazyThreadSafetyMode.ExecutionAndPublication);
 
     // Sized for a full dub working set (VAD + separation + diarization + ASR encoder/decoder
@@ -276,8 +276,8 @@ internal sealed partial class InferenceSessionPool : IDisposable
     private readonly long memoryBudgetMb;
     private readonly long hostMemoryBudgetMb;
     private readonly Func<InferenceSession, string, bool> setWeightStreamingBudget;
-    // Asked once: a reservation is released by recomputing its bucket, so the answer must not change.
-    private readonly Lazy<CudaPrimaryDevice?> cudaPrimaryDevice;
+    private readonly Func<Func<CudaPrimaryDevice?>?> cudaPrimaryDeviceSource;
+    private Lazy<CudaPrimaryDevice?>? cudaPrimaryDevice;
     private volatile bool disposed;
     private int pooledCount;
     private int disposeOnce; // 0 = not yet, 1 = disposed; Interlocked guard for single-winner teardown
@@ -289,7 +289,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
         long? hostMemoryBudgetMb = null,
         Func<IProcessGpuMemoryReader?>? processGpuMemoryReader = null,
         Func<InferenceSession, string, bool>? setWeightStreamingBudget = null,
-        Func<CudaPrimaryDevice?>? cudaPrimaryDevice = null)
+        Func<Func<CudaPrimaryDevice?>?>? cudaPrimaryDeviceSource = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxSessions, 1);
         long resolvedMemoryBudgetMb = memoryBudgetMb ?? DefaultMemoryBudgetMb;
@@ -301,7 +301,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
         this.memoryBudgetMb = resolvedMemoryBudgetMb;
         this.hostMemoryBudgetMb = resolvedHostBudgetMb;
         this.processGpuMemoryReader = processGpuMemoryReader;
-        this.cudaPrimaryDevice = new Lazy<CudaPrimaryDevice?>(() => cudaPrimaryDevice?.Invoke());
+        this.cudaPrimaryDeviceSource = cudaPrimaryDeviceSource ?? (static () => null);
         this.setWeightStreamingBudget = setWeightStreamingBudget ?? DefaultSetWeightStreamingBudget;
     }
 
@@ -604,9 +604,9 @@ internal sealed partial class InferenceSessionPool : IDisposable
         // retry below falls back to ordinary admission (the relinquished
         // share is simply gone).
         if (attempt.BundleHold is not null
-            && attempt.BundleHold.TryRelinquish(BucketFor(attempt.Key), attempt.Key, out long relinquishedMb))
+            && attempt.BundleHold.TryRelinquish(attempt.Key, out AdmissionBucket heldBucket, out long relinquishedMb))
         {
-            ReleaseReservation(BucketFor(attempt.Key), relinquishedMb);
+            ReleaseReservation(heldBucket, relinquishedMb);
         }
 
         bool gateAcquired = false;
@@ -691,9 +691,9 @@ internal sealed partial class InferenceSessionPool : IDisposable
         if (!gateAcquired)
         {
             if (attempt.BundleHold is not null
-                && attempt.BundleHold.TryRelinquish(BucketFor(attempt.Key), attempt.Key, out long queuedShareMb))
+                && attempt.BundleHold.TryRelinquish(attempt.Key, out AdmissionBucket queuedBucket, out long queuedShareMb))
             {
-                ReleaseReservation(BucketFor(attempt.Key), queuedShareMb);
+                ReleaseReservation(queuedBucket, queuedShareMb);
             }
 
             using (BenchmarkPhaseCapture.Start("pool-single-flight-wait"))
