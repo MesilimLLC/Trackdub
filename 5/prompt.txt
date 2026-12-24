@@ -1,0 +1,27 @@
+Background (from the session that started this one):
+PR 838 introduced hardware binding keys so models are tied to a physical GPU rather than an index. A CodeRabbit review comment (https://github.com/MesilimLLC/Trackdub/pull/838, comment 5042158199) reported two problems. The second, bound GPUs being charged GPU 0's observed memory, was fixed in 838: a bucket now keeps its real device index, ignored in equality when a binding key is set. The user agreed to fix the first, described here, in a separate PR after 838 merges, since 838 already changes 80 files. `SharedPoolOptions.AdapterLuidMap` maps enumerator indices to adapter LUIDs, not CUDA ordinals. Tests use Microsoft.Testing.Platform: `dotnet test --project X --no-build -- --filter-class "*Name"`. Stage files by name, never force-push, and follow the repository's `CLAUDE.md`.
+
+Task:
+First check that https://github.com/MesilimLLC/Trackdub/pull/838 is merged into `main`. If it is not, stop and say so. Otherwise work from the latest `main` (fetch it; the worktree may be cut from something older).
+
+Problem: `SamAudioStemSeparationEngine.TryReserveGpuMemoryAsync` (`src/Trackdub.Inference.Onnx/SamAudio/SamAudioStemSeparationEngine.cs`) reserves GPU memory with `DeviceId: 0` and no `HardwareBindingKey`, because its worker's CUDA sessions always use CUDA device 0. Other models on the same card reserve with a binding key. In `src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.Admission.cs`, a bucket with a binding key never equals an ordinal-only one, so the two are counted separately. SAM Audio cannot evict idle models bound to that card, and when no process GPU memory reading is available each bucket can use the full budget, so the card is overcommitted.
+
+Fix: find which physical adapter is CUDA device 0 and make the SAM Audio reservation use that adapter's binding key, so it shares the bucket with models bound to the same card. Do not use the plan's selected device or enumerator index 0 as a stand-in: neither is guaranteed to be CUDA device 0 on a multi-GPU machine (CUDA ordering also depends on `CUDA_DEVICE_ORDER` and `CUDA_VISIBLE_DEVICES`). If the adapter cannot be identified, keep a conservative fallback and say in the PR what it does. Check whether any other caller still makes ordinal-only GPU requests, and that `CaptureResourceSnapshot` reports the reservation under the right device.
+
+Done means: tests that fail before the fix, covering SAM Audio sharing a bucket with a bound model on the same card, not sharing with a different card, and the unidentified case; `Trackdub.Inference.Tests`, `Trackdub.Inference.Onnx.Tests` and `Trackdub.Composition.Tests` pass; a PR against `main`. State plainly if it was not tried on a real multi-GPU machine. Do not merge it.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_32edf692-be2c-4ce6-806c-1c64b225efb1
+
+---
+
+<cross-session-message from="local_e054c994-a74f-4da3-b348-6a3f8ea5912f" from-name="TensorRT RTX separate ORT requirement">
+For the SAM Audio memory task: DeepFilterNet running on a GPU also reserves memory without recording which GPU.
+
+This comes from the session that reviewed PR 838 ("Correct InsightFace model licences in the manifest"); I haven't checked it in the code myself, so verify it first. The user asked me to pass it on: I asked "Want me to pass the DeepFilterNet finding to that memory task?" and they replied "Pass it on".
+
+PR 838 was at 9c368f4e when I last checked, and that session left the SAM Audio memory work out of its push.
+</cross-session-message>
+
+---
+
+Include it
