@@ -482,7 +482,7 @@ internal static partial class OnnxExecutionSessionFactory
                     additionalTrtOptions,
                     enableCudaGraph,
                     tuning);
-                if (TryAppendMatchingEpDevice(options, request, ProviderNames.IsTensorRtRtxDeviceCandidate, out string? failure))
+                if (TryAppendMatchingEpDevice(options, request, ProviderNames.IsTensorRtRtxDeviceCandidate, out string? failure, trtOptions))
                 {
                     AppendedTensorRtRtxOptions.AddOrUpdate(options, trtOptions);
                     return new SessionOptionsSelection(options, ExecutionProviderKind.TensorRTRtx);
@@ -576,8 +576,12 @@ internal static partial class OnnxExecutionSessionFactory
         SessionOptions options,
         SessionOptionsRequest request,
         Func<string, OrtHardwareDeviceType, bool> isCandidate,
-        out string? failure)
+        out string? failure,
+        IReadOnlyDictionary<string, string>? providerOptions = null)
     {
+#if WINDOWS
+        WindowsMl.WindowsMlOnnxRuntimeNativeResolver.EnsureInitialized();
+#endif
         try
         {
             OrtEpDevice[] matches = OrtEnv.Instance().GetEpDevices()
@@ -594,7 +598,11 @@ internal static partial class OnnxExecutionSessionFactory
                 return false;
             }
 
-            options.AppendExecutionProvider(OrtEnv.Instance(), matches, null);
+            options.AppendExecutionProvider(
+                OrtEnv.Instance(),
+                matches,
+                providerOptions ?? WinMlCatalog.WinMlCatalogSessionOptionsExtensions.BuildDefaultProviderOptions(
+                    matches[0].EpName, matches[0].HardwareDevice.Type));
             failure = null;
             return true;
         }
