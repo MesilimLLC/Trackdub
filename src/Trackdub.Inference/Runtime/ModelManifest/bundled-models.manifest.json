@@ -3166,7 +3166,16 @@
         "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/vocab.json",
         "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/encoder_model.onnx",
         "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/decoder_model_merged.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "onnx-community/opus-mt-es-en",
@@ -3230,7 +3239,16 @@
         "vocab.json": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/vocab.json",
         "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/onnx/encoder_model.onnx",
         "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/onnx/decoder_model_merged.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "onnx-community/opus-mt-en-fr",
@@ -3294,7 +3312,16 @@
         "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/vocab.json",
         "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/encoder_model.onnx",
         "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/decoder_model_merged.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "onnx-community/opus-mt-en-de",
@@ -3358,7 +3385,16 @@
         "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/vocab.json",
         "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/encoder_model.onnx",
         "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/decoder_model_merged.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "onnx-community/opus-mt-en-it",
@@ -3422,7 +3458,16 @@
         "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-it/resolve/efcd4d12e64c03d18780e9dbd185965ab38933bc/vocab.json",
         "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-it/resolve/efcd4d12e64c03d18780e9dbd185965ab38933bc/onnx/encoder_model.onnx",
         "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-it/resolve/efcd4d12e64c03d18780e9dbd185965ab38933bc/onnx/decoder_model_merged.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "onnx-community/opus-mt-en-ROMANCE",
@@ -3510,7 +3555,16 @@
         "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-ROMANCE/resolve/90724f05814ec3708f3838f64b055cec4815690d/vocab.json",
         "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-ROMANCE/resolve/90724f05814ec3708f3838f64b055cec4815690d/onnx/encoder_model.onnx",
         "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-ROMANCE/resolve/90724f05814ec3708f3838f64b055cec4815690d/onnx/decoder_model_merged.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "Xenova/opus-mt-es-fr",
@@ -3574,7 +3628,16 @@
         "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/vocab.json",
         "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/encoder_model.onnx",
         "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/decoder_model_merged.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "Xenova/opus-mt-es-de",
@@ -3638,7 +3701,16 @@
         "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/vocab.json",
         "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/encoder_model.onnx",
         "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/decoder_model_merged.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "Xenova/opus-mt-es-it",
@@ -3702,7 +3774,16 @@
         "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/vocab.json",
         "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/encoder_model.onnx",
         "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/decoder_model_merged.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "microsoft/Phi-3.5-mini-instruct-onnx",
@@ -5002,6 +5083,15 @@
         {
           "alias": "default",
           "entry_path": "sepformer.onnx"
+        }
+      ],
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
         }
       ]
     },
