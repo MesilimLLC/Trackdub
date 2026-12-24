@@ -1,6 +1,8 @@
+using Trackdub.Composition.LipSynthesis;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Licensing;
+using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Settings;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -20,7 +22,8 @@ public sealed class RuntimeModelBootstrapService(
     TrackdubStoragePaths storagePaths,
     IApplicationLogger? logger = null,
     IModelHashVerifier? hashVerifier = null,
-    IRuntimePlanningPreferences? runtimePlanningPreferences = null)
+    IRuntimePlanningPreferences? runtimePlanningPreferences = null,
+    ILipSynthesisEngine? lipSynthesisEngine = null)
     : IRuntimeModelBootstrapService
 {
     private const string HushEngineFamily = "hush-dialogue";
@@ -38,6 +41,13 @@ public sealed class RuntimeModelBootstrapService(
         RuntimeModelRequest request,
         CancellationToken cancellationToken = default)
     {
+        if (request.Stage == RuntimeStage.LipSynthesis &&
+            lipSynthesisEngine is PreferredLipSynthesisEngine router &&
+            router.RunsOnMaxine(request.PreferredModelAlias))
+        {
+            return null;
+        }
+
         StageRuntimePlan plan = await PlanAsync(request, cancellationToken).ConfigureAwait(false);
         if (!TryResolveEntry(plan, out BundledModelManifestEntry? entry))
         {

@@ -48,6 +48,17 @@ internal sealed class PreferredLipSynthesisEngine : ILipSynthesisEngine, IStageR
         return engine.SynthesizeTurnAsync(request, cancellationToken);
     }
 
+    /// <summary>
+    /// True when the call would run on a local Maxine install, which brings its own models, so the
+    /// LatentSync bundle the runtime planner knows about is not needed.
+    /// </summary>
+    internal bool RunsOnMaxine(string? preferredModelAlias)
+    {
+        ILipSynthesisEngine engine = Select(preferredModelAlias);
+        return engine.IsAvailable &&
+            string.Equals(engine.ProviderId, NvidiaMaxineLipSynthesisEngine.ProviderIdValue, StringComparison.Ordinal);
+    }
+
     internal ILipSynthesisEngine Select(string? preferredModelAlias)
     {
         if (!string.IsNullOrWhiteSpace(preferredModelAlias))
