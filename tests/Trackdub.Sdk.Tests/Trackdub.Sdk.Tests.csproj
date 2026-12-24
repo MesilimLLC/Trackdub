@@ -35,6 +35,7 @@
 
   <ItemGroup>
     <Compile Include="..\Trackdub.TestDoubles\FakeFileFingerprintService.cs" Link="TestDoubles\FakeFileFingerprintService.cs" />
+    <Compile Include="..\Trackdub.TestDoubles\FakeHardwareCapabilities.cs" Link="TestDoubles\FakeHardwareCapabilities.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeMediaProbe.cs" Link="TestDoubles\FakeMediaProbe.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakePipelinePreFlightChecker.cs" Link="TestDoubles\FakePipelinePreFlightChecker.cs" />
     <Compile Include="..\Trackdub.TestDoubles\FakeStudioSettingsService.cs" Link="TestDoubles\FakeStudioSettingsService.cs" />

@@ -285,7 +285,9 @@ public static partial class CompositionRoot
                 runtimePlanningPreferences: sp.GetService<IRuntimePlanningPreferences>(),
                 cloudEgressConsentService: sp.GetRequiredService<CloudEgressConsentService>(),
                 modelRegistry: sp.GetRequiredService<BundledModelManifestRegistry>(),
-                lipSynthesisEngine: sp.GetService<ILipSynthesisEngine>()));
+                lipSynthesisEngine: sp.GetService<ILipSynthesisEngine>(),
+                faceDetector: sp.GetService<IFaceDetector>(),
+                faceLandmarkProvider: sp.GetService<IFaceLandmarkProvider>()));
         services.TryAddSingleton<IStageReadinessOrchestrator, StageReadinessOrchestrator>();
         services.TryAddScoped<IRuntimeModelBootstrapService, RuntimeModelBootstrapService>();
         services.TryAddScoped<RuntimeModelWorkflow>();

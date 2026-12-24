@@ -16,8 +16,9 @@ public static class HeadlessRuntimeModelSetup
         TextWriter writer = statusWriter ?? Console.Error;
 
         return new RuntimeModelSetupCallbacks(
+            // Nobody is present to stop the retries, so a failed download must end the setup.
             ResolveDecisionAsync: prompt => Task.FromResult(
-                prompt.Status.CanAutoDownload
+                prompt.Status.CanAutoDownload && !prompt.IsRetry
                     ? RuntimeModelSetupDecision.Download
                     : RuntimeModelSetupDecision.Cancel),
             PickImportFileAsync: () => Task.FromResult<string?>(null),
