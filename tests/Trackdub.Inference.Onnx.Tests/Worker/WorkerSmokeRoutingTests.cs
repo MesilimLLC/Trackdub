@@ -19,7 +19,7 @@ public sealed class WorkerSmokeRoutingTests
     public async Task Smoke_without_an_installed_worker_asks_for_it_only_for_Windows_qwen(
         RuntimeStage stage, string engineFamily, bool isWindowsHost, int expectedWorkerRequests)
     {
-        var worker = new UninstalledWorkerClient();
+        var worker = new StubWorkerClient();
         var tester = new OnnxExecutionProviderSmokeTester(worker, isWindowsHost);
 
         ExecutionProviderSmokeTestResult result = await tester.SmokeTestAsync(
@@ -35,11 +35,33 @@ public sealed class WorkerSmokeRoutingTests
             (result.Detail ?? string.Empty).Contains("inference worker is not installed", StringComparison.Ordinal));
     }
 
-    private sealed class UninstalledWorkerClient : IInferenceWorkerClient
+    [Theory]
+    [InlineData(RuntimeStage.Vad, "silero-vad")]
+    [InlineData(RuntimeStage.Diarization, "sortformer")]
+    [InlineData(RuntimeStage.Translation, "opus-mt")]
+    [InlineData(RuntimeStage.Tts, "qwen3-tts")]
+    [InlineData(RuntimeStage.Tts, "cosyvoice")]
+    public async Task Cuda_speech_smoke_uses_the_workers_matching_stage(RuntimeStage stage, string family)
+    {
+        var worker = new StubWorkerClient(isInstalled: true);
+        var tester = new OnnxExecutionProviderSmokeTester(worker, isWindowsHost: true);
+        var request = new ExecutionProviderSmokeTestRequest(
+            stage, "model-id", "model-alias", family, "default",
+            ExecutionProviderKind.Cuda, "/models", "/models/model.onnx");
+
+        ExecutionProviderSmokeTestResult result = await tester.SmokeTestAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.True(result.Passed);
+        Assert.Same(request, worker.SpeechSmokeRequest);
+    }
+
+    private sealed class StubWorkerClient(bool isInstalled = false) : IInferenceWorkerClient
     {
         public int Requests { get; private set; }
 
-        public bool IsInstalled => false;
+        public bool IsInstalled => isInstalled;
+
+        public ExecutionProviderSmokeTestRequest? SpeechSmokeRequest { get; private set; }
 
         public Task<WorkerHelloResult?> TryGetHelloAsync(CancellationToken cancellationToken) =>
             Task.FromResult<WorkerHelloResult?>(null);
@@ -72,6 +94,13 @@ public sealed class WorkerSmokeRoutingTests
         {
             Requests++;
             return new InvalidOperationException("The inference worker is not installed.");
+        }
+
+        public Task<ExecutionProviderSmokeTestResult> SmokeTestSpeechAnalysisAsync(
+            ExecutionProviderSmokeTestRequest request, CancellationToken cancellationToken)
+        {
+            SpeechSmokeRequest = request;
+            return Task.FromResult(new ExecutionProviderSmokeTestResult(true));
         }
     }
 }

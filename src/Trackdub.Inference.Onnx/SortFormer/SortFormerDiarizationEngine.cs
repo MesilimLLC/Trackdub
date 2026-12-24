@@ -3,6 +3,7 @@ using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Planning;
@@ -13,7 +14,8 @@ namespace Trackdub.Inference.Onnx.SortFormer;
 
 public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
     BenchmarkModelPathResolver modelPathResolver,
-    IRuntimePlanningPreferences? runtimePlanningPreferences = null)
+    IRuntimePlanningPreferences? runtimePlanningPreferences = null,
+    IInferenceWorkerClient? workerClient = null)
     : ISpeakerDiarizationEngineAdapter, IStageRuntimeExecutionReporter
 {
     public const string EngineFamilyName = "sortformer";
@@ -131,6 +133,15 @@ public sealed class SortFormerDiarizationEngine(IRuntimePlanner runtimePlanner,
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(request.SpeechRegions);
         EnsurePlanReady(plan, RuntimeStage.Diarization);
+
+        if (CudaSpeechWorkerRoutes.UseWorker(plan, workerClient))
+        {
+            var result = await workerClient!.RunSpeechAnalysisAsync<SpeakerDiarizationRequest, IReadOnlyList<DiarizedSpeakerTurn>>(
+                request with { NormalizedAudioPath = Path.GetFullPath(request.NormalizedAudioPath) },
+                plan, cancellationToken).ConfigureAwait(false);
+            LastExecutionSummary = result.ExecutionSummary;
+            return result.Result;
+        }
 
         string modelPath = ResolvePlannedModelPath(plan);
         ExecutionProviderKind provider = plan.ExecutionProvider!.Value;

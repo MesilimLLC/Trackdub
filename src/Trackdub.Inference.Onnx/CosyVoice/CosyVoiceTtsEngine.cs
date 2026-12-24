@@ -2,6 +2,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Audio;
 using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.CosyVoice;
@@ -12,7 +13,8 @@ namespace Trackdub.Inference.Onnx.CosyVoice;
 /// </summary>
 public sealed class CosyVoiceTtsEngine(
     IConsentService consentService,
-    BenchmarkModelPathResolver modelPathResolver)
+    BenchmarkModelPathResolver modelPathResolver,
+    IInferenceWorkerClient? workerClient = null)
     : ITtsEngineAdapter, IStageRuntimeExecutionReporter, IDisposable
 {
     public const string EngineFamilyName = "cosyvoice";
@@ -72,6 +74,15 @@ public sealed class CosyVoiceTtsEngine(
         }
 
         ThrowIfDisposed();
+        if (workerClient is InferenceWorkerClient client && CudaSpeechWorkerRoutes.UseWorker(plan, client))
+        {
+            TtsSynthesisResult result = await client.SynthesizeTtsAsync(request, plan, cancellationToken, voiceCloningAuthorized: true)
+                .ConfigureAwait(false);
+            LastExecutionSummary = new StageRuntimeExecutionSummary(
+                "cuda", result.Provider, plan.ModelId, plan.ModelAlias, plan.Variant, "Native CUDA inference worker.");
+            return result;
+        }
+
         await sessionGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {

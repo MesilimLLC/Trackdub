@@ -62,6 +62,17 @@ public interface IInferenceWorkerClient
     Task<WorkerSeparationSmokeResult> SmokeTestSeparationAsync(
         StageRuntimePlan plan,
         CancellationToken cancellationToken);
+
+    Task<WorkerSpeechAnalysisResult<TResult>> RunSpeechAnalysisAsync<TRequest, TResult>(
+        TRequest request,
+        StageRuntimePlan plan,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This inference worker client does not support speech analysis.");
+
+    Task<ExecutionProviderSmokeTestResult> SmokeTestSpeechAnalysisAsync(
+        ExecutionProviderSmokeTestRequest request,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This inference worker client does not support speech analysis.");
 }
 
 /// <summary>
@@ -181,6 +192,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         WorkerPlan workerPlan = WorkerPlan.From(plan);
         var segments = new List<TranslatedTextSegment>(request.Segments.Count);
         StageRuntimeExecutionSummary? executionSummary = null;
+        TranslationExecutionMetadata? translationMetadata = null;
         foreach (IReadOnlyList<TranslationInputSegment> chunk in ChunkSegments(request.Segments.OrderBy(static segment => segment.Index).ToList()))
         {
             WorkerTranslationResult partial = await SendRequestAsync<WorkerTranslationRequest, WorkerTranslationResult>(
@@ -189,14 +201,16 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                 cancellationToken).ConfigureAwait(false);
             if (partial.NotAttempted)
             {
-                return new WorkerTranslationResult([], partial.ExecutionSummary, NotAttempted: true, Detail: partial.Detail);
+                return new WorkerTranslationResult([], partial.ExecutionSummary, NotAttempted: true, Detail: partial.Detail,
+                    TranslationMetadata: partial.TranslationMetadata);
             }
 
             segments.AddRange(partial.Segments);
             executionSummary = partial.ExecutionSummary ?? executionSummary;
+            translationMetadata = partial.TranslationMetadata ?? translationMetadata;
         }
 
-        return new WorkerTranslationResult(segments, executionSummary);
+        return new WorkerTranslationResult(segments, executionSummary, TranslationMetadata: translationMetadata);
     }
 
     /// <summary>
@@ -255,18 +269,28 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         }
     }
 
-    public async Task<TtsSynthesisResult> SynthesizeTtsAsync(
+    public Task<TtsSynthesisResult> SynthesizeTtsAsync(
         TtsSynthesisRequest request,
         StageRuntimePlan plan,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        SynthesizeTtsAsync(request, plan, cancellationToken, voiceCloningAuthorized: false);
+
+    internal async Task<TtsSynthesisResult> SynthesizeTtsAsync(
+        TtsSynthesisRequest request,
+        StageRuntimePlan plan,
+        CancellationToken cancellationToken,
+        bool voiceCloningAuthorized)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(plan);
-        if (request.VoiceCloneReference is not null)
+        if (request.VoiceCloneReference is not null &&
+            (!voiceCloningAuthorized || plan.Stage != Domain.RuntimeStage.Tts ||
+             !CudaSpeechWorkerRoutes.Supports(plan.Stage, plan.EngineFamily)))
         {
-            throw new NotSupportedException("The inference worker does not run voice cloning.");
+            throw new NotSupportedException("The inference worker does not run voice cloning for this model.");
         }
 
+        VoiceCloneReference? voiceClone = request.VoiceCloneReference;
         WorkerMessage response = await SendAsync(
             InferenceWorkerProtocol.TtsSynthesize,
             InferenceWorkerProtocol.ToPayload(new WorkerTtsRequest(
@@ -276,7 +300,8 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                 request.Speed,
                 request.PhonemeOverride,
                 request.TargetDurationSeconds,
-                WorkerPlan.From(plan))),
+                WorkerPlan.From(plan),
+                voiceClone is null ? null : voiceClone with { ReferenceClipPath = Path.GetFullPath(voiceClone.ReferenceClipPath) })),
             cancellationToken).ConfigureAwait(false);
         // The worker process has no ambient capture of its own, so the host reports the
         // completion here: the result arrived, so the out-of-process inference completed.
@@ -343,6 +368,23 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             new WorkerSeparationSmokeRequest(WorkerPlan.From(plan)),
             cancellationToken);
     }
+
+    public Task<WorkerSpeechAnalysisResult<TResult>> RunSpeechAnalysisAsync<TRequest, TResult>(
+        TRequest request,
+        StageRuntimePlan plan,
+        CancellationToken cancellationToken) =>
+        SendRequestAsync<WorkerSpeechAnalysisRequest<TRequest>, WorkerSpeechAnalysisResult<TResult>>(
+            InferenceWorkerProtocol.SpeechAnalysis,
+            new WorkerSpeechAnalysisRequest<TRequest>(request, WorkerPlan.From(plan)),
+            cancellationToken);
+
+    public Task<ExecutionProviderSmokeTestResult> SmokeTestSpeechAnalysisAsync(
+        ExecutionProviderSmokeTestRequest request,
+        CancellationToken cancellationToken) =>
+        SendRequestAsync<ExecutionProviderSmokeTestRequest, ExecutionProviderSmokeTestResult>(
+            InferenceWorkerProtocol.SpeechAnalysisSmoke,
+            request,
+            cancellationToken);
 
     // The worker runs in its own working directory, so a relative path would name another file there.
     internal static StemSeparationRequest WithFullPaths(StemSeparationRequest request) =>

@@ -93,6 +93,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         CancellationToken cancellationToken) =>
         request.Stage switch
         {
+            _ when CudaSpeechWorkerRoutes.Supports(request.Stage, request.EngineFamily) =>
+                workerClient!.SmokeTestSpeechAnalysisAsync(request, cancellationToken),
             RuntimeStage.Translation when string.Equals(request.EngineFamily, "qwen-genai", StringComparison.OrdinalIgnoreCase) =>
                 SmokeTestQwenTranslationWorkerAsync(plan, request.NonEvictingWarmup, cancellationToken),
             RuntimeStage.Separation => SmokeTestSeparationWorkerAsync(plan, cancellationToken),

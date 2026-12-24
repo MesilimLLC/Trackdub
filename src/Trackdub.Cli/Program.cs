@@ -100,7 +100,7 @@ internal static class Program
                 + "). Soft prefer: the planner tries this EP first, then falls through when the "
                 + "engine family forbids it or smoke fails. TensorRT RTX session-init fallback applies only to supported TensorRT RTX failures. Auto lets the runtime "
                 + "planner choose. On Windows, use trt-rtx for NVIDIA TensorRT RTX "
-                + "(cuda is accepted as a compatibility alias for trt-rtx). "
+                + "(cuda selects native CUDA for models supported by the inference worker). "
                 + "Pass --require-execution-provider to hard-pin instead of soft-prefer.",
             Recursive = true,
             DefaultValueFactory = _ => "auto"
