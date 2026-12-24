@@ -1,0 +1,1 @@
+get wsl compacted to less than 1tb
