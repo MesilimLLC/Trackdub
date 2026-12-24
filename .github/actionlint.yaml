@@ -1,8 +1,3 @@
-self-hosted-runner:
-  labels:
-    - mac-runner
-    - ubuntu-latest-m
-    - windows-latest-l
 paths:
   .github/workflows/claude.yml:
     ignore:
