@@ -1,0 +1,119 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAM2Q9858TTT9YSTV8YCNCWC",
+  "session_id": "1200bc91-8071-4d0e-b2be-b02f14b4809c",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-24T13:09:30.31594Z",
+  "branch": "fix/gpu-reservation-directml-trt-rtx",
+  "checkpoints_count": 5,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/Pool/GenAiModelPool.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.Admission.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.ExternalReservations.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/CudaPrimaryDeviceResolver.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/Pool/CudaPrimaryDeviceAdmissionTests.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "33ff45de9c15",
+  "checkpoint_transcript_start": 1431,
+  "transcript_lines_at_start": 1431,
+  "compact_transcript_start": 90,
+  "token_usage": {
+    "input_tokens": 74,
+    "cache_creation_tokens": 258335,
+    "cache_read_tokens": 11956266,
+    "output_tokens": 25182,
+    "api_call_count": 34
+  },
+  "session_token_usage": {
+    "input_tokens": 228,
+    "cache_creation_tokens": 958865,
+    "cache_read_tokens": 34218682,
+    "output_tokens": 110057,
+    "api_call_count": 105
+  },
+  "redaction": {
+    "replacements": 171,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 97,
+      "credentialed_uri": 0,
+      "entropy": 117,
+      "key_context": 3,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01BTABgHSk7G5PcoGGS6pHV8",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:test-driven-development"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "3d8d6738b7b4",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 82,
+        "end": 83,
+        "entry_ids": [
+          "08b7e602-fb7d-4477-bfe7-c47d726fdd17"
+        ],
+        "tool_use_id": "toolu_01BTABgHSk7G5PcoGGS6pHV8"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01BTABgHSk7G5PcoGGS6pHV8"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:test-driven-development",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01XaaheYebfu3m8WPzaLuBM2",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "githits-mcp"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "3d8d6738b7b4",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 303,
+        "end": 304,
+        "entry_ids": [
+          "b970d96d-6ec6-45e9-a7dd-300fcd99aec1"
+        ],
+        "tool_use_id": "toolu_01XaaheYebfu3m8WPzaLuBM2"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01XaaheYebfu3m8WPzaLuBM2"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: githits-mcp",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 5
+  }
+}
