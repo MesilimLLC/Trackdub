@@ -1466,6 +1466,7 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
 - `dotnet format --verify-no-changes` clean for every project in the diff (per `AGENTS.md` §Quality).
 - Unit tests run via `dotnet test tests/<Project> --no-restore --max-parallel-test-modules 1 --filter "<FullyQualifiedName>"`.
 - Headless smoke runs via `$env:TRACKDUB_SMOKE_TIMEOUT_SECONDS=600; dotnet test tests/Trackdub.Sdk.Tests --no-restore --max-parallel-test-modules 1 --filter "FullyQualifiedName~HeadlessPipelineSmoke"` (only when a fixture + downloaded models exist on the agent).
+- `dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror` clean (produces the Release binaries the no-build gate below consumes).
 - `dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1` is the final CI-equivalent gate. Failure there blocks the PR.
 
 ### 11.2 Main spec body — `TransientFailureKind` + bus + retry helper (§4.1–4.4)
@@ -1491,7 +1492,8 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
   - `RunStageWithTransientRetry_bubbles_non_transient_exception_unchanged`
 - Fixtures: a deterministic `FakeTransientStage` (defined under `tests/Trackdub.TestDoubles/FakeTransientStage.cs` per `AGENTS.md` §Test doubles policy) that throws a controllable exception by attempt number, plus an `OperationCanceledExceptionSource` for cancel tests. Both injected through constructor parameters so production code stays untouched.
 - `dotnet test tests/Trackdub.Domain.Tests --no-restore --filter "FullyQualifiedName~TransientFailureKind"` must be 100% green.
-- `dotnet test tests/Trackdub.Application.Tests --no-restore --filter "FullyQualifiedName~PipelineTransient"` must cover `TransientFaultBus` + `StageRunWithTransientRetry` + any orchestration chokepoint tests.
+- `dotnet test tests/Trackdub.Application.Tests --no-restore --filter "FullyQualifiedName~PipelineTransient"` must cover `TransientFaultBus` + any orchestration chokepoint tests.
+- `dotnet test tests/Trackdub.Application.Tests --no-restore --filter "FullyQualifiedName~RunStageWithTransientRetry"` must cover `StageRunWithTransientRetry`.
 - TFM coverage: tests live in projects whose `<TargetFramework>` does not include `net11.0-windows10.0.19041.0`. Verify via `dotnet build tests/Trackdub.Application.Tests --no-restore`.
 
 ### 11.3 Reader surfaces (§4.5)
