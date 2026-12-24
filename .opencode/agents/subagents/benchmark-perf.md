@@ -126,7 +126,7 @@ permission:
   <stage id="4" name="RunCurrent">
     <action>Execute the controlled run and collect the report.</action>
     <process>
-      <step>Per-stage timing: `dotnet run --project src/Trackdub.Benchmarks.DevHost -c Release -f net10.0-windows10.0.19041.0 --no-build -- controlled <fixture> --output <dir> --sha256 <hash> --stage <stage> --mode <mode> [--provider <p>] [--reuse-engine-cache] [--source-language en]`</step>
+      <step>Per-stage timing: `dotnet run --project src/Trackdub.Benchmarks.DevHost -c Release -f net11.0-windows10.0.19041.0 --no-build -- controlled <fixture> --output <dir> --sha256 <hash> --stage <stage> --mode <mode> [--provider <p>] [--reuse-engine-cache] [--source-language en]`</step>
       <step>Stage matrix: same command with `controlled-matrix <fixture> --output <dir> --stages vad,diarization,asr,translation,tts,export`, plus `--model asr=whisper-small,tts=kokoro` for per-stage pins. With no `--stages`, the canonical extended catalog runs. One matrix report contains the individual `BenchmarkEvidenceReport` objects.</step>
       <step>Convenience wrappers: `tools/bench-per-stage.ps1` for the per-stage matrix (CPU-pinned, both modes, CSV out) and `tools/bench-smoke-verdict-ab.ps1` for the smoke-verdict A-B. Use them instead of hand-rolling loops.</step>
       <step>Launch each sample as a separate process for `fresh-process` mode. Reusing one host across samples invalidates fresh-process semantics.</step>

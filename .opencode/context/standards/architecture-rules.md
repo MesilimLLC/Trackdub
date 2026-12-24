@@ -48,7 +48,7 @@ Full graph and per-project table: `context/domain/architecture.md`. The enforcea
 | Project | Rule |
 |---|---|
 | `Domain` | zero project references. No Avalonia, SQLite, FFmpeg, Windows ML, ONNX Runtime, machine-local paths, or cloud providers |
-| `Licensing` | zero project references, BCL-only crypto (`System.Security.Cryptography`), single-target `net10.0` — asserted by `LicensingIsolationTests` |
+| `Licensing` | zero project references, BCL-only crypto (`System.Security.Cryptography`), single-target `net11.0` — asserted by `LicensingIsolationTests` |
 | `Analyzers`, `OnnxRuntime.Dnnl.Native` | zero project references |
 | `Contracts` | `Domain` and nothing else (ADR-0011) |
 | `Inference` | `Contracts`, `Domain`. Never `Application`. Never constructs a session |
@@ -79,7 +79,7 @@ Python, Conda, Docker, and the CUDA Toolkit may never become requirements for so
 
 ## Rule 6 — cross-platform is required
 
-Portable .NET 10 APIs by default. Windows-specific surface needs an explicit Windows leg or a guarded seam with a real fallback. CI builds and tests Windows, Linux, and macOS.
+Portable .NET 11 APIs by default. Windows-specific surface needs an explicit Windows leg or a guarded seam with a real fallback. CI builds and tests Windows, Linux, and macOS.
 
 ## Boundary violation catalogue
 
@@ -99,8 +99,8 @@ Portable .NET 10 APIs by default. Windows-specific surface needs an explicit Win
 | DNNL flavor crossing | DNNL copy targets running outside the DNNL flavor, or WinML/GPU targets running inside it | `CompositionOnlyCopiesDnnlNativeAssetsForDnnlRuntimeFlavor`, `DnnlFlavorStripsStockOrtRuntimeAssetsFromPackageReferences` | gate every asset target on `TrackdubOrtRuntimeFlavor` |
 | Missing RID assets | absent `runtimes/{win-x64,linux-x64,osx-x64}/native` or the provenance template in the DNNL package | `DnnlNativePackageDeclaresInitialRidAssetsAndChecksumProvenance` | populate the package; provenance template must carry `sha256` and `onnxruntime_version` |
 | Arm64 DNNL build | running `Build-OnnxRuntimeDnnlNativePackage.ps1` on a non-x64 host | `DnnlNativePackageScriptRejectsArm64Hosts` | build x64 assets on an x64 machine |
-| Dropped portable RID graph | a required `net10.0/{rid}` entry missing from a lock file | `OnnxLockFilePreservesPortableRuntimeIdentifierGraphs` (Windows-only) | `dotnet restore Trackdub.slnx --force-evaluate -m:1` on Windows |
-| Licensing coupling | a `ProjectReference` or a crypto package in `Trackdub.Licensing`, or multi-targeting | `LicensingIsolationTests` | keep it standalone, BCL-only, `net10.0` |
+| Dropped portable RID graph | a required `net11.0/{rid}` entry missing from a lock file | `OnnxLockFilePreservesPortableRuntimeIdentifierGraphs` (Windows-only) | `dotnet restore Trackdub.slnx --force-evaluate -m:1` on Windows |
+| Licensing coupling | a `ProjectReference` or a crypto package in `Trackdub.Licensing`, or multi-targeting | `LicensingIsolationTests` | keep it standalone, BCL-only, `net11.0` |
 | Stacked PRs dropped from CI | a `branches:` filter on a `pull_request:` trigger | `WorkflowTriggerTests` | remove the filter (a `paths:` filter is fine) |
 | Hand-merged lock file | conflict markers or a lock diff no restore reproduces | `git diff --check "$BASE_REF"...HEAD -- '*packages.lock.json'` plus `git diff --check HEAD -- '*packages.lock.json'` + reproducibility | take a side, then `dotnet restore Trackdub.slnx --force-evaluate -m:1` |
 | New `Path.Combine` sites | `RS0030` count grows in touched files | `grep -c "Path\.Combine"` (warning-only by design) | use `Path.Join` |

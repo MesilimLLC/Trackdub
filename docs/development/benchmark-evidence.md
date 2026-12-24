@@ -5,7 +5,7 @@ The benchmark backend stores versioned, path-free JSON reports under the local T
 Run the developer host from a new process for each fresh-process sample:
 
 ```powershell
-dotnet run --project src/Trackdub.Benchmarks.DevHost -c Release -f net10.0-windows10.0.19041.0 -- controlled <fixture> --output <local-run-directory> --sha256 <fixture-sha256> --stage asr --provider Cpu --mode fresh-process
+dotnet run --project src/Trackdub.Benchmarks.DevHost -c Release -f net11.0-windows10.0.19041.0 -- controlled <fixture> --output <local-run-directory> --sha256 <fixture-sha256> --stage asr --provider Cpu --mode fresh-process
 ```
 
 `--reuse-engine-cache` distinguishes a new process with a compatible existing engine cache from the default new isolated engine cache. `--mode warm-host` times a rerun after warmup in one host. `--mode artifact-resume` primes artifacts, then times a resume attempt. A resume can legitimately skip with `EXISTING_ARTIFACTS_VALID`; that is not a speed sample. `--stage` may be omitted to attempt the full dubbing pipeline. Stage values come from `DubbingPipelineStages.ExtendedStageOrder`, such as `asr` and `audio-preparation`.
@@ -24,7 +24,7 @@ Use the matrix command when the goal is a comparable timing row for each
 pipeline stage rather than a single full-pipeline result:
 
 ```powershell
-dotnet run --project src/Trackdub.Benchmarks.DevHost -c Release -f net10.0-windows10.0.19041.0 -- controlled-matrix <fixture> --output <matrix-directory> --stages vad,diarization,asr,translation,tts,export
+dotnet run --project src/Trackdub.Benchmarks.DevHost -c Release -f net11.0-windows10.0.19041.0 -- controlled-matrix <fixture> --output <matrix-directory> --stages vad,diarization,asr,translation,tts,export
 ```
 
 With no `--stages`, `controlled-matrix` runs the canonical extended stage

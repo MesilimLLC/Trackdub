@@ -76,7 +76,7 @@ git diff --check HEAD -- '*packages.lock.json'
   git checkout --theirs -- <path>/packages.lock.json
   dotnet restore Trackdub.slnx --force-evaluate -m:1
   ```
-- Portable RID restore graphs must remain intact: `net10.0/{win-x64,win-arm64,linux-x64,linux-arm64,osx-x64,osx-arm64}` in `Trackdub.Contracts`, `Trackdub.Domain`, `Trackdub.Inference`; plus the `net10.0-windows10.0.19041` graphs for `Trackdub.Inference.Onnx`.
+- Portable RID restore graphs must remain intact: `net11.0/{win-x64,win-arm64,linux-x64,linux-arm64,osx-x64,osx-arm64}` in `Trackdub.Contracts`, `Trackdub.Domain`, `Trackdub.Inference`; plus the `net11.0-windows10.0.19041` graphs for `Trackdub.Inference.Onnx`.
 
 ### Gate 6 — required CI checks outside the build and test jobs
 
@@ -85,7 +85,7 @@ Run every check below, regardless of the changed files:
 1. `dotnet format Trackdub.slnx --verify-no-changes`; with a base ref, use `--include` for the union of committed and worktree changed `*.cs` paths. Without a base ref, format the full solution and report committed-branch checks as `NOT VERIFIED`.
 2. `python3 scripts/ci/check-repository-boundary.py`
 3. `python3 scripts/ci/check-audit-mirrors.py`
-4. `dotnet build src/Trackdub.Benchmarks.DevHost -c Release --no-restore -f net10.0 -m:1`, then `python3 scripts/ci/check_controlled_matrix_cpu_budget.py`
+4. `dotnet build src/Trackdub.Benchmarks.DevHost -c Release --no-restore -f net11.0 -m:1`, then `python3 scripts/ci/check_controlled_matrix_cpu_budget.py`
 
 The Windows, Linux, and macOS CI matrix is not proven by a single-host run. Report any platform without CI evidence as `NOT VERIFIED`.
 

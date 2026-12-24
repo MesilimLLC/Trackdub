@@ -119,7 +119,7 @@ Do NOT use for:
   2. Add the stage to the runtime stage enumeration so readiness and snapshot selection can include it.
   3. If the stage is warmable or resumable, integrate with `IStageReadinessOrchestrator` / `IStageWarmupCoordinator` and the artifact-resume evaluator; do not fork the readiness path.
   4. Keep `src/Trackdub.Sdk` → Application, Composition, Licensing and `src/Trackdub.Cli` → Sdk intact.
-- **Exit criteria**: `dotnet test tests/Trackdub.Composition.Tests --no-restore --max-parallel-test-modules 1` green; `dotnet run --project src/Trackdub.Cli --framework net10.0 -- --help` runs clean and lists the stage.
+- **Exit criteria**: `dotnet test tests/Trackdub.Composition.Tests --no-restore --max-parallel-test-modules 1` green; `dotnet run --project src/Trackdub.Cli --framework net11.0 -- --help` runs clean and lists the stage.
 - **Failure handling**: DI resolution failure, duplicate registration, or CLI not listing the stage → `core-diagnostics`.
 
 ### Stage 7 - Tests
@@ -141,7 +141,7 @@ Do NOT use for:
 - **Actor**: subagent `pipeline-inference`
 - **Context to load**: `.opencode/context/processes/adding-pipeline-stage.md`, `.opencode/context/templates/evidence-report.md`
 - **Actions**:
-  1. Run the stage end to end on the fixture. Verify the exact command surface with `dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0 -- --help`.
+  1. Run the stage end to end on the fixture. Verify the exact command surface with `dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0 -- --help`.
   2. Drive the pipeline so the stage is genuinely selected, not merely registered.
   3. Capture the produced artifact and its path. Confirm the artifact is a real, non-empty output — not a placeholder.
   4. Capture `ActualProvider` and `ActualModel` from the benchmark report (`Stages[].ActualProvider`, `Stages[].ActualModel`); report what actually executed, not what was configured.
@@ -254,7 +254,7 @@ Record under `.opencode/context/templates/evidence-report.md`:
 - [ ] Success, disabled/skipped, missing-prerequisite, and failure paths all tested.
 - [ ] Original artifacts preserved on skip/failure with explicit reasons.
 - [ ] Stage registered in `CompositionRoot.AddTrackdub` and the stage enumeration.
-- [ ] CLI lists the stage: `dotnet run --project src/Trackdub.Cli --framework net10.0 -- --help`.
+- [ ] CLI lists the stage: `dotnet run --project src/Trackdub.Cli --framework net11.0 -- --help`.
 - [ ] Execution proof captured with real artifact, `actualProvider`, `actualModel`.
 - [ ] `validateRuntime` semantics respected — no Ready presented as Verified; Release build passes `-warnaserror` with the full Release test suite green.
 - [ ] No new `Path.Combine` in changed lines; docs updated; no external issue tracker touched unless explicitly requested by the user; no Done claim without proof.

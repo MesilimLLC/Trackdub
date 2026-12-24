@@ -177,7 +177,7 @@ If a step was narrowed to one test project, the report must say verbatim that th
 A green build is not a working stage. To claim the stage works, produce execution evidence via `@benchmark-perf` (`controlled-matrix` per-stage run, or the CLI stage runner):
 
 ```bash
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0 -- controlled-matrix <fixture> --output <dir>
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0 -- controlled-matrix <fixture> --output <dir>
 ```
 
 Then walk the readiness ladder rung by rung in the report: manifest entry → license/commercial decision → download + checksum → hardware provider → stage enabled → stage ran → output usable. Anything not proven is `NOT VERIFIED`.
@@ -215,4 +215,4 @@ Then walk the readiness ladder rung by rung in the report: manifest entry → li
 | **New `Path.Combine` call sites** | RS0030 warning count grows | use `Path.Join` |
 | **Assuming the stage is registered in the runner** | the stage never executes in a headless run | add it to `DefaultStageOrder` / `ExtendedStageOrder` as appropriate |
 | **Swapping the execution provider silently** | a "GPU" claim that ran on CPU | set `RequirePreferredExecutionProvider` for a hard pin, and report the EP actually used |
-| **Skipping cross-platform legs** | works on Windows, fails on the CI Linux/macOS legs | portable .NET 10 APIs by default; multi-target only with a stated reason |
+| **Skipping cross-platform legs** | works on Windows, fails on the CI Linux/macOS legs | portable .NET 11 APIs by default; multi-target only with a stated reason |

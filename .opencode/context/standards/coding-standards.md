@@ -31,7 +31,7 @@ Both directions of the async rule matter: no `Async` on a synchronous method, no
 `Directory.Build.props` sets:
 
 ```xml
-<TargetFramework>net10.0</TargetFramework>
+<TargetFramework>net11.0</TargetFramework>
 <Nullable>enable</Nullable>
 <ImplicitUsings>enable</ImplicitUsings>
 <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
@@ -69,7 +69,7 @@ To add a ban, append a line to `BannedSymbols.txt` in the same format. Verify th
 
 ## Cross-platform portability
 
-Cross-platform is a requirement, not a preference. Portable .NET 10 APIs by default (`net10.0`). Extended operations: `docs/operations/cloud-operations.md`.
+Cross-platform is a requirement, not a preference. Portable .NET 11 APIs by default (`net11.0`). Extended operations: `docs/operations/cloud-operations.md`.
 
 - Windows-specific APIs need an explicit Windows leg or a guarded seam with a real fallback. `EnableWindowsTargeting` lets the Windows legs *build* everywhere; it does not make them *run* everywhere.
 - CI builds and tests on Windows, Linux, and macOS (`ci.yml` jobs `build-windows`, `build-linux`, `build-macos`). A Windows-only change that breaks a Linux or macOS leg is a regression.

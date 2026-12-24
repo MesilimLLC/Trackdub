@@ -33,9 +33,9 @@ Stub marker: `#TODO(phase-5-catalog-ep)` in code; reference this doc and [ADR-00
 Windows TFM:
 
 ```powershell
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --help
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model <model-id> --provider dml
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --model <model-id> --windows-ml-device-policy PreferNpu
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --help
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --provider dml
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --windows-ml-device-policy prefer-npu
 ```
 
 For TRT RTX smoke commands, use the plugin doc instead of this catalog checklist.
@@ -57,7 +57,7 @@ The Snapdragon box is `win-arm64`. Build or publish with `-r win-arm64` so the W
 3. **Benchmark through Trackdub's QNN route.**
 
    ```powershell
-   dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -r win-arm64 -- --model <model-id> --provider qnn
+   dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -r win-arm64 -- --model <model-id> --provider qnn
    ```
 
    `--provider qnn` is an explicit route (`CreateQnnSession` → `AppendQnnOrFallback`) and fails rather than silently falling back to CPU when QNN is not visible to ONNX Runtime. The benchmark host does not download the EP; run step 2 first.

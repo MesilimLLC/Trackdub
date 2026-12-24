@@ -23,7 +23,7 @@ Historical plans are evidence, not binding implementation truth. When a historic
 
 ## Product spine
 
-Trackdub is a cross-platform, local-first AI dubbing workstation for Windows, macOS, and Linux. The active desktop shell is **Avalonia** (`Trackdub.App.Avalonia`), multi-targeting portable `net10.0` and Windows WinML/DirectML legs. The desired product spine is:
+Trackdub is a cross-platform, local-first AI dubbing workstation for Windows, macOS, and Linux. The active desktop shell is **Avalonia** (`Trackdub.App.Avalonia`), multi-targeting portable `net11.0` and Windows WinML/DirectML legs. The desired product spine is:
 
 ```text
 media ingest
@@ -485,7 +485,7 @@ This is product polish and distribution readiness. It should come after the core
 
 Status: **in progress** — Avalonia is the active shell on Windows, macOS, and Linux.
 
-Goal: keep both portable (`net10.0`) and Windows WinML/DirectML target legs healthy while preserving honest readiness per platform.
+Goal: keep both portable (`net11.0`) and Windows WinML/DirectML target legs healthy while preserving honest readiness per platform.
 
 Remaining work: parity audits for playback, inference EP registration, and shell UX; avoid reintroducing WinUI-only paths. Backend boundaries should continue to avoid unnecessary platform-specific UI leakage.
 

@@ -27,7 +27,7 @@ $fix  = "$env:LOCALAPPDATA\Trackdub\benchmark-fixtures\baseline-v1\short.mp4"
 $sha  = "c4640c3f8062b4d928eeef25c52f845f4867c10f26aeb4f5d5ce6be1c295bd85"
 
 foreach ($model in @("whisper-small","qwen3-asr-0.6b","qwen3-asr-1.7b")) {
-  dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0 --no-build -- `
+  dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0 --no-build -- `
     controlled $fix --output "$root\$model" --mode fresh-process --reuse-engine-cache `
     --language es --source-language en --model $model --stage asr --sha256 $sha
 }
