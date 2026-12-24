@@ -1,0 +1,13 @@
+Background (from the session that started this one):
+Trackdub core (MesilimLLC/Trackdub) now targets net11.0 and net11.0-windows10.0.19041.0, but many docs and agent instruction files still tell people to run dotnet commands with net10.0, which fails. A reviewer flagged one such line on PR 846, a docs PR about TensorRT RTX; that PR deliberately leaves them all for this sweep.
+
+Task:
+In the Trackdub core repository, update stale target frameworks in runnable commands and current guidance from `net10.0` to `net11.0` (keep the `-windows10.0.19041.0` suffix where present).
+
+Find them with `git grep -n 'net10\.0'`. Files with stale `-f`/`--framework` flags as of 2026-12-24: `.claude/skills/trackdub-media-cleanup/SKILL.md`, `.opencode/` (agents, commands, context, workflows), `docs/development/benchmark-evidence.md`, `docs/operations/snapsoft-poc-validation.md`, `docs/reference/` (`profiling-report.md`, `reference.md`, `windows-ml-phase-4-closeout.md`, `windows-ml-phase-5-catalog-eps.md`), `src/Trackdub.Benchmarks/README.md`, `tests/Trackdub.Inference.Onnx.Tests/Fixtures/Mel/README.md`, `tools/quality-baseline/README.md`. `.opencode` files also state `net10.0` as the project's TargetFramework.
+
+Check each value against the project's actual `TargetFramework(s)`. Do not rewrite dated records of what was measured or run (audits, handoffs, plans, `docs/archive`, evidence sections in profiling and benchmark docs).
+
+Done: no runnable command or current-state statement still names `net10.0`, committed on a new branch from `main`, with a PR. PR 846 also edits `docs/reference/reference.md`; take `main` as it is and merge it in if 846 lands first.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_e054c994-a74f-4da3-b348-6a3f8ea5912f

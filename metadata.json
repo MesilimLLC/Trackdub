@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAM0HZC69F5W39E173FY8SYF",
   "strategy": "manual-commit",
   "branch": "docs/net11-target-framework-sweep",
-  "checkpoints_count": 2,
+  "checkpoints_count": 3,
   "files_touched": [
     "docs/decisions/ADR-0002-windows-ml-provider-strategy.md",
     "docs/development/benchmark-evidence.md",
@@ -34,25 +34,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 46,
-    "cache_creation_tokens": 366247,
-    "cache_read_tokens": 5374011,
-    "output_tokens": 20866,
-    "api_call_count": 20
+    "input_tokens": 64,
+    "cache_creation_tokens": 626802,
+    "cache_read_tokens": 7228658,
+    "output_tokens": 32210,
+    "api_call_count": 28
   },
   "redaction": {
-    "replacements": 26,
+    "replacements": 30,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 21,
       "credentialed_uri": 0,
-      "entropy": 4,
-      "key_context": 1,
+      "entropy": 57,
+      "key_context": 2,
       "provider_token": 0,
       "shell_stdin": 0
     }
