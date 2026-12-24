@@ -1,0 +1,27 @@
+Background (from the session that started this one):
+Core recently replaced the non-commercial InsightFace face models with MediaPipe BlazeFace and Face Landmarker for lip synthesis. The private desktop app repository, Trackdub-gated, pins core as a submodule; its open PRs 239 and 244 move that pin to versions with the new models. Existing installs have the old face models cached but not the new ones, which is how a reviewer on PR 239 spotted this. The fix belongs in core, and Trackdub-gated picks it up by a later pin update. Repository rules: stage files by name, comments only for a non-obvious why, no force-push, never merge.
+
+Task:
+Fix a gap in the core repository (MesilimLLC/Trackdub): when the main LatentSync model is installed but the MediaPipe face models are not, lip synthesis skips every turn and the user is never offered the download.
+
+What the code shows (found by reading, not yet reproduced; confirm with a failing test first):
+- `src/Trackdub.Application/Dubbing/DubbingPipelineEngine.ReadinessPreFlight.cs`, `RunPreFlightWithReadinessServiceAsync`: calls `ProvisionAndReevaluateAsync` only if some stage is `ReadinessState.DownloadRequired`.
+- `src/Trackdub.Application/Transcripts/RuntimeModelSetupCoordinator.cs`, `EnsurePipelineModelsAvailableAsync`: this is what fetches `LipSynthesisModelRequirements.CompanionManifestAliases`, but it is only reached through that gate.
+- `src/Trackdub.Composition/Pipeline/PipelineReadinessService.cs`: readiness for `RuntimeStage.LipSynthesis` does not look at the companion models, so the stage reports ready. The desktop app also only provisions a stage from its options when its row is blocking.
+- `src/Trackdub.Application/LipSynthesis/LipSynthesisStageHandler.cs`: then skips all turns with "The face detection or face landmark model is not installed."
+
+Preferred direction: make lip synthesis readiness report `DownloadRequired` when a companion is missing, so both the full run and the desktop stage options offer it. Check that provisioning and re-evaluation then work when only companions are missing and that readiness caching does not keep a stale result. Keep the NVIDIA Maxine path unaffected: it does not need these models. Check that declining the download behaves sensibly and does not loop.
+
+Done means: tests that fail before and pass after for companions missing with the main model installed, companions present, and Maxine selected; relevant core suites pass on `net11.0` and `net11.0-windows10.0.19041.0`; work on a new branch, committed. Ask the user before pushing or opening a PR. Do not touch Trackdub-gated.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_32edf692-be2c-4ce6-806c-1c64b225efb1
+
+---
+
+<task-notification>
+<task-id>bmpnfjkxi</task-id>
+<tool-use-id>toolu_018u9AkLJD2k6bGNbxC675wS</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\56754e8275c3a4c6\9b3c2069-6f78-4229-b4aa-867af15337fe\tasks\bmpnfjkxi.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full relevant suites, three at a time" completed (exit code 0)</summary>
+</task-notification>

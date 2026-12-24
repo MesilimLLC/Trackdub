@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAMT3SSHCFDB933YRZ9J09Q0",
   "strategy": "manual-commit",
   "branch": "fix/lip-synthesis-companion-readiness",
-  "checkpoints_count": 1,
+  "checkpoints_count": 2,
   "files_touched": [
     "src/Trackdub.Application/Transcripts/HeadlessRuntimeModelSetup.cs",
     "src/Trackdub.Composition/CompositionRoot.Application.cs",
@@ -20,17 +20,31 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 66,
+    "cache_creation_tokens": 577153,
+    "cache_read_tokens": 8063518,
+    "output_tokens": 36433,
+    "api_call_count": 32
+  },
   "redaction": {
-    "replacements": 0,
+    "replacements": 157,
     "layers": {
-      "betterleaks": 0,
+      "betterleaks": 2,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 0,
+      "credential_value": 147,
       "credentialed_uri": 0,
-      "entropy": 0,
+      "entropy": 64,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
