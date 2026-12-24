@@ -1,0 +1,17 @@
+Background (from the session that started this one):
+Found while addressing review comments on PR #835, which mirrors models to Trackdub's R2 storage. The InsightFace mirrors were removed there, but the same entries on main already claim MIT and commercial use, so commercial-safe mode may allow non-commercial weights today.
+
+Task:
+In the Trackdub core repository (MesilimLLC/Trackdub), the bundled model manifest labels two InsightFace models as MIT and commercially usable, which upstream contradicts. Correct this.
+
+Files: `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`, entries `InsightFace/scrfd-500m` and `InsightFace/2d106det` (both set `license: MIT`, `commercial_allowed: true`, `redistribution_allowed: true`, `commercial_use_verified: true`, with audit notes calling the weights MIT). Policy: `docs/legal/MODEL_LICENSE_POLICY.md`. Also check `THIRD_PARTY_NOTICES.md` and any other place that repeats the claim.
+
+Evidence to verify first: the deepinsight/insightface `README.md` "License" section says the code is MIT but the training data and the models trained with it are for non-commercial research only, whether downloaded manually or automatically; `model_zoo/README.md` and `python-package/README.md` say the same. Both entries take their weights from the v0.7 `buffalo_s.zip` release, re-hosted at Hugging Face `tonythethompson/insightface-buffalo-s-onnx`.
+
+Also find which features depend on these two models (face detection and landmarks, used around lip sync) and what commercial-safe mode does with them once the flags are corrected. Report that behaviour change to the user before choosing between correcting the flags only, gating the feature, or swapping to commercially licensed detectors. Do not delete anything from the R2 bucket or the Hugging Face repo; report that both still host the weights.
+
+PR #835 may already be changing this manifest (it removes the R2 mirror from these two entries), so base the work on the latest `origin/main` and expect to merge it. Work on a new branch, run the manifest validators in `tools/ci/` and the Inference and Composition tests, and open a PR.
+
+Done: the manifest and docs state the real licence terms, commercial-safe behaviour is correct and covered by a test, and the PR describes the user-visible effect.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_e054c994-a74f-4da3-b348-6a3f8ea5912f
