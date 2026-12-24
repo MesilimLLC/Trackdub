@@ -4,7 +4,7 @@ Detailed operational facts and environment-specific instructions for Trackdub pu
 
 ## Cloud & Headless Environment
 - The primary entrypoint is the headless CLI (`src/Trackdub.Cli`). The only long-running service in this repository is the CPU job API (`src/Trackdub.Api`), which belongs to the AWS-only job stack outside the SnapSoft POC scope.
-- Always pass `-m:1` to `dotnet restore`, `dotnet build`, and `dotnet test`.
+- Always pass `-m:1` to `dotnet restore` and `dotnet build`. `dotnet test` rejects it; pass `--max-parallel-test-modules 1` there.
 - NuGet feeds: `nuget.org` and Azure Artifacts `dotnet-libraries` feed (for `Microsoft.ML.Tokenizers` 3.x preview).
 - Verification gate: `dotnet format Trackdub.slnx --verify-no-changes`.
 - Media stages require FFmpeg/ffprobe; verify with `dotnet run --project src/Trackdub.Cli -- doctor`.

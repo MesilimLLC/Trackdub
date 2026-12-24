@@ -100,11 +100,11 @@ Net effect: a transient cancel or download-retry storm looks identical to a real
 
 ## 5. Acceptance criteria
 
-- `dotnet build Trackdub.sln -m:1 -p:Platform=x64 --no-restore` clean (Trackdub.Avalonia multi-target + Windows-only test TFM allowed).
-- `dotnet test tests/Trackdub.Application.Tests --no-restore -m:1 --filter "FullyQualifiedName~PipelineTransient"` 100% green.
-- `dotnet test tests/Trackdub.Sdk.Tests --no-restore -m:1 --filter "FullyQualifiedName~PipelineTransient"` 100% green.
-- `dotnet test tests/Trackdub.Worker.Tests --no-restore -m:1 --filter "FullyQualifiedName~PipelineTransient"` 100% green.
-- `dotnet test tests/Trackdub.Cli.Tests --no-restore -m:1 --filter "FullyQualifiedName~Transient"` 100% green.
+- `dotnet build Trackdub.slnx -m:1 --no-restore` clean (Trackdub.Avalonia multi-target + Windows-only test TFM allowed).
+- `dotnet test tests/Trackdub.Application.Tests --no-restore --filter "FullyQualifiedName~PipelineTransient"` 100% green.
+- `dotnet test tests/Trackdub.Sdk.Tests --no-restore --max-parallel-test-modules 1 --filter "FullyQualifiedName~PipelineTransient"` 100% green.
+- `dotnet test tests/Trackdub.Worker.Tests --no-restore --filter "FullyQualifiedName~PipelineTransient"` 100% green.
+- `dotnet test tests/Trackdub.Cli.Tests --no-restore --filter "FullyQualifiedName~Transient"` 100% green.
 - `dotnet format --verify-no-changes` clean for every touched project.
 - When the headless smoke runs (`tests/Trackdub.Sdk.Tests/HeadlessPipelineSmoke`) with a synthetic transient in the stub providers, `run-manifest.json` gains a top-level `transient: { countsByKind: {...}, mostRecent: [...] }` shape matching §4.5 schema.
 - Doctor handler enumerates the new `TransientFailureKind` codes via an `--explain-transient <kind>` flag in `Trackdub.Cli/Handlers/DoctorHandler.cs`.
@@ -253,11 +253,12 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
 
 ### 11.1 Cross-project build + test gates (apply to every change)
 
-- `dotnet build Trackdub.sln -m:1 -p:Platform=x64` clean. `TreatWarningsAsErrors=true` is set globally per `Directory.Build.props`.
+- `dotnet build Trackdub.slnx -m:1` clean. `TreatWarningsAsErrors=true` is set globally per `Directory.Build.props`.
 - `dotnet format --verify-no-changes` clean for every project in the diff (per `AGENTS.md` §Quality).
-- Unit tests run via `dotnet test tests/<Project> --no-restore -m:1 --filter "<FullyQualifiedName>"`.
-- Headless smoke runs via `dotnet test tests/Trackdub.Sdk.Tests --no-restore -m:1 --filter "FullyQualifiedName~HeadlessPipelineSmoke" $env:TRACKDUB_SMOKE_TIMEOUT_SECONDS=600` (only when a fixture + downloaded models exist on the agent).
-- `dotnet test Trackdub.sln --configuration Release --no-build` is the final CI-equivalent gate. Failure there blocks the PR.
+- Unit tests run via `dotnet test tests/<Project> --no-restore --max-parallel-test-modules 1 --filter "<FullyQualifiedName>"`.
+- Headless smoke runs via `$env:TRACKDUB_SMOKE_TIMEOUT_SECONDS=600; dotnet test tests/Trackdub.Sdk.Tests --no-restore --max-parallel-test-modules 1 --filter "FullyQualifiedName~HeadlessPipelineSmoke"` (only when a fixture + downloaded models exist on the agent).
+- `dotnet build Trackdub.slnx --configuration Release --no-restore -m:1 -warnaserror` clean (produces the Release binaries the no-build gate below consumes).
+- `dotnet test Trackdub.slnx --configuration Release --no-build --max-parallel-test-modules 1` is the final CI-equivalent gate. Failure there blocks the PR.
 
 ### 11.2 Main spec body — `TransientFailureKind` + bus + retry helper (§4.1–4.4)
 
@@ -281,8 +282,9 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
   - `RunStageWithTransientRetry_UserCancellation_writes_Canceled_row_before_rethrow`
   - `RunStageWithTransientRetry_bubbles_non_transient_exception_unchanged`
 - Fixtures: a deterministic `FakeTransientStage` (defined under `tests/Trackdub.TestDoubles/FakeTransientStage.cs` per `AGENTS.md` §Test doubles policy) that throws a controllable exception by attempt number, plus an `OperationCanceledExceptionSource` for cancel tests. Both injected through constructor parameters so production code stays untouched.
-- `dotnet test tests/Trackdub.Domain.Tests --no-restore -m:1 --filter "FullyQualifiedName~TransientFailureKind"` must be 100% green.
-- `dotnet test tests/Trackdub.Application.Tests --no-restore -m:1 --filter "FullyQualifiedName~PipelineTransient"` must cover `TransientFaultBus` + `StageRunWithTransientRetry` + any orchestration chokepoint tests.
+- `dotnet test tests/Trackdub.Domain.Tests --no-restore --filter "FullyQualifiedName~TransientFailureKind"` must be 100% green.
+- `dotnet test tests/Trackdub.Application.Tests --no-restore --filter "FullyQualifiedName~PipelineTransient"` must cover `TransientFaultBus` + any orchestration chokepoint tests.
+- `dotnet test tests/Trackdub.Application.Tests --no-restore --filter "FullyQualifiedName~RunStageWithTransientRetry"` must cover `StageRunWithTransientRetry`.
 - TFM coverage: tests live in projects whose `<TargetFramework>` does not include `net11.0-windows10.0.19041.0`. Verify via `dotnet build tests/Trackdub.Application.Tests --no-restore`.
 
 ### 11.3 Reader surfaces (§4.5)
@@ -306,8 +308,8 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
   - `ApplyTransientFault_keeps_latest_when_count_exceeds_overlay_threshold`
   - `ApplyTransientFault_resets_text_when_run_succeeds`
 - Fixtures: a `FakeRunManifestWriter` that captures the serialized JSON, an `InMemoryWorkerMetrics` that implements the counter-emit path, an Avalonia-friendly `FaultPublisher` mock.
-- `dotnet test tests/Trackdub.Sdk.Tests --no-restore -m:1 --filter "FullyQualifiedName~PipelineTransient"` covers Sdk side.
-- `dotnet test tests/Trackdub.Worker.Tests --no-restore -m:1 --filter "FullyQualifiedName~PipelineTransient"` covers Worker side.
+- `dotnet test tests/Trackdub.Sdk.Tests --no-restore --max-parallel-test-modules 1 --filter "FullyQualifiedName~PipelineTransient"` covers Sdk side.
+- `dotnet test tests/Trackdub.Worker.Tests --no-restore --filter "FullyQualifiedName~PipelineTransient"` covers Worker side.
 - Avalonia UI tests may stay on `net11.0-windows10.0.19041.0` per `AGENTS.md` §Avalonia UI verification rule.
 
 ### 11.4 ADR-CAND `pipeline-transient-aggregation` (§9.1)
@@ -316,7 +318,7 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
   - `SnapshotPerRun_returns_only_faults_with_matching_projectId`
   - `SnapshotPerRun_groups_by_stage_then_kind_in_arrival_order`
 - Optional integration test composes the existing `RunStageWithTransientRetry` fixture and asserts the rollup matches.
-- Command: `dotnet test tests/Trackdub.Application.Tests --no-restore -m:1 --filter "FullyQualifiedName~SnapshotPerRun"`.
+- Command: `dotnet test tests/Trackdub.Application.Tests --no-restore --filter "FullyQualifiedName~SnapshotPerRun"`.
 - Promotion gate covered when this section is exercised; spec holds the test surface as a stub so the candidate can ship without further discovery.
 
 ### 11.5 ADR-CAND `pipeline-oom-classification` (§9.2)
@@ -352,7 +354,7 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
   - `IsTransient_Windows_share_violation_hresult_returns_true`
   - `IsTransient_Posix_EAGAIN_returns_true`
   - `IsTransient_Posix_EDEADLK_returns_true`
-- `dotnet build Trackdub.Avalonia.slnf -m:1 -p:Platform=x64` and `dotnet build Trackdub.Cloud.slnf -m:1 -p:Platform=x64` and `dotnet build Trackdub.Inference.slnf -m:1 -p:Platform=x64` and `dotnet build Trackdub.Sdk.slnf -m:1 -p:Platform=x64` must stay clean for every change regardless of which lane is touched (per `AGENTS.md` CI gate).
+- `dotnet build Trackdub.slnx -m:1` and `dotnet build Trackdub.Inference.slnx -m:1` and `dotnet build Trackdub.Sdk.slnx -m:1` must stay clean for every change regardless of which lane is touched (per `AGENTS.md` CI gate).
 - Headless smoke (`tests/Trackdub.Sdk.Tests/HeadlessPipelineSmoke`) runs the full spec under stub providers so the `RunManifest.transient` shape is observable end-to-end. Guarded by `SmokeTestFactAttribute`; skips cleanly when the smoke fixture or downloaded models are absent.
 
 ### 11.9 `StageRetryBudget` domain primitive (§4.4 retry-budget extraction)
@@ -365,6 +367,6 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
   - `Constructor_throws_for_invalid_inputs` (theory)
   - `BackoffFor_throws_when_attempt_less_than_one`
 - Updated tests `tests/Trackdub.Application.Tests/StageRunHelperTests.cs`: existing retry-test sites inject a `StageRetryBudget` instead of the removed inline `StageRunHelper.TransientFailureRetryOptions`; new fact `RunStageWithTransientRetry_aborts_after_one_attempt_when_budget_max_is_one` covers a budget narrower than `Default`.
-- `dotnet test tests/Trackdub.Domain.Tests --no-restore -m:1 --filter "FullyQualifiedName~StageRetryBudget"` must be 100% green.
-- `dotnet test tests/Trackdub.Application.Tests --no-restore -m:1 --filter "FullyQualifiedName~RunStageWithTransientRetry"` must cover both the `Default`-budget path and the injected-budget path.
+- `dotnet test tests/Trackdub.Domain.Tests --no-restore --filter "FullyQualifiedName~StageRetryBudget"` must be 100% green.
+- `dotnet test tests/Trackdub.Application.Tests --no-restore --filter "FullyQualifiedName~RunStageWithTransientRetry"` must cover both the `Default`-budget path and the injected-budget path.
 - `StageRetryBudget` lives in `Trackdub.Domain` (no dependencies), so future per-stage tuning can thread a custom budget through `RunStageWithTransientRetryAsync` without forking the `StageRunHelper` chokepoint.

@@ -22,5 +22,5 @@ Tests do **not** require model downloads. Optional `generate_spleeter_reference.
 Run:
 
 ```bash
-dotnet test tests/Trackdub.Inference.Onnx.Tests --filter "FullyQualifiedName~Spleeter" -m:1
+dotnet test tests/Trackdub.Inference.Onnx.Tests --filter "FullyQualifiedName~Spleeter" --max-parallel-test-modules 1
 ```

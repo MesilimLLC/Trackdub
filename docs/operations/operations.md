@@ -40,7 +40,7 @@ gh workflow run opencode.yml -f prompt="Summarize recent pipeline changes"
   - **Controlled Matrix CPU Budget** (`ubuntu-latest`): restore `Trackdub.slnx`, build
     `src/Trackdub.Benchmarks.DevHost`, then `python3 scripts/ci/check_controlled_matrix_cpu_budget.py`
   - **Build & Test (Windows / Linux / macOS):** restore, build, and test `Trackdub.slnx`
-    (Release, `-m:1`) on `windows-latest`, `ubuntu-latest`, and `macos-latest`
+    (Release; `-m:1` on restore and build, `--max-parallel-test-modules 1` on test) on `windows-latest`, `ubuntu-latest`, and `macos-latest`
 - **Timeout:** 45 minutes per build job (format 15, boundary 5, CPU budget 20 minutes)
 
 ### Release Restore & Shipping Guard (`release-shipping-guard.yml`)
@@ -122,7 +122,7 @@ gh workflow run opencode.yml -f prompt="Summarize recent pipeline changes"
 dotnet restore Trackdub.slnx -m:1
 dotnet format Trackdub.slnx --verify-no-changes
 dotnet build Trackdub.slnx -c Release --no-restore -m:1
-dotnet test Trackdub.slnx -c Release --no-build -m:1
+dotnet test Trackdub.slnx -c Release --no-build --max-parallel-test-modules 1
 python3 scripts/ci/check-repository-boundary.py
 ```
 
@@ -134,10 +134,12 @@ Guidelines and constraints for shipping Trackdub on macOS.
 
 ## Build & Publish
 
+The desktop app lives in the private Trackdub-gated repository. Run these from that repository's root.
+
 ```bash
 # Self-contained publish for macOS (required for users without .NET installed)
-dotnet publish src/Trackdub.App.Avalonia -r osx-arm64 -c Release --self-contained
-dotnet publish src/Trackdub.App.Avalonia -r osx-x64 -c Release --self-contained
+dotnet publish src/Trackdub.App.Avalonia -f net11.0 -r osx-arm64 -c Release --self-contained
+dotnet publish src/Trackdub.App.Avalonia -f net11.0 -r osx-x64 -c Release --self-contained
 ```
 
 ## Critical Constraints

@@ -64,7 +64,7 @@ python tools/ci/verify-manifest-hashes.py --family opus-mt-onnx-community --stru
 python tools/ci/verify-manifest-hashes.py --family opus-mt-onnx-community --verify-hf
 python tools/ci/validate-manifest-schema.py
 python tools/ci/audit-bundled-model-manifest.py
-dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~ModelManifest" -m:1
+dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~ModelManifest" --max-parallel-test-modules 1
 ```
 
 Apply scripts (`apply-wave*-commercial-audit.py`) must stay aligned with live manifest layout. Re-running an outdated apply script can regress `download_files` (for example dropping Opus merged-decoder ONNX or Qwen GenAI files).

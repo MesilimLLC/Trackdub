@@ -26,7 +26,7 @@ Convention seen in this repo: `cursor/<slug>`, `fix/<slug>`, `feature/<slug>`. F
 
 - Smallest change that satisfies the request. No surrounding cleanup, no speculative abstractions, no back-compat shims unless asked.
 - Comments only where the *why* is non-obvious — a hidden constraint, a workaround, a subtle invariant. No narration of what the code does.
-- Cross-platform portable .NET 10 APIs by default.
+- Cross-platform portable .NET 11 APIs by default.
 - Never introduce an end-user runtime dependency (Python, Conda, Docker, CUDA Toolkit).
 - Never hand-edit a `*.md` under `docs/` outside the taxonomy in `docs/repository-policy.md`.
 - Never edit inside `external/Trackdub` (this repo has no such directory; that rule belongs to the gated repo).

@@ -304,7 +304,7 @@ trackdub providers trt-rtx smoke
 Readiness/probe slices:
 
 ```powershell
-dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~TensorRtRtxPluginLocator|FullyQualifiedName~OnnxExecutionSessionFactory" --no-restore -m:1
+dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~TensorRtRtxPluginLocator|FullyQualifiedName~OnnxExecutionSessionFactory" --no-restore --max-parallel-test-modules 1
 ```
 
 Benchmark smoke on a Windows NVIDIA RTX machine with the plugin bundle available:

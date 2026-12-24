@@ -18,9 +18,9 @@ Production closeout for Windows ML device policies (Phase 3) and ONNX runtime al
 
 ## Workstream A — Land Phase 3
 
-- Build: `dotnet build Trackdub.sln`
-- Tests: `dotnet test tests/Trackdub.Infrastructure.Tests tests/Trackdub.Inference.Tests`
-- Windows TFM (local): `dotnet build Trackdub.sln -f net11.0-windows10.0.19041.0`
+- Build: `dotnet build Trackdub.slnx`
+- Tests: `dotnet test tests/Trackdub.Infrastructure.Tests` and `dotnet test tests/Trackdub.Inference.Tests --max-parallel-test-modules 1`
+- Windows TFM (local): `dotnet build src/Trackdub.Cli -f net11.0-windows10.0.19041.0`
 
 ## Workstream F — ORT native alignment (P0)
 

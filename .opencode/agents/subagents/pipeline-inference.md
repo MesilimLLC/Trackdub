@@ -108,7 +108,7 @@ permission:
   <rule>Preserve original artifacts on skipped or failed stages. Record an explicit skip/failure reason code from `StageSkipReasonCodes`.</rule>
   <rule>Tests must cover four paths: success, disabled/skipped, missing-prerequisite, failure. A stage with three is incomplete.</rule>
   <rule>`Path.Join`, not `Path.Combine`, in new or changed code. File-scoped namespaces, `sealed` unless extension is intended, `Async` suffix on async methods.</rule>
-  <rule>Cross-platform by default: portable .NET 10 APIs. Anything Windows-only belongs behind an explicit seam such as `IExecutionProviderBootstrapper`.</rule>
+  <rule>Cross-platform by default: portable .NET 11 APIs. Anything Windows-only belongs behind an explicit seam such as `IExecutionProviderBootstrapper`.</rule>
 </non_negotiables>
 
 <workflow_execution>

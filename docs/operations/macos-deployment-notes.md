@@ -4,10 +4,12 @@ Guidelines and constraints for shipping Trackdub on macOS.
 
 ## Build & Publish
 
+The desktop app lives in the private Trackdub-gated repository. Run these from that repository's root.
+
 ```bash
 # Self-contained publish for macOS (required for users without .NET installed)
-dotnet publish src/Trackdub.App.Avalonia -r osx-arm64 -c Release --self-contained
-dotnet publish src/Trackdub.App.Avalonia -r osx-x64 -c Release --self-contained
+dotnet publish src/Trackdub.App.Avalonia -f net11.0 -r osx-arm64 -c Release --self-contained
+dotnet publish src/Trackdub.App.Avalonia -f net11.0 -r osx-x64 -c Release --self-contained
 ```
 
 ## Critical Constraints
