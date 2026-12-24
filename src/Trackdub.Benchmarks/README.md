@@ -19,7 +19,7 @@ each selected pipeline stage and writes a matrix report containing each stage's
 `BenchmarkEvidenceReport`:
 
 ```bash
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0 -- \
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0 -- \
   controlled-matrix fixture.mp4 \
   --output benchmark-matrix \
   --stages vad,diarization,asr,translation,tts,export

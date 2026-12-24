@@ -1457,7 +1457,7 @@ Suggested commands:
 ```powershell
 dotnet build Trackdub.sln
 dotnet test tests/Trackdub.Inference.Tests --filter "FullyQualifiedName~RuntimePlanner"
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0-windows10.0.19041.0 -- --help
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --help
 ```
 
 ## Manifest `expected_runtime` (Phase 2)

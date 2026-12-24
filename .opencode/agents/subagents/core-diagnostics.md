@@ -31,7 +31,7 @@ permission:
 <context>
   <specialist_domain>
     Failure triage for `Mesililm-LLC/Trackdub`. Toolchain facts that drive most diagnoses:
-    `Directory.Build.props` sets `net10.0`, `Nullable=enable`, `ImplicitUsings=enable`,
+    `Directory.Build.props` sets `net11.0`, `Nullable=enable`, `ImplicitUsings=enable`,
     `TreatWarningsAsErrors=true`, `EnableWindowsTargeting=true`, `RestorePackagesWithLockFile=true`,
     and demotes `RS0030` (`Path.Combine`, from `Microsoft.CodeAnalysis.BannedApiAnalyzers` +
     `BannedSymbols.txt`) to a warning via `WarningsNotAsErrors`.
@@ -67,7 +67,7 @@ permission:
   <rule>Do not re-run a failing test until it goes green and call that a fix. Pass-on-retry is a flaky signal, reported as flaky.</rule>
   <rule>Never hand-merge `packages.lock.json`. Diagnosis may propose `git checkout --ours` / `--theirs` on a specific path plus `dotnet restore Trackdub.slnx --force-evaluate -m:1`; execution belongs to a writing agent.</rule>
   <rule>Never bump pins, edit `Directory.Packages.props`, or regenerate lock files to make an error disappear. An unresolved pin is a finding, not an obstacle to route around.</rule>
-  <rule>Diagnose the platform the failure actually occurred on. A `net10.0-windows*` pass proves nothing about linux-x64, osx-arm64, or arm64 host builds.</rule>
+  <rule>Diagnose the platform the failure actually occurred on. A `net11.0-windows*` pass proves nothing about linux-x64, osx-arm64, or arm64 host builds.</rule>
   <rule>Distinguish transient from deterministic before ranking. Re-run once to classify; report both outcomes.</rule>
   <rule>Separate the signal from the noise: identify the FIRST error, not the cascade. Downstream errors usually follow from it.</rule>
   <rule>Never claim a root cause without a command whose output supports it. Otherwise state `ROOT CAUSE NOT ESTABLISHED` and give the next discriminating step.</rule>
@@ -109,7 +109,7 @@ permission:
       <step>Reproduce with `dotnet restore Trackdub.slnx -m:1` and capture the exact NU code.</step>
       <step>Lock-file conflict in a merge: the correct resolution is to take one whole side — `git checkout --ours -- <path-to-packages.lock.json>` or `git checkout --theirs -- <path-to-packages.lock.json>` — then `dotnet restore Trackdub.slnx --force-evaluate -m:1`. Which side depends on whether the incoming branch actually changed a package. Discriminator: `git diff <base>...HEAD -- Directory.Packages.props`.</step>
       <step>Hand-editing a lock file to combine entries produces a corrupt graph that restores locally and fails in CI. Treat any such edit as a defect, not a fix.</step>
-      <step>Dropped RID graph: `tests/Trackdub.Architecture.Tests/DependencyGraphTests.OnnxLockFilePreservesPortableRuntimeIdentifierGraphs` requires `net10.0/{rid}` entries for win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64 in `Trackdub.Contracts`, `Trackdub.Domain`, `Trackdub.Inference`, and `Trackdub.Inference.Onnx` (the last also `net10.0-windows10.0.19041`). Windows-only test; non-Windows restores strip the Windows TFM. Discriminator: run that test and read the missing-graph list it prints.</step>
+      <step>Dropped RID graph: `tests/Trackdub.Architecture.Tests/DependencyGraphTests.OnnxLockFilePreservesPortableRuntimeIdentifierGraphs` requires `net11.0/{rid}` entries for win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64 in `Trackdub.Contracts`, `Trackdub.Domain`, `Trackdub.Inference`, and `Trackdub.Inference.Onnx` (the last also `net11.0-windows10.0.19041`). Windows-only test; non-Windows restores strip the Windows TFM. Discriminator: run that test and read the missing-graph list it prints.</step>
       <step>Feed resolution: an unknown or preview feed means `NuGet.config` was edited or the dotnet-libraries feed was removed. That feed carries `Microsoft.ML.Tokenizers` `3.0.0-preview.*`, which `SentencePieceTokenizer` (Madlad, Opus decoders) requires — 2.0.0 stable does not have it. Discriminator: `dotnet restore Trackdub.slnx -m:1` and read the NU1101/NU1102 feed list.</step>
       <step>Transitive alpha packages (ICU4N via Lucene.NET beta) are intentional and isolated to Infrastructure. Do not "clean them up" as part of a fix.</step>
     </process>

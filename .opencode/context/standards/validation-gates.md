@@ -73,7 +73,7 @@ dotnet test tests/Trackdub.Architecture.Tests --no-restore
 | File | Enforces |
 |---|---|
 | `DependencyGraphTests.cs` | `AGENTS.md` diagram ↔ csproj parity (both directions), `DomainHasNoProjectReferences`, `ContractsReferencesOnlyDomain`, acyclicity, WinML-not-DirectML package/target invariants, DNNL native RID dirs + checksum provenance template, `TrackdubOrtRuntimeFlavor` asset-copy conditions in both directions, `Inference.Onnx` using `Trackdub.Contracts.ApplicationContracts` (not the root Contracts namespace), portable RID graphs in four `packages.lock.json` files |
-| `LicensingIsolationTests.cs` | zero `ProjectReference`; no third-party crypto packages (BouncyCastle, jose-jwt, IdentityModel, NSec, libsodium, …); single-target `net10.0`, no multi-targeting |
+| `LicensingIsolationTests.cs` | zero `ProjectReference`; no third-party crypto packages (BouncyCastle, jose-jwt, IdentityModel, NSec, libsodium, …); single-target `net11.0`, no multi-targeting |
 | `StageNameConsistencyTests.cs` | no inline stage-name literal at any `StageRunRecord.Start` call site; `KnownStageNameValues` covers every constant in `StageNames.cs` |
 | `WorkflowTriggerTests.cs` | `pull_request` triggers in `ci.yml`, `model-audit.yml`, `benchmark-report-validation.yml` carry no `branches:` filter (stacked-PR CI); `paths:` filters stay allowed |
 
@@ -117,7 +117,7 @@ git diff --check HEAD -- '*packages.lock.json'
   git checkout --ours -- <path>/packages.lock.json     # or --theirs
   dotnet restore Trackdub.slnx --force-evaluate -m:1
   ```
-- Portable RID graphs must remain intact: `net10.0/{win-x64,win-arm64,linux-x64,linux-arm64,osx-x64,osx-arm64}` in `src/Trackdub.Contracts`, `src/Trackdub.Domain`, `src/Trackdub.Inference`; plus `net10.0-windows10.0.19041/{rid}` for `src/Trackdub.Inference.Onnx`. Asserted by `OnnxLockFilePreservesPortableRuntimeIdentifierGraphs` (Windows-only).
+- Portable RID graphs must remain intact: `net11.0/{win-x64,win-arm64,linux-x64,linux-arm64,osx-x64,osx-arm64}` in `src/Trackdub.Contracts`, `src/Trackdub.Domain`, `src/Trackdub.Inference`; plus `net11.0-windows10.0.19041/{rid}` for `src/Trackdub.Inference.Onnx`. Asserted by `OnnxLockFilePreservesPortableRuntimeIdentifierGraphs` (Windows-only).
 
 ### 4f — Repository boundary and audit mirrors (required CI jobs)
 
@@ -129,7 +129,7 @@ python3 scripts/ci/check-audit-mirrors.py         # concatenated audit matches i
 ### 4g — Controlled-matrix CPU budget (required CI job)
 
 ```bash
-dotnet build src/Trackdub.Benchmarks.DevHost -c Release --no-restore -f net10.0 -m:1
+dotnet build src/Trackdub.Benchmarks.DevHost -c Release --no-restore -f net11.0 -m:1
 python3 scripts/ci/check_controlled_matrix_cpu_budget.py
 ```
 

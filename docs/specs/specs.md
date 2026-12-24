@@ -1214,7 +1214,7 @@ No inference code in App; no SQL in VMs; layer boundaries preserved.
 **Status:** Draft (2026-07-22). Spec only; does **not** close a BACKLOG row.
 **Lane:** Fault tolerance, pipeline-wide orchestrator, cross-cutting reader surface.
 **Coverage:** Cancellation + directory/file lock + transient download + transient OOM.
-**Cross-platform parity:** `net10.0` + `net10.0-windows10.0.19041.0` + Linux/macOS shared tail; Avalonia UI tier stays on Windows TFM.
+**Cross-platform parity:** `net11.0` + `net11.0-windows10.0.19041.0` + Linux/macOS shared tail; Avalonia UI tier stays on Windows TFM.
 **Audience:** engineers + headless SDK/CLI/Worker + Avalonia VM + Trackdub doctor handler.
 
 ## 1. Problem statement
@@ -1331,7 +1331,7 @@ Net effect: a transient cancel or download-retry storm looks identical to a real
 
 ## 7. Cross-platform notes
 
-- Avalonia UI tier stays `net10.0-windows10.0.19041.0` for Windows-only tests. The VM, bus, and types are TFM-agnostic.
+- Avalonia UI tier stays `net11.0-windows10.0.19041.0` for Windows-only tests. The VM, bus, and types are TFM-agnostic.
 - Linux/macOS: file-lock semantics differ. `DirectoryLock` classification uses `IOException` with `HResult == 0x80070020` (ERROR_SHARING_VIOLATION) on Windows and `[Errno 11] EAGAIN` / `[Errno 35] EDEADLK` on POSIX; classifier is platform-gated via `#if WINDOWS / #elif LINUX / #elif MACOS`.
 - Storage paths that differ by platform: `IOException.HResult` on POSIX is `Marshal.GetLastWin32Error` style not directly available — the classifier uses `ex.Message` regex on POSIX as fallback.
 
@@ -1492,7 +1492,7 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
 - Fixtures: a deterministic `FakeTransientStage` (defined under `tests/Trackdub.TestDoubles/FakeTransientStage.cs` per `AGENTS.md` §Test doubles policy) that throws a controllable exception by attempt number, plus an `OperationCanceledExceptionSource` for cancel tests. Both injected through constructor parameters so production code stays untouched.
 - `dotnet test tests/Trackdub.Domain.Tests --no-restore -m:1 --filter "FullyQualifiedName~TransientFailureKind"` must be 100% green.
 - `dotnet test tests/Trackdub.Application.Tests --no-restore -m:1 --filter "FullyQualifiedName~PipelineTransient"` must cover `TransientFaultBus` + `StageRunWithTransientRetry` + any orchestration chokepoint tests.
-- TFM coverage: tests live in projects whose `<TargetFramework>` does not include `net10.0-windows10.0.19041.0`. Verify via `dotnet build tests/Trackdub.Application.Tests --no-restore`.
+- TFM coverage: tests live in projects whose `<TargetFramework>` does not include `net11.0-windows10.0.19041.0`. Verify via `dotnet build tests/Trackdub.Application.Tests --no-restore`.
 
 ### 11.3 Reader surfaces (§4.5)
 
@@ -1517,7 +1517,7 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
 - Fixtures: a `FakeRunManifestWriter` that captures the serialized JSON, an `InMemoryWorkerMetrics` that implements the counter-emit path, an Avalonia-friendly `FaultPublisher` mock.
 - `dotnet test tests/Trackdub.Sdk.Tests --no-restore -m:1 --filter "FullyQualifiedName~PipelineTransient"` covers Sdk side.
 - `dotnet test tests/Trackdub.Worker.Tests --no-restore -m:1 --filter "FullyQualifiedName~PipelineTransient"` covers Worker side.
-- Avalonia UI tests may stay on `net10.0-windows10.0.19041.0` per `AGENTS.md` §Avalonia UI verification rule.
+- Avalonia UI tests may stay on `net11.0-windows10.0.19041.0` per `AGENTS.md` §Avalonia UI verification rule.
 
 ### 11.4 ADR-CAND `pipeline-transient-aggregation` (§9.1)
 
@@ -1556,7 +1556,7 @@ Future code PRs implementing this spec, or any one ADR candidate, must satisfy t
 
 ### 11.8 Cross-platform gates (§7)
 
-- Avalonia UI tier builds + UI tests run on `net10.0-windows10.0.19041.0` per `AGENTS.md` TFM rule. The transient type + bus + retry helper are TFM-agnostic and live in `Trackdub.Domain` + `Trackdub.Application`.
+- Avalonia UI tier builds + UI tests run on `net11.0-windows10.0.19041.0` per `AGENTS.md` TFM rule. The transient type + bus + retry helper are TFM-agnostic and live in `Trackdub.Domain` + `Trackdub.Application`.
 - The classifier at `src/Trackdub.Domain/Pipeline/TransientFailureKind.IsTransient(Exception)` is platform-gated via `#if WINDOWS / #elif LINUX / #elif MACOS`. Each path has at least one unit test:
   - `IsTransient_Windows_share_violation_hresult_returns_true`
   - `IsTransient_Posix_EAGAIN_returns_true`

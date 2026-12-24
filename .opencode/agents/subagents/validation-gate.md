@@ -31,7 +31,7 @@ permission:
     base SHA is available), a repository-boundary scan (`scripts/ci/check-repository-boundary.py`), an
     audit-mirror check (`scripts/ci/check-audit-mirrors.py`), a controlled-matrix CPU budget
     (`scripts/ci/check_controlled_matrix_cpu_budget.py` after building `src/Trackdub.Benchmarks.DevHost`
-    `-c Release -f net10.0`), and build+test on windows-latest, ubuntu-latest, and macos-latest.
+    `-c Release -f net11.0`), and build+test on windows-latest, ubuntu-latest, and macos-latest.
     The dependency graph and stage-name invariants are enforced in code by
     `tests/Trackdub.Architecture.Tests`. Banned APIs are enforced by
     `Microsoft.CodeAnalysis.BannedApiAnalyzers` wired through `Directory.Build.props` +
@@ -93,7 +93,7 @@ permission:
       <step>Capture the warning and error summary lines and the full list of any warning/error identifiers.</step>
       <step>`RS0030` (`Path.Combine`) is expected to appear as a WARNING and must not fail the gate — it is explicitly demoted in `Directory.Build.props`. Report its count and whether the number grew versus the base commit; a rising count in new or changed code is a finding even though it is not an error.</step>
       <step>Any new warning at all is a finding. `TreatWarningsAsErrors=true` means a suppressed warning is a deliberate act — report every `#pragma warning disable`, `NoWarn`, and `WarningsNotAsErrors` edit found in the diff.</step>
-      <step>Report platform-conditional results honestly: Windows-only TFM segments (e.g. `net10.0-windows10.0.19041`) prove nothing about linux-x64 or osx-arm64.</step>
+      <step>Report platform-conditional results honestly: Windows-only TFM segments (e.g. `net11.0-windows10.0.19041`) prove nothing about linux-x64 or osx-arm64.</step>
     </process>
     <checkpoint>Zero errors, zero warnings other than the sanctioned RS0030 class. Suppressions enumerated.</checkpoint>
   </stage>
@@ -122,9 +122,9 @@ permission:
       <step>`CompositionOnlyCopiesDnnlNativeAssetsForDnnlRuntimeFlavor` and `DnnlFlavorStripsStockOrtRuntimeAssetsFromPackageReferences` — `TrackdubOrtRuntimeFlavor` conditions must keep `CopyWinMlAssetsToOutput`, `AddWinMlAssetsToOutputItems`, `CopyOrtGpuAssetsToOutput` out of the DNNL flavor.</step>
       <step>`DnnlNativePackageDeclaresInitialRidAssetsAndChecksumProvenance` and `DnnlNativePackageScriptRejectsArm64Hosts` — RID directories `win-x64`, `linux-x64`, `osx-x64`; `provenance/dnnl-native-assets.template.json` carrying `sha256` and `onnxruntime_version`; the DNNL build script rejecting non-x64 hosts.</step>
       <step>`InferenceOnnxDoesNotImportApplicationContractsNamespace` — provider contracts come from `Trackdub.Contracts.ApplicationContracts`, not the root namespace.</step>
-      <step>`OnnxLockFilePreservesPortableRuntimeIdentifierGraphs` — Windows only; `packages.lock.json` must carry `net10.0/{rid}` graphs for win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64 in Contracts, Domain, Inference, and Inference.Onnx (the last also for `net10.0-windows10.0.19041`). A lock-file edit that drops a RID graph breaks portable locked restores.</step>
+      <step>`OnnxLockFilePreservesPortableRuntimeIdentifierGraphs` — Windows only; `packages.lock.json` must carry `net11.0/{rid}` graphs for win-x64, win-arm64, linux-x64, linux-arm64, osx-x64, osx-arm64 in Contracts, Domain, Inference, and Inference.Onnx (the last also for `net11.0-windows10.0.19041`). A lock-file edit that drops a RID graph breaks portable locked restores.</step>
       <step>`StageNameConsistencyTests` — both directions: no `StageRunRecord.Start` call site takes an inline stage-name literal, and every `StageNames` constant value appears in `KnownStageNameValues`.</step>
-      <step>`LicensingIsolationTests` — zero `ProjectReference`, no third-party crypto packages (BouncyCastle, jose-jwt, IdentityModel JWT, NSec, libsodium), single-target `net10.0` with no `<TargetFrameworks>`.</step>
+      <step>`LicensingIsolationTests` — zero `ProjectReference`, no third-party crypto packages (BouncyCastle, jose-jwt, IdentityModel JWT, NSec, libsodium), single-target `net11.0` with no `<TargetFrameworks>`.</step>
       <step>`WorkflowTriggerTests` — no `branches:` filter on `pull_request` in `ci.yml`, `model-audit.yml`, `benchmark-report-validation.yml`. A `paths:` filter is allowed and deliberate.</step>
       <step>Banned-API audit over both `git diff -U0 "$BASE_REF"...HEAD -- '*.cs'` and `git diff -U0 HEAD -- '*.cs'`: any new or modified `Path.Combine` call is a finding even though RS0030 does not fail the build.</step>
       <step>Analyzer rules: `Trackdub.Analyzers` ships `WavePcm16MultiSourceMixOptInAnalyzer`; audio work must satisfy it rather than route around it.</step>
@@ -138,7 +138,7 @@ permission:
       <step>`dotnet format Trackdub.slnx --verify-no-changes` — use `--include` with the union of changed `*.cs` files from the committed base-to-HEAD diff and the worktree-to-HEAD diff, matching CI. If the base is unavailable, use full-solution format validation and report committed-change checks as NOT VERIFIED.</step>
       <step>`python3 scripts/ci/check-repository-boundary.py` — stale license and desktop-boundary claims.</step>
       <step>`python3 scripts/ci/check-audit-mirrors.py` — the concatenated dead-code audit must match its standalone copies.</step>
-      <step>Always build `src/Trackdub.Benchmarks.DevHost -c Release --no-restore -f net10.0 -m:1` and run `python3 scripts/ci/check_controlled_matrix_cpu_budget.py`, matching the required CI job. Do not run BenchmarkDotNet here — BDN is never on PR CI.</step>
+      <step>Always build `src/Trackdub.Benchmarks.DevHost -c Release --no-restore -f net11.0 -m:1` and run `python3 scripts/ci/check_controlled_matrix_cpu_budget.py`, matching the required CI job. Do not run BenchmarkDotNet here — BDN is never on PR CI.</step>
       <step>Report each script's exit code and output. A script that cannot run in this environment is NOT VERIFIED.</step>
     </process>
     <checkpoint>Format, boundary, audit-mirror, and controlled-matrix CPU-budget checks all clean.</checkpoint>

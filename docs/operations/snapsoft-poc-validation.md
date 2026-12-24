@@ -78,8 +78,8 @@ docker stop trackdub-dynamodb-local
 dotnet test tests/Trackdub.CloudJobAdapter.Tests -c Release -m:1
 dotnet test tests/Trackdub.Architecture.Tests -m:1
 dotnet test tests/Trackdub.Application.Tests -m:1 --filter 'FullyQualifiedName~DubbingPipelineEngineTests|FullyQualifiedName~RuntimeModelRequestFactory'
-dotnet test tests/Trackdub.Sdk.Tests -f net10.0 -m:1 --filter 'FullyQualifiedName~CliMachineBoundaryTests|FullyQualifiedName~RunPipelineHandlerGoalTests|FullyQualifiedName~CancellationPropagationTests|FullyQualifiedName~ProjectLockTests|FullyQualifiedName~RunManifestWriterTests'
-dotnet build src/Trackdub.Cli -f net10.0 -c Release -m:1 -warnaserror
+dotnet test tests/Trackdub.Sdk.Tests -f net11.0 -m:1 --filter 'FullyQualifiedName~CliMachineBoundaryTests|FullyQualifiedName~RunPipelineHandlerGoalTests|FullyQualifiedName~CancellationPropagationTests|FullyQualifiedName~ProjectLockTests|FullyQualifiedName~RunManifestWriterTests'
+dotnet build src/Trackdub.Cli -f net11.0 -c Release -m:1 -warnaserror
 dotnet build src/Trackdub.CloudJobAdapter -c Release -m:1 -warnaserror
 bash scripts/docker/tests/smoke-gpu-matrix.test.sh
 docker build -f Dockerfile.api -t trackdub-cloud-api:local .

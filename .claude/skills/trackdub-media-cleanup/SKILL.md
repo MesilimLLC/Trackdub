@@ -28,8 +28,8 @@ Adapted from **Video Cleanup by Mehdi Ksibi**, distributed as a Claude plugin by
 
 1. Read repository `AGENTS.md` and relevant subdirectory instructions. Source/tests win over stale docs.
 2. Read the local source and docs for repository guidance; TensorRT-RTX / EP ABI pins come from `runtime/trt-rtx-ep.manifest.json` and the ONNX Runtime pin from `Directory.Packages.props`.
-3. Run CLI help through `terminal` before relying on flags. From the public-core repository root, the portable source invocation is `dotnet run --project src/Trackdub.Cli --framework net10.0 -- <args>`. An installed `trackdub` executable is an alternative only after checking its help/version.
-4. .NET 10 and Trackdub's media/runtime prerequisites apply. Do not run the upstream Python setup, install pip dependencies, or add Python, Conda, Docker, or CUDA Toolkit as end-user dependencies.
+3. Run CLI help through `terminal` before relying on flags. From the public-core repository root, the portable source invocation is `dotnet run --project src/Trackdub.Cli --framework net11.0 -- <args>`. An installed `trackdub` executable is an alternative only after checking its help/version.
+4. .NET 11 and Trackdub's media/runtime prerequisites apply. Do not run the upstream Python setup, install pip dependencies, or add Python, Conda, Docker, or CUDA Toolkit as end-user dependencies.
 5. Provider registered != model downloaded != stage ran != stage succeeded. Inspect actual readiness, selected backend, fallback reason, and output artifacts.
 6. Ask before downloads/installations, stating source, artifact, known size, license, and storage location; say when size is unknown. Cloud processing needs explicit disclosure and consent. Voice cloning needs specific consent; passing `--voice-clone` itself grants session consent, so never add it implicitly.
 
@@ -38,14 +38,14 @@ Adapted from **Video Cleanup by Mehdi Ksibi**, distributed as a Claude plugin by
 Use these through `terminal`, with the repository root as working directory. Substitute actual paths; examples are not a batch to execute indiscriminately.
 
 ```text
-dotnet run --project src/Trackdub.Cli --framework net10.0 -- --help
-dotnet run --project src/Trackdub.Cli --framework net10.0 -- doctor --json
-dotnet run --project src/Trackdub.Cli --framework net10.0 -- models status --json
-dotnet run --project src/Trackdub.Cli --framework net10.0 -- project create --media "input.mp4" --output "projects/cleanup-v1.trackdub"
-dotnet run --project src/Trackdub.Cli --framework net10.0 -- project info --project "projects/cleanup-v1.trackdub"
-dotnet run --project src/Trackdub.Cli --framework net10.0 -- check --project "projects/cleanup-v1.trackdub"
-dotnet run --project src/Trackdub.Cli --framework net10.0 -- run stage --help
-dotnet run --project src/Trackdub.Cli --framework net10.0 -- run pipeline --help
+dotnet run --project src/Trackdub.Cli --framework net11.0 -- --help
+dotnet run --project src/Trackdub.Cli --framework net11.0 -- doctor --json
+dotnet run --project src/Trackdub.Cli --framework net11.0 -- models status --json
+dotnet run --project src/Trackdub.Cli --framework net11.0 -- project create --media "input.mp4" --output "projects/cleanup-v1.trackdub"
+dotnet run --project src/Trackdub.Cli --framework net11.0 -- project info --project "projects/cleanup-v1.trackdub"
+dotnet run --project src/Trackdub.Cli --framework net11.0 -- check --project "projects/cleanup-v1.trackdub"
+dotnet run --project src/Trackdub.Cli --framework net11.0 -- run stage --help
+dotnet run --project src/Trackdub.Cli --framework net11.0 -- run pipeline --help
 ```
 
 `project create` registers source media without automatically starting transcription. It does not by itself prove enhancement ran. `doctor`/`check` diagnose runtime readiness, not perceptual media quality.

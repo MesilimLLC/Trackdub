@@ -57,7 +57,7 @@ Do NOT use for:
 - **Actor**: subagent `benchmark-perf`
 - **Context to load**: `.opencode/context/domain/inference-stack.md`, `src/Trackdub.Benchmarks.Micro/README.md`
 - **Actions**:
-  1. Record OS and build. Verify the TFM actually used — the harness scripts target `net10.0-windows10.0.19041.0`, while `controlled-matrix` is documented for `-f net10.0`.
+  1. Record OS and build. Verify the TFM actually used — the harness scripts target `net11.0-windows10.0.19041.0`, while `controlled-matrix` is documented for `-f net11.0`.
   2. Record GPU model and driver version. Verify; do not assume.
   3. Record the ONNX Runtime provider actually selected. The report exposes `stages[].actualProvider` and `stages[].actualModel` — read them from the artifact rather than trusting the requested values.
   4. Record model manifest and checksums: `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`.
@@ -73,7 +73,7 @@ Do NOT use for:
 - **Context to load**: `.opencode/context/processes/adding-pipeline-stage.md`
 - **Actions**:
   1. `dotnet build Trackdub.slnx -m:1`
-  2. Confirm the exact command surface before running: `dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0 -- --help`.
+  2. Confirm the exact command surface before running: `dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0 -- --help`.
   3. Run the scoped measurement. For per-stage isolation use `tools/bench-per-stage.ps1`; for an A/B verdict use `tools/bench-smoke-verdict-ab.ps1`.
   4. Read the report from `$env:LOCALAPPDATA\Trackdub\benchmark-reports`, filtering `kind`/`Kind` equal to `Benchmark`. The harness selects these by modification time — confirm the file you read is the file the run produced.
   5. Record `status`, `timingsMilliseconds.preflight`, `.pipeline`, `.total`, `stages[].durationMilliseconds`.
@@ -119,7 +119,7 @@ Do NOT use for:
   2. The script defaults to fixture `$env:LOCALAPPDATA\Trackdub\benchmark-fixtures\baseline-v1\short.mp4`. Verify it exists before running.
   3. Compare `fresh-process` against `warm-host`. A regression that appears only in `warm-host` points at caching or state; one in both points at compute.
   4. For end-to-end evidence prefer `controlled-matrix`, which preserves each stage's evidence separately:
-     `dotnet run --project src/Trackdub.Benchmarks.DevHost -f net10.0 -- controlled-matrix <fixture> --output <dir>`
+     `dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0 -- controlled-matrix <fixture> --output <dir>`
   5. `Trackdub.Benchmarks` is the source of truth for controlled end-to-end evidence and `BenchmarkEvidenceReport`. Do not merge or replace it with BenchmarkDotNet artifacts.
 - **Exit criteria**: Regression localized to a named stage and mode, or proven not stage-local.
 - **Failure handling**: `NO-REPORT` from the harness means no measurement was produced. That is not a fast result — it is `NOT VERIFIED`.
@@ -188,7 +188,7 @@ Do NOT use for:
 | Only `fresh-process` regressed | Process startup or model load | Inspect `preflight`; not a compute regression |
 | `preflight` grew while `pipeline` held | Model download/session init | Separate the paths in reporting; do not average them |
 | Fixture differs between runs | Different input | Re-run on the baseline fixture; discard mismatched data |
-| TFM mismatch between harness and docs | `net10.0-windows10.0.19041.0` vs `net10.0` | Pin one TFM for both sides and record it |
+| TFM mismatch between harness and docs | `net11.0-windows10.0.19041.0` vs `net11.0` | Pin one TFM for both sides and record it |
 | BDN numbers used as end-to-end evidence | BDN and `Trackdub.Benchmarks` are distinct sources of truth | Report them separately; never merge the artifacts |
 | Threshold result treated as a correctness result | Conflated gates | Keep them separate; correctness runs in `pr-ready-loop.md` |
 | A "small" regression dismissed | Judgment substituted for measurement | Record the number; let the human set tolerance |

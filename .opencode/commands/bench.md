@@ -37,7 +37,7 @@ Choose the right harness for the question. Do not mix them.
 
 ```bash
 # Controlled per-stage matrix (comparable per-stage runs; each stage's evidence preserved separately)
-dotnet run --project src/Trackdub.Benchmarks.DevHost -c Release -f net10.0 -- controlled-matrix <fixture> --output <dir>
+dotnet run --project src/Trackdub.Benchmarks.DevHost -c Release -f net11.0 -- controlled-matrix <fixture> --output <dir>
 
 # BDN — Release, deterministic inputs, GlobalSetup; model/tokenizer/file/session init OUTSIDE measured methods
 dotnet run --project src/Trackdub.Benchmarks.Micro -c Release -- --list flat

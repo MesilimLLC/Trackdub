@@ -11,7 +11,7 @@ linear chirp. The golden file is a small text fixture, not recorded audio.
 Regeneration is deliberate only:
 
 ```bash
-GENERATE_MEL_GOLDENS=1 dotnet test tests/Trackdub.Inference.Onnx.Tests -f net10.0 --filter "FullyQualifiedName~MelGoldenGenerator" -m:1
+GENERATE_MEL_GOLDENS=1 dotnet test tests/Trackdub.Inference.Onnx.Tests -f net11.0 --filter "FullyQualifiedName~MelGoldenGenerator" -m:1
 # then copy the generated file from the test output Fixtures/Mel/ directory over this file
 ```
 
