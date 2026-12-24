@@ -44,6 +44,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Trackdub.Composition.Tests" />
+    <InternalsVisibleTo Include="Trackdub.Sdk.Tests" />
   </ItemGroup>
 
   <ItemGroup>

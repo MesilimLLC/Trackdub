@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts;
 using Trackdub.Application.Cloud;
+using Trackdub.Application.LipSynthesis;
 using Trackdub.Composition.LipSynthesis;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
@@ -29,7 +30,9 @@ public sealed class PipelineReadinessService(
     TimeSpan? stageEvaluationTimeout = null,
     ICloudEgressConsentService? cloudEgressConsentService = null,
     BundledModelManifestRegistry? modelRegistry = null,
-    ILipSynthesisEngine? lipSynthesisEngine = null)
+    ILipSynthesisEngine? lipSynthesisEngine = null,
+    IFaceDetector? faceDetector = null,
+    IFaceLandmarkProvider? faceLandmarkProvider = null)
     : IPipelineReadinessService
 {
     private readonly IRuntimePlanner _runtimePlanner =
@@ -216,8 +219,8 @@ public sealed class PipelineReadinessService(
             router.RunsOnMaxine(modelAlias))
         {
             ILipSynthesisEngine maxine = router.Select(modelAlias);
-            return new StageReadiness(StageNameFor(stage), ReadinessState.Ready,
-                "NVIDIA Maxine LipSync is installed.", maxine.ModelId, modelAlias, null);
+            return ApplyMissingFaceModels(stage, new StageReadiness(StageNameFor(stage), ReadinessState.Ready,
+                "NVIDIA Maxine LipSync is installed.", maxine.ModelId, modelAlias, null));
         }
 
         // Automatic translation must select its pair after the transcript establishes
@@ -285,7 +288,7 @@ public sealed class PipelineReadinessService(
             }
         }
 
-        return ApplyVoiceCloneConsent(stage, state, readiness);
+        return ApplyVoiceCloneConsent(stage, state, ApplyMissingFaceModels(stage, readiness));
     }
 
     private static StageReadiness? GetDisabledOptionalStage(RuntimeStage stage, RuntimeModelSelections selections)
@@ -303,6 +306,39 @@ public sealed class PipelineReadinessService(
         }
 
         return null;
+    }
+
+    // Applied per call, never cached, so installing or removing a face model takes effect immediately.
+    // A null provider means the caller opted out of this check, not that the model is missing: a download
+    // could never satisfy it. The composition root always supplies both.
+    private StageReadiness ApplyMissingFaceModels(RuntimeStage stage, StageReadiness readiness)
+    {
+        if (stage != RuntimeStage.LipSynthesis ||
+            readiness.Status is not (ReadinessState.Ready or ReadinessState.Unverified))
+        {
+            return readiness;
+        }
+
+        var missingModels = new List<string>();
+        if (faceDetector is { IsAvailable: false })
+        {
+            missingModels.Add(LipSynthesisModelRequirements.FaceDetectorManifestAlias);
+        }
+
+        if (faceLandmarkProvider is { IsAvailable: false })
+        {
+            missingModels.Add(LipSynthesisModelRequirements.FaceLandmarksManifestAlias);
+        }
+
+        return missingModels.Count == 0
+            ? readiness
+            : readiness with
+            {
+                Status = ReadinessState.DownloadRequired,
+                Detail = $"Lip synthesis also needs these face models: {string.Join(", ", missingModels)}",
+                ModelId = missingModels[0],
+                ResolveAction = "download",
+            };
     }
 
     // Applied per call, never cached, so consent changes take effect immediately.

@@ -343,6 +343,38 @@ public sealed class RuntimeModelSetupWorkflowTests
         Assert.Equal(1, bootstrap.DownloadCount);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HeadlessSetup_gives_up_after_a_failed_download_instead_of_repeating_it(bool companion)
+    {
+        const int runawayLimit = 3;
+        var bootstrap = new FakeRuntimeModelBootstrapService(
+            CreateStatus(RuntimeStage.LipSynthesis, isAvailable: false),
+            failedDownloadsBeforeReady: int.MaxValue,
+            onDownload: count =>
+            {
+                if (count >= runawayLimit)
+                {
+                    throw new InvalidOperationException("The failed download is being repeated without end.");
+                }
+            });
+        var workflow = new RuntimeModelWorkflow(bootstrap);
+        RuntimeModelSetupCallbacks callbacks = HeadlessRuntimeModelSetup.CreateCallbacks(
+            TestContext.Current.CancellationToken,
+            statusWriter: TextWriter.Null);
+
+        RuntimeModelSetupResult result = companion
+            ? await RuntimeModelSetupWorkflow.EnsureManifestCompanionModelsAvailableAsync(
+                workflow, ["test/face-detector"], RuntimeStage.LipSynthesis, callbacks, TestContext.Current.CancellationToken)
+            : await RuntimeModelSetupWorkflow.EnsureModelsAvailableAsync(
+                workflow, [new RuntimeModelRequest(RuntimeStage.LipSynthesis)], callbacks,
+                cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(result.IsReady);
+        Assert.Equal(1, bootstrap.DownloadCount);
+    }
+
     private static RequiredRuntimeModelStatus CreateStatus(
         RuntimeStage stage,
         bool isAvailable,
@@ -374,7 +406,8 @@ public sealed class RuntimeModelSetupWorkflowTests
         bool completeStatusAsynchronously = false,
         int failedDownloadsBeforeReady = 0,
         RequiredRuntimeModelStatus? statusAfterSuccessfulDownload = null,
-        RequiredRuntimeModelStatus? statusAfterFailedDownload = null)
+        RequiredRuntimeModelStatus? statusAfterFailedDownload = null,
+        Action<int>? onDownload = null)
         : IRuntimeModelBootstrapService
     {
         private RequiredRuntimeModelStatus status = status;
@@ -403,6 +436,7 @@ public sealed class RuntimeModelSetupWorkflowTests
             CancellationToken cancellationToken = default)
         {
             DownloadCount++;
+            onDownload?.Invoke(DownloadCount);
             if (DownloadCount > failedDownloadsBeforeReady)
             {
                 status = statusAfterSuccessfulDownload ?? status with { IsAvailable = true };
