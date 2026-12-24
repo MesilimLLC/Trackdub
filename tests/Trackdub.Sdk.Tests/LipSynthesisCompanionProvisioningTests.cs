@@ -42,15 +42,17 @@ public sealed class LipSynthesisCompanionProvisioningTests : IDisposable
     }
 
     [Fact]
-    public async Task InstalledFaceModels_AreNotOfferedAgain()
+    public async Task FaceModelsAlreadyInTheModelCache_AreNotOfferedAgain()
     {
         await RunLipSynthesisAsync(new RecordingInteraction(RuntimeModelSetupDecision.Download));
+        Assert.Equal(2, downloader.FaceModelAttempts);
         var interaction = new RecordingInteraction(RuntimeModelSetupDecision.Cancel);
 
         DubbingRunResult result = await RunLipSynthesisAsync(interaction);
 
         Assert.NotEqual(DubbingRunStatus.PreFlightFailed, result.OverallStatus);
         Assert.Empty(interaction.PromptedModelIds);
+        Assert.Equal(2, downloader.FaceModelAttempts);
     }
 
     [Fact]
