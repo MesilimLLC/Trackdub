@@ -29,7 +29,7 @@ permissions:
 jobs:
   validate-reports:
     name: Validate Benchmark Report Export
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest-m
     timeout-minutes: 20
     steps:
       - name: Checkout Source

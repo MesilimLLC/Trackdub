@@ -18,7 +18,7 @@ permissions:
 jobs:
   dotnet:
     name: .NET coverage
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-latest-m
     timeout-minutes: 45
     steps:
       - name: Checkout repository
