@@ -5,6 +5,7 @@
 - Supersedes in part: [ADR-0001](ADR-0001-winui3-windows-ml.md) (DirectML-as-baseline wording only)
 - Update note (2026-12-16): Microsoft Learn now marks `MIGraphXExecutionProvider` deprecated in Windows ML 2.x, recommends `AMDGPUExecutionProvider`, and plans MIGraphX retirement with a new Windows ML major release. This ADR predates that change; its MIGraphX ordering and device-policy wording record the 2026-05-23 decision only. See [Windows ML execution providers](https://learn.microsoft.com/windows/ai/new-windows-ml/supported-execution-providers).
 - Decision update (2026-12-17): **Windows AMD route is now `AMDGPUExecutionProvider`** via the Windows ML catalog (Windows 11 24H2+, Adrenalin 24.12.1+, Windows ML 2.5.96+). `AMDGPU` is added to `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` and `ExecutionProviderProbeOrder.Global`; `RuntimePlanFactory` orders it ahead of DirectML on Windows AMD hardware. Windows `MIGraphX` is now an **explicit legacy pin only** (excluded from Windows automatic candidates via `Milestone5PlanningPolicy.IsAutomaticProviderForPlatform`) and remains the automatic AMD route on Linux only. Neither `AMDGPU` nor `MIGraphX` is in any GenAI provider family. `AMDGPU` has its own license family (`AmdGpu`, `AmdGpuLicenseAccepted`); hardware validation on Radeon hardware is pending until evidence is recorded. DirectML remains the supported legacy fallback.
+- Decision update (2026-12-24): **TensorRT RTX has one route, the pinned EP ABI plugin**, on Windows and Linux and never through the Windows ML catalog. WSL2 is the one exception to the pinned build. See Decision item 2.
 
 ## Context
 
@@ -20,7 +21,9 @@ On Windows, Trackdub treats **Windows ML as the ONNX integration surface**, not 
 
 1. **Windows ML layer** — Bootstrap, certified catalog EP registration, and `OrtEnv.GetEpDevices()` device enumeration live in `Trackdub.Inference.Onnx` (for example `WindowsMlExecutionProviderBootstrapper`, `WindowsMlProviderRegistrationPolicy`, `WindowsExecutionProviderBootstrapper`). UI and Application layers must not assemble EP policy.
 
-2. **TensorRT RTX plugin route** — `ExecutionProviderKind.TensorRTRtx` is the standalone ORT EP ABI plugin route on Windows. Trackdub locates a bundle containing `onnxruntime_providers_nv_tensorrt_rtx.dll`, `tensorrt_rtx_1_7.dll`, and `tensorrt_onnxparser_rtx_1_7.dll`; registers the plugin with `OrtEnv.RegisterExecutionProviderLibrary`; enumerates `OrtEnv.GetEpDevices()`; and appends the `NvTensorRTRTXExecutionProvider` GPU device explicitly. It does not call Windows ML `ExecutionProvider.TryRegister`, `EnsureAndRegisterCertifiedAsync`, or `SetEpSelectionPolicy` for TRT RTX.
+2. **TensorRT RTX plugin route** — `ExecutionProviderKind.TensorRTRtx` is the standalone ORT EP ABI plugin route on Windows and Linux. On Windows, Trackdub locates a bundle containing `onnxruntime_providers_nv_tensorrt_rtx.dll`, `tensorrt_rtx_1_8.dll`, and `tensorrt_onnxparser_rtx_1_8.dll`; registers the plugin with `OrtEnv.RegisterExecutionProviderLibrary`; enumerates `OrtEnv.GetEpDevices()`; and appends the `NvTensorRTRTXExecutionProvider` GPU device explicitly. It does not call Windows ML `ExecutionProvider.TryRegister`, `EnsureAndRegisterCertifiedAsync`, or `SetEpSelectionPolicy` for TRT RTX.
+   - **One pinned plugin, never the Windows ML catalog.** Each Trackdub build pins one EP ABI plugin version (`TensorRtRtxProviderConstants`). Windows installs NVIDIA's bundle listed in `runtime/trt-rtx-ep.manifest.json`; Linux installs the wheel that `LinML.Catalog` pins. A managed bundle of another version is not loaded, even when it is complete. A directory the user chose outside the managed install root is still honored.
+   - **WSL2 exception.** The stock plugin exposes no device on WSL2. When LinML's patched build is vendored (release `ep-trt-rtx-wsl2-0.4.0-wsl2p2`, named for an older plugin version than the pin), Trackdub registers that instead. It links the stock plugin's libraries, and Trackdub never downloads it.
 
 3. **Preferred acceleration** — Where a model and stage allow it, prefer **TensorRT RTX plugin** or certified catalog execution providers before generic GPU fallback. Global milestone probe order in `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` reflects this: TensorRT RTX → AMDGPU (Windows AMD auto route) → MIGraphX (Linux auto route; explicit legacy pin on Windows) → native TensorRT/CUDA (Linux or advanced Windows) → DirectML → CPU.
 
@@ -123,10 +126,10 @@ Two corrections to the original layering assumptions:
 
 - **TRT RTX is not Windows-ML-bound.** The EP ABI plugin route uses plain ONNX
   Runtime extensibility (`RegisterExecutionProviderLibrary` + `GetEpDevices`),
-  so the portable `net10.0` build now bootstraps TRT RTX on Windows and Linux.
-  `OnnxRuntimeBuildCapabilities` records per-TFM reach: portable `net10.0`
+  so the portable `net11.0` build now bootstraps TRT RTX on Windows and Linux.
+  `OnnxRuntimeBuildCapabilities` records per-TFM reach: portable `net11.0`
   supports CPU + TRT RTX; DirectML and WinML catalog EPs still require
-  `net10.0-windows10.0.19041.0`. Discovery reports unrunnable providers as
+  `net11.0-windows10.0.19041.0`. Discovery reports unrunnable providers as
   unavailable (with the required TFM named), and the CLI warns when a requested
   provider cannot run in the current build.
 - **ORT GenAI model loads never see TensorRT.** GenAI's `NvTensorRtRtx` device
@@ -134,8 +137,9 @@ Two corrections to the original layering assumptions:
   `qwen-instruct` model; a fatal crash cannot be gated by a smoke test, so
   `whisper-genai`, `phi-genai`, and `qwen-instruct` have engine-family provider
   overrides excluding TensorRT, and the smoke tester refuses the combination
-  outright. This mirrors the existing `opus-mt`/`madlad` InferenceSession ctor
-  stack-overflow exclusion.
+  outright. This mirrors the existing `opus-mt` InferenceSession ctor
+  stack-overflow exclusion. `madlad` shared that exclusion then; its `trt-fp16`
+  variant now runs on TRT RTX.
 
 See [gpu-execution-providers.md](../reference/gpu-execution-providers.md) for the
 operator-facing build/provider matrix.

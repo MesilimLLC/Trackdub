@@ -271,8 +271,8 @@ these as `AllowedProvidersByEngineFamily` overrides:
 | TTS | `kokoro` | CUDA or CPU only: DirectML fails the decoder `ConvTranspose`, TensorRT RTX cannot infer duration-dependent shapes. On Windows CUDA runs in the inference worker (ADR-0017) |
 | TTS | `chatterbox`, `qwen3-tts` | Contrib ops / graphs TRT RTX cannot import |
 | LipSynthesis | `latentsync-diffusion` | `MultiHeadAttention` TRT RTX cannot import |
-| OverlapRescue | `sepformer` | Not excluded: both TensorRT providers rank after DirectML, because TensorRT RTX cannot build this graph; other routes keep their order and an explicit pin still tries it |
-| TTS | `cosyvoice` | Not excluded: both TensorRT providers rank after DirectML; other routes keep their order |
+| OverlapRescue | `sepformer` | Not excluded. On Windows automatic planning tries TensorRT RTX first, with a fixed `mix:1x64000` input [qualified on an RTX 5070](../audits/windows-trt-rtx-bundled-repair-2026-12-23.md). Elsewhere both TensorRT providers rank after DirectML's place in the order, so CUDA, where available, comes first |
+| TTS | `cosyvoice` | Not excluded: CUDA (in the inference worker on Windows) and DirectML rank ahead of both TensorRT providers; other routes keep their order |
 | Separation | `sam-audio` | CUDA or CPU only (verified providers). Automatic planning keeps it only on NVIDIA GPUs with at least 6144 MB dedicated VRAM, otherwise it selects Spleeter. Not worker-hosted: with default settings Windows automatic planning executes CPU; with `AllowNativeCudaTensorRtOnWindows` enabled and cuDNN 9 available, in-process CUDA can be selected |
 | Separation | `sam-audio-vulkan` | Vulkan only (audio.cpp, not ONNX Runtime); used only when a request names it |
 | Translation | `qwen-genai` | GenAI exclusions as above; on Windows CUDA runs in the inference worker (ADR-0017) |
@@ -285,8 +285,9 @@ bucket. On an RTX 5070 a warm one-segment clip translates in ~2.1 s versus ~7.9 
 KV-cache decoder on CPU, with output matching unpadded fp16 decoding. The sessions hold ~8 GB of
 VRAM, and a failed TRT RTX session falls back to CPU unless the provider was hard-pinned.
 
-CosyVoice is deliberately **not** excluded. Automatic planning ranks TensorRT RTX after DirectML,
-because the TensorRT RTX bundle smoke ended on CPU after minutes of engine building.
+CosyVoice is deliberately **not** excluded. Automatic planning tries CUDA first where it is
+available (on Windows, through the inference worker, ADR-0017), then DirectML, and TensorRT RTX only
+after both, because the TensorRT RTX bundle smoke ended on CPU after minutes of engine building.
 When TRT RTX is tried (an explicit pin, or a host with no earlier provider), two guards isolate per-graph failures — the per-graph
 `TrtRtxUnsupportedOpScanner` skips graphs with unsupported contrib ops before any
 session is built, and session-init fallback retries DirectML then CPU on TRT init
