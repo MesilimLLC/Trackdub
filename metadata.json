@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAK0RZGF5RMNPF11BJGJDV8X",
   "strategy": "manual-commit",
   "branch": "codex/pr-836-protocol-fix",
-  "checkpoints_count": 10,
+  "checkpoints_count": 11,
   "files_touched": [
     "src/Trackdub.Inference.Onnx/Worker/InferenceWorkerClient.cs",
     "tests/Trackdub.Inference.Onnx.Tests/Worker/InferenceWorkerClientTranslationTests.cs"
@@ -29,8 +29,22 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 5276,
+    "cache_creation_tokens": 339011,
+    "cache_read_tokens": 9378291,
+    "output_tokens": 21611,
+    "api_call_count": 1
+  },
   "redaction": {
     "replacements": 510,
     "layers": {
