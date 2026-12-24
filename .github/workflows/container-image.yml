@@ -57,7 +57,7 @@ concurrency:
 jobs:
   image:
     name: Build, verify, and publish Linux GPU image (${{ matrix.profile }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
