@@ -60,10 +60,10 @@
   ],
   "token_usage": {
     "input_tokens": 56,
-    "cache_creation_tokens": 63239,
-    "cache_read_tokens": 8317109,
-    "output_tokens": 29440,
-    "api_call_count": 27
+    "cache_creation_tokens": 64811,
+    "cache_read_tokens": 8322972,
+    "output_tokens": 29595,
+    "api_call_count": 26
   },
   "redaction": {
     "replacements": 184,
