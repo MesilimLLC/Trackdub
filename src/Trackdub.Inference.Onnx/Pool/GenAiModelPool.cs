@@ -945,8 +945,8 @@ internal sealed class GenAiModelPool : IDisposable
             return new NativeGenAiModelResource(new Model(key.ModelRootPath));
         }
 
-        // Dnnl runs on the host CPU, which has no PCI identity to bind.
-        if (key.Provider is not ExecutionProviderKind.Dnnl &&
+        // Dnnl runs on the host CPU, and CoreML accepts no selected device: neither has a PCI identity to bind.
+        if (key.Provider is not (ExecutionProviderKind.Dnnl or ExecutionProviderKind.CoreMl) &&
             key.RequirePreferredExecutionProvider &&
             (!key.HardwareVendorId.HasValue || !key.HardwareDeviceId.HasValue))
         {

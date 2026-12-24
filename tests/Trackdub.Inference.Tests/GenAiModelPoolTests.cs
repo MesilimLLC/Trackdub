@@ -71,6 +71,23 @@ public class GenAiModelPoolTests
         };
     }
 
+    // CoreML accepts no selected device, so no macOS device entry offers a PCI identity for it.
+    [Fact]
+    public async Task GetLeaseAsync_RequiredCoreMlWithoutHardwareIdentity_IsNotRejectedForIt()
+    {
+        using var admission = NewAdmissionPool(hostBudgetMb: 4096, acceleratorBudgetMb: 4096);
+        using var pool = new GenAiModelPool(admission);
+        var key = GenAiModelKey.Create(
+            Path.Join(Path.GetTempPath(), "trackdub-missing-genai-model"),
+            ExecutionProviderKind.CoreMl,
+            requirePreferredExecutionProvider: true);
+
+        Exception failure = await Assert.ThrowsAnyAsync<Exception>(
+            () => pool.GetLeaseAsync(key, CancellationToken.None).WaitAsync(HangGuard));
+
+        Assert.DoesNotContain("hardware identity is incomplete", failure.Message);
+    }
+
     [Fact]
     public async Task GetLeaseAsync_SameKey_ReusesSingleFactoryAndResource()
     {
