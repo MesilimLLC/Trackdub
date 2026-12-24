@@ -1,0 +1,61 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAM1PDW49SF67JV1FAV5XZZC",
+  "strategy": "manual-commit",
+  "branch": "docs/fix-stale-dotnet-commands",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "AGENTS.md",
+    "docs/development/adding-a-new-language.md",
+    "docs/development/development.md",
+    "docs/docs.md",
+    "docs/operations/GITHUB_ACTIONS.md",
+    "docs/operations/cloud-operations.md",
+    "docs/operations/macos-deployment-notes.md",
+    "docs/operations/operations.md",
+    "docs/operations/snapsoft-poc-validation.md",
+    "docs/reference/profiling-report.md",
+    "docs/reference/reference.md",
+    "docs/reference/tensorrt-rtx-ep-abi-plugin.md",
+    "docs/reference/windows-ml-phase-4-closeout.md",
+    "docs/repository-policy.md",
+    "docs/specs/bundled-models-manifest-architecture.md",
+    "docs/specs/pipeline-readiness-spec.md",
+    "docs/specs/specs.md",
+    "docs/strategy/investor-deck-brief.md",
+    "src/Trackdub.Analyzers/packages.lock.json",
+    "src/Trackdub.Application/packages.lock.json",
+    "src/Trackdub.Cli/packages.lock.json",
+    "src/Trackdub.Infrastructure/packages.lock.json",
+    "src/Trackdub.Licensing/packages.lock.json",
+    "src/Trackdub.Media.Playback/packages.lock.json",
+    "src/Trackdub.Media/packages.lock.json",
+    "src/Trackdub.Sdk/packages.lock.json",
+    "tests/Trackdub.Inference.Onnx.Tests/Fixtures/Mel/README.md",
+    "tests/Trackdub.Inference.Onnx.Tests/Spleeter/README.md",
+    "workers/README.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
