@@ -569,6 +569,41 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
         return null;
     }
 
+    /// <summary>
+    /// The LUID of adapter <paramref name="adapterIndex"/> as <c>EnumAdapters1</c> numbers it,
+    /// software adapters included: the numbering DirectML device ids use.
+    /// </summary>
+    internal static long? QueryDxgiAdapterLuid(uint adapterIndex)
+    {
+        int hr = NativeMethods.CreateDXGIFactory1(ref NativeMethods.IID_IDXGIFactory1, out nint factoryPtr);
+        if (hr < 0 || factoryPtr == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (NativeMethods.IDXGIFactory1_EnumAdapters1(factoryPtr, adapterIndex, out nint adapterPtr) < 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                var desc = new DxgiAdapterDesc1();
+                return NativeMethods.IDXGIAdapter1_GetDesc1(adapterPtr, ref desc) < 0 ? null : desc.AdapterLuid;
+            }
+            finally
+            {
+                Marshal.Release(adapterPtr);
+            }
+        }
+        finally
+        {
+            Marshal.Release(factoryPtr);
+        }
+    }
+
     internal static DeviceKind ClassifyDeviceKind(uint adapterFlags, int dedicatedVramMb)
     {
         // If the adapter is flagged as non-detachable (integrated), classify as IntegratedGpu

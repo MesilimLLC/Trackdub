@@ -741,6 +741,7 @@ internal static partial class OnnxExecutionSessionFactory
             IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtRtxOptionsForTuning(additionalTrtOptions, enableCudaGraph, tuning);
             options.AppendExecutionProvider(OrtEnv.Instance(), new[] { trtDevice }, trtOptions);
             AppendedTensorRtRtxOptions.AddOrUpdate(options, trtOptions);
+            RecordAppendedAdapter(options, trtDevice);
             return ExecutionProviderKind.TensorRTRtx;
         }
 
@@ -852,6 +853,35 @@ internal static partial class OnnxExecutionSessionFactory
         }
     }
 
+    // Which adapter an append without a planned device bound to, for the pool's admission.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SessionOptions, GpuAdapterAddress>
+        AppendedAdapters = new();
+
+    internal static GpuAdapterAddress? TryGetAppendedAdapter(SessionOptions options) =>
+        AppendedAdapters.TryGetValue(options, out GpuAdapterAddress? address) ? address : null;
+
+    private static void RecordAppendedAdapter(SessionOptions options, OrtEpDevice device)
+    {
+        if (GpuAdapterAddress.FromOrtDeviceMetadata(device.HardwareDevice.Metadata.Entries) is { } address)
+        {
+            AppendedAdapters.AddOrUpdate(options, address);
+        }
+    }
+
+    // DirectML device id 0 is DXGI adapter 0.
+    private static void RecordDxgiAdapterZero(SessionOptions options)
+    {
+#if WINDOWS
+        if (OperatingSystem.IsWindows()
+            && Runtime.WindowsDeviceEnumerator.QueryDxgiAdapterLuid(0) is long luid)
+        {
+            AppendedAdapters.AddOrUpdate(options, new GpuAdapterAddress(luid, null));
+        }
+#else
+        _ = options;
+#endif
+    }
+
     internal static void AppendDirectMlProvider(SessionOptions options)
     {
 #if WINDOWS
@@ -866,11 +896,13 @@ internal static partial class OnnxExecutionSessionFactory
                 OrtEnv.Instance(),
                 new[] { directMlDevice },
                 new Dictionary<string, string>(StringComparer.Ordinal));
+            RecordAppendedAdapter(options, directMlDevice);
             return;
         }
 
         try
         {
+            // With no device id ORT picks from DXCore by performance preference, so no adapter is recorded.
             options.AppendExecutionProvider(ProviderNames.DirectMlExecutionProviderName);
         }
         catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)

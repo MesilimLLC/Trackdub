@@ -1,4 +1,5 @@
 using Trackdub.Contracts.Benchmarking;
+using Trackdub.Domain;
 
 namespace Trackdub.Inference.Onnx.Pool;
 
@@ -104,6 +105,34 @@ public static class SharedPoolOptions
     /// <returns><see langword="true"/> when the binding was cleared.</returns>
     public static bool TryClearProcessGpuMemoryReader(IProcessGpuMemoryReader? expected) =>
         ReferenceEquals(Interlocked.CompareExchange(ref processGpuMemoryReader, null, expected), expected);
+
+    private static Func<CudaPrimaryDevice?>? cudaPrimaryDeviceSource;
+
+    /// <summary>
+    /// Finds the adapter that is CUDA device 0, or <see langword="null"/> when no host registered
+    /// a source. Without it, CUDA memory is counted against the planned or ordinal device.
+    /// </summary>
+    public static Func<CudaPrimaryDevice?>? CudaPrimaryDeviceSource =>
+        Volatile.Read(ref cudaPrimaryDeviceSource);
+
+    /// <summary>
+    /// Registers the source of CUDA device 0's adapter. The shared pool asks it at a CUDA
+    /// admission and keeps a successful answer until another source is registered.
+    /// </summary>
+    public static void UseCudaPrimaryDevice(Func<CudaPrimaryDevice?>? source) =>
+        Volatile.Write(ref cudaPrimaryDeviceSource, source);
+
+    private static Func<GpuAdapterAddress, DeviceEntry?>? adapterDeviceSource;
+
+    internal static Func<GpuAdapterAddress, DeviceEntry?>? AdapterDeviceSource =>
+        Volatile.Read(ref adapterDeviceSource);
+
+    /// <summary>
+    /// Registers how the shared pool turns the adapter a session was bound to into an enumerated
+    /// device, so DirectML and TensorRT RTX sessions with no planned device are counted on that card.
+    /// </summary>
+    internal static void UseAdapterDevices(Func<GpuAdapterAddress, DeviceEntry?>? source) =>
+        Volatile.Write(ref adapterDeviceSource, source);
 
     private static IReadOnlyDictionary<int, long>? adapterLuidMap;
 

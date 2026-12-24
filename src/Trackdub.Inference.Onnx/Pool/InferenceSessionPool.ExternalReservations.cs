@@ -102,7 +102,7 @@ internal sealed partial class InferenceSessionPool
         ArgumentOutOfRangeException.ThrowIfLessThan(request.EstimatedMemoryMb, 1);
         ObjectDisposedException.ThrowIf(disposed, this);
 
-        AdmissionBucket bucket = BucketOf(
+        AdmissionBucket bucket = BucketFor(
             request.Provider,
             request.DeviceId,
             request.UseOpenVinoCpuProxy,
