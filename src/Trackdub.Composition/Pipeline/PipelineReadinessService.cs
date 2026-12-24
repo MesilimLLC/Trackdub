@@ -309,6 +309,8 @@ public sealed class PipelineReadinessService(
     }
 
     // Applied per call, never cached, so installing or removing a face model takes effect immediately.
+    // A null provider means the caller opted out of this check, not that the model is missing: a download
+    // could never satisfy it. The composition root always supplies both.
     private StageReadiness ApplyMissingFaceModels(RuntimeStage stage, StageReadiness readiness)
     {
         if (stage != RuntimeStage.LipSynthesis ||
