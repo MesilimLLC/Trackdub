@@ -6,13 +6,13 @@ namespace Trackdub.Inference.Onnx.Tests;
 /// </summary>
 internal static class TestOnnxModels
 {
-    public static byte[] BuildUnaryModel(string inputName, string outputName, long[] dims)
+    public static byte[] BuildUnaryModel(string inputName, string outputName, long[] dims, string opType = "Identity")
     {
         byte[] node = Concat(
             FieldString(1, inputName),
             FieldString(2, outputName),
-            FieldString(3, "Identity0"),
-            FieldString(4, "Identity"));
+            FieldString(3, $"{opType}0"),
+            FieldString(4, opType));
         byte[] input = BuildValueInfo(inputName, dims);
         byte[] output = BuildValueInfo(outputName, dims);
         byte[] graph = Concat(

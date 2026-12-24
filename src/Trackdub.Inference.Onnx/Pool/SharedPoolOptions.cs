@@ -1,4 +1,5 @@
 using Trackdub.Contracts.Benchmarking;
+using Trackdub.Domain;
 
 namespace Trackdub.Inference.Onnx.Pool;
 
@@ -120,6 +121,18 @@ public static class SharedPoolOptions
     /// </summary>
     public static void UseCudaPrimaryDevice(Func<CudaPrimaryDevice?>? source) =>
         Volatile.Write(ref cudaPrimaryDeviceSource, source);
+
+    private static Func<GpuAdapterAddress, DeviceEntry?>? adapterDeviceSource;
+
+    internal static Func<GpuAdapterAddress, DeviceEntry?>? AdapterDeviceSource =>
+        Volatile.Read(ref adapterDeviceSource);
+
+    /// <summary>
+    /// Registers how the shared pool turns the adapter a session was bound to into an enumerated
+    /// device, so DirectML and TensorRT RTX sessions with no planned device are counted on that card.
+    /// </summary>
+    internal static void UseAdapterDevices(Func<GpuAdapterAddress, DeviceEntry?>? source) =>
+        Volatile.Write(ref adapterDeviceSource, source);
 
     private static IReadOnlyDictionary<int, long>? adapterLuidMap;
 

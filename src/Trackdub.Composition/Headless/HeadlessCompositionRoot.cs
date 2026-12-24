@@ -218,11 +218,12 @@ public static class HeadlessCompositionRoot
     }
 
     /// <summary>
-    /// Lets the shared pool find which enumerated adapter is CUDA device 0, where every CUDA session
-    /// runs. The CUDA driver is not touched until a CUDA admission needs it. Best-effort: telemetry
-    /// must never fail composition.
+    /// Lets the shared pool name the enumerated card a session is really on: CUDA device 0, where
+    /// every CUDA session runs, and the adapter an unplanned DirectML or TensorRT RTX session was
+    /// bound to. The CUDA driver is not touched until a CUDA admission needs it. Best-effort:
+    /// telemetry must never fail composition.
     /// </summary>
-    internal static void BindSharedPoolCudaPrimaryDevice(IServiceProvider services)
+    internal static void BindSharedPoolDeviceIdentity(IServiceProvider services)
     {
         try
         {
@@ -233,11 +234,12 @@ public static class HeadlessCompositionRoot
                     .GetAwaiter()
                     .GetResult();
                 SharedPoolOptions.UseCudaPrimaryDevice(() => CudaPrimaryDeviceResolver.Resolve(devices));
+                SharedPoolOptions.UseAdapterDevices(address => address.FindIn(devices));
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // Without a source, admission keeps counting CUDA memory against the planned device.
+            // Without a source, admission keeps counting memory against the planned or ordinal device.
         }
     }
 
@@ -252,8 +254,8 @@ public static class HeadlessCompositionRoot
     public static IReadOnlyDictionary<int, long>? BindSharedPoolAdapterLuidMap(IServiceProvider services)
     {
         // Bound here so that every host binding the map, including ones outside this repository,
-        // also gets CUDA memory counted against the right card.
-        BindSharedPoolCudaPrimaryDevice(services);
+        // also gets session memory counted against the right card.
+        BindSharedPoolDeviceIdentity(services);
         IReadOnlyDictionary<int, long>? map = null;
 #if WINDOWS
         try
