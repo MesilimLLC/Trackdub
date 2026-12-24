@@ -1,0 +1,57 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAKZQMB9A2RNBA3K99RMQPFT",
+  "session_id": "7d28b9d4-00ca-428d-b7f1-fb36a04972b0",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-24T12:17:16.7736969Z",
+  "branch": "fix/gpu-reservation-physical-device",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs",
+    "src/Trackdub.Composition/Headless/HeadlessDubbingHost.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.Admission.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.Bundles.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.ExternalReservations.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.cs",
+    "src/Trackdub.Inference.Onnx/Pool/SharedPoolOptions.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/CudaPrimaryDeviceResolver.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/Pool/CudaPrimaryDeviceAdmissionTests.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "d1fc2a966068",
+  "checkpoint_transcript_start": 304,
+  "transcript_lines_at_start": 304,
+  "compact_transcript_start": 21,
+  "token_usage": {
+    "input_tokens": 70,
+    "cache_creation_tokens": 988505,
+    "cache_read_tokens": 7934408,
+    "output_tokens": 40989,
+    "api_call_count": 30
+  },
+  "session_token_usage": {
+    "input_tokens": 96,
+    "cache_creation_tokens": 1255292,
+    "cache_read_tokens": 10774460,
+    "output_tokens": 48464,
+    "api_call_count": 43
+  },
+  "redaction": {
+    "replacements": 133,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 52,
+      "credentialed_uri": 0,
+      "entropy": 78,
+      "key_context": 3,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 5
+  }
+}
