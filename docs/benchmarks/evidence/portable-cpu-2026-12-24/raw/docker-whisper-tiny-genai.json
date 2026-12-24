@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "reportId": "2a246822-2b75-4c36-a9c2-3a76eb056d01",
+  "timestampUtc": "2026-12-24T22:40:54.813611+00:00",
+  "gitRevision": "1.0.0",
+  "kitVersion": "1.0.0",
+  "mode": "smoke",
+  "outcome": "Pass",
+  "failureReason": null,
+  "caveats": [
+    "Smoke test verifies compatibility only, not optimal performance."
+  ],
+  "modelIdentity": {
+    "stage": "asr",
+    "family": "whisper-genai",
+    "modelId": "openai/whisper-tiny",
+    "modelAlias": "whisper-tiny-genai",
+    "revision": "046cb29be2d6a724755c05f1d262c8abdbf84f94",
+    "artifactSha256": "85d3c99523e594f87bf29bc882294472c6d62479b39282ae4e0c803def075469",
+    "variant": "default",
+    "precision": "fp32",
+    "format": "onnx-genai",
+    "parameterCount": null,
+    "artifactTotalBytes": 234960101,
+    "artifactFileCount": 8,
+    "provenanceUrl": "https://huggingface.co/tonythethompson/whisper-tiny-genai",
+    "license": "Apache-2.0",
+    "commercialAllowed": true,
+    "redistributionAllowed": true
+  },
+  "hardwareRuntime": {
+    "cpuModel": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalProcessors": 8,
+    "configuredThreads": null,
+    "totalSystemRamMb": 32049,
+    "osDescription": "Ubuntu 24.04.5 LTS",
+    "osPlatform": "linux",
+    "architecture": "x64",
+    "dotNetVersion": "11.0.1",
+    "onnxRuntimeVersion": "1.32.0.0",
+    "onnxRuntimeGenAiVersion": "0.0.0.0",
+    "devices": [
+      {
+        "kind": "DiscreteGpu",
+        "deviceIndex": 0,
+        "name": "Unknown GPU 0",
+        "vendor": "Unknown",
+        "dedicatedVramMb": 0,
+        "sharedMemoryMb": 0,
+        "driverVersion": null,
+        "supportedProviders": [
+          "Cpu"
+        ]
+      },
+      {
+        "kind": "Cpu",
+        "deviceIndex": 1,
+        "name": "CPU",
+        "vendor": "Generic",
+        "dedicatedVramMb": null,
+        "sharedMemoryMb": null,
+        "driverVersion": null,
+        "supportedProviders": [
+          "Cpu"
+        ]
+      }
+    ],
+    "requestedProvider": "cpu",
+    "actualProvider": "cpu",
+    "bootstrapDetail": "ONNX Runtime GenAI native generator loop.",
+    "unsupportedOps": null,
+    "partitionCoverage": null,
+    "fallbackOccurred": false
+  },
+  "fixtureIdentity": {
+    "fixtureId": "cloud-poc-en-v1",
+    "fileName": "source.wav",
+    "sha256": "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7",
+    "durationSeconds": 6.337142857142857,
+    "sampleRateHz": 22050,
+    "channels": 1,
+    "sourceLanguage": "en",
+    "license": "CC0-1.0"
+  },
+  "memory": {
+    "preRunWorkingSetBytes": 152698880,
+    "peakWorkingSetBytes": 1015136256,
+    "incrementalWorkingSetBytes": 862437376,
+    "managedAllocatedBytes": 78165584,
+    "gen0Collections": 3,
+    "gen1Collections": 3,
+    "gen2Collections": 2,
+    "preRunGpuDedicatedBytes": null,
+    "peakGpuDedicatedBytes": null,
+    "incrementalGpuDedicatedBytes": null,
+    "sharedUmaMemoryBytes": null,
+    "npuMemoryBytes": null,
+    "measurementScope": "Process-wide working set and GC; isolated single-stage ASR process.",
+    "samplingIntervalMs": 25,
+    "samplingWarning": null,
+    "unavailableTelemetry": [
+      "processGpuDedicatedBytes",
+      "sharedUmaMemoryBytes",
+      "npuMemoryBytes"
+    ]
+  },
+  "performance": {
+    "downloadMilliseconds": 18591.3849,
+    "cacheMode": "isolated",
+    "engineCacheSizeBytes": 0,
+    "coldRun": {
+      "runIndex": 0,
+      "isCold": true,
+      "wallMilliseconds": 21594.4176,
+      "audioDurationSeconds": 6.337142857142857,
+      "rtf": 3.4075952028854823,
+      "workingSetBeforeBytes": 153022464,
+      "peakWorkingSetBytes": 1015042048,
+      "phaseMilliseconds": null
+    },
+    "warmRuns": [],
+    "summary": {
+      "warmSampleCount": 0,
+      "coldMs": 21594.4176,
+      "medianMs": null,
+      "minMs": null,
+      "maxMs": null,
+      "meanMs": null,
+      "p50Ms": null,
+      "p95Ms": null,
+      "rtf": 3.4075952028854823,
+      "throughputAudioSecondsPerWallSecond": 0.293462087032292,
+      "successCount": 1,
+      "errorCount": 0
+    }
+  },
+  "quality": {
+    "evalSetId": "cloud-poc-en-v1",
+    "referenceSha256": "0b874f70e02d26c9327522fe07a82289f9f20d15c4a0d42a29f88f8a768e42c8",
+    "wordErrorRate": 0.0625,
+    "characterErrorRate": 0.0125,
+    "segmentCount": 1,
+    "hasTimestamps": true,
+    "transcriptLengthChars": 81
+  }
+}

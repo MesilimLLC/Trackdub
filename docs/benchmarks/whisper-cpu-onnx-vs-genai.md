@@ -1,13 +1,17 @@
 # Whisper CPU Benchmark: ONNX vs ONNX Runtime GenAI
 
-Measured with the standalone portable benchmark kit (`Trackdub.Benchmarks.DevHost asr-bench`, no source checkout or .NET SDK required) on **2026-12-24**.
+Measured with the standalone portable benchmark kit (`Trackdub.Benchmarks.DevHost asr-bench`, no source checkout or .NET SDK required) on **2026-12-24** against commit `e5ff8e10`.
+
+All 14 sanitized, path-free raw JSON reports and the generated compatibility matrix are retained in:
+- [`docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/`](evidence/portable-cpu-2026-12-24/raw/)
+- [`docs/benchmarks/evidence/portable-cpu-2026-12-24/compatibility-matrix.md`](evidence/portable-cpu-2026-12-24/compatibility-matrix.md)
+- Local durable storage: `D:\Trackdub\benchmark-evidence\portable-cpu-2026-12-24\` (initial pre-transcript run archived under `initial-run-20261224\`).
 
 ## Build & Runtime Environment
 
 | Field | Windows Standalone | CPU Docker Container (`linux/amd64`) |
 | --- | --- | --- |
-| Kit version | `20261224-4307e53c` | `20261224-4307e53c` |
-| Git base revision | `4307e53c4a5acfefba2a0c51a229034d404ebdf5` | `4307e53c4a5acfefba2a0c51a229034d404ebdf5` |
+| Kit version | `20261224-e5ff8e10` | `20261224-4307e53c` |
 | Host CPU | AMD Ryzen 7 5700X3D 8-Core Processor | AMD Ryzen 7 5700X3D 8-Core Processor (8 vCPU) |
 | System RAM | 65,438 MB | 32,049 MB (WSL2/Docker limit) |
 | OS | Microsoft Windows 10.0.26300 (`win-x64`) | Ubuntu 24.04.5 LTS (`linux-x64`, 591 MB image) |
@@ -15,54 +19,56 @@ Measured with the standalone portable benchmark kit (`Trackdub.Benchmarks.DevHos
 | ONNX Runtime | `1.32.0` (CPU) | `1.32.0` (CPU) |
 | ONNX Runtime GenAI | `0.20.0` (CPU) | `0.20.0` (CPU) |
 
-## Pinned Fixtures
+## Pinned Fixtures & Verified Reference Transcripts
 
-| Tier | Fixture | Duration | Extraction | SHA-256 | Ground Truth |
-| --- | --- | ---: | --- | --- | --- |
-| Tier 1 (smoke) | `source.wav` | 6.34 s | Checked-in CC0 fixture | `16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7` | `cloud-poc-en-v1` |
-| Tier 2 (quick) | `multi-speaker-clip-16k.wav` (24.5 s Cosmonaut excerpt) | 24.50 s | `ffmpeg -vn -ac 1 -ar 16000 -c:a pcm_s16le` | `75b228817faed90a7fad943cf6805c99446ee591d6ebed2bf833c33eb1573080` | None (`WER`/`CER` = `null`) |
-| Tier 3 (full) | `cosmonaut-16k.wav` (full Cosmonaut video) | 101.10 s | `ffmpeg -vn -ac 1 -ar 16000 -c:a pcm_s16le` | `eab94c90290b7a563404137bf158aaa7ae8274f4eb3fbd7fb8058bad2a9ac4d8` | None (`WER`/`CER` = `null`) |
+| Tier | Fixture | Lang | Duration | SHA-256 | Reference Eval Set |
+| --- | --- | --- | ---: | --- | --- |
+| Tier 1 (smoke) | `source.wav` | `en` | 6.34 s | `16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7` | `cloud-poc-en-v1` (CC0) |
+| Tier 2 (quick) | `multi-speaker-clip-16k.wav` (24.5 s Cosmonaut excerpt) | `es` | 24.50 s | `75b228817faed90a7fad943cf6805c99446ee591d6ebed2bf833c33eb1573080` | `cosmonaut-es-v1` (`tests/Fixtures/quality-eval/cosmonaut-es-v1.json`) |
+| Tier 3 (full) | `cosmonaut-16k.wav` (full Cosmonaut video) | `es` | 101.10 s | `eab94c90290b7a563404137bf158aaa7ae8274f4eb3fbd7fb8058bad2a9ac4d8` | `cosmonaut-es-v1` (`tests/Fixtures/quality-eval/cosmonaut-es-v1.json`) |
 
-All runs passed strict provider verification (`cpu → cpu`, `fallbackOccurred: false`, `outcome: Pass`). Missing/unscored fields stay `null`.
+All runs passed strict provider verification (`cpu → cpu`, `fallbackOccurred: false`, `outcome: Pass`).
 
-## Tier 1 — Deterministic Smoke (`source.wav`, 6.34 s, FP32, `smoke`)
+## Tier 1 — Deterministic Smoke (`source.wav`, 6.34 s, `en`, FP32, `smoke`)
 
 | Host | Model | Cold ms | RTF | Peak RAM (MB) | Download ms | WER | CER |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Windows | `whisper-tiny` (ONNX) | 3,739.4 | 0.590 | 524.7 | `null` | 0.1250 | 0.0500 |
-| Windows | `whisper-tiny-genai` (GenAI) | 14,803.8 | 2.336 | 845.6 | `null` | 0.0625 | 0.0125 |
-| Windows | `whisper-medium` (ONNX) | 131,688.6 | 20.780 | 7,279.4 | `null` | 0.0000 | 0.0000 |
-| Windows | `whisper-medium-genai` (GenAI) | 218,981.9 | 34.555 | 5,786.1 | `null` | 0.0625 | 0.0500 |
+| Windows | `whisper-tiny` (ONNX) | 2,398.5 | 0.378 | 523.7 | `null` | 0.1250 | 0.0500 |
+| Windows | `whisper-tiny-genai` (GenAI) | 3,208.7 | 0.506 | 844.6 | `null` | **0.0625** | **0.0125** |
+| Windows | `whisper-medium` (ONNX) | 35,435.2 | 5.592 | 7,285.4 | `null` | **0.0000** | **0.0000** |
+| Windows | `whisper-medium-genai` (GenAI) | 49,616.1 | 7.829 | 5,759.8 | `null` | 0.0625 | 0.0500 |
 | Docker (`linux-x64`) | `whisper-tiny` (ONNX) | 32,661.6 | 5.154 | 663.5 | 15,425.1 | 0.1250 | 0.0500 |
-| Docker (`linux-x64`) | `whisper-tiny-genai` (GenAI) | 21,594.4 | 3.408 | 968.1 | 18,591.4 | 0.0625 | 0.0125 |
+| Docker (`linux-x64`) | `whisper-tiny-genai` (GenAI) | 21,594.4 | 3.408 | 968.1 | 18,591.4 | **0.0625** | **0.0125** |
 
-## Tier 2 — Representative Quick (`multi-speaker-clip-16k.wav`, 24.50 s, FP32)
+## Tier 2 — Representative Quick (`multi-speaker-clip-16k.wav`, 24.50 s, `es`, FP32)
 
-| Model | Mode (Warm) | Cold ms | Warm Median ms | Min–Max ms | RTF | Peak RAM (MB) | WER / CER |
-| --- | --- | ---: | ---: | --- | ---: | ---: | --- |
-| `whisper-tiny` (ONNX) | `quick` (3) | 8,359.3 | 4,223.3 | 4,204.0–4,970.6 | 0.172 | 709.3 | `null` / `null` |
-| `whisper-tiny-genai` (GenAI) | `quick` (3) | 3,659.1 | **1,186.9** | 1,129.9–1,387.9 | **0.048** | 901.4 | `null` / `null` |
-| `whisper-medium` (ONNX) | `quick` (1) | 93,487.2 | 77,172.2 | 77,172.2 | 3.151 | 7,738.8 | `null` / `null` |
-| `whisper-medium-genai` (GenAI) | `quick` (1) | 59,438.7 | **43,823.5** | 43,823.5 | **1.790** | 6,658.5 | `null` / `null` |
+| Model | Mode (Warm) | Cold ms | Warm Median ms | Min–Max ms | RTF | Peak RAM (MB) | WER | CER |
+| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| `whisper-tiny` (ONNX) | `quick` (3) | 7,740.1 | 3,778.2 | 3,467.0–3,912.0 | 0.154 | 740.8 | 0.3816 | 0.1517 |
+| `whisper-tiny-genai` (GenAI) | `quick` (3) | 2,964.0 | **2,658.4** | 2,443.2–3,421.3 | **0.109** | 951.9 | **0.3553** | **0.1379** |
+| `whisper-medium` (ONNX) | `quick` (3) | 80,613.8 | 91,636.1 | 88,151.0–101,408.8 | 3.742 | 7,849.2 | **0.0132** | **0.0115** |
+| `whisper-medium-genai` (GenAI) | `quick` (3) | 44,898.9 | **31,456.8** | 31,329.9–31,913.7 | **1.285** | 6,706.9 | 0.0789 | 0.0276 |
 
-## Tier 3 — Full Cosmonaut (`cosmonaut-16k.wav`, 101.10 s, FP32)
+## Tier 3 — Full Cosmonaut (`cosmonaut-16k.wav`, 101.10 s, `es`, FP32)
 
-| Model | Mode (Warm) | Cold ms | Warm Median ms | Min–Max ms | RTF | Peak RAM (MB) | WER / CER |
-| --- | --- | ---: | ---: | --- | ---: | ---: | --- |
-| `whisper-tiny` (ONNX) | `quick` (3) | 21,505.3 | 15,005.7 | 14,165.2–18,755.4 | 0.148 | 755.8 | `null` / `null` |
-| `whisper-tiny-genai` (GenAI) | `quick` (3) | 12,030.1 | **10,039.8** | 9,478.8–11,377.5 | **0.099** | 970.0 | `null` / `null` |
-| `whisper-medium` (ONNX) | `smoke` (0) | 372,284.9 | `null` | `null` | 3.682 | 7,785.2 | `null` / `null` |
-| `whisper-medium-genai` (GenAI) | `smoke` (0) | **173,101.2** | `null` | `null` | **1.712** | 6,664.2 | `null` / `null` |
+| Model | Mode (Warm) | Cold ms | Warm Median ms | Min–Max ms | RTF | Peak RAM (MB) | WER | CER |
+| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| `whisper-tiny` (ONNX) | `quick` (3) | 17,665.7 | 15,726.8 | 15,431.2–18,194.2 | 0.156 | 786.6 | **0.3872** | **0.1757** |
+| `whisper-tiny-genai` (GenAI) | `quick` (3) | 9,663.9 | **8,166.0** | 7,749.5–8,183.8 | **0.081** | 1,009.0 | 0.4007 | 0.1840 |
+| `whisper-medium` (ONNX) | `smoke` (0) | 272,090.0 | `null` | `null` | 2.691 | 7,884.0 | **0.0404** | **0.0184** |
+| `whisper-medium-genai` (GenAI) | `smoke` (0) | **133,389.8** | `null` | `null` | **1.319** | 6,698.5 | 0.1414 | 0.0588 |
 
 ## Summary Takeaways
 
-- **On realistic speech (24.5 s and 101.1 s), Whisper GenAI FP32 is consistently faster than Whisper ONNX FP32 on CPU:**
-  - `whisper-tiny`: **3.56x faster warm** on 24.5 s clip (`1.19 s` vs `4.22 s`) and **1.49x faster warm** on full 101.1 s Cosmonaut (`10.04 s` vs `15.01 s`).
-  - `whisper-medium`: **1.76x faster warm** on 24.5 s clip (`43.82 s` vs `77.17 s`) and **2.15x faster cold** on full 101.1 s Cosmonaut (`173.10 s` vs `372.28 s`).
-- **Memory trade-off:** GenAI used ~190–215 MB more peak RAM for `tiny`, but **~1.1 GB less peak RAM** for `medium` (`6.66 GB` vs `7.79 GB`).
+- **Speed favors GenAI on realistic speech (24.5 s and 101.1 s):**
+  - `whisper-tiny`: **1.42x faster warm** on 24.5 s `es` (`2.66 s` vs `3.78 s`) and **1.93x faster warm** on full 101.1 s `es` (`8.17 s` vs `15.73 s`).
+  - `whisper-medium`: **2.91x faster warm** on 24.5 s `es` (`31.46 s` vs `91.64 s`) and **2.04x faster cold** on full 101.1 s `es` (`133.39 s` vs `272.09 s`).
+- **Accuracy strongly favors ONNX for `whisper-medium`:**
+  - `source.wav` (`en`): ONNX WER **`0.0000`** vs GenAI `0.0625`.
+  - `multi speaker clip` (24.5 s, `es`): ONNX WER **`0.0132`** (CER `0.0115`) vs GenAI `0.0789` (CER `0.0276`).
+  - `cosmonaut` full (101.1 s, `es`): ONNX WER **`0.0404`** (CER `0.0184`) vs GenAI `0.1414` (CER `0.0588`).
+  - **Recommendation:** Do **not** flip the recommended default from ONNX to GenAI yet. Investigate why `WhisperGenAiAudioTranscriptionEngine` has higher WER on Spanish long-form audio (decoder beam/search parameters and chunking differ from `WhisperOnnxAudioTranscriptionEngine`) before reconsidering the default.
+- **Memory trade-off:** GenAI used ~210–220 MB more peak RAM for `tiny`, but **~1.1–1.2 GB less peak RAM** for `medium`.
 - **Caveats:**
-  - All `p95Ms` values are `null` because fewer than 10 warm samples were collected (`smoke` = 0, `quick` = 1 or 3).
-  - Tier 1 (`source.wav`) cold timings include one-time first-run OS/runtime warm-up noise on a short 6.3 s clip.
-  - `multi speaker clip.mp4` and `cosmonaut.mp4` do not yet have verified ground-truth transcripts in the eval manifest, so their WER/CER values remain `null`.
-  - Decoding configs differ slightly by engine (`genai_config.json` defaults vs manual ONNX decoder loop).
-  - Both engines received one identical full-clip region (`[0, durationSeconds]`) so clips >= 30 s ran deterministically without VAD.
+  - All `p95Ms` values are `null` (`< 10` warm samples).
+  - Earlier initial runs forced `--source-language en` on the Spanish Cosmonaut clips and are archived separately under `D:\Trackdub\benchmark-evidence\portable-cpu-2026-12-24\initial-run-20261224\`; the tables above use the corrected `--source-language es`.

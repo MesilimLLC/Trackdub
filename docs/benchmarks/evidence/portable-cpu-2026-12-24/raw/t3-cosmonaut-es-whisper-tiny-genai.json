@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "reportId": "a3499fcc-92fd-43a4-9cfe-a63f7cc00873",
+  "timestampUtc": "2026-12-24T23:21:30.7394735+00:00",
+  "gitRevision": "e5ff8e109b0203e95270d74ca79e5bef7f75b470",
+  "kitVersion": "1.0.0",
+  "mode": "quick",
+  "outcome": "Pass",
+  "failureReason": null,
+  "caveats": [
+    "Warm sample count (3) is screening evidence; p95 is reported as null until \u003E= 10 warm samples are collected."
+  ],
+  "modelIdentity": {
+    "stage": "asr",
+    "family": "whisper-genai",
+    "modelId": "openai/whisper-tiny",
+    "modelAlias": "whisper-tiny-genai",
+    "revision": "046cb29be2d6a724755c05f1d262c8abdbf84f94",
+    "artifactSha256": "85d3c99523e594f87bf29bc882294472c6d62479b39282ae4e0c803def075469",
+    "variant": "default",
+    "precision": "fp32",
+    "format": "onnx-genai",
+    "parameterCount": null,
+    "artifactTotalBytes": 234960101,
+    "artifactFileCount": 8,
+    "provenanceUrl": "https://huggingface.co/tonythethompson/whisper-tiny-genai",
+    "license": "Apache-2.0",
+    "commercialAllowed": true,
+    "redistributionAllowed": true
+  },
+  "hardwareRuntime": {
+    "cpuModel": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalProcessors": 16,
+    "configuredThreads": null,
+    "totalSystemRamMb": 65438,
+    "osDescription": "Microsoft Windows 10.0.26300",
+    "osPlatform": "windows",
+    "architecture": "x64",
+    "dotNetVersion": "11.0.1",
+    "onnxRuntimeVersion": "1.32.0.0",
+    "onnxRuntimeGenAiVersion": "0.0.0.0",
+    "devices": [
+      {
+        "kind": "Cpu",
+        "deviceIndex": 0,
+        "name": "CPU",
+        "vendor": "Fallback",
+        "dedicatedVramMb": null,
+        "sharedMemoryMb": null,
+        "driverVersion": null,
+        "supportedProviders": [
+          "Cpu"
+        ]
+      }
+    ],
+    "requestedProvider": "cpu",
+    "actualProvider": "cpu",
+    "bootstrapDetail": "ONNX Runtime GenAI native generator loop.",
+    "unsupportedOps": null,
+    "partitionCoverage": null,
+    "fallbackOccurred": false
+  },
+  "fixtureIdentity": {
+    "fixtureId": "cosmonaut-full",
+    "fileName": "cosmonaut-16k.wav",
+    "sha256": "eab94c90290b7a563404137bf158aaa7ae8274f4eb3fbd7fb8058bad2a9ac4d8",
+    "durationSeconds": 101.098625,
+    "sampleRateHz": 16000,
+    "channels": 1,
+    "sourceLanguage": "es",
+    "license": "CC-BY-SA-3.0"
+  },
+  "memory": {
+    "preRunWorkingSetBytes": 64434176,
+    "peakWorkingSetBytes": 1058033664,
+    "incrementalWorkingSetBytes": 993599488,
+    "managedAllocatedBytes": 85054944,
+    "gen0Collections": 2,
+    "gen1Collections": 2,
+    "gen2Collections": 2,
+    "preRunGpuDedicatedBytes": null,
+    "peakGpuDedicatedBytes": null,
+    "incrementalGpuDedicatedBytes": null,
+    "sharedUmaMemoryBytes": null,
+    "npuMemoryBytes": null,
+    "measurementScope": "Process-wide working set and GC; isolated single-stage ASR process.",
+    "samplingIntervalMs": 25,
+    "samplingWarning": null,
+    "unavailableTelemetry": [
+      "processGpuDedicatedBytes",
+      "sharedUmaMemoryBytes",
+      "npuMemoryBytes"
+    ]
+  },
+  "performance": {
+    "downloadMilliseconds": null,
+    "cacheMode": "isolated",
+    "engineCacheSizeBytes": 0,
+    "coldRun": {
+      "runIndex": 0,
+      "isCold": true,
+      "wallMilliseconds": 9663.862,
+      "audioDurationSeconds": 101.098625,
+      "rtf": 0.09558846126740102,
+      "workingSetBeforeBytes": 64536576,
+      "peakWorkingSetBytes": 990486528,
+      "phaseMilliseconds": null
+    },
+    "warmRuns": [
+      {
+        "runIndex": 1,
+        "isCold": false,
+        "wallMilliseconds": 8166.0189,
+        "audioDurationSeconds": 101.098625,
+        "rtf": 0.0807727988387577,
+        "workingSetBeforeBytes": 811479040,
+        "peakWorkingSetBytes": 1017208832,
+        "phaseMilliseconds": null
+      },
+      {
+        "runIndex": 2,
+        "isCold": false,
+        "wallMilliseconds": 8183.8241,
+        "audioDurationSeconds": 101.098625,
+        "rtf": 0.08094891597190366,
+        "workingSetBeforeBytes": 838139904,
+        "peakWorkingSetBytes": 1038106624,
+        "phaseMilliseconds": null
+      },
+      {
+        "runIndex": 3,
+        "isCold": false,
+        "wallMilliseconds": 7749.5426,
+        "audioDurationSeconds": 101.098625,
+        "rtf": 0.07665329375152234,
+        "workingSetBeforeBytes": 857563136,
+        "peakWorkingSetBytes": 1058033664,
+        "phaseMilliseconds": null
+      }
+    ],
+    "summary": {
+      "warmSampleCount": 3,
+      "coldMs": 9663.862,
+      "medianMs": 8166.0189,
+      "minMs": 7749.5426,
+      "maxMs": 8183.8241,
+      "meanMs": 8033.1285333333335,
+      "p50Ms": null,
+      "p95Ms": null,
+      "rtf": 0.0807727988387577,
+      "throughputAudioSecondsPerWallSecond": 12.380405462936169,
+      "successCount": 4,
+      "errorCount": 0
+    }
+  },
+  "quality": {
+    "evalSetId": "cosmonaut-es-v1",
+    "referenceSha256": "b2e12359efb5415e4b31ada21175feb4106f7f768eee8a1d405ba9f3de853a7b",
+    "wordErrorRate": 0.4006734006734007,
+    "characterErrorRate": 0.18397626112759644,
+    "segmentCount": 1,
+    "hasTimestamps": true,
+    "transcriptLengthChars": 1737
+  }
+}
