@@ -2,12 +2,29 @@
   "cli_version": "0.14.1",
   "checkpoint_id": "01MAJRNX7JQA9EZTJPT9KRMTAJ",
   "strategy": "manual-commit",
-  "checkpoints_count": 9,
+  "checkpoints_count": 12,
   "files_touched": [
     "docs/audits/evidence/windows-production-smoke-2026-12-23/collect-production-evidence.py",
     "docs/audits/evidence/windows-production-smoke-2026-12-23/summary.json",
     "docs/audits/windows-production-smoke-2026-12-23.md",
-    "docs/plans/trt-rtx-model-failure-repair-plan.md"
+    "docs/handoff/chatterbox-trt-rtx-opt-shape-handoff.md",
+    "docs/plans/trt-rtx-model-failure-repair-plan.md",
+    "src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs",
+    "src/Trackdub.Composition/Runtime/ModelDownloadOrchestrator.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/BundledModelManifestRegistry.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/ModelManifest.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/ModelManifestLoader.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json",
+    "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.schema.json",
+    "src/Trackdub.Infrastructure/Licensing/HuggingFaceModelDownloader.cs",
+    "src/Trackdub.Infrastructure/Licensing/ModelDownloadHttpClientFactory.cs",
+    "src/Trackdub.Infrastructure/Licensing/ModelDownloaderAdapter.cs",
+    "tests/Trackdub.Composition.Tests/ModelDownloadMirrorFallbackTests.cs",
+    "tests/Trackdub.Inference.Tests/ModelManifestMirrorTests.cs",
+    "tests/Trackdub.Infrastructure.Tests/ModelDownloadAuthIsolationTests.cs",
+    "tools/ci/audit-bundled-model-manifest.py",
+    "tools/ci/manifest_schema_common.py",
+    "tools/ci/validate-manifest-schema.py"
   ],
   "sessions": [
     {
@@ -23,18 +40,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 16,
+    "cache_creation_tokens": 9761,
+    "cache_read_tokens": 2667728,
+    "output_tokens": 5002,
+    "api_call_count": 8
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 931,
     "layers": {
-      "betterleaks": 14,
+      "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 78,
+      "credential_value": 163,
       "credentialed_uri": 0,
-      "entropy": 376,
-      "key_context": 0,
+      "entropy": 932,
+      "key_context": 53,
       "provider_token": 0,
       "shell_stdin": 0
     }
