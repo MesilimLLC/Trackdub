@@ -143,6 +143,21 @@ internal static partial class OnnxExecutionSessionFactory
         public bool CpuFallbackDisabled { get; init; }
     }
 
+    private static void EnsureRequiredProviderSelection(
+        ExecutionProviderKind requiredProvider,
+        bool isRequired,
+        SessionOptionsSelection selection)
+    {
+        if (isRequired && selection.SelectedProvider != requiredProvider)
+        {
+            string detail = string.IsNullOrWhiteSpace(selection.FallbackReason)
+                ? string.Empty
+                : $" {selection.FallbackReason}";
+            throw new InvalidOperationException(
+                $"Required execution provider '{requiredProvider}' could not be honored; runtime selected '{selection.SelectedProvider}'.{detail}");
+        }
+    }
+
     /// <summary>
     /// Pool-key fingerprint of the session options. Includes the effective CPU memory arena flag so a
     /// saved arena change cannot reuse a resident session built with the old setting. Pass the
@@ -278,7 +293,13 @@ internal static partial class OnnxExecutionSessionFactory
         bool EnableCudaGraph = DefaultEnableCudaGraph,
         string? LogId = null,
         string? TrtModelPath = null,
-        InferenceTuningValues? Tuning = null);
+        InferenceTuningValues? Tuning = null,
+        int? DeviceIndex = null,
+        DeviceKind? PlannedDeviceKind = null,
+        uint? HardwareVendorId = null,
+        uint? HardwareDeviceId = null,
+        string? HardwareBindingKey = null,
+        long? AdapterLuid = null);
 
     internal static SessionOptions CreateSessionOptionsForTesting(ExecutionProviderKind provider, string modelPath) =>
         CreateSessionOptions(new SessionOptionsRequest(
@@ -286,7 +307,7 @@ internal static partial class OnnxExecutionSessionFactory
             WindowsMlExecutionDevicePolicy.Explicit,
             TrtModelPath: modelPath)).Options;
 
-    private static SessionOptionsSelection CreateSessionOptions(SessionOptionsRequest request)
+    internal static SessionOptionsSelection CreateSessionOptions(SessionOptionsRequest request)
     {
         // One snapshot builds the options and is carried on the selection for the pool key.
         InferenceTuningValues tuning = request.Tuning ?? InferenceTuning.Current;
@@ -296,7 +317,9 @@ internal static partial class OnnxExecutionSessionFactory
     private static SessionOptionsSelection CreateSessionOptionsCore(SessionOptionsRequest request)
     {
         ExecutionProviderKind provider = request.Provider;
-        bool useCatalogDevicePolicy = ProviderNames.ShouldUseCatalogDevicePolicy(request.DevicePolicy, provider);
+        bool hasPhysicalDeviceTarget = request.HardwareVendorId.HasValue && request.HardwareDeviceId.HasValue;
+        bool useCatalogDevicePolicy = !hasPhysicalDeviceTarget
+            && ProviderNames.ShouldUseCatalogDevicePolicy(request.DevicePolicy, provider);
         SessionOptions options = CreateBaseSessionOptions(
             useCatalogDevicePolicy ? request.DevicePolicy : WindowsMlExecutionDevicePolicy.Explicit,
             out bool devicePolicyApplied,
@@ -339,10 +362,10 @@ internal static partial class OnnxExecutionSessionFactory
         SessionOptionsRequest request) =>
         request.Provider switch
         {
-            ExecutionProviderKind.DirectMl => CreateDirectMlSelection(options),
+            ExecutionProviderKind.DirectMl => CreateDirectMlSelection(options, request),
             ExecutionProviderKind.Dnnl => CreateDnnlSelection(options),
-            ExecutionProviderKind.TensorRTRtx => CreateTensorRtRtxSelection(options, request.AdditionalTrtOptions, request.EnableCudaGraph, request.Tuning),
-            ExecutionProviderKind.Migraphx => CreateMigraphxSelection(options),
+            ExecutionProviderKind.TensorRTRtx => CreateTensorRtRtxSelection(options, request.AdditionalTrtOptions, request.EnableCudaGraph, request.Tuning, request),
+            ExecutionProviderKind.Migraphx => CreateMigraphxSelection(options, request),
             _ => null,
         };
 
@@ -352,10 +375,10 @@ internal static partial class OnnxExecutionSessionFactory
         request.Provider switch
         {
             ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options),
-            ExecutionProviderKind.OpenVinoCatalog => CreateOpenVinoCatalogSelection(options),
-            ExecutionProviderKind.Qnn => CreateQnnSelection(options),
-            ExecutionProviderKind.AmdGpu => CreateAmdGpuSelection(options),
-            ExecutionProviderKind.VitisAi => CreateVitisAiSelection(options),
+            ExecutionProviderKind.OpenVinoCatalog => CreateOpenVinoCatalogSelection(options, request),
+            ExecutionProviderKind.Qnn => CreateQnnSelection(options, request),
+            ExecutionProviderKind.AmdGpu => CreateAmdGpuSelection(options, request),
+            ExecutionProviderKind.VitisAi => CreateVitisAiSelection(options, request),
             _ => null,
         };
 
@@ -370,13 +393,47 @@ internal static partial class OnnxExecutionSessionFactory
             ExecutionProviderKind.Cuda when !OperatingSystem.IsMacOS() => CreateCudaSelection(options),
             ExecutionProviderKind.TensorRt when !OperatingSystem.IsMacOS() => CreateTensorRtSelection(options, request.AdditionalTrtOptions, request.TrtModelPath),
 #if LINML
-            ExecutionProviderKind.OpenVino when OperatingSystem.IsLinux() => CreateLinuxOpenVinoSelection(options),
+            ExecutionProviderKind.OpenVino when OperatingSystem.IsLinux() => CreateLinuxOpenVinoSelection(options, request),
 #endif
             _ => null,
         };
 
-    private static SessionOptionsSelection CreateDirectMlSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateDirectMlSelection(SessionOptions options, SessionOptionsRequest request)
     {
+        if (request.HardwareVendorId.HasValue && request.HardwareDeviceId.HasValue)
+        {
+            // WindowsDeviceEnumerator assigns GPU DeviceIndex values in DXGI adapter order.
+            // Use DirectML's indexed append directly here: the Windows ML runtime can be older
+            // than the EP-device catalog API exposed by the managed ORT package.
+            if (OperatingSystem.IsWindows())
+            {
+                string? targetBindingFailure = null;
+                bool adapterStillMatches = request.DeviceIndex is int plannedIndex &&
+                    request.AdapterLuid is long plannedLuid &&
+                    QueryCurrentWindowsAdapterLuid(plannedIndex) == plannedLuid;
+                if (adapterStillMatches && request.DeviceIndex is int deviceIndex && deviceIndex >= 0 &&
+                    TryAppendDirectMlProviderAtDevice(options, deviceIndex, out targetBindingFailure))
+                {
+                    return new SessionOptionsSelection(options, ExecutionProviderKind.DirectMl);
+                }
+
+                return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    request.DeviceIndex is null or < 0
+                        ? "The planned DirectML adapter has no usable DXGI device index."
+                        : request.AdapterLuid is null
+                            ? "The planned DirectML adapter has no runtime identity token; refusing an index-only bind."
+                            : !adapterStillMatches
+                                ? "The planned DirectML adapter no longer matches the current DXGI inventory; refusing to bind a different adapter."
+                                : $"Could not bind DirectML to DXGI adapter {request.DeviceIndex}. {targetBindingFailure}");
+            }
+
+            if (TryAppendMatchingEpDevice(options, request, ProviderNames.IsDirectMlDeviceCandidate, out string? failure))
+                return new SessionOptionsSelection(options, ExecutionProviderKind.DirectMl);
+
+            return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                $"Could not bind DirectML to the planned physical adapter. {failure}");
+        }
+
         if (!TryAppendDirectMlProvider(options, out string? catalogFailure) &&
             !TryAppendDirectMlProviderDirect(options, out string? directFailure))
         {
@@ -414,8 +471,33 @@ internal static partial class OnnxExecutionSessionFactory
         SessionOptions options,
         IReadOnlyDictionary<string, string>? additionalTrtOptions,
         bool enableCudaGraph = DefaultEnableCudaGraph,
-        InferenceTuningValues? tuning = null)
+        InferenceTuningValues? tuning = null,
+        SessionOptionsRequest? request = null)
     {
+        if (request is { HardwareVendorId: not null, HardwareDeviceId: not null })
+        {
+            try
+            {
+                IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtRtxOptionsForTuning(
+                    additionalTrtOptions,
+                    enableCudaGraph,
+                    tuning);
+                if (TryAppendMatchingEpDevice(options, request, ProviderNames.IsTensorRtRtxDeviceCandidate, out string? failure, trtOptions))
+                {
+                    AppendedTensorRtRtxOptions.AddOrUpdate(options, trtOptions);
+                    return new SessionOptionsSelection(options, ExecutionProviderKind.TensorRTRtx);
+                }
+
+                return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    $"Could not bind TensorRT RTX to the planned physical adapter. {failure}");
+            }
+            catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
+            {
+                return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    $"Could not bind TensorRT RTX to the planned physical adapter. {ex.Message}");
+            }
+        }
+
         ExecutionProviderKind selectedProvider =
             AppendTensorRtRtxOrFallbackProvider(options, additionalTrtOptions, enableCudaGraph, tuning);
         return BuildTensorRtFallbackSelection(options, ExecutionProviderKind.TensorRTRtx, selectedProvider);
@@ -444,8 +526,22 @@ internal static partial class OnnxExecutionSessionFactory
             $"Requested {requestedLabel} but {deviceLabel} was unavailable; fell back to {ProviderNames.FormatProviderLabel(selectedProvider)}.");
     }
 
-    private static SessionOptionsSelection CreateMigraphxSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateMigraphxSelection(SessionOptions options, SessionOptionsRequest request)
     {
+        if (request.HardwareVendorId.HasValue && request.HardwareDeviceId.HasValue)
+        {
+            bool appended = TryAppendMatchingEpDevice(
+                options,
+                request,
+                (name, type) => type == ResolveOrtHardwareDeviceType(request.PlannedDeviceKind)
+                    && string.Equals(name, "MIGraphXExecutionProvider", StringComparison.OrdinalIgnoreCase),
+                out string? failure);
+            return appended
+                ? new SessionOptionsSelection(options, ExecutionProviderKind.Migraphx)
+                : new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    $"Could not bind MIGraphX to the planned physical adapter. {failure}");
+        }
+
         ExecutionProviderKind selectedProvider = MigraphxSessionOptionsExtensions.AppendMigraphxOrFallback(options);
         return new SessionOptionsSelection(options, selectedProvider);
     }
@@ -458,6 +554,8 @@ internal static partial class OnnxExecutionSessionFactory
         return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl);
     }
 
+    // CUDA and classic TensorRT ignore the planned vendor/device pair: ORT lists no EP device for them
+    // unless a plugin library is registered (GenAI may register one later), so a lookup would drop to CPU.
     private static SessionOptionsSelection CreateCudaSelection(SessionOptions options)
     {
         using var cudaProviderOptions = new OrtCUDAProviderOptions();
@@ -465,6 +563,47 @@ internal static partial class OnnxExecutionSessionFactory
         cudaProviderOptions.UpdateOptions(new Dictionary<string, string>(resolved, StringComparer.Ordinal));
         options.AppendExecutionProvider_CUDA(cudaProviderOptions);
         return new SessionOptionsSelection(options, ExecutionProviderKind.Cuda);
+    }
+
+    private static bool TryAppendMatchingEpDevice(
+        SessionOptions options,
+        SessionOptionsRequest request,
+        Func<string, OrtHardwareDeviceType, bool> isCandidate,
+        out string? failure,
+        IReadOnlyDictionary<string, string>? providerOptions = null)
+    {
+#if WINDOWS
+        WindowsMl.WindowsMlOnnxRuntimeNativeResolver.EnsureInitialized();
+#endif
+        try
+        {
+            OrtEpDevice[] matches = OrtEnv.Instance().GetEpDevices()
+                .Where(device => isCandidate(device.EpName, device.HardwareDevice.Type)
+                    && device.HardwareDevice.VendorId == request.HardwareVendorId
+                    && device.HardwareDevice.DeviceId == request.HardwareDeviceId)
+                .ToArray();
+
+            if (matches.Length != 1)
+            {
+                failure = matches.Length == 0
+                    ? "The execution provider did not expose the planned vendor/device pair."
+                    : "The execution provider exposes multiple indistinguishable adapters for the planned vendor/device pair.";
+                return false;
+            }
+
+            options.AppendExecutionProvider(
+                OrtEnv.Instance(),
+                matches,
+                providerOptions ?? WinMlCatalog.WinMlCatalogSessionOptionsExtensions.BuildDefaultProviderOptions(
+                    matches[0].EpName, matches[0].HardwareDevice.Type));
+            failure = null;
+            return true;
+        }
+        catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
+        {
+            failure = ex.Message;
+            return false;
+        }
     }
 
     private static SessionOptionsSelection CreateTensorRtSelection(
@@ -478,8 +617,22 @@ internal static partial class OnnxExecutionSessionFactory
 
 #if LINML
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-    private static SessionOptionsSelection CreateLinuxOpenVinoSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateLinuxOpenVinoSelection(SessionOptions options, SessionOptionsRequest request)
     {
+        if (request.HardwareVendorId.HasValue && request.HardwareDeviceId.HasValue)
+        {
+            bool appended = TryAppendMatchingEpDevice(
+                options,
+                request,
+                (name, type) => type == ResolveOrtHardwareDeviceType(request.PlannedDeviceKind)
+                    && string.Equals(name, "OpenVINOExecutionProvider", StringComparison.OrdinalIgnoreCase),
+                out string? failure);
+            return appended
+                ? new SessionOptionsSelection(options, ExecutionProviderKind.OpenVino)
+                : new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    $"Could not bind OpenVINO to the planned physical adapter. {failure}");
+        }
+
         if (!ExecutionProviders.LinMl.LinMlOpenVinoCatalog.Default.TryAppend(
                 options, cpuOnly: _openVinoAvailability.UseOpenVinoCpuProxy, out string? failureReason))
         {
@@ -493,22 +646,57 @@ internal static partial class OnnxExecutionSessionFactory
     }
 #endif
 
-    private static SessionOptionsSelection CreateOpenVinoCatalogSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateOpenVinoCatalogSelection(SessionOptions options, SessionOptionsRequest request)
     {
+        if (request.HardwareVendorId.HasValue && request.HardwareDeviceId.HasValue)
+        {
+            bool appended = TryAppendMatchingEpDevice(
+                options,
+                request,
+                (name, type) => type == ResolveOrtHardwareDeviceType(request.PlannedDeviceKind)
+                    && string.Equals(
+                        name,
+                        OpenVinoCatalogProviderConstants.OrtExecutionProviderName,
+                        StringComparison.OrdinalIgnoreCase),
+                out string? failure);
+            return appended
+                ? new SessionOptionsSelection(options, ExecutionProviderKind.OpenVinoCatalog)
+                : new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    $"Could not bind OpenVINO to the planned physical adapter. {failure}");
+        }
+
         ExecutionProviderKind selectedProvider =
             WinMlCatalog.WinMlCatalogSessionOptionsExtensions.AppendOpenVinoCatalogOrFallback(options);
         return new SessionOptionsSelection(options, selectedProvider);
     }
 
-    private static SessionOptionsSelection CreateQnnSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateQnnSelection(SessionOptions options, SessionOptionsRequest request)
     {
+        if (request.HardwareVendorId.HasValue && request.HardwareDeviceId.HasValue)
+        {
+            bool appended = TryAppendMatchingEpDevice(options, request, ProviderNames.IsQnnDeviceCandidate, out string? failure);
+            return appended
+                ? new SessionOptionsSelection(options, ExecutionProviderKind.Qnn)
+                : new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    $"Could not bind QNN to the planned physical adapter. {failure}");
+        }
+
         ExecutionProviderKind selectedProvider =
             WinMlCatalog.WinMlCatalogSessionOptionsExtensions.AppendQnnOrFallback(options);
         return new SessionOptionsSelection(options, selectedProvider);
     }
 
-    private static SessionOptionsSelection CreateAmdGpuSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateAmdGpuSelection(SessionOptions options, SessionOptionsRequest request)
     {
+        if (request.HardwareVendorId.HasValue && request.HardwareDeviceId.HasValue)
+        {
+            bool appended = TryAppendMatchingEpDevice(options, request, ProviderNames.IsAmdGpuDeviceCandidate, out string? failure);
+            return appended
+                ? new SessionOptionsSelection(options, ExecutionProviderKind.AmdGpu)
+                : new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    $"Could not bind AMD GPU provider to the planned physical adapter. {failure}");
+        }
+
         try
         {
             return WinMlCatalog.AmdGpuOrtDevice.TryAppend(options, out string? failure)
@@ -522,12 +710,28 @@ internal static partial class OnnxExecutionSessionFactory
         }
     }
 
-    private static SessionOptionsSelection CreateVitisAiSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateVitisAiSelection(SessionOptions options, SessionOptionsRequest request)
     {
+        if (request.HardwareVendorId.HasValue && request.HardwareDeviceId.HasValue)
+        {
+            bool appended = TryAppendMatchingEpDevice(options, request, ProviderNames.IsVitisAiDeviceCandidate, out string? failure);
+            return appended
+                ? new SessionOptionsSelection(options, ExecutionProviderKind.VitisAi)
+                : new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    $"Could not bind Vitis AI to the planned physical adapter. {failure}");
+        }
+
         ExecutionProviderKind selectedProvider =
             WinMlCatalog.WinMlCatalogSessionOptionsExtensions.AppendVitisAiOrFallback(options);
         return new SessionOptionsSelection(options, selectedProvider);
     }
+
+    private static OrtHardwareDeviceType ResolveOrtHardwareDeviceType(DeviceKind? kind) => kind switch
+    {
+        DeviceKind.Npu => OrtHardwareDeviceType.NPU,
+        DeviceKind.Cpu => OrtHardwareDeviceType.CPU,
+        _ => OrtHardwareDeviceType.GPU,
+    };
 
     private static CoreMLFlags GetCoreMlFlags()
     {
@@ -550,6 +754,24 @@ internal static partial class OnnxExecutionSessionFactory
     // Used when the catalog path is unavailable (e.g., test processes, headless runners).
     internal static bool TryAppendDirectMlProviderDirect(SessionOptions options, out string? failureReason) =>
         TryAppendProvider(options, static target => target.AppendExecutionProvider_DML(deviceId: 0), out failureReason);
+
+    private static bool TryAppendDirectMlProviderAtDevice(
+        SessionOptions options,
+        int deviceId,
+        out string? failureReason) =>
+        TryAppendProvider(options, target => target.AppendExecutionProvider_DML(deviceId), out failureReason);
+
+    private static long? QueryCurrentWindowsAdapterLuid(int deviceIndex)
+    {
+#if WINDOWS
+        return OperatingSystem.IsWindows()
+            ? Trackdub.Inference.Onnx.Runtime.WindowsDeviceEnumerator.QueryAdapterLuidByIndex(deviceIndex)
+            : null;
+#else
+        _ = deviceIndex;
+        return null;
+#endif
+    }
 
     private static bool TryAppendProvider(
         SessionOptions options,

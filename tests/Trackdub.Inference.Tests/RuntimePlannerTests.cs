@@ -490,6 +490,111 @@ public sealed partial class RuntimePlannerTests
     }
 
     [Fact]
+    public async Task PlanAsync_UsesHardwareMatrixRankingForDeviceBinding()
+    {
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = workspace.WriteManifest(
+            CreateVadSpec("silero-vad", commercialAllowed: true, license: "MIT"));
+        string cacheRoot = workspace.CreateCacheRoot("onnx-community/silero-vad");
+        workspace.WriteCacheFile(cacheRoot, "onnx/model_fp16.onnx");
+
+        var lowerRanked = new DeviceEntry(
+            DeviceKind.DiscreteGpu, 0, "GPU A", "NVIDIA", 4096, 0,
+            [ExecutionProviderKind.DirectMl], HardwareVendorId: 0x10DE, HardwareDeviceId: 0x2684);
+        var selected = new DeviceEntry(
+            DeviceKind.DiscreteGpu, 1, "GPU B", "NVIDIA", 8192, 0,
+            [ExecutionProviderKind.DirectMl], HardwareVendorId: 0x10DE, HardwareDeviceId: 0x2704,
+            RuntimeBindingToken: HardwareRuntimeBindingTokens.CreateDxgiAdapterLuid(0x12345678),
+            HardwareBindingKey: "hmac-sha256-v1:gpu-b");
+        var matrix = new RankingHardwareMatrix(
+        [
+            new ScoredDevice(selected, new HardwareScore(0.9, 1, 0.8, 0)),
+            new ScoredDevice(lowerRanked, new HardwareScore(0.6, 1, 0.5, 0))
+        ]);
+        var enumerator = new RecordingDeviceEnumerator([lowerRanked, selected]);
+
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [new("onnx-community/silero-vad", cacheRoot, "main", ValidSha256, DateTimeOffset.UtcNow)],
+            [new(ExecutionProviderKind.DirectMl, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            deviceEnumerator: enumerator,
+            hardwareMatrix: matrix);
+
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+
+        Assert.Equal(1, matrix.CallCount);
+        Assert.Equal(1, plan.DeviceIndex);
+        Assert.Equal(DeviceKind.DiscreteGpu, plan.PlannedDeviceKind);
+        Assert.Equal("GPU B", plan.DeviceAdapterDescription);
+        Assert.Equal((uint?)0x10DE, plan.HardwareVendorId);
+        Assert.Equal((uint?)0x2704, plan.HardwareDeviceId);
+        Assert.Equal("hmac-sha256-v1:gpu-b", plan.HardwareBindingKey);
+        Assert.Equal(0x12345678, plan.AdapterLuid);
+    }
+
+    [Fact]
+    public async Task PlanAsync_ReportsUncertainPlacementForAcceleratorWithoutBindingKey()
+    {
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = workspace.WriteManifest(
+            CreateVadSpec("silero-vad", commercialAllowed: true, license: "MIT"));
+        string cacheRoot = workspace.CreateCacheRoot("onnx-community/silero-vad");
+        workspace.WriteCacheFile(cacheRoot, "onnx/model_fp16.onnx");
+
+        var accelerator = new DeviceEntry(
+            DeviceKind.DiscreteGpu, 0, "GPU", "NVIDIA", 4096, 0,
+            [ExecutionProviderKind.DirectMl], HardwareVendorId: 0x10DE, HardwareDeviceId: 0x2684);
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [new("onnx-community/silero-vad", cacheRoot, "main", ValidSha256, DateTimeOffset.UtcNow)],
+            [new(ExecutionProviderKind.DirectMl, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            deviceEnumerator: new RecordingDeviceEnumerator([accelerator]));
+
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+
+        Assert.Contains(plan.Warnings, warning => warning.Code == RuntimePlanWarningCode.HardwareBindingUnavailable);
+    }
+
+    [Fact]
+    public async Task PlanAsync_RebindsCachedPlanAfterDeviceInventoryChanges()
+    {
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = workspace.WriteManifest(
+            CreateVadSpec("silero-vad", commercialAllowed: true, license: "MIT"));
+        string cacheRoot = workspace.CreateCacheRoot("onnx-community/silero-vad");
+        workspace.WriteCacheFile(cacheRoot, "onnx/model_fp16.onnx");
+
+        var enumerator = new MutableDeviceEnumerator(
+        [
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, "GPU", "NVIDIA", 8192, 0,
+                [ExecutionProviderKind.DirectMl], HardwareVendorId: 0x10DE, HardwareDeviceId: 0x2684),
+            new DeviceEntry(DeviceKind.Cpu, 1, "CPU", "System", 0, 0, [ExecutionProviderKind.Cpu])
+        ]);
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [new("onnx-community/silero-vad", cacheRoot, "main", ValidSha256, DateTimeOffset.UtcNow)],
+            [new(ExecutionProviderKind.DirectMl, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            deviceEnumerator: enumerator);
+
+        StageRuntimePlan firstPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        enumerator.Devices =
+        [
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, "GPU", "NVIDIA", 8192, 0,
+                [ExecutionProviderKind.DirectMl], HardwareVendorId: 0x10DE, HardwareDeviceId: 0x2704),
+            new DeviceEntry(DeviceKind.Cpu, 1, "CPU", "System", 0, 0, [ExecutionProviderKind.Cpu])
+        ];
+
+        StageRuntimePlan secondPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+
+        Assert.Equal((uint?)0x2684, firstPlan.HardwareDeviceId);
+        Assert.Equal((uint?)0x2704, secondPlan.HardwareDeviceId);
+        Assert.Equal(2, enumerator.GetDevicesCallCount);
+    }
+
+    [Fact]
     public async Task PlanAsync_SkipsExcludedDevice_WhenStampingPlanDevice()
     {
         using var workspace = new RuntimePlannerTestWorkspace();
@@ -521,6 +626,34 @@ public sealed partial class RuntimePlannerTests
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
         Assert.Equal(1, plan.DeviceIndex);
         Assert.Equal("dGPU-2", plan.DeviceAdapterDescription);
+    }
+
+    [Fact]
+    public async Task PlanAsync_StampsGpu_WhenTheMatrixLeavesItOutForLittleDedicatedMemory()
+    {
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = workspace.WriteManifest(
+            CreateVadSpec("silero-vad", commercialAllowed: true, license: "MIT"));
+
+        string cacheRoot = workspace.CreateCacheRoot("onnx-community/silero-vad");
+        workspace.WriteCacheFile(cacheRoot, "onnx/model_fp16.onnx");
+        var enumerator = new RecordingDeviceEnumerator(
+            [
+                new DeviceEntry(DeviceKind.IntegratedGpu, 0, "iGPU", "Intel", 1, 0, [ExecutionProviderKind.DirectMl]),
+                new DeviceEntry(DeviceKind.Cpu, 1, "CPU", "Microsoft", 0, 0, [ExecutionProviderKind.Cpu])
+            ]);
+
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [new("onnx-community/silero-vad", cacheRoot, "main", ValidSha256, DateTimeOffset.UtcNow)],
+            [new(ExecutionProviderKind.DirectMl, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            deviceEnumerator: enumerator);
+
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+
+        Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
+        Assert.Equal(0, plan.DeviceIndex);
     }
 
     [Fact]
@@ -2763,7 +2896,8 @@ public sealed partial class RuntimePlannerTests
         IDeviceEnumerator? deviceEnumerator = null,
         ISmokeVerdictStore? smokeVerdictStore = null,
         IReadOnlyDictionary<RuntimeStage, StageRuntimeRequirements>? stageRequirements = null,
-        IHardwareProfileProvider? hardwareProvider = null)
+        IHardwareProfileProvider? hardwareProvider = null,
+        IHardwareMatrix? hardwareMatrix = null)
     {
         return new RuntimePlanner(
             registry,
@@ -2774,7 +2908,44 @@ public sealed partial class RuntimePlannerTests
             stageRequirements: stageRequirements,
             deviceExclusionProvider,
             deviceEnumerator,
-            smokeVerdictStore);
+            smokeVerdictStore,
+            hardwareMatrix);
+    }
+
+    private sealed class RankingHardwareMatrix(IReadOnlyList<ScoredDevice> ranking) : IHardwareMatrix
+    {
+        public int CallCount { get; private set; }
+
+        public IReadOnlyList<ScoredDevice> RankDevices(
+            RuntimeStage stage,
+            IReadOnlyList<DeviceEntry> devices,
+            AffinityRule? affinityRule = null,
+            DeviceExclusionSet? exclusions = null,
+            int? peakVramMb = null,
+            int? minVramMb = null)
+        {
+            CallCount++;
+            return ranking;
+        }
+    }
+
+    private sealed class MutableDeviceEnumerator(IReadOnlyList<DeviceEntry> devices) : IDeviceEnumerator
+    {
+        public IReadOnlyList<DeviceEntry> Devices { get; set; } = devices;
+        public int GetDevicesCallCount { get; private set; }
+
+        public Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            GetDevicesCallCount++;
+            return Task.FromResult(Devices);
+        }
+
+        public Task<IReadOnlyList<DeviceEntry>> ReEnumerateAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(Devices);
+        }
     }
 
     private static LocalModelCacheRecord CreateCacheRecord(

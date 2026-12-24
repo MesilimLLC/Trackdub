@@ -47,7 +47,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         try
         {
             using OnnxExecutionSessionFactory.WhisperSessionLease sessionLease = await OnnxExecutionSessionFactory
-                .CreatePooledWhisperAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = WhisperOnnxAudioTranscriptionEngine.EngineFamilyName, Provider = provider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AdditionalTrtEncoderOptions = encoderOptions, AdditionalTrtDecoderOptions = decoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
+                .CreatePooledWhisperAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = WhisperOnnxAudioTranscriptionEngine.EngineFamilyName, Provider = provider, DeviceIndex = request.DeviceIndex, PlannedDeviceKind = request.PlannedDeviceKind, HardwareVendorId = request.HardwareVendorId, HardwareDeviceId = request.HardwareDeviceId, HardwareBindingKey = request.HardwareBindingKey, AdapterLuid = request.AdapterLuid, RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider, HasExplicitProviderPreference = request.HasExplicitProviderPreference, CancellationToken = cancellationToken, AdditionalTrtEncoderOptions = encoderOptions, AdditionalTrtDecoderOptions = decoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
                 .ConfigureAwait(false);
             EnsureSelectedProviderMatchesRequested(
                 provider, sessionLease.SelectedProvider, request.AllowPolicyProviderSelection, sessionLease.BootstrapDetail);

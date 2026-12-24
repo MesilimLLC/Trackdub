@@ -120,7 +120,10 @@ public sealed class HardwareMatrix : IHardwareMatrix
             return 1.0;
 
         // Linear decrease from 1.0 to 0.0 as ratio goes from 0.5 to 0.8.
-        return 1.0 - ((ratio - MemoryRatioSafeThreshold) / (MemoryRatioExcludeThreshold - MemoryRatioSafeThreshold));
+        return Math.Clamp(
+            1.0 - ((ratio - MemoryRatioSafeThreshold) / (MemoryRatioExcludeThreshold - MemoryRatioSafeThreshold)),
+            0.0,
+            1.0);
     }
 
     private static double ComputeLatencyBonus(DeviceEntry device, StageWorkloadProfile profile)

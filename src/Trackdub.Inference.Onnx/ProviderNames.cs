@@ -2,6 +2,7 @@ using Microsoft.ML.OnnxRuntime;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
+using Trackdub.Inference.Runtime.WinMlCatalog;
 using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Inference.Runtime.TensorRtRtx;
 
@@ -66,6 +67,18 @@ internal static class ProviderNames
     internal static bool IsDirectMlDeviceCandidate(string epName, OrtHardwareDeviceType hardwareDeviceType) =>
         hardwareDeviceType is OrtHardwareDeviceType.GPU &&
         IsDirectMlExecutionProviderName(epName);
+
+    internal static bool IsQnnDeviceCandidate(string epName, OrtHardwareDeviceType hardwareDeviceType) =>
+        hardwareDeviceType is OrtHardwareDeviceType.NPU &&
+        string.Equals(epName, QnnProviderConstants.OrtExecutionProviderName, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsVitisAiDeviceCandidate(string epName, OrtHardwareDeviceType hardwareDeviceType) =>
+        hardwareDeviceType is OrtHardwareDeviceType.NPU &&
+        string.Equals(epName, VitisAiProviderConstants.OrtExecutionProviderName, StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsAmdGpuDeviceCandidate(string epName, OrtHardwareDeviceType hardwareDeviceType) =>
+        hardwareDeviceType is OrtHardwareDeviceType.GPU &&
+        string.Equals(epName, AmdGpuProviderConstants.OrtExecutionProviderName, StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsDnnlExecutionProviderName(string epName) =>
         string.Equals(epName, DnnlExecutionProviderName, StringComparison.OrdinalIgnoreCase) ||

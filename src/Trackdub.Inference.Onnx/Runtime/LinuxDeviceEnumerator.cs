@@ -14,14 +14,18 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
     private readonly ISysfsReader _sysfs;
     private readonly ILogger<LinuxDeviceEnumerator> _logger;
     private readonly Func<bool> _hasMigraphx;
+    private readonly IHardwareBindingIdentityProvider? _bindingIdentityProvider;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private IReadOnlyList<DeviceEntry>? _cachedDevices;
 
     public LinuxDeviceEnumerator(
         IOpenVinoAvailabilityProvider openVino,
         ISysfsReader sysfs,
-        ILogger<LinuxDeviceEnumerator> logger)
-        : this(openVino, sysfs, logger, static () => MigraphxOrtProbe.IsProviderListed() || LinuxMigraphxRuntimeProbe.IsRuntimePresent())
+        ILogger<LinuxDeviceEnumerator> logger,
+        IHardwareBindingIdentityProvider? bindingIdentityProvider = null)
+        : this(openVino, sysfs, logger,
+            static () => MigraphxOrtProbe.IsProviderListed() || LinuxMigraphxRuntimeProbe.IsRuntimePresent(),
+            bindingIdentityProvider)
     {
     }
 
@@ -29,12 +33,14 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
         IOpenVinoAvailabilityProvider openVino,
         ISysfsReader sysfs,
         ILogger<LinuxDeviceEnumerator> logger,
-        Func<bool> hasMigraphx)
+        Func<bool> hasMigraphx,
+        IHardwareBindingIdentityProvider? bindingIdentityProvider = null)
     {
         _openVino = openVino ?? throw new ArgumentNullException(nameof(openVino));
         _sysfs = sysfs ?? throw new ArgumentNullException(nameof(sysfs));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _hasMigraphx = hasMigraphx ?? throw new ArgumentNullException(nameof(hasMigraphx));
+        _bindingIdentityProvider = bindingIdentityProvider;
     }
 
     public async Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default)
@@ -99,23 +105,44 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
                          (IReadOnlyList<ExecutionProviderKind>)[ExecutionProviderKind.Cpu]),
                 };
 
+            int gpuIndex = index++;
+            string bindingMaterial = string.Concat(
+                "linux:pci:",
+                gpu.Address,
+                ":vendor:",
+                gpu.HardwareVendorId?.ToString("X4", System.Globalization.CultureInfo.InvariantCulture) ?? "-",
+                ":device:",
+                gpu.HardwareDeviceId?.ToString("X4", System.Globalization.CultureInfo.InvariantCulture) ?? "-");
             entries.Add(new DeviceEntry(
                 Kind: kind,
-                DeviceIndex: index++,
-                AdapterDescription: $"{vendor} GPU ({gpu.Address})",
+                DeviceIndex: gpuIndex,
+                AdapterDescription: $"{vendor} GPU {gpuIndex}",
                 VendorName: vendor,
                 DedicatedVramMb: (int)Math.Min(gpu.VramMb, int.MaxValue),
                 SharedMemoryMb: 0,
                 SupportedProviders: providers,
-                PciAddress: gpu.Address));
+                PciAddress: gpu.Address,
+                HardwareVendorId: gpu.HardwareVendorId,
+                HardwareDeviceId: gpu.HardwareDeviceId,
+                HardwareBindingKey: _bindingIdentityProvider?.CreateBindingKey(bindingMaterial)));
 
             _logger.LogDebug(
-                "Linux PCI GPU: {Address} vendor={Vendor} vram={VramMb}MB",
-                gpu.Address, gpu.Vendor, gpu.VramMb);
+                "Linux PCI GPU {Index}: vendor={Vendor} vram={VramMb}MB",
+                gpuIndex, gpu.Vendor, gpu.VramMb);
         }
 
-        if (LinuxPciDeviceScanner.HasIntelNpu(_sysfs))
+        IReadOnlyList<string> intelNpuAddresses = LinuxPciDeviceScanner.EnumerateIntelNpuAddresses(_sysfs);
+        if (intelNpuAddresses.Count > 0)
         {
+            // The PCI location binds this route to the physical NPU. If multiple NPUs are
+            // exposed, this inventory currently has only one aggregate NPU entry, so it must
+            // not claim that entry belongs to any one physical adapter.
+            string? bindingMaterial = intelNpuAddresses.Count == 1
+                ? $"linux:pci-npu:{intelNpuAddresses[0]}"
+                : null;
+            string? npuDeviceDirectory = intelNpuAddresses.Count == 1
+                ? Path.Join("/sys/bus/pci/devices", intelNpuAddresses[0])
+                : null;
             entries.Add(new DeviceEntry(
                 Kind: DeviceKind.Npu,
                 DeviceIndex: index++,
@@ -123,9 +150,18 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
                 VendorName: "Intel",
                 DedicatedVramMb: 0,
                 SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.OpenVino]));
+                SupportedProviders: [ExecutionProviderKind.OpenVino],
+                HardwareVendorId: npuDeviceDirectory is null
+                    ? null
+                    : LinuxPciDeviceScanner.ReadPciId(_sysfs, npuDeviceDirectory, "vendor"),
+                HardwareDeviceId: npuDeviceDirectory is null
+                    ? null
+                    : LinuxPciDeviceScanner.ReadPciId(_sysfs, npuDeviceDirectory, "device"),
+                HardwareBindingKey: bindingMaterial is null
+                    ? null
+                    : _bindingIdentityProvider?.CreateBindingKey(bindingMaterial)));
 
-            _logger.LogDebug("Intel NPU detected via intel_vpu driver.");
+            _logger.LogDebug("Intel NPU detected via intel_vpu driver (count={NpuCount}).", intelNpuAddresses.Count);
         }
 
         // CPU always present
@@ -148,7 +184,8 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
             VendorName: "Generic",
             DedicatedVramMb: 0,
             SharedMemoryMb: 0,
-            SupportedProviders: cpuProviders));
+            SupportedProviders: cpuProviders,
+            HardwareBindingKey: _bindingIdentityProvider?.CreateBindingKey("linux:cpu")));
 
         return entries;
     }
