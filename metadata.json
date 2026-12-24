@@ -3,8 +3,29 @@
   "checkpoint_id": "01MAJT8JD8N06D9PSTCB92418T",
   "strategy": "manual-commit",
   "branch": "fix/native-cuda-model-routing",
-  "checkpoints_count": 9,
-  "files_touched": null,
+  "checkpoints_count": 10,
+  "files_touched": [
+    "docs/audits/native-cuda-speech-2026-12-24.md",
+    "docs/decisions/ADR-0017-ort130-inference-worker.md",
+    "docs/reference/gpu-execution-providers.md",
+    "src/Trackdub.Cli/CliParseHelpers.cs",
+    "src/Trackdub.Cli/Program.cs",
+    "src/Trackdub.Composition/Pipeline/RuntimeStageWarmupCoordinator.cs",
+    "src/Trackdub.Inference.Onnx/CosyVoice/CosyVoiceTtsEngine.cs",
+    "src/Trackdub.Inference.Onnx/OpusMt/OpusMtTranslationEngine.cs",
+    "src/Trackdub.Inference.Onnx/Qwen3Tts/Qwen3TtsEngine.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderDiscovery.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderSmokeTester.cs",
+    "src/Trackdub.Inference.Onnx/SileroVad/SileroVadSpeechRegionDetector.cs",
+    "src/Trackdub.Inference.Onnx/SortFormer/SortFormerDiarizationEngine.cs",
+    "src/Trackdub.Inference.Onnx/Worker/CudaSpeechWorkerRoutes.cs",
+    "src/Trackdub.Inference.Onnx/Worker/InferenceWorkerClient.cs",
+    "src/Trackdub.Inference.Onnx/Worker/InferenceWorkerProtocol.cs",
+    "src/Trackdub.InferenceWorker/CudaSpeechAnalysisHost.cs",
+    "src/Trackdub.InferenceWorker/Program.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/Worker/WorkerSmokeRoutingTests.cs",
+    "tests/Trackdub.Sdk.Tests/TrackdubExecutionProviderOptionsTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,17 +40,31 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 5170,
+    "cache_creation_tokens": 335878,
+    "cache_read_tokens": 7923747,
+    "output_tokens": 19872,
+    "api_call_count": 70
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 510,
     "layers": {
       "betterleaks": 14,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 78,
+      "credential_value": 112,
       "credentialed_uri": 0,
-      "entropy": 376,
+      "entropy": 384,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0
