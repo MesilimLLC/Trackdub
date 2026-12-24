@@ -12,7 +12,7 @@ namespace Trackdub.Inference.Onnx.Tests.Worker;
 public sealed class InferenceWorkerClientSeparationTests : IDisposable
 {
     // Speaks the framed protocol; "mode" selects how it answers separation.run.
-    private const string FakeWorkerScript = """
+    private static readonly string FakeWorkerScript = $$$"""
         #!/usr/bin/env python3
         import json, os, struct, sys, time
         d = os.path.dirname(os.path.abspath(__file__))
@@ -43,7 +43,7 @@ public sealed class InferenceWorkerClientSeparationTests : IDisposable
             if kind == "shutdown":
                 break
             if kind == "hello":
-                send(id, "result", payload={"protocolVersion": 4, "buildStamp": text("stamp"),
+                send(id, "result", payload={"protocolVersion": {{{InferenceWorkerProtocol.Version}}}, "buildStamp": text("stamp"),
                     "onnxRuntimeVersion": "fake", "cudaAvailable": True, "cudaDetail": ""})
             elif kind == "separation.run":
                 running = id
