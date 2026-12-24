@@ -122,6 +122,8 @@ ORT native load order prefers the managed ONNX Runtime package before app-base D
 
 ## Phase 6: portable-build TRT RTX and GenAI exclusions (2026-09)
 
+Framework note (2026-11-03): when this phase was recorded, the two builds targeted `net10.0` and `net10.0-windows10.0.19041.0`. Trackdub core has since moved to .NET 11, and the target names below are the current ones.
+
 Two corrections to the original layering assumptions:
 
 - **TRT RTX is not Windows-ML-bound.** The EP ABI plugin route uses plain ONNX
