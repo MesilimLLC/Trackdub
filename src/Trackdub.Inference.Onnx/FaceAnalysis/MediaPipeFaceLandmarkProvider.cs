@@ -44,7 +44,7 @@ public sealed class MediaPipeFaceLandmarkProvider : IFaceLandmarkProvider
     {
         this.faceDetector = faceDetector ?? throw new ArgumentNullException(nameof(faceDetector));
         this.frameExtractor = frameExtractor ?? throw new ArgumentNullException(nameof(frameExtractor));
-        this.modelPathProvider = modelPathProvider;
+        this.modelPathProvider = modelPathProvider ?? throw new ArgumentNullException(nameof(modelPathProvider));
         this.sessionLeaseFactory = sessionLeaseFactory ?? CreatePooledSessionLeaseAsync;
     }
 

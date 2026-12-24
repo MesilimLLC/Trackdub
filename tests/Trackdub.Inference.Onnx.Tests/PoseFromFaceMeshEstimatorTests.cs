@@ -59,7 +59,7 @@ public sealed class PoseFromFaceMeshEstimatorTests
 
         FacePoseEstimate pose = await EstimateAsync(depths, new (float X, float Y)[count]);
 
-        Assert.Equal(new FacePoseEstimate(0d, 0d, 0d), pose);
+        Assert.False(pose.PoseKnown);
     }
 
     private static Task<FacePoseEstimate> EstimateAsync(float[] depths, (float X, float Y)[]? points = null)

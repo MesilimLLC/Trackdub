@@ -70,6 +70,7 @@ public sealed class FakeFacePoseEstimator : IFacePoseEstimator
     public double YawDegrees { get; set; }
     public double PitchDegrees { get; set; }
     public double RollDegrees { get; set; }
+    public bool PoseKnown { get; set; } = true;
     public int CallCount { get; private set; }
 
     public bool IsAvailable => Available;
@@ -80,6 +81,6 @@ public sealed class FakeFacePoseEstimator : IFacePoseEstimator
     {
         cancellationToken.ThrowIfCancellationRequested();
         CallCount++;
-        return Task.FromResult(new FacePoseEstimate(YawDegrees, PitchDegrees, RollDegrees));
+        return Task.FromResult(new FacePoseEstimate(YawDegrees, PitchDegrees, RollDegrees, PoseKnown));
     }
 }

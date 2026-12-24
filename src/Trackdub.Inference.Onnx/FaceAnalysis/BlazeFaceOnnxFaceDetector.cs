@@ -41,7 +41,7 @@ public sealed class BlazeFaceOnnxFaceDetector : IFaceDetector
         Func<string, CancellationToken, Task<OnnxExecutionSessionFactory.SingleSessionLease>>? sessionLeaseFactory)
     {
         this.frameExtractor = frameExtractor ?? throw new ArgumentNullException(nameof(frameExtractor));
-        this.modelPathProvider = modelPathProvider;
+        this.modelPathProvider = modelPathProvider ?? throw new ArgumentNullException(nameof(modelPathProvider));
         this.sessionLeaseFactory = sessionLeaseFactory ?? CreatePooledSessionLeaseAsync;
     }
 

@@ -64,7 +64,9 @@ public interface IFacePoseEstimator
         CancellationToken cancellationToken);
 }
 
+/// <param name="PoseKnown">False when no pose could be measured; the angles then mean nothing.</param>
 public sealed record FacePoseEstimate(
     double YawDegrees,
     double PitchDegrees,
-    double RollDegrees);
+    double RollDegrees,
+    bool PoseKnown = true);

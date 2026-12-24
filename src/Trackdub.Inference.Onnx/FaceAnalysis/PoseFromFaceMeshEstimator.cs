@@ -18,12 +18,11 @@ public sealed class PoseFromFaceMeshEstimator(IFaceLandmarkProvider landmarkProv
             .DetectLandmarksAsync(request, cancellationToken)
             .ConfigureAwait(false);
 
-        // Without a mesh the pose is unknown; the landmark gate that follows skips the turn.
         if (!result.LandmarksFound
             || result.LandmarkPoints is not { Count: MediaPipeFaceLandmarkProvider.LandmarkCount } points
             || result.LandmarkDepths is not { Count: MediaPipeFaceLandmarkProvider.LandmarkCount } depths)
         {
-            return new FacePoseEstimate(YawDegrees: 0d, PitchDegrees: 0d, RollDegrees: 0d);
+            return new FacePoseEstimate(YawDegrees: 0d, PitchDegrees: 0d, RollDegrees: 0d, PoseKnown: false);
         }
 
         (float X, float Y) leftEye = points[FaceMeshTopology.EyeOuterLeft];

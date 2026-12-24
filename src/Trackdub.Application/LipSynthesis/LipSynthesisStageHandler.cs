@@ -214,6 +214,10 @@ public sealed class LipSynthesisStageHandler(
         FacePoseEstimate pose = await facePoseEstimator
             .EstimatePoseAsync(analysisRequest, cancellationToken).ConfigureAwait(false);
 
+        if (!pose.PoseKnown)
+            return Skip(turn, LipSynthesisSegmentStatus.SkippedUnstableCrop,
+                "Head pose could not be estimated for the turn.", detection.Confidence);
+
         if (Math.Abs(pose.YawDegrees) > options.MaxYawDegrees || Math.Abs(pose.PitchDegrees) > options.MaxPitchDegrees)
             return Skip(turn, LipSynthesisSegmentStatus.SkippedNonFrontal,
                 $"Head pose (yaw {pose.YawDegrees:F0}°, pitch {pose.PitchDegrees:F0}°) exceeds frontal limits.",
