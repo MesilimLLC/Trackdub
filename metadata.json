@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAM1PDW49SF67JV1FAV5XZZC",
   "strategy": "manual-commit",
   "branch": "docs/fix-stale-dotnet-commands",
-  "checkpoints_count": 2,
+  "checkpoints_count": 3,
   "files_touched": [
     "AGENTS.md",
     "docs/development/adding-a-new-language.md",
@@ -49,25 +49,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 4,
-    "cache_creation_tokens": 2550,
-    "cache_read_tokens": 759084,
-    "output_tokens": 764,
-    "api_call_count": 2
+    "input_tokens": 56,
+    "cache_creation_tokens": 63239,
+    "cache_read_tokens": 8317109,
+    "output_tokens": 29440,
+    "api_call_count": 27
   },
   "redaction": {
-    "replacements": 106,
+    "replacements": 184,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 83,
       "credentialed_uri": 0,
-      "entropy": 68,
-      "key_context": 1,
+      "entropy": 243,
+      "key_context": 2,
       "provider_token": 0,
       "shell_stdin": 0
     }
