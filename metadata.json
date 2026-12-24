@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAJT8JD8N06D9PSTCB92418T",
   "strategy": "manual-commit",
   "branch": "fix/native-cuda-model-routing",
-  "checkpoints_count": 20,
+  "checkpoints_count": 25,
   "files_touched": [
     "docs/audits/native-cuda-speech-2026-12-24.md",
     "docs/decisions/ADR-0017-ort130-inference-worker.md",
@@ -54,25 +54,32 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 5296,
-    "cache_creation_tokens": 634669,
-    "cache_read_tokens": 29348581,
-    "output_tokens": 80505,
-    "api_call_count": 130
+    "input_tokens": 5364,
+    "cache_creation_tokens": 862547,
+    "cache_read_tokens": 39308493,
+    "output_tokens": 108696,
+    "api_call_count": 161
   },
   "redaction": {
-    "replacements": 714,
+    "replacements": 755,
     "layers": {
       "betterleaks": 14,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 120,
       "credentialed_uri": 0,
-      "entropy": 948,
-      "key_context": 27,
+      "entropy": 1121,
+      "key_context": 31,
       "provider_token": 0,
       "shell_stdin": 0
     }
