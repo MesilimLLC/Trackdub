@@ -35,7 +35,7 @@ Windows TFM:
 ```powershell
 dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --help
 dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --provider dml
-dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --windows-ml-device-policy PreferNpu
+dotnet run --project src/Trackdub.Benchmarks.DevHost -f net11.0-windows10.0.19041.0 -- --model <model-id> --windows-ml-device-policy prefer-npu
 ```
 
 For TRT RTX smoke commands, use the plugin doc instead of this catalog checklist.
