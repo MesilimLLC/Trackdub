@@ -43,7 +43,6 @@ public sealed class Challenger2StressTests : IDisposable
     [Fact]
     public async Task Stress_OfflineIsolation_NoNetworkCallsDuringMockExecution()
     {
-        // This observer is process-wide; no other test collection may run while it is active.
         var networkEvents = new ConcurrentQueue<string>();
         using var networkListener = new TestNetworkEventListener(networkEvents.Enqueue);
 
@@ -302,6 +301,32 @@ public sealed class Challenger2StressTests : IDisposable
             $"CPU P50 {cpu.P50Milliseconds} contains its simulated latency budget of {cpuBudget} ms");
     }
 
+    [Fact]
+    public async Task NetworkListener_RecordsOnlyRequestsMadeByTheObservingTest()
+    {
+        var events = new ConcurrentQueue<string>();
+        using var networkListener = new TestNetworkEventListener(events.Enqueue);
+        using var client = new HttpClient(new StubHandler());
+
+        Task<HttpResponseMessage> unrelated;
+        using (ExecutionContext.SuppressFlow())
+        {
+            unrelated = Task.Run(() => client.GetAsync(new Uri("http://unrelated.invalid/")));
+        }
+
+        using HttpResponseMessage ignored = await unrelated;
+        Assert.Empty(events);
+
+        using HttpResponseMessage observed = await client.GetAsync(new Uri("http://observed.invalid/"));
+        Assert.Contains(events, entry => entry.Contains("observed.invalid", StringComparison.Ordinal));
+    }
+
+    private sealed class StubHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+    }
+
     /// <summary>
     /// A comparison row's simulated latency budget, which a mock run must report so the simulated
     /// contract can be asserted from the report instead of from the runner's helpers.
@@ -311,8 +336,21 @@ public sealed class Challenger2StressTests : IDisposable
             ?? throw new InvalidOperationException(
                 $"Provider '{comparison.Provider}' has no simulated latency budget; the mock run did not report one.");
 
-    private sealed class TestNetworkEventListener(Action<string> onNetworkEvent) : EventListener
+    /// <summary>
+    /// Records <c>System.Net</c> events raised by the code that created the listener and the work it starts.
+    /// Event sources are process-wide, so without this a request left running by an earlier test fails this one.
+    /// </summary>
+    private sealed class TestNetworkEventListener : EventListener
     {
+        private static readonly AsyncLocal<TestNetworkEventListener?> Current = new();
+        private readonly Action<string> onNetworkEvent;
+
+        public TestNetworkEventListener(Action<string> onNetworkEvent)
+        {
+            this.onNetworkEvent = onNetworkEvent;
+            Current.Value = this;
+        }
+
         protected override void OnEventSourceCreated(EventSource eventSource)
         {
             if (eventSource.Name.StartsWith("System.Net", StringComparison.OrdinalIgnoreCase))
@@ -323,7 +361,13 @@ public sealed class Challenger2StressTests : IDisposable
 
         protected override void OnEventWritten(EventWrittenEventArgs eventArgs)
         {
-            onNetworkEvent($"{eventArgs.EventSource.Name}/{eventArgs.EventName}");
+            // Listeners are called on the thread that raised the event, so this is the raiser's flow.
+            if (Current.Value != this)
+            {
+                return;
+            }
+
+            onNetworkEvent($"{eventArgs.EventSource.Name}/{eventArgs.EventName} {string.Join(' ', eventArgs.Payload ?? [])}");
         }
     }
 }

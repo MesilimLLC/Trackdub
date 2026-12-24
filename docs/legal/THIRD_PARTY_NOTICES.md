@@ -366,7 +366,29 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 - commercial use allowed? yes, pending integration smoke (`commercial_allowed: true`; `commercial_use_verified: false` until real-model smoke passes — see `docs/internal/model-audits/latentsync-1-6-approved.md`)
 - redistribution allowed? yes (per manifest)
 - attribution required? yes
-- notes: M23 original-footage lip repair (`task`: `lip-synthesis`). ONNX bundle includes `unet.onnx`, `vae_encoder.onnx`, `vae_decoder.onnx`, and `whisper_encoder.onnx` with per-file sha256 pins in bundled manifest. Companion face models for quality gating: `InsightFace/scrfd-500m` (MIT) and `InsightFace/2d106det` (MIT). MuseTalk remains experimental and is not the shipping lane. Cite ByteDance LatentSync where attribution is shown.
+- notes: M23 original-footage lip repair (`task`: `lip-synthesis`). ONNX bundle includes `unet.onnx`, `vae_encoder.onnx`, `vae_decoder.onnx`, and `whisper_encoder.onnx` with per-file sha256 pins in bundled manifest. Quality gating uses the MediaPipe face detector and face landmark models listed below. MuseTalk remains experimental and is not the shipping lane. Cite ByteDance LatentSync where attribution is shown.
+
+### MediaPipe BlazeFace full-range ONNX (engine_family: mediapipe-blazeface)
+
+- name: MediaPipe BlazeFace full-range face detector (`MediaPipe/blaze-face-full-range`)
+- version / revision: `da0ee1af007f12b788310d4ea8df2cf00f04fe44`
+- source URL: <https://huggingface.co/spacedrive/spacedrive-models> (ONNX conversion by the Spacedrive project); <https://huggingface.co/litert-community/MediaPipe-FaceDetector-BlazeFace-Full-Range> (original weights by Google)
+- license: Apache-2.0 (Google's BlazeFace full-range model card)
+- commercial use allowed? yes
+- redistribution allowed? yes, with the license text and notices
+- attribution required? yes
+- notes: Finds the speaker's face for lip-synthesis quality gating. Google's TFLite weights were converted to ONNX; Trackdub does not modify them further.
+
+### MediaPipe Face Landmarker ONNX (engine_family: mediapipe-face-landmarks)
+
+- name: MediaPipe face landmark mesh (`MediaPipe/face-landmarks-detector`)
+- version / revision: `337d58218b5b1cc597ca3c67360880b920f6ce7b`
+- source URL: <https://huggingface.co/senty-au/face_landmarks_detector-ONNX> (ONNX conversion); <https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker> (original weights by Google)
+- license: Apache-2.0 (Google's Face Mesh V2 model card)
+- commercial use allowed? yes
+- redistribution allowed? yes, with the license text and notices
+- attribution required? yes
+- notes: 478-point face mesh used for the head-pose and landmark quality gates. Converted from the landmark model inside Google's `face_landmarker.task` bundle; Trackdub does not modify it further.
 
 ### Helsinki OPUS-MT ONNX pairs (engine_family: opus-mt)
 

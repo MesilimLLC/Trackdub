@@ -69,8 +69,8 @@ public class EngineAutoWarmTests
     {
         using var coordinator = CreateCoordinator(new RecordingWarmupService());
 
-        // Lip synthesis is not a default warmup stage, and face models map to no stage at all.
-        Assert.Empty(coordinator.ResolveStagesForModel("InsightFace/scrfd-500m"));
+        // Lip synthesis is not a default warmup stage.
+        Assert.Empty(coordinator.ResolveStagesForModel("ByteDance/LatentSync-1.6"));
         Assert.Empty(coordinator.ResolveStagesForModel("does-not-exist/at-all"));
     }
 

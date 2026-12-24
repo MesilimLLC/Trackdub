@@ -100,21 +100,18 @@ internal static class LatentSyncLipSynthesisRegistration
                 sp.GetRequiredService<LatentSyncOnnxLipSynthesisEngine>(),
             ]));
 
+        // InsightFace weights are for non-commercial research only, so nothing here may load them,
+        // even from a cache an earlier version filled.
         services.TryAddSingleton<IFaceDetector>(sp =>
-            new ScfrdOnnxFaceDetector(
+            new BlazeFaceOnnxFaceDetector(
                 sp.GetRequiredService<BenchmarkModelPathResolver>(),
                 sp.GetRequiredService<IVideoFrameExtractor>()));
-
-        services.TryAddSingleton<GeometryLandmarkProvider>(sp =>
-            new GeometryLandmarkProvider(
+        services.TryAddSingleton<IFaceLandmarkProvider>(sp =>
+            new MediaPipeFaceLandmarkProvider(
                 sp.GetRequiredService<IFaceDetector>(),
                 sp.GetRequiredService<IVideoFrameExtractor>(),
                 sp.GetRequiredService<BenchmarkModelPathResolver>()));
-        services.TryAddSingleton<IFaceLandmarkProvider>(
-            sp => sp.GetRequiredService<GeometryLandmarkProvider>());
-
         services.TryAddSingleton<IFacePoseEstimator>(sp =>
-            new PoseFromLandmarksEstimator(
-                sp.GetRequiredService<IFaceLandmarkProvider>()));
+            new PoseFromFaceMeshEstimator(sp.GetRequiredService<IFaceLandmarkProvider>()));
     }
 }

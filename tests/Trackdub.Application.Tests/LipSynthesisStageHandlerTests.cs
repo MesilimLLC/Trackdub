@@ -319,6 +319,28 @@ public sealed class LipSynthesisStageHandlerTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
+    [Fact]
+    public async Task HandleAsync_WhenNoFaceDetectorIsAvailable_SaysWhyAndCallsNothing()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var stageRunStore = new FakeProjectStageRunStore();
+            var engine = new FakeLipSynthesisEngine();
+            var faceDetector = new FakeFaceDetector { Available = false };
+            var handler = MakeHandler(new FakeArtifactStore(directory), stageRunStore, engine, faceDetector);
+
+            var result = await handler.HandleAsync(
+                MakeRequest(MakeMediaAsset(), [MakeTurn()], directory), TestContext.Current.CancellationToken);
+
+            Assert.Equal(LipSynthesisSegmentStatus.SkippedRuntimeUnavailable, Assert.Single(result.Segments).Status);
+            Assert.Contains("face landmark model is not installed", result.StageRun.FailureReason, StringComparison.Ordinal);
+            Assert.Equal(0, faceDetector.CallCount);
+            Assert.Equal(0, engine.CallCount);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     // ---------------------------------------------------------------------------
     // No face
     // ---------------------------------------------------------------------------
@@ -384,7 +406,7 @@ public sealed class LipSynthesisStageHandlerTests
             var artifactStore = new FakeArtifactStore(directory);
             var stageRunStore = new FakeProjectStageRunStore();
             var engine = new FakeLipSynthesisEngine { OutputDirectory = Path.Join(directory, "engine-out") };
-            var faceDetector = new FakeFaceDetector { Confidence = 0.70 };
+            var faceDetector = new FakeFaceDetector { Confidence = 0.50 };
             var handler = MakeHandler(artifactStore, stageRunStore, engine, faceDetector);
 
             var result = await handler.HandleAsync(
@@ -416,6 +438,27 @@ public sealed class LipSynthesisStageHandlerTests
                 MakeRequest(MakeMediaAsset(), [MakeTurn()], directory), TestContext.Current.CancellationToken);
 
             Assert.Equal(LipSynthesisSegmentStatus.SkippedNonFrontal, Assert.Single(result.Segments).Status);
+            Assert.Equal(0, engine.CallCount);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenPoseUnknown_SkipsEvenIfLandmarksSucceed()
+    {
+        string directory = CreateTempDirectory();
+        try
+        {
+            var artifactStore = new FakeArtifactStore(directory);
+            var stageRunStore = new FakeProjectStageRunStore();
+            var engine = new FakeLipSynthesisEngine();
+            var pose = new FakeFacePoseEstimator { PoseKnown = false };
+            var handler = MakeHandler(artifactStore, stageRunStore, engine, pose: pose);
+
+            var result = await handler.HandleAsync(
+                MakeRequest(MakeMediaAsset(), [MakeTurn()], directory), TestContext.Current.CancellationToken);
+
+            Assert.Equal(LipSynthesisSegmentStatus.SkippedUnstableCrop, Assert.Single(result.Segments).Status);
             Assert.Equal(0, engine.CallCount);
         }
         finally { Directory.Delete(directory, recursive: true); }

@@ -40,7 +40,7 @@ public sealed record LipSynthesisRequest(
     string? PreferredModelAlias = null);
 
 public sealed record LipSynthesisOptions(
-    double MinFaceConfidence = 0.65,
+    double MinFaceConfidence = 0.5,
     double MaxYawDegrees = 30.0,
     double MaxPitchDegrees = 30.0);
 
