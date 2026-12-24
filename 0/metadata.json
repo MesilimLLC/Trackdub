@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAM1PDW49SF67JV1FAV5XZZC",
   "session_id": "01a2a601-6e27-7233-8eb4-5fb4e4462a28",
   "strategy": "manual-commit",
-  "created_at": "2026-12-24T12:51:27.9388064Z",
+  "created_at": "2026-12-24T12:51:42.2492616Z",
   "branch": "docs/fix-stale-dotnet-commands",
   "checkpoints_count": 1,
   "files_touched": [
@@ -25,14 +25,6 @@
     "docs/specs/pipeline-readiness-spec.md",
     "docs/specs/specs.md",
     "docs/strategy/investor-deck-brief.md",
-    "src/Trackdub.Analyzers/packages.lock.json",
-    "src/Trackdub.Application/packages.lock.json",
-    "src/Trackdub.Cli/packages.lock.json",
-    "src/Trackdub.Infrastructure/packages.lock.json",
-    "src/Trackdub.Licensing/packages.lock.json",
-    "src/Trackdub.Media.Playback/packages.lock.json",
-    "src/Trackdub.Media/packages.lock.json",
-    "src/Trackdub.Sdk/packages.lock.json",
     "tests/Trackdub.Inference.Onnx.Tests/Fixtures/Mel/README.md",
     "tests/Trackdub.Inference.Onnx.Tests/Spleeter/README.md",
     "workers/README.md"
