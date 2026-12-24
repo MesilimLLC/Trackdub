@@ -2,7 +2,7 @@
   "cli_version": "0.14.1",
   "checkpoint_id": "01MAM2A0N3X5RQA600P27XKZQF",
   "strategy": "manual-commit",
-  "checkpoints_count": 12,
+  "checkpoints_count": 15,
   "files_touched": [
     "tests/Trackdub.Inference.Onnx.Tests/SamAudio/SamAudioChunkedDecoderTests.cs"
   ],
@@ -34,25 +34,32 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 140,
-    "cache_creation_tokens": 652961,
-    "cache_read_tokens": 20264083,
-    "output_tokens": 79011,
-    "api_call_count": 64
+    "input_tokens": 168,
+    "cache_creation_tokens": 684408,
+    "cache_read_tokens": 24421559,
+    "output_tokens": 93816,
+    "api_call_count": 77
   },
   "redaction": {
-    "replacements": 3093,
+    "replacements": 3830,
     "layers": {
       "betterleaks": 8,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 186,
+      "credential_value": 399,
       "credentialed_uri": 0,
-      "entropy": 3135,
-      "key_context": 55,
+      "entropy": 4225,
+      "key_context": 139,
       "provider_token": 0,
       "shell_stdin": 0
     }
