@@ -192,6 +192,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
         WorkerPlan workerPlan = WorkerPlan.From(plan);
         var segments = new List<TranslatedTextSegment>(request.Segments.Count);
         StageRuntimeExecutionSummary? executionSummary = null;
+        TranslationExecutionMetadata? translationMetadata = null;
         foreach (IReadOnlyList<TranslationInputSegment> chunk in ChunkSegments(request.Segments.OrderBy(static segment => segment.Index).ToList()))
         {
             WorkerTranslationResult partial = await SendRequestAsync<WorkerTranslationRequest, WorkerTranslationResult>(
@@ -200,14 +201,16 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                 cancellationToken).ConfigureAwait(false);
             if (partial.NotAttempted)
             {
-                return new WorkerTranslationResult([], partial.ExecutionSummary, NotAttempted: true, Detail: partial.Detail);
+                return new WorkerTranslationResult([], partial.ExecutionSummary, NotAttempted: true, Detail: partial.Detail,
+                    TranslationMetadata: partial.TranslationMetadata);
             }
 
             segments.AddRange(partial.Segments);
             executionSummary = partial.ExecutionSummary ?? executionSummary;
+            translationMetadata = partial.TranslationMetadata ?? translationMetadata;
         }
 
-        return new WorkerTranslationResult(segments, executionSummary);
+        return new WorkerTranslationResult(segments, executionSummary, TranslationMetadata: translationMetadata);
     }
 
     /// <summary>
