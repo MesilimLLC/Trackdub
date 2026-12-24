@@ -55,5 +55,5 @@ public sealed class UnavailableFacePoseEstimator : IFacePoseEstimator
     public Task<FacePoseEstimate> EstimatePoseAsync(
         FaceAnalysisRequest request,
         CancellationToken cancellationToken) =>
-        Task.FromResult(new FacePoseEstimate(YawDegrees: 0d, PitchDegrees: 0d, RollDegrees: 0d));
+        Task.FromResult(new FacePoseEstimate(YawDegrees: 0d, PitchDegrees: 0d, RollDegrees: 0d, PoseKnown: false));
 }

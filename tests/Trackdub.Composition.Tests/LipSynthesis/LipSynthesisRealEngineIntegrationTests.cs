@@ -8,7 +8,7 @@ using Trackdub.TestDoubles;
 namespace Trackdub.Composition.Tests.LipSynthesis;
 
 /// <summary>
-/// Stage-level real-model proof for M23: real LatentSync engine + real SCRFD/landmark/pose stack,
+/// Stage-level real-model proof for M23: real LatentSync engine + real face detector/landmark/pose stack,
 /// driven through <see cref="LipSynthesisStageHandler"/>. Skips unless models and fixtures are
 /// present. Never downloads.
 /// </summary>

@@ -88,12 +88,12 @@ public sealed class OliveRecipeResolverBundledManifestTests : IDisposable
     }
 
     [Fact]
-    public void BundledManifest_scrfd_and_silero_declare_no_recipe_bindings()
+    public void BundledManifest_silero_declares_no_recipe_bindings()
     {
         // The synthetic provider-mapping theory above must not be mistaken for manifest
-        // coverage: neither model declares recipe_bindings today, so with an
-        // AutoOptAllowed profile they AutoOpt, and with None they fail closed.
-        foreach (string modelId in new[] { "InsightFace/scrfd-500m", "onnx-community/silero-vad" })
+        // coverage: the model declares no recipe_bindings today, so with an
+        // AutoOptAllowed profile it AutoOpts, and with None it fails closed.
+        foreach (string modelId in new[] { "onnx-community/silero-vad" })
         {
             JsonElement entry = LoadBundledManifestModel(modelId);
             Assert.Empty(ReadRecipeBindings(entry));

@@ -75,12 +75,19 @@ internal static partial class OnnxExecutionSessionFactory
         public InferenceSessionPool? Pool { get; init; }
         public string? ModelId { get; init; }
         public string? Variant { get; init; }
+        public int? DeviceIndex { get; init; }
+        public long? AdapterLuid { get; init; }
+        public DeviceKind? PlannedDeviceKind { get; init; }
+        public uint? HardwareVendorId { get; init; }
+        public uint? HardwareDeviceId { get; init; }
+        public string? HardwareBindingKey { get; init; }
         public IReadOnlyDictionary<string, string>? AdditionalTrtOptions { get; init; }
         public IReadOnlyDictionary<string, string>? AdditionalTrtEncoderOptions { get; init; }
         public IReadOnlyDictionary<string, string>? AdditionalTrtDecoderOptions { get; init; }
         public Func<string, SessionOptions, InferenceSession>? SessionFactory { get; init; }
         public bool AllowTrtInitFallback { get; init; } = true;
         public bool HasExplicitProviderPreference { get; init; }
+        public bool RequirePreferredExecutionProvider { get; init; }
     }
 
     /// <summary>The four LatentSync diffusion graphs, in bundle order.</summary>
@@ -121,6 +128,13 @@ internal static partial class OnnxExecutionSessionFactory
         public string? DecoderLogId { get; init; }
         public string? EncoderModelPath { get; init; }
         public string? DecoderModelPath { get; init; }
+        public int? DeviceIndex { get; init; }
+        public long? AdapterLuid { get; init; }
+        public DeviceKind? PlannedDeviceKind { get; init; }
+        public uint? HardwareVendorId { get; init; }
+        public uint? HardwareDeviceId { get; init; }
+        public string? HardwareBindingKey { get; init; }
+        public bool RequirePreferredExecutionProvider { get; init; }
     }
 
     /// <summary>Inputs for building the encoder/decoder pool keys.</summary>
@@ -136,6 +150,12 @@ internal static partial class OnnxExecutionSessionFactory
         public IReadOnlyDictionary<string, string>? AdditionalTrtDecoderOptions { get; init; }
         public string? ModelId { get; init; }
         public string? Variant { get; init; }
+        public int? DeviceIndex { get; init; }
+        public DeviceKind? PlannedDeviceKind { get; init; }
+        public uint? HardwareVendorId { get; init; }
+        public uint? HardwareDeviceId { get; init; }
+        public bool RequirePreferredExecutionProvider { get; init; }
+        public string? HardwareBindingKey { get; init; }
         public bool EnableEncoderCudaGraph { get; init; } = DefaultEnableCudaGraph;
         public string? EncoderLogId { get; init; }
         public string? DecoderLogId { get; init; }
@@ -191,8 +211,24 @@ internal static partial class OnnxExecutionSessionFactory
         ExecutionProviderKind sessionProvider =
             ResolveSessionOptionsProvider(request.Provider, request.BootstrapResult.SelectedProvider);
         return new DualOptionsSelections(
-            CreateSessionOptions(new SessionOptionsRequest(sessionProvider, request.DevicePolicy, request.AdditionalTrtEncoderOptions, request.EnableEncoderCudaGraph, request.EncoderLogId, request.EncoderModelPath)),
-            CreateSessionOptions(new SessionOptionsRequest(sessionProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions, DefaultEnableCudaGraph, request.DecoderLogId, request.DecoderModelPath)));
+            CreateSessionOptions(new SessionOptionsRequest(sessionProvider, request.DevicePolicy, request.AdditionalTrtEncoderOptions, request.EnableEncoderCudaGraph, request.EncoderLogId, request.EncoderModelPath)
+            {
+                DeviceIndex = request.DeviceIndex,
+                AdapterLuid = request.AdapterLuid,
+                PlannedDeviceKind = request.PlannedDeviceKind,
+                HardwareVendorId = request.HardwareVendorId,
+                HardwareDeviceId = request.HardwareDeviceId,
+                HardwareBindingKey = request.HardwareBindingKey,
+            }),
+            CreateSessionOptions(new SessionOptionsRequest(sessionProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions, DefaultEnableCudaGraph, request.DecoderLogId, request.DecoderModelPath)
+            {
+                DeviceIndex = request.DeviceIndex,
+                AdapterLuid = request.AdapterLuid,
+                PlannedDeviceKind = request.PlannedDeviceKind,
+                HardwareVendorId = request.HardwareVendorId,
+                HardwareDeviceId = request.HardwareDeviceId,
+                HardwareBindingKey = request.HardwareBindingKey,
+            }));
     }
 
     private static DualSessionMetadata ResolveDualSessionMetadata(
@@ -248,10 +284,10 @@ internal static partial class OnnxExecutionSessionFactory
             [
                 new SessionPoolKey.PooledKeyRequest(
                     request.EngineFamily, request.ModelId, request.Variant, request.Selections.Encoder.SelectedProvider,
-                    request.EncoderModelPath, null, "encoder", encoderFingerprint),
+                    request.EncoderModelPath, request.DeviceIndex, "encoder", BuildDeviceFingerprint(encoderFingerprint, request.PlannedDeviceKind, request.HardwareVendorId, request.HardwareDeviceId, request.HardwareBindingKey), request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
                     request.EngineFamily, request.ModelId, request.Variant, request.Selections.Decoder.SelectedProvider,
-                    request.DecoderModelPath, null, "decoder", decoderFingerprint),
+                    request.DecoderModelPath, request.DeviceIndex, "decoder", BuildDeviceFingerprint(decoderFingerprint, request.PlannedDeviceKind, request.HardwareVendorId, request.HardwareDeviceId, request.HardwareBindingKey), request.HardwareBindingKey),
             ],
             request.CancellationToken).ConfigureAwait(false);
         string? encoderWeightStreamingBudget = GetWeightStreamingBudget(
@@ -274,6 +310,14 @@ internal static partial class OnnxExecutionSessionFactory
                 request.Selections.Decoder.SelectedProvider,
                 decoderWeightStreamingBudget));
     }
+
+    private static string BuildDeviceFingerprint(
+        string fingerprint,
+        DeviceKind? kind,
+        uint? vendorId,
+        uint? deviceId,
+        string? bindingKey = null) =>
+        $"{fingerprint}|hardware-device:{kind?.ToString() ?? "unknown"}:{vendorId?.ToString("X4", CultureInfo.InvariantCulture) ?? "unknown"}:{deviceId?.ToString("X4", CultureInfo.InvariantCulture) ?? "unknown"}:{bindingKey ?? "unknown"}";
 
     private static async Task<DualPooledLeasePair> AcquireDualPooledSessionsAsync(
         DualPooledAcquireRequest request)

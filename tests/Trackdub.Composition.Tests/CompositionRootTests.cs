@@ -5,8 +5,10 @@ using Trackdub.Contracts.Licensing;
 using Trackdub.Application.Projects;
 using Trackdub.Application.Runtime;
 using Trackdub.Composition;
+using Trackdub.Composition.Hardware;
 using Trackdub.Composition.NvidiaAfx;
 using Trackdub.Contracts.Diagnostics;
+using Trackdub.Contracts.Hardware;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Infrastructure.FileSystem;
@@ -27,6 +29,16 @@ namespace Trackdub.Composition.Tests;
 public sealed class CompositionRootTests : IDisposable
 {
     private readonly List<string> tempDirectories = [];
+
+    [Fact]
+    public void AddTrackdub_registers_hardware_snapshot_and_telemetry_services()
+    {
+        using ServiceProvider provider = BuildProvider(_ => { });
+
+        Assert.NotNull(provider.GetRequiredService<IHardwareSnapshotProvider>());
+        Assert.NotNull(provider.GetRequiredService<IHardwareRuntimeResourceSnapshotProvider>());
+        Assert.NotNull(provider.GetRequiredService<HardwareTelemetryState>());
+    }
 
     [Fact]
     public async Task AddTrackdub_probes_native_windows_providers_with_legacy_setting_off()

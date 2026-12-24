@@ -172,42 +172,45 @@ log-mel spectrogram (400-sample Hann window, 160 hop, 80 mel bins, 3000 frames,
 
 ## Face analysis (quality gates)
 
-Three face providers gate lip synthesis, all registered in
-`LatentSyncLipSynthesisRegistration` and consumed by `LipSynthesisStageHandler`
-before the engine runs.
+Three face seams gate lip synthesis (`IFaceDetector`, `IFaceLandmarkProvider`,
+`IFacePoseEstimator`), all registered in `LatentSyncLipSynthesisRegistration` and
+consumed by `LipSynthesisStageHandler` before the engine runs.
 
-### `ScfrdOnnxFaceDetector` (face detection)
+The code is in `src/Trackdub.Inference.Onnx/FaceAnalysis/`. Both models are Google
+MediaPipe weights under Apache-2.0, run on CPU, and read one frame from the middle
+of the turn. If either file is missing the stage skips with
+`SkippedRuntimeUnavailable`.
 
-`src/Trackdub.Inference.Onnx/FaceAnalysis/ScfrdOnnxFaceDetector.cs`
+| Provider | Model | What it does |
+|---|---|---|
+| `BlazeFaceOnnxFaceDetector` | `MediaPipe/blaze-face-full-range` (192×192) | Most confident face, blended with the boxes that overlap it, plus the tilt of the eye line. Decode threshold 0.5. |
+| `MediaPipeFaceLandmarkProvider` | `MediaPipe/face-landmarks-detector` (256×256) | 478 points with relative depth, from a crop 1.5× the face box, turned so the eyes are level. Reports no landmarks when the model's own face-presence score is below 0.5. |
+| `PoseFromFaceMeshEstimator` | none | Yaw from the depth difference between the cheeks, pitch from forehead to chin, roll from the eyes. |
 
-- Model: `InsightFace/scrfd-500m` ONNX (MIT, commercial-verified).
-- Detects the primary face from a single midpoint frame of the turn; NMS with
-  IoU 0.4 picks the highest-confidence face. Confidence threshold 0.3 at decode.
-- Decodes SCRFD's three-stride (8/16/32) anchor grids; returns a `FaceRegion`.
+Limits to know about:
 
-### `GeometryLandmarkProvider` (facial landmarks)
+- `MouthOccluded` catches only a collapsed mouth. The mesh infers a plausible mouth
+  behind a hand, microphone or mask, so those turns are not skipped.
+- Pitch read 10 to 14 degrees downward on the one frontal test clip. It is not
+  corrected, so the ±30° limit may be stricter for faces looking down than up.
+- The detector shrinks the whole frame to 192 pixels, so small faces in wide shots
+  score low or are missed.
+- `MinFaceConfidence` is 0.5, MediaPipe's own default, because BlazeFace scores are
+  not comparable with the previous detector's. It equals the decode threshold, so a
+  weak face is reported as `SkippedNoFace`, not `SkippedLowConfidence`. In a portrait
+  test clip, clear faces scored between 0.65 and 0.90 and one was missed at 0.47.
 
-`src/Trackdub.Inference.Onnx/FaceAnalysis/GeometryLandmarkProvider.cs`
-
-- Model: `InsightFace/2d106det` ONNX (MIT, commercial-verified), 192×192 crop input.
-- Requires the face detection first; returns 106 `(x,y)` landmarks.
-- Derives `IsStable` (landmark cloud spans ≥10% in both axes) and `MouthOccluded`
-  (mouth landmarks 76–105 span <4% of face width).
-
-### `PoseFromLandmarksEstimator` (head pose)
-
-`src/Trackdub.Inference.Onnx/FaceAnalysis/PoseFromLandmarksEstimator.cs`
-
-- Pure-math (no extra model): estimates yaw/pitch/roll from the 2D106 landmarks
-  (eye centers for roll, eye-vs-contour midpoint for yaw, eye-vs-contour Y for
-  pitch). 2D-only, so pitch is approximate.
+Trackdub previously used InsightFace `scrfd-500m` and `2d106det`. Their weights are
+licensed for non-commercial research only (the MIT licence on InsightFace covers its
+code), so they are no longer bundled, downloaded or loaded, including from a model
+cache that an earlier version filled.
 
 ### Stage gates and skip reasons
 
 `LipSynthesisStageHandler.ProcessTurnAsync` applies, in order:
 
 1. `SkippedNoFace` — no usable face.
-2. `SkippedLowConfidence` — detection confidence < `MinFaceConfidence` (default 0.65).
+2. `SkippedLowConfidence` — detection confidence < `MinFaceConfidence` (default 0.5).
 3. `SkippedNonFrontal` — |yaw| or |pitch| > 30°.
 4. `SkippedUnstableCrop` — landmarks missing/unstable.
 5. `SkippedOccluded` — mouth occluded.
@@ -228,8 +231,8 @@ All five models are pinned in
 | `wav2vec2-lv60-espeak-cv-ft-onnx` | `onnx-ctc-phoneme-aligner` | Apache-2.0 | verified |
 | `qwen3-forced-aligner-0.6b-q4-onnx` | `onnx-qwen-forced-aligner` | Apache-2.0 | verified |
 | `ByteDance/LatentSync-1.6` | `latentsync-diffusion` | openrail++ | verified |
-| `InsightFace/scrfd-500m` | `scrfd` | MIT | verified |
-| `InsightFace/2d106det` | `insightface-2d106` | MIT | verified |
+| `MediaPipe/blaze-face-full-range` | `mediapipe-blazeface` | Apache-2.0 | verified |
+| `MediaPipe/face-landmarks-detector` | `mediapipe-face-landmarks` | Apache-2.0 | verified |
 
 LatentSync is the M23 shipping lane; MuseTalk 1.5 is archived/superseded (see the
 manifest `notes` and the audit doc `docs/internal/model-audits/latentsync-1-6-approved.md`

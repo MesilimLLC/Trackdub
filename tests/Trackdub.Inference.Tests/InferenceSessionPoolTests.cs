@@ -2197,6 +2197,59 @@ public sealed class InferenceSessionPoolTests
         }
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(null, false)]
+    public async Task ProcessGpuAdmission_BoundDevice_IsChargedItsOwnAdapter(int? deviceId, bool admitted)
+    {
+        // Adapter 0 is full and adapter 1 is idle. A bound request without an index cannot be
+        // attributed, so it keeps the conservative process total.
+        var reader = new PerAdapterProcessGpuMemoryReader(
+            totalBytes: 4000L * 1024 * 1024,
+            byLuidBytes: new Dictionary<long, long> { [100] = 4000L * 1024 * 1024 });
+        using var pool = new InferenceSessionPool(
+            maxSessions: 8,
+            memoryBudgetMb: 4096,
+            hostMemoryBudgetMb: 4096,
+            processGpuMemoryReader: () => reader);
+
+        IReadOnlyDictionary<int, long>? previous = SharedPoolOptions.AdapterLuidMap;
+        SharedPoolOptions.UseAdapterLuidMap(new Dictionary<int, long> { [0] = 100, [1] = 200 });
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(admitted ? 5000 : 250));
+            Task<ExternalMemoryReservation> request = pool.ReserveExternalAsync(
+                new(ExecutionProviderKind.DirectMl, deviceId, 256, HardwareBindingKey: "gpu"),
+                cts.Token);
+            if (admitted)
+            {
+                using ExternalMemoryReservation reservation = await request;
+                Assert.NotNull(reservation);
+            }
+            else
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
+            }
+        }
+        finally
+        {
+            SharedPoolOptions.UseAdapterLuidMap(previous);
+        }
+    }
+
+    [Fact]
+    public void AdmissionBucket_BoundDevice_IgnoresTheDeviceIndex()
+    {
+        var first = new InferenceSessionPool.AdmissionBucket(false, null, 0, "gpu");
+        InferenceSessionPool.AdmissionBucket reindexed = first with { DeviceId = 1 };
+
+        Assert.Equal(first, reindexed);
+        Assert.Equal(first.GetHashCode(), reindexed.GetHashCode());
+        Assert.NotEqual(first, first with { HardwareBindingKey = "other" });
+        Assert.NotEqual(first with { HardwareBindingKey = null }, reindexed with { HardwareBindingKey = null });
+    }
+
     [Fact]
     public async Task ProcessGpuAdmission_ExternalTurnoverAfterBusyPasses_DoesNotTripEmptyBucketFailFast()
     {

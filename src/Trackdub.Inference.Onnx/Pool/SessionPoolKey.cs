@@ -143,6 +143,9 @@ internal sealed record SessionPoolKey
 
     public int? DeviceId { get; init; }
 
+    /// <summary>Opaque physical-device identity used to keep admission buckets stable across ordinal changes.</summary>
+    public string? HardwareBindingKey { get; init; }
+
     /// <summary>True when standalone OpenVINO is configured to execute on the CPU proxy.</summary>
     public bool UseOpenVinoCpuProxy { get; init; }
 
@@ -176,6 +179,7 @@ internal sealed record SessionPoolKey
         string.Equals(_optionsFingerprint, other._optionsFingerprint, StringComparison.Ordinal) &&
         Provider == other.Provider &&
         DeviceId == other.DeviceId &&
+        string.Equals(HardwareBindingKey, other.HardwareBindingKey, StringComparison.Ordinal) &&
         UseOpenVinoCpuProxy == other.UseOpenVinoCpuProxy;
 
     public override int GetHashCode()
@@ -190,6 +194,7 @@ internal sealed record SessionPoolKey
         hash.Add(_optionsFingerprint, StringComparer.Ordinal);
         hash.Add(Provider);
         hash.Add(DeviceId);
+        hash.Add(HardwareBindingKey, StringComparer.Ordinal);
         hash.Add(UseOpenVinoCpuProxy);
         return hash.ToHashCode();
     }
@@ -659,7 +664,8 @@ internal sealed record SessionPoolKey
         string ModelPath,
         int? DeviceId,
         string GraphRole,
-        string? OptionsFingerprint);
+        string? OptionsFingerprint,
+        string? HardwareBindingKey = null);
 
     /// <summary>
     /// Builds pooled keys for every graph in <paramref name="requests"/> concurrently
@@ -683,7 +689,7 @@ internal sealed record SessionPoolKey
             tasks[i] = CreateAsync(
                 request.EngineFamily, request.ModelId, request.Variant, request.Provider,
                 request.ModelPath, request.DeviceId, request.GraphRole, request.OptionsFingerprint,
-                cancellationToken, modelContentHasher);
+                cancellationToken, modelContentHasher, request.HardwareBindingKey);
         }
 
         return await Task.WhenAll(tasks).ConfigureAwait(false);
@@ -699,7 +705,8 @@ internal sealed record SessionPoolKey
         string graphRole,
         string? optionsFingerprint,
         CancellationToken cancellationToken,
-        Func<string, CancellationToken, Task<string?>>? modelContentHasher = null)
+        Func<string, CancellationToken, Task<string?>>? modelContentHasher = null,
+        string? hardwareBindingKey = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         string? contentHash = modelContentHasher is not null
@@ -717,6 +724,7 @@ internal sealed record SessionPoolKey
             graphRole,
             optionsFingerprint)
         {
+            HardwareBindingKey = hardwareBindingKey,
             EstimatedVramMb = EstimateVramMb(modelPath, provider),
             ModelContentHash = contentHash,
         };

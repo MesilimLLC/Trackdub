@@ -88,7 +88,7 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
         }
 
         using OnnxExecutionSessionFactory.OpusSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "opus-mt", Provider = plan.ExecutionProvider!.Value, HasExplicitProviderPreference = plan.HasExplicitProviderPreference, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
+            .CreatePooledOpusAsync(PooledProviderRequest.ForPlan(plan).ToSessionRequest("opus-mt", cancellationToken), new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
             .ConfigureAwait(false);
 
         var translatedSegments = new List<TranslatedTextSegment>(request.Segments.Count);
@@ -197,7 +197,7 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
 
             TranslatedTextSegment translated;
             using (OnnxExecutionSessionFactory.OpusSessionLease sessionLease = await OnnxExecutionSessionFactory
-                .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "opus-mt", Provider = plan.ExecutionProvider!.Value, HasExplicitProviderPreference = plan.HasExplicitProviderPreference, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
+                .CreatePooledOpusAsync(PooledProviderRequest.ForPlan(plan).ToSessionRequest("opus-mt", cancellationToken), new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
                 .ConfigureAwait(false))
             {
                 string translatedText = await TranslateSegmentAsync(
