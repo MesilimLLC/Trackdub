@@ -80,7 +80,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             PlannedDeviceKind = request.PlannedDeviceKind,
             HardwareVendorId = request.HardwareVendorId,
             HardwareDeviceId = request.HardwareDeviceId,
-            HardwareBindingKey = request.HardwareBindingKey, AdapterLuid = request.AdapterLuid,
+            HardwareBindingKey = request.HardwareBindingKey,
+            AdapterLuid = request.AdapterLuid,
         };
         try
         {

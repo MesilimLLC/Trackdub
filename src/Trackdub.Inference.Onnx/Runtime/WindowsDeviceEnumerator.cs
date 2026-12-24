@@ -320,6 +320,7 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
             DedicatedVramMb: dedicatedVramMb,
             SharedMemoryMb: sharedMemoryMb,
             SupportedProviders: supportedProviders.AsReadOnly(),
+            AdapterLuid: desc.AdapterLuid,
             HardwareVendorId: desc.VendorId,
             HardwareDeviceId: desc.DeviceId,
             HardwareBindingKey: stableIdentity is null ? null : CreateBindingKey(stableIdentity),

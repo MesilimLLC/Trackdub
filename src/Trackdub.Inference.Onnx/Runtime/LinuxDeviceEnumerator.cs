@@ -21,9 +21,6 @@ public sealed class LinuxDeviceEnumerator : IDeviceEnumerator
     public LinuxDeviceEnumerator(
         IOpenVinoAvailabilityProvider openVino,
         ISysfsReader sysfs,
-    public LinuxDeviceEnumerator(
-        IOpenVinoAvailabilityProvider openVino,
-        ISysfsReader sysfs,
         ILogger<LinuxDeviceEnumerator> logger,
         IHardwareBindingIdentityProvider? bindingIdentityProvider = null)
         : this(openVino, sysfs, logger,

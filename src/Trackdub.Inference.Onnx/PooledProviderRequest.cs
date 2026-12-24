@@ -35,6 +35,20 @@ internal readonly record struct PooledProviderRequest(
         plan.AdapterLuid,
         plan.RequirePreferredExecutionProvider);
 
+    public static PooledProviderRequest ForPlan(ExecutionProviderSmokeTestRequest request) => new(
+        request.ExecutionProvider,
+        !request.RequirePreferredExecutionProvider,
+        request.HasExplicitProviderPreference,
+        request.ModelId,
+        request.Variant,
+        request.DeviceIndex,
+        request.PlannedDeviceKind,
+        request.HardwareVendorId,
+        request.HardwareDeviceId,
+        request.HardwareBindingKey,
+        request.AdapterLuid,
+        request.RequirePreferredExecutionProvider);
+
     public OnnxExecutionSessionFactory.PooledSessionRequest ToSessionRequest(
         string engineFamily,
         CancellationToken cancellationToken) =>

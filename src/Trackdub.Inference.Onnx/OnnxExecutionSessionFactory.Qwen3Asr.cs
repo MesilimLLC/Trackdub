@@ -140,40 +140,10 @@ internal static partial class OnnxExecutionSessionFactory
             .ConfigureAwait(false);
         ExecutionProviderKind encoderProvider = ResolveQwenRoleOptionsProvider(create.EncoderProvider, bootstrapProvider, bootstrapResult);
         ExecutionProviderKind decoderProvider = ResolveQwenRoleOptionsProvider(create.DecoderProvider, bootstrapProvider, bootstrapResult);
-        SessionOptionsSelection encoderSelection = CreateSessionOptions(new SessionOptionsRequest(
-            encoderProvider,
-            devicePolicy,
-            create.Request.AdditionalTrtEncoderOptions,
-            TrtModelPath: create.Paths.Encoder,
-            DeviceIndex: create.Request.DeviceIndex,
-            AdapterLuid: create.Request.AdapterLuid,
-            PlannedDeviceKind: create.Request.PlannedDeviceKind,
-            HardwareVendorId: create.Request.HardwareVendorId,
-            HardwareDeviceId: create.Request.HardwareDeviceId,
-            HardwareBindingKey: create.Request.HardwareBindingKey));
-        SessionOptionsSelection decoderSelection = CreateSessionOptions(new SessionOptionsRequest(
-            decoderProvider,
-            devicePolicy,
-            create.Request.AdditionalTrtDecoderOptions,
-            TrtModelPath: create.Paths.DecoderInit,
-            DeviceIndex: create.Request.DeviceIndex,
-            AdapterLuid: create.Request.AdapterLuid,
-            PlannedDeviceKind: create.Request.PlannedDeviceKind,
-            HardwareVendorId: create.Request.HardwareVendorId,
-            HardwareDeviceId: create.Request.HardwareDeviceId,
-            HardwareBindingKey: create.Request.HardwareBindingKey));
+        QwenAsrGraphOptions? encoder = null;
+        QwenAsrGraphOptions? decoderInit = null;
+        QwenAsrGraphOptions? decoderStep = null;
         try
-        {
-            EnsureRequiredProviderSelection(create.Request.Provider, create.Request.RequirePreferredExecutionProvider, encoderSelection);
-            EnsureRequiredProviderSelection(create.Request.Provider, create.Request.RequirePreferredExecutionProvider, decoderSelection);
-        }
-        catch
-        {
-            encoderSelection.Options.Dispose();
-            decoderSelection.Options.Dispose();
-            throw;
-        }
-        return create with
         {
             encoder = ForPath(encoderProvider, create.Paths.Encoder,
                 create.Request.AdditionalTrtEncoderOptions ?? Qwen3AsrTrtProfiles.Encoder);
@@ -202,9 +172,28 @@ internal static partial class OnnxExecutionSessionFactory
             ExecutionProviderKind provider, string path, IReadOnlyDictionary<string, string> profile)
         {
             SessionOptionsSelection selection = CreateSessionOptions(new SessionOptionsRequest(
-                provider, devicePolicy, profile, TrtModelPath: path));
-            return new QwenAsrGraphOptions(selection, BuildSessionOptionsFingerprintForTuning(
-                selection.SelectedProvider, devicePolicy, profile, tuning: selection.Tuning));
+                provider,
+                devicePolicy,
+                profile,
+                TrtModelPath: path,
+                DeviceIndex: create.Request.DeviceIndex,
+                AdapterLuid: create.Request.AdapterLuid,
+                PlannedDeviceKind: create.Request.PlannedDeviceKind,
+                HardwareVendorId: create.Request.HardwareVendorId,
+                HardwareDeviceId: create.Request.HardwareDeviceId,
+                HardwareBindingKey: create.Request.HardwareBindingKey));
+            try
+            {
+                EnsureRequiredProviderSelection(
+                    create.Request.Provider, create.Request.RequirePreferredExecutionProvider, selection);
+                return new QwenAsrGraphOptions(selection, BuildSessionOptionsFingerprintForTuning(
+                    selection.SelectedProvider, devicePolicy, profile, tuning: selection.Tuning));
+            }
+            catch
+            {
+                selection.Options.Dispose();
+                throw;
+            }
         }
     }
 

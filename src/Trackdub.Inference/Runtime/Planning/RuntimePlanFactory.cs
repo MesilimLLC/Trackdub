@@ -476,8 +476,9 @@ internal sealed class RuntimePlanFactory
     /// <remarks>
     /// The inventory index routes exclusions. Hardware vendor and device IDs provide
     /// provider-independent matching data when a runtime device catalog exposes them.
-    /// Vulkan engines also open the stamped GPU directly, so the hardware matrix must
-    /// retain the selected device identity for that binding.
+    /// Vulkan engines open the stamped GPU directly. Vulkan is allowed per engine family,
+    /// which the stage-level matrix does not see, so it takes inventory order with a
+    /// discrete GPU before an integrated one.
     /// </remarks>
     private (int? DeviceIndex, string? AdapterDescription, DeviceKind? Kind, uint? VendorId, uint? HardwareDeviceId, string? BindingKey, long? AdapterLuid) ResolvePlanDevice(
         RuntimeStage stage,
@@ -490,10 +491,14 @@ internal sealed class RuntimePlanFactory
             return (null, null, null, null, null, null, null);
         }
 
-        IReadOnlyList<ScoredDevice> ranked = hardwareMatrix.RankDevices(stage, devices, exclusions: exclusions);
-        foreach (ScoredDevice candidate in ranked)
+        IEnumerable<DeviceEntry> ordered = provider is ExecutionProviderKind.Vulkan
+            ? devices
+                .Where(candidate => exclusions?.IsExcluded(candidate.DeviceIndex) != true)
+                .OrderBy(static candidate => candidate.Kind)
+                .ThenBy(static candidate => candidate.DeviceIndex)
+            : hardwareMatrix.RankDevices(stage, devices, exclusions: exclusions).Select(static candidate => candidate.Device);
+        foreach (DeviceEntry device in ordered)
         {
-            DeviceEntry device = candidate.Device;
             if (!device.SupportedProviders.Contains(provider))
             {
                 continue;

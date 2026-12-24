@@ -336,7 +336,6 @@ public sealed class RuntimeStageWarmupCoordinator(
                 DeviceIndex = plan.DeviceIndex,
                 HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
                 RequirePreferredExecutionProvider = plan.RequirePreferredExecutionProvider,
-                DeviceIndex = plan.DeviceIndex,
                 AdapterLuid = plan.AdapterLuid,
                 PlannedDeviceKind = plan.PlannedDeviceKind,
                 HardwareVendorId = plan.HardwareVendorId,

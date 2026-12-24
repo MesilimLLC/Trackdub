@@ -157,7 +157,7 @@ public sealed class PhiGenAiTranslationEngine(
 
         GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
             modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
-            plan.ModelRevisionHash, cancellationToken, plan.PlannedDeviceKind, plan.HardwareVendorId, plan.HardwareDeviceId,
+            plan.ModelRevisionHash, cancellationToken, plannedDeviceKind: plan.PlannedDeviceKind, hardwareVendorId: plan.HardwareVendorId, hardwareDeviceId: plan.HardwareDeviceId,
             hardwareBindingKey: plan.HardwareBindingKey,
             requirePreferredExecutionProvider: plan.RequirePreferredExecutionProvider,
             engineFamily: engineFamily).ConfigureAwait(false);
@@ -233,7 +233,7 @@ public sealed class PhiGenAiTranslationEngine(
 
         GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
             modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
-            plan.ModelRevisionHash, cancellationToken, plan.PlannedDeviceKind, plan.HardwareVendorId, plan.HardwareDeviceId,
+            plan.ModelRevisionHash, cancellationToken, plannedDeviceKind: plan.PlannedDeviceKind, hardwareVendorId: plan.HardwareVendorId, hardwareDeviceId: plan.HardwareDeviceId,
             hardwareBindingKey: plan.HardwareBindingKey,
             requirePreferredExecutionProvider: plan.RequirePreferredExecutionProvider,
             engineFamily: engineFamily).ConfigureAwait(false);

@@ -241,7 +241,7 @@ public sealed record WorkerPlan(
     uint? HardwareVendorId = null,
     uint? HardwareDeviceId = null,
     string? HardwareBindingKey = null,
-    long? AdapterLuid = null)
+    long? AdapterLuid = null,
     bool HasExplicitProviderPreference = false)
 {
     public static WorkerPlan From(StageRuntimePlan plan) =>
@@ -262,7 +262,7 @@ public sealed record WorkerPlan(
             plan.HardwareVendorId,
             plan.HardwareDeviceId,
             plan.HardwareBindingKey,
-            plan.AdapterLuid);
+            plan.AdapterLuid,
             plan.HasExplicitProviderPreference);
 
     public StageRuntimePlan ToStageRuntimePlan() =>

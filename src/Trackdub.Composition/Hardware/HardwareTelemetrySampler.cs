@@ -103,7 +103,8 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
             counters = null;
         }
         double? utilization = null;
-        if (counters is { } currentCounters && previousCpuCounters is { } previous)
+        if (counters is { } currentCounters && previousCpuCounters is { } previous
+            && currentCounters.Total >= previous.Total && currentCounters.Idle >= previous.Idle)
         {
             ulong totalDelta = currentCounters.Total - previous.Total;
             ulong idleDelta = currentCounters.Idle - previous.Idle;
