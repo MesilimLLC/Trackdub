@@ -1513,7 +1513,7 @@ public static class ModelManifestLoader
                 $"Manifest '{sourceName}' field '{fieldPath}' URL '{url}' must use https://.");
         }
 
-        string host = uri.Host.ToLowerInvariant();
+        string host = uri.Host.ToLowerInvariant().TrimEnd('.');
         if (host == "r2.dev" || host.EndsWith(".r2.dev", StringComparison.Ordinal))
         {
             throw new ModelManifestValidationException(

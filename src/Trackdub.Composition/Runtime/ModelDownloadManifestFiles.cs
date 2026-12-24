@@ -193,7 +193,7 @@ internal static class ModelDownloadManifestFiles
         ArgumentNullException.ThrowIfNull(entry);
         string normalizedRelativePath = NormalizeRelativePath(relativePath);
         var candidates = new List<ModelDownloadCandidate>();
-        var seenUris = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenUris = new HashSet<string>(StringComparer.Ordinal);
 
         bool mirrorsDisabled = disableMirrors ?? IsEnvTruthy(Environment.GetEnvironmentVariable(DisableMirrorsEnv));
         string? effectiveOverride = string.IsNullOrWhiteSpace(mirrorBaseUrlOverride)
@@ -261,10 +261,17 @@ internal static class ModelDownloadManifestFiles
 
     internal static string FormatMirrorObjectUrl(string baseUrl, string layout, string sha256Lower)
     {
-        string trimmedBase = baseUrl.TrimEnd('/');
-        return layout.Equals("flat-sha256", StringComparison.OrdinalIgnoreCase)
-            ? $"{trimmedBase}/{sha256Lower}"
-            : $"{trimmedBase}/{sha256Lower[..2]}/{sha256Lower}";
+        string objectPath = layout.Equals("flat-sha256", StringComparison.OrdinalIgnoreCase)
+            ? sha256Lower
+            : $"{sha256Lower[..2]}/{sha256Lower}";
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? baseUri))
+        {
+            return $"{baseUrl.TrimEnd('/')}/{objectPath}";
+        }
+
+        // The object path goes before any query or fragment on the base, so the request targets the object.
+        var builder = new UriBuilder(baseUri) { Path = $"{baseUri.AbsolutePath.TrimEnd('/')}/{objectPath}" };
+        return builder.Uri.AbsoluteUri;
     }
 
     internal static bool TryValidateMirrorUri(string url, [NotNullWhen(true)] out Uri? uri)
@@ -283,7 +290,7 @@ internal static class ModelDownloadManifestFiles
             return false;
         }
 
-        string host = candidate.Host.ToLowerInvariant();
+        string host = candidate.Host.ToLowerInvariant().TrimEnd('.');
         if (host == "r2.dev" || host.EndsWith(".r2.dev", StringComparison.Ordinal))
         {
             return false;

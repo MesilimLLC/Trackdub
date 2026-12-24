@@ -17,6 +17,7 @@ from manifest_schema_common import (
     is_valid_sha256,
     normalized_provider_token,
     normalize_relative_path,
+    risk_acceptance_problem,
     validate_mirror_url,
 )
 
@@ -69,6 +70,10 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
     errors.extend(validate_variant_providers(model, prefix))
     errors.extend(validate_download_mirrors(model, prefix))
 
+    risk_problem = risk_acceptance_problem(model)
+    if risk_problem:
+        errors.append(f"{prefix} risk_acceptance is invalid: {risk_problem}.")
+
     if model.get("commercial_use_verified") is True:
         sha = str(model.get("sha256", "")).strip()
         benchmark = model.get("benchmark_entry")
@@ -116,8 +121,12 @@ def validate_download_mirrors(model: dict, prefix: str) -> list[str]:
     errors: list[str] = []
     mirrors = model.get("download_mirrors")
     file_mirrors = model.get("download_file_mirrors")
-    if mirrors is None and file_mirrors is None:
+    if "download_mirrors" not in model and "download_file_mirrors" not in model:
         return errors
+    if "download_mirrors" in model and mirrors is None:
+        errors.append(f"{prefix} download_mirrors must be an array; omit the field instead of setting null.")
+    if "download_file_mirrors" in model and file_mirrors is None:
+        errors.append(f"{prefix} download_file_mirrors must be an object; omit the field instead of setting null.")
 
     if not model.get("commercial_allowed") or not model.get("redistribution_allowed"):
         errors.append(
@@ -145,11 +154,11 @@ def validate_download_mirrors(model: dict, prefix: str) -> list[str]:
                 url_error = validate_mirror_url(str(mirror.get("base_url", "")))
                 if url_error:
                     errors.append(f"{prefix} download_mirrors[{index}].base_url {url_error}")
-                priority = mirror.get("priority")
-                if priority is not None and (isinstance(priority, bool) or not isinstance(priority, int)):
+                if "priority" in mirror and (
+                    isinstance(mirror["priority"], bool) or not isinstance(mirror["priority"], int)
+                ):
                     errors.append(f"{prefix} download_mirrors[{index}].priority must be an integer.")
-                enabled = mirror.get("enabled")
-                if enabled is not None and not isinstance(enabled, bool):
+                if "enabled" in mirror and not isinstance(mirror["enabled"], bool):
                     errors.append(f"{prefix} download_mirrors[{index}].enabled must be a boolean.")
 
     if file_mirrors is not None:

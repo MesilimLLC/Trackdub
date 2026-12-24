@@ -8,6 +8,8 @@ namespace Trackdub.Infrastructure.Tests;
 
 public sealed class ModelDownloaderAdapterTests
 {
+    private static readonly HuggingFaceDownloadOptions SequentialDownloads = new() { ParallelDownloadsEnabled = false };
+
     [Fact]
     public async Task DownloadAsync_invalidates_model_fingerprint_after_successful_replacement()
     {
@@ -32,7 +34,7 @@ public sealed class ModelDownloaderAdapterTests
         var logger = new RecordingApplicationLogger();
         using var handler = new StaticResponseHandler(HttpStatusCode.OK, payload);
         using var httpClient = new HttpClient(handler, disposeHandler: true);
-        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger);
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, SequentialDownloads);
         string destinationPath = Path.Join(tempRoot, "deployment", "lib", "weya_nc.dll");
 
         try
@@ -60,7 +62,7 @@ public sealed class ModelDownloaderAdapterTests
         string tempRoot = Path.Join(Path.GetTempPath(), "Trackdub.ModelDownloaderAdapter.Tests", Guid.NewGuid().ToString("N"));
         var logger = new RecordingApplicationLogger();
         using var httpClient = new HttpClient(new StaticResponseHandler(HttpStatusCode.NotFound));
-        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger);
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, SequentialDownloads);
         string destinationPath = Path.Join(tempRoot, "deployment", "lib", "weya_nc.dll");
 
         try
@@ -89,7 +91,7 @@ public sealed class ModelDownloaderAdapterTests
         byte[] payload = [1, 2, 3, 4];
         var logger = new RecordingApplicationLogger();
         using var httpClient = new HttpClient(new ResumableFailureHandler(payload, failAfterBytes: 2));
-        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger);
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, SequentialDownloads);
         string destinationPath = Path.Join(tempRoot, "models", "decoder_model_quantized.onnx");
 
         try
@@ -119,7 +121,7 @@ public sealed class ModelDownloaderAdapterTests
         byte[] payload = [1, 2, 3, 4, 5];
         var logger = new RecordingApplicationLogger();
         using var httpClient = new HttpClient(new StalePartialThenSuccessHandler(stalePartial.Length, payload));
-        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger);
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, SequentialDownloads);
         string destinationPath = Path.Join(tempRoot, "models", "decoder_model_quantized.onnx");
         string partialPath = $"{destinationPath}.partial";
 
@@ -160,7 +162,7 @@ public sealed class ModelDownloaderAdapterTests
         byte[] payload = [1, 2, 3, 4];
         var logger = new RecordingApplicationLogger();
         using var httpClient = new HttpClient(new PartialThenTerminalFailureHandler(payload, failAfterBytes: 2));
-        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger);
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, SequentialDownloads);
         string destinationPath = Path.Join(tempRoot, "runtime", "support", "weya_nc.dll");
         string partialPath = $"{destinationPath}.partial";
 
@@ -196,7 +198,7 @@ public sealed class ModelDownloaderAdapterTests
 
         var logger = new RecordingApplicationLogger();
         using var httpClient = new HttpClient(new StaticResponseHandler(HttpStatusCode.OK, payload));
-        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger);
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, SequentialDownloads);
         string destinationPath = Path.Join(tempRoot, "deployment", "lib", "large_support.bin");
 
         try
@@ -231,7 +233,7 @@ public sealed class ModelDownloaderAdapterTests
         var logger = new RecordingApplicationLogger();
         var handler = new TimeoutThenSuccessHandler(payload);
         using var httpClient = new HttpClient(handler);
-        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger);
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, SequentialDownloads);
         string destinationPath = Path.Join(tempRoot, "deployment", "lib", "weya_nc.dll");
 
         try
@@ -262,7 +264,7 @@ public sealed class ModelDownloaderAdapterTests
         var logger = new RecordingApplicationLogger();
         var handler = new HttpRequestExceptionThenSuccessHandler(payload);
         using var httpClient = new HttpClient(handler);
-        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger);
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, SequentialDownloads);
         string destinationPath = Path.Join(tempRoot, "deployment", "lib", "weya_nc.dll");
 
         try
@@ -293,7 +295,7 @@ public sealed class ModelDownloaderAdapterTests
         var logger = new RecordingApplicationLogger();
         var handler = new ClientTimeoutThenSuccessHandler(payload);
         using var httpClient = new HttpClient(handler);
-        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger);
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, SequentialDownloads);
         string destinationPath = Path.Join(tempRoot, "deployment", "lib", "weya_nc.dll");
 
         try
@@ -338,6 +340,34 @@ public sealed class ModelDownloaderAdapterTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => downloadTask);
             Assert.Equal(1, handler.RequestCount);
             Assert.DoesNotContain(logger.Warnings, warning => warning.Contains("Retrying attempt", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task DownloadUriAsync_with_default_options_completes_when_parallel_probes_get_no_ranges()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "Trackdub.ModelDownloaderAdapter.Tests", Guid.NewGuid().ToString("N"));
+        byte[] payload = [7, 8, 9, 10];
+        var logger = new RecordingApplicationLogger();
+        using var httpClient = new HttpClient(new StaticResponseHandler(HttpStatusCode.OK, payload));
+        var adapter = new ModelDownloaderAdapter(new FakeModelDownloader(), httpClient, logger, downloadOptions: null);
+        string destinationPath = Path.Join(tempRoot, "deployment", "lib", "probe_fallback.dll");
+
+        try
+        {
+            bool downloaded = await adapter.DownloadUriAsync(
+                new Uri("https://example.test/hush/probe_fallback.dll"),
+                destinationPath);
+
+            Assert.True(downloaded);
+            Assert.Equal(payload, await File.ReadAllBytesAsync(destinationPath));
         }
         finally
         {

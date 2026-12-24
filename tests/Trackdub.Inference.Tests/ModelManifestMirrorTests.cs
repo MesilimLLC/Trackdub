@@ -65,6 +65,7 @@ public sealed class ModelManifestMirrorTests
 
     [Theory]
     [InlineData("https://pub-abc123.r2.dev/blobs/sha256")]
+    [InlineData("https://pub-abc123.r2.dev./blobs/sha256")]
     [InlineData("http://models.trackdub.com/blobs/sha256")]
     [InlineData("https://models.trackdub.com/models/latest")]
     [InlineData("https://models.trackdub.com/models/latest.txt")]

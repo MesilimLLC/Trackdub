@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 import re
 from typing import Iterable
 from urllib.parse import urlparse
@@ -106,12 +107,85 @@ def commercial_verified_models(catalog: dict) -> list[dict]:
     return [model for model in catalog.get("models", []) if model.get("commercial_use_verified") is True]
 
 
+NON_COMMERCIAL_LICENSES = frozenset(
+    {"non-commercial", "noncommercial", "cc-by-nc-4.0", "cc-by-nc-4", "ccbync-4.0", "ccby-nc-4.0", "ccbync4", "ccbync40"}
+)
+MISSING_LICENSES = frozenset({"", "unknown", "none"})
+_ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def license_text(model: dict) -> str:
+    value = model.get("license")
+    return "" if value is None else str(value).strip()
+
+
+def is_missing_license(name: str) -> bool:
+    return name.lower() in MISSING_LICENSES
+
+
+def _is_iso_date(value: str) -> bool:
+    if _ISO_DATE_RE.fullmatch(value) is None:
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def risk_acceptance_problem(model: dict) -> str | None:
+    """Return why a present risk_acceptance block is unusable, or None.
+
+    Mirrors ModelRiskAcceptanceReader in the runtime loader so CI and the app agree on which
+    accepted-risk records clear a model for mirroring.
+    """
+    block = model.get("risk_acceptance")
+    if block is None:
+        return None
+    if not isinstance(block, dict):
+        return "must be an object"
+
+    decision_record, owner, date_text = (block.get(field) for field in ("decision_record", "owner", "date"))
+    risks = block.get("accepted_risks")
+    well_formed = (
+        all(isinstance(text, str) and text.strip() for text in (decision_record, owner, date_text))
+        and _is_iso_date(date_text.strip())
+        and isinstance(risks, list)
+        and bool(risks)
+        and all(isinstance(risk, str) and risk.strip() for risk in risks)
+    )
+    if not well_formed:
+        return (
+            "requires 'decision_record', 'owner', a 'date' in yyyy-MM-dd form "
+            "and a non-empty 'accepted_risks' list"
+        )
+
+    name = license_text(model)
+    checks = (
+        (
+            name.lower() in NON_COMMERCIAL_LICENSES or is_missing_license(name),
+            "the license is non-commercial, unknown or missing",
+        ),
+        (model.get("commercial_allowed") is not True, "'commercial_allowed' is not true"),
+        (model.get("redistribution_allowed") is not True, "'redistribution_allowed' is not true"),
+        (
+            model.get("commercial_use_verified") is True,
+            "'commercial_use_verified' is true, so the exception is not needed",
+        ),
+        (
+            not is_valid_sha256(str(model.get("sha256") or "").strip()),
+            "'sha256' does not pin the shipped artifact",
+        ),
+    )
+    return next((message for failed, message in checks if failed), None)
+
+
 def is_commercially_cleared_model(model: dict) -> bool:
     if not model.get("commercial_allowed"):
         return False
     if model.get("commercial_use_verified") is True:
         return True
-    return bool(model.get("risk_acceptance"))
+    return model.get("risk_acceptance") is not None and risk_acceptance_problem(model) is None
 
 
 def validate_mirror_url(url: str) -> str | None:
@@ -121,7 +195,7 @@ def validate_mirror_url(url: str) -> str | None:
     parsed = urlparse(url.strip())
     if parsed.scheme.lower() != "https":
         return f"mirror URL '{url}' must use https://."
-    host = (parsed.hostname or "").lower()
+    host = (parsed.hostname or "").lower().rstrip(".")
     if not host:
         return f"mirror URL '{url}' is missing a hostname."
     if host == "r2.dev" or host.endswith(".r2.dev"):

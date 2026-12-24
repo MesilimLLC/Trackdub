@@ -213,6 +213,74 @@ public sealed class ModelDownloadMirrorFallbackTests : IDisposable
         Assert.True(ModelDownloadManifestFiles.TryValidateMirrorUri("http://127.0.0.1:8080/blobs/sha256/aa/bb", out _));
     }
 
+    [Fact]
+    public void FormatMirrorObjectUrl_places_the_object_path_before_base_query_and_fragment()
+    {
+        Assert.Equal(
+            $"https://models.trackdub.com/blobs/{ValidSha256}?token=abc",
+            ModelDownloadManifestFiles.FormatMirrorObjectUrl(
+                "https://models.trackdub.com/blobs?token=abc", "flat-sha256", ValidSha256));
+        Assert.Equal(
+            $"https://models.trackdub.com/blobs/sha256/{ValidSha256[..2]}/{ValidSha256}?token=abc",
+            ModelDownloadManifestFiles.FormatMirrorObjectUrl(
+                "https://models.trackdub.com/blobs/sha256/?token=abc", "content-addressed-sha256", ValidSha256));
+        Assert.Equal(
+            $"https://models.trackdub.com/blobs/{ValidSha256}#frag",
+            ModelDownloadManifestFiles.FormatMirrorObjectUrl(
+                "https://models.trackdub.com/blobs#frag", "flat-sha256", ValidSha256));
+    }
+
+    [Fact]
+    public void TryValidateMirrorUri_rejects_r2_dev_hosts_written_with_a_trailing_dot()
+    {
+        Assert.False(ModelDownloadManifestFiles.TryValidateMirrorUri("https://pub-123.r2.dev./blobs/sha256/aa/bb", out _));
+        Assert.False(ModelDownloadManifestFiles.TryValidateMirrorUri("https://r2.dev./blobs/sha256/aa/bb", out _));
+    }
+
+    [Fact]
+    public void ResolveDownloadCandidates_rejects_a_malformed_mirror_override_without_throwing()
+    {
+        (BundledModelManifestRegistry registry, _) = CreateRegistry();
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+
+        IReadOnlyList<ModelDownloadManifestFiles.ModelDownloadCandidate> candidates =
+            ModelDownloadManifestFiles.ResolveDownloadCandidates(
+                entry, ModelFile, ValidSha256, mirrorBaseUrlOverride: "not a url");
+
+        Assert.DoesNotContain(candidates, c => c.IsMirror);
+        Assert.Contains(candidates, c => c.HuggingFaceModelId is not null);
+    }
+
+    [Fact]
+    public void ResolveDownloadCandidates_keeps_case_distinct_file_mirrors_and_drops_exact_duplicates()
+    {
+        const string fileMirrorsJson = """
+              ,
+              "download_file_mirrors": {
+                "model.onnx": [
+                  "https://mirror.example/Model.onnx",
+                  "https://mirror.example/model.onnx",
+                  "https://mirror.example/Model.onnx"
+                ]
+              }
+            """;
+        (BundledModelManifestRegistry registry, _) = CreateRegistry(extraModelJson: fileMirrorsJson);
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+
+        string[] mirrorUris = ModelDownloadManifestFiles.ResolveDownloadCandidates(entry, ModelFile, ValidSha256)
+            .Where(c => c.IsMirror)
+            .Select(c => c.SourceUri!.AbsoluteUri)
+            .ToArray();
+
+        string[] expected =
+        [
+            "https://mirror.example/Model.onnx",
+            "https://mirror.example/model.onnx",
+            ExpectedMirrorUrl,
+        ];
+        Assert.Equal(expected, mirrorUris);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(tempRoot))
@@ -222,7 +290,8 @@ public sealed class ModelDownloadMirrorFallbackTests : IDisposable
     }
 
     private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistry(
-        bool redistributionAllowed = true)
+        bool redistributionAllowed = true,
+        string extraModelJson = "")
     {
         TrackdubStoragePaths storagePaths = new(tempRoot);
         string manifestPath = Path.Join(tempRoot, "manifest", "bundled-models.manifest.json");
@@ -270,7 +339,7 @@ public sealed class ModelDownloadMirrorFallbackTests : IDisposable
                   },
                   "hash_verification": {
                     "mode": "required"
-                  }{{mirrorJson}}
+                  }{{mirrorJson}}{{extraModelJson}}
                 }
               ]
             }

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -39,8 +40,11 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from manifest_schema_common import (  # noqa: E402
+    NON_COMMERCIAL_LICENSES,
     is_commercially_cleared_model,
+    is_missing_license,
     is_valid_sha256,
+    license_text,
     normalize_relative_path,
     resolve_url,
 )
@@ -56,40 +60,37 @@ def _load_json(path: Path) -> Any:
         return json.load(handle)
 
 
-def load_sizes_from_fingerprints(path: Path) -> dict[tuple[str, str], int]:
-    """Load exact byte sizes from a Trackdub file-fingerprints.json file."""
+def load_sizes_from_fingerprints(path: Path, cache_root: Path) -> dict[str, int]:
+    """Load exact byte sizes from a Trackdub file-fingerprints.json file.
+
+    Entries are keyed by '<model_id>/<relative_path>' relative to the model cache root, the same
+    shape load_sizes_from_json reads. Files outside the cache root are skipped.
+    """
     data = _load_json(path)
-    sizes: dict[tuple[str, str], int] = {}
+    root_prefix = os.path.abspath(cache_root).replace("\\", "/").rstrip("/") + "/"
+    sizes: dict[str, int] = {}
     for entry in data.get("Entries", []):
         raw_path = str(entry.get("Path", "")).replace("\\", "/")
-        marker = "/models/"
-        if marker in raw_path:
-            rel = raw_path.split(marker, 1)[1]
-        else:
-            rel = raw_path.lstrip("/")
-        parts = rel.split("/")
-        if len(parts) >= 3:
-            model_id = "/".join(parts[:2]).lower()
-            file_rel = "/".join(parts[2:]).lower()
-            size_bytes = entry.get("SizeBytes")
-            if isinstance(size_bytes, int) and size_bytes >= 0:
-                sizes[(model_id, file_rel)] = size_bytes
+        if not raw_path.lower().startswith(root_prefix.lower()):
+            continue
+        key = raw_path[len(root_prefix):].lower()
+        size_bytes = entry.get("SizeBytes")
+        if "/" in key and isinstance(size_bytes, int) and size_bytes >= 0:
+            sizes[key] = size_bytes
     return sizes
 
 
-def load_sizes_from_json(path: Path) -> dict[tuple[str, str], int]:
+def load_sizes_from_json(path: Path) -> dict[str, int]:
     """Load sizes from a flat JSON map of '<model_id>/<relative_path>' -> bytes."""
     data = _load_json(path)
-    sizes: dict[tuple[str, str], int] = {}
+    sizes: dict[str, int] = {}
     if isinstance(data, dict):
         for key, value in data.items():
             if not isinstance(value, int) or value < 0:
                 continue
-            parts = str(key).replace("\\", "/").strip("/").split("/")
-            if len(parts) >= 3:
-                model_id = "/".join(parts[:2]).lower()
-                file_rel = "/".join(parts[2:]).lower()
-                sizes[(model_id, file_rel)] = value
+            normalized = str(key).replace("\\", "/").strip("/").lower()
+            if "/" in normalized:
+                sizes[normalized] = value
     return sizes
 
 
@@ -128,7 +129,7 @@ def collect_referenced_files(model: dict[str, Any]) -> tuple[list[str], dict[str
 def build_inventory(
     catalog: dict[str, Any],
     *,
-    sizes: dict[tuple[str, str], int] | None = None,
+    sizes: dict[str, int] | None = None,
     overlay_models: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build the machine-readable inventory dict from a manifest catalog."""
@@ -152,25 +153,26 @@ def build_inventory(
 
     for model in models_input:
         model_id = str(model.get("model_id", "")).strip()
-        license_name = str(model.get("license", "")).strip()
+        license_name = license_text(model)
         commercial_allowed = model.get("commercial_allowed") is True
         redistribution_allowed = model.get("redistribution_allowed") is True
         commercial_verified = model.get("commercial_use_verified") is True
-        risk_accepted = bool(model.get("risk_acceptance"))
         deprecated = model.get("deprecated") is True
         requires_attribution = model.get("requires_attribution") is True
         revision = str(model.get("revision", "")).strip()
         commercially_cleared = is_commercially_cleared_model(model)
+        risk_accepted = commercially_cleared and not commercial_verified
+        missing_license = is_missing_license(license_name)
 
-        if not license_name or license_name.lower() in ("unknown", "none"):
+        if missing_license:
             missing_licenses.append({"model_id": model_id, "license": license_name or "<empty>"})
 
         model_eligible = (
             commercially_cleared
             and redistribution_allowed
             and not deprecated
-            and bool(license_name)
-            and license_name.lower() not in ("unknown", "non-commercial", "noncommercial")
+            and not missing_license
+            and license_name.lower() not in NON_COMMERCIAL_LICENSES
         )
         if not model_eligible:
             reasons: list[str] = []
@@ -182,8 +184,10 @@ def build_inventory(
                 reasons.append("not_verified_or_risk_accepted")
             if deprecated:
                 reasons.append("deprecated=true")
-            if not license_name or license_name.lower() == "unknown":
+            if missing_license:
                 reasons.append("unknown_license")
+            if license_name.lower() in NON_COMMERCIAL_LICENSES:
+                reasons.append("non_commercial_license")
             ineligible_models.append({"model_id": model_id, "reasons": reasons})
 
         hashes_map = {
@@ -203,7 +207,7 @@ def build_inventory(
             if digest and not is_valid_sha256(digest):
                 digest = None
 
-            size_bytes = size_lookup.get((model_id.lower(), rel_path.lower()))
+            size_bytes = size_lookup.get(f"{model_id.lower()}/{rel_path.lower()}")
             upstream_url = resolve_url(model, rel_path)
             file_eligible = bool(model_eligible and digest)
             blob_key = blob_key_for_sha256(digest) if digest else None
@@ -428,17 +432,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--sizes-json", type=Path, help="Optional JSON map of '<model_id>/<path>' -> bytes.")
     parser.add_argument("--fingerprints-json", type=Path, help="Optional Trackdub file-fingerprints.json for sizes.")
+    parser.add_argument(
+        "--model-cache-root",
+        type=Path,
+        help="Model cache directory that --fingerprints-json paths are relative to (required with --fingerprints-json).",
+    )
     parser.add_argument("--include-overlay", type=Path, help="Optional JSON array of overlay model entries.")
     parser.add_argument("--output-json", type=Path, help="Write machine-readable inventory JSON to this path.")
     parser.add_argument("--dry-run-report", type=Path, help="Write Markdown dry-run report to this path.")
     args = parser.parse_args(argv)
 
     catalog = _load_json(args.manifest)
-    sizes: dict[tuple[str, str], int] = {}
+    sizes: dict[str, int] = {}
     if args.sizes_json:
         sizes.update(load_sizes_from_json(args.sizes_json))
     if args.fingerprints_json:
-        sizes.update(load_sizes_from_fingerprints(args.fingerprints_json))
+        if args.model_cache_root is None:
+            parser.error("--fingerprints-json requires --model-cache-root")
+        sizes.update(load_sizes_from_fingerprints(args.fingerprints_json, args.model_cache_root))
 
     overlay_models: list[dict[str, Any]] | None = None
     if args.include_overlay:
