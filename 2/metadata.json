@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAM1PDW49SF67JV1FAV5XZZC",
   "session_id": "3c33bedb-6ec9-4ebe-9fdb-fc513b63324a",
   "strategy": "manual-commit",
-  "created_at": "2026-12-24T12:51:32.426849Z",
+  "created_at": "2026-12-24T12:51:46.6566698Z",
   "branch": "docs/fix-stale-dotnet-commands",
   "checkpoints_count": 1,
   "files_touched": [
@@ -25,14 +25,6 @@
     "docs/specs/pipeline-readiness-spec.md",
     "docs/specs/specs.md",
     "docs/strategy/investor-deck-brief.md",
-    "src/Trackdub.Analyzers/packages.lock.json",
-    "src/Trackdub.Application/packages.lock.json",
-    "src/Trackdub.Cli/packages.lock.json",
-    "src/Trackdub.Infrastructure/packages.lock.json",
-    "src/Trackdub.Licensing/packages.lock.json",
-    "src/Trackdub.Media.Playback/packages.lock.json",
-    "src/Trackdub.Media/packages.lock.json",
-    "src/Trackdub.Sdk/packages.lock.json",
     "tests/Trackdub.Inference.Onnx.Tests/Fixtures/Mel/README.md",
     "tests/Trackdub.Inference.Onnx.Tests/Spleeter/README.md",
     "workers/README.md"
@@ -40,22 +32,22 @@
   "agent": "Claude Code",
   "model": "claude-sonnet-5-6",
   "turn_id": "fd19aaccaf00",
-  "checkpoint_transcript_start": 311,
-  "transcript_lines_at_start": 311,
-  "compact_transcript_start": 14,
+  "checkpoint_transcript_start": 659,
+  "transcript_lines_at_start": 659,
+  "compact_transcript_start": 42,
   "token_usage": {
-    "input_tokens": 52,
-    "cache_creation_tokens": 60689,
-    "cache_read_tokens": 7558025,
-    "output_tokens": 28676,
-    "api_call_count": 25
+    "input_tokens": 2,
+    "cache_creation_tokens": 2715,
+    "cache_read_tokens": 316433,
+    "output_tokens": 463,
+    "api_call_count": 1
   },
   "session_token_usage": {
-    "input_tokens": 74,
-    "cache_creation_tokens": 263916,
-    "cache_read_tokens": 9881307,
-    "output_tokens": 42229,
-    "api_call_count": 36
+    "input_tokens": 76,
+    "cache_creation_tokens": 266631,
+    "cache_read_tokens": 10197740,
+    "output_tokens": 42692,
+    "api_call_count": 37
   },
   "redaction": {
     "replacements": 78,

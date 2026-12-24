@@ -23,14 +23,6 @@
     "docs/specs/pipeline-readiness-spec.md",
     "docs/specs/specs.md",
     "docs/strategy/investor-deck-brief.md",
-    "src/Trackdub.Analyzers/packages.lock.json",
-    "src/Trackdub.Application/packages.lock.json",
-    "src/Trackdub.Cli/packages.lock.json",
-    "src/Trackdub.Infrastructure/packages.lock.json",
-    "src/Trackdub.Licensing/packages.lock.json",
-    "src/Trackdub.Media.Playback/packages.lock.json",
-    "src/Trackdub.Media/packages.lock.json",
-    "src/Trackdub.Sdk/packages.lock.json",
     "tests/Trackdub.Inference.Onnx.Tests/Fixtures/Mel/README.md",
     "tests/Trackdub.Inference.Onnx.Tests/Spleeter/README.md",
     "workers/README.md"
@@ -59,11 +51,11 @@
     }
   ],
   "token_usage": {
-    "input_tokens": 56,
-    "cache_creation_tokens": 64811,
-    "cache_read_tokens": 8322972,
-    "output_tokens": 29595,
-    "api_call_count": 26
+    "input_tokens": 6,
+    "cache_creation_tokens": 6837,
+    "cache_read_tokens": 1081380,
+    "output_tokens": 1382,
+    "api_call_count": 2
   },
   "redaction": {
     "replacements": 184,
