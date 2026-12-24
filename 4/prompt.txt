@@ -1,0 +1,1 @@
+Insightface is not commerxially viable do we need ot look into alternatives like FaceNet or GhostFaceNet
