@@ -30,14 +30,14 @@
     "api_call_count": 198
   },
   "redaction": {
-    "replacements": 2125,
+    "replacements": 2243,
     "layers": {
       "betterleaks": 8,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 111,
+      "credential_value": 118,
       "credentialed_uri": 0,
-      "entropy": 2101,
+      "entropy": 2212,
       "key_context": 22,
       "provider_token": 0,
       "shell_stdin": 0
@@ -64,6 +64,37 @@
       "collapse": {
         "target": "user_message",
         "label": "/autopilot",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "claude-skill-toolu_01KiPeDDjj59WpAEWekT5icp",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "gh-stack"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "9adef8942b49",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 5379,
+        "end": 5380,
+        "entry_ids": [
+          "2f9215cb-4b9c-4304-b6f3-c653f91697ee"
+        ],
+        "tool_use_id": "toolu_01KiPeDDjj59WpAEWekT5icp"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01KiPeDDjj59WpAEWekT5icp"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: gh-stack",
         "default_collapsed": true
       }
     }
