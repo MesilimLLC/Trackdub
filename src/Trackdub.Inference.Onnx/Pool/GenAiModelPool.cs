@@ -945,9 +945,12 @@ internal sealed class GenAiModelPool : IDisposable
             return new NativeGenAiModelResource(new Model(key.ModelRootPath));
         }
 
-        // Dnnl runs on the host CPU, and CoreML accepts no selected device: neither has a PCI identity to bind.
-        if (key.Provider is not (ExecutionProviderKind.Dnnl or ExecutionProviderKind.CoreMl) &&
-            key.RequirePreferredExecutionProvider &&
+        // Dnnl runs on the host CPU and CoreML accepts no selected device. Windows device entries carry no PCI
+        // identity for the NVIDIA providers, and GenAI uses its default device without one.
+        if (key.RequirePreferredExecutionProvider &&
+            key.Provider is not (ExecutionProviderKind.Dnnl or ExecutionProviderKind.CoreMl
+                or ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt
+                or ExecutionProviderKind.TensorRTRtx) &&
             (!key.HardwareVendorId.HasValue || !key.HardwareDeviceId.HasValue))
         {
             throw new InvalidOperationException(

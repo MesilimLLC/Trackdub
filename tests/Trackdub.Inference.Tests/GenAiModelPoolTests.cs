@@ -75,17 +75,46 @@ public class GenAiModelPoolTests
     [Fact]
     public async Task GetLeaseAsync_RequiredCoreMlWithoutHardwareIdentity_IsNotRejectedForIt()
     {
+        (_, string message) = await LoadMissingModelAsync(ExecutionProviderKind.CoreMl, required: true);
+
+        Assert.DoesNotContain("hardware identity is incomplete", message);
+    }
+
+    // Windows device entries carry no PCI identity for the NVIDIA providers,
+    // so requiring one of them must not require an identity.
+    [Theory]
+    [InlineData(ExecutionProviderKind.Cuda)]
+    [InlineData(ExecutionProviderKind.TensorRt)]
+    [InlineData(ExecutionProviderKind.TensorRTRtx)]
+    public async Task GetLeaseAsync_RequiredNvidiaProviderWithoutHardwareIdentity_LoadsLikeAnOptionalOne(
+        ExecutionProviderKind provider)
+    {
+        (Type, string) optional = await LoadMissingModelAsync(provider, required: false);
+        (Type, string) required = await LoadMissingModelAsync(provider, required: true);
+
+        Assert.Equal(optional, required);
+    }
+
+    [Fact]
+    public async Task GetLeaseAsync_RequiredDirectMlWithoutHardwareIdentity_IsRejected()
+    {
+        (_, string message) = await LoadMissingModelAsync(ExecutionProviderKind.DirectMl, required: true);
+
+        Assert.Contains("hardware identity is incomplete", message);
+    }
+
+    private static async Task<(Type, string)> LoadMissingModelAsync(ExecutionProviderKind provider, bool required)
+    {
         using var admission = NewAdmissionPool(hostBudgetMb: 4096, acceleratorBudgetMb: 4096);
         using var pool = new GenAiModelPool(admission);
         var key = GenAiModelKey.Create(
             Path.Join(Path.GetTempPath(), "trackdub-missing-genai-model"),
-            ExecutionProviderKind.CoreMl,
-            requirePreferredExecutionProvider: true);
+            provider,
+            requirePreferredExecutionProvider: required);
 
         Exception failure = await Assert.ThrowsAnyAsync<Exception>(
             () => pool.GetLeaseAsync(key, CancellationToken.None).WaitAsync(HangGuard));
-
-        Assert.DoesNotContain("hardware identity is incomplete", failure.Message);
+        return (failure.GetType(), failure.Message);
     }
 
     [Fact]
