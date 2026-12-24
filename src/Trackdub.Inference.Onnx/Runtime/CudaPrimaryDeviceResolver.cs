@@ -5,7 +5,11 @@ using Trackdub.Domain;
 namespace Trackdub.Inference.Onnx;
 
 /// <summary>The enumerated adapter that is CUDA device 0 in this process.</summary>
-public sealed record CudaPrimaryDevice(int DeviceIndex, string? HardwareBindingKey);
+public sealed record CudaPrimaryDevice(
+    int DeviceIndex,
+    string? HardwareBindingKey,
+    uint? HardwareVendorId = null,
+    uint? HardwareDeviceId = null);
 
 /// <summary>
 /// Finds the adapter that is CUDA device 0. The CUDA driver is asked directly because its ordinals
@@ -34,7 +38,11 @@ public static class CudaPrimaryDeviceResolver
                     && string.Equals(device.PciAddress, busId, StringComparison.OrdinalIgnoreCase)))
             .ToArray();
         return matches.Length == 1
-            ? new CudaPrimaryDevice(matches[0].DeviceIndex, matches[0].HardwareBindingKey)
+            ? new CudaPrimaryDevice(
+                matches[0].DeviceIndex,
+                matches[0].HardwareBindingKey,
+                matches[0].HardwareVendorId,
+                matches[0].HardwareDeviceId)
             : null;
     }
 

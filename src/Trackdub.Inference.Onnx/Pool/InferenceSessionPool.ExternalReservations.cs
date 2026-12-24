@@ -26,7 +26,8 @@ internal readonly record struct ExternalReservationRequest(
     string? ModelId = null,
     string? Variant = null,
     string? EngineFamily = null,
-    string? HardwareBindingKey = null);
+    string? HardwareBindingKey = null,
+    (uint VendorId, uint DeviceId)? CudaDeviceFilter = null);
 
 // External memory reservations: accounting for memory owned outside the pool
 // (e.g. GenAI model loads) so admission sees real residency.
@@ -102,11 +103,11 @@ internal sealed partial class InferenceSessionPool
         ArgumentOutOfRangeException.ThrowIfLessThan(request.EstimatedMemoryMb, 1);
         ObjectDisposedException.ThrowIf(disposed, this);
 
-        AdmissionBucket bucket = BucketFor(
-            request.Provider,
-            request.DeviceId,
-            request.UseOpenVinoCpuProxy,
-            request.HardwareBindingKey);
+        // A runtime that picks its card by PCI identity runs on CUDA device 0 only when that card
+        // has the identity; otherwise the planned card stands.
+        AdmissionBucket bucket = request.CudaDeviceFilter is { } filter && !CudaDeviceZeroMatches(filter)
+            ? BucketOf(request.Provider, request.DeviceId, request.UseOpenVinoCpuProxy, request.HardwareBindingKey)
+            : BucketFor(request.Provider, request.DeviceId, request.UseOpenVinoCpuProxy, request.HardwareBindingKey);
         long budgetMb = BudgetFor(bucket);
         if (request.EstimatedMemoryMb > budgetMb)
         {

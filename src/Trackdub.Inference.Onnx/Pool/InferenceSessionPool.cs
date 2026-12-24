@@ -799,6 +799,14 @@ internal sealed partial class InferenceSessionPool : IDisposable
                     && attempt.BundleHold.TryConsume(attempt.Bucket, attempt.Key, attempt.NeedMb);
                 if (!attempt.Reserved)
                 {
+                    // Credit held for this graph on another card (named after the bundle was
+                    // grouped) is returned before the graph is charged again.
+                    if (attempt.BundleHold is not null
+                        && attempt.BundleHold.TryRelinquish(attempt.Key, out AdmissionBucket heldBucket, out long heldMb))
+                    {
+                        ReleaseReservation(heldBucket, heldMb);
+                    }
+
                     attempt.Reserved = TryReserveAdmissionBudget(attempt.Bucket, attempt.NeedMb, attempt.Observation);
                 }
                 // else: do not hold a reservation while waiting — that deadlocks
@@ -862,33 +870,59 @@ internal sealed partial class InferenceSessionPool : IDisposable
         LeaseAttempt attempt,
         CancellationToken cancellationToken)
     {
-        AdmissionBucket createdBucket = BucketFor(attempt.Key, attempt.CreatedProvider);
-        if (createdBucket == attempt.Bucket)
+        try
         {
-            return;
-        }
-
-        // The factory's provider fallback created the session outside the bucket its
-        // key was admitted against, so that bucket never holds this memory.
-        if (attempt.Reserved)
-        {
-            ReleaseReservation(attempt.Bucket, attempt.NeedMb);
-            attempt.Reserved = false;
-        }
-
-        attempt.Bucket = createdBucket;
-        if (enableMemoryAdmission)
-        {
-            try
+            AdmissionBucket createdBucket = BucketFor(attempt.Key, attempt.CreatedProvider);
+            if (createdBucket == attempt.Bucket)
             {
-                await ReadmitCreatedSessionAsync(attempt.Key, attempt.CreatedProvider, attempt.NeedMb, attempt.Bucket, cancellationToken).ConfigureAwait(false);
-                attempt.Reserved = true;
+                return;
             }
-            catch
+
+            // Buckets that differ only by card: the lookup of CUDA device 0 told them apart, not
+            // the provider's budget.
+            bool onlyCardChanged = BucketOf(attempt.Key) == BucketOf(
+                attempt.CreatedProvider,
+                attempt.Key.DeviceId,
+                attempt.Key.UseOpenVinoCpuProxy,
+                attempt.Key.HardwareBindingKey);
+
+            // The session was created outside the bucket its key was admitted against, so that
+            // bucket never holds this memory.
+            if (attempt.Reserved)
             {
-                TensorRtRtxTeardownGuard.DisposeSafely(attempt.Session!);
-                throw;
+                ReleaseReservation(attempt.Bucket, attempt.NeedMb);
+                attempt.Reserved = false;
             }
+
+            attempt.Bucket = createdBucket;
+            if (!enableMemoryAdmission)
+            {
+                return;
+            }
+
+            if (onlyCardChanged)
+            {
+                // Already admitted and allocated, so the charge only moves. A second budget check
+                // would add this session on top of a GPU reading that already contains it.
+                AddPendingReservation(createdBucket, attempt.NeedMb);
+            }
+            else
+            {
+                await ReadmitCreatedSessionAsync(attempt.Key, attempt.CreatedProvider, attempt.NeedMb, createdBucket, cancellationToken).ConfigureAwait(false);
+            }
+
+            attempt.Reserved = true;
+        }
+        catch
+        {
+            if (attempt.Reserved)
+            {
+                ReleaseReservation(attempt.Bucket, attempt.NeedMb);
+                attempt.Reserved = false;
+            }
+
+            TensorRtRtxTeardownGuard.DisposeSafely(attempt.Session!);
+            throw;
         }
     }
 
