@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAM2G8FCVQKWTF217WPGBT21",
   "strategy": "manual-commit",
   "branch": "fix/gpu-reservation-physical-device",
-  "checkpoints_count": 9,
+  "checkpoints_count": 12,
   "files_touched": [
     "src/Trackdub.Inference.Onnx/Pool/GenAiModelPool.cs",
     "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.Admission.cs",
@@ -40,25 +40,32 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 36,
-    "cache_creation_tokens": 25531,
-    "cache_read_tokens": 5304492,
-    "output_tokens": 7920,
-    "api_call_count": 16
+    "input_tokens": 76,
+    "cache_creation_tokens": 222738,
+    "cache_read_tokens": 9647292,
+    "output_tokens": 26003,
+    "api_call_count": 35
   },
   "redaction": {
-    "replacements": 3822,
+    "replacements": 3868,
     "layers": {
       "betterleaks": 8,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 403,
       "credentialed_uri": 0,
-      "entropy": 4142,
-      "key_context": 133,
+      "entropy": 4249,
+      "key_context": 147,
       "provider_token": 0,
       "shell_stdin": 0
     }
