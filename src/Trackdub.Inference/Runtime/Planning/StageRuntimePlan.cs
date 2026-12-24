@@ -163,7 +163,6 @@ public sealed record ExecutionProviderSmokeTestRequest(
     /// <summary>Opaque installation-keyed device binding used for runtime identity and cache separation.</summary>
     public string? HardwareBindingKey { get; init; }
 
-
     /// <summary>Use explicit catalog selection when the stage has a provider override.</summary>
     public bool HasExplicitProviderPreference { get; init; }
 

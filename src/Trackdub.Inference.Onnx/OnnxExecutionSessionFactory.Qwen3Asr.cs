@@ -193,7 +193,6 @@ internal static partial class OnnxExecutionSessionFactory
             encoder?.Selection.Options.Dispose();
             throw;
         }
-
         IReadOnlyDictionary<string, string> DecoderProfile(string path) =>
             create.Request.AdditionalTrtDecoderOptions ?? (decoderProvider == ExecutionProviderKind.TensorRTRtx
                 ? Qwen3AsrTrtProfiles.ResolveRtxDecoder(path)

@@ -37,7 +37,7 @@ public sealed class BalancedHardwareMatrix
 
             // The existing normalized matrix score remains the cold-start completion proxy.
             // Resource pressure only breaks near-ties until local route evidence can replace it.
-            double pressurePenalty = pressure.MemoryPressure * 0.10
+            double pressurePenalty = (pressure.MemoryPressure * 0.10)
                 + (scored.Device.Kind == DeviceKind.Cpu ? pressure.CpuSaturation * 0.05 : 0);
             double adjustedScore = Math.Max(0, scored.Score.TotalScore - pressurePenalty);
             candidates.Add(new Candidate(scored with
