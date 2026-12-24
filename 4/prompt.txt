@@ -1,0 +1,59 @@
+Background (from the session that started this one):
+Observed on 2026-12-23. The UI tests run twice (net11.0 and net11.0-windows10.0.19041.0) and each process climbs to 8-11 GB. Failing runs end with a sudden spike, no test summary and exit code 1: run 51457224287 (job 159013223225, spike to 10.9 GB with application errors from powershell.exe and Runner.Listener) and run 51458358541 on an unrelated branch (spike to 11.3 GB). A passing run, 51450873035, already peaked at 10.4 GB with 1.3 GB free. No test fails an assertion. Which tests retain the memory is not yet known.
+
+Task:
+In the Trackdub-gated repository (`MesilimLLC/Trackdub-gated`, Avalonia desktop app), the `Build & Test (Windows)` CI job fails intermittently because the `Trackdub.UI.Tests` process runs the 16 GB runner out of memory. Find what makes the test process grow to about 10 GB and fix it, or at least keep it well inside the runner's memory.
+
+Work in your own worktree from `origin/main`. Read the Windows job's memory samples in CI logs (the workflow prints them after the Test step). Done means: the cause is identified with measurements, a fix is in place, the local UI tests pass on both target frameworks with a clearly lower peak working set (report before and after), and a PR is opened only after asking the user. Never edit inside the `external/Trackdub` submodule.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_e054c994-a74f-4da3-b348-6a3f8ea5912f
+
+---
+
+<task-notification>
+<task-id>boocahak9</task-id>
+<tool-use-id>toolu_01Wo4Byn6pGBxJUEYSgCKvJR</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\56754e8275c3a4c6\ee51e024-ed27-4fcf-999c-af53489c6161\tasks\boocahak9.output</output-file>
+<status>completed</status>
+<summary>Background command "Restore and build the UI tests in Release" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b73ns2ou2</task-id>
+<tool-use-id>toolu_01Qdv8Tv5KV2pWDxgE6abzcE</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\56754e8275c3a4c6\ee51e024-ed27-4fcf-999c-af53489c6161\tasks\b73ns2ou2.output</output-file>
+<status>completed</status>
+<summary>Background command "Run baseline UI tests on net11.0 with memory sampling" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bn4z1zi1x</task-id>
+<tool-use-id>toolu_01QUNy8pkKfCp8mNgRobKfT5</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\56754e8275c3a4c6\ee51e024-ed27-4fcf-999c-af53489c6161\tasks\bn4z1zi1x.output</output-file>
+<status>completed</status>
+<summary>Background command "Run baseline UI tests on the Windows framework with memory sampling" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bbxmd3m7o</task-id>
+<tool-use-id>toolu_01ALGUFXuddGQ4FyHNfTSkMZ</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\56754e8275c3a4c6\ee51e024-ed27-4fcf-999c-af53489c6161\tasks\bbxmd3m7o.output</output-file>
+<status>completed</status>
+<summary>Background command "Run instrumented UI tests and take one heap dump" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b45dckc8s</task-id>
+<tool-use-id>toolu_01ATGsVCskYQiBEehL9hr3FL</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\56754e8275c3a4c6\ee51e024-ed27-4fcf-999c-af53489c6161\tasks\b45dckc8s.output</output-file>
+<status>completed</status>
+<summary>Background command "Run unfixed tests with one injected unobserved exception" completed (exit code 0)</summary>
+</task-notification>

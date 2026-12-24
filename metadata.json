@@ -2,7 +2,7 @@
   "cli_version": "0.14.1",
   "checkpoint_id": "01MAJQ9T7C4KYDK0QWQCFW2JD6",
   "strategy": "manual-commit",
-  "checkpoints_count": 20,
+  "checkpoints_count": 21,
   "files_touched": [
     "src/Trackdub.Contracts/Diagnostics/TrackdubEnvironmentVariables.cs"
   ],
@@ -34,25 +34,32 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 80,
-    "cache_creation_tokens": 80252,
-    "cache_read_tokens": 12265422,
-    "output_tokens": 35510,
-    "api_call_count": 39
+    "input_tokens": 164,
+    "cache_creation_tokens": 413125,
+    "cache_read_tokens": 23237392,
+    "output_tokens": 70561,
+    "api_call_count": 79
   },
   "redaction": {
-    "replacements": 1491,
+    "replacements": 1506,
     "layers": {
       "betterleaks": 16,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 361,
       "credentialed_uri": 0,
-      "entropy": 1747,
-      "key_context": 92,
+      "entropy": 1803,
+      "key_context": 93,
       "provider_token": 0,
       "shell_stdin": 0
     }
