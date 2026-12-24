@@ -3,8 +3,18 @@
   "checkpoint_id": "01MAKZQMB9A2RNBA3K99RMQPFT",
   "strategy": "manual-commit",
   "branch": "fix/gpu-reservation-physical-device",
-  "checkpoints_count": 9,
-  "files_touched": null,
+  "checkpoints_count": 10,
+  "files_touched": [
+    "src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs",
+    "src/Trackdub.Composition/Headless/HeadlessDubbingHost.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.Admission.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.Bundles.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.ExternalReservations.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.cs",
+    "src/Trackdub.Inference.Onnx/Pool/SharedPoolOptions.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/CudaPrimaryDeviceResolver.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/Pool/CudaPrimaryDeviceAdmissionTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,6 +29,13 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "redaction": {
