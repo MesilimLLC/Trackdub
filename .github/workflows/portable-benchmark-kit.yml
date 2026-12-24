@@ -156,6 +156,7 @@ jobs:
           (cd kit-download && sha256sum -c SHA256SUMS.txt)
           mkdir -p kit-run
           tar -xzf kit-download/*.tar.gz -C kit-run
+          chmod +x ./kit-run/Trackdub.Benchmarks.DevHost
           env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost probe --format json
           env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost asr-bench --help
 
@@ -178,6 +179,7 @@ jobs:
           (cd kit-download && sha256sum -c SHA256SUMS.txt)
           mkdir -p kit-run
           tar -xzf kit-download/*.tar.gz -C kit-run
+          chmod +x ./kit-run/Trackdub.Benchmarks.DevHost
           env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost probe --format json
           env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost asr-bench --help
 

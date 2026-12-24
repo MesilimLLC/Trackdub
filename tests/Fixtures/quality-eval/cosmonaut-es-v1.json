@@ -1,0 +1,23 @@
+{
+  "evalSetId": "cosmonaut-es-v1",
+  "fixtures": [
+    {
+      "id": "multi-speaker-clip",
+      "audioPath": null,
+      "sha256": "75b228817faed90a7fad943cf6805c99446ee591d6ebed2bf833c33eb1573080",
+      "referenceTranscript": "Licenciada con Creative Commons, atribución y compartir igual, para que tú la edites, copies, remezcles y distribuyas como tú quieras. La estrenaremos en cine, televisión y DVD al mismo tiempo para que seas tú el que elija dónde y cómo verla. Y la tendrás gratis en internet desde el primer día y en alta definición. Además, vamos a realizar un montón de concursos para que todo el mundo pueda participar, desde los músicos hasta los diseñadores.",
+      "referenceTranslation": null,
+      "targetLanguage": "en",
+      "results": []
+    },
+    {
+      "id": "cosmonaut-full",
+      "audioPath": null,
+      "sha256": "eab94c90290b7a563404137bf158aaa7ae8274f4eb3fbd7fb8058bad2a9ac4d8",
+      "referenceTranscript": "Cinema nació de una premisa sencilla y hermosa: llevar el cine a todos los terrenos posibles. Bruno, Carola y yo formamos nuestro colectivo a principios de 2006 y desde entonces hemos estado haciendo trabajos que nos entusiasmaban. Además nos dimos cuenta de que había una serie de cosas que nos acompañaba siempre: como escuchar música gratis en Spotify, o ir al cine pero también buscar películas en la red, o utilizar licencias libres que nos permitían ser igual de creativos pero también estar en contacto con la comunidad. Además descubrimos el significado de una nueva palabra: crowdfunding. Crowdfunding significa que una persona apoya un proyecto y se lo cuenta a un amigo, y este a otro amigo que también lo apoya, y a otro, y a otro, hasta que un montón de gente lo hace posible. De pronto estábamos haciendo cine con un montón de amigos y era maravilloso. Hola. El resto fue historia. Bruno me envió un mail, Nico tuvo una idea, y así surgió El Cosmonauta. La primera película española financiada mediante crowdfunding y producida por un montón de personas a lo largo de todo el mundo. Desde solo 2 euros. Y cuando alguien quiere aportar algo más, compra merchandising en nuestra tienda. Licenciada con Creative Commons, atribución y compartir igual, para que tú la edites, copies, remezcles y distribuyas como tú quieras. La estrenaremos en cine, televisión y DVD al mismo tiempo para que seas tú el que elija dónde y cómo verla. Y la tendrás gratis en internet desde el primer día y en alta definición. Además, vamos a realizar un montón de concursos para que todo el mundo pueda participar, desde los músicos hasta los diseñadores. Ya hay un montón de gente que se ha unido con nosotros a esta gran aventura.",
+      "referenceTranslation": null,
+      "targetLanguage": "en",
+      "results": []
+    }
+  ]
+}
