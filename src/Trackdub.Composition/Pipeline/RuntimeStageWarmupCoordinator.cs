@@ -5,6 +5,7 @@ using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx.Kokoro;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
@@ -355,8 +356,6 @@ public sealed class RuntimeStageWarmupCoordinator(
         inferenceWorkerClient is { IsInstalled: true } &&
         plan.Stage is RuntimeStage.Tts &&
         provider is ExecutionProviderKind.Cuda &&
-        plan.EngineFamily is not null &&
-        OnnxExecutionProviderDiscovery.WorkerCudaEngineFamilies.Contains(
-            plan.EngineFamily, StringComparer.OrdinalIgnoreCase) &&
+        string.Equals(plan.EngineFamily, KokoroTtsEngine.EngineFamilyName, StringComparison.OrdinalIgnoreCase) &&
         !(hostCudaProviderListed?.Invoke() ?? CudaOrtProbe.IsCudaProviderListed());
 }

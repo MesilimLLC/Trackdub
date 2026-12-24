@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.ML.OnnxRuntime;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Domain;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Kokoro;
 using Trackdub.Inference.Onnx.Phi;
@@ -97,6 +98,8 @@ async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, Cancellatio
         InferenceWorkerProtocol.Hello => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
             InferenceWorkerProtocol.ToPayload(DescribeWorker())),
         InferenceWorkerProtocol.TtsSynthesize => await CreateTtsResponseAsync(request, cancellationToken).ConfigureAwait(false),
+        InferenceWorkerProtocol.SpeechAnalysis => await CudaSpeechAnalysisHost.RunAsync(request, cancellationToken).ConfigureAwait(false),
+        InferenceWorkerProtocol.SpeechAnalysisSmoke => await CudaSpeechAnalysisHost.SmokeAsync(request, cancellationToken).ConfigureAwait(false),
         InferenceWorkerProtocol.TtsWarm => new WorkerMessage(request.Id, InferenceWorkerProtocol.Result,
             InferenceWorkerProtocol.ToPayload(await kokoroHost.WarmAsync(
                 InferenceWorkerProtocol.FromPayload<WorkerWarmRequest>(request.Payload).Plan,
@@ -120,9 +123,10 @@ async Task<WorkerMessage> CreateResponseAsync(WorkerMessage request, Cancellatio
 
 async Task<WorkerMessage> CreateTtsResponseAsync(WorkerMessage request, CancellationToken cancellationToken)
 {
-    WorkerTtsResponse response = await kokoroHost.SynthesizeAsync(
-        InferenceWorkerProtocol.FromPayload<WorkerTtsRequest>(request.Payload),
-        cancellationToken).ConfigureAwait(false);
+    var synthesis = InferenceWorkerProtocol.FromPayload<WorkerTtsRequest>(request.Payload);
+    WorkerTtsResponse response = CudaSpeechWorkerRoutes.Supports(RuntimeStage.Tts, synthesis.Plan.EngineFamily)
+        ? await CudaSpeechAnalysisHost.SynthesizeAsync(synthesis, cancellationToken).ConfigureAwait(false)
+        : await kokoroHost.SynthesizeAsync(synthesis, cancellationToken).ConfigureAwait(false);
     return new WorkerMessage(
         request.Id,
         InferenceWorkerProtocol.Result,
@@ -159,6 +163,11 @@ async Task HandleAsync(WorkerMessage request, CancellationToken cancellationToke
 
 static async Task<WorkerTranslationResult> TranslateAsync(WorkerTranslationRequest request, CancellationToken cancellationToken)
 {
+    if (CudaSpeechWorkerRoutes.Supports(request.Plan.Stage, request.Plan.EngineFamily))
+    {
+        return await CudaSpeechAnalysisHost.TranslateAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
     if (!SupportsTranslationRequest(request))
     {
         throw new NotSupportedException("The inference worker supports CUDA translation for qwen-genai.");

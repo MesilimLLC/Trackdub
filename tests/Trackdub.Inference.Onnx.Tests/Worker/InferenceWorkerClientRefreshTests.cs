@@ -12,7 +12,7 @@ namespace Trackdub.Inference.Onnx.Tests.Worker;
 [Collection(nameof(InferenceTuningStateCollection))]
 public sealed class InferenceWorkerClientRefreshTests : IDisposable
 {
-    private const string FakeWorkerScript = """
+    private static readonly string FakeWorkerScript = $$$"""
         #!/usr/bin/env python3
         import json, os, struct, sys
         d = os.path.dirname(os.path.abspath(__file__))
@@ -47,7 +47,7 @@ public sealed class InferenceWorkerClientRefreshTests : IDisposable
             if message["kind"] != "hello":
                 continue
             reply = {"id": message["id"], "kind": "result", "payload": {
-                "protocolVersion": 4, "buildStamp": stamp, "onnxRuntimeVersion": "start-%d" % n,
+                "protocolVersion": {{{InferenceWorkerProtocol.Version}}}, "buildStamp": stamp, "onnxRuntimeVersion": "start-%d" % n,
                 "cudaAvailable": False, "cudaDetail": ""}}
             body = json.dumps(reply).encode()
             out.write(struct.pack("<i", len(body)) + body)

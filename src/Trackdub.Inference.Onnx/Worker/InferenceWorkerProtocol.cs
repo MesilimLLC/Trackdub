@@ -16,7 +16,7 @@ namespace Trackdub.Inference.Onnx.Worker;
 /// </summary>
 public static class InferenceWorkerProtocol
 {
-    public const int Version = 4;
+    public const int Version = 5;
     public const int MaxMessageBytes = 256 * 1024 * 1024;
 
     public const string Hello = "hello";
@@ -25,6 +25,8 @@ public static class InferenceWorkerProtocol
     public const string Translation = "translation.run";
     public const string Separation = "separation.run";
     public const string SeparationSmoke = "separation.smoke";
+    public const string SpeechAnalysis = "speech-analysis.run";
+    public const string SpeechAnalysisSmoke = "speech-analysis.smoke";
 
     /// <summary>Worker to application, zero or more times before the <see cref="Result"/> with the same id.</summary>
     public const string Progress = "progress";
@@ -234,7 +236,8 @@ public sealed record WorkerPlan(
     string? ModelRootPath,
     string? ModelEntryRelativePath,
     string? ModelRevisionHash,
-    int? DeviceIndex)
+    int? DeviceIndex,
+    bool HasExplicitProviderPreference = false)
 {
     public static WorkerPlan From(StageRuntimePlan plan) =>
         new(
@@ -249,7 +252,8 @@ public sealed record WorkerPlan(
             plan.ModelRootPath,
             plan.ModelEntryRelativePath,
             plan.ModelRevisionHash,
-            plan.DeviceIndex);
+            plan.DeviceIndex,
+            plan.HasExplicitProviderPreference);
 
     public StageRuntimePlan ToStageRuntimePlan() =>
         new()
@@ -267,6 +271,7 @@ public sealed record WorkerPlan(
             ModelEntryRelativePath = ModelEntryRelativePath,
             ModelRevisionHash = ModelRevisionHash,
             DeviceIndex = DeviceIndex,
+            HasExplicitProviderPreference = HasExplicitProviderPreference,
         };
 }
 
@@ -277,7 +282,8 @@ public sealed record WorkerTtsRequest(
     float Speed,
     string? PhonemeOverride,
     double? TargetDurationSeconds,
-    WorkerPlan Plan);
+    WorkerPlan Plan,
+    VoiceCloneReference? AuthorizedVoiceCloneReference = null);
 
 public sealed record WorkerTtsResult(
     int DurationSamples,
@@ -301,7 +307,8 @@ public sealed record WorkerTranslationResult(
     IReadOnlyList<TranslatedTextSegment> Segments,
     StageRuntimeExecutionSummary? ExecutionSummary,
     bool NotAttempted = false,
-    string? Detail = null);
+    string? Detail = null,
+    TranslationExecutionMetadata? TranslationMetadata = null);
 
 /// <summary>
 /// Warm request: construct the worker's Kokoro engine and create its real pooled session
@@ -322,6 +329,10 @@ public sealed record WorkerSeparationResult(StemSeparationResult Result, StageRu
 public sealed record WorkerSeparationSmokeRequest(WorkerPlan Plan);
 
 public sealed record WorkerSeparationSmokeResult(bool Passed, string? Detail);
+
+public sealed record WorkerSpeechAnalysisRequest<T>(T Request, WorkerPlan Plan);
+
+public sealed record WorkerSpeechAnalysisResult<T>(T Result, StageRuntimeExecutionSummary? ExecutionSummary);
 
 public sealed record WorkerWarmResult(
     string? ModelId,

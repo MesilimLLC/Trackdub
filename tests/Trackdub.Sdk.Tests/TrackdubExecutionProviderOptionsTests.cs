@@ -189,37 +189,14 @@ public sealed class TrackdubExecutionProviderOptionsTests
     }
 
     [Fact]
-    public void TryBuildFactory_WindowsCudaAlias_IsRejectedWithRemediation()
+    public void TryParseExecutionProvider_Cuda_SelectsNativeCuda()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        TrackdubSessionFactory? factory = CliParseHelpers.TryBuildFactory(
-            modelDirectory: null,
-            executionProvider: "cuda",
-            devicePolicy: null,
-            out int exitCode);
-
-        Assert.Null(factory);
-        Assert.Equal(Program.ExitArgumentError, exitCode);
-    }
-
-    [Fact]
-    public void TryParseExecutionProvider_WindowsCuda_EmitsWarning()
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        Assert.False(CliParseHelpers.TryParseExecutionProvider(
+        Assert.True(CliParseHelpers.TryParseExecutionProvider(
             "cuda",
             out ExecutionProviderKind? kind,
             out string? warning));
-        Assert.Null(kind);
-        Assert.Contains("trt-rtx", warning, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(ExecutionProviderKind.Cuda, kind);
+        Assert.Null(warning);
     }
 
     [Fact]
@@ -307,18 +284,6 @@ public sealed class TrackdubExecutionProviderOptionsTests
     [Fact]
     public async Task Cli_ExecutionProviderAndDevicePolicyOptions_ThreadThroughToStudioSettings()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            // Native CUDA is not wired on Windows; the cuda tag is rejected with remediation.
-            RootCommand rejectedCommand = Program.BuildRootCommand(isSetupInteractive: () => false);
-            ParseResult rejectedResult = rejectedCommand.Parse(
-                ["config", "show", "--execution-provider", "cuda", "--device-policy", "prefer-npu"]);
-            TrackdubSessionFactory? rejectedFactory = CliParseHelpers.TryBuildFactory(rejectedResult, out int rejectedExitCode);
-            Assert.Null(rejectedFactory);
-            Assert.Equal(Program.ExitArgumentError, rejectedExitCode);
-            return;
-        }
-
         RootCommand rootCommand = Program.BuildRootCommand(isSetupInteractive: () => false);
         ParseResult parseResult = rootCommand.Parse(
             ["config", "show", "--execution-provider", "cuda", "--device-policy", "prefer-npu"]);
