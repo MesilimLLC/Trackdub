@@ -6,7 +6,6 @@ using Trackdub.Composition.LipSynthesis;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
-using Trackdub.Domain.LipSynthesis;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Media.LipSynthesis.NvidiaMaxine;
@@ -85,14 +84,33 @@ public sealed class LipSynthesisCompanionReadinessTests
     }
 
     [Theory]
-    [InlineData(null, ReadinessState.Ready)]
-    [InlineData("nvidia-maxine-lipsync-es", ReadinessState.Ready)]
-    [InlineData("latentsync-1.6", ReadinessState.DownloadRequired)]
-    public async Task MaxineInstalled_AsksForFaceModelsOnlyWhenLatentSyncIsSelected(string? alias, ReadinessState expected)
+    [InlineData(null)]
+    [InlineData("nvidia-maxine-lipsync-es")]
+    public async Task Maxine_NeedsTheFaceModelsButNotLatentSync(string? alias)
     {
-        await using var host = new ReadinessHost { MaxineInstalled = true, Alias = alias };
+        await using var host = new ReadinessHost
+        {
+            MaxineInstalled = true,
+            Alias = alias,
+            PlanStatus = StageRuntimePlanStatus.DownloadRequired,
+        };
 
-        Assert.Equal(expected, (await host.EvaluateAsync()).Status);
+        StageReadiness missing = await host.EvaluateAsync();
+        host.DetectorInstalled = true;
+        StageReadiness partlyMissing = await host.EvaluateAsync();
+        host.LandmarksInstalled = true;
+        StageReadiness installed = await host.EvaluateAsync();
+        host.DetectorInstalled = false;
+        StageReadiness removed = await host.EvaluateAsync();
+
+        Assert.Equal(ReadinessState.DownloadRequired, missing.Status);
+        Assert.Equal(LipSynthesisModelRequirements.FaceDetectorManifestAlias, missing.ModelId);
+        Assert.Equal(alias, missing.ModelAlias);
+        Assert.Equal(ReadinessState.DownloadRequired, partlyMissing.Status);
+        Assert.Equal(LipSynthesisModelRequirements.FaceLandmarksManifestAlias, partlyMissing.ModelId);
+        Assert.Equal(ReadinessState.Ready, installed.Status);
+        Assert.Equal(ReadinessState.DownloadRequired, removed.Status);
+        Assert.Equal(0, host.PlanCalls);
     }
 
     private sealed class ReadinessHost : IAsyncDisposable
@@ -106,11 +124,11 @@ public sealed class LipSynthesisCompanionReadinessTests
             services.AddSingleton<IRuntimePlanner>(new FakeRuntimePlanner { PlanHandler = Plan });
             services.AddSingleton<ILipSynthesisEngine>(new PreferredLipSynthesisEngine(
             [
-                new StubEngine(NvidiaMaxineLipSynthesisEngine.ProviderIdValue, () => MaxineInstalled),
-                new StubEngine("latentsync-onnx", () => true),
+                new StubLipSynthesisEngine(NvidiaMaxineLipSynthesisEngine.ProviderIdValue, () => MaxineInstalled),
+                new StubLipSynthesisEngine("latentsync-onnx", () => true),
             ]));
-            services.AddSingleton<IFaceDetector>(new StubDetector(() => DetectorInstalled));
-            services.AddSingleton<IFaceLandmarkProvider>(new StubLandmarks(() => LandmarksInstalled));
+            services.AddSingleton<IFaceDetector>(new StubFaceDetector(() => DetectorInstalled));
+            services.AddSingleton<IFaceLandmarkProvider>(new StubFaceLandmarkProvider(() => LandmarksInstalled));
             provider = services.BuildServiceProvider();
         }
 
@@ -154,35 +172,5 @@ public sealed class LipSynthesisCompanionReadinessTests
                 Fallback = Fallback,
             };
         }
-    }
-
-    private sealed class StubDetector(Func<bool> isInstalled) : IFaceDetector
-    {
-        public bool IsAvailable => isInstalled();
-
-        public Task<FaceDetectionResult> DetectPrimaryFaceAsync(FaceAnalysisRequest request, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class StubLandmarks(Func<bool> isInstalled) : IFaceLandmarkProvider
-    {
-        public bool IsAvailable => isInstalled();
-
-        public Task<FaceLandmarkResult> DetectLandmarksAsync(FaceAnalysisRequest request, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-    }
-
-    private sealed class StubEngine(string providerId, Func<bool> isInstalled) : ILipSynthesisEngine
-    {
-        public bool IsAvailable => isInstalled();
-
-        public bool IsExperimental => false;
-
-        public string ProviderId => providerId;
-
-        public string ModelId => providerId + "-model";
-
-        public Task<LipSynthesisResult> SynthesizeTurnAsync(LipSynthesisRequest request, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
     }
 }

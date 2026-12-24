@@ -219,8 +219,8 @@ public sealed class PipelineReadinessService(
             router.RunsOnMaxine(modelAlias))
         {
             ILipSynthesisEngine maxine = router.Select(modelAlias);
-            return new StageReadiness(StageNameFor(stage), ReadinessState.Ready,
-                "NVIDIA Maxine LipSync is installed.", maxine.ModelId, modelAlias, null);
+            return ApplyMissingFaceModels(stage, new StageReadiness(StageNameFor(stage), ReadinessState.Ready,
+                "NVIDIA Maxine LipSync is installed.", maxine.ModelId, modelAlias, null));
         }
 
         // Automatic translation must select its pair after the transcript establishes
