@@ -5197,6 +5197,86 @@
       }
     },
     {
+      "model_id": "MediaPipe/blaze-face-full-range",
+      "display_name": "MediaPipe BlazeFace full-range (face detection)",
+      "task": "face-detection",
+      "engine_family": "mediapipe-blazeface",
+      "tier": "fast",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "audit_notes": "Checked 2026-12-23. Google's BlazeFace (Full Range) model card, dated 2021-01-19, licenses the model under Apache-2.0. The ONNX file is a tf2onnx conversion of litert-community/MediaPipe-FaceDetector-BlazeFace-Full-Range blaze_face_full_range.tflite (sha256 3698b18f063835bc609069ef052228fbe86d9c9a6dc8dcb7c7c2d69aed2b181b), published with its conversion script by the Spacedrive project.",
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "aliases": [
+        "blaze-face-full-range",
+        "MediaPipe/blaze-face-full-range"
+      ],
+      "source_url": "https://huggingface.co/spacedrive/spacedrive-models",
+      "revision": "da0ee1af007f12b788310d4ea8df2cf00f04fe44",
+      "sha256": "494c597f51002a1ccbdc3571cc3d02a60fea914a7ad8abf6968e31768adf422a",
+      "root_path": "../../../../models/blaze-face-full-range",
+      "benchmark_entry": "blaze_face_full_range.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_hashes": {
+        "blaze_face_full_range.onnx": "494c597f51002a1ccbdc3571cc3d02a60fea914a7ad8abf6968e31768adf422a"
+      },
+      "variants": [],
+      "estimated_vram_mb": 128,
+      "min_vram_mb": 64,
+      "supports_partial_offload": false,
+      "download_files": [
+        "blaze_face_full_range.onnx"
+      ],
+      "download_file_sources": {
+        "blaze_face_full_range.onnx": "https://huggingface.co/spacedrive/spacedrive-models/resolve/da0ee1af007f12b788310d4ea8df2cf00f04fe44/blazeface-full-range/blaze_face_full_range.onnx"
+      }
+    },
+    {
+      "model_id": "MediaPipe/face-landmarks-detector",
+      "display_name": "MediaPipe Face Landmarker mesh (478 landmarks)",
+      "task": "face-landmarks",
+      "engine_family": "mediapipe-face-landmarks",
+      "tier": "fast",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "audit_notes": "Checked 2026-12-23. Google's Face Mesh V2 model card, dated 2022-09-15, licenses the model under Apache-2.0. The ONNX file is a tf2onnx conversion of face_landmarks_detector.tflite (sha256 c7d54204ce0448474c7f3fa9af494787c0965cbdd6f20fc72867e43046bd43d5) from Google's face_landmarker.task bundle; the publisher reports agreement with the TFLite model within 0.00024 px.",
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "aliases": [
+        "face-landmarks-detector",
+        "MediaPipe/face-landmarks-detector"
+      ],
+      "source_url": "https://huggingface.co/senty-au/face_landmarks_detector-ONNX",
+      "revision": "337d58218b5b1cc597ca3c67360880b920f6ce7b",
+      "sha256": "7d6e82dee82a1dca5fbddb282b3cc74571833a530de317fc22ae325c3358beeb",
+      "root_path": "../../../../models/face-landmarks-detector",
+      "benchmark_entry": "face_landmarks_detector.onnx",
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_hashes": {
+        "face_landmarks_detector.onnx": "7d6e82dee82a1dca5fbddb282b3cc74571833a530de317fc22ae325c3358beeb"
+      },
+      "variants": [],
+      "estimated_vram_mb": 128,
+      "min_vram_mb": 64,
+      "supports_partial_offload": false,
+      "download_files": [
+        "face_landmarks_detector.onnx"
+      ],
+      "download_file_sources": {
+        "face_landmarks_detector.onnx": "https://huggingface.co/senty-au/face_landmarks_detector-ONNX/resolve/337d58218b5b1cc597ca3c67360880b920f6ce7b/onnx/model.onnx"
+      }
+    },
+    {
       "model_id": "ByteDance/LatentSync-1.6",
       "display_name": "LatentSync 1.6 (ONNX lip synthesis)",
       "task": "lip-synthesis",
@@ -5212,7 +5292,7 @@
       "requires_user_consent": false,
       "voice_cloning": false,
       "lane": "commercial",
-      "notes": "M23 video lip synthesis (original-footage repair). ONNX artifacts exported from HF weights; downloadable bundle at tonythethompson/latentsync-1.6-onnx. Companion face models: InsightFace/scrfd-500m, InsightFace/2d106det.",
+      "notes": "M23 video lip synthesis (original-footage repair). ONNX artifacts exported from HF weights; downloadable bundle at tonythethompson/latentsync-1.6-onnx. Companion face models: MediaPipe/blaze-face-full-range, MediaPipe/face-landmarks-detector.",
       "aliases": [
         "latentsync-1.6",
         "latentsync"
@@ -7865,88 +7945,6 @@
         "vae_decoder.onnx": "https://huggingface.co/tonythethompson/latentsync-1.6-onnx/resolve/8e1dd855e910df770732bb1be7d77666dd28ee45/vae_decoder.onnx",
         "vae_encoder.onnx": "https://huggingface.co/tonythethompson/latentsync-1.6-onnx/resolve/8e1dd855e910df770732bb1be7d77666dd28ee45/vae_encoder.onnx",
         "whisper_encoder.onnx": "https://huggingface.co/tonythethompson/latentsync-1.6-onnx/resolve/8e1dd855e910df770732bb1be7d77666dd28ee45/whisper_encoder.onnx"
-      }
-    },
-    {
-      "model_id": "InsightFace/scrfd-500m",
-      "display_name": "SCRFD-500M (face detection)",
-      "task": "face-detection",
-      "engine_family": "scrfd",
-      "tier": "fast",
-      "license": "MIT",
-      "commercial_allowed": true,
-      "commercial_use_verified": true,
-      "audit_notes": "MIT license audit complete (2026-06-14). deepinsight/insightface SCRFD-500M weights are MIT licensed; commercial use permitted without restriction. Weights from GitHub release v0.7 buffalo_s.zip (det_500m.onnx renamed to scrfd_500m.onnx); revision pinned to tag v0.7 commit 3e6486942a1be2da0e5b475fac375ea73264bd21. ONNX mirror: tonythethompson/insightface-buffalo-s-onnx @ 330345a8be02.",
-      "redistribution_allowed": true,
-      "requires_attribution": false,
-      "requires_user_consent": false,
-      "voice_cloning": false,
-      "aliases": [
-        "scrfd-500m",
-        "scrfd",
-        "InsightFace/scrfd-500m"
-      ],
-      "source_url": "https://huggingface.co/tonythethompson/insightface-buffalo-s-onnx",
-      "revision": "330345a8be02700373f8a3e96050c57d73a5e22f",
-      "sha256": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a",
-      "root_path": "../../../../models/scrfd-500m",
-      "benchmark_entry": "scrfd_500m.onnx",
-      "hash_verification": {
-        "mode": "required"
-      },
-      "download_file_hashes": {
-        "scrfd_500m.onnx": "5e4447f50245bbd7966bd6c0fa52938c61474a04ec7def48753668a9d8b4ea3a"
-      },
-      "variants": [],
-      "estimated_vram_mb": 256,
-      "min_vram_mb": 128,
-      "supports_partial_offload": false,
-      "download_files": [
-        "scrfd_500m.onnx"
-      ],
-      "download_file_sources": {
-        "scrfd_500m.onnx": "https://huggingface.co/tonythethompson/insightface-buffalo-s-onnx/resolve/330345a8be02700373f8a3e96050c57d73a5e22f/scrfd_500m.onnx"
-      }
-    },
-    {
-      "model_id": "InsightFace/2d106det",
-      "display_name": "InsightFace 2D106 (facial landmarks)",
-      "task": "face-landmarks",
-      "engine_family": "insightface-2d106",
-      "tier": "fast",
-      "license": "MIT",
-      "commercial_allowed": true,
-      "commercial_use_verified": true,
-      "audit_notes": "MIT license audit complete (2026-06-14). deepinsight/insightface 2D106 landmark model is MIT licensed; commercial use permitted without restriction. Weights from GitHub release v0.7 buffalo_s.zip; revision pinned to tag v0.7 commit 3e6486942a1be2da0e5b475fac375ea73264bd21. ONNX mirror: tonythethompson/insightface-buffalo-s-onnx @ 330345a8be02.",
-      "redistribution_allowed": true,
-      "requires_attribution": false,
-      "requires_user_consent": false,
-      "voice_cloning": false,
-      "aliases": [
-        "2d106det",
-        "insightface-2d106",
-        "InsightFace/2d106det"
-      ],
-      "source_url": "https://huggingface.co/tonythethompson/insightface-buffalo-s-onnx",
-      "revision": "330345a8be02700373f8a3e96050c57d73a5e22f",
-      "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf",
-      "root_path": "../../../../models/insightface-2d106",
-      "benchmark_entry": "2d106det.onnx",
-      "hash_verification": {
-        "mode": "required"
-      },
-      "download_file_hashes": {
-        "2d106det.onnx": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf"
-      },
-      "variants": [],
-      "estimated_vram_mb": 64,
-      "min_vram_mb": 32,
-      "supports_partial_offload": false,
-      "download_files": [
-        "2d106det.onnx"
-      ],
-      "download_file_sources": {
-        "2d106det.onnx": "https://huggingface.co/tonythethompson/insightface-buffalo-s-onnx/resolve/330345a8be02700373f8a3e96050c57d73a5e22f/2d106det.onnx"
       }
     },
     {

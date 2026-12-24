@@ -163,15 +163,19 @@ public static partial class CompositionRoot
 #pragma warning disable CA1416 // PhysicalSysfsReader is Linux-only and is only resolved on Linux
         services.TryAddSingleton<ISysfsReader, PhysicalSysfsReader>();
 #pragma warning restore CA1416
+        services.TryAddSingleton<IHardwareBindingIdentityProvider>(sp =>
+            new InstallationHardwareBindingIdentityProvider(sp.GetRequiredService<IAppStoragePaths>()));
         services.TryAddSingleton<IDeviceEnumerator>(sp =>
             OperatingSystem.IsLinux()
                 ? DeviceEnumeratorFactory.CreateLinux(
                     sp.GetRequiredService<IOpenVinoAvailabilityProvider>(),
                     sp.GetRequiredService<ILoggerFactory>(),
-                    sp.GetRequiredService<ISysfsReader>())
+                    sp.GetRequiredService<ISysfsReader>(),
+                    sp.GetRequiredService<IHardwareBindingIdentityProvider>())
                 : DeviceEnumeratorFactory.Create(
                     sp.GetRequiredService<IOpenVinoAvailabilityProvider>(),
-                    sp.GetRequiredService<ILoggerFactory>()));
+                    sp.GetRequiredService<ILoggerFactory>(),
+                    sp.GetRequiredService<IHardwareBindingIdentityProvider>()));
 
         // IProcessGpuMemoryReader — this process's dedicated GPU memory, used both as benchmark
         // evidence and as the shared session pool's accelerator-admission observation. Registered

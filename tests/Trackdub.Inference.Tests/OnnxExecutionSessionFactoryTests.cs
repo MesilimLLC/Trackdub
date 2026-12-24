@@ -121,6 +121,44 @@ public sealed class OnnxExecutionSessionFactoryTests
         Assert.False(Assert.IsType<bool>(method.Invoke(null, ["NvTensorRTRTXExecutionProvider", OrtHardwareDeviceType.CPU])));
     }
 
+    // ORT lists no CUDA or classic TensorRT EP devices unless a plugin library is registered,
+    // so a planned physical identity must not change how these providers are appended.
+    [Theory]
+    [InlineData(ExecutionProviderKind.Cuda)]
+    [InlineData(ExecutionProviderKind.TensorRt)]
+    public void CreateSessionOptions_appends_nvidia_provider_the_same_way_with_a_planned_physical_device(
+        ExecutionProviderKind provider)
+    {
+        var unbound = new OnnxExecutionSessionFactory.SessionOptionsRequest(
+            provider,
+            WindowsMlExecutionDevicePolicy.Explicit);
+
+        (ExecutionProviderKind?, string?, Type?) expected = Describe(unbound);
+        (ExecutionProviderKind?, string?, Type?) actual = Describe(unbound with
+        {
+            HardwareVendorId = 0x10DE,
+            HardwareDeviceId = 0x2F04,
+        });
+
+        Assert.Equal(expected, actual);
+
+        static (ExecutionProviderKind?, string?, Type?) Describe(
+            OnnxExecutionSessionFactory.SessionOptionsRequest request)
+        {
+            try
+            {
+                OnnxExecutionSessionFactory.SessionOptionsSelection selection =
+                    OnnxExecutionSessionFactory.CreateSessionOptions(request);
+                using SessionOptions options = selection.Options;
+                return (selection.SelectedProvider, selection.FallbackReason, null);
+            }
+            catch (Exception ex)
+            {
+                return (null, null, ex.GetType());
+            }
+        }
+    }
+
     [Fact]
     public void IsDirectMlDeviceCandidate_requires_directml_provider_name_and_gpu_hardware_type()
     {

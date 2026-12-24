@@ -82,10 +82,26 @@ internal static partial class OnnxExecutionSessionFactory
             ResolveSessionOptionsProvider(request.Provider, bootstrapResult.SelectedProvider),
             devicePolicy,
             request.AdditionalTrtOptions,
-            TrtModelPath: modelPath));
+            TrtModelPath: modelPath,
+            DeviceIndex: request.DeviceIndex,
+            AdapterLuid: request.AdapterLuid,
+            PlannedDeviceKind: request.PlannedDeviceKind,
+            HardwareVendorId: request.HardwareVendorId,
+            HardwareDeviceId: request.HardwareDeviceId,
+            HardwareBindingKey: request.HardwareBindingKey));
+        try
+        {
+            EnsureRequiredProviderSelection(request.Provider, request.RequirePreferredExecutionProvider, optionsSelection);
+        }
+        catch
+        {
+            optionsSelection.Options.Dispose();
+            throw;
+        }
 
         string optionsFingerprint =
-            $"{BuildSessionOptionsFingerprintForTuning(optionsSelection.SelectedProvider, devicePolicy, request.AdditionalTrtOptions, tuning: optionsSelection.Tuning)}|trt-init-fallback:{request.AllowTrtInitFallback}";
+            $"{BuildSessionOptionsFingerprintForTuning(optionsSelection.SelectedProvider, devicePolicy, request.AdditionalTrtOptions, tuning: optionsSelection.Tuning)}|trt-init-fallback:{request.AllowTrtInitFallback}" +
+            $"|hardware-device:{request.PlannedDeviceKind?.ToString() ?? "unknown"}:{request.HardwareVendorId?.ToString("X4", CultureInfo.InvariantCulture) ?? "unknown"}:{request.HardwareDeviceId?.ToString("X4", CultureInfo.InvariantCulture) ?? "unknown"}:{request.HardwareBindingKey ?? "unknown"}";
         SessionPoolKey key;
         try
         {
@@ -95,10 +111,11 @@ internal static partial class OnnxExecutionSessionFactory
                 request.Variant,
                 optionsSelection.SelectedProvider,
                 modelPath,
-                deviceId: null,
+                deviceId: request.DeviceIndex,
                 graphRole: "default",
                 optionsFingerprint,
-                cancellationToken).ConfigureAwait(false));
+                cancellationToken,
+                hardwareBindingKey: request.HardwareBindingKey).ConfigureAwait(false));
             string? weightStreamingBudget = GetWeightStreamingBudget(
                 optionsSelection.SelectedProvider,
                 request.AdditionalTrtOptions,
@@ -508,9 +525,18 @@ internal static partial class OnnxExecutionSessionFactory
             DecoderLogId = create.DecoderLogId,
             EncoderModelPath = create.OptionsEncoderModelPath,
             DecoderModelPath = create.OptionsDecoderModelPath,
+            DeviceIndex = request.DeviceIndex,
+            AdapterLuid = request.AdapterLuid,
+            PlannedDeviceKind = request.PlannedDeviceKind,
+            HardwareVendorId = request.HardwareVendorId,
+            HardwareDeviceId = request.HardwareDeviceId,
+            HardwareBindingKey = request.HardwareBindingKey,
+            RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider,
         });
         using SessionOptions encoderOptions = selections.Encoder.Options;
         using SessionOptions decoderOptions = selections.Decoder.Options;
+        EnsureRequiredProviderSelection(request.Provider, request.RequirePreferredExecutionProvider, selections.Encoder);
+        EnsureRequiredProviderSelection(request.Provider, request.RequirePreferredExecutionProvider, selections.Decoder);
         (SessionPoolKey encoderKey, SessionPoolKey decoderKey) = await BuildDualPooledKeysAsync(
             new DualPooledKeyRequest
             {
@@ -524,6 +550,12 @@ internal static partial class OnnxExecutionSessionFactory
                 AdditionalTrtDecoderOptions = request.AdditionalTrtDecoderOptions,
                 ModelId = request.ModelId,
                 Variant = request.Variant,
+                DeviceIndex = request.DeviceIndex,
+                PlannedDeviceKind = request.PlannedDeviceKind,
+                HardwareVendorId = request.HardwareVendorId,
+                HardwareDeviceId = request.HardwareDeviceId,
+                HardwareBindingKey = request.HardwareBindingKey,
+                RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider,
                 EnableEncoderCudaGraph = create.EnableEncoderCudaGraph,
             }).ConfigureAwait(false);
 

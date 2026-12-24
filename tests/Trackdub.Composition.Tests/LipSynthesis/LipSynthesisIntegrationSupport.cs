@@ -18,8 +18,6 @@ internal static class LipSynthesisIntegrationSupport
     internal const string LatentSyncModelId = "ByteDance/LatentSync-1.6";
     internal const string LatentSyncManifestAlias = "latentsync";
     internal const string LatentSyncEngineFamily = "latentsync-diffusion";
-    internal const string ScfrdModelId = "InsightFace/scrfd-500m";
-    internal const string LandmarkModelId = "InsightFace/2d106det";
     internal const string VideoFixtureEnvVar = "TRACKDUB_LIPSYNTH_VIDEO_FIXTURE";
     internal const string AudioFixtureEnvVar = "TRACKDUB_LIPSYNTH_AUDIO_FIXTURE";
     internal const string RequireSynthesizedEnvVar = "TRACKDUB_LIPSYNTH_REQUIRE_SYNTHESIZED";
@@ -55,20 +53,17 @@ internal static class LipSynthesisIntegrationSupport
         return Path.GetFullPath(root);
     }
 
-    internal static bool IsModelFilePresent(string modelId, string relativePath)
-    {
-        string fullPath = Path.Join(
-            ResolveModelRoot(modelId),
-            relativePath.Replace('/', Path.DirectorySeparatorChar));
-        return File.Exists(fullPath);
-    }
-
     internal static bool AreLatentSyncModelsPresent() =>
         TryResolveLatentSyncModelRoot() is not null;
 
-    internal static bool AreFaceModelsPresent() =>
-        IsModelFilePresent(ScfrdModelId, "scrfd_500m.onnx") &&
-        IsModelFilePresent(LandmarkModelId, "2d106det.onnx");
+    internal static bool AreFaceModelsPresent()
+    {
+        BenchmarkModelPathResolver resolver = BenchmarkModelPathResolver.CreateDefault();
+        var frameExtractor = new FfmpegVideoFrameExtractor();
+        var faceDetector = new BlazeFaceOnnxFaceDetector(resolver, frameExtractor);
+        return faceDetector.IsAvailable
+            && new MediaPipeFaceLandmarkProvider(faceDetector, frameExtractor, resolver).IsAvailable;
+    }
 
     internal static bool RequiresSynthesizedOutcome() =>
         string.Equals(Environment.GetEnvironmentVariable(RequireSynthesizedEnvVar), "1", StringComparison.Ordinal);
@@ -84,8 +79,8 @@ internal static class LipSynthesisIntegrationSupport
 
         if (!AreFaceModelsPresent())
         {
-            return $"SCRFD / 2d106 face models not present in model cache. " +
-                   "Download companion models for lip synthesis (scrfd-500m, 2d106det).";
+            return "MediaPipe face models not present in model cache. " +
+                   "Download the companion models for lip synthesis (blaze-face-full-range, face-landmarks-detector).";
         }
 
         string? videoFixture = Environment.GetEnvironmentVariable(VideoFixtureEnvVar);
@@ -184,9 +179,9 @@ internal static class LipSynthesisIntegrationSupport
             audioExtractor,
             registry);
 
-        var faceDetector = new ScfrdOnnxFaceDetector(resolver, frameExtractor);
-        var landmarkProvider = new GeometryLandmarkProvider(faceDetector, frameExtractor, resolver);
-        var poseEstimator = new PoseFromLandmarksEstimator(landmarkProvider);
+        var faceDetector = new BlazeFaceOnnxFaceDetector(resolver, frameExtractor);
+        var landmarkProvider = new MediaPipeFaceLandmarkProvider(faceDetector, frameExtractor, resolver);
+        var poseEstimator = new PoseFromFaceMeshEstimator(landmarkProvider);
 
         return new RealLipSynthesisStack(engine, faceDetector, landmarkProvider, poseEstimator);
     }

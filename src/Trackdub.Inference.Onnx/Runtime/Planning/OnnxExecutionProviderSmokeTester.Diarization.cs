@@ -32,12 +32,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             ? null
             : await SortFormerRtxSplit.AcquirePreEncoderAsync(split.PreEncoderPath, cancellationToken).ConfigureAwait(false);
         using OnnxExecutionSessionFactory.SingleSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledSingleAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
+            .CreatePooledSingleAsync(PooledProviderRequest.ForPlan(request).ToSessionRequest(SortFormerDiarizationEngine.EngineFamilyName, cancellationToken) with
             {
-                EngineFamily = SortFormerDiarizationEngine.EngineFamilyName,
-                Provider = request.ExecutionProvider,
-                HasExplicitProviderPreference = request.HasExplicitProviderPreference,
-                CancellationToken = cancellationToken,
                 AdditionalTrtOptions = split is null ? SortFormerDiarizationEngine.TrtOptions : SortFormerDiarizationEngine.SplitTailTrtOptions,
                 AllowTrtInitFallback = !request.RequirePreferredExecutionProvider,
             }, split?.TailPath ?? request.EntryPath)

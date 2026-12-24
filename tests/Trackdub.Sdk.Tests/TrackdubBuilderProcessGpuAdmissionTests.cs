@@ -90,9 +90,11 @@ public sealed class TrackdubBuilderProcessGpuAdmissionTests
 
             IReadOnlyList<DeviceEntry> devices =
             [
-                new(DeviceKind.DiscreteGpu, 0, "GPU A", "Test", 4096, 0, [], 100),
-                new(DeviceKind.IntegratedGpu, 1, "GPU B", "Test", 0, 4096, [], 200),
-                new(DeviceKind.Cpu, 2, "CPU", "Test", 0, 0, [], 300),
+                new(DeviceKind.DiscreteGpu, 0, "GPU A", "Test", 4096, 0, [],
+                    RuntimeBindingToken: HardwareRuntimeBindingTokens.CreateDxgiAdapterLuid(100)),
+                new(DeviceKind.IntegratedGpu, 1, "GPU B", "Test", 0, 4096, [],
+                    RuntimeBindingToken: HardwareRuntimeBindingTokens.CreateDxgiAdapterLuid(200)),
+                new(DeviceKind.Cpu, 2, "CPU", "Test", 0, 0, []),
                 new(DeviceKind.DiscreteGpu, 3, "Unmapped GPU", "Test", 4096, 0, [])
             ];
             return Task.FromResult(devices);

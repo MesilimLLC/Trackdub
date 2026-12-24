@@ -7,8 +7,6 @@ Trackdub uses Microsoft's `winml-cli` and the `auto-optimize` skill as an **offl
 ## Model Scope
 
 - **Wave 1 (pilot):**
-  - `InsightFace/scrfd-500m` (`face-detection`)
-  - `InsightFace/2d106det` (`face-landmarks`)
   - `onnx-community/silero-vad` (`vad`)
   - `cgus/diar_streaming_sortformer_4spk-v2.1-onnx` (`diarization`)
 - **Wave 2:**
@@ -46,7 +44,7 @@ Runs a local Python `onnx.load` metadata probe (opsets/nodes/inputs/outputs — 
 ### 3. Stage an `auto-optimize` Run (target hardware)
 
 ```powershell
-.\tools\winml\Invoke-AutoOptimizeRun.ps1 -ModelId InsightFace/scrfd-500m -TargetEp qnn
+.\tools\winml\Invoke-AutoOptimizeRun.ps1 -ModelId onnx-community/silero-vad -TargetEp qnn
 ```
 
 Verifies the target EP is registered in `winml sys --list-ep`, creates an isolated run folder under `build/winml-autoopt/`, and captures baseline `inspect`, `analyze`, and `perf` artifacts for the `auto-optimize` skill loop.
@@ -70,7 +68,7 @@ This writes `champion_record.json` (model, component, champion path and SHA-256,
   Pass -Variant when the requested precision does not identify one declared variant. -Component names the graph the run optimized (it must match `run_context.json`), and the champion lands in that graph's declared slot; the other required graphs still travel with it. When that graph is a different declared graph from the variant's entry (wav2vec2 `model_fp16.onnx` vs the `performance` entry `model_int8.onnx`), pass -Slot to choose the destination (the entry, or the graph's own slot).
 - **Olive recipe** (generates `${MODEL_ROOT}` recipe JSON + manifest `recipe_bindings` snippet):
   ```powershell
-  .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId InsightFace/scrfd-500m -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig .\scrfd-calibration.json
+  .\tools\winml\Promote-WinmlArtifact.ps1 -ModelId onnx-community/silero-vad -ArtifactDir build/winml-autoopt/... -Target OliveRecipe -ExecutionProvider qnn -Precision int8 -CalibrationDataConfig .\silero-calibration.json
   ```
   `int8` needs `-CalibrationDataConfig`: a JSON file holding one complete Olive `data_configs` entry (at least `name` and `type`) that points at real calibration inputs. A model repository is not a calibration dataset, so the script never synthesizes one.
 

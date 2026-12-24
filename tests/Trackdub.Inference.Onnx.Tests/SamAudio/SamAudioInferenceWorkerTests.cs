@@ -151,6 +151,45 @@ public sealed class SamAudioInferenceWorkerTests : IDisposable
         Assert.Equal(ModelPath, worker.SmokePlan?.ModelEntryPath);
     }
 
+    [Fact]
+    public async Task The_worker_smoke_tests_the_planned_device()
+    {
+        RecordingSmokeTester smokeTester = new();
+        SamAudioWorkerHost host = new(
+            () => new SamAudioStemSeparationEngine(new FakeSeparator()), smokeTester, static () => Task.CompletedTask);
+        StageRuntimePlan plan = Plan() with
+        {
+            DeviceIndex = 1,
+            PlannedDeviceKind = DeviceKind.DiscreteGpu,
+            HardwareVendorId = 0x10DE,
+            HardwareDeviceId = 0x2684,
+            HardwareBindingKey = "gpu-one",
+            AdapterLuid = 42,
+            RequirePreferredExecutionProvider = true,
+            HasExplicitProviderPreference = true,
+        };
+
+        await host.SmokeTestAsync(WorkerPlan.From(plan), TestContext.Current.CancellationToken);
+
+        ExecutionProviderSmokeTestRequest request = Assert.IsType<ExecutionProviderSmokeTestRequest>(smokeTester.Request);
+        Assert.Equal(
+            (plan.DeviceIndex, plan.PlannedDeviceKind, plan.HardwareVendorId, plan.HardwareDeviceId, plan.HardwareBindingKey),
+            (request.DeviceIndex, request.PlannedDeviceKind, request.HardwareVendorId, request.HardwareDeviceId, request.HardwareBindingKey));
+        Assert.Equal((plan.AdapterLuid, true, true), (request.AdapterLuid, request.RequirePreferredExecutionProvider, request.HasExplicitProviderPreference));
+    }
+
+    private sealed class RecordingSmokeTester : IExecutionProviderSmokeTester
+    {
+        public ExecutionProviderSmokeTestRequest? Request { get; private set; }
+
+        public Task<ExecutionProviderSmokeTestResult> SmokeTestAsync(
+            ExecutionProviderSmokeTestRequest request, CancellationToken cancellationToken = default)
+        {
+            Request = request;
+            return Task.FromResult(new ExecutionProviderSmokeTestResult(true, "ok"));
+        }
+    }
+
     private string ModelPath => Path.Join(directory, "dit_step.onnx");
 
     private StageRuntimePlan Plan() => new()

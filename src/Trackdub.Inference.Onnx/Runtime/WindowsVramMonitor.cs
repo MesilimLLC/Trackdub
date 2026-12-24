@@ -29,12 +29,12 @@ public sealed class WindowsVramMonitor(IDeviceEnumerator deviceEnumerator) : IVr
         }
 
         DeviceEntry? device = devices.FirstOrDefault(d => d.DeviceIndex == deviceIndex);
-        if (device is null || device.AdapterLuid is null)
+        if (device is null || !HardwareRuntimeBindingTokens.TryGetDxgiAdapterLuid(device.RuntimeBindingToken, out long adapterLuid))
             return null;
 
         try
         {
-            return WindowsDeviceEnumerator.QueryAvailableVramMb(device.AdapterLuid.Value);
+            return WindowsDeviceEnumerator.QueryAvailableVramMb(adapterLuid);
         }
         catch
         {

@@ -51,7 +51,17 @@ internal sealed class SamAudioWorkerHost(
                     ExecutionProviderKind.Cuda,
                     plan.ModelRootPath ?? string.Empty,
                     plan.ModelEntryPath ?? string.Empty,
-                    plan.ModelRevisionHash),
+                    plan.ModelRevisionHash)
+                {
+                    DeviceIndex = plan.DeviceIndex,
+                    PlannedDeviceKind = plan.PlannedDeviceKind,
+                    HardwareVendorId = plan.HardwareVendorId,
+                    HardwareDeviceId = plan.HardwareDeviceId,
+                    HardwareBindingKey = plan.HardwareBindingKey,
+                    AdapterLuid = plan.AdapterLuid,
+                    RequirePreferredExecutionProvider = plan.RequirePreferredExecutionProvider,
+                    HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
+                },
                 cancellationToken).ConfigureAwait(false);
             return new WorkerSeparationSmokeResult(result.Passed, result.Detail);
         }
