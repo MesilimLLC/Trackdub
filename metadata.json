@@ -1,0 +1,46 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAM0HZC69F5W39E173FY8SYF",
+  "strategy": "manual-commit",
+  "branch": "docs/net11-target-framework-sweep",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/decisions/ADR-0002-windows-ml-provider-strategy.md",
+    "docs/development/benchmark-evidence.md",
+    "docs/operations/snapsoft-poc-validation.md",
+    "docs/reference/profiling-report.md",
+    "docs/reference/reference.md",
+    "docs/reference/windows-ml-phase-4-closeout.md",
+    "docs/reference/windows-ml-phase-5-catalog-eps.md",
+    "docs/specs/pipeline-readiness-spec.md",
+    "docs/specs/specs.md",
+    "docs/strategy/LONGTERM-ROADMAP.md",
+    "docs/strategy/strategy.md",
+    "src/Trackdub.Benchmarks/README.md",
+    "tests/Trackdub.Inference.Onnx.Tests/Fixtures/Mel/README.md",
+    "tools/quality-baseline/README.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
