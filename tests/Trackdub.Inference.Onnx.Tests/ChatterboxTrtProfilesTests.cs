@@ -71,7 +71,7 @@ public sealed class ChatterboxTrtProfilesTests
         IReadOnlyDictionary<string, string>? profile = ChatterboxTrtProfiles.Resolve(modelPath);
         Assert.NotNull(profile);
         Assert.Equal("speech_tokens:1x2,speaker_embeddings:1x192,speaker_features:1x1x80", profile["trt_profile_min_shapes"]);
-        Assert.Equal("speech_tokens:1x8,speaker_embeddings:1x192,speaker_features:1x8x80", profile["trt_profile_opt_shapes"]);
+        Assert.Equal("speech_tokens:1x350,speaker_embeddings:1x192,speaker_features:1x500x80", profile["trt_profile_opt_shapes"]);
         Assert.Equal("speech_tokens:1x1277,speaker_embeddings:1x192,speaker_features:1x1024x80", profile["trt_profile_max_shapes"]);
         Assert.Equal(profile, EpContextTrtProfiles.Resolve(modelPath));
     }
