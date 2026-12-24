@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAKZJRMFQZ860FGBE33XA2NH",
   "strategy": "manual-commit",
   "branch": "docs/trt-rtx-single-route",
-  "checkpoints_count": 10,
+  "checkpoints_count": 16,
   "files_touched": [
     "docs/decisions/ADR-0002-windows-ml-provider-strategy.md",
     "docs/decisions/decisions.md",
@@ -32,18 +32,32 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 84,
+    "cache_creation_tokens": 698620,
+    "cache_read_tokens": 12832946,
+    "output_tokens": 62495,
+    "api_call_count": 39
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 2959,
     "layers": {
-      "betterleaks": 14,
+      "betterleaks": 22,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 78,
+      "credential_value": 202,
       "credentialed_uri": 0,
-      "entropy": 376,
-      "key_context": 0,
+      "entropy": 2825,
+      "key_context": 27,
       "provider_token": 0,
       "shell_stdin": 0
     }
