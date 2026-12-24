@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
 
 namespace Trackdub.Inference.Onnx.Runtime;
 
@@ -18,7 +19,12 @@ internal static class LinuxPciDeviceScanner
     private const uint VendorAmd = 0x1002;
     private const uint VendorIntel = 0x8086;
 
-    internal sealed record PciGpuDevice(string Address, GpuVendor Vendor, long VramMb);
+    internal sealed record PciGpuDevice(
+        string Address,
+        GpuVendor Vendor,
+        long VramMb,
+        uint? HardwareVendorId = null,
+        uint? HardwareDeviceId = null);
 
     internal enum GpuVendor { Unknown, Nvidia, Amd, Intel }
 
@@ -40,16 +46,39 @@ internal static class LinuxPciDeviceScanner
 
             string address = Path.GetFileName(deviceDir);
             GpuVendor vendor = ReadVendor(sysfs, deviceDir);
+            uint? vendorId = ReadPciId(sysfs, deviceDir, "vendor");
+            uint? deviceId = ReadPciId(sysfs, deviceDir, "device");
             long vramMb = ReadVramMb(sysfs, deviceDir, address, vendor);
-            result.Add(new PciGpuDevice(address, vendor, vramMb));
+            result.Add(new PciGpuDevice(address, vendor, vramMb, vendorId, deviceId));
         }
 
         return result;
     }
 
-    internal static bool HasIntelNpu(ISysfsReader sysfs) =>
-        sysfs.DirectoryExists("/sys/bus/pci/drivers/intel_vpu") &&
-        sysfs.EnumerateDirectories("/sys/bus/pci/drivers/intel_vpu").Any();
+    private static readonly Regex PciAddressPattern = new(
+        @"^[0-9a-fA-F]{4,}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    internal static IReadOnlyList<string> EnumerateIntelNpuAddresses(ISysfsReader sysfs)
+    {
+        const string driverDevicesPath = "/sys/bus/pci/drivers/intel_vpu";
+        if (!sysfs.DirectoryExists(driverDevicesPath))
+        {
+            return [];
+        }
+
+        return sysfs.EnumerateDirectories(driverDevicesPath)
+            .Select(Path.GetFileName)
+            // The driver directory also links to its module, which is not a device.
+            .Where(static address => address is not null && PciAddressPattern.IsMatch(address))
+            .Select(static address => address!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    internal static bool HasIntelNpu(ISysfsReader sysfs) => EnumerateIntelNpuAddresses(sysfs).Count > 0;
 
     internal static bool HasAnyGpu(ISysfsReader sysfs) => EnumerateGpus(sysfs).Count > 0;
 
@@ -78,6 +107,12 @@ internal static class LinuxPciDeviceScanner
             VendorIntel => GpuVendor.Intel,
             _ => GpuVendor.Unknown,
         };
+    }
+
+    internal static uint? ReadPciId(ISysfsReader sysfs, string deviceDir, string fileName)
+    {
+        string? value = sysfs.ReadAllText(Path.Join(deviceDir, fileName))?.Trim();
+        return value is not null && TryParseHex(value, out uint parsed) ? parsed : null;
     }
 
     private static long ReadVramMb(ISysfsReader sysfs, string deviceDir, string address, GpuVendor vendor)

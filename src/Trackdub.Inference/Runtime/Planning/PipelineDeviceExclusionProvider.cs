@@ -11,53 +11,36 @@ namespace Trackdub.Inference.Runtime.Planning;
 public sealed class PipelineDeviceExclusionProvider(ILogger<PipelineDeviceExclusionProvider>? logger = null)
     : IPipelineDeviceExclusionProvider, Trackdub.Contracts.Pipeline.IPipelineRunLifecycle
 {
-    private readonly object _lock = new();
-    private DeviceExclusionSet? _currentExclusions;
+    private readonly AsyncLocal<RunScope?> _currentScope = new();
 
     /// <inheritdoc />
     public DeviceExclusionSet? CurrentExclusions
     {
-        get
-        {
-            lock (_lock)
-            {
-                return _currentExclusions;
-            }
-        }
+        get => _currentScope.Value?.Exclusions;
     }
 
     /// <inheritdoc />
     public DeviceExclusionSet BeginRun()
     {
-        lock (_lock)
-        {
-            if (_currentExclusions is not null)
-            {
-                logger?.LogWarning("BeginRun called while a previous pipeline run was still active. Clearing previous exclusions.");
-                _currentExclusions.ClearRunExclusions();
-            }
-
-            _currentExclusions = new DeviceExclusionSet();
-            logger?.LogDebug("Pipeline run started. Device exclusion set created.");
-            return _currentExclusions;
-        }
+        var scope = new RunScope(new DeviceExclusionSet(), _currentScope.Value);
+        _currentScope.Value = scope;
+        logger?.LogDebug("Pipeline run started. Device exclusion set created.");
+        return scope.Exclusions;
     }
 
     /// <inheritdoc />
     public void EndRun()
     {
-        lock (_lock)
-        {
-            if (_currentExclusions is null)
-            {
-                return;
-            }
+        RunScope? scope = _currentScope.Value;
+        if (scope is null)
+            return;
 
-            _currentExclusions.ClearRunExclusions();
-            _currentExclusions = null;
-            logger?.LogDebug("Pipeline run ended. Device exclusions cleared.");
-        }
+        scope.Exclusions.ClearRunExclusions();
+        _currentScope.Value = scope.Parent;
+        logger?.LogDebug("Pipeline run ended. Device exclusions cleared.");
     }
 
     void Trackdub.Contracts.Pipeline.IPipelineRunLifecycle.BeginRun() => BeginRun();
+
+    private sealed record RunScope(DeviceExclusionSet Exclusions, RunScope? Parent);
 }

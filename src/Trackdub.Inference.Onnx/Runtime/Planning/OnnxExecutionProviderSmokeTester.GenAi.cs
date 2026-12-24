@@ -64,8 +64,12 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         // Same key the stage adapters use: the model the smoke creates is the one the
         // stage leases next. The lease keeps the shared Model exclusive for the probe.
         GenAiModelKey key = await GenAiModelKey.CreateAsync(
-            genAiRoot, request.ExecutionProvider, request.ModelId, request.Variant, deviceId: null,
+            genAiRoot, request.ExecutionProvider, request.ModelId, request.Variant, request.DeviceIndex,
             modelRevisionHash: request.ModelRevisionHash, cancellationToken: cancellationToken,
+            plannedDeviceKind: request.PlannedDeviceKind, hardwareVendorId: request.HardwareVendorId,
+            hardwareDeviceId: request.HardwareDeviceId,
+            hardwareBindingKey: request.HardwareBindingKey,
+            requirePreferredExecutionProvider: request.RequirePreferredExecutionProvider,
             engineFamily: request.EngineFamily).ConfigureAwait(false);
         using GenAiModelLease lease = await GetGenAiLeaseForSmokeAsync(
             key, request.NonEvictingWarmup, cancellationToken).ConfigureAwait(false);
@@ -110,8 +114,12 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         // Same key WhisperGenAiAudioTranscriptionEngine uses: the smoke warms the shared
         // resident model and exercises the real audio+generation profile on silence.
         GenAiModelKey key = await GenAiModelKey.CreateAsync(
-            genAiRoot, request.ExecutionProvider, request.ModelId, request.Variant, deviceId: null,
+            genAiRoot, request.ExecutionProvider, request.ModelId, request.Variant, request.DeviceIndex,
             modelRevisionHash: request.ModelRevisionHash, cancellationToken: cancellationToken,
+            plannedDeviceKind: request.PlannedDeviceKind, hardwareVendorId: request.HardwareVendorId,
+            hardwareDeviceId: request.HardwareDeviceId,
+            hardwareBindingKey: request.HardwareBindingKey,
+            requirePreferredExecutionProvider: request.RequirePreferredExecutionProvider,
             engineFamily: request.EngineFamily).ConfigureAwait(false);
         using GenAiModelLease lease = await GetGenAiLeaseForSmokeAsync(
             key, request.NonEvictingWarmup, cancellationToken).ConfigureAwait(false);

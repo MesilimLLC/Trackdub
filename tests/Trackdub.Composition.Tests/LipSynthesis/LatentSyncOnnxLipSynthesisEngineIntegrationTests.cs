@@ -16,8 +16,8 @@ public sealed class LatentSyncOnnxLipSynthesisEngineIntegrationTests
     {
         LipSynthesisIntegrationSupport.RealLipSynthesisStack stack = LipSynthesisIntegrationSupport.CreateRealStack();
         Assert.True(stack.Engine.IsAvailable, "LatentSync files exist on disk but IsAvailable returned false.");
-        Assert.True(stack.FaceDetector.IsAvailable, "SCRFD files exist on disk but IsAvailable returned false.");
-        Assert.True(stack.FaceLandmarkProvider.IsAvailable, "2d106 landmark files exist but IsAvailable returned false.");
+        Assert.True(stack.FaceDetector.IsAvailable, "Face detector files exist on disk but IsAvailable returned false.");
+        Assert.True(stack.FaceLandmarkProvider.IsAvailable, "Face landmark files exist but IsAvailable returned false.");
     }
 
     [LipSynthesisRealModelFact]

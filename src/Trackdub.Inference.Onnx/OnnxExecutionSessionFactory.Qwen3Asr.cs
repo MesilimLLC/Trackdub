@@ -107,6 +107,14 @@ internal static partial class OnnxExecutionSessionFactory
             request.Provider, [paths.Encoder], out string? encoderGraphReason);
         ExecutionProviderKind decoderProvider = DowngradeTrtRtxForUnsupportedGraphs(
             request.Provider, [paths.DecoderInit, paths.DecoderStep], out string? decoderGraphReason);
+        if (request.RequirePreferredExecutionProvider &&
+            (encoderProvider != request.Provider || decoderProvider != request.Provider))
+        {
+            throw new InvalidOperationException(
+                $"Required execution provider '{request.Provider}' cannot run every Qwen3-ASR graph. " +
+                MergeFallbackReasons(encoderGraphReason, decoderGraphReason));
+        }
+
         return new QwenAsrCreate
         {
             Request = request,
@@ -155,7 +163,6 @@ internal static partial class OnnxExecutionSessionFactory
             encoder?.Selection.Options.Dispose();
             throw;
         }
-
         IReadOnlyDictionary<string, string> DecoderProfile(string path) =>
             create.Request.AdditionalTrtDecoderOptions ?? (decoderProvider == ExecutionProviderKind.TensorRTRtx
                 ? Qwen3AsrTrtProfiles.ResolveRtxDecoder(path)
@@ -165,9 +172,28 @@ internal static partial class OnnxExecutionSessionFactory
             ExecutionProviderKind provider, string path, IReadOnlyDictionary<string, string> profile)
         {
             SessionOptionsSelection selection = CreateSessionOptions(new SessionOptionsRequest(
-                provider, devicePolicy, profile, TrtModelPath: path));
-            return new QwenAsrGraphOptions(selection, BuildSessionOptionsFingerprintForTuning(
-                selection.SelectedProvider, devicePolicy, profile, tuning: selection.Tuning));
+                provider,
+                devicePolicy,
+                profile,
+                TrtModelPath: path,
+                DeviceIndex: create.Request.DeviceIndex,
+                AdapterLuid: create.Request.AdapterLuid,
+                PlannedDeviceKind: create.Request.PlannedDeviceKind,
+                HardwareVendorId: create.Request.HardwareVendorId,
+                HardwareDeviceId: create.Request.HardwareDeviceId,
+                HardwareBindingKey: create.Request.HardwareBindingKey));
+            try
+            {
+                EnsureRequiredProviderSelection(
+                    create.Request.Provider, create.Request.RequirePreferredExecutionProvider, selection);
+                return new QwenAsrGraphOptions(selection, BuildSessionOptionsFingerprintForTuning(
+                    selection.SelectedProvider, devicePolicy, profile, tuning: selection.Tuning));
+            }
+            catch
+            {
+                selection.Options.Dispose();
+                throw;
+            }
         }
     }
 
@@ -186,17 +212,36 @@ internal static partial class OnnxExecutionSessionFactory
     private static async Task<QwenAsrPoolKeys> BuildQwenAsrPoolKeysAsync(QwenAsrCreate create)
     {
         QwenAsrOptionsSelections selections = create.Selections!;
+        WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
+        string encoderFingerprint = BuildDeviceFingerprint(
+            selections.Encoder.Fingerprint,
+            create.Request.PlannedDeviceKind,
+            create.Request.HardwareVendorId,
+            create.Request.HardwareDeviceId,
+            create.Request.HardwareBindingKey);
+        string decoderInitFingerprint = BuildDeviceFingerprint(
+            selections.DecoderInit.Fingerprint,
+            create.Request.PlannedDeviceKind,
+            create.Request.HardwareVendorId,
+            create.Request.HardwareDeviceId,
+            create.Request.HardwareBindingKey);
+        string decoderStepFingerprint = BuildDeviceFingerprint(
+            selections.DecoderStep.Fingerprint,
+            create.Request.PlannedDeviceKind,
+            create.Request.HardwareVendorId,
+            create.Request.HardwareDeviceId,
+            create.Request.HardwareBindingKey);
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
             [
                 new SessionPoolKey.PooledKeyRequest(
                     create.Request.EngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.Encoder.Selection.SelectedProvider, create.Paths.Encoder, null, "encoder", selections.Encoder.Fingerprint),
+                    selections.Encoder.Selection.SelectedProvider, create.Paths.Encoder, create.Request.DeviceIndex, "encoder", encoderFingerprint, create.Request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
                     create.Request.EngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.DecoderInit.Selection.SelectedProvider, create.Paths.DecoderInit, null, "decoder-init", selections.DecoderInit.Fingerprint),
+                    selections.DecoderInit.Selection.SelectedProvider, create.Paths.DecoderInit, create.Request.DeviceIndex, "decoder-init", decoderInitFingerprint, create.Request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
                     create.Request.EngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.DecoderStep.Selection.SelectedProvider, create.Paths.DecoderStep, null, "decoder-step", selections.DecoderStep.Fingerprint),
+                    selections.DecoderStep.Selection.SelectedProvider, create.Paths.DecoderStep, create.Request.DeviceIndex, "decoder-step", decoderStepFingerprint, create.Request.HardwareBindingKey),
             ],
             create.Request.CancellationToken).ConfigureAwait(false);
         return new QwenAsrPoolKeys(

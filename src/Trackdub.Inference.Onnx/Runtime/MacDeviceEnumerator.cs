@@ -11,6 +11,7 @@ namespace Trackdub.Inference.Onnx.Runtime;
 public sealed class MacDeviceEnumerator : IDeviceEnumerator
 {
     private readonly ILogger<MacDeviceEnumerator> _logger;
+    private readonly IHardwareBindingIdentityProvider? _bindingIdentityProvider;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private IReadOnlyList<DeviceEntry>? _cachedDevices;
 
@@ -41,9 +42,12 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
     [DllImport("/usr/lib/libobjc.A.dylib")]
     private static extern IntPtr sel_registerName(string name);
 
-    public MacDeviceEnumerator(ILogger<MacDeviceEnumerator> logger)
+    public MacDeviceEnumerator(
+        ILogger<MacDeviceEnumerator> logger,
+        IHardwareBindingIdentityProvider? bindingIdentityProvider = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _bindingIdentityProvider = bindingIdentityProvider;
     }
 
     public async Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default)
@@ -134,7 +138,6 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
             nuint workingSetBytes = TryGetMaxWorkingSetSize(device, selMaxWorkingSet);
             long vramMb = (long)(workingSetBytes / 1024 / 1024);
             bool hasUnified = TryGetHasUnifiedMemory(device, selHasUnified);
-
             string vendor = InferVendorFromName(name);
             DeviceKind kind = hasUnified ? DeviceKind.IntegratedGpu : DeviceKind.DiscreteGpu;
 
@@ -145,7 +148,11 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
                 VendorName: vendor,
                 DedicatedVramMb: (int)Math.Min(vramMb, int.MaxValue),
                 SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.CoreMl]));
+                SupportedProviders: [ExecutionProviderKind.CoreMl],
+                // CoreML currently does not accept a selected Metal device identity here.
+                // Keep physical placement explicitly uncertain until the runtime can prove
+                // which accelerator it selected.
+                HardwareBindingKey: null));
 
             _logger.LogDebug(
                 "Metal GPU [{Index}]: {Name}, unified={Unified}, workingSet={VramMb}MB",
@@ -261,7 +268,7 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
         return "Unknown";
     }
 
-    private static DeviceEntry CpuEntry(int index)
+    private DeviceEntry CpuEntry(int index)
     {
         var providers = new List<ExecutionProviderKind> { ExecutionProviderKind.Cpu };
         if (RuntimeInformation.ProcessArchitecture == Architecture.X64 && Dnnl.DnnlOrtProbe.IsProviderListed())
@@ -276,10 +283,11 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
             VendorName: "Generic",
             DedicatedVramMb: 0,
             SharedMemoryMb: 0,
-            SupportedProviders: providers);
+            SupportedProviders: providers,
+            HardwareBindingKey: _bindingIdentityProvider?.CreateBindingKey("macos:cpu"));
     }
 
-    private static IReadOnlyList<DeviceEntry> FallbackCpuEntry() => [CpuEntry(0)];
+    private IReadOnlyList<DeviceEntry> FallbackCpuEntry() => [CpuEntry(0)];
 
     private nuint TryGetMaxWorkingSetSize(IntPtr device, IntPtr selMaxWorkingSet)
     {

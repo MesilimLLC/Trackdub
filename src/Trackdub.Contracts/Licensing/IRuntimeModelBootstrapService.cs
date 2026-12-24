@@ -48,7 +48,7 @@ public interface IRuntimeModelBootstrapService
 
     /// <summary>
     /// Returns download status for a manifest alias that is not resolved via <see cref="RuntimeStage"/> planning
-    /// (for example InsightFace companions bundled with lip synthesis).
+    /// (for example face-analysis companions of lip synthesis).
     /// </summary>
     Task<RequiredRuntimeModelStatus?> GetManifestCompanionModelStatusAsync(
         string manifestAlias,

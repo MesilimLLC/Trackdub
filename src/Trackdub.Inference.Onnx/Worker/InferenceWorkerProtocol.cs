@@ -237,6 +237,11 @@ public sealed record WorkerPlan(
     string? ModelEntryRelativePath,
     string? ModelRevisionHash,
     int? DeviceIndex,
+    DeviceKind? PlannedDeviceKind = null,
+    uint? HardwareVendorId = null,
+    uint? HardwareDeviceId = null,
+    string? HardwareBindingKey = null,
+    long? AdapterLuid = null,
     bool HasExplicitProviderPreference = false)
 {
     public static WorkerPlan From(StageRuntimePlan plan) =>
@@ -253,6 +258,11 @@ public sealed record WorkerPlan(
             plan.ModelEntryRelativePath,
             plan.ModelRevisionHash,
             plan.DeviceIndex,
+            plan.PlannedDeviceKind,
+            plan.HardwareVendorId,
+            plan.HardwareDeviceId,
+            plan.HardwareBindingKey,
+            plan.AdapterLuid,
             plan.HasExplicitProviderPreference);
 
     public StageRuntimePlan ToStageRuntimePlan() =>
@@ -271,6 +281,11 @@ public sealed record WorkerPlan(
             ModelEntryRelativePath = ModelEntryRelativePath,
             ModelRevisionHash = ModelRevisionHash,
             DeviceIndex = DeviceIndex,
+            PlannedDeviceKind = PlannedDeviceKind,
+            HardwareVendorId = HardwareVendorId,
+            HardwareDeviceId = HardwareDeviceId,
+            HardwareBindingKey = HardwareBindingKey,
+            AdapterLuid = AdapterLuid,
             HasExplicitProviderPreference = HasExplicitProviderPreference,
         };
 }
