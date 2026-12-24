@@ -1,0 +1,30 @@
+<pasted_content id="ce24">
+Trackdub currently explicitly excludes TensorRT-RTX from WinML's catalog registration. ADR-0002 deliberately requires our pinned standalone plugin. So WinML downloads aren't happening for that provider today.
+I'd split the work into two changes:
+Trackdub core
+
+* Update `WindowsMlCatalogProviderFilter` and ADR-0002 to support WinML-managed TRT-RTX, while retaining the pinned plugin as an explicit alternative. Never register both simultaneously.
+* Split `NvidiaRuntimeInstaller` into CUDA + cuDNN and optional classic TensorRT. Right now it installs all three and reports failure if any is missing.
+* Add native CUDA to `GpuRuntimeInstallOrchestrator` and the starter-pack runtime types.
+* Verify the full CUDA dependency set and driver compatibility, not just one DLL marker.
+* Keep the isolated CUDA inference worker and its pinned ORT version.
+
+Trackdub-gated
+
+* Update existing Starter Packs/Model Manager setup action to offer the NVIDIA CUDA pack when selected models require it, with download size, consent, progress and repair.
+* Show actual provider readiness and verified execution, not simply whether an installer ran.
+
+Before changing TRT-RTX's default, qualify the WinML catalog version against our existing standalone version on the same models. If it regresses, retain the pinned plugin. No reason to weaken our accelerator validation just to simplify installation.
+</pasted_content id="ce24">
+
+---
+
+is 838 worth keepiung or tossing
+
+---
+
+Fix the CUDA fallback
+
+---
+
+Commit the working tree changes with a sensible message.
