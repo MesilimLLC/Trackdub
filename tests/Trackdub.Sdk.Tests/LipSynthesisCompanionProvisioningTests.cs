@@ -74,6 +74,40 @@ public sealed class LipSynthesisCompanionProvisioningTests : IDisposable
         Assert.Equal(1, downloader.FaceModelAttempts);
     }
 
+    [Fact]
+    public async Task StageSetup_DownloadsTheFaceModelsAndTheStageBecomesReady()
+    {
+        var interaction = new RecordingInteraction(RuntimeModelSetupDecision.Download);
+        using TrackdubSessionFactory factory = CreateFactory(interaction);
+        await using TrackdubSession session = factory.CreateSession(
+            Directory.CreateDirectory(Path.Join(root, "sample.trackdub")).FullName);
+        await InstallLatentSyncAsync(session);
+        var selections = new RuntimeModelSelections(
+            AsrModelOverride.Auto, false, new Dictionary<string, ExecutionProviderKind>());
+        IPipelineReadinessService readiness = factory.GetRequiredService<IPipelineReadinessService>();
+        async Task<ReadinessState> EvaluateAsync() => Assert.Single((await readiness.EvaluateAsync(
+            [RuntimeStage.LipSynthesis], selections, state: null, TestContext.Current.CancellationToken)).Stages).Status;
+
+        ReadinessState before = await EvaluateAsync();
+        RuntimeModelSetupResult setup = await factory.GetRequiredService<IStageReadinessOrchestrator>().ProvisionStageAsync(
+            new StageReadinessProvisionRequest(
+                StageNames.LipSynthesis,
+                session.Workspace,
+                selections,
+                interaction.CreateCallbacks(progress: null, TestContext.Current.CancellationToken),
+                SourceLanguageCode: null,
+                TargetLanguageCode: null,
+                LipSyncModelAlias: null,
+                LipSynthesisModelAlias: null,
+                RequiresVoiceClone: false),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(ReadinessState.DownloadRequired, before);
+        Assert.True(setup.IsReady);
+        Assert.Equal(LipSynthesisModelRequirements.CompanionManifestAliases, interaction.PromptedModelIds);
+        Assert.Equal(ReadinessState.Ready, await EvaluateAsync());
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
@@ -89,9 +123,7 @@ public sealed class LipSynthesisCompanionProvisioningTests : IDisposable
 
         await using (TrackdubSession session = factory.CreateSession(projectDir))
         {
-            RequiredRuntimeModelStatus latentSync = await session.Workspace.RuntimeModels.DownloadRequiredModelAsync(
-                new RuntimeModelRequest(RuntimeStage.LipSynthesis), cancellationToken: TestContext.Current.CancellationToken);
-            Assert.True(latentSync.IsAvailable, latentSync.FailureReason);
+            await InstallLatentSyncAsync(session);
             await session.Workspace.CreateMediaSpineAsync(
                 new CreateTranscriptProjectRequest("sample", mediaPath), TestContext.Current.CancellationToken);
         }
@@ -103,6 +135,13 @@ public sealed class LipSynthesisCompanionProvisioningTests : IDisposable
             TargetLanguageCode = "es",
             StageFilter = [StageNames.LipSynthesis],
         }, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    private static async Task InstallLatentSyncAsync(TrackdubSession session)
+    {
+        RequiredRuntimeModelStatus latentSync = await session.Workspace.RuntimeModels.DownloadRequiredModelAsync(
+            new RuntimeModelRequest(RuntimeStage.LipSynthesis), cancellationToken: TestContext.Current.CancellationToken);
+        Assert.True(latentSync.IsAvailable, latentSync.FailureReason);
     }
 
     private TrackdubSessionFactory CreateFactory(IPipelineModelSetupInteraction? interaction)
