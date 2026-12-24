@@ -50,6 +50,16 @@ public sealed class LinuxDeviceEnumeratorTests
         AssertDnnlPresence(cpu);
     }
 
+    [Fact]
+    public void Intel_npu_addresses_exclude_the_driver_module_link()
+    {
+        var sysfs = new FakeSysfsReader()
+            .AddIntelNpu("0000:00:0b.0")
+            .AddIntelNpuModuleLink();
+
+        Assert.Equal(["0000:00:0b.0"], LinuxPciDeviceScanner.EnumerateIntelNpuAddresses(sysfs));
+    }
+
     private static void AssertDnnlPresence(DeviceEntry cpu)
     {
         if (ExpectDnnl)
@@ -305,6 +315,12 @@ public sealed class LinuxDeviceEnumeratorTests
             _files[$"{dir}/class"] = "0x030000";
             _files[$"{dir}/vendor"] = "0x8086";
             _files[$"{dir}/device"] = "0x9a49";
+            return this;
+        }
+
+        public FakeSysfsReader AddIntelNpuModuleLink()
+        {
+            _npuSymlinks.Add($"{NpuDriverBase}/module");
             return this;
         }
 

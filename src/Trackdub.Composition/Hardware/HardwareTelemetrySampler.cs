@@ -169,6 +169,26 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
         return null;
     }
 
+    internal static (ulong Idle, ulong Total)? ParseLinuxCpuCounters(string aggregateLine)
+    {
+        ArgumentNullException.ThrowIfNull(aggregateLine);
+        string[] fields = aggregateLine.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (fields.Length < 5)
+        {
+            return null;
+        }
+
+        ulong[] values = fields.Skip(1)
+            .Select(value => ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong parsed)
+                ? parsed
+                : 0)
+            .ToArray();
+        // guest and guest_nice (fields 9 and 10) are already counted in user and nice.
+        ulong total = values.Take(8).Aggregate(0UL, static (sum, value) => sum + value);
+        ulong idle = values[3] + (values.Length > 4 ? values[4] : 0);
+        return (idle, total);
+    }
+
     private static (ulong Idle, ulong Total)? ReadSystemCpuCounters()
     {
         if (OperatingSystem.IsWindows())
@@ -195,20 +215,7 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
                     return null;
                 }
 
-                string[] fields = aggregate.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (fields.Length < 5)
-                {
-                    return null;
-                }
-
-                ulong[] values = fields.Skip(1)
-                    .Select(value => ulong.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out ulong parsed)
-                        ? parsed
-                        : 0)
-                    .ToArray();
-                ulong total = values.Aggregate(0UL, static (sum, value) => sum + value);
-                ulong idle = values[3] + (values.Length > 4 ? values[4] : 0);
-                return (idle, total);
+                return ParseLinuxCpuCounters(aggregate);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {

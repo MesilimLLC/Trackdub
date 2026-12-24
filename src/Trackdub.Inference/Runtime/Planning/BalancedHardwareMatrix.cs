@@ -97,13 +97,11 @@ public sealed class BalancedHardwareMatrix
             DeviceMemorySnapshot? memory = snapshot.DeviceMemory.FirstOrDefault(
                 item => IsMemoryForDevice(item, device));
             budgetMb = snapshot.TotalRamMb;
-            long hostCommittedMb = snapshot.HostRamResidentMb + snapshot.HostRamPendingMb + snapshot.HostRamExternalMb;
-            long deviceCommittedMb = memory is null
-                ? 0
-                : memory.ResidentMb + memory.PendingMb + memory.ExternalMb;
-            committedMb = Math.Max(
-                hostCommittedMb + deviceCommittedMb,
-                memory?.ObservedProcessMb ?? 0);
+            // Pending creates have not allocated yet, so they add to what the process is observed to hold.
+            long allocatedMb = snapshot.HostRamResidentMb + snapshot.HostRamExternalMb
+                + (memory?.ResidentMb ?? 0) + (memory?.ExternalMb ?? 0);
+            long pendingMb = snapshot.HostRamPendingMb + (memory?.PendingMb ?? 0);
+            committedMb = Math.Max(allocatedMb, memory?.ObservedProcessMb ?? 0) + pendingMb;
             reserveMb = Math.Clamp((long)Math.Ceiling(snapshot.TotalRamMb * 0.10), 1024, 4096);
         }
         else if (device.DedicatedVramMb <= 0)
@@ -117,9 +115,8 @@ public sealed class BalancedHardwareMatrix
             DeviceMemorySnapshot? memory = snapshot.DeviceMemory.FirstOrDefault(
                 item => IsMemoryForDevice(item, device));
             budgetMb = memory?.BudgetMb is > 0 ? memory.BudgetMb : device.DedicatedVramMb;
-            long reservedMb = memory is null ? 0 : memory.ResidentMb + memory.PendingMb + memory.ExternalMb;
-            long observedMb = memory?.ObservedProcessMb ?? 0;
-            committedMb = Math.Max(reservedMb, observedMb);
+            long allocatedMb = memory is null ? 0 : memory.ResidentMb + memory.ExternalMb;
+            committedMb = Math.Max(allocatedMb, memory?.ObservedProcessMb ?? 0) + (memory?.PendingMb ?? 0);
             reserveMb = Math.Clamp((long)Math.Ceiling(device.DedicatedVramMb * 0.10), 256, 2048);
         }
 

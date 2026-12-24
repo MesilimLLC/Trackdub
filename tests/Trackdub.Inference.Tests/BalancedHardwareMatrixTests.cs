@@ -44,6 +44,16 @@ public sealed class BalancedHardwareMatrixTests
     }
 
     [Fact]
+    public void Rank_AddsPendingReservationsOnTopOfObservedUsage()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        HardwareSnapshot snapshot = Snapshot(now, [
+            Memory(0, usedMb: 1_000) with { PendingMb = 2_000, ObservedProcessMb = 9_000 }]);
+
+        Assert.Empty(matrix.Rank(RuntimeStage.Separation, [Scored(0, 0.80)], snapshot, now));
+    }
+
+    [Fact]
     public void Snapshot_DoesNotPermitSpeculativeOverlapWithoutFreshCpuAndRamTelemetry()
     {
         DateTimeOffset now = DateTimeOffset.UtcNow;

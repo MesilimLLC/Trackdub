@@ -629,6 +629,34 @@ public sealed partial class RuntimePlannerTests
     }
 
     [Fact]
+    public async Task PlanAsync_StampsGpu_WhenTheMatrixLeavesItOutForLittleDedicatedMemory()
+    {
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = workspace.WriteManifest(
+            CreateVadSpec("silero-vad", commercialAllowed: true, license: "MIT"));
+
+        string cacheRoot = workspace.CreateCacheRoot("onnx-community/silero-vad");
+        workspace.WriteCacheFile(cacheRoot, "onnx/model_fp16.onnx");
+        var enumerator = new RecordingDeviceEnumerator(
+            [
+                new DeviceEntry(DeviceKind.IntegratedGpu, 0, "iGPU", "Intel", 1, 0, [ExecutionProviderKind.DirectMl]),
+                new DeviceEntry(DeviceKind.Cpu, 1, "CPU", "Microsoft", 0, 0, [ExecutionProviderKind.Cpu])
+            ]);
+
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [new("onnx-community/silero-vad", cacheRoot, "main", ValidSha256, DateTimeOffset.UtcNow)],
+            [new(ExecutionProviderKind.DirectMl, true), new(ExecutionProviderKind.Cpu, true)],
+            _ => new ExecutionProviderSmokeTestResult(true),
+            deviceEnumerator: enumerator);
+
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+
+        Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
+        Assert.Equal(0, plan.DeviceIndex);
+    }
+
+    [Fact]
     public async Task PlanAsync_CpuPlan_StampsCpuDeviceEntry()
     {
         // Production order is GPUs-first with CPU last, and on Linux an AMD GPU

@@ -5,6 +5,10 @@ namespace Trackdub.Composition.Tests.Hardware;
 public sealed class HardwareTelemetrySamplerTests
 {
     [Fact]
+    public void ParseLinuxCpuCounters_DoesNotCountGuestTimeTwice() =>
+        Assert.Equal((50UL, 100UL), HardwareTelemetrySampler.ParseLinuxCpuCounters("cpu  50 0 0 50 0 0 0 0 50 0"));
+
+    [Fact]
     public void ParseLinuxAvailableRamMb_UsesMemAvailableAndConvertsKiBToMiB()
     {
         string[] lines =

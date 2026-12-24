@@ -815,6 +815,7 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
             plan.HardwareVendorId,
             plan.HardwareDeviceId,
             plan.HardwareBindingKey,
+            plan.AdapterLuid,
             plan.RequirePreferredExecutionProvider,
             allowTrtInitFallback,
             hasExplicitProviderPreference,
@@ -851,6 +852,7 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
         uint? hardwareVendorId,
         uint? hardwareDeviceId,
         string? hardwareBindingKey,
+        long? adapterLuid,
         bool requirePreferredExecutionProvider,
         bool allowTrtInitFallback,
         bool hasExplicitProviderPreference,
@@ -872,6 +874,7 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
         public uint? HardwareVendorId { get; } = hardwareVendorId;
         public uint? HardwareDeviceId { get; } = hardwareDeviceId;
         public string? HardwareBindingKey { get; } = hardwareBindingKey;
+        public long? AdapterLuid { get; } = adapterLuid;
         public bool RequirePreferredExecutionProvider { get; } = requirePreferredExecutionProvider;
         public bool AllowTrtInitFallback { get; } = allowTrtInitFallback;
         public bool HasExplicitProviderPreference { get; } = hasExplicitProviderPreference;
@@ -893,6 +896,7 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
             HardwareVendorId == plan.HardwareVendorId &&
             HardwareDeviceId == plan.HardwareDeviceId &&
             HardwareBindingKey == plan.HardwareBindingKey &&
+            AdapterLuid == plan.AdapterLuid &&
             RequirePreferredExecutionProvider == plan.RequirePreferredExecutionProvider &&
             AllowTrtInitFallback == !plan.RequirePreferredExecutionProvider &&
             HasExplicitProviderPreference == plan.HasExplicitProviderPreference;

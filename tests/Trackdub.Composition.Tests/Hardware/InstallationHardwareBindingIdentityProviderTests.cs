@@ -22,6 +22,8 @@ public sealed class InstallationHardwareBindingIdentityProviderTests
             Assert.DoesNotContain("0000:01:00.0", key, StringComparison.Ordinal);
             Assert.Equal(32, new FileInfo(Path.Join(paths.UserDataRoot, "hardware-binding.key")).Length);
 
+            Assert.Equal("hardware-binding.key", Path.GetFileName(Assert.Single(Directory.GetFiles(paths.UserDataRoot))));
+
             var reopenedProvider = new InstallationHardwareBindingIdentityProvider(paths);
             Assert.Equal(key, reopenedProvider.CreateBindingKey(rawIdentity));
             Assert.NotEqual(key, reopenedProvider.CreateBindingKey("linux:pci:0000:02:00.0:vendor:10DE:device:2684"));

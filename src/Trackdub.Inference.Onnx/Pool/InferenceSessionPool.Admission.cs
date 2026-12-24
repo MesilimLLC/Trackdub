@@ -54,6 +54,26 @@ internal sealed partial class InferenceSessionPool
         int activeCpuPermits,
         IReadOnlyList<DeviceEntry> hardwareDevices)
     {
+        // Observed outside the lock: the first Windows performance-counter read can be slow.
+        ProcessGpuObservation? observation = ReadObservedProcessGpu();
+        // Reservations move from pending to live under creationLock, so an unlocked read can miss both.
+        creationLock.Wait();
+        try
+        {
+            return ReadReservations(cpuCapacity, activeCpuPermits, hardwareDevices, observation);
+        }
+        finally
+        {
+            creationLock.Release();
+        }
+    }
+
+    private HardwareRuntimeResourceSnapshot ReadReservations(
+        int cpuCapacity,
+        int activeCpuPermits,
+        IReadOnlyList<DeviceEntry> hardwareDevices,
+        ProcessGpuObservation? observation)
+    {
         var hostBucket = new AdmissionBucket(true, null, 0);
         long hostResidentMb = entries
             .Where(pair => pair.Value.Bucket == hostBucket)
@@ -71,7 +91,6 @@ internal sealed partial class InferenceSessionPool
             .OrderBy(bucket => bucket.AcceleratorProvider)
             .ThenBy(bucket => bucket.DeviceId)
             .ToArray();
-        ProcessGpuObservation? observation = ReadObservedProcessGpu();
         var bucketSnapshots = new List<DeviceMemorySnapshot>(buckets.Length);
         foreach (AdmissionBucket bucket in buckets)
         {

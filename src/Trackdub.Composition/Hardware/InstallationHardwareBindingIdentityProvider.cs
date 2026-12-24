@@ -59,16 +59,26 @@ internal sealed class InstallationHardwareBindingIdentityProvider : IHardwareBin
                 options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
             }
 
+            // Published by rename, so an interrupted write never leaves a partial secret behind.
+            string temporaryPath = $"{secretPath}.{Guid.NewGuid():N}.tmp";
             try
             {
-                using var stream = new FileStream(secretPath, options);
-                stream.Write(created);
-                stream.Flush(flushToDisk: true);
+                using (var stream = new FileStream(temporaryPath, options))
+                {
+                    stream.Write(created);
+                    stream.Flush(flushToDisk: true);
+                }
+
+                File.Move(temporaryPath, secretPath, overwrite: false);
                 return created;
             }
             catch (IOException) when (File.Exists(secretPath))
             {
                 return ReadSecret();
+            }
+            finally
+            {
+                File.Delete(temporaryPath);
             }
         }
         catch

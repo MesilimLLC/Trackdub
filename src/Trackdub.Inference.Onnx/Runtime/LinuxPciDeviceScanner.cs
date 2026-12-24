@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
 
 namespace Trackdub.Inference.Onnx.Runtime;
 
@@ -54,6 +55,11 @@ internal static class LinuxPciDeviceScanner
         return result;
     }
 
+    private static readonly Regex PciAddressPattern = new(
+        @"^[0-9a-fA-F]{4,}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]$",
+        RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
     internal static IReadOnlyList<string> EnumerateIntelNpuAddresses(ISysfsReader sysfs)
     {
         const string driverDevicesPath = "/sys/bus/pci/drivers/intel_vpu";
@@ -64,7 +70,8 @@ internal static class LinuxPciDeviceScanner
 
         return sysfs.EnumerateDirectories(driverDevicesPath)
             .Select(Path.GetFileName)
-            .Where(static address => !string.IsNullOrWhiteSpace(address))
+            // The driver directory also links to its module, which is not a device.
+            .Where(static address => address is not null && PciAddressPattern.IsMatch(address))
             .Select(static address => address!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Order(StringComparer.OrdinalIgnoreCase)

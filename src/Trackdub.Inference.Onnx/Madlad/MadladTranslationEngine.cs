@@ -94,8 +94,7 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                 effectiveEncoderModelPath = ResolveEncoderModelPath(effectivePlan, null);
                 effectiveDecoderModelPath = ResolveDecoderModelPath(effectivePlan, effectiveEncoderModelPath);
                 tokenizer = await MadladTokenizerDecoder.LoadAsync(ResolveModelRootPath(effectiveEncoderModelPath)).ConfigureAwait(false);
-                sessionLease = await OnnxExecutionSessionFactory
-                    .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "madlad", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = effectiveEncoderModelPath, Decoder = effectiveDecoderModelPath })
+                sessionLease = await AcquireLeaseAsync(effectivePlan, effectiveEncoderModelPath, effectiveDecoderModelPath, cancellationToken)
                     .ConfigureAwait(false);
             }
 
@@ -204,8 +203,7 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
                 effectiveEncoderModelPath = ResolveEncoderModelPath(effectivePlan, null);
                 effectiveDecoderModelPath = ResolveDecoderModelPath(effectivePlan, effectiveEncoderModelPath);
                 tokenizer = await MadladTokenizerDecoder.LoadAsync(ResolveModelRootPath(effectiveEncoderModelPath)).ConfigureAwait(false);
-                using (OnnxExecutionSessionFactory.OpusSessionLease sessionLease = await OnnxExecutionSessionFactory
-                    .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "madlad", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = effectiveEncoderModelPath, Decoder = effectiveDecoderModelPath })
+                using (OnnxExecutionSessionFactory.OpusSessionLease sessionLease = await AcquireLeaseAsync(effectivePlan, effectiveEncoderModelPath, effectiveDecoderModelPath, cancellationToken)
                     .ConfigureAwait(false))
                 {
                     MadladSegmentExecution result = await TranslateTimedAsync(
@@ -347,8 +345,7 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
             string decoderModelPath = ResolveDecoderModelPath(cpuPlan, encoderModelPath);
             MadladTokenizerDecoder cpuTokenizer = await MadladTokenizerDecoder.LoadAsync(ResolveModelRootPath(encoderModelPath))
                 .ConfigureAwait(false);
-            using OnnxExecutionSessionFactory.OpusSessionLease cpuLease = await OnnxExecutionSessionFactory
-                .CreatePooledOpusAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "madlad", Provider = ExecutionProviderKind.Cpu, CancellationToken = cancellationToken }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
+            using OnnxExecutionSessionFactory.OpusSessionLease cpuLease = await AcquireLeaseAsync(cpuPlan, encoderModelPath, decoderModelPath, cancellationToken)
                 .ConfigureAwait(false);
             StageRuntimeExecutionSummary cpuSummary = CreateExecutionSummary(cpuPlan, cpuLease) with { RequestedProvider = sessionLease.RequestedProvider };
             string? successDetail = null;

@@ -491,12 +491,16 @@ internal sealed class RuntimePlanFactory
             return (null, null, null, null, null, null, null);
         }
 
+        IEnumerable<DeviceEntry> inventory = devices
+            .Where(candidate => exclusions?.IsExcluded(candidate.DeviceIndex) != true)
+            .OrderBy(static candidate => candidate.DeviceIndex);
+        // The matrix leaves out GPUs with little dedicated memory, integrated ones included. The provider is
+        // already chosen here, so the plan still has to name a device for fallback to exclude.
         IEnumerable<DeviceEntry> ordered = provider is ExecutionProviderKind.Vulkan
-            ? devices
-                .Where(candidate => exclusions?.IsExcluded(candidate.DeviceIndex) != true)
-                .OrderBy(static candidate => candidate.Kind)
-                .ThenBy(static candidate => candidate.DeviceIndex)
-            : hardwareMatrix.RankDevices(stage, devices, exclusions: exclusions).Select(static candidate => candidate.Device);
+            ? inventory.OrderBy(static candidate => candidate.Kind)
+            : hardwareMatrix.RankDevices(stage, devices, exclusions: exclusions)
+                .Select(static candidate => candidate.Device)
+                .Concat(inventory);
         foreach (DeviceEntry device in ordered)
         {
             if (!device.SupportedProviders.Contains(provider))
