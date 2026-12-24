@@ -6,8 +6,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-windows10.0.19041.0'">
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+  </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Trackdub.Benchmarks\Trackdub.Benchmarks.csproj" />
+    <ProjectReference Include="..\Trackdub.Benchmarks\Trackdub.Benchmarks.csproj">
+      <SetTargetFramework>TargetFramework=$(TargetFramework)</SetTargetFramework>
+    </ProjectReference>
   </ItemGroup>
 
   <!-- Release publish: precompile managed assemblies for faster cold start (dotnet publish -c Release). -->

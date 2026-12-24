@@ -1,0 +1,133 @@
+# syntax=docker/dockerfile:1
+# Multi-arch minimal portable CPU benchmark runner for Trackdub (linux/amd64, linux/arm64).
+# Runs isolated ASR benchmarks and hardware discovery without a repo checkout,
+# .NET SDK, CUDA, TensorRT, or FFmpeg (for PCM WAV fixtures).
+
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0.100@sha256:65f3c7c6a25a239ab3e6719f2896147e7b68242ff2d8818dd70498bde6ef8bea AS build
+ARG TARGETARCH
+ARG KIT_VERSION=dev
+ARG GIT_REVISION=unknown
+WORKDIR /src
+ENV NUGET_PACKAGES=/root/.nuget/packages
+
+COPY global.json Directory.Build.props Directory.Build.targets Directory.Packages.props NuGet.config BannedSymbols.txt ./
+COPY build ./build
+COPY tools/olive/prune_attention_outputs.py ./tools/olive/prune_attention_outputs.py
+COPY runtime/trt-rtx-ep.manifest.json ./runtime/trt-rtx-ep.manifest.json
+COPY src/Trackdub.Benchmarks.DevHost/Trackdub.Benchmarks.DevHost.csproj src/Trackdub.Benchmarks.DevHost/
+COPY src/Trackdub.Benchmarks/Trackdub.Benchmarks.csproj src/Trackdub.Benchmarks/
+COPY src/Trackdub.Application/Trackdub.Application.csproj src/Trackdub.Application/
+COPY src/Trackdub.Contracts/Trackdub.Contracts.csproj src/Trackdub.Contracts/
+COPY src/Trackdub.Domain/Trackdub.Domain.csproj src/Trackdub.Domain/
+COPY src/Trackdub.Composition/Trackdub.Composition.csproj src/Trackdub.Composition/
+COPY src/Trackdub.Infrastructure/Trackdub.Infrastructure.csproj src/Trackdub.Infrastructure/
+COPY src/Trackdub.Inference/Trackdub.Inference.csproj src/Trackdub.Inference/
+COPY src/Trackdub.Inference.Onnx/Trackdub.Inference.Onnx.csproj src/Trackdub.Inference.Onnx/
+COPY src/Trackdub.InferenceWorker/Trackdub.InferenceWorker.csproj src/Trackdub.InferenceWorker/
+COPY src/Trackdub.Licensing/Trackdub.Licensing.csproj src/Trackdub.Licensing/
+COPY src/Trackdub.Media/Trackdub.Media.csproj src/Trackdub.Media/
+COPY src/Trackdub.Media.Playback/Trackdub.Media.Playback.csproj src/Trackdub.Media.Playback/
+COPY src/Trackdub.Analyzers/Trackdub.Analyzers.csproj src/Trackdub.Analyzers/
+COPY src/Trackdub.OnnxRuntime.Dnnl.Native/Trackdub.OnnxRuntime.Dnnl.Native.csproj src/Trackdub.OnnxRuntime.Dnnl.Native/
+
+# Copy tracked lockfiles for locked-mode validation before RID-specific publish.
+COPY src/Trackdub.Benchmarks.DevHost/packages.lock.json src/Trackdub.Benchmarks.DevHost/
+COPY src/Trackdub.Benchmarks/packages.lock.json src/Trackdub.Benchmarks/
+COPY src/Trackdub.Application/packages.lock.json src/Trackdub.Application/
+COPY src/Trackdub.Contracts/packages.lock.json src/Trackdub.Contracts/
+COPY src/Trackdub.Domain/packages.lock.json src/Trackdub.Domain/
+COPY src/Trackdub.Composition/packages.lock.json src/Trackdub.Composition/
+COPY src/Trackdub.Infrastructure/packages.lock.json src/Trackdub.Infrastructure/
+COPY src/Trackdub.Inference/packages.lock.json src/Trackdub.Inference/
+COPY src/Trackdub.Inference.Onnx/packages.lock.json src/Trackdub.Inference.Onnx/
+COPY src/Trackdub.InferenceWorker/packages.lock.json src/Trackdub.InferenceWorker/
+COPY src/Trackdub.Licensing/packages.lock.json src/Trackdub.Licensing/
+COPY src/Trackdub.Media/packages.lock.json src/Trackdub.Media/
+COPY src/Trackdub.Media.Playback/packages.lock.json src/Trackdub.Media.Playback/
+COPY src/Trackdub.Analyzers/packages.lock.json src/Trackdub.Analyzers/
+COPY src/Trackdub.OnnxRuntime.Dnnl.Native/packages.lock.json src/Trackdub.OnnxRuntime.Dnnl.Native/
+
+RUN dotnet restore src/Trackdub.Benchmarks.DevHost/Trackdub.Benchmarks.DevHost.csproj --locked-mode -m:1
+
+COPY src ./src
+RUN set -euo pipefail \
+    && case "${TARGETARCH:-amd64}" in \
+         amd64) DOTNET_RID="linux-x64" ;; \
+         arm64) DOTNET_RID="linux-arm64" ;; \
+         *) echo "Unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+       esac \
+    && dotnet publish src/Trackdub.Benchmarks.DevHost/Trackdub.Benchmarks.DevHost.csproj \
+         --configuration Release \
+         --framework net11.0 \
+         --runtime "$DOTNET_RID" \
+         --self-contained false \
+         --output /app/publish \
+         -m:1 \
+         /p:NuGetLockFilePath="obj/packages.${DOTNET_RID}.lock.json" \
+         /p:PublishTrimmed=false \
+         /p:PublishReadyToRun=false \
+         /p:DebugType=None \
+         /p:DebugSymbols=false \
+    && ORT_VERSION="$(sed -n 's|.*<OnnxRuntimeVersion>\([^<]*\)</OnnxRuntimeVersion>.*|\1|p' Directory.Packages.props)" \
+    && GENAI_VERSION="$(sed -n 's/.*Include="Microsoft.ML.OnnxRuntimeGenAI" Version="\([^"]*\)".*/\1/p' Directory.Packages.props)" \
+    && test -n "$ORT_VERSION" \
+    && test -n "$GENAI_VERSION" \
+    && GENAI_LIB="${NUGET_PACKAGES}/microsoft.ml.onnxruntimegenai/${GENAI_VERSION}/runtimes/${DOTNET_RID}/native/libonnxruntime-genai.so" \
+    && test -f "$GENAI_LIB" \
+    && cp "$GENAI_LIB" /app/publish/libonnxruntime-genai.so \
+    && rm -f /app/publish/*providers_cuda* /app/publish/*providers_tensorrt* /app/publish/*genai-cuda* \
+             /app/publish/*.lib \
+             /app/publish/onnxruntime.dll /app/publish/onnxruntime-genai.dll /app/publish/onnxruntime_providers_shared.dll \
+    && DOTNET_SDK_VERSION="$(dotnet --version)" \
+    && printf '{\n  "version": "%s",\n  "gitRevision": "%s",\n  "rid": "%s",\n  "dotnetSdkVersion": "%s",\n  "onnxRuntimeVersion": "%s",\n  "onnxRuntimeGenAiVersion": "%s",\n  "builtAtUtc": "%s"\n}\n' \
+         "$KIT_VERSION" "$GIT_REVISION" "$DOTNET_RID" "$DOTNET_SDK_VERSION" "$ORT_VERSION" "$GENAI_VERSION" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+         > /app/publish/build-metadata.json
+
+FROM mcr.microsoft.com/dotnet/runtime:11.0.1@sha256:2aab48e9619381d996363a9cdfc23d7f3b3c33a4d86f79e8c5c5b9be716ed7ab AS dotnet-runtime
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble@sha256:a3f9f81954b9c810af2ed18849716c8dc74a4707bd0907fdbd69be81554c0f30 AS runtime
+RUN rm -rf /usr/share/dotnet
+COPY --from=dotnet-runtime /usr/share/dotnet /usr/share/dotnet
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install --no-install-recommends --yes \
+        ca-certificates \
+        libgomp1 \
+        libstdc++6 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 trackdub \
+    && useradd --system --uid 10001 --gid trackdub --create-home --home-dir /home/trackdub trackdub \
+    && mkdir --parents /data/models /data/engine-cache /work/output /opt/trackdub-fixtures \
+    && chown --recursive trackdub:trackdub /app /data /work /opt/trackdub-fixtures /home/trackdub
+
+COPY --from=build --chown=trackdub:trackdub /app/publish ./
+COPY --from=build --chown=trackdub:trackdub /src/src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json ./Runtime/ModelManifest/bundled-models.manifest.json
+COPY --chown=trackdub:trackdub tests/Fixtures/cloud-poc/source.wav /opt/trackdub-fixtures/source.wav
+
+RUN printf '%s\n' \
+  '{' \
+  '  "evalSetId": "cloud-poc-en-v1",' \
+  '  "fixtures": [' \
+  '    {' \
+  '      "id": "clip-1",' \
+  '      "audioPath": "source.wav",' \
+  '      "sha256": "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7",' \
+  '      "referenceTranscript": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",' \
+  '      "referenceTranslation": "El tren sale al mediodía. Por favor, trae la bolsa azul. Nos reuniremos cerca de la estación.",' \
+  '      "targetLanguage": "es",' \
+  '      "results": []' \
+  '    }' \
+  '  ]' \
+  '}' > /opt/trackdub-fixtures/eval-manifest.json \
+  && chown trackdub:trackdub /opt/trackdub-fixtures/eval-manifest.json
+
+ENV DOTNET_EnableDiagnostics=0 \
+    DOTNET_TieredCompilation=1 \
+    DOTNET_TieredCompilationQuickJit=1 \
+    TRACKDUB_MODEL_CACHE=/data/models \
+    TRACKDUB_ENGINE_CACHE_ROOT=/data/engine-cache
+
+USER trackdub
+ENTRYPOINT ["dotnet", "/app/Trackdub.Benchmarks.DevHost.dll"]
+CMD ["probe"]

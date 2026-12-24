@@ -29,6 +29,12 @@ With no `--stages`, the command uses the canonical extended stage catalog. Use
 `--model stage=alias` to pin a model for an individual stage. The matrix keeps
 stage-level evidence separate from the BDN microbenchmark artifacts.
 
+## Portable benchmark kit
+
+For standalone, checkout-free CPU ASR benchmarking and dynamic catalog matrix
+generation (`probe`, `asr-bench`, `catalog-matrix`), see
+[`docs/benchmarks/portable-benchmark-kit.md`](../../docs/benchmarks/portable-benchmark-kit.md).
+
 ## Structure & extension points
 
 Three seams exist so telemetry lifetime, CLI parsing, and best-effort error handling

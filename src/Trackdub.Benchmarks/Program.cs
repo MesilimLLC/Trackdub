@@ -31,6 +31,9 @@ public static class Program
             ["quality-eval"] = RunQualityEvalAsync,
             ["dubbing"] = RunDubbingBenchmarkAsync,
             ["tts-bench"] = RunTtsBenchAsync,
+            ["probe"] = Portable.PortableProbeRunner.RunAsync,
+            ["asr-bench"] = Portable.PortableAsrBenchmarkRunner.RunCliAsync,
+            ["catalog-matrix"] = Portable.CatalogMatrixGenerator.RunCliAsync,
         };
 
     public static async Task<int> Main(string[] args)

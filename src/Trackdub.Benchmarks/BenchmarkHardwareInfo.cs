@@ -6,7 +6,7 @@ namespace Trackdub.Benchmarks;
 
 /// <summary>
 /// Captures stable hardware identifiers for benchmark reports.
-/// Cross-platform: Windows uses WMIC; Linux reads /proc/cpuinfo.
+/// Cross-platform: Windows reads the registry (falling back to WMIC); Linux reads /proc/cpuinfo.
 /// </summary>
 internal static class BenchmarkHardwareInfo
 {
@@ -23,33 +23,28 @@ internal static class BenchmarkHardwareInfo
         return string.Join(" | ", parts);
     }
 
-    private static string GetCpuName()
+    internal static string GetCpuName()
     {
         try
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
+            {
+                string? registryCpu = ReadWindowsRegistryCpuName();
+                if (!string.IsNullOrWhiteSpace(registryCpu))
+                    return registryCpu;
+
                 return GetWmiProperty("Win32_Processor", "Name");
+            }
 
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) &&
                 File.Exists("/proc/cpuinfo"))
             {
-                foreach (string line in File.ReadAllLines("/proc/cpuinfo"))
-                {
-                    if (line.StartsWith("model name", StringComparison.OrdinalIgnoreCase))
-                    {
-                        int idx = line.IndexOf(':');
-                        if (idx >= 0)
-                        {
-                            string val = line.Substring(idx + 1).Trim();
-                            // Strip surrounding quotes.
-                            if (val.Length >= 2 &&
-                                ((val[0] == '"' && val[^1] == '"') ||
-                                 (val[0] == '\'' && val[^1] == '\'')))
-                                val = val[1..^1];
-                            return val;
-                        }
-                    }
-                }
+                string[] lines = File.ReadAllLines("/proc/cpuinfo");
+                string? cpu = TryExtractCpuInfoValue(lines, "model name")
+                    ?? TryExtractCpuInfoValue(lines, "Hardware")
+                    ?? TryExtractCpuInfoValue(lines, "Processor");
+                if (!string.IsNullOrWhiteSpace(cpu))
+                    return cpu;
             }
 
             return Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")
@@ -63,12 +58,18 @@ internal static class BenchmarkHardwareInfo
         }
     }
 
-    private static string GetGpuName()
+    internal static string GetGpuName()
     {
         try
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
+            {
+                string? registryGpu = ReadWindowsRegistryGpuName();
+                if (!string.IsNullOrWhiteSpace(registryGpu))
+                    return registryGpu;
+
                 return GetWmiProperty("Win32_VideoController", "Name");
+            }
         }
         catch (Exception)
         {
@@ -77,6 +78,100 @@ internal static class BenchmarkHardwareInfo
         }
 
         return "Unknown";
+    }
+
+    internal static long GetTotalMemoryMb()
+    {
+        try
+        {
+            var info = GC.GetGCMemoryInfo();
+            return info.TotalAvailableMemoryBytes / (1024 * 1024);
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
+
+    private static string? TryExtractCpuInfoValue(string[] lines, string key)
+    {
+        foreach (string line in lines)
+        {
+            if (!line.StartsWith(key, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            int idx = line.IndexOf(':');
+            if (idx < 0)
+                continue;
+
+            string val = line.Substring(idx + 1).Trim();
+            if (val.Length >= 2 &&
+                ((val[0] == '"' && val[^1] == '"') ||
+                 (val[0] == '\'' && val[^1] == '\'')))
+            {
+                val = val[1..^1];
+            }
+
+            if (!string.IsNullOrWhiteSpace(val))
+                return val;
+        }
+
+        return null;
+    }
+
+    private static string? ReadWindowsRegistryCpuName()
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        try
+        {
+            using var cpuKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                @"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+            return (cpuKey?.GetValue("ProcessorNameString") as string)?.Trim();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static string? ReadWindowsRegistryGpuName()
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        try
+        {
+            using var classKey = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
+            if (classKey is null)
+                return null;
+
+            string? fallback = null;
+            foreach (string subkeyName in classKey.GetSubKeyNames())
+            {
+                using var subkey = classKey.OpenSubKey(subkeyName);
+                string? desc = (subkey?.GetValue("DriverDesc") as string)?.Trim();
+                if (string.IsNullOrWhiteSpace(desc))
+                    continue;
+
+                if (desc.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase))
+                    return desc;
+
+                if (fallback is null &&
+                    !desc.Contains("Microsoft Basic Display", StringComparison.OrdinalIgnoreCase))
+                {
+                    fallback = desc;
+                }
+            }
+
+            return fallback;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private static long GetTotalMemoryGB()

@@ -1,0 +1,60 @@
+# Git and editor metadata
+.git
+.gitignore
+.gitattributes
+
+# .NET build output and local state
+**/bin/
+**/obj/
+**/TestResults/
+dist/
+.vs/
+.vscode/
+
+# Local caches and tooling state
+.pytest_cache/
+.serena/
+.superpowers/
+.remember/
+.qoder/
+.claude/
+.cursor/
+.opencode/
+.agents/
+.worktrees/
+
+# Media, models, databases, logs, and secrets
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/models/
+**/cache/
+**/logs/
+**/*.mp4
+**/*.mov
+**/*.wav
+**/*.onnx
+.env
+.env.*
+!.env.example
+
+# Retain only the CC0 quick ASR fixture and Olive embedded script required for build
+docs/
+assets/
+resources/
+tests/**
+!tests/
+!tests/Fixtures/
+!tests/Fixtures/cloud-poc/
+!tests/Fixtures/cloud-poc/source.wav
+tools/**
+!tools/
+!tools/olive/
+!tools/olive/prune_attention_outputs.py
+
+runtime/**
+!runtime/trt-rtx-ep.manifest.json
+
+# Generated native-build artifacts; retain only the MSBuild target required by the Docker build
+build/**
+!build/Trackdub.NativePair.targets

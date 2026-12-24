@@ -7,6 +7,8 @@ internal static class ModelDownloadManifestFiles
 {
     public const string DisableMirrorsEnv = "TRACKDUB_DISABLE_MODEL_MIRRORS";
     public const string MirrorBaseUrlOverrideEnv = "TRACKDUB_MODEL_MIRROR_BASE_URL";
+    public const string MirrorLayoutOverrideEnv = "TRACKDUB_MODEL_MIRROR_LAYOUT";
+    private const string DefaultMirrorLayout = "content-addressed-sha256";
     private const string CacheInstalledRevision = "cache-installed";
     private static readonly string[] MutableMirrorPathMarkers = ["/latest", "latest.txt", "/resolve/main/", "/resolve/master/"];
 
@@ -216,24 +218,44 @@ internal static class ModelDownloadManifestFiles
                 {
                     if (TryValidateMirrorUri(mirrorUrl, out Uri? uri) && seenUris.Add(uri.AbsoluteUri))
                     {
-                        candidates.Add(new ModelDownloadCandidate(uri, null, null, uri.AbsoluteUri, IsMirror: true));
+                        candidates.Add(new ModelDownloadCandidate(uri, null, null, RedactUriForLog(uri), IsMirror: true));
                     }
                 }
             }
 
             if (validSha)
             {
-                foreach (ModelDownloadMirror mirror in entry.DownloadMirrors
-                             .Where(static m => m.Enabled)
-                             .OrderBy(static m => m.Priority))
+                ModelDownloadMirror[] enabledMirrors = entry.DownloadMirrors
+                    .Where(static m => m.Enabled)
+                    .OrderBy(static m => m.Priority)
+                    .ToArray();
+
+                if (enabledMirrors.Length > 0)
                 {
-                    string baseUrl = !string.IsNullOrWhiteSpace(effectiveOverride)
-                        ? effectiveOverride.Trim()
-                        : mirror.BaseUrl;
-                    string candidateUrl = FormatMirrorObjectUrl(baseUrl, mirror.Layout, shaLower);
+                    foreach (ModelDownloadMirror mirror in enabledMirrors)
+                    {
+                        string baseUrl = !string.IsNullOrWhiteSpace(effectiveOverride)
+                            ? effectiveOverride.Trim()
+                            : mirror.BaseUrl;
+                        string candidateUrl = FormatMirrorObjectUrl(baseUrl, mirror.Layout, shaLower);
+                        if (TryValidateMirrorUri(candidateUrl, out Uri? uri) && seenUris.Add(uri.AbsoluteUri))
+                        {
+                            candidates.Add(new ModelDownloadCandidate(uri, null, null, RedactUriForLog(uri), IsMirror: true));
+                        }
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(effectiveOverride))
+                {
+                    string? layout = Environment.GetEnvironmentVariable(MirrorLayoutOverrideEnv)?.Trim();
+                    if (string.IsNullOrWhiteSpace(layout))
+                    {
+                        layout = DefaultMirrorLayout;
+                    }
+
+                    string candidateUrl = FormatMirrorObjectUrl(effectiveOverride.Trim(), layout, shaLower);
                     if (TryValidateMirrorUri(candidateUrl, out Uri? uri) && seenUris.Add(uri.AbsoluteUri))
                     {
-                        candidates.Add(new ModelDownloadCandidate(uri, null, null, uri.AbsoluteUri, IsMirror: true));
+                        candidates.Add(new ModelDownloadCandidate(uri, null, null, RedactUriForLog(uri), IsMirror: true));
                     }
                 }
             }
@@ -242,7 +264,7 @@ internal static class ModelDownloadManifestFiles
         if (TryResolveExternalDownloadSource(entry, normalizedRelativePath, out Uri? externalUri) &&
             seenUris.Add(externalUri.AbsoluteUri))
         {
-            candidates.Add(new ModelDownloadCandidate(externalUri, null, null, externalUri.AbsoluteUri, IsMirror: false));
+            candidates.Add(new ModelDownloadCandidate(externalUri, null, null, RedactUriForLog(externalUri), IsMirror: false));
         }
         else if (CanDownloadFromHuggingFace(entry))
         {
@@ -272,6 +294,16 @@ internal static class ModelDownloadManifestFiles
         // The object path goes before any query or fragment on the base, so the request targets the object.
         var builder = new UriBuilder(baseUri) { Path = $"{baseUri.AbsolutePath.TrimEnd('/')}/{objectPath}" };
         return builder.Uri.AbsoluteUri;
+    }
+
+    /// <summary>
+    /// Strips query strings and fragments (e.g. Azure Blob SAS tokens) before emitting a URI
+    /// into logs, errors, or benchmark reports.
+    /// </summary>
+    internal static string RedactUriForLog(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        return uri.IsAbsoluteUri ? uri.GetLeftPart(UriPartial.Path) : uri.OriginalString;
     }
 
     internal static bool TryValidateMirrorUri(string url, [NotNullWhen(true)] out Uri? uri)

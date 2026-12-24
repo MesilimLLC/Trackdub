@@ -151,6 +151,7 @@ public static class TrackdubEnvironmentVariables
             nameof(StudioSettings.MaxineLipSyncLanguage)),
         new("TRACKDUB_MODEL_CACHE", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_MODEL_MIRROR_BASE_URL", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_MODEL_MIRROR_LAYOUT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT", EnvironmentVariableExposure.SettingsControl,
             nameof(StudioSettings.NvidiaAfxRuntimeDirectory)),
         new("TRACKDUB_NVIDIA_GPU_NAME", EnvironmentVariableExposure.EnvironmentOnly),

@@ -281,6 +281,55 @@ public sealed class ModelDownloadMirrorFallbackTests : IDisposable
         Assert.Equal(expected, mirrorUris);
     }
 
+    [Fact]
+    public void ResolveDownloadCandidates_applies_mirror_override_when_entry_has_no_mirrors_and_redacts_sas_token()
+    {
+        (BundledModelManifestRegistry registry, _) = CreateRegistry(includeMirrors: false);
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+        const string azureOverride = "https://trackdubmodels.blob.core.windows.net/models/blobs/sha256?sv=2024-08-04&sig=secretToken";
+
+        IReadOnlyList<ModelDownloadManifestFiles.ModelDownloadCandidate> candidates =
+            ModelDownloadManifestFiles.ResolveDownloadCandidates(
+                entry, ModelFile, ValidSha256, mirrorBaseUrlOverride: azureOverride, disableMirrors: false);
+
+        ModelDownloadManifestFiles.ModelDownloadCandidate mirror = Assert.Single(candidates, c => c.IsMirror);
+        Assert.Equal(
+            $"https://trackdubmodels.blob.core.windows.net/models/blobs/sha256/{ValidSha256[..2]}/{ValidSha256}?sv=2024-08-04&sig=secretToken",
+            mirror.SourceUri!.AbsoluteUri);
+        Assert.DoesNotContain("secretToken", mirror.Description, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("?", mirror.Description, StringComparison.Ordinal);
+        Assert.Contains(candidates, c => c.HuggingFaceModelId is not null);
+    }
+
+    [Fact]
+    public void ResolveDownloadCandidates_skips_malformed_override_when_entry_has_no_mirrors()
+    {
+        (BundledModelManifestRegistry registry, _) = CreateRegistry(includeMirrors: false);
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+
+        IReadOnlyList<ModelDownloadManifestFiles.ModelDownloadCandidate> candidates =
+            ModelDownloadManifestFiles.ResolveDownloadCandidates(
+                entry, ModelFile, ValidSha256, mirrorBaseUrlOverride: "not a valid url", disableMirrors: false);
+
+        Assert.DoesNotContain(candidates, c => c.IsMirror);
+        Assert.Contains(candidates, c => c.HuggingFaceModelId is not null);
+    }
+
+    [Fact]
+    public void ResolveDownloadCandidates_disable_mirrors_suppresses_override_on_empty_mirrors()
+    {
+        (BundledModelManifestRegistry registry, _) = CreateRegistry(includeMirrors: false);
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+        const string azureOverride = "https://trackdubmodels.blob.core.windows.net/models/blobs/sha256?sv=2024-08-04&sig=secret";
+
+        IReadOnlyList<ModelDownloadManifestFiles.ModelDownloadCandidate> candidates =
+            ModelDownloadManifestFiles.ResolveDownloadCandidates(
+                entry, ModelFile, ValidSha256, mirrorBaseUrlOverride: azureOverride, disableMirrors: true);
+
+        Assert.DoesNotContain(candidates, c => c.IsMirror);
+        Assert.Contains(candidates, c => c.HuggingFaceModelId is not null);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(tempRoot))
@@ -291,14 +340,15 @@ public sealed class ModelDownloadMirrorFallbackTests : IDisposable
 
     private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistry(
         bool redistributionAllowed = true,
-        string extraModelJson = "")
+        string extraModelJson = "",
+        bool includeMirrors = true)
     {
         TrackdubStoragePaths storagePaths = new(tempRoot);
         string manifestPath = Path.Join(tempRoot, "manifest", "bundled-models.manifest.json");
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
         Directory.CreateDirectory(Path.Join(storagePaths.ModelCacheDirectory, "example", "model"));
 
-        string mirrorJson = redistributionAllowed
+        string mirrorJson = redistributionAllowed && includeMirrors
             ? $$"""
               ,
                   "download_mirrors": [

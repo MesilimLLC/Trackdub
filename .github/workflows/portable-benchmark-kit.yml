@@ -1,0 +1,277 @@
+name: Portable Benchmark Kit
+
+on:
+  push:
+    branches: [main]
+    tags: ['benchmark-kit-v*']
+    paths:
+      - 'Dockerfile.benchmark-cpu'
+      - 'Dockerfile.benchmark-cpu.dockerignore'
+      - 'scripts/benchmark-kit/**'
+      - 'src/Trackdub.Benchmarks/**'
+      - 'src/Trackdub.Benchmarks.DevHost/**'
+      - 'src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs'
+      - 'src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json'
+      - 'Directory.Build.*'
+      - 'Directory.Packages.props'
+      - 'NuGet.config'
+      - 'global.json'
+      - '.github/workflows/portable-benchmark-kit.yml'
+  pull_request:
+    paths:
+      - 'Dockerfile.benchmark-cpu'
+      - 'Dockerfile.benchmark-cpu.dockerignore'
+      - 'scripts/benchmark-kit/**'
+      - 'src/Trackdub.Benchmarks/**'
+      - 'src/Trackdub.Benchmarks.DevHost/**'
+      - 'src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs'
+      - 'src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json'
+      - 'Directory.Build.*'
+      - 'Directory.Packages.props'
+      - 'NuGet.config'
+      - 'global.json'
+      - '.github/workflows/portable-benchmark-kit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-kits:
+    name: Build portable kit (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: win-arm64
+            os: windows-latest
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            os: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Determine kit version
+        id: ver
+        shell: pwsh
+        run: |
+          $short = "$env:GITHUB_SHA".Substring(0, 8)
+          $ver = if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $env:GITHUB_REF_NAME -replace '^benchmark-kit-v',''
+          } else {
+            "$(Get-Date -Format 'yyyyMMdd')-$short"
+          }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Build Windows kit
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/benchmark-kit/build-portable-kit.ps1 -Runtime "${{ matrix.rid }}" -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Build Linux kit
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ./scripts/benchmark-kit/build-portable-kit.sh "${{ matrix.rid }}" dist/benchmark-kit Release "${{ steps.ver.outputs.version }}"
+
+      - name: Assert clean working tree (no lockfile drift)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git status --porcelain)" ]]; then
+            echo "ERROR: Build modified tracked files!" >&2
+            git status --short >&2
+            exit 1
+          fi
+
+      - name: Upload kit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-kit-${{ matrix.rid }}
+          path: dist/benchmark-kit/releases/*
+          if-no-files-found: error
+          retention-days: 30
+
+  verify-win-x64:
+    name: Verify win-x64 artifact (no repo, no SDK)
+    needs: build-kits
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download win-x64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: benchmark-kit-win-x64
+          path: kit-download
+
+      - name: Verify checksum and run probe without .NET SDK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Get-Content kit-download\SHA256SUMS.txt | ForEach-Object {
+            $parts = $_ -split '\s+', 2
+            $expected = $parts[0].ToLowerInvariant()
+            $file = Join-Path "kit-download" $parts[1].Trim()
+            $actual = (Get-FileHash -Path $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) { throw "SHA-256 mismatch for $file" }
+          }
+          $zip = Get-ChildItem kit-download -Filter "*.zip" | Select-Object -First 1
+          New-Item -ItemType Directory -Path kit-run -Force | Out-Null
+          Expand-Archive -Path $zip.FullName -DestinationPath kit-run -Force
+          $env:DOTNET_ROOT = ""
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          & .\kit-run\Trackdub.Benchmarks.DevHost.exe probe --format json
+          if ($LASTEXITCODE -ne 0) { throw "probe failed" }
+          & .\kit-run\Trackdub.Benchmarks.DevHost.exe asr-bench --help
+          if ($LASTEXITCODE -ne 0) { throw "asr-bench --help failed" }
+
+  verify-linux-x64:
+    name: Verify linux-x64 artifact (no repo, no SDK)
+    needs: build-kits
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download linux-x64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: benchmark-kit-linux-x64
+          path: kit-download
+
+      - name: Verify checksum and run probe without .NET SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd kit-download && sha256sum -c SHA256SUMS.txt)
+          mkdir -p kit-run
+          tar -xzf kit-download/*.tar.gz -C kit-run
+          env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost probe --format json
+          env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost asr-bench --help
+
+  verify-linux-arm64:
+    name: Verify linux-arm64 artifact (no repo, no SDK)
+    needs: build-kits
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - name: Download linux-arm64 artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: benchmark-kit-linux-arm64
+          path: kit-download
+
+      - name: Verify checksum and run probe without .NET SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd kit-download && sha256sum -c SHA256SUMS.txt)
+          mkdir -p kit-run
+          tar -xzf kit-download/*.tar.gz -C kit-run
+          env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost probe --format json
+          env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost asr-bench --help
+
+  docker-cpu:
+    name: Build & verify CPU Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Determine kit version
+        id: ver
+        shell: bash
+        run: |
+          SHORT="${GITHUB_SHA:0:8}"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            echo "version=${GITHUB_REF_NAME#benchmark-kit-v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(date -u +%Y%m%d)-${SHORT}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build amd64 CPU image for verification
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.benchmark-cpu
+          platforms: linux/amd64
+          load: true
+          tags: trackdub-bench-cpu:ci
+          build-args: |
+            KIT_VERSION=${{ steps.ver.outputs.version }}
+            GIT_REVISION=${{ github.sha }}
+
+      - name: Smoke-test probe inside container
+        run: |
+          docker run --rm trackdub-bench-cpu:ci probe --format json
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push multi-arch CPU image
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.benchmark-cpu
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/mesilimllc/trackdub-bench-cpu:${{ steps.ver.outputs.version }}
+            ghcr.io/mesilimllc/trackdub-bench-cpu:sha-${{ github.sha }}
+            ${{ github.ref == 'refs/heads/main' && 'ghcr.io/mesilimllc/trackdub-bench-cpu:latest' || '' }}
+          build-args: |
+            KIT_VERSION=${{ steps.ver.outputs.version }}
+            GIT_REVISION=${{ github.sha }}
+
+  release:
+    name: Publish GitHub Release (tagged)
+    if: startsWith(github.ref, 'refs/tags/benchmark-kit-v')
+    needs: [verify-win-x64, verify-linux-x64, verify-linux-arm64, docker-cpu]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all kit artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Merge SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          cd release-assets
+          rm -f SHA256SUMS.txt
+          sha256sum -- * | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-assets/* \
+            --title "Portable Benchmark Kit ${GITHUB_REF_NAME#benchmark-kit-v}" \
+            --generate-notes
