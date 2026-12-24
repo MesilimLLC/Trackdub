@@ -307,7 +307,7 @@ internal static partial class OnnxExecutionSessionFactory
             WindowsMlExecutionDevicePolicy.Explicit,
             TrtModelPath: modelPath)).Options;
 
-    private static SessionOptionsSelection CreateSessionOptions(SessionOptionsRequest request)
+    internal static SessionOptionsSelection CreateSessionOptions(SessionOptionsRequest request)
     {
         // One snapshot builds the options and is carried on the selection for the pool key.
         InferenceTuningValues tuning = request.Tuning ?? InferenceTuning.Current;
@@ -390,8 +390,8 @@ internal static partial class OnnxExecutionSessionFactory
             // AdditionalTrtOptions is a TensorRT-scoped contract (ResidentModelSpec.ProviderOptions
             // promises non-TensorRT providers ignore it); CUDA sessions take only BuildCudaOptions
             // defaults plus the explicit graph opt-in.
-            ExecutionProviderKind.Cuda when !OperatingSystem.IsMacOS() => CreateCudaSelection(options, request),
-            ExecutionProviderKind.TensorRt when !OperatingSystem.IsMacOS() => CreateTensorRtSelection(options, request.AdditionalTrtOptions, request.TrtModelPath, request),
+            ExecutionProviderKind.Cuda when !OperatingSystem.IsMacOS() => CreateCudaSelection(options),
+            ExecutionProviderKind.TensorRt when !OperatingSystem.IsMacOS() => CreateTensorRtSelection(options, request.AdditionalTrtOptions, request.TrtModelPath),
 #if LINML
             ExecutionProviderKind.OpenVino when OperatingSystem.IsLinux() => CreateLinuxOpenVinoSelection(options, request),
 #endif
@@ -554,17 +554,10 @@ internal static partial class OnnxExecutionSessionFactory
         return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl);
     }
 
-    private static SessionOptionsSelection CreateCudaSelection(SessionOptions options, SessionOptionsRequest request)
+    // CUDA and classic TensorRT ignore the planned vendor/device pair: ORT lists no EP device for them
+    // unless a plugin library is registered (GenAI may register one later), so a lookup would drop to CPU.
+    private static SessionOptionsSelection CreateCudaSelection(SessionOptions options)
     {
-        if (request.HardwareVendorId.HasValue && request.HardwareDeviceId.HasValue)
-        {
-            if (TryAppendMatchingEpDevice(options, request, ProviderNames.IsCudaDeviceCandidate, out string? failure))
-                return new SessionOptionsSelection(options, ExecutionProviderKind.Cuda);
-
-            return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
-                $"Could not bind CUDA to the planned physical adapter. {failure}");
-        }
-
         using var cudaProviderOptions = new OrtCUDAProviderOptions();
         IReadOnlyDictionary<string, string> resolved = BuildCudaOptions(null);
         cudaProviderOptions.UpdateOptions(new Dictionary<string, string>(resolved, StringComparer.Ordinal));
@@ -616,31 +609,8 @@ internal static partial class OnnxExecutionSessionFactory
     private static SessionOptionsSelection CreateTensorRtSelection(
         SessionOptions options,
         IReadOnlyDictionary<string, string>? additionalTrtOptions,
-        string? trtModelPath = null,
-        SessionOptionsRequest? request = null)
+        string? trtModelPath = null)
     {
-        if (request is { HardwareVendorId: not null, HardwareDeviceId: not null })
-        {
-            try
-            {
-                IReadOnlyDictionary<string, string> trtOptions = BuildTensorRtOptionsForModel(additionalTrtOptions, trtModelPath);
-                EnsureClassicTensorRtCacheDirectory(trtOptions);
-                if (TryAppendMatchingEpDevice(options, request, ProviderNames.IsTensorRtDeviceCandidate, out string? failure))
-                {
-                    AppendedTensorRtOptions.AddOrUpdate(options, trtOptions);
-                    return new SessionOptionsSelection(options, ExecutionProviderKind.TensorRt);
-                }
-
-                return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
-                    $"Could not bind TensorRT to the planned physical adapter. {failure}");
-            }
-            catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
-            {
-                return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
-                    $"Could not bind TensorRT to the planned physical adapter. {ex.Message}");
-            }
-        }
-
         ExecutionProviderKind selectedProvider = AppendTensorRtOrFallbackProvider(options, additionalTrtOptions, trtModelPath);
         return BuildTensorRtFallbackSelection(options, ExecutionProviderKind.TensorRt, selectedProvider);
     }

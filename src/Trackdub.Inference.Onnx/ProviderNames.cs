@@ -68,10 +68,6 @@ internal static class ProviderNames
         hardwareDeviceType is OrtHardwareDeviceType.GPU &&
         IsDirectMlExecutionProviderName(epName);
 
-    internal static bool IsCudaDeviceCandidate(string epName, OrtHardwareDeviceType hardwareDeviceType) =>
-        hardwareDeviceType is OrtHardwareDeviceType.GPU &&
-        string.Equals(epName, "CUDAExecutionProvider", StringComparison.OrdinalIgnoreCase);
-
     internal static bool IsQnnDeviceCandidate(string epName, OrtHardwareDeviceType hardwareDeviceType) =>
         hardwareDeviceType is OrtHardwareDeviceType.NPU &&
         string.Equals(epName, QnnProviderConstants.OrtExecutionProviderName, StringComparison.OrdinalIgnoreCase);
