@@ -515,13 +515,11 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
     /// Returns the current DXGI LUID for an adapter at the usable inventory index assigned by
     /// this enumerator. The value is process/boot scoped and is used only to detect a stale plan.
     /// </summary>
-    public static long? QueryAdapterLuidByIndex(int deviceIndex)
-    {
-        if (deviceIndex < 0)
-        {
-            return null;
-        }
+    public static long? QueryAdapterLuidByIndex(int deviceIndex) =>
+        deviceIndex < 0 ? null : QueryAdapterLuid((uint)deviceIndex, includeSoftware: false);
 
+    private static long? QueryAdapterLuid(uint wantedIndex, bool includeSoftware)
+    {
         int hr = NativeMethods.CreateDXGIFactory1(ref NativeMethods.IID_IDXGIFactory1, out nint factoryPtr);
         if (hr < 0 || factoryPtr == 0)
         {
@@ -530,7 +528,7 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
 
         try
         {
-            int currentDeviceIndex = 0;
+            uint index = 0;
             for (uint adapterIndex = 0; ; adapterIndex++)
             {
                 hr = NativeMethods.IDXGIFactory1_EnumAdapters1(factoryPtr, adapterIndex, out nint adapterPtr);
@@ -542,18 +540,19 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
                 try
                 {
                     var desc = new DxgiAdapterDesc1();
-                    if (NativeMethods.IDXGIAdapter1_GetDesc1(adapterPtr, ref desc) < 0 ||
-                        (desc.Flags & NativeMethods.DXGI_ADAPTER_FLAG_SOFTWARE) != 0)
+                    bool described = NativeMethods.IDXGIAdapter1_GetDesc1(adapterPtr, ref desc) >= 0;
+                    if (!includeSoftware &&
+                        (!described || (desc.Flags & NativeMethods.DXGI_ADAPTER_FLAG_SOFTWARE) != 0))
                     {
                         continue;
                     }
 
-                    if (currentDeviceIndex == deviceIndex)
+                    if (index == wantedIndex)
                     {
-                        return desc.AdapterLuid;
+                        return described ? desc.AdapterLuid : null;
                     }
 
-                    currentDeviceIndex++;
+                    index++;
                 }
                 finally
                 {
@@ -573,36 +572,8 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
     /// The LUID of adapter <paramref name="adapterIndex"/> as <c>EnumAdapters1</c> numbers it,
     /// software adapters included: the numbering DirectML device ids use.
     /// </summary>
-    internal static long? QueryDxgiAdapterLuid(uint adapterIndex)
-    {
-        int hr = NativeMethods.CreateDXGIFactory1(ref NativeMethods.IID_IDXGIFactory1, out nint factoryPtr);
-        if (hr < 0 || factoryPtr == 0)
-        {
-            return null;
-        }
-
-        try
-        {
-            if (NativeMethods.IDXGIFactory1_EnumAdapters1(factoryPtr, adapterIndex, out nint adapterPtr) < 0)
-            {
-                return null;
-            }
-
-            try
-            {
-                var desc = new DxgiAdapterDesc1();
-                return NativeMethods.IDXGIAdapter1_GetDesc1(adapterPtr, ref desc) < 0 ? null : desc.AdapterLuid;
-            }
-            finally
-            {
-                Marshal.Release(adapterPtr);
-            }
-        }
-        finally
-        {
-            Marshal.Release(factoryPtr);
-        }
-    }
+    internal static long? QueryDxgiAdapterLuid(uint adapterIndex) =>
+        QueryAdapterLuid(adapterIndex, includeSoftware: true);
 
     internal static DeviceKind ClassifyDeviceKind(uint adapterFlags, int dedicatedVramMb)
     {

@@ -58,6 +58,17 @@ public sealed class SessionAdapterWiringTests : IDisposable
         Assert.Equal("card-a", ResidentCard(pool));
     }
 
+    [Fact]
+    public async Task DxgiAdapterZero_IsOneOfTheEnumeratedCards()
+    {
+        IReadOnlyList<DeviceEntry> real = await RealDevicesWithGpuAsync();
+
+        long? luid = WindowsDeviceEnumerator.QueryDxgiAdapterLuid(0);
+
+        Assert.NotNull(new GpuAdapterAddress(luid, null).FindIn(real));
+        Assert.Null(WindowsDeviceEnumerator.QueryDxgiAdapterLuid(uint.MaxValue));
+    }
+
     private static OnnxExecutionSessionFactory.PooledSessionRequest Request(InferenceSessionPool pool) => new()
     {
         EngineFamily = "adapter-wiring",
@@ -71,16 +82,22 @@ public sealed class SessionAdapterWiringTests : IDisposable
     // address matched the DXGI enumeration and was not simply ordinal 0.
     private static async Task<InferenceSessionPool> PoolNamingTheRealAdapterCardBAsync()
     {
+        IReadOnlyList<DeviceEntry> real = await RealDevicesWithGpuAsync();
+        return new InferenceSessionPool(
+            maxSessions: 8,
+            memoryBudgetMb: 1_000_000,
+            adapterDeviceSource: () => address => address.FindIn(real) is null ? null : Gpu(1, "card-b"));
+    }
+
+    private static async Task<IReadOnlyList<DeviceEntry>> RealDevicesWithGpuAsync()
+    {
         IReadOnlyList<DeviceEntry> real = await new WindowsDeviceEnumerator(
                 new NullOpenVinoAvailabilityProvider(), NullLogger<WindowsDeviceEnumerator>.Instance)
             .GetDevicesAsync(TestContext.Current.CancellationToken);
         Assert.SkipUnless(
             real.Any(d => d.Kind is DeviceKind.DiscreteGpu or DeviceKind.IntegratedGpu),
             "No DXGI GPU adapter.");
-        return new InferenceSessionPool(
-            maxSessions: 8,
-            memoryBudgetMb: 1_000_000,
-            adapterDeviceSource: () => address => address.FindIn(real) is null ? null : Gpu(1, "card-b"));
+        return real;
     }
 
     private static void AssertRanOnDirectMl(string provider) =>
