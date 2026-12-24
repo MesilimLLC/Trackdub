@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts;
 using Trackdub.Application.Cloud;
+using Trackdub.Composition.LipSynthesis;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Cloud;
@@ -27,7 +28,8 @@ public sealed class PipelineReadinessService(
     int? maxConcurrentStageEvaluations = null,
     TimeSpan? stageEvaluationTimeout = null,
     ICloudEgressConsentService? cloudEgressConsentService = null,
-    BundledModelManifestRegistry? modelRegistry = null)
+    BundledModelManifestRegistry? modelRegistry = null,
+    ILipSynthesisEngine? lipSynthesisEngine = null)
     : IPipelineReadinessService
 {
     private readonly IRuntimePlanner _runtimePlanner =
@@ -207,6 +209,16 @@ public sealed class PipelineReadinessService(
 
         StageReadiness? skipped = GetDisabledOptionalStage(stage, selections);
         if (skipped is not null) return skipped;
+
+        // Asked on every call, never cached, so changing the Maxine settings takes effect immediately.
+        if (stage == RuntimeStage.LipSynthesis &&
+            lipSynthesisEngine is PreferredLipSynthesisEngine router &&
+            router.RunsOnMaxine(modelAlias))
+        {
+            ILipSynthesisEngine maxine = router.Select(modelAlias);
+            return new StageReadiness(StageNameFor(stage), ReadinessState.Ready,
+                "NVIDIA Maxine LipSync is installed.", maxine.ModelId, modelAlias, null);
+        }
 
         // Automatic translation must select its pair after the transcript establishes
         // the source. Generic preflight planning could otherwise download a large
