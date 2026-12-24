@@ -1,0 +1,77 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAK9SH0B7BVVRTD8WNJBND20",
+  "session_id": "11acaa93-ca27-45f1-b0d5-665e09c2d8e1",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-24T05:53:49.6855525Z",
+  "branch": "codex/hardware-matrix-implementation",
+  "checkpoints_count": 21,
+  "save_step_count": 3,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.ProviderSelection.cs",
+    "src/Trackdub.Inference.Onnx/ProviderNames.cs",
+    "tests/Trackdub.Inference.Tests/OnnxExecutionSessionFactoryTests.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-6",
+  "turn_id": "1968c93b6757",
+  "checkpoint_transcript_start": 228,
+  "transcript_lines_at_start": 228,
+  "compact_transcript_start": 8,
+  "token_usage": {
+    "input_tokens": 332,
+    "cache_creation_tokens": 1815414,
+    "cache_read_tokens": 50569100,
+    "output_tokens": 203403,
+    "api_call_count": 155
+  },
+  "session_token_usage": {
+    "input_tokens": 334,
+    "cache_creation_tokens": 2001662,
+    "cache_read_tokens": 50569100,
+    "output_tokens": 204066,
+    "api_call_count": 156
+  },
+  "redaction": {
+    "replacements": 1629,
+    "layers": {
+      "betterleaks": 8,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 70,
+      "credentialed_uri": 0,
+      "entropy": 1652,
+      "key_context": 16,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "prompt-skill-claude-code-autopilot-2026-12-24T05:41:50.7470616Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "autopilot"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "9a7e3dc24fbc",
+      "timestamp": "2026-12-24T05:41:50.7470616Z",
+      "native": {
+        "command": "/autopilot"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/autopilot",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 21
+  }
+}

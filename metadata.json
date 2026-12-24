@@ -3,8 +3,12 @@
   "checkpoint_id": "01MAK9SH0B7BVVRTD8WNJBND20",
   "strategy": "manual-commit",
   "branch": "codex/hardware-matrix-implementation",
-  "checkpoints_count": 9,
-  "files_touched": null,
+  "checkpoints_count": 30,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.ProviderSelection.cs",
+    "src/Trackdub.Inference.Onnx/ProviderNames.cs",
+    "tests/Trackdub.Inference.Tests/OnnxExecutionSessionFactoryTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,18 +23,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 332,
+    "cache_creation_tokens": 1815414,
+    "cache_read_tokens": 50569100,
+    "output_tokens": 203403,
+    "api_call_count": 155
+  },
   "redaction": {
-    "replacements": 468,
+    "replacements": 2097,
     "layers": {
-      "betterleaks": 14,
+      "betterleaks": 22,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 78,
+      "credential_value": 148,
       "credentialed_uri": 0,
-      "entropy": 376,
-      "key_context": 0,
+      "entropy": 2028,
+      "key_context": 16,
       "provider_token": 0,
       "shell_stdin": 0
     }

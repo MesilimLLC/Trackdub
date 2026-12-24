@@ -1,0 +1,263 @@
+Insightface is not commerxially viable do we need ot look into alternatives like FaceNet or GhostFaceNet
+
+---
+
+Permission granted for this exact command only, as one whole string: "cd /c/ClaudeTemp/claude/s/893150029915/scratchpad; f(){ echo \"##### $1\"; curl -sSL --max-time 25 \"$1\" | grep -niE \"licen|commercial|non-commercial|research|WIDER|trained on|dataset\" | cut -c1-500 | head -${2:-25}; }\nf https://raw.githubusercontent.com/deepinsight/insightface/master/README.md\nf https://raw.githubusercontent.com/deepinsight/insightface/master/model_zoo/README.md\nf https://raw.githubusercontent.com/deepinsight/insightface/master/detection/scrfd/README.md\nf https://raw.githubusercontent.com/deepinsight/insightface/master/alignment/coordinate_reg/README.md\nf https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/face_detection_yunet/README.md\necho \"##### yunet LICENSE\"; curl -sSL https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/face_detection_yunet/LICENSE | head -8\nf https://raw.githubusercontent.com/HamadYA/GhostFaceNets/main/README.md\nf https://raw.githubusercontent.com/davidsandberg/facenet/master/README.md\necho \"##### LatentSync face usage\"; curl -sSL https://raw.githubusercontent.com/bytedance/LatentSync/main/latentsync/utils/face_detector.py | head -60; curl -sSL https://raw.githubusercontent.com/bytedance/LatentSync/main/README.md | grep -niE \"licen|insightface|mediapipe|face\"". This does not approve any other command, any part of this one, or running it with added options such as turning off the sandbox, extra network access, or running in the background. You may now retry this exact command if you would like. It covers the rest of this session, in this folder ("D:\\Dev\\Trackdub_Workspace\\Trackdub"), but never another person's pull request or code from one.
+
+---
+
+Correct them
+
+---
+
+<task-notification>
+<task-id>b9r7ba60q</task-id>
+<tool-use-id>toolu_01P8P1pvkLCsYH3zPkNhKxCD</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\b9r7ba60q.output</output-file>
+<status>completed</status>
+<summary>Background command "Check upstream licence statements for face models" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Yes
+
+---
+
+<task-notification>
+<task-id>b5cc13k3l</task-id>
+<tool-use-id>toolu_01D1DHfCKritrX1BGMqsc5uX</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\b5cc13k3l.output</output-file>
+<status>completed</status>
+<summary>Background command "Build in sequence, then run five test projects in parallel" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<cross-session-message from="local_affb4ec5-e688-4d12-bd7d-32d3f1d47824" from-name="Correct InsightFace model licences in the manifest">
+The worktree is yours; I have stopped writing there. The 0-byte manifest was my doing: my 19:37 rewrite of the LatentSync note hit "No space left on device" and truncated the file.
+
+Manifest beyond deleting the two entries (82 lines): only that note, which never landed. The intent was to replace " Companion face models: InsightFace/scrfd-500m, InsightFace/2d106det." with " No face detector or landmark model is bundled, so the stage skips until one is added."
+
+Tests: only the run that finished about 19:33 is real. It had the new tests but no source changes. Inference 1828, Composition 1255, Application 1594: the only failures were the new tests (1 Inference, 3 Composition on both TFMs, 1 Application). Everything after that is invalid, so my code changes were never built or tested. The three tools/ci validators passed on the removal-only manifest before 19:37 (49 entries). The audit validator writes audit-summary.md at the repo root; delete it.
+
+Watch for: (1) tests/Trackdub.Composition.Tests/LipSynthesis/FaceAnalysisLicensingTests.cs is untracked, so a patch of tracked changes does not include it. Register_LoadsNoFaceAnalysisModel and the stage-handler message test will need updating for MediaPipe. (2) origin/main is now 0985e02e (PRs 835 and 837 merged, manifest gained R2 mirrors); the branch is at fa325ecc and needs a merge. (3) The other changed files are non-empty, but I did not check their contents after the disk filled. (4) The main checkout has uncommitted edits relabelling the two entries as non-commercial; they are not mine.
+</cross-session-message>
+
+---
+
+Download both
+
+---
+
+<task-notification>
+<task-id>b0bkm6kux</task-id>
+<tool-use-id>toolu_01RPW8QmzJ66EU2DVX9kd5nE</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\b0bkm6kux.output</output-file>
+<status>completed</status>
+<summary>Background command "Build the repaired branch, then run five test projects in parallel" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bf59y0139</task-id>
+<tool-use-id>toolu_01EuzuYvdpZafk8S47TToQdB</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\bf59y0139.output</output-file>
+<status>completed</status>
+<summary>Background command "Validate manifest, build, run the real-model test, then five suites in parallel" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bm7u6cf60</task-id>
+<tool-use-id>toolu_01Di3iVGhPu7zBkZCXdf2YbW</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\bm7u6cf60.output</output-file>
+<status>completed</status>
+<summary>Background command "Build the whole solution" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+find what's using space on D: that I can delete
+
+---
+
+<task-notification>
+<task-id>baien0vhw</task-id>
+<tool-use-id>toolu_012NcH8fqiR89TTg3KP9ef54</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\baien0vhw.output</output-file>
+<status>completed</status>
+<summary>Background command "Build the full solution and run all test projects from the C: copy" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bonqotofc</task-id>
+<tool-use-id>toolu_016VzhyG7Q7AustAYmz4xuK3</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\bonqotofc.output</output-file>
+<status>completed</status>
+<summary>Background command "Rebuild the solution on C: and rerun the remaining tests" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b33g7sy8w</task-id>
+<tool-use-id>toolu_019DwzEnrRnK2vuTc1kNbXsh</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\b33g7sy8w.output</output-file>
+<status>failed</status>
+<summary>Background command "Measure folder and file sizes across D: without changing anything" failed with exit code 124</summary>
+</task-notification>
+
+---
+
+<cross-session-message from="local_affb4ec5-e688-4d12-bd7d-32d3f1d47824" from-name="Correct InsightFace model licences in the manifest">
+The user just told me, in my session, "commit open pr" for fix/insightface-noncommercial-license. I have not touched the worktree, because your test run is still going.
+
+Please reply once when it finishes (or now, if you are already committing and opening the PR yourself, and I will stand down). I need: pass/fail per test project and the three tools/ci validators; whether the tracked and untracked files are final; anything the PR must say that I can't see in the diff (where the MediaPipe ONNX files are hosted and whether they are published yet, licence evidence, what was not verified). I'll then merge nothing you haven't tested, commit from a clone on C: since D: cannot take writes reliably, and open the PR.
+</cross-session-message>
+
+---
+
+<!-- reply 1 -->
+> If you say yes, I'll first check that no build is running and that Git tracks nothing in those folders. I'd leave the Rust folders and everything else alone.
+
+yes\
+
+---
+
+Run the trim
+
+---
+
+<task-notification>
+<task-id>b4mlmbpwm</task-id>
+<tool-use-id>toolu_01U6bsjw4SfRf9c2cFx2wG3E</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\b4mlmbpwm.output</output-file>
+<status>failed</status>
+<summary>Background command "Trim D: and show the pool's free space before and after" failed with exit code 2</summary>
+</task-notification>
+
+---
+
+<pasted_content id="9133">
+VERBOSE: Invoking retrim on SSD Pool (D:)...
+
+VERBOSE: Retrim:  0% complete...
+VERBOSE: Retrim:  100% complete.
+VERBOSE: Performing pass 1:
+VERBOSE: Retrim:  1% complete...
+VERBOSE: Retrim:  26% complete...
+VERBOSE: Retrim:  37% complete...
+VERBOSE: Retrim:  84% complete...
+VERBOSE: Retrim:  100% complete.
+VERBOSE:
+Post Defragmentation Report:
+
+VERBOSE:
+        Volume Information:
+VERBOSE:                Volume size                 = 3.99 TB
+VERBOSE:                Cluster size                = 4 KB
+VERBOSE:                Used space                  = 1.64 TB
+VERBOSE:                Free space                  = 2.35 TB
+VERBOSE:
+        Allocation Units:
+VERBOSE:                Slab count                  = 16383
+VERBOSE:                Slab size                   = 256 MB
+VERBOSE:                Slab alignment              = 127.00 MB
+VERBOSE:                In-use slabs                = 9068
+VERBOSE:
+        Retrim:
+VERBOSE:                Backed allocations          = 9265
+VERBOSE:                Allocations trimmed         = 197
+VERBOSE:                Total space trimmed         = 49.25 GB
+</pasted_content id="9133">
+
+---
+
+contineu with media pipe/nvidia lip sync
+
+---
+
+Fix the desktop choice
+
+---
+
+<!-- reply 1 -->
+> nul file
+
+remove
+
+
+does seperation function mainly to pull the "bed" and put the dubbed vocals on top of it? as intended?
+
+---
+
+<task-notification>
+<task-id>b4o09xnv4</task-id>
+<tool-use-id>toolu_01PqH4tfedCKahwL6JjC8Zpx</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\b4o09xnv4.output</output-file>
+<status>completed</status>
+<summary>Background command "Add tests and build the desktop solution" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bttfuy15c</task-id>
+<tool-use-id>toolu_01DZ3iNdZ9x9aRv2Eu8fagei</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\bttfuy15c.output</output-file>
+<status>completed</status>
+<summary>Background command "Run both desktop suites on both frameworks" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+add the Automatic entry to the lip model list
+
+---
+
+commit both fixes and open PRs
+
+---
+
+subcribe to 839
+
+---
+
+subscribe to 840 too
+
+---
+
+<task-notification>
+<task-id>b9p7vmxre</task-id>
+<tool-use-id>toolu_019KDjGh4jopn97TzgcNvmPi</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\b9p7vmxre.output</output-file>
+<status>completed</status>
+<summary>Background command "Run all desktop suites in parallel and refresh the patch" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+Subscribe to 238
+
+---
+
+youre subbed to all
+
+---
+
+/autopilot all of them i dont care if youve never touched them
+
+---
+
+<task-notification>
+<task-id>bcsq64es4</task-id>
+<tool-use-id>toolu_01HfMSxWwfbYYTPwkjs5vodo</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\9eec75c729a1ef3d\11acaa93-ca27-45f1-b0d5-665e09c2d8e1\tasks\bcsq64es4.output</output-file>
+<status>completed</status>
+<summary>Background command "Watch the checks on 840 and 238 to completion, then read state" completed (exit code 0)</summary>
+</task-notification>
