@@ -84,6 +84,9 @@ public static class ModelManifestLoader
         IReadOnlyList<string> downloadFiles = ReadStringArray(element, "download_files", path, sourceName);
         IReadOnlyDictionary<string, string> downloadFileSources = ReadStringMap(element, "download_file_sources", path, sourceName);
         IReadOnlyDictionary<string, string> downloadFileHashes = ReadStringMap(element, "download_file_hashes", path, sourceName);
+        IReadOnlyList<ModelDownloadMirror> downloadMirrors = ReadDownloadMirrors(element, path, sourceName);
+        IReadOnlyDictionary<string, IReadOnlyList<string>> downloadFileMirrors = ReadDownloadFileMirrors(element, path, sourceName);
+        ValidateDownloadMirrorsGovernance(downloadMirrors, downloadFileMirrors, commercialAllowed, redistributionAllowed, path, sourceName);
         string? rootPath = ReadOptionalNullableString(element, "root_path", path, sourceName);
         string? benchmarkEntry = ReadOptionalNullableString(element, "benchmark_entry", path, sourceName);
         bool oliveOptimizable = ReadOptionalBoolean(element, "olive_optimizable", path, sourceName, defaultValue: false);
@@ -182,7 +185,11 @@ public static class ModelManifestLoader
             minVramMb,
             supportsPartialOffload,
             deprecated,
-            deprecatedReason);
+            deprecatedReason)
+        {
+            DownloadMirrors = downloadMirrors,
+            DownloadFileMirrors = downloadFileMirrors,
+        };
     }
 
     private static ModelLane ReadModelLane(
@@ -1371,6 +1378,157 @@ public static class ModelManifestLoader
         return string.IsNullOrWhiteSpace(value)
             ? defaultValue
             : ParseOliveFallbackPolicy(value, $"{path}.{propertyName}", sourceName);
+    }
+
+    private static readonly string[] AllowedMirrorProviders = ["r2", "s3", "gcs", "http"];
+    private static readonly string[] AllowedMirrorLayouts = ["content-addressed-sha256", "flat-sha256"];
+    private static readonly string[] MutableMirrorPathMarkers = ["/latest", "latest.txt", "/resolve/main/", "/resolve/master/"];
+
+    private static IReadOnlyList<ModelDownloadMirror> ReadDownloadMirrors(
+        JsonElement element,
+        string path,
+        string sourceName)
+    {
+        if (!element.TryGetProperty("download_mirrors", out JsonElement mirrorsElement))
+        {
+            return [];
+        }
+
+        if (mirrorsElement.ValueKind is not JsonValueKind.Array)
+        {
+            throw new ModelManifestValidationException($"Manifest '{sourceName}' field '{path}.download_mirrors' must be an array.");
+        }
+
+        var mirrors = new List<ModelDownloadMirror>();
+        int index = 0;
+        foreach (JsonElement mirrorElement in mirrorsElement.EnumerateArray())
+        {
+            string mirrorPath = $"{path}.download_mirrors[{index}]";
+            if (mirrorElement.ValueKind is not JsonValueKind.Object)
+            {
+                throw new ModelManifestValidationException($"Manifest '{sourceName}' field '{mirrorPath}' must be an object.");
+            }
+
+            string provider = ReadRequiredString(mirrorElement, "provider", mirrorPath, sourceName).ToLowerInvariant();
+            if (!AllowedMirrorProviders.Contains(provider, StringComparer.Ordinal))
+            {
+                throw new ModelManifestValidationException(
+                    $"Manifest '{sourceName}' field '{mirrorPath}.provider' value '{provider}' is invalid. Expected r2, s3, gcs, or http.");
+            }
+
+            string layout = ReadRequiredString(mirrorElement, "layout", mirrorPath, sourceName).ToLowerInvariant();
+            if (!AllowedMirrorLayouts.Contains(layout, StringComparer.Ordinal))
+            {
+                throw new ModelManifestValidationException(
+                    $"Manifest '{sourceName}' field '{mirrorPath}.layout' value '{layout}' is invalid. Expected content-addressed-sha256 or flat-sha256.");
+            }
+
+            string baseUrl = ReadRequiredString(mirrorElement, "base_url", mirrorPath, sourceName);
+            ValidateMirrorUrl(baseUrl, $"{mirrorPath}.base_url", sourceName);
+
+            int priority = ReadOptionalInt32(mirrorElement, "priority", mirrorPath, sourceName) ?? 100;
+            bool enabled = ReadOptionalBoolean(mirrorElement, "enabled", mirrorPath, sourceName, defaultValue: true);
+            mirrors.Add(new ModelDownloadMirror(provider, baseUrl, layout, priority, enabled));
+            index++;
+        }
+
+        return mirrors;
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> ReadDownloadFileMirrors(
+        JsonElement element,
+        string path,
+        string sourceName)
+    {
+        if (!element.TryGetProperty("download_file_mirrors", out JsonElement mapElement))
+        {
+            return new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        if (mapElement.ValueKind is not JsonValueKind.Object)
+        {
+            throw new ModelManifestValidationException($"Manifest '{sourceName}' field '{path}.download_file_mirrors' must be an object.");
+        }
+
+        var values = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (JsonProperty property in mapElement.EnumerateObject())
+        {
+            string normalizedKey = NormalizeSafeRelativePath(property.Name, "download_file_mirrors", path, sourceName);
+            if (property.Value.ValueKind is not JsonValueKind.Array)
+            {
+                throw new ModelManifestValidationException(
+                    $"Manifest '{sourceName}' field '{path}.download_file_mirrors.{property.Name}' must be an array.");
+            }
+
+            var urls = new List<string>();
+            int index = 0;
+            foreach (JsonElement urlElement in property.Value.EnumerateArray())
+            {
+                if (urlElement.ValueKind is not JsonValueKind.String)
+                {
+                    throw new ModelManifestValidationException(
+                        $"Manifest '{sourceName}' field '{path}.download_file_mirrors.{property.Name}[{index}]' must be a string.");
+                }
+
+                string url = urlElement.GetString()?.Trim() ?? string.Empty;
+                ValidateMirrorUrl(url, $"{path}.download_file_mirrors.{property.Name}[{index}]", sourceName);
+                urls.Add(url);
+                index++;
+            }
+
+            values[normalizedKey] = urls;
+        }
+
+        return values;
+    }
+
+    private static void ValidateDownloadMirrorsGovernance(
+        IReadOnlyList<ModelDownloadMirror> downloadMirrors,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> downloadFileMirrors,
+        bool commercialAllowed,
+        bool redistributionAllowed,
+        string path,
+        string sourceName)
+    {
+        if ((downloadMirrors.Count > 0 || downloadFileMirrors.Count > 0) &&
+            (!commercialAllowed || !redistributionAllowed))
+        {
+            throw new ModelManifestValidationException(
+                $"Manifest '{sourceName}' entry '{path}' cannot configure download mirrors unless both 'commercial_allowed' and 'redistribution_allowed' are true.");
+        }
+    }
+
+    internal static void ValidateMirrorUrl(string url, string fieldPath, string sourceName)
+    {
+        if (string.IsNullOrWhiteSpace(url) ||
+            !Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
+        {
+            throw new ModelManifestValidationException(
+                $"Manifest '{sourceName}' field '{fieldPath}' must be an absolute HTTPS URI.");
+        }
+
+        if (!string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ModelManifestValidationException(
+                $"Manifest '{sourceName}' field '{fieldPath}' URL '{url}' must use https://.");
+        }
+
+        string host = uri.Host.ToLowerInvariant().TrimEnd('.');
+        if (host == "r2.dev" || host.EndsWith(".r2.dev", StringComparison.Ordinal))
+        {
+            throw new ModelManifestValidationException(
+                $"Manifest '{sourceName}' field '{fieldPath}' URL '{url}' must not use a Cloudflare R2 development (*.r2.dev) URL.");
+        }
+
+        string pathLower = uri.AbsolutePath.ToLowerInvariant();
+        foreach (string marker in MutableMirrorPathMarkers)
+        {
+            if (pathLower.Contains(marker, StringComparison.Ordinal))
+            {
+                throw new ModelManifestValidationException(
+                    $"Manifest '{sourceName}' field '{fieldPath}' URL '{url}' contains mutable pointer marker '{marker}'.");
+            }
+        }
     }
 
     private static OliveRecipeFallbackPolicy ParseOliveFallbackPolicy(string value, string path, string sourceName) =>

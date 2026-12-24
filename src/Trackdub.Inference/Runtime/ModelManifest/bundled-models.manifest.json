@@ -72,6 +72,15 @@
           "alias": "bnb4",
           "entry_path": "onnx/model_bnb4.onnx"
         }
+      ],
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
       ]
     },
     {
@@ -217,6 +226,15 @@
         {
           "alias": "default",
           "entry_path": "vocals.onnx"
+        }
+      ],
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
         }
       ]
     },
@@ -4930,7 +4948,16 @@
         "enc.onnx": "https://huggingface.co/tonythethompson/deepfilternet3-onnx/resolve/dcbbe520263d1061693c4c4a56a6d6a917f30b25/enc.onnx",
         "erb_dec.onnx": "https://huggingface.co/tonythethompson/deepfilternet3-onnx/resolve/dcbbe520263d1061693c4c4a56a6d6a917f30b25/erb_dec.onnx",
         "df_dec.onnx": "https://huggingface.co/tonythethompson/deepfilternet3-onnx/resolve/dcbbe520263d1061693c4c4a56a6d6a917f30b25/df_dec.onnx"
-      }
+      },
+      "download_mirrors": [
+        {
+          "provider": "r2",
+          "base_url": "https://models.trackdub.com/blobs/sha256",
+          "layout": "content-addressed-sha256",
+          "priority": 10,
+          "enabled": true
+        }
+      ]
     },
     {
       "model_id": "tonythethompson/sepformer-whamr16k-onnx",

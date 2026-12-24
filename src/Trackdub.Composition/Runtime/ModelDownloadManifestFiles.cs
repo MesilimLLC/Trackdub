@@ -5,7 +5,17 @@ namespace Trackdub.Composition.Runtime;
 
 internal static class ModelDownloadManifestFiles
 {
+    public const string DisableMirrorsEnv = "TRACKDUB_DISABLE_MODEL_MIRRORS";
+    public const string MirrorBaseUrlOverrideEnv = "TRACKDUB_MODEL_MIRROR_BASE_URL";
     private const string CacheInstalledRevision = "cache-installed";
+    private static readonly string[] MutableMirrorPathMarkers = ["/latest", "latest.txt", "/resolve/main/", "/resolve/master/"];
+
+    internal sealed record ModelDownloadCandidate(
+        Uri? SourceUri,
+        string? HuggingFaceModelId,
+        string? Revision,
+        string Description,
+        bool IsMirror);
 
     public static IReadOnlyList<string> ResolveRequiredFiles(BundledModelManifestEntry entry) =>
         ResolveRequiredFiles(entry, variantAlias: null);
@@ -172,6 +182,135 @@ internal static class ModelDownloadManifestFiles
         sourceUri = uri;
         return true;
     }
+
+    public static IReadOnlyList<ModelDownloadCandidate> ResolveDownloadCandidates(
+        BundledModelManifestEntry entry,
+        string relativePath,
+        string? expectedSha256,
+        string? mirrorBaseUrlOverride = null,
+        bool? disableMirrors = null)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        string normalizedRelativePath = NormalizeRelativePath(relativePath);
+        var candidates = new List<ModelDownloadCandidate>();
+        var seenUris = new HashSet<string>(StringComparer.Ordinal);
+
+        bool mirrorsDisabled = disableMirrors ?? IsEnvTruthy(Environment.GetEnvironmentVariable(DisableMirrorsEnv));
+        string? effectiveOverride = string.IsNullOrWhiteSpace(mirrorBaseUrlOverride)
+            ? Environment.GetEnvironmentVariable(MirrorBaseUrlOverrideEnv)
+            : mirrorBaseUrlOverride;
+
+        if (!mirrorsDisabled &&
+            IsCommerciallyCleared(entry) &&
+            entry.RedistributionAllowed &&
+            !string.IsNullOrWhiteSpace(expectedSha256))
+        {
+            string shaLower = expectedSha256.Trim().ToLowerInvariant();
+            bool validSha = shaLower.Length == 64 && shaLower.All(static c =>
+                c is >= '0' and <= '9' or >= 'a' and <= 'f');
+
+            if (validSha &&
+                entry.DownloadFileMirrors.TryGetValue(normalizedRelativePath, out IReadOnlyList<string>? explicitMirrors))
+            {
+                foreach (string mirrorUrl in explicitMirrors)
+                {
+                    if (TryValidateMirrorUri(mirrorUrl, out Uri? uri) && seenUris.Add(uri.AbsoluteUri))
+                    {
+                        candidates.Add(new ModelDownloadCandidate(uri, null, null, uri.AbsoluteUri, IsMirror: true));
+                    }
+                }
+            }
+
+            if (validSha)
+            {
+                foreach (ModelDownloadMirror mirror in entry.DownloadMirrors
+                             .Where(static m => m.Enabled)
+                             .OrderBy(static m => m.Priority))
+                {
+                    string baseUrl = !string.IsNullOrWhiteSpace(effectiveOverride)
+                        ? effectiveOverride.Trim()
+                        : mirror.BaseUrl;
+                    string candidateUrl = FormatMirrorObjectUrl(baseUrl, mirror.Layout, shaLower);
+                    if (TryValidateMirrorUri(candidateUrl, out Uri? uri) && seenUris.Add(uri.AbsoluteUri))
+                    {
+                        candidates.Add(new ModelDownloadCandidate(uri, null, null, uri.AbsoluteUri, IsMirror: true));
+                    }
+                }
+            }
+        }
+
+        if (TryResolveExternalDownloadSource(entry, normalizedRelativePath, out Uri? externalUri) &&
+            seenUris.Add(externalUri.AbsoluteUri))
+        {
+            candidates.Add(new ModelDownloadCandidate(externalUri, null, null, externalUri.AbsoluteUri, IsMirror: false));
+        }
+        else if (CanDownloadFromHuggingFace(entry))
+        {
+            string hfModelId = ResolveHuggingFaceModelId(entry);
+            string? revision = string.IsNullOrWhiteSpace(entry.Revision) ? null : entry.Revision;
+            candidates.Add(new ModelDownloadCandidate(
+                null,
+                hfModelId,
+                revision,
+                entry.SourceUrl,
+                IsMirror: false));
+        }
+
+        return candidates;
+    }
+
+    internal static string FormatMirrorObjectUrl(string baseUrl, string layout, string sha256Lower)
+    {
+        string objectPath = layout.Equals("flat-sha256", StringComparison.OrdinalIgnoreCase)
+            ? sha256Lower
+            : $"{sha256Lower[..2]}/{sha256Lower}";
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out Uri? baseUri))
+        {
+            return $"{baseUrl.TrimEnd('/')}/{objectPath}";
+        }
+
+        // The object path goes before any query or fragment on the base, so the request targets the object.
+        var builder = new UriBuilder(baseUri) { Path = $"{baseUri.AbsolutePath.TrimEnd('/')}/{objectPath}" };
+        return builder.Uri.AbsoluteUri;
+    }
+
+    internal static bool TryValidateMirrorUri(string url, [NotNullWhen(true)] out Uri? uri)
+    {
+        uri = null;
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out Uri? candidate))
+        {
+            return false;
+        }
+
+        bool isHttps = string.Equals(candidate.Scheme, "https", StringComparison.OrdinalIgnoreCase);
+        bool isLoopbackHttp = string.Equals(candidate.Scheme, "http", StringComparison.OrdinalIgnoreCase) &&
+                              candidate.IsLoopback;
+        if (!isHttps && !isLoopbackHttp)
+        {
+            return false;
+        }
+
+        string host = candidate.Host.ToLowerInvariant().TrimEnd('.');
+        if (host == "r2.dev" || host.EndsWith(".r2.dev", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string pathLower = candidate.AbsolutePath.ToLowerInvariant();
+        foreach (string marker in MutableMirrorPathMarkers)
+        {
+            if (pathLower.Contains(marker, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        uri = candidate;
+        return true;
+    }
+
+    private static bool IsEnvTruthy(string? value) =>
+        value?.Trim().ToLowerInvariant() is "1" or "true" or "yes" or "on";
 
     private static IEnumerable<BundledModelManifestVariant> ResolveDefaultDownloadVariants(BundledModelManifestEntry entry)
     {

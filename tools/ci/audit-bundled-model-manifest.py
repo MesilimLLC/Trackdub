@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+from manifest_schema_common import is_commercially_cleared_model, validate_mirror_url
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json"
 NOTICES_PATH = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
@@ -65,6 +67,29 @@ def main() -> int:
         for field in ("model_id", "task", "license", "engine_family"):
             if not str(model.get(field, "")).strip():
                 errors.append(f"{prefix} required field '{field}' is empty.")
+
+        mirrors = model.get("download_mirrors")
+        file_mirrors = model.get("download_file_mirrors")
+        if mirrors or file_mirrors:
+            if not is_commercially_cleared_model(model) or model.get("redistribution_allowed") is not True:
+                errors.append(
+                    f"{prefix} mirrors configured but model is not commercially cleared and redistributable."
+                )
+            if isinstance(mirrors, list):
+                for mirror_index, mirror in enumerate(mirrors):
+                    if isinstance(mirror, dict):
+                        url_error = validate_mirror_url(str(mirror.get("base_url", "")))
+                        if url_error:
+                            errors.append(f"{prefix} download_mirrors[{mirror_index}].base_url {url_error}")
+            if isinstance(file_mirrors, dict):
+                for rel_path, urls in file_mirrors.items():
+                    if isinstance(urls, list):
+                        for url_index, url in enumerate(urls):
+                            url_error = validate_mirror_url(str(url))
+                            if url_error:
+                                errors.append(
+                                    f"{prefix} download_file_mirrors['{rel_path}'][{url_index}] {url_error}"
+                                )
 
     print(f"\nErrors: {len(errors)}")
     for error in errors:

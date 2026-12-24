@@ -41,6 +41,10 @@ internal static class ParallelRangeDownloader
 
             probe = resolvedProbe;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             logger.LogWarning($"Parallel download probe failed for '{sourceUri}'.", ex);
