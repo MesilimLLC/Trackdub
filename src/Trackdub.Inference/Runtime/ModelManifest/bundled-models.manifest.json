@@ -7906,16 +7906,7 @@
       ],
       "download_file_sources": {
         "scrfd_500m.onnx": "https://huggingface.co/tonythethompson/insightface-buffalo-s-onnx/resolve/330345a8be02700373f8a3e96050c57d73a5e22f/scrfd_500m.onnx"
-      },
-      "download_mirrors": [
-        {
-          "provider": "r2",
-          "base_url": "https://models.trackdub.com/blobs/sha256",
-          "layout": "content-addressed-sha256",
-          "priority": 10,
-          "enabled": true
-        }
-      ]
+      }
     },
     {
       "model_id": "InsightFace/2d106det",
@@ -7956,16 +7947,7 @@
       ],
       "download_file_sources": {
         "2d106det.onnx": "https://huggingface.co/tonythethompson/insightface-buffalo-s-onnx/resolve/330345a8be02700373f8a3e96050c57d73a5e22f/2d106det.onnx"
-      },
-      "download_mirrors": [
-        {
-          "provider": "r2",
-          "base_url": "https://models.trackdub.com/blobs/sha256",
-          "layout": "content-addressed-sha256",
-          "priority": 10,
-          "enabled": true
-        }
-      ]
+      }
     },
     {
       "model_id": "Qwen/Qwen3-4B",
