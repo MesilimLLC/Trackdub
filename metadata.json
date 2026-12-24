@@ -68,14 +68,14 @@
     "api_call_count": 408
   },
   "redaction": {
-    "replacements": 3346,
+    "replacements": 3444,
     "layers": {
       "betterleaks": 22,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 554,
+      "credential_value": 578,
       "credentialed_uri": 0,
-      "entropy": 3628,
+      "entropy": 3702,
       "key_context": 94,
       "provider_token": 0,
       "shell_stdin": 0
