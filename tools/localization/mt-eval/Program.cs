@@ -19,7 +19,6 @@ namespace Trackdub.LocalizationEval;
 internal static class Program
 {
     private static readonly string RepoRoot = ResolveRepoRoot();
-    private static readonly string MasterResxPath = Path.Join(RepoRoot, "src", "Trackdub.App.Avalonia", "Resources", "App.resx");
     private static readonly string GlossaryPath = Path.Join(RepoRoot, "tools", "localization", "glossary.md");
     private static readonly string OutputDir = Path.Join(RepoRoot, "tools", "localization", "mt-eval", "output");
 
@@ -29,19 +28,40 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         int sliceSize = 50;
-        if (args.Length > 0 && int.TryParse(args[0], out int requested))
+        // The app and its resources are not in this repository, so a run from here has to point at them.
+        string resourcesDir = Path.Join(RepoRoot, "src", "Trackdub.App.Avalonia", "Resources");
+        for (int i = 0; i < args.Length; i++)
         {
-            sliceSize = requested;
+            if (args[i] == "--resources" && i + 1 < args.Length)
+            {
+                resourcesDir = Path.GetFullPath(args[++i]);
+            }
+            else if (int.TryParse(args[i], out int requested))
+            {
+                sliceSize = requested;
+            }
+            else
+            {
+                Console.Error.WriteLine("Usage: [sliceSize] [--resources <folder that holds App.resx>]");
+                return 1;
+            }
+        }
+
+        string masterResxPath = Path.Join(resourcesDir, "App.resx");
+        if (!File.Exists(masterResxPath))
+        {
+            Console.Error.WriteLine($"App.resx not found at {masterResxPath}. Pass --resources <folder that holds App.resx>.");
+            return 1;
         }
 
         Directory.CreateDirectory(OutputDir);
 
         Console.WriteLine("Trackdub localization MT pilot (Phi-4-mini -> Qwen2.5 cleanup)");
-        Console.WriteLine($"Master:   {MasterResxPath}");
+        Console.WriteLine($"Master:   {masterResxPath}");
         Console.WriteLine($"Output:   {OutputDir}");
         Console.WriteLine($"Locales:  {string.Join(", ", PilotLanguages)}");
 
-        List<ResxEntry> allEntries = ParseResx(MasterResxPath);
+        List<ResxEntry> allEntries = ParseResx(masterResxPath);
         List<TranslationGlossaryHint> glossaryHints = ParseGlossary(GlossaryPath);
         List<ResxEntry> slice = SelectRepresentativeSlice(allEntries, sliceSize, glossaryHints);
         Console.WriteLine($"Parsed:   {allEntries.Count} strings total, {slice.Count} selected for the pilot slice");
@@ -72,7 +92,7 @@ internal static class Program
         {
             Console.WriteLine();
             Console.WriteLine($"=== {lang} ===");
-            await RunLanguageAsync(lang, slice, glossaryHints, phiEngine, qwenEngine).ConfigureAwait(false);
+            await RunLanguageAsync(lang, resourcesDir, slice, glossaryHints, phiEngine, qwenEngine).ConfigureAwait(false);
         }
 
         Console.WriteLine();
@@ -84,6 +104,7 @@ internal static class Program
 
     private static async Task RunLanguageAsync(
         string lang,
+        string resourcesDir,
         List<ResxEntry> slice,
         List<TranslationGlossaryHint> glossaryHints,
         PhiGenAiTranslationEngine phiEngine,
@@ -119,7 +140,7 @@ internal static class Program
             .ConfigureAwait(false);
         Console.WriteLine($"[{lang}] Qwen2.5 done. Engine summary: {qwenEngine.LastExecutionSummary?.BootstrapDetail}");
 
-        Dictionary<string, string> baseline = LoadBaseline(lang);
+        Dictionary<string, string> baseline = LoadBaseline(resourcesDir, lang);
 
         var compareRows = new List<CompareRow>(slice.Count);
         for (int i = 0; i < slice.Count; i++)
@@ -183,14 +204,14 @@ internal static class Program
         return picked.Take(targetCount).ToList();
     }
 
-    private static Dictionary<string, string> LoadBaseline(string lang)
+    private static Dictionary<string, string> LoadBaseline(string resourcesDir, string lang)
     {
         string suffix = lang switch
         {
             "zh" => "zh-hans",
             _ => lang
         };
-        string path = Path.Join(RepoRoot, "src", "Trackdub.App.Avalonia", "Resources", $"App.{suffix}.resx");
+        string path = Path.Join(resourcesDir, $"App.{suffix}.resx");
         if (!File.Exists(path))
         {
             return new Dictionary<string, string>(StringComparer.Ordinal);
