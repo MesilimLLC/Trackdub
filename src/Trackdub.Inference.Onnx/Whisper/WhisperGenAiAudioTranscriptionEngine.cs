@@ -525,7 +525,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
 
     // Decoding is deterministic, so a retry with the penalty already applied repeats the same output.
     internal static bool ShouldRetryRepetitionLoop(string? text, SearchOverrides? overrides) =>
-        !(overrides?.RepetitionPenalty >= GenAiLoopRetryRepetitionPenalty)
+        overrides?.RepetitionPenalty < GenAiLoopRetryRepetitionPenalty
         && HasSevereRepetitionLoop(text);
 
     private RegionTranscription TranscribeRegion(
