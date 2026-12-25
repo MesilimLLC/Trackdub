@@ -187,10 +187,17 @@ public static partial class CompositionRoot
 #if WINDOWS
         services.TryAddSingleton<Trackdub.Contracts.Benchmarking.IProcessGpuMemoryReader, WindowsProcessGpuMemoryReader>();
 #else
-        // Linux reads NVML's per-process compute and graphics lists; a host without the NVIDIA
-        // driver gets an explicit unavailable reading from the same reader. Other platforms have
-        // no source.
-        if (OperatingSystem.IsLinux())
+        // Windows reads the PDH "GPU Process Memory" counter set (works on both net11.0 and
+        // net11.0-windows TFMs via pdh.dll); Linux reads NVML's per-process compute and graphics
+        // lists. Other platforms have no source.
+        if (OperatingSystem.IsWindows())
+        {
+            services.TryAddSingleton<Trackdub.Contracts.Benchmarking.IProcessGpuMemoryReader>(
+                static _ => OperatingSystem.IsWindows()
+                    ? new WindowsProcessGpuMemoryReader()
+                    : new UnavailableProcessGpuMemoryReader());
+        }
+        else if (OperatingSystem.IsLinux())
         {
             services.TryAddSingleton<Trackdub.Contracts.Benchmarking.IProcessGpuMemoryReader, LinuxProcessGpuMemoryReader>();
         }

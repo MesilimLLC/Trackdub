@@ -7,9 +7,12 @@ on:
     paths:
       - 'Dockerfile.benchmark-cpu'
       - 'Dockerfile.benchmark-cpu.dockerignore'
+      - 'Dockerfile.benchmark-cuda'
       - 'scripts/benchmark-kit/**'
       - 'src/Trackdub.Benchmarks/**'
       - 'src/Trackdub.Benchmarks.DevHost/**'
+      - 'src/Trackdub.Composition/CompositionRoot.HardwareRouting.cs'
+      - 'src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs'
       - 'src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs'
       - 'src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json'
       - 'Directory.Build.*'
@@ -21,9 +24,12 @@ on:
     paths:
       - 'Dockerfile.benchmark-cpu'
       - 'Dockerfile.benchmark-cpu.dockerignore'
+      - 'Dockerfile.benchmark-cuda'
       - 'scripts/benchmark-kit/**'
       - 'src/Trackdub.Benchmarks/**'
       - 'src/Trackdub.Benchmarks.DevHost/**'
+      - 'src/Trackdub.Composition/CompositionRoot.HardwareRouting.cs'
+      - 'src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs'
       - 'src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs'
       - 'src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json'
       - 'Directory.Build.*'
@@ -248,10 +254,78 @@ jobs:
             KIT_VERSION=${{ steps.ver.outputs.version }}
             GIT_REVISION=${{ github.sha }}
 
+  build-gpu-kits:
+    name: Build optional GPU kit (${{ matrix.rid }}-${{ matrix.flavor }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            flavor: winml
+            os: windows-latest
+          - rid: win-x64
+            flavor: cuda
+            os: windows-latest
+          - rid: linux-x64
+            flavor: cuda
+            os: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Determine kit version
+        id: ver
+        shell: pwsh
+        run: |
+          $short = "$env:GITHUB_SHA".Substring(0, 8)
+          $ver = if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $env:GITHUB_REF_NAME -replace '^benchmark-kit-v',''
+          } else {
+            "$(Get-Date -Format 'yyyyMMdd')-$short"
+          }
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Build Windows GPU kit
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/benchmark-kit/build-portable-kit.ps1 -Runtime "${{ matrix.rid }}" -Flavor "${{ matrix.flavor }}" -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Build Linux CUDA kit
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          ./scripts/benchmark-kit/build-portable-kit.sh "${{ matrix.rid }}" dist/benchmark-kit Release "${{ steps.ver.outputs.version }}" "${{ matrix.flavor }}"
+
+      - name: Assert clean working tree (no lockfile drift)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git status --porcelain)" ]]; then
+            echo "ERROR: Build modified tracked files!" >&2
+            git status --short >&2
+            exit 1
+          fi
+
+      - name: Upload GPU kit artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-kit-${{ matrix.rid }}-${{ matrix.flavor }}
+          path: dist/benchmark-kit/releases/*
+          if-no-files-found: error
+          retention-days: 30
+
   release:
     name: Publish GitHub Release (tagged)
     if: startsWith(github.ref, 'refs/tags/benchmark-kit-v')
-    needs: [verify-win-x64, verify-linux-x64, verify-linux-arm64, docker-cpu]
+    needs: [verify-win-x64, verify-linux-x64, verify-linux-arm64, docker-cpu, build-gpu-kits]
     runs-on: ubuntu-latest
     permissions:
       contents: write

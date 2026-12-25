@@ -116,7 +116,10 @@ function Publish-Kit([string]$Rid) {
                 if (-not (Test-Path $src)) { throw "Required CUDA ORT native missing: $src" }
                 Copy-Item -Path $src -Destination (Join-Path $outDir $f) -Force
             }
-            if (Test-Path (Join-Path $genAiPkgDir "onnxruntime-genai.dll")) {
+            if (Test-Path (Join-Path $genAiCudaPkgDir "onnxruntime-genai.dll")) {
+                Copy-Item -Path (Join-Path $genAiCudaPkgDir "onnxruntime-genai.dll") -Destination (Join-Path $outDir "onnxruntime-genai.dll") -Force
+            }
+            elseif (Test-Path (Join-Path $genAiPkgDir "onnxruntime-genai.dll")) {
                 Copy-Item -Path (Join-Path $genAiPkgDir "onnxruntime-genai.dll") -Destination (Join-Path $outDir "onnxruntime-genai.dll") -Force
             }
             if (Test-Path (Join-Path $genAiCudaPkgDir "onnxruntime-genai-cuda.dll")) {
@@ -133,7 +136,10 @@ function Publish-Kit([string]$Rid) {
                 if (-not (Test-Path $src)) { throw "Required CUDA ORT native missing: $src" }
                 Copy-Item -Path $src -Destination (Join-Path $outDir $f) -Force
             }
-            if (Test-Path (Join-Path $genAiPkgDir "libonnxruntime-genai.so")) {
+            if (Test-Path (Join-Path $genAiCudaPkgDir "libonnxruntime-genai.so")) {
+                Copy-Item -Path (Join-Path $genAiCudaPkgDir "libonnxruntime-genai.so") -Destination (Join-Path $outDir "libonnxruntime-genai.so") -Force
+            }
+            elseif (Test-Path (Join-Path $genAiPkgDir "libonnxruntime-genai.so")) {
                 Copy-Item -Path (Join-Path $genAiPkgDir "libonnxruntime-genai.so") -Destination (Join-Path $outDir "libonnxruntime-genai.so") -Force
             }
             if (Test-Path (Join-Path $genAiCudaPkgDir "libonnxruntime-genai-cuda.so")) {
@@ -209,21 +215,17 @@ function Publish-Kit([string]$Rid) {
     $metadataJson = $metadata | ConvertTo-Json -Depth 3
     $metadataPath = Join-Path $outDir "build-metadata.json"
     Set-Content -Path $metadataPath -Value $metadataJson -Encoding utf8
-    if ($Flavor -ne "cpu") {
-        Write-Host "Kit ready (local GPU flavor): $outDir"
-        return
-    }
-    Copy-Item -Path $metadataPath -Destination (Join-Path $ReleasesDir "trackdub-benchmark-kit-$Version-$Rid.metadata.json") -Force
+    Copy-Item -Path $metadataPath -Destination (Join-Path $ReleasesDir "trackdub-benchmark-kit-$Version-$Rid$flavorSuffix.metadata.json") -Force
 
     # Package versioned archive.
     if ($Rid -like "win-*") {
-        $archiveName = "trackdub-benchmark-kit-$Version-$Rid.zip"
+        $archiveName = "trackdub-benchmark-kit-$Version-$Rid$flavorSuffix.zip"
         $archivePath = Join-Path $ReleasesDir $archiveName
         if (Test-Path $archivePath) { Remove-Item $archivePath -Force }
         Compress-Archive -Path (Join-Path $outDir "*") -DestinationPath $archivePath -CompressionLevel Optimal
     }
     else {
-        $archiveName = "trackdub-benchmark-kit-$Version-$Rid.tar.gz"
+        $archiveName = "trackdub-benchmark-kit-$Version-$Rid$flavorSuffix.tar.gz"
         $archivePath = Join-Path $ReleasesDir $archiveName
         if (Test-Path $archivePath) { Remove-Item $archivePath -Force }
         tar -czf $archivePath -C $outDir .

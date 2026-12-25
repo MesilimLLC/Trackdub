@@ -56,41 +56,51 @@ Every added error is a classic `repetition_penalty = 1.2` artifact: once a commo
 
 All runs used the standalone portable kit (`win-x64-winml` for DirectML/TRT-RTX, `win-x64-cuda` for native CUDA) with strict actual-provider verification (`--provider` honored, zero silent CPU fallback). All `quick` runs use 1 cold + 3 warm repetitions (`p95Ms` is `null` per screening-evidence policy).
 
-> **Telemetry note:** On `net11.0-windows10.0.19041.0` (`win-x64-winml`), `peakGpuDedicatedBytes` is sampled directly via DXGI/PDH at 25 ms intervals. On `net11.0` (`win-x64-cuda`), DXGI/PDH GPU monitoring is not compiled in, so `peakGpuDedicatedBytes` is honestly serialized as `null` (`unavailableTelemetry` includes `processGpuDedicatedBytes`).
+> **Telemetry update:** `WindowsProcessGpuMemoryReader` (pure `pdh.dll` P/Invoke) is now registered on `net11.0` Windows as well as `net11.0-windows10.0.19041.0`, so **every** RTX 5070 CUDA, DirectML, and TensorRT-RTX JSON report records real sampled `peakGpuDedicatedBytes` at 25 ms intervals.
+>
+> **Apples-to-apples speedup rule:** Every speedup below compares **cold GPU vs cold CPU** or **warm GPU vs warm CPU** on the same Ryzen 7 5700X3D host. On `cosmonaut-full`, only a cold CPU baseline (`272,090 ms`) was retained (the 20+ minute 3-warm CPU run was stopped early to avoid blocking), so `cosmonaut-full` speedups compare **cold-to-cold** rather than warm-to-cold.
 
 ### `whisper-medium` (ONNX, FP32 — Quality-First Production Candidate)
 
-| Fixture | Provider (`req -> actual`) | Outcome | Cold (ms) | Warm Median (ms, n) | RTF | Speedup vs CPU | Peak RAM (MiB) | Peak GPU VRAM (MiB) | WER / CER |
+| Fixture | Provider (`req -> actual`) | Outcome | Cold (ms) | Warm Median (ms, n) | RTF | Speedup vs CPU (apples-to-apples) | Peak RAM (MiB) | Peak GPU VRAM (MiB) | WER / CER |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| `source.wav` (`en`, 6.3 s) | `cpu -> cpu` | Pass | 35,435.2 | n/a (0) | 5.592 | 1.00× | 7,285 | n/a | `0.0000` / `0.0000` |
+| `source.wav` (`en`, 6.3 s) | `cpu -> cpu` | Pass | 35,435.2 | n/a (0) | 5.592 | 1.00× cold | 7,285 | n/a | `0.0000` / `0.0000` |
 | `source.wav` (`en`, 6.3 s) | `directml -> none` | **OOM** (`0x8007000E`) | — | — | — | — | 5,874 | 6,789 | — |
 | `source.wav` (`en`, 6.3 s) | `trt-rtx -> tensorrt-rtx` | Pass | 175,697.6 | n/a (0) | 27.725 | 0.20× cold | 11,573 | 7,770 | `0.0000` / `0.0000` |
-| `source.wav` (`en`, 6.3 s) | `cuda -> cuda` | Pass | **10,280.7** | n/a (0) | **1.622** | **3.45× cold** | **5,166** | `null` | `0.0000` / `0.0000` |
+| `source.wav` (`en`, 6.3 s) | `cuda -> cuda` | Pass | **24,875.3** | n/a (0) | **3.925** | **1.42× cold** | 7,725 | **7,583.8** | `0.0000` / `0.0000` |
 | `multi-speaker-clip` (`es`, 24.5 s) | `cpu -> cpu` | Pass | 80,613.8 | 91,636.1 (3) | 3.742 | 1.00× | 7,849 | n/a | `0.0132` / `0.0115` |
 | `multi-speaker-clip` (`es`, 24.5 s) | `directml -> none` | **OOM** (`0x8007000E`) | — | — | — | — | 4,526 | 7,770 | — |
-| `multi-speaker-clip` (`es`, 24.5 s) | `trt-rtx -> tensorrt-rtx` | Pass | 139,739.7 | 27,376.3 (3) | 1.118 | 3.35× warm | 9,666 | 7,772 | `0.0132` / `0.0115` |
-| `multi-speaker-clip` (`es`, 24.5 s) | `cuda -> cuda` | Pass | **20,231.8** | **13,331.5 (3)** | **0.544** | **6.87× warm** | **7,264** | `null` | `0.0132` / `0.0115` |
-| `cosmonaut-full` (`es`, 101.1 s) | `cpu -> cpu` | Pass | 272,090.0 | n/a (0) | 2.691 | 1.00× | 7,884 | n/a | `0.0404` / `0.0184` |
+| `multi-speaker-clip` (`es`, 24.5 s) | `trt-rtx -> tensorrt-rtx` | Pass | 139,739.7 | 27,376.3 (3) | 1.118 | **3.35× warm** (0.58× cold) | 9,666 | 7,772 | `0.0132` / `0.0115` |
+| `multi-speaker-clip` (`es`, 24.5 s) | `cuda -> cuda` | Pass | **22,293.8** | **14,205.2 (3)** | **0.580** | **6.45× warm** (3.62× cold) | 8,017 | **7,583.8** | `0.0132` / `0.0115` |
+| `cosmonaut-full` (`es`, 101.1 s) | `cpu -> cpu` | Pass | 272,090.0 | n/a (0) | 2.691 | 1.00× cold | 7,884 | n/a | `0.0404` / `0.0184` |
 | `cosmonaut-full` (`es`, 101.1 s) | `directml -> none` | **OOM** (`0x8007000E`) | — | — | — | — | 3,970 | 7,760 | — |
-| `cosmonaut-full` (`es`, 101.1 s) | `trt-rtx -> tensorrt-rtx` | Pass | 192,294.2 | 109,798.5 (3) | 1.086 | 2.48× warm vs CPU cold | 10,440 | 7,772 | `0.0404` / `0.0184` |
-| `cosmonaut-full` (`es`, 101.1 s) | `cuda -> cuda` | Pass | **53,247.9** | **40,557.7 (3)** | **0.401** | **6.71× warm vs CPU cold** | **5,567** | `null` | `0.0404` / `0.0184` |
+| `cosmonaut-full` (`es`, 101.1 s) | `trt-rtx -> tensorrt-rtx` | Pass | 192,294.2 | 109,798.5 (3) | 1.086 | **1.42× cold** (warm CPU pending) | 10,440 | 7,772 | `0.0404` / `0.0184` |
+| `cosmonaut-full` (`es`, 101.1 s) | `cuda -> cuda` | Pass | **53,817.6** | 76,637.5 (3)* | 0.758 | **5.06× cold** (warm CPU pending) | 7,620 | **8,733.6** | `0.0404` / `0.0184` |
+
+*\*With real VRAM sampling enabled (`8,733.6 MiB` peak dedicated GPU memory on a 12,227 MiB desktop RTX 5070), `cosmonaut-full` warm CUDA runs showed VRAM pressure variability (`76.6 s` median vs `40.6 s` in an earlier run with more free desktop VRAM).*
 
 ### `whisper-tiny` (ONNX, FP32 — Smoke / Low-Resource Model)
 
-| Fixture | Provider (`req -> actual`) | Outcome | Cold (ms) | Warm Median (ms, n) | RTF | Speedup vs CPU | Peak RAM (MiB) | Peak GPU VRAM (MiB) | WER / CER |
+| Fixture | Provider (`req -> actual`) | Outcome | Cold (ms) | Warm Median (ms, n) | RTF | Speedup vs CPU (apples-to-apples) | Peak RAM (MiB) | Peak GPU VRAM (MiB) | WER / CER |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
-| `source.wav` (`en`, 6.3 s) | `cpu -> cpu` | Pass | 2,398.5 | n/a (0) | 0.378 | 1.00× | 524 | n/a | `0.1250` / `0.0500` |
+| `source.wav` (`en`, 6.3 s) | `cpu -> cpu` | Pass | 2,398.5 | n/a (0) | 0.378 | 1.00× cold | 524 | n/a | `0.1250` / `0.0500` |
 | `source.wav` (`en`, 6.3 s) | `directml -> dml` | Pass | 9,693.8 | n/a (0) | 1.530 | 0.25× cold | 583 | 499 | `0.1250` / `0.0500` |
 | `source.wav` (`en`, 6.3 s) | `trt-rtx -> none` | Failed (selected CPU) | — | — | — | — | 551 | 180 | — |
-| `source.wav` (`en`, 6.3 s) | `cuda -> cuda` | Pass | 4,578.0 | n/a (0) | 0.722 | 0.52× cold | 1,028 | `null` | `0.1250` / `0.0500` |
+| `source.wav` (`en`, 6.3 s) | `cuda -> cuda` | Pass | 9,075.3 | n/a (0) | 1.432 | 0.26× cold | 1,037 | **1,239.5** | `0.1250` / `0.0500` |
 | `multi-speaker-clip` (`es`, 24.5 s) | `cpu -> cpu` | Pass | 7,740.1 | 3,778.2 (3) | 0.154 | 1.00× | 741 | n/a | `0.3816` / `0.1517` |
 | `multi-speaker-clip` (`es`, 24.5 s) | `directml -> dml` | Pass | 15,542.0 | 8,667.2 (3) | 0.354 | 0.44× warm | 670 | 578 | `0.3816` / `0.1517` |
 | `multi-speaker-clip` (`es`, 24.5 s) | `trt-rtx -> tensorrt-rtx` | Pass | 26,156.8 | 3,180.2 (3) | 0.130 | 1.19× warm | 1,134 | 664 | `0.3816` / `0.1517` |
-| `multi-speaker-clip` (`es`, 24.5 s) | `cuda -> cuda` | Pass | **5,279.5** | **2,069.2 (3)** | **0.084** | **1.83× warm** | 1,084 | `null` | `0.3816` / `0.1517` |
+| `multi-speaker-clip` (`es`, 24.5 s) | `cuda -> cuda` | Pass | **6,349.7** | **2,150.6 (3)** | **0.088** | **1.76× warm** (1.22× cold) | 1,100 | **1,239.5** | `0.3816` / `0.1517` |
 | `cosmonaut-full` (`es`, 101.1 s) | `cpu -> cpu` | Pass | 17,665.7 | 15,726.8 (3) | 0.156 | 1.00× | 787 | n/a | `0.3872` / `0.1757` |
 | `cosmonaut-full` (`es`, 101.1 s) | `directml -> dml` | Pass | 45,637.7 | 34,224.7 (3) | 0.339 | 0.46× warm | 666 | 578 | `0.3872` / `0.1757` |
 | `cosmonaut-full` (`es`, 101.1 s) | `trt-rtx -> tensorrt-rtx` | Pass | 31,206.7 | 12,491.5 (3) | 0.124 | 1.26× warm | 975 | 664 | `0.3872` / `0.1757` |
-| `cosmonaut-full` (`es`, 101.1 s) | `cuda -> cuda` | Pass | **11,548.6** | **9,330.1 (3)** | **0.092** | **1.69× warm** | 1,128 | `null` | `0.3872` / `0.1757` |
+| `cosmonaut-full` (`es`, 101.1 s) | `cuda -> cuda` | Pass | **12,250.6** | **7,336.8 (3)** | **0.073** | **2.14× warm** (1.44× cold) | 1,140 | **1,307.5** | `0.3872` / `0.1757` |
+
+### Deferred to Higher-VRAM Hosts
+
+FP32 `whisper-large-v3` (ONNX `5.75 GiB` / GenAI `6.00 GiB` on disk, `10.9 GiB` peak CPU RAM at `beams=5` / `7.1 GiB` at `beams=1`) and any other model exports exceeding the local RTX 5070's 12 GB VRAM budget are intentionally deferred to **NVIDIA L4 (24 GB)** and larger-VRAM hosts. See also:
+- [`investigation-genai-cuda-windows-crash.md`](investigation-genai-cuda-windows-crash.md) — `whisper-*-genai` remains **Incompatible** on Windows native CUDA (`0xC0000005` host access violation).
+- [`trt-rtx-verification.md`](trt-rtx-verification.md) — 3-tier verification of TensorRT-RTX (`winml analyze` static diagnostics kept strictly separate from real-inference execution compatibility).
 
 ### Policy & Family-Restriction Evidence (Honest Failures Preserved)
 

@@ -146,9 +146,16 @@ public static class HeadlessCompositionRoot
         // preparing rather than inside a measured stage.
         services.TryAddSingleton<IProcessGpuMemoryReader>(static _ => new WindowsProcessGpuMemoryReader());
 #else
-        // No DXGI on this platform: telemetry records an explicit unavailable reading, and the
-        // shared pool keeps accounting for its own reservations only.
+        // No DXGI on this platform: available adapter VRAM records an explicit unavailable reading,
+        // while Windows net11.0 still reads per-process dedicated GPU memory via PDH counters.
         services.TryAddSingleton<IAvailableVramReader, UnavailableAvailableVramReader>();
+        if (OperatingSystem.IsWindows())
+        {
+            services.TryAddSingleton<IProcessGpuMemoryReader>(
+                static _ => OperatingSystem.IsWindows()
+                    ? new WindowsProcessGpuMemoryReader()
+                    : new UnavailableProcessGpuMemoryReader());
+        }
 #endif
         // IProcessGpuMemoryReader itself is registered by the core AddTrackdub() path, so the
         // desktop and headless hosts share one registration; the headless session factory binds
