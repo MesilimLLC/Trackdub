@@ -32,7 +32,7 @@ internal static class Program
         string resourcesDir = Path.Join(RepoRoot, "src", "Trackdub.App.Avalonia", "Resources");
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--resources" && i + 1 < args.Length)
+            if (args[i] == "--resources" && i + 1 < args.Length && !string.IsNullOrWhiteSpace(args[i + 1]))
             {
                 resourcesDir = Path.GetFullPath(args[++i]);
             }
