@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAQGVF4XJ4KSDJWE2RSHHY6C",
   "strategy": "manual-commit",
   "branch": "claude/mystifying-mayer-236881",
-  "checkpoints_count": 35,
+  "checkpoints_count": 43,
   "files_touched": null,
   "sessions": [
     {
@@ -12,18 +12,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 52,
+    "cache_creation_tokens": 706881,
+    "cache_read_tokens": 7812451,
+    "output_tokens": 12323,
+    "api_call_count": 26
+  },
   "redaction": {
-    "replacements": 1859,
+    "replacements": 2015,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 14,
       "credentialed_uri": 0,
-      "entropy": 2079,
-      "key_context": 31,
+      "entropy": 2247,
+      "key_context": 59,
       "provider_token": 0,
       "shell_stdin": 0
     }
