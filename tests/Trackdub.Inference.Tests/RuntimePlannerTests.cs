@@ -2037,6 +2037,11 @@ public sealed partial class RuntimePlannerTests
     [InlineData("windows", ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, true, ExecutionProviderKind.DirectMl, ExecutionProviderKind.DirectMl)]
     [InlineData("windows", ExecutionProviderKind.Qnn, ExecutionProviderKind.DirectMl, true, null, ExecutionProviderKind.Qnn)]
     [InlineData("linux", ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, true, null, ExecutionProviderKind.Cuda)]
+    [InlineData("linux", ExecutionProviderKind.Cuda, ExecutionProviderKind.Migraphx, true, null, ExecutionProviderKind.Cuda)]
+    [InlineData("linux", ExecutionProviderKind.TensorRt, ExecutionProviderKind.Migraphx, true, null, ExecutionProviderKind.TensorRt)]
+    [InlineData("linux", ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.Migraphx, true, null, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("linux", ExecutionProviderKind.Migraphx, ExecutionProviderKind.Cpu, true, null, ExecutionProviderKind.Migraphx)]
+    [InlineData("linux", ExecutionProviderKind.Migraphx, ExecutionProviderKind.Cuda, true, ExecutionProviderKind.Migraphx, ExecutionProviderKind.Migraphx)]
     public async Task PlanAsync_CurrentBundledOverlapRescueSepformerCached_RanksProviders(
         string operatingSystem,
         ExecutionProviderKind first,

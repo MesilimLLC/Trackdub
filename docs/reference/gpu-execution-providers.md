@@ -95,6 +95,10 @@ on AMD hardware; on a host without ROCm, registration fails with
 `libmigraphx_c.so.3: cannot open shared object file`, which is why the runtime is
 checked first.
 
+Discovery probes MIGraphX whenever an AMD GPU is present, including beside an NVIDIA
+card that names the hardware profile. TensorRT and CUDA rank ahead of MIGraphX, so such a
+host uses the AMD GPU automatically only where neither NVIDIA route serves the model.
+
 ### TensorRT RTX on Linux
 
 `ExecutionProviderKind.TensorRTRtx` on Linux runs on NVIDIA's EP ABI plugin
@@ -237,8 +241,8 @@ TensorRT RTX (EP ABI plugin) → DirectML → CPU
 ```
 
 More precisely, `Milestone5PlanningPolicy.OnnxProvidersThisMilestone` orders
-all ONNX Runtime providers (`TensorRTRtx → AmdGpu → Migraphx → OpenVinoCatalog → Qnn → VitisAi →
-TensorRt → Cuda → OpenVino → CoreMl → DirectMl → Dnnl → Cpu`), and each stage intersects
+all ONNX Runtime providers (`TensorRTRtx → AmdGpu → OpenVinoCatalog → Qnn → VitisAi →
+TensorRt → Cuda → Migraphx → OpenVino → CoreMl → DirectMl → Dnnl → Cpu`), and each stage intersects
 that with its own allow-list. The planner picks the first provider that is
 discovered **and** passes the per-model smoke test; smoke failure falls through
 to the next provider. Provider registration alone never counts as readiness.

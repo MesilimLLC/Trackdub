@@ -9,7 +9,7 @@ Runtime planning: manifest-driven provider selection, smoke-test gating, and sta
 - `RuntimePlanner` and `RuntimePlanFactory` live here.
 - `Milestone5PlanningPolicy.OnnxProvidersThisMilestone` defines the **global** probe order when a stage allows multiple providers:
 
-  `TensorRTRtx` -> `Migraphx` -> `OpenVinoCatalog` -> `Qnn` -> `VitisAi` -> `TensorRt` -> `Cuda` -> `OpenVino` -> `DirectMl` -> `Cpu`
+  `TensorRTRtx` -> `OpenVinoCatalog` -> `Qnn` -> `VitisAi` -> `TensorRt` -> `Cuda` -> `Migraphx` -> `OpenVino` -> `DirectMl` -> `Cpu`
 
   Vulkan is outside that order: it is not an ONNX Runtime provider and only the `sam-audio-vulkan` engine family lists it.
 
