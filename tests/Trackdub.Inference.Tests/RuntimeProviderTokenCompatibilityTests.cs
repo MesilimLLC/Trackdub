@@ -118,12 +118,12 @@ public sealed class RuntimeProviderTokenCompatibilityTests
         [
             ExecutionProviderKind.TensorRTRtx,
             ExecutionProviderKind.AmdGpu,
-            ExecutionProviderKind.Migraphx,
             ExecutionProviderKind.OpenVinoCatalog,
             ExecutionProviderKind.Qnn,
             ExecutionProviderKind.VitisAi,
             ExecutionProviderKind.TensorRt,
             ExecutionProviderKind.Cuda,
+            ExecutionProviderKind.Migraphx,
             ExecutionProviderKind.OpenVino,
             ExecutionProviderKind.CoreMl,
             ExecutionProviderKind.DirectMl,

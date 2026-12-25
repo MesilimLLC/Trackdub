@@ -65,6 +65,36 @@ public sealed class OnnxExecutionProviderDiscoveryTests
         Assert.True(availabilities.Single(a => a.Provider == ExecutionProviderKind.Cuda).IsAvailable);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DiscoverAsync_LinuxProfileNamingOnlyTheNvidiaCard_ProbesMigraphxWhenAnAmdGpuIsPresent(bool amdGpuPresent)
+    {
+        var migraphxProbe = new StubMigraphxReadinessProbe(isReady: true);
+        var discovery = new OnnxExecutionProviderDiscovery(
+            new StubOpenVinoProvider(false),
+            new StubLinuxNativeGpuRuntimeProbe(
+                nvidiaDriverLoaded: true,
+                nativeTensorRtAvailable: false,
+                amdGpuPresent: amdGpuPresent),
+            new StubNativeCudaTensorRtWindowsPolicy(allowed: false),
+            migraphxProbe,
+            new StubDnnlReadinessProbe(isReady: false),
+            new StubTensorRtRtxReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            linuxOpenVinoCatalog: new StubLinuxOpenVinoCatalog(ready: false));
+
+        IReadOnlyList<ExecutionProviderAvailability> availabilities = await discovery.DiscoverAsync(
+            new HardwareProfile("linux", "x64", HasGpu: true, GpuDescription: "NVIDIA GeForce RTX 4090"),
+            CancellationToken.None);
+
+        Assert.Equal(amdGpuPresent, availabilities.Single(a => a.Provider == ExecutionProviderKind.Migraphx).IsAvailable);
+        Assert.Equal(amdGpuPresent ? 1 : 0, migraphxProbe.CallCount);
+        Assert.True(availabilities.Single(a => a.Provider == ExecutionProviderKind.Cuda).IsAvailable);
+    }
+
     [Fact]
     public async Task DiscoverAsync_LinuxWithNvidiaDriverButUnusableCudaProvider_ReportsCudaUnavailable()
     {
@@ -396,20 +426,25 @@ public sealed class OnnxExecutionProviderDiscoveryTests
             Task.FromResult(allowed);
     }
 
-    private sealed class StubMigraphxReadinessProbe : IMigraphxReadinessProbe
+    private sealed class StubMigraphxReadinessProbe(bool isReady = false) : IMigraphxReadinessProbe
     {
+        public int CallCount { get; private set; }
+
         public Task<MigraphxReadinessReport> ProbeAsync(
             bool allowProviderDownloads,
             CancellationToken cancellationToken = default,
-            IProgress<double>? progress = null) =>
-            Task.FromResult(new MigraphxReadinessReport(
+            IProgress<double>? progress = null)
+        {
+            CallCount++;
+            return Task.FromResult(new MigraphxReadinessReport(
                 ProviderId: string.Empty,
                 MigraphxPlatformRoute.None,
-                MigraphxReadinessBlocker.PlatformUnsupported,
-                IsHardwareEligible: false,
-                IsOrtProviderListed: false,
-                IsRegisteredWithOrt: false,
-                Detail: "MIGraphX not part of this test."));
+                isReady ? MigraphxReadinessBlocker.None : MigraphxReadinessBlocker.PlatformUnsupported,
+                IsHardwareEligible: isReady,
+                IsOrtProviderListed: isReady,
+                IsRegisteredWithOrt: isReady,
+                Detail: "MIGraphX fake."));
+        }
     }
 
     private sealed class StubTensorRtRtxReadinessProbe : ITensorRtRtxReadinessProbe

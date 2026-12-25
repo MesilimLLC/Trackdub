@@ -153,6 +153,7 @@ Rejected because Trackdub is local-first and should not require a separate datab
 - Supersedes in part: [ADR-0001](ADR-0001-winui3-windows-ml.md) (DirectML-as-baseline wording only)
 - Decision update (2026-12-17): **Windows AMD route is now `AMDGPUExecutionProvider`** via the Windows ML catalog (Windows 11 24H2+, Adrenalin 24.12.1+, Windows ML 2.5.96+). `AMDGPU` is added to `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` and `ExecutionProviderProbeOrder.Global`; `RuntimePlanFactory` orders it ahead of DirectML on Windows AMD hardware. Windows `MIGraphX` is now an **explicit legacy pin only** and remains the automatic AMD route on Linux only. Neither is in any GenAI provider family. `AMDGPU` has its own license family (`AmdGpu`, `AmdGpuLicenseAccepted`); hardware validation on Radeon hardware is pending until evidence is recorded.
 - Decision update (2026-12-24): **TensorRT RTX has one route, the pinned EP ABI plugin**, on Windows and Linux and never through the Windows ML catalog. WSL2 is the one exception to the pinned build. See Decision item 2.
+- Decision update (2026-12-25): **MIGraphX ranks behind native TensorRT and CUDA.** A Linux host with an NVIDIA card can also expose an AMD GPU, often an integrated one. See Decision item 3.
 
 ## Context
 
@@ -172,7 +173,7 @@ On Windows, Trackdub treats **Windows ML as the ONNX integration surface**, not 
    - **One pinned plugin, never the Windows ML catalog.** Each Trackdub build pins one EP ABI plugin version (`TensorRtRtxProviderConstants`). Windows installs NVIDIA's bundle listed in `runtime/trt-rtx-ep.manifest.json`; Linux installs the wheel that `LinML.Catalog` pins. A managed bundle of another version is not loaded, even when it is complete. A directory the user chose outside the managed install root is still honored.
    - **WSL2 exception.** The stock plugin exposes no device on WSL2. When LinML's patched build is vendored (release `ep-trt-rtx-wsl2-0.4.0-wsl2p2`, named for an older plugin version than the pin), Trackdub registers that instead. It links the stock plugin's libraries, and Trackdub never downloads it.
 
-3. **Preferred acceleration** — Where a model and stage allow it, prefer **TensorRT RTX plugin** or certified catalog execution providers before generic GPU fallback. Global milestone probe order in `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` reflects this: TensorRT RTX → AMDGPU (Windows AMD auto route) → MIGraphX (Linux auto route; explicit legacy pin on Windows) → native TensorRT/CUDA (Linux or advanced Windows) → DirectML → CPU.
+3. **Preferred acceleration** — Where a model and stage allow it, prefer **TensorRT RTX plugin** or certified catalog execution providers before generic GPU fallback. Global milestone probe order in `Milestone5PlanningPolicy.SupportedProvidersThisMilestone` reflects this: TensorRT RTX → AMDGPU (Windows AMD auto route) → native TensorRT/CUDA (Linux or advanced Windows) → MIGraphX (Linux auto route; explicit legacy pin on Windows) → DirectML → CPU.
 
 4. **DirectML as legacy GPU fallback** — `ExecutionProviderKind.DirectMl` uses the Windows ML **packaged DirectML route** (`WindowsMlProviderRegistrationRoute.PackagedDirectMl`). It is a supported compatibility fallback when catalog/plugin/vendor EPs are unavailable or fail smoke tests—not the primary forward acceleration strategy.
 
