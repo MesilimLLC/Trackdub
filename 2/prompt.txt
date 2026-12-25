@@ -1,0 +1,15 @@
+Background (from the session that started this one):
+Found while fixing review comments on PR 866 (Linux GPU numbering by PCI address). That PR fixed the fallback vendor name used when NVML names no device; the NVML-named case predates it and was left out of scope. Not tested on real mixed-GPU hardware.
+
+Task:
+In MesilimLLC/Trackdub, a Linux host with both an AMD GPU and an NVIDIA GPU that NVML can name reports MIGraphX as unavailable without probing the AMD card.
+
+Cause: `src/Trackdub.Inference.Onnx/Runtime/Planning/MachineHardwareProfileProvider.cs` replaces `GpuDescription` with the NVML device name and leaves `HardwareProfile.Devices` unset. `ResolveMigraphxAvailabilityAsync` in `OnnxExecutionProviderDiscovery.cs` only probes on Linux when `MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu` sees AMD in the description or devices.
+
+Likely fix: give discovery an AMD signal independent of the primary GPU name, for example mirroring the `_linuxRuntimeProbe.IsNvidiaDriverLoaded()` line with `ILinuxRuntimeProbe.IsAmdGpuPresent()` from `LinuxNativeGpuRuntimeProbe.cs`. Read that method first and check it does not move MIGraphX ahead of CUDA or TensorRT in provider ordering. Also check whether `RuntimeSelectionService` (`DeviceDetected` for MIGraphX) needs the same signal.
+
+PR 866 changes `LinuxPciDeviceScanner.DetectPrimaryVendorName`; branch from `origin/main` and check whether it has merged.
+
+Done = an open PR with a discovery test for an NVML-named NVIDIA card plus an AMD GPU.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_89e5cff7-bed8-464e-9149-1b07af455323
