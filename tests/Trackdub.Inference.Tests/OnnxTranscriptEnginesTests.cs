@@ -249,6 +249,92 @@ public sealed class OnnxTranscriptEnginesTests
         Assert.Equal(expectedDegenerate, WhisperGenAiAudioTranscriptionEngine.IsDegenerateTranscriptText(text));
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("The train leaves at noon. Please bring the blue bag. We will meet near the station.", false)]
+    [InlineData("se lo cuenta a un amigo, y este a otro amigo que también lo apoya, y a otro, y a otro, hasta que un montón de gente lo hace posible.", false)]
+    [InlineData("el el el el el el", true)]
+    [InlineData("las que las que las que las que", true)]
+    [InlineData("one two three one two three one two three one two three", true)]
+    [InlineData("谢谢谢谢谢谢谢谢谢谢谢谢", true)]
+    [InlineData("今天天气很好我们去公园散步", false)]
+    [InlineData("那个那个那个那个", true)]
+    [InlineData("The city has 1000000 people.", false)]
+    [InlineData("hahahaha, that was funny", false)]
+    [InlineData("jajajaja, qué risa", false)]
+    [InlineData("Nooooooo!", false)]
+    [InlineData("公司收入是1000000元", false)]
+    public void WhisperGenAiAudioTranscriptionEngine_HasSevereRepetitionLoop(
+        string? text,
+        bool expectedLoop)
+    {
+        Assert.Equal(expectedLoop, WhisperGenAiAudioTranscriptionEngine.HasSevereRepetitionLoop(text));
+    }
+
+    [Theory]
+    [InlineData("[]", 448d)]
+    [InlineData("{\"search\": null}", 448d)]
+    [InlineData("{\"search\": \"invalid\"}", 448d)]
+    [InlineData("{\"search\": {\"max_length\": 256}}", 256d)]
+    [InlineData("{\"search\": {\"max_length\": null}}", 448d)]
+    [InlineData("{\"search\": {\"max_length\": \"256\"}}", 448d)]
+    public async Task WhisperGenAiAudioTranscriptionEngine_ReadConfigMaxLengthAsync_HandlesUnexpectedJson(
+        string json,
+        double expectedMaxLength)
+    {
+        string tempDir = Path.Join(Path.GetTempPath(), $"trackdub-genai-cfg-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Join(tempDir, "genai_config.json"), json);
+            double actual = await WhisperGenAiAudioTranscriptionEngine.ReadConfigMaxLengthAsync(tempDir);
+            Assert.Equal(expectedMaxLength, actual);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("openai/whisper-tiny", true)]
+    [InlineData("openai/whisper-base", true)]
+    [InlineData("OpenAI/Whisper-Tiny", true)]
+    [InlineData("openai/whisper-small", false)]
+    [InlineData("openai/whisper-medium", false)]
+    [InlineData("openai/whisper-large-v3", false)]
+    [InlineData("someone/whisper-custom", false)]
+    [InlineData(null, false)]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolvesSearchOverridesPerModelSize(
+        string? modelId,
+        bool expectsOverrides)
+    {
+        WhisperGenAiAudioTranscriptionEngine.SearchOverrides? overrides =
+            WhisperGenAiAudioTranscriptionEngine.ResolveSearchOverrides(modelId);
+
+        Assert.Equal(
+            expectsOverrides ? new WhisperGenAiAudioTranscriptionEngine.SearchOverrides(5d, 1.2d) : null,
+            overrides);
+    }
+
+    [Theory]
+    [InlineData("openai/whisper-tiny", "el el el el el el", false)]
+    [InlineData("openai/whisper-base", "el el el el el el", false)]
+    [InlineData("openai/whisper-small", "el el el el el el", true)]
+    [InlineData("openai/whisper-small", "hello world", false)]
+    public void WhisperGenAiAudioTranscriptionEngine_RetriesLoopsOnlyWhenThePenaltyWasNotAlreadyApplied(
+        string modelId,
+        string text,
+        bool expectedRetry)
+    {
+        Assert.Equal(
+            expectedRetry,
+            WhisperGenAiAudioTranscriptionEngine.ShouldRetryRepetitionLoop(
+                text,
+                WhisperGenAiAudioTranscriptionEngine.ResolveSearchOverrides(modelId)));
+    }
+
 #if WINDOWS
     [Fact]
     public void WhisperGenAiAudioTranscriptionEngine_CleansSpecialTokensAndInfersLanguage()
@@ -294,8 +380,15 @@ public sealed class OnnxTranscriptEnginesTests
     }
 
     [Theory]
+    [InlineData("en", "<|startoftranscript|><|en|><|transcribe|><|notimestamps|>")]
     [InlineData("es", "<|startoftranscript|><|es|><|transcribe|><|notimestamps|>")]
     [InlineData("ES", "<|startoftranscript|><|es|><|transcribe|><|notimestamps|>")]
+    [InlineData("fr", "<|startoftranscript|><|fr|><|transcribe|><|notimestamps|>")]
+    [InlineData("de", "<|startoftranscript|><|de|><|transcribe|><|notimestamps|>")]
+    [InlineData("ja", "<|startoftranscript|><|ja|><|transcribe|><|notimestamps|>")]
+    [InlineData("zh", "<|startoftranscript|><|zh|><|transcribe|><|notimestamps|>")]
+    [InlineData("pt", "<|startoftranscript|><|pt|><|transcribe|><|notimestamps|>")]
+    [InlineData("ar", "<|startoftranscript|><|ar|><|transcribe|><|notimestamps|>")]
     [InlineData(null, "<|startoftranscript|><|transcribe|><|notimestamps|>")]
     [InlineData("", "<|startoftranscript|><|transcribe|><|notimestamps|>")]
     public void WhisperGenAiAudioTranscriptionEngine_BuildsSourceLanguageTranscriptionPrompt(
