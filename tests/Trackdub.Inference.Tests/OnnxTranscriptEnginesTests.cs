@@ -249,6 +249,21 @@ public sealed class OnnxTranscriptEnginesTests
         Assert.Equal(expectedDegenerate, WhisperGenAiAudioTranscriptionEngine.IsDegenerateTranscriptText(text));
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("The train leaves at noon. Please bring the blue bag. We will meet near the station.", false)]
+    [InlineData("se lo cuenta a un amigo, y este a otro amigo que también lo apoya, y a otro, y a otro, hasta que un montón de gente lo hace posible.", false)]
+    [InlineData("el el el el el el", true)]
+    [InlineData("las que las que las que las que", true)]
+    [InlineData("one two three one two three one two three one two three", true)]
+    public void WhisperGenAiAudioTranscriptionEngine_HasSevereRepetitionLoop(
+        string? text,
+        bool expectedLoop)
+    {
+        Assert.Equal(expectedLoop, WhisperGenAiAudioTranscriptionEngine.HasSevereRepetitionLoop(text));
+    }
+
 #if WINDOWS
     [Fact]
     public void WhisperGenAiAudioTranscriptionEngine_CleansSpecialTokensAndInfersLanguage()
@@ -294,8 +309,15 @@ public sealed class OnnxTranscriptEnginesTests
     }
 
     [Theory]
+    [InlineData("en", "<|startoftranscript|><|en|><|transcribe|><|notimestamps|>")]
     [InlineData("es", "<|startoftranscript|><|es|><|transcribe|><|notimestamps|>")]
     [InlineData("ES", "<|startoftranscript|><|es|><|transcribe|><|notimestamps|>")]
+    [InlineData("fr", "<|startoftranscript|><|fr|><|transcribe|><|notimestamps|>")]
+    [InlineData("de", "<|startoftranscript|><|de|><|transcribe|><|notimestamps|>")]
+    [InlineData("ja", "<|startoftranscript|><|ja|><|transcribe|><|notimestamps|>")]
+    [InlineData("zh", "<|startoftranscript|><|zh|><|transcribe|><|notimestamps|>")]
+    [InlineData("pt", "<|startoftranscript|><|pt|><|transcribe|><|notimestamps|>")]
+    [InlineData("ar", "<|startoftranscript|><|ar|><|transcribe|><|notimestamps|>")]
     [InlineData(null, "<|startoftranscript|><|transcribe|><|notimestamps|>")]
     [InlineData("", "<|startoftranscript|><|transcribe|><|notimestamps|>")]
     public void WhisperGenAiAudioTranscriptionEngine_BuildsSourceLanguageTranscriptionPrompt(
