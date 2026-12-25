@@ -43,7 +43,7 @@ Linux / macOS (`linux-x64`, `linux-arm64`, `osx-arm64`, `win-x64`, `win-arm64`):
 
 CI workflow: [`.github/workflows/portable-benchmark-kit.yml`](../../.github/workflows/portable-benchmark-kit.yml) builds all four RIDs (`win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`), asserts zero lockfile drift, verifies downloaded artifacts on clean runners with no checkout or .NET SDK, builds and smoke-tests the multi-arch CPU Docker image (`ghcr.io/mesilimllc/trackdub-bench-cpu`), and publishes GitHub Releases for `benchmark-kit-v*` tags.
 
-Linux CPU container:
+Linux CPU container (`linux/amd64`, `linux/arm64`):
 
 ```bash
 docker build -f Dockerfile.benchmark-cpu -t trackdub-bench-cpu:local .
@@ -58,6 +58,31 @@ docker run --rm -v /path/to/models:/data/models -v /path/to/out:/work/output \
   --quality-eval-set /opt/trackdub-fixtures/eval-manifest.json \
   --model-cache-directory /data/models
 ```
+
+Optional GPU benchmark kits (published alongside the permanent CPU kits on tagged releases):
+- `win-x64-winml` — Windows ML / DirectML / TensorRT-RTX (`-Flavor winml`)
+- `win-x64-cuda` — Windows native CUDA ORT 1.32 (`-Flavor cuda`, requires `--allow-native-cuda-windows`)
+- `linux-x64-cuda` — Linux native CUDA 13 + ORT 1.32 (`./scripts/benchmark-kit/build-portable-kit.sh linux-x64 dist/benchmark-kit Release "" cuda`), ready for **NVIDIA L4**, Brev, AWS, GCP, and Daytona hosts.
+
+Linux CUDA container (`linux/amd64`, CUDA 13 + cuDNN 9):
+
+```bash
+docker build -f Dockerfile.benchmark-cuda -t trackdub-bench-cuda:local .
+docker run --rm --gpus all -v /path/to/models:/data/models -v /path/to/out:/work/output \
+  trackdub-bench-cuda:local \
+  asr-bench /opt/trackdub-fixtures/source.wav \
+  --output /work/output \
+  --model whisper-medium \
+  --provider cuda \
+  --profile quick \
+  --sha256 16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7 \
+  --quality-eval-set /opt/trackdub-fixtures/eval-manifest.json \
+  --model-cache-directory /data/models \
+  --acquire \
+  --timeout-seconds 1800
+```
+
+The image ships no model weights. `--acquire` downloads them into the mounted cache, and the longer timeout leaves room for that download.
 
 ## Running Without a Checkout
 
