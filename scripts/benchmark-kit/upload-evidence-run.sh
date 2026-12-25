@@ -107,12 +107,12 @@ azcopy copy "${RUN_DIR}/*" "${DEST_BASE}/?${SAS_TOKEN}" \
   --recursive \
   --overwrite=false \
   --put-md5 \
-  --check-length=true \
+  --check-length=true </dev/null \
   --include-pattern="*.json;SHA256SUMS.txt"
 
 VERIFY_DIR="$(mktemp -d)"
 trap 'rm -rf "$VERIFY_DIR"' EXIT
-azcopy copy "${DEST_BASE}/*?${SAS_TOKEN}" "${VERIFY_DIR}/" --recursive --check-length=true
+azcopy copy "${DEST_BASE}/*?${SAS_TOKEN}" "${VERIFY_DIR}/" --recursive --check-length=true </dev/null
 (
   cd "$VERIFY_DIR"
   sha256sum -c SHA256SUMS.txt

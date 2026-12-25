@@ -168,7 +168,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         int droppedDegenerateChunks = 0;
         int repetitionLoopRetries = 0;
         int collapsedLoopChunks = 0;
-        int discardedLoopChunks = 0;
         double transcriptionMaxLength = Math.Min(
             GenAiMaxLength,
             await ReadConfigMaxLengthAsync(modelRootPath, cancellationToken).ConfigureAwait(false));
@@ -212,7 +211,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 droppedDegenerateChunks += transcription.DroppedDegenerateChunks;
                 repetitionLoopRetries += transcription.RepetitionLoopRetries;
                 collapsedLoopChunks += transcription.CollapsedLoopChunks;
-                discardedLoopChunks += transcription.DiscardedLoopChunks;
 
                 if (IsDegenerateTranscriptText(transcription.Text))
                 {
@@ -235,7 +233,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 $"ONNX Runtime GenAI native generator loop (num_beams={applied.BeamCount:F0}, repetition_penalty={applied.RepetitionPenalty:F1}).")
             : "ONNX Runtime GenAI native generator loop (model genai_config.json decoding defaults).";
         bootstrapDetail += FormatChunkRecoveryNotes(
-            repetitionLoopRetries, collapsedLoopChunks, discardedLoopChunks, droppedDegenerateChunks);
+            repetitionLoopRetries, collapsedLoopChunks, droppedDegenerateChunks);
 
         LastExecutionSummary = CreateExecutionSummary(plan, bootstrapDetail);
         return segments;
@@ -244,7 +242,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
     internal static string FormatChunkRecoveryNotes(
         int repetitionLoopRetries,
         int collapsedLoopChunks,
-        int discardedLoopChunks,
         int droppedDegenerateChunks)
     {
         var notes = new System.Text.StringBuilder();
@@ -258,12 +255,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         {
             notes.Append(CultureInfo.InvariantCulture,
                 $" Shortened a runaway repetition loop in {collapsedLoopChunks} chunk(s).");
-        }
-
-        if (discardedLoopChunks > 0)
-        {
-            notes.Append(CultureInfo.InvariantCulture,
-                $" Discarded {discardedLoopChunks} chunk(s) that held little or nothing besides a runaway repetition loop.");
         }
 
         if (droppedDegenerateChunks > 0)
@@ -420,7 +411,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         RetryAccepted,
         Kept,
         Collapsed,
-        Discarded,
     }
 
     internal readonly record struct RepetitionLoopResolution(
@@ -453,14 +443,12 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             return new RepetitionLoopResolution(initialText, UsesRetry: false, RepetitionLoopOutcome.Kept);
         }
 
-        if (hasRetry && TryShortenRunaway(retriedText, chunkDurationSeconds, out string shortened))
-        {
-            return new RepetitionLoopResolution(shortened, UsesRetry: true, RepetitionLoopOutcome.Collapsed);
-        }
-
-        return TryShortenRunaway(initialText, chunkDurationSeconds, out shortened)
-            ? new RepetitionLoopResolution(shortened, UsesRetry: false, RepetitionLoopOutcome.Collapsed)
-            : new RepetitionLoopResolution(string.Empty, hasRetry, RepetitionLoopOutcome.Discarded);
+        // A runaway is shortened, never emptied: a long chant or laugh looks the same as one.
+        bool retryHasSpeech = TryShortenRunaway(retriedText, chunkDurationSeconds, out string shortenedRetry);
+        bool initialHasSpeech = TryShortenRunaway(initialText, chunkDurationSeconds, out string shortenedInitial);
+        return hasRetry && (retryHasSpeech || !initialHasSpeech)
+            ? new RepetitionLoopResolution(shortenedRetry, UsesRetry: true, RepetitionLoopOutcome.Collapsed)
+            : new RepetitionLoopResolution(shortenedInitial, UsesRetry: false, RepetitionLoopOutcome.Collapsed);
     }
 
     private static bool IsPlausibleSpeech(string text, double chunkDurationSeconds) =>
@@ -474,7 +462,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         Math.Max(MinPlausibleLoopRepeatLimit, MaxPlausibleLoopRepeatsPerSecond * chunkDurationSeconds);
 
     // Shortens only the loops over the repeat limit, and every loop when that still leaves more
-    // than could have been spoken. False when too little remains besides the shortened loops.
+    // than could have been spoken. True when there is speech besides the shortened loops.
     private static bool TryShortenRunaway(string text, double chunkDurationSeconds, out string shortened)
     {
         double repeatsAbove = MaxPlausibleRepeats(chunkDurationSeconds);
@@ -725,7 +713,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         int droppedDegenerateChunks = 0;
         int repetitionLoopRetries = 0;
         int collapsedLoopChunks = 0;
-        int discardedLoopChunks = 0;
 
         for (double chunkStartSeconds = startSeconds;
              chunkStartSeconds < endSeconds;
@@ -754,7 +741,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 cancellationToken);
             string decodedText = processor.Decode(transcriptionTokens);
             string cleanedText = CleanDecodedText(decodedText);
-            bool discardedLoop = false;
 
             if (ShouldRetryRepetitionLoop(cleanedText, searchOverrides))
             {
@@ -779,7 +765,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 }
 
                 cleanedText = resolution.Text;
-                discardedLoop = resolution.Outcome == RepetitionLoopOutcome.Discarded;
                 if (resolution.Outcome == RepetitionLoopOutcome.Collapsed)
                 {
                     collapsedLoopChunks++;
@@ -790,11 +775,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 ?? InferLanguageFromTokenIds(transcriptionTokens, languageTokensById)
                 ?? TryInferDetectedLanguage(decodedText)
                 ?? detectedLanguage;
-            if (discardedLoop)
-            {
-                discardedLoopChunks++;
-            }
-            else if (IsDegenerateTranscriptText(cleanedText))
+            if (IsDegenerateTranscriptText(cleanedText))
             {
                 // Whisper often hallucinates ".", "。", or mixed punctuation on
                 // non-speech / bad features. Dropping the chunk keeps those out of
@@ -811,7 +792,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                     []));
             }
 
-            if (!discardedLoop && !string.IsNullOrWhiteSpace(detectedLanguage))
+            if (!string.IsNullOrWhiteSpace(detectedLanguage))
             {
                 detectedLanguages.Add(detectedLanguage);
             }
@@ -823,8 +804,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             WhisperOnnxAudioTranscriptionEngine.ReindexWords(chunkWords),
             droppedDegenerateChunks,
             repetitionLoopRetries,
-            collapsedLoopChunks,
-            discardedLoopChunks);
+            collapsedLoopChunks);
     }
 
     // One chunk is at most ~28 s of 16 kHz mono PCM16 (~0.9 MB), so the encoded WAV is
@@ -1117,6 +1097,5 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         IReadOnlyList<RecognizedTranscriptWord> Words,
         int DroppedDegenerateChunks = 0,
         int RepetitionLoopRetries = 0,
-        int CollapsedLoopChunks = 0,
-        int DiscardedLoopChunks = 0);
+        int CollapsedLoopChunks = 0);
 }

@@ -55,7 +55,7 @@ public sealed partial class RuntimePlannerTests
                 request.ExecutionProvider is ExecutionProviderKind.DirectMl &&
                 request.Variant.Equals("fp16", StringComparison.OrdinalIgnoreCase)));
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
@@ -85,7 +85,7 @@ public sealed partial class RuntimePlannerTests
             [new(ExecutionProviderKind.DirectMl, true)],
             _ => new ExecutionProviderSmokeTestResult(true));
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
         Assert.Contains(plan.Warnings, warning => warning.Code == RuntimePlanWarningCode.ExpectedRuntimeMismatch);
@@ -117,7 +117,7 @@ public sealed partial class RuntimePlannerTests
                 return new ExecutionProviderSmokeTestResult(true);
             });
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
@@ -147,7 +147,7 @@ public sealed partial class RuntimePlannerTests
                 request.ExecutionProvider is not ExecutionProviderKind.TensorRTRtx
                     and not ExecutionProviderKind.TensorRt));
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
@@ -175,7 +175,7 @@ public sealed partial class RuntimePlannerTests
             request => new ExecutionProviderSmokeTestResult(
                 request.ExecutionProvider != ExecutionProviderKind.TensorRTRtx));
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
@@ -202,11 +202,37 @@ public sealed partial class RuntimePlannerTests
             ],
             _ => new ExecutionProviderSmokeTestResult(true));
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.Cuda));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal(ExecutionProviderKind.Cuda, plan.ExecutionProvider);
         Assert.Equal("int8", plan.Variant);
+    }
+
+    [Fact]
+    public async Task PlanAsync_Vad_PrefersCpuOverGpuByDefault()
+    {
+        using var workspace = new RuntimePlannerTestWorkspace();
+        BundledModelManifestRegistry registry = workspace.WriteManifest(
+            CreateVadSpec("silero-vad", commercialAllowed: true, license: "MIT"));
+
+        string cacheRoot = workspace.CreateCacheRoot("onnx-community/silero-vad");
+        workspace.WriteCacheFile(cacheRoot, "onnx/model_int8.onnx");
+
+        RuntimePlanner planner = CreatePlanner(
+            registry,
+            [new("onnx-community/silero-vad", cacheRoot, "main", ValidSha256, DateTimeOffset.UtcNow)],
+            [
+                new(ExecutionProviderKind.Cuda, true),
+                new(ExecutionProviderKind.DirectMl, true),
+                new(ExecutionProviderKind.Cpu, true),
+            ],
+            _ => new ExecutionProviderSmokeTestResult(true));
+
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+
+        Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
+        Assert.Equal(ExecutionProviderKind.Cpu, plan.ExecutionProvider);
     }
 
     [Theory]
@@ -310,7 +336,7 @@ public sealed partial class RuntimePlannerTests
                 return new ExecutionProviderSmokeTestResult(false, "DirectML smoke-test failed.");
             });
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal(StageRuntimePlanStatus.Ready, plan.Status);
@@ -343,7 +369,7 @@ public sealed partial class RuntimePlannerTests
             _ => new ExecutionProviderSmokeTestResult(true),
             deviceEnumerator: enumerator);
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
@@ -379,11 +405,11 @@ public sealed partial class RuntimePlannerTests
             deviceExclusionProvider: exclusionProvider,
             deviceEnumerator: enumerator);
 
-        StageRuntimePlan preflightPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan preflightPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
         Assert.Equal(0, preflightPlan.DeviceIndex);
 
         exclusionProvider.BeginRun();
-        StageRuntimePlan runPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan runPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.Equal(0, runPlan.DeviceIndex);
         Assert.Equal("dGPU", runPlan.DeviceAdapterDescription);
@@ -409,6 +435,7 @@ public sealed partial class RuntimePlannerTests
 
         StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(
             RuntimeStage.Vad,
+            PreferredExecutionProvider: ExecutionProviderKind.DirectMl,
             DeviceExclusions: exclusions));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
@@ -480,7 +507,7 @@ public sealed partial class RuntimePlannerTests
             deviceExclusionProvider: exclusionProvider,
             deviceEnumerator: enumerator);
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
@@ -521,7 +548,7 @@ public sealed partial class RuntimePlannerTests
             deviceEnumerator: enumerator,
             hardwareMatrix: matrix);
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.Equal(1, matrix.CallCount);
         Assert.Equal(1, plan.DeviceIndex);
@@ -552,7 +579,7 @@ public sealed partial class RuntimePlannerTests
             _ => new ExecutionProviderSmokeTestResult(true),
             deviceEnumerator: new RecordingDeviceEnumerator([accelerator]));
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.Contains(plan.Warnings, warning => warning.Code == RuntimePlanWarningCode.HardwareBindingUnavailable);
     }
@@ -579,7 +606,7 @@ public sealed partial class RuntimePlannerTests
             _ => new ExecutionProviderSmokeTestResult(true),
             deviceEnumerator: enumerator);
 
-        StageRuntimePlan firstPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan firstPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
         enumerator.Devices =
         [
             new DeviceEntry(DeviceKind.DiscreteGpu, 0, "GPU", "NVIDIA", 8192, 0,
@@ -587,7 +614,7 @@ public sealed partial class RuntimePlannerTests
             new DeviceEntry(DeviceKind.Cpu, 1, "CPU", "System", 0, 0, [ExecutionProviderKind.Cpu])
         ];
 
-        StageRuntimePlan secondPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan secondPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.Equal((uint?)0x2684, firstPlan.HardwareDeviceId);
         Assert.Equal((uint?)0x2704, secondPlan.HardwareDeviceId);
@@ -620,7 +647,7 @@ public sealed partial class RuntimePlannerTests
             deviceExclusionProvider: new FixedExclusionProvider(exclusions),
             deviceEnumerator: enumerator);
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.True(plan.IsRunnable(), $"Expected runnable plan but got {plan.Status}");
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
@@ -650,7 +677,7 @@ public sealed partial class RuntimePlannerTests
             _ => new ExecutionProviderSmokeTestResult(true),
             deviceEnumerator: enumerator);
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         Assert.Equal(ExecutionProviderKind.DirectMl, plan.ExecutionProvider);
         Assert.Equal(0, plan.DeviceIndex);
@@ -718,7 +745,7 @@ public sealed partial class RuntimePlannerTests
             deviceExclusionProvider: exclusionProvider,
             deviceEnumerator: enumerator);
 
-        StageRuntimePlan initialPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan initialPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
         Assert.Equal(0, initialPlan.DeviceIndex);
 
         var oom = new Exception("[ErrorCode:RuntimeException] CUDA error: out of memory");
@@ -735,7 +762,7 @@ public sealed partial class RuntimePlannerTests
         }
 
         Task<StageRuntimePlan> ReplanAsync(CancellationToken ct) =>
-            planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad), ct);
+            planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl), ct);
 
         DeviceFallbackSessionCreator.Result<string> result = await DeviceFallbackSessionCreator
             .CreateWithDeviceFallbackAsync(
@@ -783,7 +810,7 @@ public sealed partial class RuntimePlannerTests
             deviceExclusionProvider: exclusionProvider,
             deviceEnumerator: enumerator);
 
-        StageRuntimePlan initialPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan initialPlan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
         Assert.Equal(0, initialPlan.DeviceIndex);
 
         var oom = new Exception("[ErrorCode:RuntimeException] CUDA error: out of memory");
@@ -795,7 +822,7 @@ public sealed partial class RuntimePlannerTests
         }
 
         Task<StageRuntimePlan> ReplanAsync(CancellationToken ct) =>
-            planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad), ct);
+            planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl), ct);
 
         Exception thrown = await Assert.ThrowsAsync<Exception>(() => DeviceFallbackSessionCreator
             .CreateWithDeviceFallbackAsync(
@@ -2784,7 +2811,7 @@ public sealed partial class RuntimePlannerTests
             [new(ExecutionProviderKind.TensorRTRtx, true), new(ExecutionProviderKind.DirectMl, true)],
             _ => new ExecutionProviderSmokeTestResult(false, "Smoke-test failure is expected."));
 
-        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad));
+        StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Vad, PreferredExecutionProvider: ExecutionProviderKind.DirectMl));
 
         // Ready is the codebase's file-only status for unproven plans (IsRunnable covers
         // Ready|Verified); it must never be promoted to Verified without proof.

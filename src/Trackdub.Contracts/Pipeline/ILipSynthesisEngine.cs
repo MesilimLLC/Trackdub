@@ -37,7 +37,9 @@ public sealed record LipSynthesisRequest(
     TimeSpan TurnEnd,
     string? SpeakerId,
     LipSynthesisOptions Options,
-    string? PreferredModelAlias = null);
+    string? PreferredModelAlias = null,
+    string? PreferredExecutionProvider = null,
+    bool RequirePreferredExecutionProvider = false);
 
 public sealed record LipSynthesisOptions(
     double MinFaceConfidence = 0.5,

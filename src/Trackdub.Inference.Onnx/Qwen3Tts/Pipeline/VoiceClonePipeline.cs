@@ -159,8 +159,9 @@ public sealed class VoiceClonePipeline : IDisposable
     /// <param name="maxNewTokens">Optional cap on generated codec frames (12.5 per second of audio). When null, the model default applies.</param>
     public Task<float[]> SynthesizeSamplesAsync(string text, string referenceAudioPath,
                                       string? refText, string language = "auto", IProgress<string>? progress = null,
-                                      int? maxNewTokens = null)
+                                      int? maxNewTokens = null, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         int frameCap = maxNewTokens ?? LanguageModel.DefaultMaxNewTokens;
         progress?.Report("Extracting speaker embedding from reference audio...");
         var speakerEmbedding = ExtractSpeakerEmbedding(referenceAudioPath);
@@ -168,6 +169,7 @@ public sealed class VoiceClonePipeline : IDisposable
 
         if (refText != null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             progress?.Report("Encoding reference audio for ICL mode...");
             var speechTokenizer = GetSpeechTokenizer();
             var refAudioCodes = speechTokenizer.EncodeFromWav(referenceAudioPath);
@@ -178,11 +180,11 @@ public sealed class VoiceClonePipeline : IDisposable
             progress?.Report($"Reference text tokenized ({refTokenIds.Length} tokens)");
 
             return Task.FromResult(GenerateSamplesWithEmbedding(
-                text, speakerEmbedding, refTokenIds, refAudioCodes, language, progress, frameCap));
+                text, speakerEmbedding, refTokenIds, refAudioCodes, language, progress, frameCap, cancellationToken));
         }
 
         return Task.FromResult(GenerateSamplesWithEmbedding(
-            text, speakerEmbedding, refTokenIds: null, refAudioCodes: null, language, progress, frameCap));
+            text, speakerEmbedding, refTokenIds: null, refAudioCodes: null, language, progress, frameCap, cancellationToken));
     }
 
     /// <summary>
@@ -220,7 +222,7 @@ public sealed class VoiceClonePipeline : IDisposable
     private float[] GenerateSamplesWithEmbedding(string text, float[] speakerEmbedding,
                                                     int[]? refTokenIds, long[,,]? refAudioCodes,
                                                     string language, IProgress<string>? progress,
-                                                    int maxNewTokens)
+                                                    int maxNewTokens, CancellationToken cancellationToken = default)
     {
         var tokenIds = _tokenizer.BuildCustomVoicePrompt(text, "none", language, instruct: null);
         progress?.Report($"Tokenized input ({tokenIds.Length} tokens)");
@@ -237,13 +239,16 @@ public sealed class VoiceClonePipeline : IDisposable
         {
             generatedCodecCodes = _languageModel.GenerateWithSpeakerEmbeddingAndRefText(
                 tokenIds, speakerEmbedding, language,
-                refTokenIds: refTokenIds, refAudioCodes: refAudioCodes, maxNewTokens: maxNewTokens);
+                refTokenIds: refTokenIds, refAudioCodes: refAudioCodes, maxNewTokens: maxNewTokens,
+                cancellationToken: cancellationToken);
         }
         else
         {
-            generatedCodecCodes = _languageModel.GenerateWithSpeakerEmbedding(tokenIds, speakerEmbedding, language, maxNewTokens);
+            generatedCodecCodes = _languageModel.GenerateWithSpeakerEmbedding(
+                tokenIds, speakerEmbedding, language, maxNewTokens, cancellationToken: cancellationToken);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         int timesteps = generatedCodecCodes.GetLength(2);
         if (timesteps == 0)
             throw new InvalidOperationException("Language model produced no audio codec frames.");
