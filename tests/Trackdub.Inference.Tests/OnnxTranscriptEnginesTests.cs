@@ -257,11 +257,36 @@ public sealed class OnnxTranscriptEnginesTests
     [InlineData("el el el el el el", true)]
     [InlineData("las que las que las que las que", true)]
     [InlineData("one two three one two three one two three one two three", true)]
+    [InlineData("谢谢谢谢谢谢谢谢谢谢谢谢", true)]
+    [InlineData("今天天气很好我们去公园散步", false)]
     public void WhisperGenAiAudioTranscriptionEngine_HasSevereRepetitionLoop(
         string? text,
         bool expectedLoop)
     {
         Assert.Equal(expectedLoop, WhisperGenAiAudioTranscriptionEngine.HasSevereRepetitionLoop(text));
+    }
+
+    [Theory]
+    [InlineData("[]", 448d)]
+    [InlineData("{\"search\": null}", 448d)]
+    [InlineData("{\"search\": \"invalid\"}", 448d)]
+    [InlineData("{\"search\": {\"max_length\": 256}}", 256d)]
+    public async Task WhisperGenAiAudioTranscriptionEngine_ReadConfigMaxLengthAsync_HandlesUnexpectedJson(
+        string json,
+        double expectedMaxLength)
+    {
+        string tempDir = Path.Join(Path.GetTempPath(), $"trackdub-genai-cfg-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            await File.WriteAllTextAsync(Path.Join(tempDir, "genai_config.json"), json);
+            double actual = await WhisperGenAiAudioTranscriptionEngine.ReadConfigMaxLengthAsync(tempDir);
+            Assert.Equal(expectedMaxLength, actual);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     [Theory]

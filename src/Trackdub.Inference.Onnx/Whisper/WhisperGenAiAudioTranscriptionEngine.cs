@@ -163,7 +163,9 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         var segments = new List<RecognizedTranscriptSegment>(effectiveRegions.Count);
         int droppedDegenerateChunks = 0;
         int repetitionLoopRetries = 0;
-        double transcriptionMaxLength = Math.Min(GenAiMaxLength, ReadConfigMaxLength(modelRootPath));
+        double transcriptionMaxLength = Math.Min(
+            GenAiMaxLength,
+            await ReadConfigMaxLengthAsync(modelRootPath, cancellationToken).ConfigureAwait(false));
         SearchOverrides? searchOverrides = ResolveSearchOverrides(plan.ModelId);
         {
             GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
@@ -398,6 +400,17 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             }
         }
 
+        if (words.Count > 0)
+        {
+            foreach (string word in words)
+            {
+                if (HasRepeatedSubstringLoop(word))
+                {
+                    return true;
+                }
+            }
+        }
+
         if (words.Count < Math.Min(SingleWordLoopThreshold, PhraseLoopMinWords * PhraseLoopThreshold))
         {
             return false;
@@ -455,6 +468,52 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         return false;
     }
 
+    private static bool HasRepeatedSubstringLoop(string token)
+    {
+        if (token.Length < SingleWordLoopThreshold)
+        {
+            return false;
+        }
+
+        int run = 1;
+        for (int i = 1; i < token.Length; i++)
+        {
+            if (token[i] == token[i - 1])
+            {
+                run++;
+                if (run >= SingleWordLoopThreshold)
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                run = 1;
+            }
+        }
+
+        for (int unitLen = PhraseLoopMinWords; unitLen <= PhraseLoopMaxWords; unitLen++)
+        {
+            int maxStart = token.Length - (unitLen * PhraseLoopThreshold);
+            for (int pos = 0; pos <= maxStart; pos++)
+            {
+                int repeats = 1;
+                ReadOnlySpan<char> unit = token.AsSpan(pos, unitLen);
+                while (pos + ((repeats + 1) * unitLen) <= token.Length
+                       && token.AsSpan(pos + (repeats * unitLen), unitLen).SequenceEqual(unit))
+                {
+                    repeats++;
+                    if (repeats >= PhraseLoopThreshold)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     internal readonly record struct SearchOverrides(double BeamCount, double RepetitionPenalty);
 
     // Tiny and Base transcribed Spanish worse with their genai_config.json defaults than with these.
@@ -491,7 +550,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         var chunkTexts = new List<string>();
         var chunkWords = new List<RecognizedTranscriptWord>();
         var detectedLanguages = new List<string>();
-        int chunkIndex = 0;
         int droppedDegenerateChunks = 0;
         int repetitionLoopRetries = 0;
 
@@ -543,6 +601,12 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                     decodedText = retriedDecoded;
                     cleanedText = retriedCleaned;
                 }
+                else
+                {
+                    // Neither the initial nor retried decode produced usable text; drop the chunk
+                    // via the degenerate-chunk path instead of emitting a hallucination loop.
+                    cleanedText = string.Empty;
+                }
             }
 
             detectedLanguage = NormalizeLanguageCode(sourceLanguage)
@@ -570,8 +634,6 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             {
                 detectedLanguages.Add(detectedLanguage);
             }
-
-            chunkIndex++;
         }
 
         return new RegionTranscription(
@@ -833,7 +895,9 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             plan.Variant,
             plan.Fallback is null ? bootstrapDetail : $"{bootstrapDetail} {plan.Fallback.Detail}");
 
-    internal static double ReadConfigMaxLength(string modelRootPath)
+    internal static async Task<double> ReadConfigMaxLengthAsync(
+        string modelRootPath,
+        CancellationToken cancellationToken = default)
     {
         string configPath = Path.Join(modelRootPath, GenAiConfigFileName);
         if (!File.Exists(configPath))
@@ -843,8 +907,11 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
 
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(configPath));
-            if (doc.RootElement.TryGetProperty("search", out JsonElement search)
+            string json = await File.ReadAllTextAsync(configPath, cancellationToken).ConfigureAwait(false);
+            using JsonDocument doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("search", out JsonElement search)
+                && search.ValueKind == JsonValueKind.Object
                 && search.TryGetProperty("max_length", out JsonElement maxLen)
                 && maxLen.TryGetDouble(out double value)
                 && value > 0)
