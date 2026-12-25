@@ -22,11 +22,12 @@ internal sealed record GpuAdapterAddress(long? AdapterLuid, string? PciBusId)
     {
         DeviceEntry[] matches = devices
             .Where(device => device.Kind is DeviceKind.DiscreteGpu or DeviceKind.IntegratedGpu)
-            .Where(device =>
-                (AdapterLuid is long luid && device.AdapterLuid == luid)
-                || (PciBusId is string busId
-                    && string.Equals(device.PciAddress, busId, StringComparison.OrdinalIgnoreCase)))
+            .Where(device => IsSameAdapter(device.AdapterLuid, device.PciAddress))
             .ToArray();
         return matches.Length == 1 ? matches[0] : null;
     }
+
+    internal bool IsSameAdapter(long? adapterLuid, string? pciBusId) =>
+        (AdapterLuid is long luid && adapterLuid == luid)
+        || (PciBusId is string busId && string.Equals(pciBusId, busId, StringComparison.OrdinalIgnoreCase));
 }

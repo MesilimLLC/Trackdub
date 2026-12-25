@@ -60,6 +60,20 @@ internal static class LinuxPciDeviceScanner
         RegexOptions.CultureInvariant,
         TimeSpan.FromSeconds(1));
 
+    /// <summary>
+    /// The PCI address of the GPU that <see cref="LinuxDeviceEnumerator"/> numbered <paramref name="gpuIndex"/>,
+    /// or <see langword="null"/> when that position in the scan now holds another vendor or device.
+    /// </summary>
+    internal static string? GpuAddressAt(ISysfsReader sysfs, int? gpuIndex, uint? vendorId, uint? deviceId)
+    {
+        IReadOnlyList<PciGpuDevice> gpus = EnumerateGpus(sysfs);
+        return gpuIndex is int index && index >= 0 && index < gpus.Count
+            && gpus[index].HardwareVendorId == vendorId
+            && gpus[index].HardwareDeviceId == deviceId
+                ? gpus[index].Address
+                : null;
+    }
+
     internal static IReadOnlyList<string> EnumerateIntelNpuAddresses(ISysfsReader sysfs)
     {
         const string driverDevicesPath = "/sys/bus/pci/drivers/intel_vpu";
