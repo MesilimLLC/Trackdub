@@ -278,7 +278,7 @@ public sealed class PortableAsrBenchmarkTests : IDisposable
             Trackdub.Composition.Headless.HeadlessDubbingHost.Create(new Trackdub.Composition.Headless.HeadlessTrackdubOptions());
         IProcessGpuMemoryReader? reader = host.Services.GetService(typeof(IProcessGpuMemoryReader)) as IProcessGpuMemoryReader;
         Assert.NotNull(reader);
-        Assert.Equal("WindowsProcessGpuMemoryReader", reader.GetType().Name);
+        Assert.Equal("WindowsProcessGpuMemoryReader", reader!.GetType().Name);
     }
 
     private static void WriteSilentPcm16Wav(string path, int sampleRate, double durationSeconds)
