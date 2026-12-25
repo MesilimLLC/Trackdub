@@ -2,9 +2,16 @@
   "cli_version": "0.14.1",
   "checkpoint_id": "01MANYTRZHJ8J5QV571R6ZYGE6",
   "strategy": "manual-commit",
-  "checkpoints_count": 35,
+  "checkpoints_count": 37,
   "files_touched": [
-    "docs/benchmarks/portable-benchmark-kit.md"
+    "docs/benchmarks/investigation-genai-cuda-windows-crash.md",
+    "docs/benchmarks/portable-benchmark-kit.md",
+    "docs/benchmarks/trt-rtx-verification.md",
+    "docs/benchmarks/whisper-rtx5070-and-genai-accuracy.md",
+    "src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs",
+    "src/Trackdub.Composition/Headless/HeadlessDubbingHost.cs",
+    "tests/Trackdub.Composition.Tests/ResourceTelemetryRegistrationTests.cs",
+    "tests/Trackdub.Sdk.Tests/TrackdubBuilderProcessGpuAdmissionTests.cs"
   ],
   "sessions": [
     {
@@ -13,18 +20,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 40,
+    "cache_creation_tokens": 104184,
+    "cache_read_tokens": 6449456,
+    "output_tokens": 24656,
+    "api_call_count": 19
+  },
   "redaction": {
-    "replacements": 1859,
+    "replacements": 2778,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 14,
+      "credential_value": 259,
       "credentialed_uri": 0,
-      "entropy": 2079,
-      "key_context": 31,
+      "entropy": 3496,
+      "key_context": 160,
       "provider_token": 0,
       "shell_stdin": 0
     }
