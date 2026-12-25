@@ -856,361 +856,361 @@ public sealed class PortableStageBenchmarkRunner
         switch (options.Stage)
         {
             case "translation":
-            {
-                var engine = sp.GetRequiredService<ITranslationEngine>();
-                string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
-                var req = new TranslationRequest(
-                    options.SourceLanguage,
-                    options.TargetLanguage,
-                    [new TranslationInputSegment(0, 0.0, 5.0, text)],
-                    PreferredModelAlias: options.ModelAlias,
-                    PreferredExecutionProvider: options.Provider,
-                    RequirePreferredExecutionProvider: true,
-                    PreferredModelVariantAlias: options.Variant);
-                return (async ct =>
                 {
-                    IReadOnlyList<TranslatedTextSegment> segs = await engine.TranslateAsync(req, ct).ConfigureAwait(false);
-                    var summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
-                    string joined = string.Join(' ', segs.Select(s => s.Text));
-                    return (summary, joined, null);
-                }, null);
-            }
+                    var engine = sp.GetRequiredService<ITranslationEngine>();
+                    string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
+                    var req = new TranslationRequest(
+                        options.SourceLanguage,
+                        options.TargetLanguage,
+                        [new TranslationInputSegment(0, 0.0, 5.0, text)],
+                        PreferredModelAlias: options.ModelAlias,
+                        PreferredExecutionProvider: options.Provider,
+                        RequirePreferredExecutionProvider: true,
+                        PreferredModelVariantAlias: options.Variant);
+                    return (async ct =>
+                    {
+                        IReadOnlyList<TranslatedTextSegment> segs = await engine.TranslateAsync(req, ct).ConfigureAwait(false);
+                        var summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
+                        string joined = string.Join(' ', segs.Select(s => s.Text));
+                        return (summary, joined, null);
+                    }, null);
+                }
             case "separation":
-            {
-                var engine = sp.GetRequiredService<IStemSeparationEngine>();
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                string vocals = Path.Join(tempOutDir, "vocals.wav");
-                string ambiance = Path.Join(tempOutDir, "ambiance.wav");
-                var req = new StemSeparationRequest(
-                    fullFixture,
-                    vocals,
-                    ambiance,
-                    PreferredModelAlias: options.ModelAlias,
-                    PreferredExecutionProvider: options.Provider,
-                    RequirePreferredExecutionProvider: true,
-                    PreferredModelVariantAlias: options.Variant);
-                return (async ct =>
                 {
-                    StemSeparationResult res = await engine.SeparateAsync(req, progress: null, ct).ConfigureAwait(false);
-                    var summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
-                    return (summary, null, res.DurationSeconds);
-                }, wavMeta?.DurationSeconds);
-            }
+                    var engine = sp.GetRequiredService<IStemSeparationEngine>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    string vocals = Path.Join(tempOutDir, "vocals.wav");
+                    string ambiance = Path.Join(tempOutDir, "ambiance.wav");
+                    var req = new StemSeparationRequest(
+                        fullFixture,
+                        vocals,
+                        ambiance,
+                        PreferredModelAlias: options.ModelAlias,
+                        PreferredExecutionProvider: options.Provider,
+                        RequirePreferredExecutionProvider: true,
+                        PreferredModelVariantAlias: options.Variant);
+                    return (async ct =>
+                    {
+                        StemSeparationResult res = await engine.SeparateAsync(req, progress: null, ct).ConfigureAwait(false);
+                        var summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
+                        return (summary, null, res.DurationSeconds);
+                    }, wavMeta?.DurationSeconds);
+                }
             case "tts":
-            {
-                if (options.GrantVoiceCloningConsent)
                 {
-                    sp.GetService<IConsentService>()?.GrantVoiceCloningConsent();
-                }
-
-                var engine = sp.GetRequiredService<ITtsEngine>();
-                string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
-                bool isQwenCustomVoice = options.ModelAlias.Contains("customvoice", StringComparison.OrdinalIgnoreCase);
-                string defaultVoiceId = isQwenCustomVoice ? "ryan" : "af_heart";
-                var voice = new VoiceCatalogEntry(
-                    options.VoiceId ?? defaultVoiceId,
-                    options.SourceLanguage,
-                    "neutral",
-                    options.VoiceId ?? defaultVoiceId);
-                VoiceCloneReference? cloneRef = null;
-                if (!isQwenCustomVoice &&
-                    !string.IsNullOrWhiteSpace(options.ReferenceAudioPath) &&
-                    File.Exists(options.ReferenceAudioPath))
-                {
-                    PortableWavHeaderReader.TryRead(options.ReferenceAudioPath, out WavFixtureMetadata? refWav);
-                    double refDur = refWav?.DurationSeconds ?? 3.0;
-                    cloneRef = new VoiceCloneReference(
-                        Guid.NewGuid(),
-                        Guid.NewGuid(),
-                        Path.GetFullPath(options.ReferenceAudioPath),
-                        refDur,
-                        refDur,
-                        ReferenceTranscript: options.ReferenceText);
-                }
-                var req = new TtsSynthesisRequest(
-                    text,
-                    options.SourceLanguage,
-                    voice,
-                    Options: new InferenceRequestOptions(
-                        PreferredModelAlias: options.ModelAlias,
-                        RequirePreferredModelAlias: true,
-                        PreferredModelVariantAlias: options.Variant,
-                        PreferredExecutionProvider: options.Provider,
-                        RequirePreferredExecutionProvider: true),
-                    VoiceCloneReference: cloneRef);
-                return (async ct =>
-                {
-                    if (engine is ITtsEngineWithExecutionSummary withSum)
+                    if (options.GrantVoiceCloningConsent)
                     {
-                        (TtsSynthesisResult res, StageRuntimeExecutionSummary? sum) =
-                            await withSum.SynthesizeWithSummaryAsync(req, ct).ConfigureAwait(false);
-                        double dur = res.SampleRate > 0 ? res.DurationSamples / (double)res.SampleRate : 0.0;
-                        return (sum, null, dur);
+                        sp.GetService<IConsentService>()?.GrantVoiceCloningConsent();
                     }
-                    TtsSynthesisResult plain = await engine.SynthesizeAsync(req, ct).ConfigureAwait(false);
-                    double plainDur = plain.SampleRate > 0 ? plain.DurationSamples / (double)plain.SampleRate : 0.0;
-                    return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, plainDur);
-                }, null);
-            }
+
+                    var engine = sp.GetRequiredService<ITtsEngine>();
+                    string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
+                    bool isQwenCustomVoice = options.ModelAlias.Contains("customvoice", StringComparison.OrdinalIgnoreCase);
+                    string defaultVoiceId = isQwenCustomVoice ? "ryan" : "af_heart";
+                    var voice = new VoiceCatalogEntry(
+                        options.VoiceId ?? defaultVoiceId,
+                        options.SourceLanguage,
+                        "neutral",
+                        options.VoiceId ?? defaultVoiceId);
+                    VoiceCloneReference? cloneRef = null;
+                    if (!isQwenCustomVoice &&
+                        !string.IsNullOrWhiteSpace(options.ReferenceAudioPath) &&
+                        File.Exists(options.ReferenceAudioPath))
+                    {
+                        PortableWavHeaderReader.TryRead(options.ReferenceAudioPath, out WavFixtureMetadata? refWav);
+                        double refDur = refWav?.DurationSeconds ?? 3.0;
+                        cloneRef = new VoiceCloneReference(
+                            Guid.NewGuid(),
+                            Guid.NewGuid(),
+                            Path.GetFullPath(options.ReferenceAudioPath),
+                            refDur,
+                            refDur,
+                            ReferenceTranscript: options.ReferenceText);
+                    }
+                    var req = new TtsSynthesisRequest(
+                        text,
+                        options.SourceLanguage,
+                        voice,
+                        Options: new InferenceRequestOptions(
+                            PreferredModelAlias: options.ModelAlias,
+                            RequirePreferredModelAlias: true,
+                            PreferredModelVariantAlias: options.Variant,
+                            PreferredExecutionProvider: options.Provider,
+                            RequirePreferredExecutionProvider: true),
+                        VoiceCloneReference: cloneRef);
+                    return (async ct =>
+                    {
+                        if (engine is ITtsEngineWithExecutionSummary withSum)
+                        {
+                            (TtsSynthesisResult res, StageRuntimeExecutionSummary? sum) =
+                                await withSum.SynthesizeWithSummaryAsync(req, ct).ConfigureAwait(false);
+                            double dur = res.SampleRate > 0 ? res.DurationSamples / (double)res.SampleRate : 0.0;
+                            return (sum, null, dur);
+                        }
+                        TtsSynthesisResult plain = await engine.SynthesizeAsync(req, ct).ConfigureAwait(false);
+                        double plainDur = plain.SampleRate > 0 ? plain.DurationSamples / (double)plain.SampleRate : 0.0;
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, plainDur);
+                    }, null);
+                }
             case "vad":
-            {
-                var engine = sp.GetRequiredService<ISpeechRegionDetector>();
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                double dur = wavMeta?.DurationSeconds ?? 6.34;
-                var req = new SpeechRegionDetectionRequest(
-                    fullFixture,
-                    dur,
-                    Options: new InferenceRequestOptions(
-                        PreferredModelAlias: options.ModelAlias,
-                        RequirePreferredModelAlias: true,
-                        PreferredModelVariantAlias: options.Variant,
-                        PreferredExecutionProvider: options.Provider,
-                        RequirePreferredExecutionProvider: true));
-                return (async ct =>
                 {
-                    _ = await engine.DetectAsync(req, ct).ConfigureAwait(false);
-                    return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, dur);
-                }, dur);
-            }
+                    var engine = sp.GetRequiredService<ISpeechRegionDetector>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    double dur = wavMeta?.DurationSeconds ?? 6.34;
+                    var req = new SpeechRegionDetectionRequest(
+                        fullFixture,
+                        dur,
+                        Options: new InferenceRequestOptions(
+                            PreferredModelAlias: options.ModelAlias,
+                            RequirePreferredModelAlias: true,
+                            PreferredModelVariantAlias: options.Variant,
+                            PreferredExecutionProvider: options.Provider,
+                            RequirePreferredExecutionProvider: true));
+                    return (async ct =>
+                    {
+                        _ = await engine.DetectAsync(req, ct).ConfigureAwait(false);
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, dur);
+                    }, dur);
+                }
             case "diarization":
-            {
-                var engine = sp.GetRequiredService<ISpeakerDiarizationEngine>();
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                double dur = wavMeta?.DurationSeconds ?? 6.34;
-                var req = new SpeakerDiarizationRequest(
-                    fullFixture,
-                    dur,
-                    [new SpeechRegion(0, 0.0, dur)],
-                    Options: new InferenceRequestOptions(
-                        PreferredModelAlias: options.ModelAlias,
-                        RequirePreferredModelAlias: true,
-                        PreferredModelVariantAlias: options.Variant,
-                        PreferredExecutionProvider: options.Provider,
-                        RequirePreferredExecutionProvider: true));
-                return (async ct =>
                 {
-                    _ = await engine.DiarizeAsync(req, ct).ConfigureAwait(false);
-                    return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, dur);
-                }, dur);
-            }
+                    var engine = sp.GetRequiredService<ISpeakerDiarizationEngine>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    double dur = wavMeta?.DurationSeconds ?? 6.34;
+                    var req = new SpeakerDiarizationRequest(
+                        fullFixture,
+                        dur,
+                        [new SpeechRegion(0, 0.0, dur)],
+                        Options: new InferenceRequestOptions(
+                            PreferredModelAlias: options.ModelAlias,
+                            RequirePreferredModelAlias: true,
+                            PreferredModelVariantAlias: options.Variant,
+                            PreferredExecutionProvider: options.Provider,
+                            RequirePreferredExecutionProvider: true));
+                    return (async ct =>
+                    {
+                        _ = await engine.DiarizeAsync(req, ct).ConfigureAwait(false);
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, dur);
+                    }, dur);
+                }
             case "text-refinement":
-            {
-                var engine = sp.GetRequiredService<ITextRefinementEngine>();
-                string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
-                var req = new TextRefinementRequest(
-                    [new TextRefinementInputSegment(0, 0.0, 5.0, text)],
-                    SourceLanguage: options.SourceLanguage,
-                    TargetLanguage: options.TargetLanguage,
-                    PreferredModelAlias: options.ModelAlias,
-                    PreferredExecutionProvider: options.Provider,
-                    RequirePreferredExecutionProvider: true,
-                    PreferredModelVariantAlias: options.Variant);
-                return (async ct =>
                 {
-                    IReadOnlyList<RefinedTextSegment> refined = await engine.RefineAsync(req, ct).ConfigureAwait(false);
-                    string joined = string.Join(' ', refined.Select(r => r.DisplayedText));
-                    return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, joined, null);
-                }, null);
-            }
+                    var engine = sp.GetRequiredService<ITextRefinementEngine>();
+                    string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
+                    var req = new TextRefinementRequest(
+                        [new TextRefinementInputSegment(0, 0.0, 5.0, text)],
+                        SourceLanguage: options.SourceLanguage,
+                        TargetLanguage: options.TargetLanguage,
+                        PreferredModelAlias: options.ModelAlias,
+                        PreferredExecutionProvider: options.Provider,
+                        RequirePreferredExecutionProvider: true,
+                        PreferredModelVariantAlias: options.Variant);
+                    return (async ct =>
+                    {
+                        IReadOnlyList<RefinedTextSegment> refined = await engine.RefineAsync(req, ct).ConfigureAwait(false);
+                        string joined = string.Join(' ', refined.Select(r => r.DisplayedText));
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, joined, null);
+                    }, null);
+                }
             case "speech-enhancement":
-            {
-                ExecutionProviderTokens.TryParse(options.Provider, out ExecutionProviderKind enhProvider);
-                var registry = sp.GetRequiredService<BundledModelManifestRegistry>();
-                var modelInventory = sp.GetService<Trackdub.Inference.Runtime.Planning.IModelCacheInventory>();
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                string destPath = Path.Join(tempOutDir, "enhanced.wav");
-                return (async ct =>
                 {
-                    Trackdub.Inference.Onnx.DeepFilterNet.DeepFilterNetModelPaths? dfnPaths = modelInventory is not null
-                        ? await Trackdub.Inference.Onnx.DeepFilterNet.DeepFilterNetModelPaths.TryResolveAsync(registry, modelInventory, ct).ConfigureAwait(false)
-                        : Trackdub.Inference.Onnx.DeepFilterNet.DeepFilterNetModelPaths.TryResolve(registry);
-                    if (dfnPaths is null || !dfnPaths.AllFilesExist())
+                    ExecutionProviderTokens.TryParse(options.Provider, out ExecutionProviderKind enhProvider);
+                    var registry = sp.GetRequiredService<BundledModelManifestRegistry>();
+                    var modelInventory = sp.GetService<Trackdub.Inference.Runtime.Planning.IModelCacheInventory>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    string destPath = Path.Join(tempOutDir, "enhanced.wav");
+                    return (async ct =>
                     {
-                        throw new NotSupportedException("DeepFilterNet3 model files are not available in cache.");
-                    }
+                        Trackdub.Inference.Onnx.DeepFilterNet.DeepFilterNetModelPaths? dfnPaths = modelInventory is not null
+                            ? await Trackdub.Inference.Onnx.DeepFilterNet.DeepFilterNetModelPaths.TryResolveAsync(registry, modelInventory, ct).ConfigureAwait(false)
+                            : Trackdub.Inference.Onnx.DeepFilterNet.DeepFilterNetModelPaths.TryResolve(registry);
+                        if (dfnPaths is null || !dfnPaths.AllFilesExist())
+                        {
+                            throw new NotSupportedException("DeepFilterNet3 model files are not available in cache.");
+                        }
 
-                    var engine = new Trackdub.Composition.DeepFilterNet.DeepFilterNetEnhancementEngine(
-                        dfnPaths,
-                        provider: enhProvider,
-                        requirePreferredProvider: true,
-                        hasExplicitProviderPreference: true);
-                    SpeechAudioEnhancementResult res = await engine.EnhanceAsync(
-                        new SpeechAudioEnhancementRequest(
-                            fullFixture,
-                            destPath,
-                            SpeechAudioEnhancementOptions.Default with
-                            {
-                                PreferredExecutionProvider = enhProvider,
-                                RequirePreferredExecutionProvider = true,
-                            }),
-                        ct).ConfigureAwait(false);
-                    var summary = new StageRuntimeExecutionSummary(
-                        options.Provider,
-                        res.SelectedExecutionProvider ?? options.Provider,
-                        "Rikorose/DeepFilterNet3",
-                        options.ModelAlias,
-                        options.Variant ?? "default",
-                        $"DeepFilterNet3 backend ({res.BackendProfile}).");
-                    return (summary, null, res.DurationSeconds);
-                }, wavMeta?.DurationSeconds);
-            }
+                        var engine = new Trackdub.Composition.DeepFilterNet.DeepFilterNetEnhancementEngine(
+                            dfnPaths,
+                            provider: enhProvider,
+                            requirePreferredProvider: true,
+                            hasExplicitProviderPreference: true);
+                        SpeechAudioEnhancementResult res = await engine.EnhanceAsync(
+                            new SpeechAudioEnhancementRequest(
+                                fullFixture,
+                                destPath,
+                                SpeechAudioEnhancementOptions.Default with
+                                {
+                                    PreferredExecutionProvider = enhProvider,
+                                    RequirePreferredExecutionProvider = true,
+                                }),
+                            ct).ConfigureAwait(false);
+                        var summary = new StageRuntimeExecutionSummary(
+                            options.Provider,
+                            res.SelectedExecutionProvider ?? options.Provider,
+                            "Rikorose/DeepFilterNet3",
+                            options.ModelAlias,
+                            options.Variant ?? "default",
+                            $"DeepFilterNet3 backend ({res.BackendProfile}).");
+                        return (summary, null, res.DurationSeconds);
+                    }, wavMeta?.DurationSeconds);
+                }
             case "overlap-rescue":
-            {
-                var engine = sp.GetRequiredService<IOverlapRescueEngine>();
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                double dur = wavMeta?.DurationSeconds ?? 6.34;
-                string cand0 = Path.Join(tempOutDir, "speaker0.wav");
-                string cand1 = Path.Join(tempOutDir, "speaker1.wav");
-                var req = new OverlapRescueRequest(
-                    fullFixture,
-                    cand0,
-                    cand1,
-                    RegionStartSeconds: 0.0,
-                    RegionEndSeconds: dur,
-                    PreferredModelAlias: options.ModelAlias,
-                    PreferredExecutionProvider: options.Provider,
-                    RequirePreferredExecutionProvider: true,
-                    PreferredModelVariantAlias: options.Variant);
-                return (async ct =>
                 {
-                    OverlapRescueResult res = await engine.RescueAsync(req, progress: null, ct).ConfigureAwait(false);
-                    return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, res.DurationSeconds);
-                }, dur);
-            }
+                    var engine = sp.GetRequiredService<IOverlapRescueEngine>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    double dur = wavMeta?.DurationSeconds ?? 6.34;
+                    string cand0 = Path.Join(tempOutDir, "speaker0.wav");
+                    string cand1 = Path.Join(tempOutDir, "speaker1.wav");
+                    var req = new OverlapRescueRequest(
+                        fullFixture,
+                        cand0,
+                        cand1,
+                        RegionStartSeconds: 0.0,
+                        RegionEndSeconds: dur,
+                        PreferredModelAlias: options.ModelAlias,
+                        PreferredExecutionProvider: options.Provider,
+                        RequirePreferredExecutionProvider: true,
+                        PreferredModelVariantAlias: options.Variant);
+                    return (async ct =>
+                    {
+                        OverlapRescueResult res = await engine.RescueAsync(req, progress: null, ct).ConfigureAwait(false);
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, res.DurationSeconds);
+                    }, dur);
+                }
             case "forced-alignment":
-            {
-                if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new NotSupportedException(
-                        $"Forced alignment model '{options.ModelAlias}' currently supports CPU execution only (requested '{options.Provider}').");
-                }
+                    if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new NotSupportedException(
+                            $"Forced alignment model '{options.ModelAlias}' currently supports CPU execution only (requested '{options.Provider}').");
+                    }
 
-                var aligner = sp.GetRequiredService<IForcedAligner>();
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                string transcript = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
-                var req = new ForcedAlignmentRequest(
-                    fullFixture,
-                    transcript,
-                    options.SourceLanguage,
-                    "bench-seg-0",
-                    new ForcedAlignmentOptions(PreferredModelAlias: options.ModelAlias));
-                return (async ct =>
-                {
-                    ForcedAlignmentResult res = await aligner.AlignAsync(req, ct).ConfigureAwait(false);
-                    if (res.Status is ForcedAlignmentStatus.Skipped)
+                    var aligner = sp.GetRequiredService<IForcedAligner>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    string transcript = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
+                    var req = new ForcedAlignmentRequest(
+                        fullFixture,
+                        transcript,
+                        options.SourceLanguage,
+                        "bench-seg-0",
+                        new ForcedAlignmentOptions(PreferredModelAlias: options.ModelAlias));
+                    return (async ct =>
                     {
-                        throw new NotSupportedException(res.SkipReason ?? $"Forced aligner '{options.ModelAlias}' skipped execution.");
-                    }
-                    if (res.Status is ForcedAlignmentStatus.Failed || res.Words.Count == 0)
-                    {
-                        throw new InvalidOperationException(res.SkipReason ?? $"Forced aligner '{options.ModelAlias}' returned status {res.Status} with {res.Words.Count} words.");
-                    }
-                    var summary = new StageRuntimeExecutionSummary(
-                        options.Provider,
-                        "cpu",
-                        res.ModelId,
-                        options.ModelAlias,
-                        options.Variant ?? "default",
-                        $"Aligned {res.Words.Count} word(s), {res.Phonemes.Count} phoneme(s).");
-                    return (summary, null, wavMeta?.DurationSeconds);
-                }, wavMeta?.DurationSeconds);
-            }
+                        ForcedAlignmentResult res = await aligner.AlignAsync(req, ct).ConfigureAwait(false);
+                        if (res.Status is ForcedAlignmentStatus.Skipped)
+                        {
+                            throw new NotSupportedException(res.SkipReason ?? $"Forced aligner '{options.ModelAlias}' skipped execution.");
+                        }
+                        if (res.Status is ForcedAlignmentStatus.Failed || res.Words.Count == 0)
+                        {
+                            throw new InvalidOperationException(res.SkipReason ?? $"Forced aligner '{options.ModelAlias}' returned status {res.Status} with {res.Words.Count} words.");
+                        }
+                        var summary = new StageRuntimeExecutionSummary(
+                            options.Provider,
+                            "cpu",
+                            res.ModelId,
+                            options.ModelAlias,
+                            options.Variant ?? "default",
+                            $"Aligned {res.Words.Count} word(s), {res.Phonemes.Count} phoneme(s).");
+                        return (summary, null, wavMeta?.DurationSeconds);
+                    }, wavMeta?.DurationSeconds);
+                }
             case "face-detection":
-            {
-                if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new NotSupportedException(
-                        $"Face detector '{options.ModelAlias}' currently supports CPU execution only (requested '{options.Provider}').");
-                }
+                    if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new NotSupportedException(
+                            $"Face detector '{options.ModelAlias}' currently supports CPU execution only (requested '{options.Provider}').");
+                    }
 
-                var detector = sp.GetRequiredService<IFaceDetector>();
-                if (!detector.IsAvailable)
-                {
-                    throw new NotSupportedException($"Face detector '{options.ModelAlias}' is not available in cache.");
-                }
+                    var detector = sp.GetRequiredService<IFaceDetector>();
+                    if (!detector.IsAvailable)
+                    {
+                        throw new NotSupportedException($"Face detector '{options.ModelAlias}' is not available in cache.");
+                    }
 
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                var req = new FaceAnalysisRequest(fullFixture, TimeSpan.Zero, TimeSpan.FromSeconds(2), SpeakerId: null);
-                return (async ct =>
-                {
-                    FaceDetectionResult res = await detector.DetectPrimaryFaceAsync(req, ct).ConfigureAwait(false);
-                    var summary = new StageRuntimeExecutionSummary(
-                        options.Provider,
-                        "cpu",
-                        options.ModelAlias,
-                        options.ModelAlias,
-                        options.Variant ?? "default",
-                        $"FaceFound={res.FaceFound}, Confidence={res.Confidence:F3}.");
-                    return (summary, null, 2.0);
-                }, 2.0);
-            }
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    var req = new FaceAnalysisRequest(fullFixture, TimeSpan.Zero, TimeSpan.FromSeconds(2), SpeakerId: null);
+                    return (async ct =>
+                    {
+                        FaceDetectionResult res = await detector.DetectPrimaryFaceAsync(req, ct).ConfigureAwait(false);
+                        var summary = new StageRuntimeExecutionSummary(
+                            options.Provider,
+                            "cpu",
+                            options.ModelAlias,
+                            options.ModelAlias,
+                            options.Variant ?? "default",
+                            $"FaceFound={res.FaceFound}, Confidence={res.Confidence:F3}.");
+                        return (summary, null, 2.0);
+                    }, 2.0);
+                }
             case "face-landmarks":
-            {
-                if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new NotSupportedException(
-                        $"Face landmark provider '{options.ModelAlias}' currently supports CPU execution only (requested '{options.Provider}').");
-                }
+                    if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new NotSupportedException(
+                            $"Face landmark provider '{options.ModelAlias}' currently supports CPU execution only (requested '{options.Provider}').");
+                    }
 
-                var provider = sp.GetRequiredService<IFaceLandmarkProvider>();
-                if (!provider.IsAvailable)
-                {
-                    throw new NotSupportedException($"Face landmark provider '{options.ModelAlias}' is not available in cache.");
-                }
+                    var provider = sp.GetRequiredService<IFaceLandmarkProvider>();
+                    if (!provider.IsAvailable)
+                    {
+                        throw new NotSupportedException($"Face landmark provider '{options.ModelAlias}' is not available in cache.");
+                    }
 
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                var req = new FaceAnalysisRequest(fullFixture, TimeSpan.Zero, TimeSpan.FromSeconds(2), SpeakerId: null);
-                return (async ct =>
-                {
-                    FaceLandmarkResult res = await provider.DetectLandmarksAsync(req, ct).ConfigureAwait(false);
-                    var summary = new StageRuntimeExecutionSummary(
-                        options.Provider,
-                        "cpu",
-                        options.ModelAlias,
-                        options.ModelAlias,
-                        options.Variant ?? "default",
-                        $"LandmarksFound={res.LandmarksFound}, Count={res.LandmarkCount}, Stable={res.IsStable}.");
-                    return (summary, null, 2.0);
-                }, 2.0);
-            }
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    var req = new FaceAnalysisRequest(fullFixture, TimeSpan.Zero, TimeSpan.FromSeconds(2), SpeakerId: null);
+                    return (async ct =>
+                    {
+                        FaceLandmarkResult res = await provider.DetectLandmarksAsync(req, ct).ConfigureAwait(false);
+                        var summary = new StageRuntimeExecutionSummary(
+                            options.Provider,
+                            "cpu",
+                            options.ModelAlias,
+                            options.ModelAlias,
+                            options.Variant ?? "default",
+                            $"LandmarksFound={res.LandmarksFound}, Count={res.LandmarkCount}, Stable={res.IsStable}.");
+                        return (summary, null, 2.0);
+                    }, 2.0);
+                }
             case "lip-synthesis":
-            {
-                var engine = sp.GetRequiredService<ILipSynthesisEngine>();
-                if (!engine.IsAvailable)
                 {
-                    throw new NotSupportedException($"Lip-synthesis engine '{options.ModelAlias}' is gated or unavailable on this host.");
-                }
+                    var engine = sp.GetRequiredService<ILipSynthesisEngine>();
+                    if (!engine.IsAvailable)
+                    {
+                        throw new NotSupportedException($"Lip-synthesis engine '{options.ModelAlias}' is gated or unavailable on this host.");
+                    }
 
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                string dubbedAudio = !string.IsNullOrWhiteSpace(options.ReferenceAudioPath)
-                    ? Path.GetFullPath(options.ReferenceAudioPath)
-                    : Path.Join(AppContext.BaseDirectory, "fixtures", "source.wav");
-                var req = new LipSynthesisRequest(
-                    fullFixture,
-                    dubbedAudio,
-                    Guid.NewGuid(),
-                    TimeSpan.Zero,
-                    TimeSpan.FromSeconds(2),
-                    SpeakerId: null,
-                    new LipSynthesisOptions(),
-                    PreferredModelAlias: options.ModelAlias,
-                    PreferredExecutionProvider: options.Provider,
-                    RequirePreferredExecutionProvider: true);
-                return (async ct =>
-                {
-                    LipSynthesisResult res = await engine.SynthesizeTurnAsync(req, ct).ConfigureAwait(false);
-                    if (res.Status == LipSynthesisEngineStatus.Skipped)
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    string dubbedAudio = !string.IsNullOrWhiteSpace(options.ReferenceAudioPath)
+                        ? Path.GetFullPath(options.ReferenceAudioPath)
+                        : Path.Join(AppContext.BaseDirectory, "fixtures", "source.wav");
+                    var req = new LipSynthesisRequest(
+                        fullFixture,
+                        dubbedAudio,
+                        Guid.NewGuid(),
+                        TimeSpan.Zero,
+                        TimeSpan.FromSeconds(2),
+                        SpeakerId: null,
+                        new LipSynthesisOptions(),
+                        PreferredModelAlias: options.ModelAlias,
+                        PreferredExecutionProvider: options.Provider,
+                        RequirePreferredExecutionProvider: true);
+                    return (async ct =>
                     {
-                        throw new NotSupportedException(res.SkipReason ?? "Lip-synthesis engine skipped execution.");
-                    }
-                    if (res.Status == LipSynthesisEngineStatus.Failed)
-                    {
-                        throw new InvalidOperationException(res.FailureReason ?? "Lip-synthesis failed.");
-                    }
-                    StageRuntimeExecutionSummary? sum = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
-                    return (sum, null, 2.0);
-                }, 2.0);
-            }
+                        LipSynthesisResult res = await engine.SynthesizeTurnAsync(req, ct).ConfigureAwait(false);
+                        if (res.Status == LipSynthesisEngineStatus.Skipped)
+                        {
+                            throw new NotSupportedException(res.SkipReason ?? "Lip-synthesis engine skipped execution.");
+                        }
+                        if (res.Status == LipSynthesisEngineStatus.Failed)
+                        {
+                            throw new InvalidOperationException(res.FailureReason ?? "Lip-synthesis failed.");
+                        }
+                        StageRuntimeExecutionSummary? sum = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
+                        return (sum, null, 2.0);
+                    }, 2.0);
+                }
             default:
                 throw new NotSupportedException($"Unsupported stage '{options.Stage}'.");
         }
