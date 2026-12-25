@@ -28,6 +28,9 @@ internal static class LinuxPciDeviceScanner
 
     internal enum GpuVendor { Unknown, Nvidia, Amd, Intel }
 
+    /// <summary>
+    /// GPUs in PCI address order, so every scan of the same devices numbers them alike.
+    /// </summary>
     internal static IReadOnlyList<PciGpuDevice> EnumerateGpus(ISysfsReader sysfs)
     {
         const string pciBase = "/sys/bus/pci/devices";
@@ -52,7 +55,7 @@ internal static class LinuxPciDeviceScanner
             result.Add(new PciGpuDevice(address, vendor, vramMb, vendorId, deviceId));
         }
 
-        return result;
+        return result.OrderBy(static gpu => gpu.Address, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     private static readonly Regex PciAddressPattern = new(
@@ -100,7 +103,19 @@ internal static class LinuxPciDeviceScanner
     {
         IReadOnlyList<PciGpuDevice> gpus = EnumerateGpus(sysfs);
         if (gpus.Count == 0) return null;
-        return gpus[0].Vendor switch
+        // Callers use this name only when NVML names no device, which on an NVIDIA card usually means
+        // its driver is not loaded, so compute and encoding have to go to another GPU. An Intel iGPU
+        // (00:02.0) or a server's management display often has the lowest PCI address.
+        bool nvidiaDriverLoaded = sysfs.DirectoryExists("/proc/driver/nvidia/gpus");
+        PciGpuDevice primary = gpus.OrderBy(gpu => gpu.Vendor switch
+        {
+            GpuVendor.Amd => 0,
+            GpuVendor.Nvidia when nvidiaDriverLoaded => 1,
+            GpuVendor.Intel => 2,
+            GpuVendor.Nvidia => 3,
+            _ => 4,
+        }).First();
+        return primary.Vendor switch
         {
             GpuVendor.Nvidia => "NVIDIA",
             GpuVendor.Amd => "AMD",

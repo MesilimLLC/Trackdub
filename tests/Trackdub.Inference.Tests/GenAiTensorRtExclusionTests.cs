@@ -151,21 +151,21 @@ public sealed class GenAiTensorRtExclusionTests
     [Theory]
     [InlineData(RuntimeStage.OverlapRescue, "sepformer")]
     [InlineData(RuntimeStage.Tts, "cosyvoice")]
-    public void Families_that_fail_TensorRtRtx_rank_it_after_DirectML_and_move_nothing_else(
+    public void Families_that_fail_TensorRtRtx_rank_it_after_DirectML_and_move_only_MIGraphX_with_it(
         RuntimeStage stage, string family)
     {
         Assert.True(
             StageRuntimeRequirementsCatalog.All[stage].AllowedProvidersByEngineFamily!
                 .TryGetValue(family, out IReadOnlyList<ExecutionProviderKind>? allowed));
-        static bool IsTensorRt(ExecutionProviderKind p) =>
-            p is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt;
+        static bool Moves(ExecutionProviderKind p) => p is
+            ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt or ExecutionProviderKind.Migraphx;
         IReadOnlyList<ExecutionProviderKind> defaults = Milestone5PlanningPolicy.OnnxProvidersThisMilestone;
         int directMl = allowed!.ToList().IndexOf(ExecutionProviderKind.DirectMl);
 
         Assert.Equal(
-            [ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.TensorRt],
-            allowed!.Skip(directMl + 1).Take(2));
-        Assert.Equal(defaults.Where(p => !IsTensorRt(p)), allowed!.Where(p => !IsTensorRt(p)));
+            [ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.TensorRt, ExecutionProviderKind.Migraphx],
+            allowed!.Skip(directMl + 1).Take(3));
+        Assert.Equal(defaults.Where(p => !Moves(p)), allowed!.Where(p => !Moves(p)));
     }
 
     [Fact]

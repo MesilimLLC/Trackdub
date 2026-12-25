@@ -145,6 +145,19 @@ public sealed class RuntimeSelectionServiceTests
         Assert.Equal("Not an NVIDIA GPU", capabilities.Single(c => c.Provider == ExecutionProviderKind.TensorRTRtx).BlockedReason);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task GetCapabilitiesAsync_MigraphxBesideANamedNvidiaCard_DetectsTheDeviceWhenLoadable(bool loadable)
+    {
+        hardware.Profile = new HardwareProfile("linux", "x64", HasGpu: true, GpuDescription: "NVIDIA GeForce RTX 4090");
+        discovery.Availabilities = [new(ExecutionProviderKind.Migraphx, loadable)];
+
+        ProviderCapability capability = Assert.Single(await service.GetCapabilitiesAsync());
+
+        Assert.Equal(loadable, capability.DeviceDetected);
+    }
+
     [Fact]
     public async Task GetCapabilitiesAsync_DoesNotClaimRuntimeOrSmokeEvidenceWithoutChecks()
     {
