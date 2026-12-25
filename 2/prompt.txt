@@ -1,0 +1,7 @@
+Background (from the session that started this one):
+Core repo MesilimLLC/Trackdub. PR 858 (identical-GPU binding) is merged, and a review comment posted after the merge is still unresolved: https://github.com/MesilimLLC/Trackdub/pull/858#discussion_r5052325331. No real-world misordering has been observed; this closes a missing ordering guarantee.
+
+Task:
+In `src/Trackdub.Inference.Onnx/Runtime/LinuxPciDeviceScanner.cs`, `EnumerateGpus` returns `sysfs.EnumerateDirectories` order unsorted, while `EnumerateIntelNpuAddresses` in the same file sorts. `LinuxDeviceEnumerator` numbers GPUs from one scan and `GpuAddressAt` rescans and picks by that index, so two identical cards could be swapped if the order differed. Sort by PCI address inside `EnumerateGpus` so both agree. Note this can renumber GPUs and change `gpus[0]`, used by `DetectPrimaryVendorName`: check callers for anything that stored a GPU index. Add a test with a fake `ISysfsReader` returning directories out of order. Linux-only test files may be excluded from Windows builds, so confirm the new test actually compiles and runs. Branch from fresh `origin/main`, which may be red for unrelated reasons. Done = an open PR. Draft any reply to the review thread for the user to approve instead of posting it.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_9bb67d5a-1ae1-42de-a4fc-61c1ff410600
