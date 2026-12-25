@@ -1,0 +1,82 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQQGQ95BYZ652M471AQ6M04",
+  "session_id": "e3ed1611-9728-4747-9cbc-7c9f59a6cf09",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-25T23:10:54.8847353Z",
+  "branch": "fix/mt-eval-repo-root",
+  "checkpoints_count": 8,
+  "save_step_count": 6,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "1f271aff4e0b",
+  "checkpoint_transcript_start": 1466,
+  "transcript_lines_at_start": 1466,
+  "compact_transcript_start": 105,
+  "token_usage": {
+    "input_tokens": 52,
+    "cache_creation_tokens": 310972,
+    "cache_read_tokens": 7799537,
+    "output_tokens": 13912,
+    "api_call_count": 23
+  },
+  "session_token_usage": {
+    "input_tokens": 206,
+    "cache_creation_tokens": 1132263,
+    "cache_read_tokens": 29309228,
+    "output_tokens": 79190,
+    "api_call_count": 93
+  },
+  "redaction": {
+    "replacements": 68,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 19,
+      "credentialed_uri": 0,
+      "entropy": 208,
+      "key_context": 16,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01LwrXxPobsUTa8C7BPU2okK",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:receiving-code-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "064d2fbdffe1",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1282,
+        "end": 1283,
+        "entry_ids": [
+          "24c1e83b-d01e-4c2c-bc99-9e3f7c0a2d83"
+        ],
+        "tool_use_id": "toolu_01LwrXxPobsUTa8C7BPU2okK"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01LwrXxPobsUTa8C7BPU2okK"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:receiving-code-review",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 15
+  }
+}
