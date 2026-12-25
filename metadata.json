@@ -2,7 +2,7 @@
   "cli_version": "0.14.1",
   "checkpoint_id": "01MANM70F4JXZCC1KZZMMT9AD1",
   "strategy": "manual-commit",
-  "checkpoints_count": 83,
+  "checkpoints_count": 84,
   "files_touched": [
     "tests/Trackdub.Benchmarks.Tests/Portable/PortableAsrBenchmarkTests.cs"
   ],
@@ -20,25 +20,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 342,
-    "cache_creation_tokens": 1511083,
-    "cache_read_tokens": 55965547,
-    "output_tokens": 148753,
-    "api_call_count": 165
+    "input_tokens": 370,
+    "cache_creation_tokens": 1733626,
+    "cache_read_tokens": 59375419,
+    "output_tokens": 177960,
+    "api_call_count": 179
   },
   "redaction": {
-    "replacements": 2734,
+    "replacements": 2797,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 245,
+      "credential_value": 249,
       "credentialed_uri": 0,
-      "entropy": 3380,
-      "key_context": 154,
+      "entropy": 3544,
+      "key_context": 156,
       "provider_token": 0,
       "shell_stdin": 0
     }

@@ -1,0 +1,24 @@
+Background (from the session that started this one):
+The user decided on 2026-12-24 that the catalog should distinguish speed, accuracy and supported hardware rather than call smaller Whisper models universally unsuitable, and that Tiny and Base accuracy regressions must stay visible. Core PR 857 changes Whisper GenAI decoding defaults; this catalog work is separate from that PR.
+
+Task:
+In the Trackdub core repo, make the model catalog describe each Whisper size (Tiny, Base, Small, Medium, Large-v3) by speed, accuracy and supported hardware. Do not label the smaller sizes as unsuitable across the board.
+
+Start by reading how the catalog presents transcription models today, then tell the user what you would show and where before building it.
+
+Look at:
+- `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json` (Whisper GenAI and ONNX entries)
+- `src/Trackdub.Contracts/IStudioSettingsService.cs`: `AsrModelOverrideSettings.GenAiModelAlias` is `whisper-tiny-genai`, so choosing the GenAI option in settings always means Tiny. Report whether that should stay.
+- the model catalog views and view models in `src/Trackdub.App.Avalonia`
+
+Done looks like: each size shows measured speed, WER/CER and supported hardware, traceable to its source; anything not measured says so; tests cover it.
+
+The only comparison so far is in the description of core PR 857 (`gh pr view 857 --repo MesilimLLC/Trackdub`): CPU only, Ryzen 7 5700X3D, three audio clips, one run each, and cold-start times that swing widely. Do not present those timings as settled. Check whether PR 857 has merged and which decoding settings each size ended up with, because the accuracy figures depend on them.
+
+Open a pull request only if the user asks.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_e054c994-a74f-4da3-b348-6a3f8ea5912f
+
+---
+
+Build, with reruns
