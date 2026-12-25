@@ -416,34 +416,35 @@ public sealed class OnnxTranscriptEnginesTests
     }
 
     [Theory]
-    [InlineData("thank you ", 100, 28d)]
-    [InlineData("the ", 200, 28d)]
-    [InlineData("谢", 200, 28d)]
-    [InlineData("la ", 15, 1d)]
-    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_DiscardsAChunkThatIsOnlyARunaway(
+    [InlineData("na ", 60, 28d, "na na na na na")]
+    [InlineData("olé ", 30, 10d, "olé olé olé olé olé")]
+    [InlineData("thank you ", 100, 28d, "thank you thank you thank you")]
+    [InlineData("谢", 200, 28d, "谢谢谢谢谢")]
+    [InlineData("la ", 15, 1d, "la la la la la")]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_ShortensAChunkThatIsOnlyARunaway(
         string loopUnit,
         int repeats,
-        double chunkDurationSeconds)
+        double chunkDurationSeconds,
+        string expected)
     {
-        string text = string.Concat(Enumerable.Repeat(loopUnit, repeats));
+        string text = string.Concat(Enumerable.Repeat(loopUnit, repeats)).Trim();
 
         WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
             WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, chunkDurationSeconds);
 
-        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Discarded, resolution.Outcome);
-        Assert.Empty(resolution.Text);
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Collapsed, resolution.Outcome);
+        Assert.Equal(expected, resolution.Text);
     }
 
     [Fact]
-    public void WhisperGenAiAudioTranscriptionEngine_FormatChunkRecoveryNotes_ReportsShortenedAndDiscardedChunks()
+    public void WhisperGenAiAudioTranscriptionEngine_FormatChunkRecoveryNotes_ReportsShortenedChunks()
     {
-        Assert.Empty(WhisperGenAiAudioTranscriptionEngine.FormatChunkRecoveryNotes(0, 0, 0, 0));
+        Assert.Empty(WhisperGenAiAudioTranscriptionEngine.FormatChunkRecoveryNotes(0, 0, 0));
 
-        string notes = WhisperGenAiAudioTranscriptionEngine.FormatChunkRecoveryNotes(3, 1, 2, 0);
+        string notes = WhisperGenAiAudioTranscriptionEngine.FormatChunkRecoveryNotes(3, 1, 0);
 
         Assert.Contains("Retried 3 chunk(s)", notes, StringComparison.Ordinal);
         Assert.Contains("Shortened a runaway repetition loop in 1 chunk(s).", notes, StringComparison.Ordinal);
-        Assert.Contains("Discarded 2 chunk(s)", notes, StringComparison.Ordinal);
         Assert.DoesNotContain("degenerate", notes, StringComparison.Ordinal);
     }
 
