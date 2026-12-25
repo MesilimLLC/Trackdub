@@ -278,12 +278,12 @@ internal static class Program
     {
         string dir = AppContext.BaseDirectory;
         var current = new DirectoryInfo(dir);
-        while (current is not null && !File.Exists(Path.Join(current.FullName, "Trackdub.sln")))
+        while (current is not null && !File.Exists(Path.Join(current.FullName, "Trackdub.slnx")))
         {
             current = current.Parent;
         }
 
-        return current?.FullName ?? throw new InvalidOperationException("Could not locate repo root (Trackdub.sln) from " + dir);
+        return current?.FullName ?? throw new InvalidOperationException("Could not locate repo root (Trackdub.slnx) from " + dir);
     }
 
     private sealed record ResxEntry(string Name, string Value);
