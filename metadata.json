@@ -3,8 +3,42 @@
   "checkpoint_id": "01MANMATXYP583GK9X93V08AHE",
   "strategy": "manual-commit",
   "branch": "claude/heuristic-spence-cafe50",
-  "checkpoints_count": 83,
-  "files_touched": null,
+  "checkpoints_count": 84,
+  "files_touched": [
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/README.md",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-base-genai-en-source.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-base-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-base-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-large-v3-genai-en-source.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-large-v3-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-large-v3-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-small-genai-en-source.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-small-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-small-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-base-genai-en-source.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-base-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-base-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-large-v3-genai-en-source.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-large-v3-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-large-v3-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-medium-genai-en-source.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-medium-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-medium-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-small-genai-en-source.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-small-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-small-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-tiny-genai-en-source.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-tiny-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-tiny-genai-es-multispeaker.json",
+    "src/Trackdub.Composition/Runtime/ModelInventoryService.cs",
+    "src/Trackdub.Domain/ModelEvidence.cs",
+    "src/Trackdub.Domain/ModelRuntime.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/BundledModelEvidence.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/asr-model-evidence.json",
+    "src/Trackdub.Inference/Trackdub.Inference.csproj",
+    "tests/Trackdub.Composition.Tests/AsrModelEvidenceTests.cs",
+    "tools/model-evidence/generate_asr_evidence.py"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,25 +53,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 6,
-    "cache_creation_tokens": 4876,
-    "cache_read_tokens": 1312558,
-    "output_tokens": 3291,
-    "api_call_count": 3
+    "input_tokens": 12,
+    "cache_creation_tokens": 11185,
+    "cache_read_tokens": 2181907,
+    "output_tokens": 5512,
+    "api_call_count": 6
   },
   "redaction": {
-    "replacements": 2736,
+    "replacements": 2799,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 246,
+      "credential_value": 250,
       "credentialed_uri": 0,
-      "entropy": 3381,
-      "key_context": 154,
+      "entropy": 3545,
+      "key_context": 156,
       "provider_token": 0,
       "shell_stdin": 0
     }
