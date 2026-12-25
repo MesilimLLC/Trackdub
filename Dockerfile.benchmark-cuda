@@ -70,7 +70,8 @@ RUN set -euo pipefail \
     && GENAI_CUDA_DIR="${NUGET_PACKAGES}/microsoft.ml.onnxruntimegenai.cuda/${GENAI_CUDA_VERSION}/runtimes/${DOTNET_RID}/native" \
     && GENAI_CPU_DIR="${NUGET_PACKAGES}/microsoft.ml.onnxruntimegenai/${GENAI_VERSION}/runtimes/${DOTNET_RID}/native" \
     && for f in libonnxruntime.so libonnxruntime_providers_cuda.so libonnxruntime_providers_shared.so; do \
-         test -f "${GPU_DIR}/${f}" && cp "${GPU_DIR}/${f}" "/app/publish/${f}"; \
+         test -f "${GPU_DIR}/${f}" || { echo "ERROR: Missing CUDA ORT native lib: ${GPU_DIR}/${f}" >&2; exit 1; }; \
+         cp "${GPU_DIR}/${f}" "/app/publish/${f}"; \
        done \
     && if [ -f "${GENAI_CUDA_DIR}/libonnxruntime-genai.so" ]; then \
          cp "${GENAI_CUDA_DIR}/libonnxruntime-genai.so" /app/publish/libonnxruntime-genai.so; \
@@ -89,7 +90,7 @@ RUN set -euo pipefail \
 
 FROM mcr.microsoft.com/dotnet/runtime:11.0.1@sha256:2aab48e9619381d996363a9cdfc23d7f3b3c33a4d86f79e8c5c5b9be716ed7ab AS dotnet-runtime
 
-FROM nvidia/cuda:13.0.1-cudnn-runtime-ubuntu24.04 AS runtime
+FROM nvidia/cuda:13.0.1-cudnn-runtime-ubuntu24.04@sha256:6e93a6558a7fc4fbcbf967e5fc2ea9e104df8c2e294dfcfd97fc0be48ab7d75d AS runtime
 COPY --from=dotnet-runtime /usr/share/dotnet /usr/share/dotnet
 ENV PATH="/usr/share/dotnet:${PATH}"
 WORKDIR /app
