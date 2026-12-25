@@ -7,7 +7,7 @@ set -euo pipefail
 OUTPUT_DIR="./matrix-out"
 LOCAL_RUNS_DIR=""
 STORAGE_URL="${TRACKDUB_EVIDENCE_STORAGE_URL:-}"
-SAS_TOKEN="${TRACKDUB_EVIDENCE_SAS_TOKEN:-}"
+SAS_TOKEN="${TRACKDUB_EVIDENCE_SAS_TOKEN:-${TRACKDUB_EVIDENCE_SAS:-}}"
 GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo 'nogit')"
 UPLOAD_MATRIX=0
 

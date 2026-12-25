@@ -9,7 +9,7 @@ param(
     [string]$OutputDir = "./matrix-out",
     [string]$LocalRunsDir = "",
     [string]$StorageUrl = $env:TRACKDUB_EVIDENCE_STORAGE_URL,
-    [string]$SasToken = $env:TRACKDUB_EVIDENCE_SAS_TOKEN,
+    [string]$SasToken = $(if ($env:TRACKDUB_EVIDENCE_SAS_TOKEN) { $env:TRACKDUB_EVIDENCE_SAS_TOKEN } else { $env:TRACKDUB_EVIDENCE_SAS }),
     [string]$GitSha = "",
     [switch]$UploadMatrix
 )
