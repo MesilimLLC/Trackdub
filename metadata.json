@@ -3,8 +3,14 @@
   "checkpoint_id": "01MANMPB1DDJ6AW01GDYNBY9DF",
   "strategy": "manual-commit",
   "branch": "claude/heuristic-spence-cafe50",
-  "checkpoints_count": 83,
-  "files_touched": null,
+  "checkpoints_count": 84,
+  "files_touched": [
+    "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/README.md",
+    "src/Trackdub.Inference/Runtime/ModelManifest/BundledModelEvidence.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/asr-model-evidence.json",
+    "tests/Trackdub.Composition.Tests/AsrModelEvidenceTests.cs",
+    "tools/model-evidence/generate_asr_evidence.py"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,25 +25,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 6,
-    "cache_creation_tokens": 3115,
-    "cache_read_tokens": 1368269,
-    "output_tokens": 2017,
-    "api_call_count": 3
+    "input_tokens": 12,
+    "cache_creation_tokens": 14002,
+    "cache_read_tokens": 2306911,
+    "output_tokens": 6960,
+    "api_call_count": 6
   },
   "redaction": {
-    "replacements": 2738,
+    "replacements": 2803,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 246,
+      "credential_value": 250,
       "credentialed_uri": 0,
-      "entropy": 3383,
-      "key_context": 154,
+      "entropy": 3584,
+      "key_context": 156,
       "provider_token": 0,
       "shell_stdin": 0
     }
