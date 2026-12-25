@@ -47,6 +47,7 @@ public sealed record PortableAsrBenchmarkOptions
     public string? SaveTranscriptPath { get; init; }
     public bool AcceptTrtRtxLicense { get; init; }
     public bool AllowNativeCudaWindows { get; init; }
+    public bool EnableProcessWatchdog { get; init; }
     public bool ShowHelp { get; init; }
 
     public const string Usage =
@@ -303,7 +304,7 @@ public sealed class PortableAsrBenchmarkRunner
 
         var runner = new PortableAsrBenchmarkRunner();
         (PortableBenchmarkReport report, string reportPath, int exitCode) =
-            await runner.RunAsync(options, output, cancellationToken).ConfigureAwait(false);
+            await runner.RunAsync(options with { EnableProcessWatchdog = true }, output, cancellationToken).ConfigureAwait(false);
 
         output.WriteLine($"asr-bench [{report.Outcome}] {report.ModelIdentity.ModelAlias} ({report.HardwareRuntime.RequestedProvider} -> {report.HardwareRuntime.ActualProvider ?? "none"})");
         if (report.Performance.Summary.ColdMs.HasValue)
@@ -466,8 +467,24 @@ public sealed class PortableAsrBenchmarkRunner
         string? actualProvider = null;
         string? bootstrapDetail = null;
         bool fallbackOccurred = false;
+        string? executionVerificationLevel = null;
+        string? partitionCoverageJson = null;
         IReadOnlyList<RecognizedTranscriptSegment> lastSegments = [];
         int errorCount = 0;
+
+        using IDisposable watchdog = PortableProcessWatchdog.Start(
+            options.EnableProcessWatchdog,
+            options.TimeoutSeconds,
+            reportPath,
+            options.Profile,
+            "asr",
+            options.ModelAlias,
+            options.Variant,
+            options.Provider);
+        using Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileCollector? partitionProfiler =
+            requestedEp is ExecutionProviderKind.Cpu
+                ? null
+                : Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileCollector.BeginScope();
 
         try
         {
@@ -640,7 +657,45 @@ public sealed class PortableAsrBenchmarkRunner
                 if (outcome == PortableBenchmarkOutcomes.Pass &&
                     !string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
                 {
-                    caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
+                    if (partitionProfiler is not null)
+                    {
+                        Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileSummary profileSummary =
+                            partitionProfiler.CompleteAndAnalyze(requestedEp);
+                        if (profileSummary.TotalNodeCount > 0)
+                        {
+                            partitionCoverageJson = System.Text.Json.JsonSerializer.Serialize(
+                                profileSummary.ToPartitionCoverageMap(),
+                                PortableBenchmarkJson.Options);
+                            if (profileSummary.IsPathologicalFallback)
+                            {
+                                outcome = PortableBenchmarkOutcomes.UnintendedFallback;
+                                fallbackOccurred = true;
+                                executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                                failureReason =
+                                    $"Pathological EP fallback detected: target={profileSummary.TargetProviderNodeCount}, " +
+                                    $"cpu={profileSummary.CpuNodeCount}, memcpy={profileSummary.MemcpyNodeCount} " +
+                                    $"({profileSummary.TargetProviderDurationPercent:F1}% duration on {profileSummary.TargetExecutionProviderName}).";
+                            }
+                            else
+                            {
+                                executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                            }
+                        }
+                        else
+                        {
+                            executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
+                            caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
+                        }
+                    }
+                    else
+                    {
+                        executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
+                        caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
+                    }
+                }
+                else if (outcome == PortableBenchmarkOutcomes.Pass && !string.IsNullOrWhiteSpace(actualProvider))
+                {
+                    executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
                 }
 
                 endGpu = TryReadGpuBytes(gpuReader);
@@ -810,10 +865,10 @@ public sealed class PortableAsrBenchmarkRunner
                 ExecutionDeviceName = execDeviceName,
                 ExecutionDeviceKind = execDeviceKind,
                 ExecutionDeviceIndex = execDeviceIndex,
-                ExecutionVerificationLevel = string.IsNullOrWhiteSpace(actualProvider) ? null : "SelectedProviderOnly",
+                ExecutionVerificationLevel = executionVerificationLevel ?? (string.IsNullOrWhiteSpace(actualProvider) ? null : ExecutionVerificationLevels.SelectedProviderOnly),
                 BootstrapDetail = bootstrapDetail,
                 UnsupportedOps = null,
-                PartitionCoverage = null,
+                PartitionCoverage = partitionCoverageJson,
                 FallbackOccurred = fallbackOccurred,
             },
             FixtureIdentity = new PortableFixtureIdentity

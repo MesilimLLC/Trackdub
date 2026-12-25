@@ -71,7 +71,11 @@ public sealed class LatentSyncOnnxLipSynthesisEngine(
         StageRuntimePlan plan = await runtimePlanner.PlanAsync(
             new StageRuntimePlanningRequest(
                 RuntimeStage.LipSynthesis,
-                PreferredModelAlias: request.PreferredModelAlias),
+                PreferredModelAlias: request.PreferredModelAlias,
+                PreferredExecutionProvider: ExecutionProviderRequest.ParsePreferredExecutionProvider(
+                    request.PreferredExecutionProvider,
+                    request.RequirePreferredExecutionProvider),
+                RequirePreferredExecutionProvider: request.RequirePreferredExecutionProvider),
             cancellationToken)
             .ConfigureAwait(false);
 

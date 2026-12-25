@@ -284,4 +284,50 @@ public sealed class CatalogMatrixGeneratorTests
                 WordErrorRate = wer,
             },
         };
+
+    [Fact]
+    public void Generate_GraduatesPerOperatorVerifiedFullGpuRunToQualified()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out _));
+        Assert.NotNull(registry);
+        BundledModelManifestEntry asrEntry = registry.Entries.First(e => e.Task == "asr");
+        const string fixtureSha = "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7";
+
+        var cpuBaseline = MakeReport(
+            asrEntry,
+            mode: "full",
+            reqProvider: "cpu",
+            actualProvider: "cpu",
+            outcome: PortableBenchmarkOutcomes.Pass,
+            fallback: false,
+            medianMs: 320.0,
+            fixtureSha: fixtureSha,
+            wer: 0.0,
+            warmSampleCount: 10,
+            hostId: "host-rtx5070",
+            verificationLevel: ExecutionVerificationLevels.SelectedProviderOnly);
+        var gpuVerified = MakeReport(
+            asrEntry,
+            mode: "full",
+            reqProvider: "cuda",
+            actualProvider: "cuda",
+            outcome: PortableBenchmarkOutcomes.Pass,
+            fallback: false,
+            medianMs: 110.0,
+            fixtureSha: fixtureSha,
+            gpuModel: "NVIDIA GeForce RTX 5070",
+            gpuDriver: "621.47",
+            wer: 0.0,
+            warmSampleCount: 10,
+            hostId: "host-rtx5070",
+            verificationLevel: ExecutionVerificationLevels.PerOperatorPartitionVerified,
+            executionDeviceName: "NVIDIA GeForce RTX 5070",
+            executionDeviceKind: "DiscreteGpu",
+            executionDeviceIndex: 0);
+
+        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(registry, [cpuBaseline, gpuVerified]);
+
+        CatalogMatrixRow gpuRow = Assert.Single(matrix.Rows, r => r.ModelId == asrEntry.ModelId && r.ActualProvider == "cuda");
+        Assert.Equal(CatalogQualificationStatuses.Qualified, gpuRow.QualificationStatus);
+    }
 }

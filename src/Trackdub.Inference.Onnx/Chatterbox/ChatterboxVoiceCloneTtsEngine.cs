@@ -116,8 +116,8 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
             byte[] wavBytes = WaveAudioWriter.EncodeMonoPcm16(audioSamples, SampleRate);
 
             LastExecutionSummary = new StageRuntimeExecutionSummary(
-                sessions.LanguageModel.RequestedProvider,
-                sessions.LanguageModel.SelectedProvider,
+                sessions.ConditionalDecoder.RequestedProvider,
+                sessions.ConditionalDecoder.SelectedProvider,
                 plan.ModelId,
                 plan.ModelAlias,
                 plan.Variant,
@@ -134,7 +134,7 @@ public sealed class ChatterboxVoiceCloneTtsEngine(
                 SampleRate: SampleRate,
                 ModelId: plan.ModelId ?? plan.ModelAlias ?? "chatterbox",
                 VoiceId: request.Voice.VoiceId,
-                Provider: sessions.LanguageModel.SelectedProvider);
+                Provider: sessions.ConditionalDecoder.SelectedProvider);
         }
         finally
         {
