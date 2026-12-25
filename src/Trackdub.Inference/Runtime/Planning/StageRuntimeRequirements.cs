@@ -53,6 +53,17 @@ internal static class Milestone5PlanningPolicy
             ExecutionProviderKind.Migraphx => !isWindows,
             _ => true,
         };
+
+    /// <summary>
+    /// True when loading the pairing terminates the host process, which no smoke test can report.
+    /// Explicit pins do not bypass this. ORT GenAI 0.20.0 Whisper raises an access violation on
+    /// Windows native CUDA (docs/benchmarks/investigation-genai-cuda-windows-crash.md); Linux is
+    /// untested and the other GenAI families are not covered by that evidence.
+    /// </summary>
+    public static bool IsHostFatalPairing(string? engineFamily, ExecutionProviderKind provider, bool isWindows) =>
+        isWindows &&
+        provider is ExecutionProviderKind.Cuda &&
+        string.Equals(engineFamily, "whisper-genai", StringComparison.OrdinalIgnoreCase);
 }
 
 internal static class StageRuntimeRequirementsCatalog
