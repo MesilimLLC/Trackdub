@@ -78,8 +78,8 @@ public sealed class WhisperGenAiRealSpeechTests
             await secondEngine.TranscribeAsync(wavePath, [new SpeechRegion(0, 0.0, 6.0)], CancellationToken.None);
 
         // Parity between two runs on the same audio: same segment count, same per-segment
-        // text, same timings. GenAI decoding respects the model's genai_config.json search
-        // defaults (greedy, no sampling on Whisper exports), so a mismatch means the engine
+        // text, same timings. Tiny decodes with beam search (num_beams=5,
+        // repetition_penalty=1.2) and no sampling, so a mismatch means the engine
         // introduced nondeterminism (state leaking through the shared pooled model, or chunk
         // boundary drift), which is what the D1 streaming work needs to rule out.
         Assert.NotEmpty(first);

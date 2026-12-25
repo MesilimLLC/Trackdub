@@ -277,6 +277,8 @@ public sealed class OnnxTranscriptEnginesTests
     [InlineData("{\"search\": null}", 448d)]
     [InlineData("{\"search\": \"invalid\"}", 448d)]
     [InlineData("{\"search\": {\"max_length\": 256}}", 256d)]
+    [InlineData("{\"search\": {\"max_length\": null}}", 448d)]
+    [InlineData("{\"search\": {\"max_length\": \"256\"}}", 448d)]
     public async Task WhisperGenAiAudioTranscriptionEngine_ReadConfigMaxLengthAsync_HandlesUnexpectedJson(
         string json,
         double expectedMaxLength)

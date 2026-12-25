@@ -606,6 +606,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 cancellationToken);
             string decodedText = processor.Decode(transcriptionTokens);
             string cleanedText = CleanDecodedText(decodedText);
+            bool discardedLoop = false;
 
             if (ShouldRetryRepetitionLoop(cleanedText, searchOverrides))
             {
@@ -632,6 +633,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                     // Neither the initial nor retried decode produced usable text; drop the chunk
                     // via the degenerate-chunk path instead of emitting a hallucination loop.
                     cleanedText = string.Empty;
+                    discardedLoop = true;
                 }
             }
 
@@ -656,7 +658,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                     []));
             }
 
-            if (!string.IsNullOrWhiteSpace(detectedLanguage))
+            if (!discardedLoop && !string.IsNullOrWhiteSpace(detectedLanguage))
             {
                 detectedLanguages.Add(detectedLanguage);
             }
@@ -939,6 +941,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 && doc.RootElement.TryGetProperty("search", out JsonElement search)
                 && search.ValueKind == JsonValueKind.Object
                 && search.TryGetProperty("max_length", out JsonElement maxLen)
+                && maxLen.ValueKind == JsonValueKind.Number
                 && maxLen.TryGetDouble(out double value)
                 && value > 0)
             {
