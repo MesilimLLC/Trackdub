@@ -29,19 +29,53 @@
     "api_call_count": 60
   },
   "redaction": {
-    "replacements": 40,
+    "replacements": 57,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 11,
+      "credential_value": 19,
       "credentialed_uri": 0,
-      "entropy": 124,
+      "entropy": 204,
       "key_context": 9,
       "provider_token": 0,
       "shell_stdin": 0
     }
   },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01LwrXxPobsUTa8C7BPU2okK",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:receiving-code-review"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "064d2fbdffe1",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1282,
+        "end": 1283,
+        "entry_ids": [
+          "24c1e83b-d01e-4c2c-bc99-9e3f7c0a2d83"
+        ],
+        "tool_use_id": "toolu_01LwrXxPobsUTa8C7BPU2okK"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01LwrXxPobsUTa8C7BPU2okK"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:receiving-code-review",
+        "default_collapsed": true
+      }
+    }
+  ],
   "session_metrics": {
     "turn_count": 7
   }
