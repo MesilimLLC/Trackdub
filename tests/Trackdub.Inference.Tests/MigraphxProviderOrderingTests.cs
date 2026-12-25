@@ -62,6 +62,26 @@ public sealed class MigraphxProviderOrderingTests
         Assert.Equal(ordered, result);
     }
 
+    [Theory]
+    [InlineData(ExecutionProviderKind.TensorRTRtx)]
+    [InlineData(ExecutionProviderKind.TensorRt)]
+    [InlineData(ExecutionProviderKind.Cuda)]
+    public void ApplyAmdMigraphxFirst_DoesNotPassAnNvidiaRouteRankedAboveIt(ExecutionProviderKind nvidiaRoute)
+    {
+        ExecutionProviderKind[] ordered =
+        [
+            ExecutionProviderKind.DirectMl,
+            nvidiaRoute,
+            ExecutionProviderKind.Migraphx,
+            ExecutionProviderKind.Cpu
+        ];
+
+        IReadOnlyList<ExecutionProviderKind> result =
+            MigraphxProviderOrdering.ApplyAmdMigraphxFirst(ordered, preferMigraphxOnAmdGpu: true);
+
+        Assert.Equal(ordered, result);
+    }
+
     [Fact]
     public void ProbeOrder_RanksNvidiaNativeProvidersAheadOfMigraphx()
     {
