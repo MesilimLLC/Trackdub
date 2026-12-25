@@ -92,7 +92,7 @@ internal static partial class OnnxExecutionSessionFactory
     {
         Exception? lastFailure = null;
         foreach (SessionOptionsSelection fallbackSelection in EnumerateTrtInitFallbackProviders()
-                     .Select(provider => CreateSessionOptions(new SessionOptionsRequest(provider, request.DevicePolicy, LogId: request.LogId, Tuning: request.Selection.Tuning))))
+                     .Select(provider => CreateSessionOptions(BuildTrtFallbackOptionsRequest(provider, request))))
         {
             try
             {
@@ -126,7 +126,7 @@ internal static partial class OnnxExecutionSessionFactory
         TensorRtRtxTeardownGuard.MarkPoisonedIfCudaOutOfMemory(originalFailure);
         Exception lastFailure = originalFailure;
         foreach (SessionOptionsSelection fallbackSelection in EnumerateTrtInitFallbackProviders()
-                     .Select(provider => CreateSessionOptions(new SessionOptionsRequest(provider, request.DevicePolicy, LogId: request.LogId, Tuning: request.Selection.Tuning))))
+                     .Select(provider => CreateSessionOptions(BuildTrtFallbackOptionsRequest(provider, request))))
         {
             try
             {
@@ -191,6 +191,19 @@ internal static partial class OnnxExecutionSessionFactory
 
         return provider;
     }
+
+    internal static SessionOptionsRequest BuildTrtFallbackOptionsRequest(
+        ExecutionProviderKind provider,
+        SessionCreateRequest request) =>
+        new(provider, request.DevicePolicy, LogId: request.LogId, Tuning: request.Selection.Tuning)
+        {
+            DeviceIndex = request.DeviceIndex,
+            AdapterLuid = request.AdapterLuid,
+            PlannedDeviceKind = request.PlannedDeviceKind,
+            HardwareVendorId = request.HardwareVendorId,
+            HardwareDeviceId = request.HardwareDeviceId,
+            HardwareBindingKey = request.HardwareBindingKey,
+        };
 
     private static IEnumerable<ExecutionProviderKind> EnumerateTrtInitFallbackProviders()
     {

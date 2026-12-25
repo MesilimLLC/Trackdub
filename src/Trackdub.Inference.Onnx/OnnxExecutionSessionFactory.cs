@@ -113,6 +113,12 @@ internal static partial class OnnxExecutionSessionFactory
         public Func<string, SessionOptions, InferenceSession>? SessionFactory { get; init; }
         public bool AllowTrtInitFallback { get; init; } = true;
         public string? LogId { get; init; }
+        public int? DeviceIndex { get; init; }
+        public long? AdapterLuid { get; init; }
+        public DeviceKind? PlannedDeviceKind { get; init; }
+        public uint? HardwareVendorId { get; init; }
+        public uint? HardwareDeviceId { get; init; }
+        public string? HardwareBindingKey { get; init; }
     }
 
     /// <summary>Inputs for building the encoder/decoder <see cref="SessionOptionsSelection"/> pair.</summary>
