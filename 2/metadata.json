@@ -1,0 +1,81 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MANFZE4172FWJ4XJYV0V3Z3C",
+  "session_id": "85aa6740-7565-4c80-b8d5-585f4df68d43",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-25T02:20:35.3204637Z",
+  "branch": "fix/identical-gpu-ep-binding",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.ProviderSelection.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/GpuAdapterAddress.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/LinuxPciDeviceScanner.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/PlannedEpDeviceSelectionTests.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "79157248f1fd",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 70,
+    "cache_creation_tokens": 334707,
+    "cache_read_tokens": 10307074,
+    "output_tokens": 34529,
+    "api_call_count": 32
+  },
+  "session_token_usage": {
+    "input_tokens": 70,
+    "cache_creation_tokens": 334707,
+    "cache_read_tokens": 10307074,
+    "output_tokens": 34529,
+    "api_call_count": 32
+  },
+  "redaction": {
+    "replacements": 126,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 105,
+      "credentialed_uri": 0,
+      "entropy": 73,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01AFCijk6XRJeU7ovZtoCtTg",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:test-driven-development"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "79157248f1fd",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 76,
+        "end": 77,
+        "entry_ids": [
+          "f0a68594-f6a3-4b53-b635-100181df9ea1"
+        ],
+        "tool_use_id": "toolu_01AFCijk6XRJeU7ovZtoCtTg"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01AFCijk6XRJeU7ovZtoCtTg"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:test-driven-development",
+        "default_collapsed": true
+      }
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+Background (from the session that started this one):
+Found while reviewing Trackdub-gated PRs 239 and 244: the gated desktop's core pin bump to 1084296c (PR 244) brings this refusal to the desktop's main branch. The bot reviewers flagged it; it needs a core change and is deliberately not part of either gated PR.
+
+Task:
+In the Trackdub core repo, fix GPU binding on machines with two identical cards. Branch from a freshly fetched `origin/main`.
+
+The problem, read from code (not yet reproduced on hardware): `TryAppendMatchingEpDevice` in `src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.ProviderSelection.cs` requires exactly one ORT EP device matching EP name/type, PCI `VendorId` and `DeviceId`. Two identical cards give two matches, so it refuses with "multiple indistinguishable adapters". The stage then runs on CPU, or throws when the provider is required. It is used for TensorRT RTX, AMDGPU, QNN, OpenVINO, Vitis AI and non-Windows DirectML. Windows DirectML is not affected (indexed append plus an adapter LUID check). At the older commit `fa325ecc`, TensorRT RTX simply took the first TensorRT device, so this is a regression for that provider.
+
+Pick the planned card when several match, using an identity the request already carries (`AdapterLuid`, `DeviceIndex`). First check against ONNX Runtime docs or source what `OrtHardwareDevice.Metadata` actually exposes per platform (for example an LUID on Windows); do not assume it. Keep refusing when nothing tells the cards apart; never bind a guessed card.
+
+Done: the choosing step is unit-tested (two matching devices with distinct identity bind the planned one; no distinguishing identity is still refused), the affected test projects pass, and a PR is open that says real two-GPU hardware was not tested.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_9bb67d5a-1ae1-42de-a4fc-61c1ff410600
