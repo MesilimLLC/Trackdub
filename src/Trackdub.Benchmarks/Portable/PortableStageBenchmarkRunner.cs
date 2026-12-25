@@ -760,152 +760,152 @@ public sealed class PortableStageBenchmarkRunner
         switch (options.Stage)
         {
             case "translation":
-            {
-                var engine = sp.GetRequiredService<ITranslationEngine>();
-                string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
-                var req = new TranslationRequest(
-                    options.SourceLanguage,
-                    options.TargetLanguage,
-                    [new TranslationInputSegment(0, 0.0, 5.0, text)],
-                    PreferredModelAlias: options.ModelAlias,
-                    PreferredExecutionProvider: options.Provider,
-                    RequirePreferredExecutionProvider: true,
-                    PreferredModelVariantAlias: options.Variant);
-                return (async ct =>
                 {
-                    IReadOnlyList<TranslatedTextSegment> segs = await engine.TranslateAsync(req, ct).ConfigureAwait(false);
-                    var summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
-                    string joined = string.Join(' ', segs.Select(s => s.Text));
-                    return (summary, joined, null);
-                }, null);
-            }
-            case "separation":
-            {
-                var engine = sp.GetRequiredService<IStemSeparationEngine>();
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                string vocals = Path.Join(tempOutDir, "vocals.wav");
-                string ambiance = Path.Join(tempOutDir, "ambiance.wav");
-                var req = new StemSeparationRequest(
-                    fullFixture,
-                    vocals,
-                    ambiance,
-                    PreferredModelAlias: options.ModelAlias,
-                    PreferredExecutionProvider: options.Provider,
-                    RequirePreferredExecutionProvider: true,
-                    PreferredModelVariantAlias: options.Variant);
-                return (async ct =>
-                {
-                    StemSeparationResult res = await engine.SeparateAsync(req, progress: null, ct).ConfigureAwait(false);
-                    var summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
-                    return (summary, null, res.DurationSeconds);
-                }, wavMeta?.DurationSeconds);
-            }
-            case "tts":
-            {
-                var engine = sp.GetRequiredService<ITtsEngine>();
-                string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
-                var voice = new VoiceCatalogEntry(
-                    options.VoiceId ?? "af_heart",
-                    options.SourceLanguage,
-                    "neutral",
-                    options.VoiceId ?? "af_heart");
-                VoiceCloneReference? cloneRef = null;
-                if (!string.IsNullOrWhiteSpace(options.ReferenceAudioPath) && File.Exists(options.ReferenceAudioPath))
-                {
-                    PortableWavHeaderReader.TryRead(options.ReferenceAudioPath, out WavFixtureMetadata? refWav);
-                    double refDur = refWav?.DurationSeconds ?? 3.0;
-                    cloneRef = new VoiceCloneReference(
-                        Guid.NewGuid(),
-                        Guid.NewGuid(),
-                        Path.GetFullPath(options.ReferenceAudioPath),
-                        refDur,
-                        refDur);
-                }
-                var req = new TtsSynthesisRequest(
-                    text,
-                    options.SourceLanguage,
-                    voice,
-                    Options: new InferenceRequestOptions(
+                    var engine = sp.GetRequiredService<ITranslationEngine>();
+                    string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
+                    var req = new TranslationRequest(
+                        options.SourceLanguage,
+                        options.TargetLanguage,
+                        [new TranslationInputSegment(0, 0.0, 5.0, text)],
                         PreferredModelAlias: options.ModelAlias,
-                        RequirePreferredModelAlias: true,
-                        PreferredModelVariantAlias: options.Variant,
                         PreferredExecutionProvider: options.Provider,
-                        RequirePreferredExecutionProvider: true),
-                    VoiceCloneReference: cloneRef);
-                return (async ct =>
-                {
-                    if (engine is ITtsEngineWithExecutionSummary withSum)
+                        RequirePreferredExecutionProvider: true,
+                        PreferredModelVariantAlias: options.Variant);
+                    return (async ct =>
                     {
-                        (TtsSynthesisResult res, StageRuntimeExecutionSummary? sum) =
-                            await withSum.SynthesizeWithSummaryAsync(req, ct).ConfigureAwait(false);
-                        double dur = res.SampleRate > 0 ? res.DurationSamples / (double)res.SampleRate : 0.0;
-                        return (sum, null, dur);
+                        IReadOnlyList<TranslatedTextSegment> segs = await engine.TranslateAsync(req, ct).ConfigureAwait(false);
+                        var summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
+                        string joined = string.Join(' ', segs.Select(s => s.Text));
+                        return (summary, joined, null);
+                    }, null);
+                }
+            case "separation":
+                {
+                    var engine = sp.GetRequiredService<IStemSeparationEngine>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    string vocals = Path.Join(tempOutDir, "vocals.wav");
+                    string ambiance = Path.Join(tempOutDir, "ambiance.wav");
+                    var req = new StemSeparationRequest(
+                        fullFixture,
+                        vocals,
+                        ambiance,
+                        PreferredModelAlias: options.ModelAlias,
+                        PreferredExecutionProvider: options.Provider,
+                        RequirePreferredExecutionProvider: true,
+                        PreferredModelVariantAlias: options.Variant);
+                    return (async ct =>
+                    {
+                        StemSeparationResult res = await engine.SeparateAsync(req, progress: null, ct).ConfigureAwait(false);
+                        var summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
+                        return (summary, null, res.DurationSeconds);
+                    }, wavMeta?.DurationSeconds);
+                }
+            case "tts":
+                {
+                    var engine = sp.GetRequiredService<ITtsEngine>();
+                    string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
+                    var voice = new VoiceCatalogEntry(
+                        options.VoiceId ?? "af_heart",
+                        options.SourceLanguage,
+                        "neutral",
+                        options.VoiceId ?? "af_heart");
+                    VoiceCloneReference? cloneRef = null;
+                    if (!string.IsNullOrWhiteSpace(options.ReferenceAudioPath) && File.Exists(options.ReferenceAudioPath))
+                    {
+                        PortableWavHeaderReader.TryRead(options.ReferenceAudioPath, out WavFixtureMetadata? refWav);
+                        double refDur = refWav?.DurationSeconds ?? 3.0;
+                        cloneRef = new VoiceCloneReference(
+                            Guid.NewGuid(),
+                            Guid.NewGuid(),
+                            Path.GetFullPath(options.ReferenceAudioPath),
+                            refDur,
+                            refDur);
                     }
-                    TtsSynthesisResult plain = await engine.SynthesizeAsync(req, ct).ConfigureAwait(false);
-                    double plainDur = plain.SampleRate > 0 ? plain.DurationSamples / (double)plain.SampleRate : 0.0;
-                    return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, plainDur);
-                }, null);
-            }
+                    var req = new TtsSynthesisRequest(
+                        text,
+                        options.SourceLanguage,
+                        voice,
+                        Options: new InferenceRequestOptions(
+                            PreferredModelAlias: options.ModelAlias,
+                            RequirePreferredModelAlias: true,
+                            PreferredModelVariantAlias: options.Variant,
+                            PreferredExecutionProvider: options.Provider,
+                            RequirePreferredExecutionProvider: true),
+                        VoiceCloneReference: cloneRef);
+                    return (async ct =>
+                    {
+                        if (engine is ITtsEngineWithExecutionSummary withSum)
+                        {
+                            (TtsSynthesisResult res, StageRuntimeExecutionSummary? sum) =
+                                await withSum.SynthesizeWithSummaryAsync(req, ct).ConfigureAwait(false);
+                            double dur = res.SampleRate > 0 ? res.DurationSamples / (double)res.SampleRate : 0.0;
+                            return (sum, null, dur);
+                        }
+                        TtsSynthesisResult plain = await engine.SynthesizeAsync(req, ct).ConfigureAwait(false);
+                        double plainDur = plain.SampleRate > 0 ? plain.DurationSamples / (double)plain.SampleRate : 0.0;
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, plainDur);
+                    }, null);
+                }
             case "vad":
-            {
-                var engine = sp.GetRequiredService<ISpeechRegionDetector>();
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                double dur = wavMeta?.DurationSeconds ?? 6.34;
-                var req = new SpeechRegionDetectionRequest(
-                    fullFixture,
-                    dur,
-                    Options: new InferenceRequestOptions(
-                        PreferredModelAlias: options.ModelAlias,
-                        RequirePreferredModelAlias: true,
-                        PreferredModelVariantAlias: options.Variant,
-                        PreferredExecutionProvider: options.Provider,
-                        RequirePreferredExecutionProvider: true));
-                return (async ct =>
                 {
-                    _ = await engine.DetectAsync(req, ct).ConfigureAwait(false);
-                    return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, dur);
-                }, dur);
-            }
+                    var engine = sp.GetRequiredService<ISpeechRegionDetector>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    double dur = wavMeta?.DurationSeconds ?? 6.34;
+                    var req = new SpeechRegionDetectionRequest(
+                        fullFixture,
+                        dur,
+                        Options: new InferenceRequestOptions(
+                            PreferredModelAlias: options.ModelAlias,
+                            RequirePreferredModelAlias: true,
+                            PreferredModelVariantAlias: options.Variant,
+                            PreferredExecutionProvider: options.Provider,
+                            RequirePreferredExecutionProvider: true));
+                    return (async ct =>
+                    {
+                        _ = await engine.DetectAsync(req, ct).ConfigureAwait(false);
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, dur);
+                    }, dur);
+                }
             case "diarization":
-            {
-                var engine = sp.GetRequiredService<ISpeakerDiarizationEngine>();
-                string fullFixture = Path.GetFullPath(options.FixturePath!);
-                double dur = wavMeta?.DurationSeconds ?? 6.34;
-                var req = new SpeakerDiarizationRequest(
-                    fullFixture,
-                    dur,
-                    [new SpeechRegion(0, 0.0, dur)],
-                    Options: new InferenceRequestOptions(
-                        PreferredModelAlias: options.ModelAlias,
-                        RequirePreferredModelAlias: true,
-                        PreferredModelVariantAlias: options.Variant,
-                        PreferredExecutionProvider: options.Provider,
-                        RequirePreferredExecutionProvider: true));
-                return (async ct =>
                 {
-                    _ = await engine.DiarizeAsync(req, ct).ConfigureAwait(false);
-                    return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, dur);
-                }, dur);
-            }
+                    var engine = sp.GetRequiredService<ISpeakerDiarizationEngine>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    double dur = wavMeta?.DurationSeconds ?? 6.34;
+                    var req = new SpeakerDiarizationRequest(
+                        fullFixture,
+                        dur,
+                        [new SpeechRegion(0, 0.0, dur)],
+                        Options: new InferenceRequestOptions(
+                            PreferredModelAlias: options.ModelAlias,
+                            RequirePreferredModelAlias: true,
+                            PreferredModelVariantAlias: options.Variant,
+                            PreferredExecutionProvider: options.Provider,
+                            RequirePreferredExecutionProvider: true));
+                    return (async ct =>
+                    {
+                        _ = await engine.DiarizeAsync(req, ct).ConfigureAwait(false);
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, dur);
+                    }, dur);
+                }
             case "text-refinement":
-            {
-                var engine = sp.GetRequiredService<ITextRefinementEngine>();
-                string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
-                var req = new TextRefinementRequest(
-                    [new TextRefinementInputSegment(0, 0.0, 5.0, text)],
-                    SourceLanguage: options.SourceLanguage,
-                    TargetLanguage: options.TargetLanguage,
-                    PreferredModelAlias: options.ModelAlias,
-                    PreferredExecutionProvider: options.Provider,
-                    RequirePreferredExecutionProvider: true,
-                    PreferredModelVariantAlias: options.Variant);
-                return (async ct =>
                 {
-                    IReadOnlyList<RefinedTextSegment> refined = await engine.RefineAsync(req, ct).ConfigureAwait(false);
-                    string joined = string.Join(' ', refined.Select(r => r.DisplayedText));
-                    return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, joined, null);
-                }, null);
-            }
+                    var engine = sp.GetRequiredService<ITextRefinementEngine>();
+                    string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
+                    var req = new TextRefinementRequest(
+                        [new TextRefinementInputSegment(0, 0.0, 5.0, text)],
+                        SourceLanguage: options.SourceLanguage,
+                        TargetLanguage: options.TargetLanguage,
+                        PreferredModelAlias: options.ModelAlias,
+                        PreferredExecutionProvider: options.Provider,
+                        RequirePreferredExecutionProvider: true,
+                        PreferredModelVariantAlias: options.Variant);
+                    return (async ct =>
+                    {
+                        IReadOnlyList<RefinedTextSegment> refined = await engine.RefineAsync(req, ct).ConfigureAwait(false);
+                        string joined = string.Join(' ', refined.Select(r => r.DisplayedText));
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, joined, null);
+                    }, null);
+                }
             default:
                 throw new NotSupportedException($"Unsupported stage '{options.Stage}'.");
         }
