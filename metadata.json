@@ -2,7 +2,7 @@
   "cli_version": "0.14.1",
   "checkpoint_id": "01MANNBRTZG199GTS1JZGK49NM",
   "strategy": "manual-commit",
-  "checkpoints_count": 51,
+  "checkpoints_count": 52,
   "files_touched": [
     "src/Trackdub.Composition/CompositionRoot.HardwareRouting.cs",
     "src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs"
@@ -21,25 +21,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 140,
-    "cache_creation_tokens": 395544,
-    "cache_read_tokens": 22436613,
-    "output_tokens": 57456,
-    "api_call_count": 66
+    "input_tokens": 168,
+    "cache_creation_tokens": 651902,
+    "cache_read_tokens": 26215470,
+    "output_tokens": 71205,
+    "api_call_count": 78
   },
   "redaction": {
-    "replacements": 1932,
+    "replacements": 2817,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 14,
+      "credential_value": 246,
       "credentialed_uri": 0,
-      "entropy": 2179,
-      "key_context": 44,
+      "entropy": 3522,
+      "key_context": 168,
       "provider_token": 0,
       "shell_stdin": 0
     }
