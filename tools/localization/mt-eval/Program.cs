@@ -54,6 +54,15 @@ internal static class Program
             return 1;
         }
 
+        foreach (string lang in PilotLanguages)
+        {
+            string baselinePath = BaselinePath(resourcesDir, lang);
+            if (!File.Exists(baselinePath))
+            {
+                Console.Error.WriteLine($"Warning: {baselinePath} not found. Every '{lang}' baseline will be blank.");
+            }
+        }
+
         Directory.CreateDirectory(OutputDir);
 
         Console.WriteLine("Trackdub localization MT pilot (Phi-4-mini -> Qwen2.5 cleanup)");
@@ -204,14 +213,19 @@ internal static class Program
         return picked.Take(targetCount).ToList();
     }
 
-    private static Dictionary<string, string> LoadBaseline(string resourcesDir, string lang)
+    private static string BaselinePath(string resourcesDir, string lang)
     {
         string suffix = lang switch
         {
             "zh" => "zh-hans",
             _ => lang
         };
-        string path = Path.Join(resourcesDir, $"App.{suffix}.resx");
+        return Path.Join(resourcesDir, $"App.{suffix}.resx");
+    }
+
+    private static Dictionary<string, string> LoadBaseline(string resourcesDir, string lang)
+    {
+        string path = BaselinePath(resourcesDir, lang);
         if (!File.Exists(path))
         {
             return new Dictionary<string, string>(StringComparer.Ordinal);
