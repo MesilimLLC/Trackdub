@@ -3,8 +3,11 @@
   "checkpoint_id": "01MAQGVF4XJ4KSDJWE2RSHHY6C",
   "strategy": "manual-commit",
   "branch": "claude/mystifying-mayer-236881",
-  "checkpoints_count": 43,
-  "files_touched": null,
+  "checkpoints_count": 46,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/Runtime/LinuxPciDeviceScanner.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/PlannedEpDeviceSelectionTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,25 +22,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 52,
-    "cache_creation_tokens": 706881,
-    "cache_read_tokens": 7812451,
-    "output_tokens": 12323,
-    "api_call_count": 26
+    "input_tokens": 76,
+    "cache_creation_tokens": 757578,
+    "cache_read_tokens": 11074148,
+    "output_tokens": 24238,
+    "api_call_count": 36
   },
   "redaction": {
-    "replacements": 2015,
+    "replacements": 2070,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 14,
+      "credential_value": 33,
       "credentialed_uri": 0,
-      "entropy": 2247,
-      "key_context": 59,
+      "entropy": 2424,
+      "key_context": 68,
       "provider_token": 0,
       "shell_stdin": 0
     }
