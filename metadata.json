@@ -3,8 +3,19 @@
   "checkpoint_id": "01MAQRGEPC31YP7TNS49GE52Z3",
   "strategy": "manual-commit",
   "branch": "claude/heuristic-spence-cafe50",
-  "checkpoints_count": 35,
-  "files_touched": null,
+  "checkpoints_count": 40,
+  "files_touched": [
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/README.md",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-medium-onnx-en.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-medium-onnx-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-medium-onnx-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-tiny-onnx-en.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-tiny-onnx-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-tiny-onnx-es-multispeaker.json",
+    "src/Trackdub.Inference/Runtime/ModelManifest/BundledModelEvidence.cs",
+    "tests/Trackdub.Composition.Tests/AsrModelEvidenceTests.cs",
+    "tools/model-evidence/generate_asr_evidence.py"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -12,18 +23,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 6721,
+    "cache_read_tokens": 1047208,
+    "output_tokens": 4833,
+    "api_call_count": 3
+  },
   "redaction": {
-    "replacements": 1859,
+    "replacements": 2101,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 14,
+      "credential_value": 58,
       "credentialed_uri": 0,
-      "entropy": 2079,
-      "key_context": 31,
+      "entropy": 2492,
+      "key_context": 41,
       "provider_token": 0,
       "shell_stdin": 0
     }

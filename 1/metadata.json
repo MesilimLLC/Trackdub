@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQRGEPC31YP7TNS49GE52Z3",
+  "session_id": "972624b8-c72b-4c21-8fc7-04562850b954",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-25T23:27:54.7010961Z",
+  "branch": "claude/heuristic-spence-cafe50",
+  "checkpoints_count": 5,
+  "save_step_count": 6,
+  "files_touched": [
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/README.md",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-medium-onnx-en.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-medium-onnx-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-medium-onnx-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-tiny-onnx-en.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-tiny-onnx-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/recheck/whisper-tiny-onnx-es-multispeaker.json",
+    "src/Trackdub.Inference/Runtime/ModelManifest/BundledModelEvidence.cs",
+    "tests/Trackdub.Composition.Tests/AsrModelEvidenceTests.cs",
+    "tools/model-evidence/generate_asr_evidence.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "051648f14af4",
+  "checkpoint_transcript_start": 4559,
+  "transcript_lines_at_start": 4559,
+  "compact_transcript_start": 296,
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 6721,
+    "cache_read_tokens": 1047208,
+    "output_tokens": 4833,
+    "api_call_count": 3
+  },
+  "redaction": {
+    "replacements": 242,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 44,
+      "credentialed_uri": 0,
+      "entropy": 413,
+      "key_context": 10,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 18
+  }
+}
