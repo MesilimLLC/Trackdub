@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQRD7AVF7Z2V7WDKTVES7CC",
+  "session_id": "972624b8-c72b-4c21-8fc7-04562850b954",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-25T23:26:12.1399608Z",
+  "branch": "fix/mt-eval-repo-root",
+  "checkpoints_count": 5,
+  "save_step_count": 6,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "051648f14af4",
+  "checkpoint_transcript_start": 4278,
+  "transcript_lines_at_start": 4278,
+  "compact_transcript_start": 276,
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 25405,
+    "cache_read_tokens": 3683558,
+    "output_tokens": 10343,
+    "api_call_count": 11
+  },
+  "redaction": {
+    "replacements": 240,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 44,
+      "credentialed_uri": 0,
+      "entropy": 411,
+      "key_context": 10,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 18
+  }
+}
