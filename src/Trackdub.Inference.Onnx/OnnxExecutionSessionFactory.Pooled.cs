@@ -156,6 +156,25 @@ internal static partial class OnnxExecutionSessionFactory
         };
     }
 
+    internal static SessionCreateRequest ForPooledSingle(
+        PooledSessionRequest request,
+        SessionOptionsSelection selection,
+        WindowsMlExecutionDevicePolicy devicePolicy) =>
+        new()
+        {
+            Selection = selection,
+            DevicePolicy = devicePolicy,
+            AdditionalTrtOptions = request.AdditionalTrtOptions,
+            SessionFactory = request.SessionFactory,
+            AllowTrtInitFallback = request.AllowTrtInitFallback,
+            DeviceIndex = request.DeviceIndex,
+            AdapterLuid = request.AdapterLuid,
+            PlannedDeviceKind = request.PlannedDeviceKind,
+            HardwareVendorId = request.HardwareVendorId,
+            HardwareDeviceId = request.HardwareDeviceId,
+            HardwareBindingKey = request.HardwareBindingKey,
+        };
+
     // A request naming any part of a planned device keeps that identity for admission.
     private static GpuAdapterAddress? UnplannedSessionAdapter(PooledSessionRequest request, SessionOptions options) =>
         request.DeviceIndex is null
@@ -192,14 +211,7 @@ internal static partial class OnnxExecutionSessionFactory
                         (InferenceSession session, SessionOptionsSelection selection) =
                             CreateInferenceSessionWithTrtInitFallback(
                                 create.ModelPath,
-                                new SessionCreateRequest
-                                {
-                                    Selection = optionsSelection,
-                                    DevicePolicy = devicePolicy,
-                                    AdditionalTrtOptions = request.AdditionalTrtOptions,
-                                    SessionFactory = request.SessionFactory,
-                                    AllowTrtInitFallback = request.AllowTrtInitFallback,
-                                },
+                                ForPooledSingle(request, optionsSelection, devicePolicy),
                                 ct);
                         leaseSelection = selection;
                         useCatalogDevicePolicy = ProviderNames.ShouldUseCatalogDevicePolicy(devicePolicy, selection.SelectedProvider);
