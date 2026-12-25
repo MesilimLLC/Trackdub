@@ -56,9 +56,9 @@ Every added error is a classic `repetition_penalty = 1.2` artifact: once a commo
 
 All runs used the standalone portable kit (`win-x64-winml` for DirectML/TRT-RTX, `win-x64-cuda` for native CUDA) with strict actual-provider verification (`--provider` honored, zero silent CPU fallback). All `quick` runs use 1 cold + 3 warm repetitions (`p95Ms` is `null` per screening-evidence policy).
 
-> **Telemetry update:** `WindowsProcessGpuMemoryReader` (pure `pdh.dll` P/Invoke) is now registered on `net11.0` Windows as well as `net11.0-windows10.0.19041.0`, so **every** RTX 5070 CUDA, DirectML, and TensorRT-RTX JSON report records real sampled `peakGpuDedicatedBytes` at 25 ms intervals.
+> **Telemetry update:** `WindowsProcessGpuMemoryReader` (pure `pdh.dll` P/Invoke) is now registered on `net11.0` Windows as well as `net11.0-windows10.0.19041.0`, so every passing RTX 5070 CUDA, DirectML, and TensorRT-RTX JSON report records sampled `peakGpuDedicatedBytes` at 25 ms intervals. Two failed CUDA runs have no sample (`null`): the default-policy refusal and `whisper-medium-genai`.
 >
-> **Apples-to-apples speedup rule:** Every speedup below compares **cold GPU vs cold CPU** or **warm GPU vs warm CPU** on the same Ryzen 7 5700X3D host. On `cosmonaut-full`, only a cold CPU baseline (`272,090 ms`) was retained (the 20+ minute 3-warm CPU run was stopped early to avoid blocking), so `cosmonaut-full` speedups compare **cold-to-cold** rather than warm-to-cold.
+> **Apples-to-apples speedup rule:** Every speedup below compares **cold GPU vs cold CPU** or **warm GPU vs warm CPU** on the same Ryzen 7 5700X3D host. For `whisper-medium` on `cosmonaut-full`, only a cold CPU baseline (`272,090 ms`) was retained (the 20+ minute 3-warm CPU run was stopped early to avoid blocking), so those speedups compare **cold-to-cold**. `whisper-tiny` has three warm CPU runs and compares warm to warm.
 
 ### `whisper-medium` (ONNX, FP32 — Quality-First Production Candidate)
 

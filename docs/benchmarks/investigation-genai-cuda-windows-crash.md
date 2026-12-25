@@ -22,7 +22,7 @@ $nv = Join-Path $env:LOCALAPPDATA "trackdub\nvidia-runtime"
 $env:PATH = "$nv\cuda\bin;$nv\cudnn\bin\13.4\x64;$env:PATH"
 $env:TRACKDUB_SESSION_VRAM_BUDGET_MB = "9216"
 
-.\dist\benchmark-kit\win-x64-cuda\Trackdub.Benchmarks.DevHost.exe asr-bench source.wav `
+.\dist\benchmark-kit\win-x64-cuda\Trackdub.Benchmarks.DevHost.exe asr-bench .\dist\benchmark-kit\win-x64-cuda\fixtures\source.wav `
   --output repro.json `
   --model whisper-tiny-genai `
   --provider cuda `

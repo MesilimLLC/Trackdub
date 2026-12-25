@@ -23,10 +23,14 @@ public sealed class ResourceTelemetryRegistrationCollection;
 [Collection(nameof(ResourceTelemetryRegistrationTests))]
 public sealed class ResourceTelemetryRegistrationTests
 {
-    // Windows reads the GPU Process Memory counters (on both net11.0 and net11.0-windows TFMs)
-    // and Linux reads NVML; other platforms have no process-GPU source, so the pool keeps its
-    // reservation-only model there.
-    private static bool HasProcessGpuSource => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+    // Which builds bind a reader to pool admission: the Windows build and Linux. The portable
+    // build on Windows reads the counters for telemetry only, having no adapter list to attribute
+    // them with, and other platforms have no source at all.
+#if WINDOWS
+    private static bool BindsProcessGpuAdmission => true;
+#else
+    private static bool BindsProcessGpuAdmission => OperatingSystem.IsLinux();
+#endif
 
     [Fact]
     public void Core_composition_registers_the_reader_for_the_platform()
@@ -163,7 +167,7 @@ public sealed class ResourceTelemetryRegistrationTests
         try
         {
             IProcessGpuMemoryReader reader = host.Services.GetRequiredService<IProcessGpuMemoryReader>();
-            if (HasProcessGpuSource)
+            if (BindsProcessGpuAdmission)
             {
                 Assert.Same(reader, SharedPoolOptions.ProcessGpuMemoryReader);
             }
@@ -187,7 +191,7 @@ public sealed class ResourceTelemetryRegistrationTests
         using var second = HeadlessDubbingHost.Create();
         try
         {
-            if (HasProcessGpuSource)
+            if (BindsProcessGpuAdmission)
             {
                 // The latest host wins the process-wide registration.
                 Assert.Same(
@@ -232,7 +236,7 @@ public sealed class ResourceTelemetryRegistrationTests
         try
         {
             IProcessGpuMemoryReader? bound = HeadlessCompositionRoot.BindSharedPoolProcessGpuAdmission(provider);
-            if (HasProcessGpuSource)
+            if (BindsProcessGpuAdmission)
             {
                 Assert.Same(provider.GetRequiredService<IProcessGpuMemoryReader>(), bound);
                 Assert.Same(bound, SharedPoolOptions.ProcessGpuMemoryReader);

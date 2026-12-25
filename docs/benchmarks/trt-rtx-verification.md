@@ -34,10 +34,10 @@ Source: Context7 `/websites/onnxruntime_ai` (`https://onnxruntime.ai/docs/execut
 | `nv_use_external_data_initializer` | `false` | Default | Useful for large EP-context models with external data files. |
 | `nv_max_workspace_size` | `0` (auto) | Auto | Engine workspace ceiling in bytes. |
 
-### Why `whisper-medium` TRT-RTX Warm (`109.8 s`) Trailed CUDA Warm (`40.6 s`)
+### `whisper-medium` TRT-RTX Warm (`109.8 s`) Trailed CUDA Warm (`76.6 s`)
 
 On `cosmonaut-full` (101.1 s, `es`, FP32):
-1. Both `encoder_model.onnx` and `decoder_model.onnx` ran on **FP32** weights without explicit `nv_profile_min/opt/max_shapes` tuning for the autoregressive decoder's growing `past_key_values` sequence length.
+1. Both `encoder_model.onnx` and `decoder_model.onnx` ran on **FP32** weights. Trackdub supplied explicit shape profiles (`trt_profile_*`, mapped to `nv_profile_*`) for the encoder's `input_features` and for the no-past decoder's `input_ids` and `encoder_hidden_states`. The cause of the warm gap was not profiled.
 2. As ORT warns at session creation (`VerifyEachNodeIsAssignedToAnEp`), shape-related operators partition onto CPU — incurring extra host/device synchronization per decode step.
 3. Cold runs include TensorRT engine compilation (`139.7–192.3 s` for `whisper-medium`).
 

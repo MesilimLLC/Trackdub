@@ -177,8 +177,8 @@ public static class HeadlessCompositionRoot
     /// this once the <see cref="IServiceProvider"/> is built — <see cref="HeadlessDubbingHost"/> and
     /// the SDK's <c>TrackdubBuilder.Build</c> — or the advertised default-on admission silently
     /// stays reservation-only for that path. Best-effort: a failing reader must never fail
-    /// composition. On a platform with no process-GPU source (neither the Windows nor the Linux
-    /// reader) the pool keeps its reservation-only model and this returns null.
+    /// composition. On a platform with no process-GPU source, and for the built-in Windows reader in
+    /// the portable build, the pool keeps its reservation-only model and this returns null.
     /// </summary>
     /// <returns>The bound reader (null when there is nothing to bind).</returns>
     public static IProcessGpuMemoryReader? BindSharedPoolProcessGpuAdmission(IServiceProvider services)
@@ -188,9 +188,10 @@ public static class HeadlessCompositionRoot
         {
             reader = services.GetService<IProcessGpuMemoryReader>();
 #if !WINDOWS
-            // The unavailable reader is the registration for platforms without a source;
-            // binding it would arm nothing.
-            if (reader is UnavailableProcessGpuMemoryReader)
+            // The unavailable reader is the registration for platforms without a source, so binding
+            // it would arm nothing. The portable build has no Windows adapter list, so the pool would
+            // charge the Windows reader's whole process total to every GPU; it stays telemetry only.
+            if (reader is UnavailableProcessGpuMemoryReader or WindowsProcessGpuMemoryReader)
             {
                 reader = null;
             }

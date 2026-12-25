@@ -77,8 +77,12 @@ docker run --rm --gpus all -v /path/to/models:/data/models -v /path/to/out:/work
   --profile quick \
   --sha256 16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7 \
   --quality-eval-set /opt/trackdub-fixtures/eval-manifest.json \
-  --model-cache-directory /data/models
+  --model-cache-directory /data/models \
+  --acquire \
+  --timeout-seconds 1800
 ```
+
+The image ships no model weights. `--acquire` downloads them into the mounted cache, and the longer timeout leaves room for that download.
 
 ## Running Without a Checkout
 

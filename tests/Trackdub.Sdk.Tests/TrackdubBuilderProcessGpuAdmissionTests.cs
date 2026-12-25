@@ -17,9 +17,14 @@ namespace Trackdub.Sdk.Tests;
 /// </summary>
 public sealed class TrackdubBuilderProcessGpuAdmissionTests
 {
-    // Windows reads performance counters (on both net11.0 and net11.0-windows TFMs) and Linux
-    // reads NVML; elsewhere there is no platform reader and the pool keeps its reservation-only model.
-    private static bool HasProcessGpuSource => OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+    // Which builds bind a reader to pool admission: the Windows build and Linux. The portable
+    // build on Windows reads the counters for telemetry only, having no adapter list to attribute
+    // them with, and other platforms have no source at all.
+#if WINDOWS
+    private static bool BindsProcessGpuAdmission => true;
+#else
+    private static bool BindsProcessGpuAdmission => OperatingSystem.IsLinux();
+#endif
 
     [Fact]
     public void Build_binds_gpu_device_luids_and_dispose_preserves_a_newer_owner()
@@ -107,7 +112,7 @@ public sealed class TrackdubBuilderProcessGpuAdmissionTests
         using var factory = new TrackdubBuilder().Build();
         try
         {
-            if (HasProcessGpuSource)
+            if (BindsProcessGpuAdmission)
             {
                 Assert.NotNull(SharedPoolOptions.ProcessGpuMemoryReader);
                 factory.Dispose();
