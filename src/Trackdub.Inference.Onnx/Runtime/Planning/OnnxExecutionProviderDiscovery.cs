@@ -163,7 +163,9 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         // WSL2 has no NVIDIA PCI device in the hardware profile, but a loaded driver (GPU passthrough) is an NVIDIA GPU.
         bool isNvidiaGpu = (hardwareProfile.GpuDescription?.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ?? false)
             || (isLinux && _linuxRuntimeProbe.IsNvidiaDriverLoaded());
-        bool isAmdGpu = MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu(hardwareProfile);
+        // NVML names the NVIDIA card as the GPU, so an AMD card beside it is missing from the profile.
+        bool isAmdGpu = MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu(hardwareProfile)
+            || (isLinux && _linuxRuntimeProbe.IsAmdGpuPresent());
         bool tensorRtRtxEnabled = await _isTensorRtRtxEnabled(cancellationToken).ConfigureAwait(false);
 
         // Windows providers

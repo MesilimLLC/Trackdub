@@ -20,7 +20,13 @@ public static class MigraphxProviderOrdering
             .Where(provider => provider != ExecutionProviderKind.Migraphx)
             .ToList();
         int directMlIndex = reordered.IndexOf(ExecutionProviderKind.DirectMl);
-        reordered.Insert(directMlIndex, ExecutionProviderKind.Migraphx);
+        // A family may list NVIDIA routes after DirectML; an AMD-named host can still have an NVIDIA card.
+        int lastNvidiaRouteAbove = orderedProviders
+            .TakeWhile(static provider => provider != ExecutionProviderKind.Migraphx)
+            .ToList()
+            .FindLastIndex(static provider => provider is
+                ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt or ExecutionProviderKind.Cuda);
+        reordered.Insert(Math.Max(directMlIndex, lastNvidiaRouteAbove + 1), ExecutionProviderKind.Migraphx);
         return reordered;
     }
 

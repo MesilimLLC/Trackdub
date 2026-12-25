@@ -24,12 +24,13 @@ internal static class Milestone5PlanningPolicy
     [
         ExecutionProviderKind.TensorRTRtx,
         ExecutionProviderKind.AmdGpu,
-        ExecutionProviderKind.Migraphx,
         ExecutionProviderKind.OpenVinoCatalog,
         ExecutionProviderKind.Qnn,
         ExecutionProviderKind.VitisAi,
         ExecutionProviderKind.TensorRt,
         ExecutionProviderKind.Cuda,
+        // Behind the NVIDIA providers: beside an NVIDIA card, the AMD GPU may be only an integrated one.
+        ExecutionProviderKind.Migraphx,
         ExecutionProviderKind.OpenVino,
         ExecutionProviderKind.CoreMl,
         ExecutionProviderKind.DirectMl,
@@ -103,11 +104,14 @@ internal static class StageRuntimeRequirementsCatalog
         [ExecutionProviderKind.DirectMl, .. providers.Where(static p => p != ExecutionProviderKind.DirectMl)];
 
     // Unlike PreferDirectMl this leaves every other provider where it was, so vendor routes and
-    // CUDA still outrank DirectML.
+    // CUDA still outrank DirectML. MIGraphX moves with the TensorRT providers to stay behind them.
     internal static IReadOnlyList<ExecutionProviderKind> TensorRtAfterDirectMl(
         IReadOnlyList<ExecutionProviderKind> providers)
     {
-        List<ExecutionProviderKind> ordered = [.. WithoutTensorRtFamilies(providers)];
+        static bool MovesBehindDirectMl(ExecutionProviderKind provider) => provider is
+            ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt or ExecutionProviderKind.Migraphx;
+
+        List<ExecutionProviderKind> ordered = [.. providers.Where(static p => !MovesBehindDirectMl(p))];
         int directMlIndex = ordered.IndexOf(ExecutionProviderKind.DirectMl);
         if (directMlIndex < 0)
         {
@@ -115,9 +119,7 @@ internal static class StageRuntimeRequirementsCatalog
                 $"{nameof(TensorRtAfterDirectMl)} requires {nameof(ExecutionProviderKind.DirectMl)} in the provider list.");
         }
 
-        ordered.InsertRange(
-            directMlIndex + 1,
-            providers.Where(static p => p is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt));
+        ordered.InsertRange(directMlIndex + 1, providers.Where(MovesBehindDirectMl));
         return ordered;
     }
 
