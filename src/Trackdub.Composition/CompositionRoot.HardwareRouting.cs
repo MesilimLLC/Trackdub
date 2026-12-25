@@ -192,10 +192,7 @@ public static partial class CompositionRoot
         // lists. Other platforms have no source.
         if (OperatingSystem.IsWindows())
         {
-            services.TryAddSingleton<Trackdub.Contracts.Benchmarking.IProcessGpuMemoryReader>(
-                static _ => OperatingSystem.IsWindows()
-                    ? new WindowsProcessGpuMemoryReader()
-                    : new UnavailableProcessGpuMemoryReader());
+            services.TryAddSingleton<Trackdub.Contracts.Benchmarking.IProcessGpuMemoryReader, WindowsProcessGpuMemoryReader>();
         }
         else if (OperatingSystem.IsLinux())
         {

@@ -151,10 +151,7 @@ public static class HeadlessCompositionRoot
         services.TryAddSingleton<IAvailableVramReader, UnavailableAvailableVramReader>();
         if (OperatingSystem.IsWindows())
         {
-            services.TryAddSingleton<IProcessGpuMemoryReader>(
-                static _ => OperatingSystem.IsWindows()
-                    ? new WindowsProcessGpuMemoryReader()
-                    : new UnavailableProcessGpuMemoryReader());
+            services.TryAddSingleton<IProcessGpuMemoryReader, WindowsProcessGpuMemoryReader>();
         }
 #endif
         // IProcessGpuMemoryReader itself is registered by the core AddTrackdub() path, so the
