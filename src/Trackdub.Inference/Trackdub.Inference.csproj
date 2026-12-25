@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <None Update="Runtime\ModelManifest\bundled-models.manifest.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Runtime\ModelManifest\asr-model-evidence.json" LogicalName="Trackdub.Inference.Runtime.ModelManifest.asr-model-evidence.json" />
   </ItemGroup>
 
   <ItemGroup>
