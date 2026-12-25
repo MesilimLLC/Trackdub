@@ -103,13 +103,17 @@ internal static class LinuxPciDeviceScanner
     {
         IReadOnlyList<PciGpuDevice> gpus = EnumerateGpus(sysfs);
         if (gpus.Count == 0) return null;
-        // An Intel iGPU (00:02.0) or a server's management display often has the lowest address,
-        // and callers choose compute providers from this name.
-        PciGpuDevice primary = gpus.OrderBy(static gpu => gpu.Vendor switch
+        // Callers use this name only when NVML names no device, which on an NVIDIA card usually means
+        // its driver is not loaded, so compute and encoding have to go to another GPU. An Intel iGPU
+        // (00:02.0) or a server's management display often has the lowest PCI address.
+        bool nvidiaDriverLoaded = sysfs.DirectoryExists("/proc/driver/nvidia/gpus");
+        PciGpuDevice primary = gpus.OrderBy(gpu => gpu.Vendor switch
         {
-            GpuVendor.Nvidia or GpuVendor.Amd => 0,
-            GpuVendor.Intel => 1,
-            _ => 2,
+            GpuVendor.Amd => 0,
+            GpuVendor.Nvidia when nvidiaDriverLoaded => 1,
+            GpuVendor.Intel => 2,
+            GpuVendor.Nvidia => 3,
+            _ => 4,
         }).First();
         return primary.Vendor switch
         {

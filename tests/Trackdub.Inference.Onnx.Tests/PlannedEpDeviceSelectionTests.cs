@@ -132,17 +132,25 @@ public sealed class PlannedEpDeviceSelectionTests
 
     [Theory]
     [SupportedOSPlatform("linux")]
-    [InlineData("0x8086", "0x1002", "AMD")]
-    [InlineData("0x8086", "0x10de", "NVIDIA")]
-    [InlineData("0x1a03", "0x8086", "Intel")]
-    [InlineData("0x8086", "0x1a03", "Intel")]
-    [InlineData("0x1a03", "0x1a03", "Unknown")]
-    public void LinuxPrimaryVendorIsNotJustTheLowestPciAddress(
-        string lowAddressVendor, string highAddressVendor, string expected)
+    [InlineData("0x8086", "0x1002", false, "AMD")]
+    [InlineData("0x10de", "0x1002", false, "AMD")]
+    [InlineData("0x10de", "0x1002", true, "AMD")]
+    [InlineData("0x8086", "0x10de", false, "Intel")]
+    [InlineData("0x10de", "0x8086", false, "Intel")]
+    [InlineData("0x8086", "0x10de", true, "NVIDIA")]
+    [InlineData("0x1a03", "0x10de", false, "NVIDIA")]
+    [InlineData("0x1a03", "0x8086", false, "Intel")]
+    [InlineData("0x8086", "0x1a03", false, "Intel")]
+    [InlineData("0x1a03", "0x1a03", false, "Unknown")]
+    public void LinuxFallbackVendorNameFavorsAUsableGpuOverPciAddress(
+        string lowAddressVendor, string highAddressVendor, bool nvidiaDriverLoaded, string expected)
     {
         var sysfs = new DisplayControllers(
             ("0000:03:00.0", highAddressVendor),
-            ("0000:00:02.0", lowAddressVendor));
+            ("0000:00:02.0", lowAddressVendor))
+        {
+            NvidiaDriverLoaded = nvidiaDriverLoaded,
+        };
 
         Assert.Equal(expected, LinuxPciDeviceScanner.DetectPrimaryVendorName(sysfs));
     }
@@ -183,7 +191,10 @@ public sealed class PlannedEpDeviceSelectionTests
         public IEnumerable<string> EnumerateDirectories(string path) =>
             path == PciBase ? cards.Select(static card => $"{PciBase}/{card.Address}") : [];
 
-        public bool DirectoryExists(string path) => path == PciBase;
+        public bool NvidiaDriverLoaded { get; init; }
+
+        public bool DirectoryExists(string path) =>
+            path == PciBase || (NvidiaDriverLoaded && path == "/proc/driver/nvidia/gpus");
 
         public bool FileExists(string path) => ReadAllText(path) is not null;
 
