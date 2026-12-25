@@ -1,0 +1,13 @@
+Background (from the session that started this one):
+Noticed while fixing MIGraphX probing on Linux hosts with both an AMD and a named NVIDIA GPU (PR 869, branch `fix/migraphx-probe-mixed-gpu`). That PR left this matcher alone as out of scope, since the bug predates it, but it does edit another method in the same file, so expect a small merge overlap if 869 is still open.
+
+Task:
+In MesilimLLC/Trackdub, `MigraphxProviderOrdering.LooksLikeAmdGpu` in `src/Trackdub.Inference/Runtime/Migraphx/MigraphxProviderOrdering.cs` matches `ATI` as a case-insensitive substring, so GPU or vendor names containing "Corporation", "Generation" or "Workstation" (for example "NVIDIA RTX 6000 Ada Generation" or "Intel Corporation") read as AMD.
+
+Make `ATI` match only as a whole word, keeping the `AMD` and `Radeon` matches and real "ATI ..." / "ATI Technologies" names. Change `LooksLikeAmdGpu` only. Check its callers: `ShouldPreferMigraphxOnAmdGpu`, `RuntimePlannerRankingStrategy.HasOtherDiscreteGpu` and `AmdGpuProviderOrdering.IsAmdGpuHardware` (which affects Windows AMDGPU selection).
+
+PR https://github.com/MesilimLLC/Trackdub/pull/869 changes `ApplyAmdMigraphxFirst` in the same file. Check whether it has merged before branching, and branch from `origin/main`.
+
+Done: a PR with tests covering the false positives above and the genuine AMD names.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_6a158262-0ef8-456b-aa21-c160efb9b98c
