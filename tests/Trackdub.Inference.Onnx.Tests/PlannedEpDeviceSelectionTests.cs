@@ -117,6 +117,44 @@ public sealed class PlannedEpDeviceSelectionTests
         Assert.Equal(expected, LinuxPciDeviceScanner.GpuAddressAt(sysfs, deviceIndex, vendorId, deviceId));
     }
 
+    [Fact]
+    [SupportedOSPlatform("linux")]
+    public void LinuxGpuNumberingFollowsPciAddressNotDirectoryOrder()
+    {
+        var sysfs = new TwoIdenticalNvidiaCards("0000:0a:00.0", "0000:01:00.0");
+
+        Assert.Equal(
+            ["0000:01:00.0", "0000:0a:00.0"],
+            LinuxPciDeviceScanner.EnumerateGpus(sysfs).Select(static gpu => gpu.Address));
+        Assert.Equal("0000:01:00.0", LinuxPciDeviceScanner.GpuAddressAt(sysfs, 0, 0x10de, 0x2684));
+        Assert.Equal("0000:0a:00.0", LinuxPciDeviceScanner.GpuAddressAt(sysfs, 1, 0x10de, 0x2684));
+    }
+
+    [Theory]
+    [SupportedOSPlatform("linux")]
+    [InlineData("0x8086", "0x1002", false, "AMD")]
+    [InlineData("0x10de", "0x1002", false, "AMD")]
+    [InlineData("0x10de", "0x1002", true, "AMD")]
+    [InlineData("0x8086", "0x10de", false, "Intel")]
+    [InlineData("0x10de", "0x8086", false, "Intel")]
+    [InlineData("0x8086", "0x10de", true, "NVIDIA")]
+    [InlineData("0x1a03", "0x10de", false, "NVIDIA")]
+    [InlineData("0x1a03", "0x8086", false, "Intel")]
+    [InlineData("0x8086", "0x1a03", false, "Intel")]
+    [InlineData("0x1a03", "0x1a03", false, "Unknown")]
+    public void LinuxFallbackVendorNameFavorsAUsableGpuOverPciAddress(
+        string lowAddressVendor, string highAddressVendor, bool nvidiaDriverLoaded, string expected)
+    {
+        var sysfs = new DisplayControllers(
+            ("0000:03:00.0", highAddressVendor),
+            ("0000:00:02.0", lowAddressVendor))
+        {
+            NvidiaDriverLoaded = nvidiaDriverLoaded,
+        };
+
+        Assert.Equal(expected, LinuxPciDeviceScanner.DetectPrimaryVendorName(sysfs));
+    }
+
     private static GpuAdapterAddress? Luid(string value) =>
         GpuAdapterAddress.FromOrtDeviceMetadata(
             value.Length == 0 ? [] : new Dictionary<string, string> { ["LUID"] = value });
@@ -141,6 +179,31 @@ public sealed class PlannedEpDeviceSelectionTests
             "class" => "0x030000",
             "vendor" => "0x10de",
             "device" => "0x2684",
+            _ => null,
+        };
+    }
+
+    [SupportedOSPlatform("linux")]
+    private sealed class DisplayControllers(params (string Address, string VendorId)[] cards) : ISysfsReader
+    {
+        private const string PciBase = "/sys/bus/pci/devices";
+
+        public IEnumerable<string> EnumerateDirectories(string path) =>
+            path == PciBase ? cards.Select(static card => $"{PciBase}/{card.Address}") : [];
+
+        public bool NvidiaDriverLoaded { get; init; }
+
+        public bool DirectoryExists(string path) =>
+            path == PciBase || (NvidiaDriverLoaded && path == "/proc/driver/nvidia/gpus");
+
+        public bool FileExists(string path) => ReadAllText(path) is not null;
+
+        public string? ReadAllText(string path) => Path.GetFileName(path) switch
+        {
+            "class" => "0x030000",
+            "vendor" => cards.Where(card => path == Path.Join($"{PciBase}/{card.Address}", "vendor"))
+                .Select(static card => card.VendorId)
+                .FirstOrDefault(),
             _ => null,
         };
     }
