@@ -941,7 +941,9 @@ internal sealed class GenAiModelPool : IDisposable
         GenAiNativeCompatibility.EnsureCompatible();
         if (key.Provider is ExecutionProviderKind.Cpu)
         {
-            return new NativeGenAiModelResource(new Model(key.ModelRootPath));
+            using var cpuConfig = new Config(key.ModelRootPath);
+            cpuConfig.ClearProviders();
+            return new NativeGenAiModelResource(new Model(cpuConfig));
         }
 
         // Dnnl runs on the host CPU and CoreML accepts no selected device. Windows device entries carry no PCI
