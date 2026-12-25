@@ -72,12 +72,15 @@ public sealed class AsrModelEvidenceTests
     {
         string engine = File.ReadAllText(Path.Join(
             FindRepoRoot(), "src", "Trackdub.Inference.Onnx", "Whisper", "WhisperGenAiAudioTranscriptionEngine.cs"));
-        string shipped = engine.Contains("GenAiBeamCount = 5d", StringComparison.Ordinal)
-            ? "beam5-penalty1.2"
-            : "model-config";
+        bool beamSearchForEveryModel = engine.Contains("GenAiBeamCount = 5d", StringComparison.Ordinal);
+        bool hasPerModelOverrides = engine.Contains("ResolveSearchOverrides", StringComparison.Ordinal);
 
-        foreach ((_, ModelEvidence evidence) in AllEvidence())
+        foreach ((string modelId, ModelEvidence evidence) in AllEvidence())
         {
+            string shipped = beamSearchForEveryModel
+                || (hasPerModelOverrides && engine.Contains($"\"{modelId}\"", StringComparison.Ordinal))
+                    ? "beam5-penalty1.2"
+                    : "model-config";
             Assert.All(
                 evidence.Runs,
                 run => Assert.Equal(run.DecodingProfile is null || run.DecodingProfile == shipped, run.IsCurrentDecoding));

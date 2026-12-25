@@ -54,13 +54,11 @@ public static class BundledModelEvidence
         Dictionary<string, string> currentDecoding = root.GetProperty("currentDecoding")
             .EnumerateObject()
             .ToDictionary(static p => p.Name, static p => p.Value.GetString()!, StringComparer.Ordinal);
-        string currentGenAi = currentDecoding["whisper-genai"];
-
         ILookup<string, ModelBenchmarkRun> runs = root.GetProperty("runs")
             .EnumerateArray()
             .ToLookup(
                 static element => element.GetProperty("modelId").GetString()!,
-                element => ReadRun(element, currentGenAi),
+                element => ReadRun(element, currentDecoding),
                 StringComparer.OrdinalIgnoreCase);
         ILookup<string, ModelProviderEvidence> providers = root.GetProperty("providers")
             .EnumerateArray()
@@ -77,7 +75,7 @@ public static class BundledModelEvidence
                 StringComparer.OrdinalIgnoreCase);
     }
 
-    private static ModelBenchmarkRun ReadRun(JsonElement element, string currentGenAiDecoding)
+    private static ModelBenchmarkRun ReadRun(JsonElement element, IReadOnlyDictionary<string, string> currentDecoding)
     {
         string? profile = element.GetProperty("decodingProfile").GetString();
         return new ModelBenchmarkRun(
@@ -87,7 +85,7 @@ public static class BundledModelEvidence
             Provider: ReadProviderKind(element),
             Hardware: element.GetProperty("hardware").GetString()!,
             DecodingProfile: profile,
-            IsCurrentDecoding: profile is null || profile == currentGenAiDecoding,
+            IsCurrentDecoding: profile is null || profile == currentDecoding[element.GetProperty("modelId").GetString()!],
             WordErrorRate: ReadNullableDouble(element, "wordErrorRate"),
             CharacterErrorRate: ReadNullableDouble(element, "characterErrorRate"),
             ColdMilliseconds: element.GetProperty("coldMilliseconds").GetDouble(),

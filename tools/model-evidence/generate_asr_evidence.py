@@ -18,8 +18,11 @@ REPORT_DIRS = [
     EVIDENCE / "whisper-genai-decoding-2026-12-24/model-config/raw",
 ]
 
-# The decoding the shipped engine uses. Change to "model-config" when core PR 857 lands.
-CURRENT_DECODING = {"whisper-genai": "beam5-penalty1.2"}
+# The decoding the shipped engine uses for each model. Core PR 857 (as of 4830eee7) moves Small, Medium and
+# Large-v3 to "model-config" and keeps "beam5-penalty1.2" for Tiny and Base.
+CURRENT_DECODING = {
+    f"openai/whisper-{size}": "beam5-penalty1.2" for size in ("tiny", "base", "small", "medium", "large-v3")
+}
 
 CLIPS = {
     "16352ac556": "en-6s",

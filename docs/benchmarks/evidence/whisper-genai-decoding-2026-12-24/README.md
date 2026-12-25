@@ -5,9 +5,12 @@ Portable benchmark kit reports, `smoke` mode: one cold run per clip, no warm run
 | Folder | Decoding | Models |
 |---|---|---|
 | `beam5-penalty1.2/` | 5 beams, repetition penalty 1.2 (hard-coded in the engine) | Base, Small, Large-v3 |
-| `model-config/` | each model's `genai_config.json` (core PR 857) | Tiny, Base, Small, Medium, Large-v3 |
+| `model-config/` | each model's `genai_config.json` (core PR 857 at `84fffc40`) | Tiny, Base, Small, Medium, Large-v3 |
 
 Tiny and Medium reports for the 5-beam decoding are in [`../portable-cpu-2026-12-24/`](../portable-cpu-2026-12-24/).
+
+PR 857 later (`4830eee7`) kept 5 beams and penalty 1.2 for Tiny and Base, which did worse on Spanish with their own
+defaults. The `model-config/` Tiny and Base reports record that regression; they do not describe what the PR ships.
 
 Caveats:
 
@@ -26,4 +29,5 @@ python tools/model-evidence/generate_asr_evidence.py
 ```
 
 When the shipped decoding changes, update `CURRENT_DECODING` in that script and regenerate. `AsrModelEvidenceTests`
-fails until the current profile matches the engine.
+fails until each model's current profile matches the engine. Rerun reports replace the ones for the same model, clip and
+profile: two rows for one combination are not supported.

@@ -1,7 +1,11 @@
 {
   "schemaVersion": 1,
   "currentDecoding": {
-    "whisper-genai": "beam5-penalty1.2"
+    "openai/whisper-tiny": "beam5-penalty1.2",
+    "openai/whisper-base": "beam5-penalty1.2",
+    "openai/whisper-small": "beam5-penalty1.2",
+    "openai/whisper-medium": "beam5-penalty1.2",
+    "openai/whisper-large-v3": "beam5-penalty1.2"
   },
   "runs": [
     {
