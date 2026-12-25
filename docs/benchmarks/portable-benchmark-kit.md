@@ -7,7 +7,7 @@ The portable benchmark kit runs Trackdub's actual inference implementations (`Tr
 | Command | Purpose |
 | --- | --- |
 | `probe` | Discovers CPU model, logical cores, RAM, OS/arch, GPUs/NPUs, drivers, runtime versions, available EPs, and dynamic catalog counts. |
-| `asr-bench` | Runs an isolated single-stage ASR benchmark on a SHA-256-pinned PCM WAV fixture (no FFmpeg required), with strict actual-provider verification and optional verified model acquisition (`--acquire`). |
+| `asr-bench` | Runs an isolated single-stage ASR benchmark on a SHA-256-pinned PCM WAV fixture (no FFmpeg required), with strict actual-provider verification and optional verified model acquisition (`--acquire`). Supports `--save-transcript <path>` (writes plain text separately without polluting JSON reports), `--accept-trt-rtx-license` (enables TensorRT-RTX planning), and `--allow-native-cuda-windows` (benchmark-only opt-in for native Windows CUDA/TensorRT discovery without changing product defaults). |
 | `catalog-matrix` | Dynamically loads `bundled-models.manifest.json` and joins raw JSON reports into one canonical `compatibility-matrix.json` and `compatibility-matrix.md`. |
 
 ## Benchmark Profiles
@@ -26,6 +26,13 @@ Windows (`win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`):
 
 ```powershell
 .\scripts\benchmark-kit\build-portable-kit.ps1 -Runtime all
+```
+
+Local Windows GPU flavors (`-Flavor cpu|winml|cuda`, default `cpu`):
+
+```powershell
+.\scripts\benchmark-kit\build-portable-kit.ps1 -Flavor winml -Runtime win-x64
+.\scripts\benchmark-kit\build-portable-kit.ps1 -Flavor cuda -Runtime win-x64
 ```
 
 Linux / macOS (`linux-x64`, `linux-arm64`, `osx-arm64`, `win-x64`, `win-arm64`):

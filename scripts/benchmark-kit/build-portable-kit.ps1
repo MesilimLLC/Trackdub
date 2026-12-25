@@ -1,6 +1,8 @@
 ﻿param(
     [ValidateSet("win-x64", "win-arm64", "linux-x64", "linux-arm64", "both", "all")]
     [string]$Runtime = "win-x64",
+    [ValidateSet("cpu", "winml", "cuda")]
+    [string]$Flavor = "cpu",
     [string]$OutputRoot = "dist/benchmark-kit",
     [string]$Configuration = "Release",
     [string]$Version = ""
@@ -77,59 +79,103 @@ $ReleasesDir = Join-Path $RepoRoot (Join-Path $OutputRoot "releases")
 New-Item -ItemType Directory -Path $ReleasesDir -Force | Out-Null
 
 function Publish-Kit([string]$Rid) {
-    $outDir = Join-Path $RepoRoot (Join-Path $OutputRoot $Rid)
+    $flavorSuffix = if ($Flavor -eq "cpu") { "" } else { "-$Flavor" }
+    $tfm = if ($Flavor -eq "winml") { "net11.0-windows10.0.19041.0" } else { "net11.0" }
+    $outDir = Join-Path $RepoRoot (Join-Path $OutputRoot "$Rid$flavorSuffix")
     if (Test-Path $outDir) {
         Remove-Item -Path $outDir -Recurse -Force
     }
     New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 
-    Write-Host "Publishing portable CPU benchmark kit v$Version for $Rid ($Configuration)..."
+    Write-Host "Publishing portable $Flavor benchmark kit v$Version for $Rid ($Configuration, $tfm)..."
     dotnet publish $Project `
         --configuration $Configuration `
-        --framework net11.0 `
+        --framework $tfm `
         --runtime $Rid `
         --self-contained true `
         --output $outDir `
         -m:1 `
-        /p:NuGetLockFilePath=obj/packages.$Rid.lock.json `
+        /p:NuGetLockFilePath=obj/packages.$Rid$flavorSuffix.lock.json `
         /p:PublishTrimmed=false `
         /p:PublishReadyToRun=false `
         /p:DebugType=None `
         /p:DebugSymbols=false
     if ($LASTEXITCODE -ne 0) {
-        throw "dotnet publish failed for $Rid with exit code $LASTEXITCODE"
+        throw "dotnet publish failed for $Rid ($Flavor) with exit code $LASTEXITCODE"
     }
 
-    # Ensure CPU ORT & base GenAI native libraries match the target RID, and strip GPU/foreign binaries.
-    if ($Rid -like "linux-*") {
-        $genAiLib = Join-Path $NuGetRoot "microsoft.ml.onnxruntimegenai\$GenAiVersion\runtimes\$Rid\native\libonnxruntime-genai.so"
-        if (-not (Test-Path $genAiLib)) {
-            throw "Expected GenAI native library not found at $genAiLib"
+    # Apply flavor-specific native runtime layout and strip unrelated/foreign binaries.
+    if ($Flavor -eq "cuda") {
+        $genAiCudaVer = Get-PackageVersion $PackagesProps "//OnnxRuntimeGenAiCudaVersion"
+        if ($Rid -like "win-*") {
+            $gpuPkgDir = Join-Path $NuGetRoot "microsoft.ml.onnxruntime.gpu.windows\$OrtVersion\runtimes\$Rid\native"
+            $genAiPkgDir = Join-Path $NuGetRoot "microsoft.ml.onnxruntimegenai\$GenAiVersion\runtimes\$Rid\native"
+            $genAiCudaPkgDir = Join-Path $NuGetRoot "microsoft.ml.onnxruntimegenai.cuda\$genAiCudaVer\runtimes\$Rid\native"
+            foreach ($f in @("onnxruntime.dll", "onnxruntime_providers_cuda.dll", "onnxruntime_providers_shared.dll")) {
+                $src = Join-Path $gpuPkgDir $f
+                if (-not (Test-Path $src)) { throw "Required CUDA ORT native missing: $src" }
+                Copy-Item -Path $src -Destination (Join-Path $outDir $f) -Force
+            }
+            if (Test-Path (Join-Path $genAiPkgDir "onnxruntime-genai.dll")) {
+                Copy-Item -Path (Join-Path $genAiPkgDir "onnxruntime-genai.dll") -Destination (Join-Path $outDir "onnxruntime-genai.dll") -Force
+            }
+            if (Test-Path (Join-Path $genAiCudaPkgDir "onnxruntime-genai-cuda.dll")) {
+                Copy-Item -Path (Join-Path $genAiCudaPkgDir "onnxruntime-genai-cuda.dll") -Destination (Join-Path $outDir "onnxruntime-genai-cuda.dll") -Force
+            }
+            Remove-Item -Path (Join-Path $outDir "*.lib"), (Join-Path $outDir "*.so"), (Join-Path $outDir "*.dylib") -Force -ErrorAction SilentlyContinue
         }
-        Copy-Item -Path $genAiLib -Destination (Join-Path $outDir "libonnxruntime-genai.so") -Force
-
-        $ortLib = Join-Path $NuGetRoot "microsoft.ml.onnxruntime\$OrtVersion\runtimes\$Rid\native\libonnxruntime.so"
-        if (-not (Test-Path $ortLib)) {
-            throw "Expected CPU ORT native library not found at $ortLib"
-        }
-        Copy-Item -Path $ortLib -Destination (Join-Path $outDir "libonnxruntime.so") -Force
-
-        Remove-Item -Path (Join-Path $outDir "*providers_cuda*"), (Join-Path $outDir "*providers_tensorrt*"), (Join-Path $outDir "*genai-cuda*"), (Join-Path $outDir "*.lib"), (Join-Path $outDir "*.dylib") -Force -ErrorAction SilentlyContinue
-        foreach ($winNative in @("onnxruntime.dll", "onnxruntime-genai.dll", "onnxruntime_providers_shared.dll")) {
-            Remove-Item -Path (Join-Path $outDir $winNative) -Force -ErrorAction SilentlyContinue
-        }
-    }
-    elseif ($Rid -like "win-*") {
-        $ortLib = Join-Path $NuGetRoot "microsoft.ml.onnxruntime\$OrtVersion\runtimes\$Rid\native\onnxruntime.dll"
-        $genAiLib = Join-Path $NuGetRoot "microsoft.ml.onnxruntimegenai\$GenAiVersion\runtimes\$Rid\native\onnxruntime-genai.dll"
-        if (Test-Path $ortLib) { Copy-Item -Path $ortLib -Destination (Join-Path $outDir "onnxruntime.dll") -Force }
-        if (Test-Path $genAiLib) { Copy-Item -Path $genAiLib -Destination (Join-Path $outDir "onnxruntime-genai.dll") -Force }
-        foreach ($required in @("onnxruntime.dll", "onnxruntime-genai.dll")) {
-            if (-not (Test-Path (Join-Path $outDir $required))) {
-                throw "Required native library missing for ${Rid}: $required"
+        elseif ($Rid -like "linux-*") {
+            $gpuPkgDir = Join-Path $NuGetRoot "microsoft.ml.onnxruntime.gpu.linux\$OrtVersion\runtimes\$Rid\native"
+            $genAiPkgDir = Join-Path $NuGetRoot "microsoft.ml.onnxruntimegenai\$GenAiVersion\runtimes\$Rid\native"
+            $genAiCudaPkgDir = Join-Path $NuGetRoot "microsoft.ml.onnxruntimegenai.cuda\$genAiCudaVer\runtimes\$Rid\native"
+            foreach ($f in @("libonnxruntime.so", "libonnxruntime_providers_cuda.so", "libonnxruntime_providers_shared.so")) {
+                $src = Join-Path $gpuPkgDir $f
+                if (-not (Test-Path $src)) { throw "Required CUDA ORT native missing: $src" }
+                Copy-Item -Path $src -Destination (Join-Path $outDir $f) -Force
+            }
+            if (Test-Path (Join-Path $genAiPkgDir "libonnxruntime-genai.so")) {
+                Copy-Item -Path (Join-Path $genAiPkgDir "libonnxruntime-genai.so") -Destination (Join-Path $outDir "libonnxruntime-genai.so") -Force
+            }
+            if (Test-Path (Join-Path $genAiCudaPkgDir "libonnxruntime-genai-cuda.so")) {
+                Copy-Item -Path (Join-Path $genAiCudaPkgDir "libonnxruntime-genai-cuda.so") -Destination (Join-Path $outDir "libonnxruntime-genai-cuda.so") -Force
+            }
+            Remove-Item -Path (Join-Path $outDir "*.lib"), (Join-Path $outDir "*.dylib") -Force -ErrorAction SilentlyContinue
+            foreach ($winNative in @("onnxruntime.dll", "onnxruntime-genai.dll", "onnxruntime_providers_shared.dll")) {
+                Remove-Item -Path (Join-Path $outDir $winNative) -Force -ErrorAction SilentlyContinue
             }
         }
-        Remove-Item -Path (Join-Path $outDir "*providers_cuda*"), (Join-Path $outDir "*providers_tensorrt*"), (Join-Path $outDir "*genai-cuda*"), (Join-Path $outDir "*.lib"), (Join-Path $outDir "*.so"), (Join-Path $outDir "*.dylib") -Force -ErrorAction SilentlyContinue
+    }
+    elseif ($Flavor -eq "cpu") {
+        if ($Rid -like "linux-*") {
+            $genAiLib = Join-Path $NuGetRoot "microsoft.ml.onnxruntimegenai\$GenAiVersion\runtimes\$Rid\native\libonnxruntime-genai.so"
+            if (-not (Test-Path $genAiLib)) {
+                throw "Expected GenAI native library not found at $genAiLib"
+            }
+            Copy-Item -Path $genAiLib -Destination (Join-Path $outDir "libonnxruntime-genai.so") -Force
+
+            $ortLib = Join-Path $NuGetRoot "microsoft.ml.onnxruntime\$OrtVersion\runtimes\$Rid\native\libonnxruntime.so"
+            if (-not (Test-Path $ortLib)) {
+                throw "Expected CPU ORT native library not found at $ortLib"
+            }
+            Copy-Item -Path $ortLib -Destination (Join-Path $outDir "libonnxruntime.so") -Force
+
+            Remove-Item -Path (Join-Path $outDir "*providers_cuda*"), (Join-Path $outDir "*providers_tensorrt*"), (Join-Path $outDir "*genai-cuda*"), (Join-Path $outDir "*.lib"), (Join-Path $outDir "*.dylib") -Force -ErrorAction SilentlyContinue
+            foreach ($winNative in @("onnxruntime.dll", "onnxruntime-genai.dll", "onnxruntime_providers_shared.dll")) {
+                Remove-Item -Path (Join-Path $outDir $winNative) -Force -ErrorAction SilentlyContinue
+            }
+        }
+        elseif ($Rid -like "win-*") {
+            $ortLib = Join-Path $NuGetRoot "microsoft.ml.onnxruntime\$OrtVersion\runtimes\$Rid\native\onnxruntime.dll"
+            $genAiLib = Join-Path $NuGetRoot "microsoft.ml.onnxruntimegenai\$GenAiVersion\runtimes\$Rid\native\onnxruntime-genai.dll"
+            if (Test-Path $ortLib) { Copy-Item -Path $ortLib -Destination (Join-Path $outDir "onnxruntime.dll") -Force }
+            if (Test-Path $genAiLib) { Copy-Item -Path $genAiLib -Destination (Join-Path $outDir "onnxruntime-genai.dll") -Force }
+            foreach ($required in @("onnxruntime.dll", "onnxruntime-genai.dll")) {
+                if (-not (Test-Path (Join-Path $outDir $required))) {
+                    throw "Required native library missing for ${Rid}: $required"
+                }
+            }
+            Remove-Item -Path (Join-Path $outDir "*providers_cuda*"), (Join-Path $outDir "*providers_tensorrt*"), (Join-Path $outDir "*genai-cuda*"), (Join-Path $outDir "*.lib"), (Join-Path $outDir "*.so"), (Join-Path $outDir "*.dylib") -Force -ErrorAction SilentlyContinue
+        }
     }
 
     # Ensure manifest sits in Runtime/ModelManifest/ for reliable discovery.
@@ -149,18 +195,24 @@ function Publish-Kit([string]$Rid) {
 
     # Write exact build & runtime metadata.
     $metadata = [ordered]@{
-        version               = $Version
-        gitRevision           = $GitRev
-        rid                   = $Rid
-        configuration         = $Configuration
-        dotnetSdkVersion      = $DotNetSdk
-        onnxRuntimeVersion    = $OrtVersion
+        version                 = $Version
+        gitRevision             = $GitRev
+        rid                     = $Rid
+        flavor                  = $Flavor
+        targetFramework         = $tfm
+        configuration           = $Configuration
+        dotnetSdkVersion        = $DotNetSdk
+        onnxRuntimeVersion      = $OrtVersion
         onnxRuntimeGenAiVersion = $GenAiVersion
-        builtAtUtc            = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+        builtAtUtc              = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     }
     $metadataJson = $metadata | ConvertTo-Json -Depth 3
     $metadataPath = Join-Path $outDir "build-metadata.json"
     Set-Content -Path $metadataPath -Value $metadataJson -Encoding utf8
+    if ($Flavor -ne "cpu") {
+        Write-Host "Kit ready (local GPU flavor): $outDir"
+        return
+    }
     Copy-Item -Path $metadataPath -Destination (Join-Path $ReleasesDir "trackdub-benchmark-kit-$Version-$Rid.metadata.json") -Force
 
     # Package versioned archive.

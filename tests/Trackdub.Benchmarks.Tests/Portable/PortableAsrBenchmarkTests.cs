@@ -44,6 +44,59 @@ public sealed class PortableAsrBenchmarkTests : IDisposable
     }
 
     [Fact]
+    public void TryParse_AcceptsSaveTranscriptAndOptInProviderFlags()
+    {
+        string txPath = Path.Join(_tempDir, "tx.txt");
+        using var err = new StringWriter();
+        Assert.True(PortableAsrBenchmarkOptions.TryParse(
+            [_fixturePath, "--output", _tempDir, "--model", "whisper-medium", "--save-transcript", txPath, "--accept-trt-rtx-license", "--allow-native-cuda-windows"],
+            err,
+            out PortableAsrBenchmarkOptions? opts));
+        Assert.NotNull(opts);
+        Assert.Equal(txPath, opts.SaveTranscriptPath);
+        Assert.True(opts.AcceptTrtRtxLicense);
+        Assert.True(opts.AllowNativeCudaWindows);
+
+        Assert.True(PortableAsrBenchmarkOptions.TryParse(
+            [_fixturePath, "--output", _tempDir, "--model", "whisper-medium"],
+            err,
+            out PortableAsrBenchmarkOptions? defaultOpts));
+        Assert.NotNull(defaultOpts);
+        Assert.False(defaultOpts.AcceptTrtRtxLicense);
+        Assert.False(defaultOpts.AllowNativeCudaWindows);
+    }
+
+    [Fact]
+    public async Task RunAsync_SaveTranscript_WritesOperatorFileWithoutPollutingReport()
+    {
+        string txPath = Path.Join(_tempDir, "operator-tx.txt");
+        var fakeEngine = new FakeAsrEngine("Cpu", "hello transcript world");
+        var runner = new PortableAsrBenchmarkRunner(
+            new FakeMonitorFactory(),
+            (_, _) => (new NoopDisposable(), fakeEngine, new FakeSampler(), null, null));
+
+        var options = new PortableAsrBenchmarkOptions
+        {
+            FixturePath = _fixturePath,
+            OutputPath = Path.Join(_tempDir, "tx-report.json"),
+            ModelAlias = "whisper-tiny",
+            Provider = "cpu",
+            Profile = "smoke",
+            SaveTranscriptPath = txPath,
+        };
+
+        (PortableBenchmarkReport report, string reportPath, int exitCode) =
+            await runner.RunAsync(options, TextWriter.Null, CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("hello transcript world", await File.ReadAllTextAsync(txPath));
+        string json = await File.ReadAllTextAsync(reportPath);
+        Assert.DoesNotContain("hello transcript world", json, StringComparison.Ordinal);
+        Assert.DoesNotContain(txPath, json, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(PortableBenchmarkOutcomes.Pass, report.Outcome);
+    }
+
+    [Fact]
     public async Task RunAsync_FixtureShaMismatch_FailsWithoutRunningInference()
     {
         bool invoked = false;

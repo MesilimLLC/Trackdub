@@ -40,6 +40,9 @@ public sealed record PortableAsrBenchmarkOptions
     public bool Acquire { get; init; }
     public int TimeoutSeconds { get; init; } = 600;
     public int? Threads { get; init; }
+    public string? SaveTranscriptPath { get; init; }
+    public bool AcceptTrtRtxLicense { get; init; }
+    public bool AllowNativeCudaWindows { get; init; }
     public bool ShowHelp { get; init; }
 
     public const string Usage =
@@ -50,7 +53,8 @@ public sealed record PortableAsrBenchmarkOptions
         "[--source-language <code>] [--reference-transcript <text>] [--reference-file <path>] " +
         "[--quality-eval-set <manifest.json>] " +
         "[--model-directory <dir>] [--model-cache-directory <dir>] [--engine-cache-directory <dir>] " +
-        "[--reuse-engine-cache] [--acquire] [--timeout-seconds <n>] [--threads <n>]";
+        "[--reuse-engine-cache] [--acquire] [--timeout-seconds <n>] [--threads <n>] " +
+        "[--save-transcript <path>] [--accept-trt-rtx-license] [--allow-native-cuda-windows]";
 
     public static bool TryParse(
         IReadOnlyList<string> args,
@@ -91,6 +95,9 @@ public sealed record PortableAsrBenchmarkOptions
         bool acquire = false;
         int timeoutSeconds = 600;
         int? threads = null;
+        string? saveTranscriptPath = null;
+        bool acceptTrtRtxLicense = false;
+        bool allowNativeCudaWindows = false;
 
         for (int i = 1; i < args.Count; i++)
         {
@@ -103,6 +110,16 @@ public sealed record PortableAsrBenchmarkOptions
             if (arg is "--acquire")
             {
                 acquire = true;
+                continue;
+            }
+            if (arg is "--accept-trt-rtx-license")
+            {
+                acceptTrtRtxLicense = true;
+                continue;
+            }
+            if (arg is "--allow-native-cuda-windows")
+            {
+                allowNativeCudaWindows = true;
                 continue;
             }
             if (arg is "--help" or "-h")
@@ -162,6 +179,7 @@ public sealed record PortableAsrBenchmarkOptions
                     }
                     threads = parsedThreads;
                     break;
+                case "--save-transcript": saveTranscriptPath = value; break;
                 default:
                     error.WriteLine($"Unknown option '{arg}'.");
                     return false;
@@ -217,6 +235,9 @@ public sealed record PortableAsrBenchmarkOptions
             Acquire = acquire,
             TimeoutSeconds = timeoutSeconds,
             Threads = threads,
+            SaveTranscriptPath = saveTranscriptPath,
+            AcceptTrtRtxLicense = acceptTrtRtxLicense,
+            AllowNativeCudaWindows = allowNativeCudaWindows,
         };
         return true;
     }
@@ -387,6 +408,7 @@ public sealed class PortableAsrBenchmarkRunner
         IDisposable? hostHandle = null;
         IServiceScope? scope = null;
         IWorkingSetPeakMonitor? runPeakMonitor = null;
+        GpuPeakMonitor? gpuPeakMonitor = null;
         var unavailableTelemetry = new List<string>();
         var caveats = new List<string>();
 
@@ -440,15 +462,23 @@ public sealed class PortableAsrBenchmarkRunner
                 {
                     [RuntimeStage.Asr.ToString()] = requestedEp,
                 };
+                bool acceptTrtRtx = options.AcceptTrtRtxLicense ||
+                    string.Equals(Environment.GetEnvironmentVariable("TRACKDUB_ACCEPT_NVIDIA_TENSORRT_RTX_LICENSE"), "1", StringComparison.OrdinalIgnoreCase);
                 HeadlessDubbingHost host = HeadlessDubbingHost.Create(new HeadlessTrackdubOptions
                 {
                     ModelDirectory = options.ModelDirectory,
                     ModelCacheDirectory = options.ModelCacheDirectory,
                     HardwareOverrides = pins,
                     RequirePreferredExecutionProviders = true,
+                    NvidiaTensorRtRtxLicenseAccepted = acceptTrtRtx,
+                    AllowNativeCudaTensorRtOnWindows = options.AllowNativeCudaWindows,
                 });
                 hostHandle = host;
                 scope = host.Services.CreateScope();
+                // Ensure the DI-wired execution provider bootstrapper is materialized so
+                // OnnxExecutionSessionFactory receives the host's opt-in policies (e.g.
+                // --allow-native-cuda-windows) instead of its lazy static default.
+                _ = scope.ServiceProvider.GetService<Trackdub.Inference.Onnx.ExecutionProviders.IExecutionProviderBootstrapper>();
                 engine = scope.ServiceProvider.GetRequiredService<IAudioTranscriptionEngine>();
                 sampler = scope.ServiceProvider.GetRequiredService<IWorkingSetSampler>();
                 gpuReader = scope.ServiceProvider.GetService<IProcessGpuMemoryReader>();
@@ -491,6 +521,10 @@ public sealed class PortableAsrBenchmarkRunner
                 unavailableTelemetry.Add("npuMemoryBytes");
 
                 runPeakMonitor = _monitorFactory.Create(sampler, preRunWs);
+                if (gpuReader is not null)
+                {
+                    gpuPeakMonitor = new GpuPeakMonitor(gpuReader, preRunGpu);
+                }
 
                 // Supply the full clip as one explicit region so competing ASR engines receive
                 // identical deterministic input without VAD (and clips >= 30s are never skipped).
@@ -580,7 +614,9 @@ public sealed class PortableAsrBenchmarkRunner
                 }
 
                 endGpu = TryReadGpuBytes(gpuReader);
-                peakGpu = preRunGpu.HasValue && endGpu.HasValue ? Math.Max(preRunGpu.Value, endGpu.Value) : endGpu ?? preRunGpu;
+                long? sampledGpuPeak = gpuPeakMonitor?.Stop();
+                gpuPeakMonitor = null;
+                peakGpu = sampledGpuPeak ?? (preRunGpu.HasValue && endGpu.HasValue ? Math.Max(preRunGpu.Value, endGpu.Value) : endGpu ?? preRunGpu);
                 peakWs = runPeakMonitor.Stop();
             }
         }
@@ -617,12 +653,30 @@ public sealed class PortableAsrBenchmarkRunner
         }
         finally
         {
+            if (gpuPeakMonitor is not null)
+            {
+                long? stoppedGpu = gpuPeakMonitor.Stop();
+                peakGpu ??= stoppedGpu;
+            }
             if (runPeakMonitor is not null && !peakWs.HasValue)
             {
                 peakWs = runPeakMonitor.Stop();
             }
             scope?.Dispose();
             hostHandle?.Dispose();
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.SaveTranscriptPath) &&
+            outcome == PortableBenchmarkOutcomes.Pass)
+        {
+            string txPath = Path.GetFullPath(options.SaveTranscriptPath);
+            string? txDir = Path.GetDirectoryName(txPath);
+            if (!string.IsNullOrEmpty(txDir))
+            {
+                Directory.CreateDirectory(txDir);
+            }
+            string txText = string.Join(' ', lastSegments.Select(s => s.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
+            await File.WriteAllTextAsync(txPath, txText, Encoding.UTF8, CancellationToken.None).ConfigureAwait(false);
         }
 
         long managedAllocated = Math.Max(0, GC.GetTotalAllocatedBytes(precise: false) - allocStart);

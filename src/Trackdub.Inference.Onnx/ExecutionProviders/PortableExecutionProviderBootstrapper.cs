@@ -1,21 +1,28 @@
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
+using Trackdub.Inference.Onnx.Runtime.Planning;
+using Trackdub.Inference.Onnx.TensorRtRtx;
+using Trackdub.Inference.Runtime.NativeCudaTensorRt;
 
 namespace Trackdub.Inference.Onnx.ExecutionProviders;
 
 public sealed class PortableExecutionProviderBootstrapper : IExecutionProviderBootstrapper
 {
     private readonly ITensorRtRtxProviderBootstrap? _tensorRtRtxBootstrap;
+    private readonly INativeCudaTensorRtWindowsPolicy? _nativeCudaTensorRtWindowsPolicy;
 
     public PortableExecutionProviderBootstrapper()
-        : this(null)
+        : this(null, null)
     {
     }
 
-    public PortableExecutionProviderBootstrapper(ITensorRtRtxProviderBootstrap? tensorRtRtxBootstrap)
+    public PortableExecutionProviderBootstrapper(
+        ITensorRtRtxProviderBootstrap? tensorRtRtxBootstrap,
+        INativeCudaTensorRtWindowsPolicy? nativeCudaTensorRtWindowsPolicy = null)
     {
         _tensorRtRtxBootstrap = tensorRtRtxBootstrap;
+        _nativeCudaTensorRtWindowsPolicy = nativeCudaTensorRtWindowsPolicy;
     }
 
     public async Task<ExecutionProviderBootstrapResult> BootstrapAsync(
@@ -36,6 +43,16 @@ public sealed class PortableExecutionProviderBootstrapper : IExecutionProviderBo
                 .EnsureRegisteredAsync(allowDownloads, cancellationToken)
                 .ConfigureAwait(false);
             return CreateTensorRtRtxResult(provider, bootstrap);
+        }
+
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)
+            && provider is ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt
+            && _nativeCudaTensorRtWindowsPolicy is not null
+            && await _nativeCudaTensorRtWindowsPolicy
+                .IsNativeProvidersAllowedOnWindowsAsync(cancellationToken)
+                .ConfigureAwait(false))
+        {
+            return BootstrapNativeWindowsProvider(provider);
         }
 
         return CreateResult(provider);
@@ -60,7 +77,53 @@ public sealed class PortableExecutionProviderBootstrapper : IExecutionProviderBo
             return CreateTensorRtRtxResult(provider, bootstrap);
         }
 
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)
+            && provider is ExecutionProviderKind.Cuda or ExecutionProviderKind.TensorRt
+            && _nativeCudaTensorRtWindowsPolicy is not null
+            && await _nativeCudaTensorRtWindowsPolicy
+                .IsNativeProvidersAllowedOnWindowsAsync(cancellationToken)
+                .ConfigureAwait(false))
+        {
+            return BootstrapNativeWindowsProvider(provider);
+        }
+
         return CreateResult(provider);
+    }
+
+    private static ExecutionProviderBootstrapResult BootstrapNativeWindowsProvider(ExecutionProviderKind provider)
+    {
+        if (provider == ExecutionProviderKind.Cuda)
+        {
+            if (!CudaOrtProbe.IsCudaProviderListed())
+            {
+                string detail = "CUDAExecutionProvider is not listed. "
+                    + NativeCudaTensorRtWindowsProviderConstants.WindowsCudaInstallHint;
+                return new(provider, provider, Succeeded: false, Detail: detail, FailureReason: detail);
+            }
+
+            if (!CudaOrtProbe.IsCuDnn9Available())
+            {
+                string detail = "cuDNN 9 (cudnn64_9.dll) not found. "
+                    + NativeCudaTensorRtWindowsProviderConstants.WindowsCuDnn9InstallHint;
+                return new(provider, provider, Succeeded: false, Detail: detail, FailureReason: detail);
+            }
+
+            return new(provider, provider, Succeeded: true,
+                Detail: "Native ORT CUDA execution provider and cuDNN 9 are available.");
+        }
+
+        bool librariesPresent = NativeTensorRtLibraryProbe.IsNativeTensorRtAvailable();
+        bool ortListed = TensorRtRtxOrtProbe.IsNativeTensorRtProviderListed();
+        if (!librariesPresent || !ortListed)
+        {
+            string detail = !librariesPresent
+                ? "nvinfer.dll was not found. " + NativeCudaTensorRtWindowsProviderConstants.WindowsTensorRtInstallHint
+                : "TensorrtExecutionProvider is not listed. " + NativeCudaTensorRtWindowsProviderConstants.WindowsTensorRtInstallHint;
+            return new(provider, provider, Succeeded: false, Detail: detail, FailureReason: detail);
+        }
+
+        return new(provider, provider, Succeeded: true,
+            Detail: "Native ORT TensorRT execution provider libraries and EP are available.");
     }
 
     private bool CanBootstrapTensorRtRtx() =>

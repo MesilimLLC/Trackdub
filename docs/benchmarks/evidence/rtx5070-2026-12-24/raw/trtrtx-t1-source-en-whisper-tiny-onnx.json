@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "reportId": "93879f59-9a06-4434-bbcf-c6190436ee19",
+  "timestampUtc": "2026-12-24T23:59:54.4021925+00:00",
+  "gitRevision": "390e33f12064903a669caf25fe235c1383a79ee9",
+  "kitVersion": "1.0.0",
+  "mode": "smoke",
+  "outcome": "Failed",
+  "failureReason": "InvalidOperationException: Required execution provider \u0027TensorRTRtx\u0027 could not be honored; runtime selected \u0027Cpu\u0027.",
+  "caveats": [
+    "Smoke test verifies compatibility only, not optimal performance."
+  ],
+  "modelIdentity": {
+    "stage": "asr",
+    "family": "whisper-onnx",
+    "modelId": "onnx-community/whisper-tiny",
+    "modelAlias": "whisper-tiny",
+    "revision": "ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+    "artifactSha256": "6642befb640f950d4a8cbbd17834d59e7e75f575b81ccf213e06b050623ab1dd",
+    "variant": "default",
+    "precision": "fp32",
+    "format": "onnx",
+    "parameterCount": null,
+    "artifactTotalBytes": 393061509,
+    "artifactFileCount": 13,
+    "provenanceUrl": "https://huggingface.co/onnx-community/whisper-tiny",
+    "license": "Apache-2.0",
+    "commercialAllowed": true,
+    "redistributionAllowed": true
+  },
+  "hardwareRuntime": {
+    "cpuModel": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalProcessors": 16,
+    "configuredThreads": null,
+    "totalSystemRamMb": 65438,
+    "osDescription": "Microsoft Windows 10.0.26300",
+    "osPlatform": "windows",
+    "architecture": "x64",
+    "dotNetVersion": "11.0.1",
+    "onnxRuntimeVersion": "0.0.0.0",
+    "onnxRuntimeGenAiVersion": null,
+    "devices": [
+      {
+        "kind": "DiscreteGpu",
+        "deviceIndex": 0,
+        "name": "NVIDIA GeForce RTX 5070",
+        "vendor": "NVIDIA",
+        "dedicatedVramMb": 11943,
+        "sharedMemoryMb": 49054,
+        "driverVersion": null,
+        "supportedProviders": [
+          "DirectMl",
+          "Vulkan"
+        ]
+      },
+      {
+        "kind": "Cpu",
+        "deviceIndex": 1,
+        "name": "CPU",
+        "vendor": "System",
+        "dedicatedVramMb": null,
+        "sharedMemoryMb": null,
+        "driverVersion": null,
+        "supportedProviders": [
+          "Cpu"
+        ]
+      }
+    ],
+    "requestedProvider": "trt-rtx",
+    "actualProvider": null,
+    "bootstrapDetail": null,
+    "unsupportedOps": null,
+    "partitionCoverage": null,
+    "fallbackOccurred": false
+  },
+  "fixtureIdentity": {
+    "fixtureId": "cloud-poc-en-v1",
+    "fileName": "source.wav",
+    "sha256": "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7",
+    "durationSeconds": 6.337142857142857,
+    "sampleRateHz": 22050,
+    "channels": 1,
+    "sourceLanguage": "en",
+    "license": "CC0-1.0"
+  },
+  "memory": {
+    "preRunWorkingSetBytes": 95293440,
+    "peakWorkingSetBytes": 578043904,
+    "incrementalWorkingSetBytes": 482750464,
+    "managedAllocatedBytes": 29040896,
+    "gen0Collections": 1,
+    "gen1Collections": 1,
+    "gen2Collections": 1,
+    "preRunGpuDedicatedBytes": 0,
+    "peakGpuDedicatedBytes": 188243968,
+    "incrementalGpuDedicatedBytes": 188243968,
+    "sharedUmaMemoryBytes": null,
+    "npuMemoryBytes": null,
+    "measurementScope": "Process-wide working set and GC; isolated single-stage ASR process.",
+    "samplingIntervalMs": 25,
+    "samplingWarning": null,
+    "unavailableTelemetry": [
+      "sharedUmaMemoryBytes",
+      "npuMemoryBytes"
+    ]
+  },
+  "performance": {
+    "downloadMilliseconds": null,
+    "cacheMode": "isolated",
+    "engineCacheSizeBytes": 631827,
+    "coldRun": null,
+    "warmRuns": [],
+    "summary": {
+      "warmSampleCount": 0,
+      "coldMs": null,
+      "medianMs": null,
+      "minMs": null,
+      "maxMs": null,
+      "meanMs": null,
+      "p50Ms": null,
+      "p95Ms": null,
+      "rtf": null,
+      "throughputAudioSecondsPerWallSecond": null,
+      "successCount": 0,
+      "errorCount": 1
+    }
+  },
+  "quality": {
+    "evalSetId": "cloud-poc-en-v1",
+    "referenceSha256": null,
+    "wordErrorRate": null,
+    "characterErrorRate": null,
+    "segmentCount": null,
+    "hasTimestamps": null,
+    "transcriptLengthChars": null
+  }
+}

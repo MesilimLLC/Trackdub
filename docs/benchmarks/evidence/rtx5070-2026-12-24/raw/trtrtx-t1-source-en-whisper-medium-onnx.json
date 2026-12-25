@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "reportId": "93de6217-55b0-4146-a4d0-b8311b60a401",
+  "timestampUtc": "2026-12-25T00:04:44.5211192+00:00",
+  "gitRevision": "390e33f12064903a669caf25fe235c1383a79ee9",
+  "kitVersion": "1.0.0",
+  "mode": "smoke",
+  "outcome": "Pass",
+  "failureReason": null,
+  "caveats": [
+    "Smoke test verifies compatibility only, not optimal performance."
+  ],
+  "modelIdentity": {
+    "stage": "asr",
+    "family": "whisper-onnx",
+    "modelId": "Xenova/whisper-medium",
+    "modelAlias": "whisper-medium",
+    "revision": "8c5b90880ab9f79487ab33613413431bf661d595",
+    "artifactSha256": "2089510b7427f03f3126e35a007b9eaf64bd7497d37d13e763264e9178f4a267",
+    "variant": "default",
+    "precision": "fp32",
+    "format": "onnx",
+    "parameterCount": null,
+    "artifactTotalBytes": 6355563516,
+    "artifactFileCount": 13,
+    "provenanceUrl": "https://huggingface.co/Xenova/whisper-medium",
+    "license": "Apache-2.0",
+    "commercialAllowed": true,
+    "redistributionAllowed": true
+  },
+  "hardwareRuntime": {
+    "cpuModel": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalProcessors": 16,
+    "configuredThreads": null,
+    "totalSystemRamMb": 65438,
+    "osDescription": "Microsoft Windows 10.0.26300",
+    "osPlatform": "windows",
+    "architecture": "x64",
+    "dotNetVersion": "11.0.1",
+    "onnxRuntimeVersion": "0.0.0.0",
+    "onnxRuntimeGenAiVersion": null,
+    "devices": [
+      {
+        "kind": "DiscreteGpu",
+        "deviceIndex": 0,
+        "name": "NVIDIA GeForce RTX 5070",
+        "vendor": "NVIDIA",
+        "dedicatedVramMb": 11943,
+        "sharedMemoryMb": 49054,
+        "driverVersion": null,
+        "supportedProviders": [
+          "DirectMl",
+          "Vulkan"
+        ]
+      },
+      {
+        "kind": "Cpu",
+        "deviceIndex": 1,
+        "name": "CPU",
+        "vendor": "System",
+        "dedicatedVramMb": null,
+        "sharedMemoryMb": null,
+        "driverVersion": null,
+        "supportedProviders": [
+          "Cpu"
+        ]
+      }
+    ],
+    "requestedProvider": "trt-rtx",
+    "actualProvider": "tensorrt-rtx",
+    "bootstrapDetail": "TensorRT RTX EP ABI plugin already registered from \u0027<providers-root>\\\\trt-rtx\\0.5.1\\cu13\\win-x64\\onnxruntime_providers_nv_tensorrt_rtx.dll\u0027.",
+    "unsupportedOps": null,
+    "partitionCoverage": null,
+    "fallbackOccurred": false
+  },
+  "fixtureIdentity": {
+    "fixtureId": "cloud-poc-en-v1",
+    "fileName": "source.wav",
+    "sha256": "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7",
+    "durationSeconds": 6.337142857142857,
+    "sampleRateHz": 22050,
+    "channels": 1,
+    "sourceLanguage": "en",
+    "license": "CC0-1.0"
+  },
+  "memory": {
+    "preRunWorkingSetBytes": 93929472,
+    "peakWorkingSetBytes": 12135366656,
+    "incrementalWorkingSetBytes": 12041437184,
+    "managedAllocatedBytes": 225327104,
+    "gen0Collections": 7,
+    "gen1Collections": 4,
+    "gen2Collections": 3,
+    "preRunGpuDedicatedBytes": 0,
+    "peakGpuDedicatedBytes": 8147001344,
+    "incrementalGpuDedicatedBytes": 8147001344,
+    "sharedUmaMemoryBytes": null,
+    "npuMemoryBytes": null,
+    "measurementScope": "Process-wide working set and GC; isolated single-stage ASR process.",
+    "samplingIntervalMs": 25,
+    "samplingWarning": "Working-set sampling cadence dilated (longest tick gap 844 ms at 25 ms cadence); transient peaks shorter than the gap may have been missed.",
+    "unavailableTelemetry": [
+      "sharedUmaMemoryBytes",
+      "npuMemoryBytes"
+    ]
+  },
+  "performance": {
+    "downloadMilliseconds": null,
+    "cacheMode": "isolated",
+    "engineCacheSizeBytes": 0,
+    "coldRun": {
+      "runIndex": 0,
+      "isCold": true,
+      "wallMilliseconds": 175697.632,
+      "audioDurationSeconds": 6.337142857142857,
+      "rtf": 27.725054643823263,
+      "workingSetBeforeBytes": 94072832,
+      "peakWorkingSetBytes": 12076052480,
+      "phaseMilliseconds": null
+    },
+    "warmRuns": [],
+    "summary": {
+      "warmSampleCount": 0,
+      "coldMs": 175697.632,
+      "medianMs": null,
+      "minMs": null,
+      "maxMs": null,
+      "meanMs": null,
+      "p50Ms": null,
+      "p95Ms": null,
+      "rtf": 27.725054643823263,
+      "throughputAudioSecondsPerWallSecond": 0.0360684591192604,
+      "successCount": 1,
+      "errorCount": 0
+    }
+  },
+  "quality": {
+    "evalSetId": "cloud-poc-en-v1",
+    "referenceSha256": "0b874f70e02d26c9327522fe07a82289f9f20d15c4a0d42a29f88f8a768e42c8",
+    "wordErrorRate": 0,
+    "characterErrorRate": 0,
+    "segmentCount": 1,
+    "hasTimestamps": true,
+    "transcriptLengthChars": 83
+  }
+}

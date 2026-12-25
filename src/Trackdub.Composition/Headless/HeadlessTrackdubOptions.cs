@@ -40,5 +40,11 @@ public sealed record HeadlessTrackdubOptions
     /// </summary>
     public bool AmdGpuLicenseAccepted { get; init; }
 
+    /// <summary>
+    /// When true, native CUDA/TensorRT discovery is permitted on Windows even if disk
+    /// settings leave it disabled. Product default remains false.
+    /// </summary>
+    public bool AllowNativeCudaTensorRtOnWindows { get; init; }
+
     public string? TensorRtRtxPluginDirectory { get; init; }
 }

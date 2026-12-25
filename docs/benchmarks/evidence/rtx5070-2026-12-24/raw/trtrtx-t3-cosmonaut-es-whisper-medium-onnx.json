@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "reportId": "4d8bf99f-671d-4220-a04a-763dd0bbec2f",
+  "timestampUtc": "2026-12-25T00:17:44.2537215+00:00",
+  "gitRevision": "390e33f12064903a669caf25fe235c1383a79ee9",
+  "kitVersion": "1.0.0",
+  "mode": "quick",
+  "outcome": "Pass",
+  "failureReason": null,
+  "caveats": [
+    "Warm sample count (3) is screening evidence; p95 is reported as null until \u003E= 10 warm samples are collected."
+  ],
+  "modelIdentity": {
+    "stage": "asr",
+    "family": "whisper-onnx",
+    "modelId": "Xenova/whisper-medium",
+    "modelAlias": "whisper-medium",
+    "revision": "8c5b90880ab9f79487ab33613413431bf661d595",
+    "artifactSha256": "2089510b7427f03f3126e35a007b9eaf64bd7497d37d13e763264e9178f4a267",
+    "variant": "default",
+    "precision": "fp32",
+    "format": "onnx",
+    "parameterCount": null,
+    "artifactTotalBytes": 6355568764,
+    "artifactFileCount": 13,
+    "provenanceUrl": "https://huggingface.co/Xenova/whisper-medium",
+    "license": "Apache-2.0",
+    "commercialAllowed": true,
+    "redistributionAllowed": true
+  },
+  "hardwareRuntime": {
+    "cpuModel": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalProcessors": 16,
+    "configuredThreads": null,
+    "totalSystemRamMb": 65438,
+    "osDescription": "Microsoft Windows 10.0.26300",
+    "osPlatform": "windows",
+    "architecture": "x64",
+    "dotNetVersion": "11.0.1",
+    "onnxRuntimeVersion": "0.0.0.0",
+    "onnxRuntimeGenAiVersion": null,
+    "devices": [
+      {
+        "kind": "DiscreteGpu",
+        "deviceIndex": 0,
+        "name": "NVIDIA GeForce RTX 5070",
+        "vendor": "NVIDIA",
+        "dedicatedVramMb": 11943,
+        "sharedMemoryMb": 49054,
+        "driverVersion": null,
+        "supportedProviders": [
+          "DirectMl",
+          "Vulkan"
+        ]
+      },
+      {
+        "kind": "Cpu",
+        "deviceIndex": 1,
+        "name": "CPU",
+        "vendor": "System",
+        "dedicatedVramMb": null,
+        "sharedMemoryMb": null,
+        "driverVersion": null,
+        "supportedProviders": [
+          "Cpu"
+        ]
+      }
+    ],
+    "requestedProvider": "trt-rtx",
+    "actualProvider": "tensorrt-rtx",
+    "bootstrapDetail": "TensorRT RTX EP ABI plugin already registered from \u0027<providers-root>\\\\trt-rtx\\0.5.1\\cu13\\win-x64\\onnxruntime_providers_nv_tensorrt_rtx.dll\u0027.",
+    "unsupportedOps": null,
+    "partitionCoverage": null,
+    "fallbackOccurred": false
+  },
+  "fixtureIdentity": {
+    "fixtureId": "cosmonaut-full",
+    "fileName": "cosmonaut-16k.wav",
+    "sha256": "eab94c90290b7a563404137bf158aaa7ae8274f4eb3fbd7fb8058bad2a9ac4d8",
+    "durationSeconds": 101.098625,
+    "sampleRateHz": 16000,
+    "channels": 1,
+    "sourceLanguage": "es",
+    "license": "CC-BY-SA-3.0"
+  },
+  "memory": {
+    "preRunWorkingSetBytes": 91967488,
+    "peakWorkingSetBytes": 10946768896,
+    "incrementalWorkingSetBytes": 10854801408,
+    "managedAllocatedBytes": 2755507904,
+    "gen0Collections": 60,
+    "gen1Collections": 13,
+    "gen2Collections": 7,
+    "preRunGpuDedicatedBytes": 0,
+    "peakGpuDedicatedBytes": 8149098496,
+    "incrementalGpuDedicatedBytes": 8149098496,
+    "sharedUmaMemoryBytes": null,
+    "npuMemoryBytes": null,
+    "measurementScope": "Process-wide working set and GC; isolated single-stage ASR process.",
+    "samplingIntervalMs": 25,
+    "samplingWarning": "Working-set sampling cadence dilated (longest tick gap 125 ms at 25 ms cadence); transient peaks shorter than the gap may have been missed.",
+    "unavailableTelemetry": [
+      "sharedUmaMemoryBytes",
+      "npuMemoryBytes"
+    ]
+  },
+  "performance": {
+    "downloadMilliseconds": null,
+    "cacheMode": "isolated",
+    "engineCacheSizeBytes": 0,
+    "coldRun": {
+      "runIndex": 0,
+      "isCold": true,
+      "wallMilliseconds": 192294.1743,
+      "audioDurationSeconds": 101.098625,
+      "rtf": 1.9020453967598472,
+      "workingSetBeforeBytes": 92119040,
+      "peakWorkingSetBytes": 10003066880,
+      "phaseMilliseconds": null
+    },
+    "warmRuns": [
+      {
+        "runIndex": 1,
+        "isCold": false,
+        "wallMilliseconds": 99557.6296,
+        "audioDurationSeconds": 101.098625,
+        "rtf": 0.9847575038730745,
+        "workingSetBeforeBytes": 9593540608,
+        "peakWorkingSetBytes": 9652768768,
+        "phaseMilliseconds": null
+      },
+      {
+        "runIndex": 2,
+        "isCold": false,
+        "wallMilliseconds": 109798.5263,
+        "audioDurationSeconds": 101.098625,
+        "rtf": 1.0860536065648765,
+        "workingSetBeforeBytes": 9648349184,
+        "peakWorkingSetBytes": 10871558144,
+        "phaseMilliseconds": null
+      },
+      {
+        "runIndex": 3,
+        "isCold": false,
+        "wallMilliseconds": 128553.3935,
+        "audioDurationSeconds": 101.098625,
+        "rtf": 1.27156421266857,
+        "workingSetBeforeBytes": 10866229248,
+        "peakWorkingSetBytes": 10946768896,
+        "phaseMilliseconds": null
+      }
+    ],
+    "summary": {
+      "warmSampleCount": 3,
+      "coldMs": 192294.1743,
+      "medianMs": 109798.5263,
+      "minMs": 99557.6296,
+      "maxMs": 128553.3935,
+      "meanMs": 112636.51646666667,
+      "p50Ms": null,
+      "p95Ms": null,
+      "rtf": 1.0860536065648765,
+      "throughputAudioSecondsPerWallSecond": 0.9207648627611864,
+      "successCount": 4,
+      "errorCount": 0
+    }
+  },
+  "quality": {
+    "evalSetId": "cosmonaut-es-v1",
+    "referenceSha256": "b2e12359efb5415e4b31ada21175feb4106f7f768eee8a1d405ba9f3de853a7b",
+    "wordErrorRate": 0.04040404040404041,
+    "characterErrorRate": 0.018397626112759646,
+    "segmentCount": 1,
+    "hasTimestamps": true,
+    "transcriptLengthChars": 1726
+  }
+}

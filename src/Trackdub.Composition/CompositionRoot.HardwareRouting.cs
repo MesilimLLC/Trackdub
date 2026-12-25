@@ -226,7 +226,8 @@ public static partial class CompositionRoot
                 : OperatingSystem.IsLinux()
                     ? CreateLinuxExecutionProviderBootstrapper(sp)
                     : new PortableExecutionProviderBootstrapper(
-                        sp.GetRequiredService<ITensorRtRtxProviderBootstrap>());
+                        sp.GetRequiredService<ITensorRtRtxProviderBootstrap>(),
+                        sp.GetRequiredService<INativeCudaTensorRtWindowsPolicy>());
 #endif
         OnnxExecutionProviderBootstrapperRegistry.Initialize(
             bootstrapper,

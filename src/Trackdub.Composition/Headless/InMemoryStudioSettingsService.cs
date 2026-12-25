@@ -52,7 +52,9 @@ public sealed class InMemoryStudioSettingsService : IStudioSettingsService
             // Preserve the desktop native CUDA/TensorRT opt-in so headless provider
             // discovery sees the same policy as the studio host; StudioSettings.Default
             // (false) would otherwise disable it for every CLI/SDK run.
-            AllowNativeCudaTensorRtOnWindows = persisted.AllowNativeCudaTensorRtOnWindows,
+            AllowNativeCudaTensorRtOnWindows =
+                options.AllowNativeCudaTensorRtOnWindows
+                || persisted.AllowNativeCudaTensorRtOnWindows,
             // Preserve the desktop global soft provider preference so headless
             // planner/settings resolution sees the same default as the studio host.
             PreferredExecutionProvider = persisted.PreferredExecutionProvider,
