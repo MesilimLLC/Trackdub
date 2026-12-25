@@ -32,20 +32,28 @@ PROVIDERS = {"cpu": "Cpu", "cuda": "Cuda", "directml": "DirectMl", "trt-rtx": "T
 # Refusals by app policy say nothing about whether the hardware can run the model.
 POLICY_REFUSALS = ("is not allowed for", "host policy disabled", "admission budget")
 
-# Results recorded outside the benchmark kit: (model id, provider, status, detail, source).
+# The CUDA reports list no GPU; these runs were all made on the machine of the RTX 5070 study.
+RTX_GPU = "NVIDIA GeForce RTX 5070"
+CPU = "AMD Ryzen 7 5700X3D 8-Core Processor"
+CUDA_POLICY_NOTE = "Native CUDA is off by default on Windows."
+
+CLIP_NAMES = {"en-6s": "English 6 s clip", "es-24s": "Spanish 24 s clip", "es-101s": "Spanish 101 s clip"}
+
+# Results recorded outside the benchmark kit: (model id, provider, status, detail, source, hardware).
 CURATED_PROVIDERS = [
     *[
         (model, "Cuda", "Failed", "Process crashed (0xC0000005) on Windows, ORT GenAI 0.20.0.",
-         "docs/benchmarks/whisper-rtx5070-and-genai-accuracy.md")
+         "docs/benchmarks/whisper-rtx5070-and-genai-accuracy.md", RTX_GPU)
         for model in ("openai/whisper-tiny", "openai/whisper-medium")
     ],
     *[
         ("onnx-community/whisper-small", provider, "Passed", "Full pipeline run; same words on CPU and TensorRT-RTX.",
-         "docs/audits/evidence/windows-production-smoke-2026-12-23/summary.json")
+         "docs/audits/evidence/windows-production-smoke-2026-12-23/summary.json",
+         CPU if provider == "Cpu" else RTX_GPU)
         for provider in ("Cpu", "TensorRTRtx")
     ],
     ("Xenova/whisper-large-v3", "TensorRTRtx", "Passed", "Load-and-run smoke test only; no transcript was scored.",
-     "docs/audits/evidence/windows-provider-smoke-fixes-2026-12-23/whisper-retest/trt-rtx/asr-whisper-large-v3-onnx/warm/result.json"),
+     "docs/audits/evidence/windows-provider-smoke-fixes-2026-12-23/whisper-retest/trt-rtx/asr-whisper-large-v3-onnx/warm/result.json", RTX_GPU),
 ]
 
 
@@ -62,6 +70,24 @@ def decoding_profile(report):
     return "model-config" if "genai_config.json decoding defaults" in detail else "beam5-penalty1.2"
 
 
+def hardware_name(report, provider):
+    hardware = report["hardwareRuntime"]
+    if provider == "Cpu":
+        return hardware["cpuModel"]
+    gpus = [device["name"] for device in hardware.get("devices") or [] if device["kind"] == "DiscreteGpu"]
+    return gpus[0] if gpus else RTX_GPU
+
+
+def failure_reason(report):
+    message = report.get("failureReason") or ""
+    clip = CLIP_NAMES[CLIPS[report["fixtureIdentity"]["sha256"][:10]]]
+    if "0x8007000E" in message:
+        return "Ran out of GPU memory on the 12 GB card (0x8007000E)."
+    if "could not be honored" in message:
+        return f"The {clip} failed: the runtime selected CPU instead."
+    raise ValueError(f"Summarise this failure in failure_reason: {message[:200]}")
+
+
 def benchmark_run(path, report):
     fixture = report["fixtureIdentity"]
     summary = report["performance"]["summary"]
@@ -73,6 +99,7 @@ def benchmark_run(path, report):
         "language": fixture["sourceLanguage"],
         "audioSeconds": fixture["durationSeconds"],
         "provider": "Cpu",
+        "hardware": report["hardwareRuntime"]["cpuModel"],
         "decodingProfile": decoding_profile(report),
         "wordErrorRate": quality.get("wordErrorRate"),
         "characterErrorRate": quality.get("characterErrorRate"),
@@ -93,18 +120,29 @@ def main():
         passed = report["outcome"] == "Pass"
         if not passed and any(text in (report.get("failureReason") or "") for text in POLICY_REFUSALS):
             continue
-        outcomes[(model_id, PROVIDERS[requested])].append((passed, path.relative_to(ROOT).as_posix()))
+        provider = PROVIDERS[requested]
+        outcomes[(model_id, provider)].append({
+            "passed": passed,
+            "source": path.relative_to(ROOT).as_posix(),
+            "hardware": hardware_name(report, provider),
+            "reason": None if passed else failure_reason(report),
+        })
         # Docker reports ran in a Linux container, so their timings are not comparable with the host runs.
         if passed and requested == "cpu" and not path.name.startswith("docker-"):
             runs.append(benchmark_run(path, report))
 
     providers = []
     for (model_id, provider), results in sorted(outcomes.items()):
-        passes = sum(passed for passed, _ in results)
-        status = "Passed" if passes == len(results) else "Failed" if passes == 0 else "Partial"
-        detail = f"{passes} of {len(results)} benchmark runs passed."
-        source = next((source for passed, source in results if not passed), results[0][1])
-        providers.append((model_id, provider, status, detail, source))
+        failures = [result for result in results if not result["passed"]]
+        passes = len(results) - len(failures)
+        status = "Passed" if not failures else "Failed" if passes == 0 else "Partial"
+        notes = [f"{passes} of {len(results)} benchmark runs passed."]
+        notes += dict.fromkeys(result["reason"] for result in failures)
+        if provider == "Cuda" and passes:
+            notes.append(CUDA_POLICY_NOTE)
+        # Cite a failing report when there is one, so the claim can be checked against it.
+        cited = (failures or results)[0]
+        providers.append((model_id, provider, status, " ".join(notes), cited["source"], cited["hardware"]))
     providers.extend(CURATED_PROVIDERS)
 
     runs.sort(key=lambda r: (r["modelId"], r["decodingProfile"] or "", r["clip"]))
@@ -113,8 +151,8 @@ def main():
         "currentDecoding": CURRENT_DECODING,
         "runs": runs,
         "providers": [
-            dict(zip(("modelId", "provider", "status", "detail", "source"), entry))
-            for entry in sorted(providers)
+            dict(zip(("modelId", "provider", "status", "detail", "source", "hardware"), entry))
+            for entry in sorted(providers, key=lambda entry: entry[:2])
         ],
     }
     OUTPUT.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8", newline="\n")

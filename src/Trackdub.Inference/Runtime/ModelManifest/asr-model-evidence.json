@@ -10,6 +10,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": null,
       "wordErrorRate": 0,
       "characterErrorRate": 0,
@@ -25,6 +26,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": null,
       "wordErrorRate": 0.04040404040404041,
       "characterErrorRate": 0.018397626112759646,
@@ -40,6 +42,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": null,
       "wordErrorRate": 0.013157894736842105,
       "characterErrorRate": 0.011494252873563218,
@@ -55,6 +58,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": null,
       "wordErrorRate": 0.125,
       "characterErrorRate": 0.05,
@@ -70,6 +74,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": null,
       "wordErrorRate": 0.3872053872053872,
       "characterErrorRate": 0.17566765578635016,
@@ -85,6 +90,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": null,
       "wordErrorRate": 0.3815789473684211,
       "characterErrorRate": 0.15172413793103448,
@@ -100,6 +106,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.0625,
       "characterErrorRate": 0.0375,
@@ -115,6 +122,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.2828282828282828,
       "characterErrorRate": 0.1228486646884273,
@@ -130,6 +138,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.2894736842105263,
       "characterErrorRate": 0.09195402298850575,
@@ -145,6 +154,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0,
       "characterErrorRate": 0,
@@ -160,6 +170,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.2962962962962963,
       "characterErrorRate": 0.13412462908011868,
@@ -175,6 +186,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.3026315789473684,
       "characterErrorRate": 0.10114942528735632,
@@ -190,6 +202,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0,
       "characterErrorRate": 0,
@@ -205,6 +218,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.05723905723905724,
       "characterErrorRate": 0.022551928783382788,
@@ -220,6 +234,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.013157894736842105,
       "characterErrorRate": 0.004597701149425287,
@@ -235,6 +250,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0,
       "characterErrorRate": 0,
@@ -250,6 +266,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.05387205387205387,
       "characterErrorRate": 0.02195845697329377,
@@ -265,6 +282,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.013157894736842105,
       "characterErrorRate": 0.004597701149425287,
@@ -280,6 +298,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.0625,
       "characterErrorRate": 0.05,
@@ -295,6 +314,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.1414141414141414,
       "characterErrorRate": 0.05875370919881306,
@@ -310,6 +330,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.07894736842105263,
       "characterErrorRate": 0.027586206896551724,
@@ -325,6 +346,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0,
       "characterErrorRate": 0,
@@ -340,6 +362,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.04040404040404041,
       "characterErrorRate": 0.018397626112759646,
@@ -355,6 +378,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.013157894736842105,
       "characterErrorRate": 0.011494252873563218,
@@ -370,6 +394,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.0625,
       "characterErrorRate": 0.0375,
@@ -385,6 +410,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.16161616161616163,
       "characterErrorRate": 0.06646884272997032,
@@ -400,6 +426,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.13157894736842105,
       "characterErrorRate": 0.04597701149425287,
@@ -415,6 +442,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0,
       "characterErrorRate": 0,
@@ -430,6 +458,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.08417508417508418,
       "characterErrorRate": 0.032640949554896145,
@@ -445,6 +474,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.05263157894736842,
       "characterErrorRate": 0.01839080459770115,
@@ -460,6 +490,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.0625,
       "characterErrorRate": 0.0125,
@@ -475,6 +506,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.4006734006734007,
       "characterErrorRate": 0.18397626112759644,
@@ -490,6 +522,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.35526315789473684,
       "characterErrorRate": 0.13793103448275862,
@@ -505,6 +538,7 @@
       "language": "en",
       "audioSeconds": 6.337142857142857,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.125,
       "characterErrorRate": 0.05,
@@ -520,6 +554,7 @@
       "language": "es",
       "audioSeconds": 101.098625,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.4107744107744108,
       "characterErrorRate": 0.18338278931750743,
@@ -535,6 +570,7 @@
       "language": "es",
       "audioSeconds": 24.487875,
       "provider": "Cpu",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor",
       "decodingProfile": "model-config",
       "wordErrorRate": 0.3815789473684211,
       "characterErrorRate": 0.15172413793103448,
@@ -551,126 +587,144 @@
       "provider": "TensorRTRtx",
       "status": "Passed",
       "detail": "Load-and-run smoke test only; no transcript was scored.",
-      "source": "docs/audits/evidence/windows-provider-smoke-fixes-2026-12-23/whisper-retest/trt-rtx/asr-whisper-large-v3-onnx/warm/result.json"
+      "source": "docs/audits/evidence/windows-provider-smoke-fixes-2026-12-23/whisper-retest/trt-rtx/asr-whisper-large-v3-onnx/warm/result.json",
+      "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
       "modelId": "Xenova/whisper-medium",
       "provider": "Cpu",
       "status": "Passed",
       "detail": "3 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-medium-onnx.json"
+      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-medium-onnx.json",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "Xenova/whisper-medium",
       "provider": "Cuda",
       "status": "Passed",
-      "detail": "3 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t1-source-en-whisper-medium-onnx.json"
+      "detail": "3 of 3 benchmark runs passed. Native CUDA is off by default on Windows.",
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t1-source-en-whisper-medium-onnx.json",
+      "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
       "modelId": "Xenova/whisper-medium",
       "provider": "DirectMl",
       "status": "Failed",
-      "detail": "0 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/dml-t1-source-en-whisper-medium-onnx.json"
+      "detail": "0 of 3 benchmark runs passed. Ran out of GPU memory on the 12 GB card (0x8007000E).",
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/dml-t1-source-en-whisper-medium-onnx.json",
+      "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
       "modelId": "Xenova/whisper-medium",
       "provider": "TensorRTRtx",
       "status": "Passed",
       "detail": "3 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/trtrtx-t1-source-en-whisper-medium-onnx.json"
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/trtrtx-t1-source-en-whisper-medium-onnx.json",
+      "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
       "modelId": "onnx-community/whisper-small",
       "provider": "Cpu",
       "status": "Passed",
       "detail": "Full pipeline run; same words on CPU and TensorRT-RTX.",
-      "source": "docs/audits/evidence/windows-production-smoke-2026-12-23/summary.json"
+      "source": "docs/audits/evidence/windows-production-smoke-2026-12-23/summary.json",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "onnx-community/whisper-small",
       "provider": "TensorRTRtx",
       "status": "Passed",
       "detail": "Full pipeline run; same words on CPU and TensorRT-RTX.",
-      "source": "docs/audits/evidence/windows-production-smoke-2026-12-23/summary.json"
+      "source": "docs/audits/evidence/windows-production-smoke-2026-12-23/summary.json",
+      "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
       "modelId": "onnx-community/whisper-tiny",
       "provider": "Cpu",
       "status": "Passed",
       "detail": "4 of 4 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/docker-whisper-tiny-onnx.json"
+      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/docker-whisper-tiny-onnx.json",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "onnx-community/whisper-tiny",
       "provider": "Cuda",
       "status": "Passed",
-      "detail": "3 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t1-source-en-whisper-tiny-onnx.json"
+      "detail": "3 of 3 benchmark runs passed. Native CUDA is off by default on Windows.",
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t1-source-en-whisper-tiny-onnx.json",
+      "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
       "modelId": "onnx-community/whisper-tiny",
       "provider": "DirectMl",
       "status": "Passed",
       "detail": "3 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/dml-t1-source-en-whisper-tiny-onnx.json"
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/dml-t1-source-en-whisper-tiny-onnx.json",
+      "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
       "modelId": "onnx-community/whisper-tiny",
       "provider": "TensorRTRtx",
       "status": "Partial",
-      "detail": "2 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/trtrtx-t1-source-en-whisper-tiny-onnx.json"
+      "detail": "2 of 3 benchmark runs passed. The English 6 s clip failed: the runtime selected CPU instead.",
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/trtrtx-t1-source-en-whisper-tiny-onnx.json",
+      "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
       "modelId": "openai/whisper-base",
       "provider": "Cpu",
       "status": "Passed",
       "detail": "6 of 6 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-base-genai-en-source.json"
+      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-base-genai-en-source.json",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "openai/whisper-large-v3",
       "provider": "Cpu",
       "status": "Passed",
       "detail": "6 of 6 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-large-v3-genai-en-source.json"
+      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-large-v3-genai-en-source.json",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "openai/whisper-medium",
       "provider": "Cpu",
       "status": "Passed",
       "detail": "6 of 6 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-medium-genai.json"
+      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-medium-genai.json",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "openai/whisper-medium",
       "provider": "Cuda",
       "status": "Failed",
       "detail": "Process crashed (0xC0000005) on Windows, ORT GenAI 0.20.0.",
-      "source": "docs/benchmarks/whisper-rtx5070-and-genai-accuracy.md"
+      "source": "docs/benchmarks/whisper-rtx5070-and-genai-accuracy.md",
+      "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
       "modelId": "openai/whisper-small",
       "provider": "Cpu",
       "status": "Passed",
       "detail": "6 of 6 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-small-genai-en-source.json"
+      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-small-genai-en-source.json",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "openai/whisper-tiny",
       "provider": "Cpu",
       "status": "Passed",
       "detail": "7 of 7 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/docker-whisper-tiny-genai.json"
+      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/docker-whisper-tiny-genai.json",
+      "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "openai/whisper-tiny",
       "provider": "Cuda",
       "status": "Failed",
       "detail": "Process crashed (0xC0000005) on Windows, ORT GenAI 0.20.0.",
-      "source": "docs/benchmarks/whisper-rtx5070-and-genai-accuracy.md"
+      "source": "docs/benchmarks/whisper-rtx5070-and-genai-accuracy.md",
+      "hardware": "NVIDIA GeForce RTX 5070"
     }
   ]
 }

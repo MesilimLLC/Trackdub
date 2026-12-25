@@ -14,7 +14,8 @@ public sealed record ModelProviderEvidence(
     ExecutionProviderKind Provider,
     ModelProviderStatus Status,
     string Detail,
-    string? Source);
+    string? Source,
+    string? Hardware);
 
 /// <summary>One benchmark run. <paramref name="Source"/> is the repository path of the report it came from.</summary>
 public sealed record ModelBenchmarkRun(
@@ -22,6 +23,7 @@ public sealed record ModelBenchmarkRun(
     string Language,
     double AudioSeconds,
     ExecutionProviderKind Provider,
+    string Hardware,
     string? DecodingProfile,
     bool IsCurrentDecoding,
     double? WordErrorRate,

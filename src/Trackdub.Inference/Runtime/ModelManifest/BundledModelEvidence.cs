@@ -34,7 +34,8 @@ public static class BundledModelEvidence
                     provider,
                     ModelProviderStatus.Blocked,
                     "Not offered for this export.",
-                    Source: null))
+                    Source: null,
+                    Hardware: null))
         ];
 
         return measured with
@@ -84,6 +85,7 @@ public static class BundledModelEvidence
             Language: element.GetProperty("language").GetString()!,
             AudioSeconds: element.GetProperty("audioSeconds").GetDouble(),
             Provider: ReadProviderKind(element),
+            Hardware: element.GetProperty("hardware").GetString()!,
             DecodingProfile: profile,
             IsCurrentDecoding: profile is null || profile == currentGenAiDecoding,
             WordErrorRate: ReadNullableDouble(element, "wordErrorRate"),
@@ -100,7 +102,8 @@ public static class BundledModelEvidence
             ReadProviderKind(element),
             Enum.Parse<ModelProviderStatus>(element.GetProperty("status").GetString()!),
             element.GetProperty("detail").GetString()!,
-            element.GetProperty("source").GetString());
+            element.GetProperty("source").GetString(),
+            element.GetProperty("hardware").GetString());
 
     private static ExecutionProviderKind ReadProviderKind(JsonElement element) =>
         Enum.Parse<ExecutionProviderKind>(element.GetProperty("provider").GetString()!);

@@ -42,6 +42,7 @@ public sealed class AsrModelEvidenceTests
                 Assert.Equal("Pass", root.GetProperty("outcome").GetString());
                 Assert.Equal("cpu", hardware.GetProperty("actualProvider").GetString());
                 Assert.Equal(ExecutionProviderKind.Cpu, run.Provider);
+                Assert.Equal(hardware.GetProperty("cpuModel").GetString(), run.Hardware);
                 Assert.Equal(NullableDouble(quality, "wordErrorRate"), run.WordErrorRate);
                 Assert.Equal(NullableDouble(quality, "characterErrorRate"), run.CharacterErrorRate);
                 Assert.Equal(summary.GetProperty("coldMs").GetDouble(), run.ColdMilliseconds);
@@ -132,8 +133,58 @@ public sealed class AsrModelEvidenceTests
             foreach (ModelProviderEvidence provider in evidence.Providers.Where(static p => p.Status != ModelProviderStatus.Blocked))
             {
                 Assert.True(File.Exists(Path.Join(FindRepoRoot(), provider.Source)), provider.Source);
+                Assert.False(string.IsNullOrWhiteSpace(provider.Hardware));
             }
         }
+    }
+
+    [Fact]
+    public void Provider_results_agree_with_the_benchmark_report_they_cite()
+    {
+        Dictionary<string, ExecutionProviderKind> requestedProviders = new()
+        {
+            ["cpu"] = ExecutionProviderKind.Cpu,
+            ["cuda"] = ExecutionProviderKind.Cuda,
+            ["directml"] = ExecutionProviderKind.DirectMl,
+            ["trt-rtx"] = ExecutionProviderKind.TensorRTRtx,
+        };
+        int checkedResults = 0;
+        foreach ((string modelId, ModelEvidence evidence) in AllEvidence())
+        {
+            foreach (ModelProviderEvidence provider in evidence.Providers.Where(
+                         static p => p.Source?.Contains("/raw/", StringComparison.Ordinal) == true))
+            {
+                using JsonDocument report = ReadRepoJson(provider.Source!);
+                JsonElement root = report.RootElement;
+
+                Assert.Equal(modelId, root.GetProperty("modelIdentity").GetProperty("modelId").GetString());
+                Assert.Equal(
+                    provider.Provider,
+                    requestedProviders[root.GetProperty("hardwareRuntime").GetProperty("requestedProvider").GetString()!]);
+                Assert.Equal(
+                    provider.Status == ModelProviderStatus.Passed,
+                    root.GetProperty("outcome").GetString() == "Pass");
+                checkedResults++;
+            }
+        }
+
+        Assert.Equal(13, checkedResults);
+    }
+
+    [Theory]
+    [InlineData("Xenova/whisper-medium", ExecutionProviderKind.DirectMl, ModelProviderStatus.Failed, "out of GPU memory")]
+    [InlineData("onnx-community/whisper-tiny", ExecutionProviderKind.TensorRTRtx, ModelProviderStatus.Partial, "selected CPU instead")]
+    [InlineData("onnx-community/whisper-tiny", ExecutionProviderKind.Cuda, ModelProviderStatus.Passed, "off by default on Windows")]
+    [InlineData("Xenova/whisper-medium", ExecutionProviderKind.Cuda, ModelProviderStatus.Passed, "off by default on Windows")]
+    public void Provider_results_say_why_they_are_qualified(
+        string modelId, ExecutionProviderKind provider, ModelProviderStatus status, string reason)
+    {
+        ModelProviderEvidence result = Assert.Single(
+            Find(modelId, "whisper-onnx").Providers, candidate => candidate.Provider == provider);
+
+        Assert.Equal(status, result.Status);
+        Assert.Contains(reason, result.Detail, StringComparison.Ordinal);
+        Assert.Equal("NVIDIA GeForce RTX 5070", result.Hardware);
     }
 
     [Fact]
