@@ -36,7 +36,11 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
     private const double GenAiLoopRetryRepetitionPenalty = 1.2d;
     private const double SmallModelBeamCount = 5d;
     private const int SingleWordLoopThreshold = 6;
-    private const int PhraseLoopMinWords = 2;
+    // Heuristics for telling spoken repetition from a decoder runaway; not tuned on real audio.
+    private const double MinPlausibleLoopRepeatLimit = 20d;
+    private const double MaxPlausibleLoopRepeatsPerSecond = 2d;
+    private const double MaxPlausibleSpeechUnitsPerSecond = 10d;
+    private const int MinSpeechUnitsOutsideLoop = 3;
     private const int PhraseLoopMaxWords = 4;
     private const int PhraseLoopThreshold = 4;
 
@@ -163,6 +167,8 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         var segments = new List<RecognizedTranscriptSegment>(effectiveRegions.Count);
         int droppedDegenerateChunks = 0;
         int repetitionLoopRetries = 0;
+        int collapsedLoopChunks = 0;
+        int discardedLoopChunks = 0;
         double transcriptionMaxLength = Math.Min(
             GenAiMaxLength,
             await ReadConfigMaxLengthAsync(modelRootPath, cancellationToken).ConfigureAwait(false));
@@ -205,6 +211,8 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
 
                 droppedDegenerateChunks += transcription.DroppedDegenerateChunks;
                 repetitionLoopRetries += transcription.RepetitionLoopRetries;
+                collapsedLoopChunks += transcription.CollapsedLoopChunks;
+                discardedLoopChunks += transcription.DiscardedLoopChunks;
 
                 if (IsDegenerateTranscriptText(transcription.Text))
                 {
@@ -226,19 +234,45 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 CultureInfo.InvariantCulture,
                 $"ONNX Runtime GenAI native generator loop (num_beams={applied.BeamCount:F0}, repetition_penalty={applied.RepetitionPenalty:F1}).")
             : "ONNX Runtime GenAI native generator loop (model genai_config.json decoding defaults).";
-        if (repetitionLoopRetries > 0)
-        {
-            bootstrapDetail +=
-                $" Retried {repetitionLoopRetries} chunk(s) with repetition_penalty={GenAiLoopRetryRepetitionPenalty:F1} after detecting a repetition loop.";
-        }
-        if (droppedDegenerateChunks > 0)
-        {
-            bootstrapDetail +=
-                $" Dropped {droppedDegenerateChunks} degenerate chunk(s) (punctuation-only / period hallucination).";
-        }
+        bootstrapDetail += FormatChunkRecoveryNotes(
+            repetitionLoopRetries, collapsedLoopChunks, discardedLoopChunks, droppedDegenerateChunks);
 
         LastExecutionSummary = CreateExecutionSummary(plan, bootstrapDetail);
         return segments;
+    }
+
+    internal static string FormatChunkRecoveryNotes(
+        int repetitionLoopRetries,
+        int collapsedLoopChunks,
+        int discardedLoopChunks,
+        int droppedDegenerateChunks)
+    {
+        var notes = new System.Text.StringBuilder();
+        if (repetitionLoopRetries > 0)
+        {
+            notes.Append(CultureInfo.InvariantCulture,
+                $" Retried {repetitionLoopRetries} chunk(s) with repetition_penalty={GenAiLoopRetryRepetitionPenalty:F1} after detecting a repetition loop.");
+        }
+
+        if (collapsedLoopChunks > 0)
+        {
+            notes.Append(CultureInfo.InvariantCulture,
+                $" Shortened a runaway repetition loop in {collapsedLoopChunks} chunk(s).");
+        }
+
+        if (discardedLoopChunks > 0)
+        {
+            notes.Append(CultureInfo.InvariantCulture,
+                $" Discarded {discardedLoopChunks} chunk(s) that held little or nothing besides a runaway repetition loop.");
+        }
+
+        if (droppedDegenerateChunks > 0)
+        {
+            notes.Append(CultureInfo.InvariantCulture,
+                $" Dropped {droppedDegenerateChunks} degenerate chunk(s) (punctuation-only / period hallucination).");
+        }
+
+        return notes.ToString();
     }
 
     internal static string CleanDecodedText(string decodedText)
@@ -374,107 +408,233 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
     }
 
     /// <summary>
-    /// Detects severe consecutive repetition hallucinations (a single word repeated &gt;= 6 times
-    /// or a 2–4 word phrase repeated &gt;= 4 times) without flagging natural repeated phrasing.
+    /// Detects severe consecutive repetition (a single word repeated &gt;= 6 times or a 2–4 word
+    /// phrase repeated &gt;= 4 times). People also speak like this, so a match alone only justifies
+    /// a retry; <see cref="ResolveRepetitionLoop"/> decides whether any text is removed.
     /// </summary>
-    internal static bool HasSevereRepetitionLoop(string? text)
+    internal static bool HasSevereRepetitionLoop(string? text) =>
+        !string.IsNullOrWhiteSpace(text) && TryFindRepetitionLoop(text, repeatsAbove: 0, out _);
+
+    internal enum RepetitionLoopOutcome
     {
-        if (string.IsNullOrWhiteSpace(text))
+        RetryAccepted,
+        Kept,
+        Collapsed,
+        Discarded,
+    }
+
+    internal readonly record struct RepetitionLoopResolution(
+        string Text,
+        bool UsesRetry,
+        RepetitionLoopOutcome Outcome);
+
+    /// <summary>
+    /// Chooses the text for a chunk whose first decode looped. A loop is treated as hallucinated
+    /// only when it could not plausibly have been spoken in the chunk.
+    /// </summary>
+    internal static RepetitionLoopResolution ResolveRepetitionLoop(
+        string initialText,
+        string retriedText,
+        double chunkDurationSeconds)
+    {
+        bool hasRetry = !IsDegenerateTranscriptText(retriedText);
+        if (hasRetry && !HasSevereRepetitionLoop(retriedText))
         {
-            return false;
+            return new RepetitionLoopResolution(retriedText, UsesRetry: true, RepetitionLoopOutcome.RetryAccepted);
         }
 
-        var words = new List<string>();
+        if (hasRetry && IsPlausibleSpeech(retriedText, chunkDurationSeconds))
+        {
+            return new RepetitionLoopResolution(retriedText, UsesRetry: true, RepetitionLoopOutcome.Kept);
+        }
+
+        if (IsPlausibleSpeech(initialText, chunkDurationSeconds))
+        {
+            return new RepetitionLoopResolution(initialText, UsesRetry: false, RepetitionLoopOutcome.Kept);
+        }
+
+        if (hasRetry && TryShortenRunaway(retriedText, chunkDurationSeconds, out string shortened))
+        {
+            return new RepetitionLoopResolution(shortened, UsesRetry: true, RepetitionLoopOutcome.Collapsed);
+        }
+
+        return TryShortenRunaway(initialText, chunkDurationSeconds, out shortened)
+            ? new RepetitionLoopResolution(shortened, UsesRetry: false, RepetitionLoopOutcome.Collapsed)
+            : new RepetitionLoopResolution(string.Empty, hasRetry, RepetitionLoopOutcome.Discarded);
+    }
+
+    private static bool IsPlausibleSpeech(string text, double chunkDurationSeconds) =>
+        IsPlausibleRate(text, chunkDurationSeconds)
+        && !TryFindRepetitionLoop(text, MaxPlausibleRepeats(chunkDurationSeconds), out _);
+
+    private static bool IsPlausibleRate(string text, double chunkDurationSeconds) =>
+        CountSpeechUnits(text) <= MaxPlausibleSpeechUnitsPerSecond * chunkDurationSeconds;
+
+    private static double MaxPlausibleRepeats(double chunkDurationSeconds) =>
+        Math.Max(MinPlausibleLoopRepeatLimit, MaxPlausibleLoopRepeatsPerSecond * chunkDurationSeconds);
+
+    // Shortens only the loops over the repeat limit, and every loop when that still leaves more
+    // than could have been spoken. False when too little remains besides the shortened loops.
+    private static bool TryShortenRunaway(string text, double chunkDurationSeconds, out string shortened)
+    {
+        double repeatsAbove = MaxPlausibleRepeats(chunkDurationSeconds);
+        shortened = RewriteLoops(text, repeatsAbove, removeWholeRun: false);
+        if (shortened.Length == text.Length || !IsPlausibleRate(shortened, chunkDurationSeconds))
+        {
+            repeatsAbove = 0;
+            shortened = RewriteLoops(text, repeatsAbove, removeWholeRun: false);
+        }
+
+        // Measured on a copy without the runs: shortened loops can nest and be counted twice.
+        string outsideLoops = RewriteLoops(text, repeatsAbove, removeWholeRun: true);
+        return CountSpeechUnits(outsideLoops) >= MinSpeechUnitsOutsideLoop;
+    }
+
+    private static string RewriteLoops(string text, double repeatsAbove, bool removeWholeRun)
+    {
+        while (TryFindRepetitionLoop(text, repeatsAbove, out RepetitionLoop loop))
+        {
+            int start = removeWholeRun ? loop.RunStart : loop.RemoveStart;
+            text = text.Remove(start, loop.RemoveEnd - start);
+        }
+
+        return text;
+    }
+
+    // [RunStart, RemoveEnd) is the whole run; [RemoveStart, RemoveEnd) the repeats beyond the ones
+    // kept below the detection threshold.
+    private readonly record struct RepetitionLoop(int RunStart, int RemoveStart, int RemoveEnd);
+
+    private readonly record struct TextSpan(int Start, int End);
+
+    private static List<TextSpan> SplitWords(string text)
+    {
+        var words = new List<TextSpan>();
         int start = -1;
         for (int i = 0; i <= text.Length; i++)
         {
-            bool isWordChar = i < text.Length && char.IsLetterOrDigit(text[i]);
+            bool isWordChar = i < text.Length && IsWordCharacter(text[i]);
             if (isWordChar && start < 0)
             {
                 start = i;
             }
             else if (!isWordChar && start >= 0)
             {
-                words.Add(text[start..i].ToLowerInvariant());
+                words.Add(new TextSpan(start, i));
                 start = -1;
             }
         }
 
-        if (words.Exists(HasUnsegmentedRepetitionLoop))
-        {
-            return true;
-        }
+        return words;
+    }
 
-        if (words.Count < Math.Min(SingleWordLoopThreshold, PhraseLoopMinWords * PhraseLoopThreshold))
-        {
-            return false;
-        }
+    // Vowel signs, viramas and tone marks belong to the word they are written in.
+    private static bool IsWordCharacter(char character) =>
+        char.IsLetterOrDigit(character) || IsCombiningMark(character);
 
-        int run = 1;
-        for (int i = 1; i < words.Count; i++)
+    private static bool IsCombiningMark(char character) =>
+        CharUnicodeInfo.GetUnicodeCategory(character)
+            is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+
+    // A word counts once; in scripts written without spaces each base character counts.
+    private static int CountSpeechUnits(string text)
+    {
+        int units = 0;
+        bool insideWord = false;
+        foreach (char character in text)
         {
-            if (string.Equals(words[i], words[i - 1], StringComparison.Ordinal))
+            if (IsUnsegmentedScript(character))
             {
-                run++;
-                if (run >= SingleWordLoopThreshold)
-                {
-                    return true;
-                }
+                units += IsCombiningMark(character) ? 0 : 1;
+                insideWord = false;
             }
-            else
+            else if (!IsWordCharacter(character))
             {
-                run = 1;
+                insideWord = false;
+            }
+            else if (!insideWord)
+            {
+                units++;
+                insideWord = true;
             }
         }
 
-        for (int phraseLen = PhraseLoopMinWords; phraseLen <= PhraseLoopMaxWords; phraseLen++)
+        return units;
+    }
+
+    private static bool TryFindRepetitionLoop(string text, double repeatsAbove, out RepetitionLoop loop)
+    {
+        List<TextSpan> words = SplitWords(text);
+        foreach (TextSpan word in words)
         {
-            int maxStart = words.Count - (phraseLen * PhraseLoopThreshold);
+            if (TryFindUnsegmentedRepetitionLoop(text, word, repeatsAbove, out loop))
+            {
+                return true;
+            }
+        }
+
+        for (int phraseLen = 1; phraseLen <= PhraseLoopMaxWords; phraseLen++)
+        {
+            int threshold = phraseLen == 1 ? SingleWordLoopThreshold : PhraseLoopThreshold;
+            int maxStart = words.Count - (phraseLen * threshold);
             for (int pos = 0; pos <= maxStart; pos++)
             {
                 int repeats = 1;
-                while (pos + ((repeats + 1) * phraseLen) <= words.Count)
+                while (pos + ((repeats + 1) * phraseLen) <= words.Count
+                       && PhraseEquals(text, words, pos, pos + (repeats * phraseLen), phraseLen))
                 {
-                    bool match = true;
-                    for (int k = 0; k < phraseLen; k++)
-                    {
-                        if (!string.Equals(words[pos + k], words[pos + (repeats * phraseLen) + k], StringComparison.Ordinal))
-                        {
-                            match = false;
-                            break;
-                        }
-                    }
-
-                    if (!match)
-                    {
-                        break;
-                    }
-
                     repeats++;
-                    if (repeats >= PhraseLoopThreshold)
-                    {
-                        return true;
-                    }
+                }
+
+                if (repeats >= threshold && repeats > repeatsAbove)
+                {
+                    int keptWords = (threshold - 1) * phraseLen;
+                    loop = new RepetitionLoop(
+                        words[pos].Start,
+                        words[pos + keptWords - 1].End,
+                        words[pos + (repeats * phraseLen) - 1].End);
+                    return true;
                 }
             }
         }
 
+        loop = default;
         return false;
+    }
+
+    private static bool PhraseEquals(string text, List<TextSpan> words, int first, int second, int length)
+    {
+        for (int k = 0; k < length; k++)
+        {
+            TextSpan a = words[first + k];
+            TextSpan b = words[second + k];
+            if (!text.AsSpan(a.Start, a.End - a.Start)
+                    .Equals(text.AsSpan(b.Start, b.End - b.Start), StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Only scripts written without spaces need a character-level check. Elsewhere a repeated
     // character or syllable is ordinary text such as "1000000" or "jajaja".
-    private static bool HasUnsegmentedRepetitionLoop(string word)
+    private static bool TryFindUnsegmentedRepetitionLoop(
+        string text,
+        TextSpan word,
+        double repeatsAbove,
+        out RepetitionLoop loop)
     {
-        int start = 0;
-        for (int i = 0; i <= word.Length; i++)
+        int start = word.Start;
+        for (int i = word.Start; i <= word.End; i++)
         {
-            if (i < word.Length && IsUnsegmentedScript(word[i]))
+            if (i < word.End && IsUnsegmentedScript(text[i]))
             {
                 continue;
             }
 
-            if (HasRepeatedSubstringLoop(word[start..i]))
+            if (TryFindRepeatedSubstringLoop(text, start, i, repeatsAbove, out loop))
             {
                 return true;
             }
@@ -482,6 +642,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             start = i + 1;
         }
 
+        loop = default;
         return false;
     }
 
@@ -494,49 +655,34 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             or (>= '\u1000' and <= '\u109F') // Myanmar
             or (>= '\u1780' and <= '\u17FF'); // Khmer
 
-    private static bool HasRepeatedSubstringLoop(string token)
+    private static bool TryFindRepeatedSubstringLoop(
+        string text,
+        int start,
+        int end,
+        double repeatsAbove,
+        out RepetitionLoop loop)
     {
-        if (token.Length < SingleWordLoopThreshold)
+        for (int unitLen = 1; unitLen <= PhraseLoopMaxWords; unitLen++)
         {
-            return false;
-        }
-
-        int run = 1;
-        for (int i = 1; i < token.Length; i++)
-        {
-            if (token[i] == token[i - 1])
+            int threshold = unitLen == 1 ? SingleWordLoopThreshold : PhraseLoopThreshold;
+            for (int pos = start; pos <= end - (unitLen * threshold); pos++)
             {
-                run++;
-                if (run >= SingleWordLoopThreshold)
+                int repeats = 1;
+                while (pos + ((repeats + 1) * unitLen) <= end
+                       && text.AsSpan(pos + (repeats * unitLen), unitLen).SequenceEqual(text.AsSpan(pos, unitLen)))
                 {
+                    repeats++;
+                }
+
+                if (repeats >= threshold && repeats > repeatsAbove)
+                {
+                    loop = new RepetitionLoop(pos, pos + ((threshold - 1) * unitLen), pos + (repeats * unitLen));
                     return true;
                 }
             }
-            else
-            {
-                run = 1;
-            }
         }
 
-        for (int unitLen = PhraseLoopMinWords; unitLen <= PhraseLoopMaxWords; unitLen++)
-        {
-            int maxStart = token.Length - (unitLen * PhraseLoopThreshold);
-            for (int pos = 0; pos <= maxStart; pos++)
-            {
-                int repeats = 1;
-                ReadOnlySpan<char> unit = token.AsSpan(pos, unitLen);
-                while (pos + ((repeats + 1) * unitLen) <= token.Length
-                       && token.AsSpan(pos + (repeats * unitLen), unitLen).SequenceEqual(unit))
-                {
-                    repeats++;
-                    if (repeats >= PhraseLoopThreshold)
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
-
+        loop = default;
         return false;
     }
 
@@ -578,6 +724,8 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         var detectedLanguages = new List<string>();
         int droppedDegenerateChunks = 0;
         int repetitionLoopRetries = 0;
+        int collapsedLoopChunks = 0;
+        int discardedLoopChunks = 0;
 
         for (double chunkStartSeconds = startSeconds;
              chunkStartSeconds < endSeconds;
@@ -622,18 +770,19 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                     repetitionPenaltyOverride: GenAiLoopRetryRepetitionPenalty);
                 string retriedDecoded = processor.Decode(retriedTokens);
                 string retriedCleaned = CleanDecodedText(retriedDecoded);
-                if (!HasSevereRepetitionLoop(retriedCleaned) && !IsDegenerateTranscriptText(retriedCleaned))
+                RepetitionLoopResolution resolution = ResolveRepetitionLoop(
+                    cleanedText, retriedCleaned, chunkEndSeconds - chunkStartSeconds);
+                if (resolution.UsesRetry)
                 {
                     transcriptionTokens = retriedTokens;
                     decodedText = retriedDecoded;
-                    cleanedText = retriedCleaned;
                 }
-                else
+
+                cleanedText = resolution.Text;
+                discardedLoop = resolution.Outcome == RepetitionLoopOutcome.Discarded;
+                if (resolution.Outcome == RepetitionLoopOutcome.Collapsed)
                 {
-                    // Neither the initial nor retried decode produced usable text; drop the chunk
-                    // via the degenerate-chunk path instead of emitting a hallucination loop.
-                    cleanedText = string.Empty;
-                    discardedLoop = true;
+                    collapsedLoopChunks++;
                 }
             }
 
@@ -641,14 +790,18 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 ?? InferLanguageFromTokenIds(transcriptionTokens, languageTokensById)
                 ?? TryInferDetectedLanguage(decodedText)
                 ?? detectedLanguage;
-            if (IsDegenerateTranscriptText(cleanedText))
+            if (discardedLoop)
+            {
+                discardedLoopChunks++;
+            }
+            else if (IsDegenerateTranscriptText(cleanedText))
             {
                 // Whisper often hallucinates ".", "。", or mixed punctuation on
                 // non-speech / bad features. Dropping the chunk keeps those out of
                 // the transcript instead of polishing garbage downstream.
                 droppedDegenerateChunks++;
             }
-            else if (!string.IsNullOrWhiteSpace(cleanedText))
+            else
             {
                 chunkTexts.Add(cleanedText);
                 chunkWords.AddRange(WhisperOnnxAudioTranscriptionEngine.BuildRecognizedWords(
@@ -669,7 +822,9 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             ResolveDetectedLanguage(detectedLanguages),
             WhisperOnnxAudioTranscriptionEngine.ReindexWords(chunkWords),
             droppedDegenerateChunks,
-            repetitionLoopRetries);
+            repetitionLoopRetries,
+            collapsedLoopChunks,
+            discardedLoopChunks);
     }
 
     // One chunk is at most ~28 s of 16 kHz mono PCM16 (~0.9 MB), so the encoded WAV is
@@ -961,5 +1116,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         string? DetectedLanguage,
         IReadOnlyList<RecognizedTranscriptWord> Words,
         int DroppedDegenerateChunks = 0,
-        int RepetitionLoopRetries = 0);
+        int RepetitionLoopRetries = 0,
+        int CollapsedLoopChunks = 0,
+        int DiscardedLoopChunks = 0);
 }

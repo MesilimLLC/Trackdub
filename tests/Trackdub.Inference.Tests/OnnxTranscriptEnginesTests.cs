@@ -265,11 +265,186 @@ public sealed class OnnxTranscriptEnginesTests
     [InlineData("jajajaja, qué risa", false)]
     [InlineData("Nooooooo!", false)]
     [InlineData("公司收入是1000000元", false)]
+    [InlineData("नमस्ते नमस्ते नमस्ते नमस्ते", false)]
+    [InlineData("नमस्ते नमस्ते नमस्ते नमस्ते नमस्ते नमस्ते", true)]
     public void WhisperGenAiAudioTranscriptionEngine_HasSevereRepetitionLoop(
         string? text,
         bool expectedLoop)
     {
         Assert.Equal(expectedLoop, WhisperGenAiAudioTranscriptionEngine.HasSevereRepetitionLoop(text));
+    }
+
+    [Theory]
+    [InlineData("no no no no no no")]
+    [InlineData("No, no, no, no, no, no!")]
+    [InlineData("la la la la la la")]
+    [InlineData("come on come on come on come on")]
+    [InlineData("谢谢谢谢谢谢谢谢谢谢谢谢")]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_KeepsPlausibleRepetitiveSpeech(string text)
+    {
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, chunkDurationSeconds: 3d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Kept, resolution.Outcome);
+        Assert.Equal(text, resolution.Text);
+        Assert.True(resolution.UsesRetry);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_PrefersPlausibleFirstDecodeOverARunawayRetry()
+    {
+        string retried = string.Concat(Enumerable.Repeat("no ", 100)).Trim();
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop("no no no no no no", retried, 3d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Kept, resolution.Outcome);
+        Assert.Equal("no no no no no no", resolution.Text);
+        Assert.False(resolution.UsesRetry);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_KeepsTheDecodeThatHasASentence()
+    {
+        string retried = string.Concat(Enumerable.Repeat("no ", 200));
+        string initial = "Please bring the bag. " + retried;
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(initial, retried, 28d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Collapsed, resolution.Outcome);
+        Assert.StartsWith("Please bring the bag.", resolution.Text, StringComparison.Ordinal);
+        Assert.False(resolution.UsesRetry);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_AllowsMoreRepeatsInALongerChunk()
+    {
+        string text = string.Concat(Enumerable.Repeat("la ", 30)).Trim();
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, 28d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Kept, resolution.Outcome);
+        Assert.Equal(text, resolution.Text);
+    }
+
+    [Theory]
+    [InlineData("สวัสดี ", 3d)]
+    [InlineData("किताब ", 1d)]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_DoesNotCountCombiningMarks(
+        string word,
+        double chunkDurationSeconds)
+    {
+        string text = string.Concat(Enumerable.Repeat(word, 6)).Trim();
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, chunkDurationSeconds);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Kept, resolution.Outcome);
+        Assert.Equal(text, resolution.Text);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_ShortensOnlyTheLoopOverTheRepeatLimit()
+    {
+        string speech = "Please bring the bag. " + string.Concat(Enumerable.Repeat("no ", 20));
+        string text = speech + string.Concat(Enumerable.Repeat("la ", 100)).Trim();
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, 28d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Collapsed, resolution.Outcome);
+        Assert.Equal(speech + "la la la la la", resolution.Text);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_KeepsSpeechAroundNestedLoops()
+    {
+        string text = "Please bring the bag. " + string.Join(" ", Enumerable.Repeat(new string('谢', 6), 6));
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, 3d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Collapsed, resolution.Outcome);
+        Assert.StartsWith("Please bring the bag.", resolution.Text, StringComparison.Ordinal);
+        Assert.False(WhisperGenAiAudioTranscriptionEngine.HasSevereRepetitionLoop(resolution.Text));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(". . .")]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_FallsBackToFirstDecodeWhenRetryIsEmpty(
+        string retried)
+    {
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop("la la la la la la", retried, 3d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Kept, resolution.Outcome);
+        Assert.Equal("la la la la la la", resolution.Text);
+        Assert.False(resolution.UsesRetry);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_AcceptsACleanRetry()
+    {
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop("el el el el el el", "el tren sale", 3d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.RetryAccepted, resolution.Outcome);
+        Assert.Equal("el tren sale", resolution.Text);
+        Assert.True(resolution.UsesRetry);
+    }
+
+    [Theory]
+    [InlineData("The train leaves at noon. ", "thank you ", "The train leaves at noon. thank you thank you thank you")]
+    [InlineData("Please bring the bag. ", "no, ", "Please bring the bag. no, no, no, no, no")]
+    [InlineData("今天天气很好。", "谢谢", "今天天气很好。谢谢谢谢谢")]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_ShortensARunawayAndKeepsTheRest(
+        string speech,
+        string loopUnit,
+        string expected)
+    {
+        string text = speech + string.Concat(Enumerable.Repeat(loopUnit, 100));
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, 28d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Collapsed, resolution.Outcome);
+        Assert.Equal(expected, resolution.Text.TrimEnd(' ', ','));
+        Assert.False(WhisperGenAiAudioTranscriptionEngine.HasSevereRepetitionLoop(resolution.Text));
+    }
+
+    [Theory]
+    [InlineData("thank you ", 100, 28d)]
+    [InlineData("the ", 200, 28d)]
+    [InlineData("谢", 200, 28d)]
+    [InlineData("la ", 15, 1d)]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_DiscardsAChunkThatIsOnlyARunaway(
+        string loopUnit,
+        int repeats,
+        double chunkDurationSeconds)
+    {
+        string text = string.Concat(Enumerable.Repeat(loopUnit, repeats));
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, chunkDurationSeconds);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Discarded, resolution.Outcome);
+        Assert.Empty(resolution.Text);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_FormatChunkRecoveryNotes_ReportsShortenedAndDiscardedChunks()
+    {
+        Assert.Empty(WhisperGenAiAudioTranscriptionEngine.FormatChunkRecoveryNotes(0, 0, 0, 0));
+
+        string notes = WhisperGenAiAudioTranscriptionEngine.FormatChunkRecoveryNotes(3, 1, 2, 0);
+
+        Assert.Contains("Retried 3 chunk(s)", notes, StringComparison.Ordinal);
+        Assert.Contains("Shortened a runaway repetition loop in 1 chunk(s).", notes, StringComparison.Ordinal);
+        Assert.Contains("Discarded 2 chunk(s)", notes, StringComparison.Ordinal);
+        Assert.DoesNotContain("degenerate", notes, StringComparison.Ordinal);
     }
 
     [Theory]
