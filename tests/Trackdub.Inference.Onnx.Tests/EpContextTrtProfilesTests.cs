@@ -344,7 +344,11 @@ public sealed class EpContextTrtProfilesTests
         // decoder TRT options, so it must not receive Parakeet profile stamps.
         Assert.False(EpContextTrtProfiles.IsParakeetDecoderJoint(
             Path.Join("models", "nemotron", "decoder_joint.onnx"), sharedDecoderInputs));
+        Assert.True(EpContextTrtProfiles.IsNemotronDecoderJoint(
+            Path.Join("models", "nemotron", "decoder_joint.onnx"), sharedDecoderInputs));
         Assert.True(EpContextTrtProfiles.IsParakeetDecoderJoint(
+            Path.Join("models", "parakeet", "decoder_joint-model.onnx"), sharedDecoderInputs));
+        Assert.False(EpContextTrtProfiles.IsNemotronDecoderJoint(
             Path.Join("models", "parakeet", "decoder_joint-model.onnx"), sharedDecoderInputs));
         Assert.False(EpContextTrtProfiles.IsParakeetDecoderJoint(
             Path.Join("models", "parakeet", "decoder_joint-model.onnx"), ["encoder_outputs", "targets"]));

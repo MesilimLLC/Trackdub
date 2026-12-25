@@ -79,6 +79,11 @@ internal static class EpContextTrtProfiles
                 return ParakeetTdtOnnxAudioTranscriptionEngine.BuildTrtDecoderOptions(sourceModelPath);
             }
 
+            if (IsNemotronDecoderJoint(sourceModelPath, session.InputMetadata.Keys))
+            {
+                return NemotronAsr.NemotronAsrEncoderTrtProfiles.BuildRuntimeDecoderOptions(sourceModelPath);
+            }
+
             // Match only the production Whisper encoder layout. LatentSync exports a unary
             // whisper_encoder.onnx directly under its bundle root, and production creates that
             // session without caller TRT options, so stamping it here would invalidate reuse.
@@ -116,6 +121,24 @@ internal static class EpContextTrtProfiles
         if (!string.Equals(
                 Path.GetFileName(sourceModelPath),
                 "decoder_joint-model.onnx",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var names = new HashSet<string>(inputNames, StringComparer.Ordinal);
+        return names.Contains("encoder_outputs")
+            && names.Contains("targets")
+            && names.Contains("target_length")
+            && names.Contains("input_states_1")
+            && names.Contains("input_states_2");
+    }
+
+    internal static bool IsNemotronDecoderJoint(string sourceModelPath, IEnumerable<string> inputNames)
+    {
+        if (!string.Equals(
+                Path.GetFileName(sourceModelPath),
+                "decoder_joint.onnx",
                 StringComparison.OrdinalIgnoreCase))
         {
             return false;

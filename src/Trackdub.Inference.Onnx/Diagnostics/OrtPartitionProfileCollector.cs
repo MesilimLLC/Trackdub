@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Collections.Concurrent;
+using System.Text;
 using System.Text.Json;
 using Microsoft.ML.OnnxRuntime;
 using Trackdub.Domain;
@@ -109,8 +111,8 @@ public sealed class OrtPartitionProfileCollector : IDisposable
         {
             try
             {
-                string json = File.ReadAllText(file);
-                OrtPartitionProfileSummary chunk = ParseProfileJson(json, targetEpName);
+                using FileStream stream = File.OpenRead(file);
+                OrtPartitionProfileSummary chunk = ParseProfileStream(stream, targetEpName);
                 targetNodes += chunk.TargetProviderNodeCount;
                 cpuNodes += chunk.CpuNodeCount;
                 memcpyNodes += chunk.MemcpyNodeCount;
@@ -143,78 +145,200 @@ public sealed class OrtPartitionProfileCollector : IDisposable
             return new OrtPartitionProfileSummary(targetEpName, 0, 0, 0, 0, 0, 0, 0, 0);
         }
 
-        using JsonDocument document = JsonDocument.Parse(profileJson);
-        if (document.RootElement.ValueKind != JsonValueKind.Array)
-        {
-            return new OrtPartitionProfileSummary(targetEpName, 0, 0, 0, 0, 0, 0, 0, 0);
-        }
+        byte[] utf8 = Encoding.UTF8.GetBytes(profileJson);
+        using var stream = new MemoryStream(utf8, writable: false);
+        return ParseProfileStream(stream, targetEpName);
+    }
 
-        int targetNodes = 0;
-        int cpuNodes = 0;
-        int memcpyNodes = 0;
-        int totalNodes = 0;
-        long targetDurationUs = 0;
-        long cpuDurationUs = 0;
-        long totalDurationUs = 0;
+    public static OrtPartitionProfileSummary ParseProfileStream(Stream profileStream, string targetEpName)
+    {
+        ArgumentNullException.ThrowIfNull(profileStream);
 
-        foreach (JsonElement item in document.RootElement.EnumerateArray())
+        const int BufferSize = 65536;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize);
+        try
         {
-            if (item.ValueKind != JsonValueKind.Object ||
-                !item.TryGetProperty("cat", out JsonElement category) ||
-                !string.Equals(category.GetString(), "Node", StringComparison.OrdinalIgnoreCase))
+            int bytesRead = profileStream.Read(buffer, 0, buffer.Length);
+            if (bytesRead == 0)
             {
-                continue;
+                return new OrtPartitionProfileSummary(targetEpName, 0, 0, 0, 0, 0, 0, 0, 0);
             }
 
-            totalNodes++;
-            long durationUs = item.TryGetProperty("dur", out JsonElement durEl) && durEl.TryGetInt64(out long parsedDur)
-                ? Math.Max(0L, parsedDur)
-                : 0L;
-            totalDurationUs += durationUs;
+            bool isFinalBlock = bytesRead < buffer.Length;
+            var readerState = new JsonReaderState(new JsonReaderOptions { AllowTrailingCommas = true });
+            var reader = new Utf8JsonReader(buffer.AsSpan(0, bytesRead), isFinalBlock, readerState);
 
-            if (!item.TryGetProperty("args", out JsonElement args) || args.ValueKind != JsonValueKind.Object)
+            int targetNodes = 0;
+            int cpuNodes = 0;
+            int memcpyNodes = 0;
+            int totalNodes = 0;
+            long targetDurationUs = 0;
+            long cpuDurationUs = 0;
+            long totalDurationUs = 0;
+
+            static bool ReadNext(Stream stream, ref byte[] buf, ref int len, ref Utf8JsonReader r)
             {
-                continue;
+                while (!r.Read())
+                {
+                    if (r.IsFinalBlock)
+                    {
+                        return false;
+                    }
+
+                    int consumed = (int)r.BytesConsumed;
+                    int remaining = len - consumed;
+                    if (remaining > 0)
+                    {
+                        Buffer.BlockCopy(buf, consumed, buf, 0, remaining);
+                    }
+
+                    if (remaining == buf.Length)
+                    {
+                        byte[] larger = ArrayPool<byte>.Shared.Rent(buf.Length * 2);
+                        Buffer.BlockCopy(buf, 0, larger, 0, remaining);
+                        ArrayPool<byte>.Shared.Return(buf);
+                        buf = larger;
+                    }
+
+                    int n = stream.Read(buf, remaining, buf.Length - remaining);
+                    len = remaining + n;
+                    bool eof = n == 0;
+                    r = new Utf8JsonReader(buf.AsSpan(0, len), eof, r.CurrentState);
+                }
+
+                return true;
             }
 
-            if (args.TryGetProperty("op_name", out JsonElement opEl))
+            if (!ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) || reader.TokenType != JsonTokenType.StartArray)
             {
-                string? opName = opEl.GetString();
+                return new OrtPartitionProfileSummary(targetEpName, 0, 0, 0, 0, 0, 0, 0, 0);
+            }
+
+            while (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader))
+            {
+                if (reader.TokenType == JsonTokenType.EndArray)
+                {
+                    break;
+                }
+
+                if (reader.TokenType != JsonTokenType.StartObject)
+                {
+                    continue;
+                }
+
+                string? cat = null;
+                long dur = 0;
+                string? opName = null;
+                string? provider = null;
+                int objDepth = reader.CurrentDepth;
+
+                while (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader))
+                {
+                    if (reader.TokenType == JsonTokenType.EndObject && reader.CurrentDepth == objDepth)
+                    {
+                        break;
+                    }
+
+                    if (reader.TokenType != JsonTokenType.PropertyName)
+                    {
+                        continue;
+                    }
+
+                    int propDepth = reader.CurrentDepth;
+                    if (propDepth == objDepth + 1)
+                    {
+                        if (reader.ValueTextEquals("cat"u8))
+                        {
+                            if (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) && reader.TokenType == JsonTokenType.String)
+                            {
+                                cat = reader.GetString();
+                            }
+                        }
+                        else if (reader.ValueTextEquals("dur"u8))
+                        {
+                            if (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) && reader.TokenType == JsonTokenType.Number && reader.TryGetInt64(out long parsedDur))
+                            {
+                                dur = Math.Max(0L, parsedDur);
+                            }
+                        }
+                        else if (reader.ValueTextEquals("args"u8))
+                        {
+                            if (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) && reader.TokenType == JsonTokenType.StartObject)
+                            {
+                                int argsDepth = reader.CurrentDepth;
+                                while (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader))
+                                {
+                                    if (reader.TokenType == JsonTokenType.EndObject && reader.CurrentDepth == argsDepth)
+                                    {
+                                        break;
+                                    }
+
+                                    if (reader.TokenType != JsonTokenType.PropertyName || reader.CurrentDepth != argsDepth + 1)
+                                    {
+                                        continue;
+                                    }
+
+                                    if (reader.ValueTextEquals("op_name"u8))
+                                    {
+                                        if (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) && reader.TokenType == JsonTokenType.String)
+                                        {
+                                            opName = reader.GetString();
+                                        }
+                                    }
+                                    else if (reader.ValueTextEquals("provider"u8))
+                                    {
+                                        if (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) && reader.TokenType == JsonTokenType.String)
+                                        {
+                                            provider = reader.GetString();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!string.Equals(cat, "Node", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                totalNodes++;
+                totalDurationUs += dur;
+
                 if (string.Equals(opName, "MemcpyFromHost", StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(opName, "MemcpyToHost", StringComparison.OrdinalIgnoreCase))
                 {
                     memcpyNodes++;
                 }
+
+                if (string.Equals(provider, targetEpName, StringComparison.OrdinalIgnoreCase))
+                {
+                    targetNodes++;
+                    targetDurationUs += dur;
+                }
+                else if (string.Equals(provider, "CPUExecutionProvider", StringComparison.OrdinalIgnoreCase))
+                {
+                    cpuNodes++;
+                    cpuDurationUs += dur;
+                }
             }
 
-            if (!args.TryGetProperty("provider", out JsonElement providerEl))
-            {
-                continue;
-            }
-
-            string? provider = providerEl.GetString();
-            if (string.Equals(provider, targetEpName, StringComparison.OrdinalIgnoreCase))
-            {
-                targetNodes++;
-                targetDurationUs += durationUs;
-            }
-            else if (string.Equals(provider, "CPUExecutionProvider", StringComparison.OrdinalIgnoreCase))
-            {
-                cpuNodes++;
-                cpuDurationUs += durationUs;
-            }
+            return new OrtPartitionProfileSummary(
+                targetEpName,
+                targetNodes,
+                cpuNodes,
+                memcpyNodes,
+                totalNodes,
+                targetDurationUs,
+                cpuDurationUs,
+                totalDurationUs,
+                1);
         }
-
-        return new OrtPartitionProfileSummary(
-            targetEpName,
-            targetNodes,
-            cpuNodes,
-            memcpyNodes,
-            totalNodes,
-            targetDurationUs,
-            cpuDurationUs,
-            totalDurationUs,
-            1);
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     public static string ResolveOrtProviderName(ExecutionProviderKind provider) => provider switch

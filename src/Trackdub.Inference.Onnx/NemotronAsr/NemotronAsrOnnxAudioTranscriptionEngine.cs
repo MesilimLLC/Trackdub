@@ -250,7 +250,7 @@ public sealed class NemotronAsrOnnxAudioTranscriptionEngine(
         CancellationToken cancellationToken)
     {
         NemotronAsrEncoderTrtProfiles.SessionOptions sessionOptions =
-            NemotronAsrEncoderTrtProfiles.BuildRuntimeOptions(modelPaths.EncoderPath);
+            NemotronAsrEncoderTrtProfiles.BuildRuntimeOptions(modelPaths.EncoderPath, modelPaths.DecoderJointPath);
         return OnnxExecutionSessionFactory.CreatePooledNemotronAsrAsync(
             new OnnxExecutionSessionFactory.PooledSessionRequest
             {

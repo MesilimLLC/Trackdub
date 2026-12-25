@@ -44,31 +44,31 @@ internal sealed partial class InferenceSessionPool
 
     internal static long DetectMaxAcceleratorVramMb()
     {
-#if WINDOWS
-        if (!OperatingSystem.IsWindows())
-            return 0;
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                return AcceleratorVramProbe.QueryMaxDedicatedVramMb();
+            }
+            catch
+            {
+                return 0;
+            }
+        }
 
-        try
+        if (OperatingSystem.IsLinux())
         {
-            return AcceleratorVramProbe.QueryMaxDedicatedVramMb();
+            try
+            {
+                return AcceleratorVramProbe.QueryLinuxMaxDedicatedVramMb();
+            }
+            catch
+            {
+                return 0;
+            }
         }
-        catch
-        {
-            return 0;
-        }
-#else
-        if (!OperatingSystem.IsLinux())
-            return 0;
 
-        try
-        {
-            return AcceleratorVramProbe.QueryLinuxMaxDedicatedVramMb();
-        }
-        catch
-        {
-            return 0;
-        }
-#endif
+        return 0;
     }
 
     private static long ResolveDefaultMemoryBudgetMb()
