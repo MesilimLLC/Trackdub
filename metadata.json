@@ -3,7 +3,7 @@
   "checkpoint_id": "01MANJC85GYE01ND91KAR6N7NW",
   "strategy": "manual-commit",
   "branch": "fix/trt-fallback-planned-gpu",
-  "checkpoints_count": 36,
+  "checkpoints_count": 37,
   "files_touched": [
     "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.Pooled.cs",
     "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.TrtFallback.cs",
@@ -24,18 +24,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 90,
+    "cache_creation_tokens": 366718,
+    "cache_read_tokens": 13115294,
+    "output_tokens": 38562,
+    "api_call_count": 43
+  },
   "redaction": {
-    "replacements": 1859,
+    "replacements": 1933,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 14,
+      "credential_value": 79,
       "credentialed_uri": 0,
-      "entropy": 2079,
-      "key_context": 31,
+      "entropy": 2137,
+      "key_context": 32,
       "provider_token": 0,
       "shell_stdin": 0
     }

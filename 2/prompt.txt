@@ -1,0 +1,55 @@
+Background (from the session that started this one):
+Follow-up noticed while fixing GPU binding on machines with two identical cards (PR 858 in MesilimLLC/Trackdub). It is a pre-existing gap on the TensorRT RTX fallback path, deliberately left out of that PR to keep it to one change.
+
+Task:
+In the Trackdub core repo, check and fix which GPU a fallback session lands on when TensorRT RTX fails to initialise. Branch from a freshly fetched `origin/main`.
+
+In `src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.TrtFallback.cs`, both `CreateUnsupportedGraphFallback` and `CreateTrtInitFailureFallback` build retry options with `new SessionOptionsRequest(provider, request.DevicePolicy, LogId: ..., Tuning: ...)`. Those carry none of the planned-device fields (`DeviceIndex`, `AdapterLuid`, `HardwareVendorId`, `HardwareDeviceId`, `PlannedDeviceKind`, `HardwareBindingKey`), so on a multi-GPU machine the fallback provider (for example DirectML) may run on a different card than planned. This was read from code, not reproduced.
+
+First confirm which fields the original request still has at that point (`SessionCreateRequest` may not carry them), and which fallback providers are affected. Then carry the planned device through if the fallback provider can honour it. A CPU fallback needs no device. Do not bind a guessed card: with two identical cards only an address (LUID or PCI) may pick one.
+
+Related: https://github.com/MesilimLLC/Trackdub/pull/858 changes `OnnxExecutionSessionFactory.ProviderSelection.cs` so that the planned card is chosen among identical ones by `AdapterLuid` or `DeviceIndex`. If it is not merged yet, keep this change to the fallback path so the two do not conflict.
+
+Done: a failing test first, then the fix, affected test projects pass, and a PR that says what was not tested on real hardware. Code edits go through Serena, per the repo's CLAUDE.md.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_fdf49f70-979d-46ab-baa5-c53231089e4f
+
+---
+
+<task-notification>
+<task-id>b0wvfme12</task-id>
+<tool-use-id>toolu_01XH5nJzGbtdbC5BDDnj4mZL</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\a00ecb2841148d85\f682c130-fa1f-4096-a009-f5757c31207e\tasks\b0wvfme12.output</output-file>
+<status>completed</status>
+<summary>Background command "Run factory tests expecting the new ones to fail" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bbaohn0up</task-id>
+<summary>Monitor event: "full inference test run finished"</summary>
+<event>[Monitor expired after 1s with no events delivered. Re-arm it if you still need the watch — and widen the filter if silence was unexpected.]</event>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b6t643bdg</task-id>
+<tool-use-id>toolu_01Mnk4PLz6wfXo3mGCfaqiPn</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\a00ecb2841148d85\f682c130-fa1f-4096-a009-f5757c31207e\tasks\b6t643bdg.output</output-file>
+<status>completed</status>
+<summary>Background command "Run both inference test projects on both frameworks" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bliipqfzc</task-id>
+<tool-use-id>toolu_01NDrzZCiT96tQ9tqYAQdLNS</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\a00ecb2841148d85\f682c130-fa1f-4096-a009-f5757c31207e\tasks\bliipqfzc.output</output-file>
+<status>completed</status>
+<summary>Monitor "both inference test projects finished" stream ended</summary>
+<event>finished</event>
+If this event is something the user would act on now, send a PushNotification. Routine or benign output doesn't need one.
+</task-notification>
