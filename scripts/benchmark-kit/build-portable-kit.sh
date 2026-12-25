@@ -66,6 +66,7 @@ publish_kit() {
       echo "ERROR: Linux CUDA kit flavor currently supports linux-x64 only (got ${rid})." >&2
       exit 1
     fi
+    [[ -n "$GENAI_CUDA_VERSION" ]] || { echo "ERROR: Could not parse OnnxRuntimeGenAiCudaVersion from $PACKAGES_PROPS" >&2; exit 1; }
     local gpu_dir="$NUGET_ROOT/microsoft.ml.onnxruntime.gpu.linux/${ORT_VERSION}/runtimes/${rid}/native"
     local genai_cuda_dir="$NUGET_ROOT/microsoft.ml.onnxruntimegenai.cuda/${GENAI_CUDA_VERSION}/runtimes/${rid}/native"
     local genai_cpu_dir="$NUGET_ROOT/microsoft.ml.onnxruntimegenai/${GENAI_VERSION}/runtimes/${rid}/native"
