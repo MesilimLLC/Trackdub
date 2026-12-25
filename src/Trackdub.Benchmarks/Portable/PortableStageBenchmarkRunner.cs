@@ -51,6 +51,7 @@ public sealed record PortableStageBenchmarkOptions
     public string? RunId { get; init; }
     public bool AcceptTrtRtxLicense { get; init; }
     public bool AllowNativeCudaWindows { get; init; }
+    public bool GrantVoiceCloningConsent { get; init; }
     public bool ShowHelp { get; init; }
 
     public static readonly IReadOnlySet<string> SupportedStages =
@@ -73,7 +74,7 @@ public sealed record PortableStageBenchmarkOptions
         "[--source-language <code>] [--target-language <code>] " +
         "[--model-directory <dir>] [--model-cache-directory <dir>] [--engine-cache-directory <dir>] " +
         "[--acquire] [--timeout-seconds <n>] [--threads <n>] [--host-id <id>] [--run-id <id>] " +
-        "[--accept-trt-rtx-license] [--allow-native-cuda-windows]";
+        "[--accept-trt-rtx-license] [--allow-native-cuda-windows] [--grant-voice-cloning-consent]";
 
     public static bool TryParse(
         IReadOnlyList<string> args,
@@ -120,6 +121,7 @@ public sealed record PortableStageBenchmarkOptions
         string? runId = null;
         bool acceptTrtRtxLicense = false;
         bool allowNativeCudaWindows = false;
+        bool grantVoiceCloningConsent = false;
 
         for (int i = 0; i < args.Count; i++)
         {
@@ -138,6 +140,7 @@ public sealed record PortableStageBenchmarkOptions
             if (arg is "--acquire") { acquire = true; continue; }
             if (arg is "--accept-trt-rtx-license") { acceptTrtRtxLicense = true; continue; }
             if (arg is "--allow-native-cuda-windows") { allowNativeCudaWindows = true; continue; }
+            if (arg is "--grant-voice-cloning-consent") { grantVoiceCloningConsent = true; continue; }
             if (i + 1 >= args.Count)
             {
                 error.WriteLine($"Missing value for {arg}.");
@@ -261,6 +264,7 @@ public sealed record PortableStageBenchmarkOptions
             RunId = string.IsNullOrWhiteSpace(runId) ? null : runId.Trim(),
             AcceptTrtRtxLicense = acceptTrtRtxLicense,
             AllowNativeCudaWindows = allowNativeCudaWindows,
+            GrantVoiceCloningConsent = grantVoiceCloningConsent,
         };
         return true;
     }
@@ -802,6 +806,11 @@ public sealed class PortableStageBenchmarkRunner
             }
             case "tts":
             {
+                if (options.GrantVoiceCloningConsent)
+                {
+                    sp.GetService<IConsentService>()?.GrantVoiceCloningConsent();
+                }
+
                 var engine = sp.GetRequiredService<ITtsEngine>();
                 string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
                 var voice = new VoiceCatalogEntry(
@@ -819,7 +828,8 @@ public sealed class PortableStageBenchmarkRunner
                         Guid.NewGuid(),
                         Path.GetFullPath(options.ReferenceAudioPath),
                         refDur,
-                        refDur);
+                        refDur,
+                        ReferenceTranscript: options.ReferenceText);
                 }
                 var req = new TtsSynthesisRequest(
                     text,

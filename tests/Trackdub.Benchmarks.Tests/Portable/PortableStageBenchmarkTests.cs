@@ -47,4 +47,29 @@ public sealed class PortableStageBenchmarkTests
         Assert.InRange(partial, 10.0, 90.0);
         Assert.Equal(0.0, empty);
     }
+
+    [Fact]
+    public void TryParse_VoiceCloningConsentDefaultsFalseAndOptsInExplicitly()
+    {
+        using var err1 = new StringWriter();
+        Assert.True(PortableStageBenchmarkOptions.TryParse(
+            ["--stage", "tts", "--model", "chatterbox-multilingual-onnx", "--output", "out.json",
+             "--reference-audio", "ref.wav", "--reference-text", "Hello world."],
+            err1, out PortableStageBenchmarkOptions? defaultOpts), err1.ToString());
+        Assert.NotNull(defaultOpts);
+        Assert.False(defaultOpts.GrantVoiceCloningConsent);
+        Assert.Equal("ref.wav", defaultOpts.ReferenceAudioPath);
+        Assert.Equal("Hello world.", defaultOpts.ReferenceText);
+
+        using var err2 = new StringWriter();
+        Assert.True(PortableStageBenchmarkOptions.TryParse(
+            ["--stage", "tts", "--model", "qwen3-tts-0.6b-base", "--output", "out.json",
+             "--reference-audio", "ref.wav", "--reference-text", "Hello world.",
+             "--grant-voice-cloning-consent"],
+            err2, out PortableStageBenchmarkOptions? optInOpts), err2.ToString());
+        Assert.NotNull(optInOpts);
+        Assert.True(optInOpts.GrantVoiceCloningConsent);
+        Assert.Equal("ref.wav", optInOpts.ReferenceAudioPath);
+        Assert.Equal("Hello world.", optInOpts.ReferenceText);
+    }
 }
