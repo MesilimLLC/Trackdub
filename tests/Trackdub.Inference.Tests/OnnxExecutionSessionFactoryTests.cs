@@ -5,6 +5,7 @@ using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.ExecutionProviders;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Planning;
+using Trackdub.Inference.Onnx.TensorRtRtx;
 using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
 using System.Reflection;
@@ -1435,6 +1436,100 @@ public sealed class OnnxExecutionSessionFactoryTests
         Assert.Equal(1, createAttempts);
         Assert.Contains("Kernel not found", thrown.Message, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void Trt_init_fallback_options_keep_every_planned_device_field_from_a_pooled_request()
+    {
+        var pooled = PlannedPooledRequest();
+        using var trtOptions = new SessionOptions();
+        var selection = new OnnxExecutionSessionFactory.SessionOptionsSelection(
+            trtOptions,
+            ExecutionProviderKind.TensorRTRtx);
+
+        OnnxExecutionSessionFactory.SessionCreateRequest createRequest = OnnxExecutionSessionFactory.ForPooledSingle(
+            pooled,
+            selection,
+            WindowsMlExecutionDevicePolicy.Explicit);
+        OnnxExecutionSessionFactory.SessionOptionsRequest fallback = OnnxExecutionSessionFactory.BuildTrtFallbackOptionsRequest(
+            ExecutionProviderKind.DirectMl,
+            createRequest);
+
+        Assert.Equal(pooled.DeviceIndex, fallback.DeviceIndex);
+        Assert.Equal(pooled.AdapterLuid, fallback.AdapterLuid);
+        Assert.Equal(pooled.PlannedDeviceKind, fallback.PlannedDeviceKind);
+        Assert.Equal(pooled.HardwareVendorId, fallback.HardwareVendorId);
+        Assert.Equal(pooled.HardwareDeviceId, fallback.HardwareDeviceId);
+        Assert.Equal(pooled.HardwareBindingKey, fallback.HardwareBindingKey);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Trt_fallback_refuses_a_DirectML_adapter_that_is_not_the_planned_one(bool unsupportedGraph)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string modelPath = Path.Join(Path.GetTempPath(), $"trt-fallback-{Guid.NewGuid():N}.onnx");
+        // Field 4 (op_type), wire type 2: enough for the unsupported-op scanner to reject the graph.
+        File.WriteAllBytes(
+            modelPath,
+            unsupportedGraph ? [0x22, 22, .. "SkipLayerNormalization"u8] : []);
+        try
+        {
+            TrtRtxUnsupportedOpScanner.ResetCache();
+            var trtOptions = new SessionOptions();
+            int createAttempts = 0;
+            (InferenceSession session, OnnxExecutionSessionFactory.SessionOptionsSelection selection) =
+                OnnxExecutionSessionFactory.CreateInferenceSessionWithTrtInitFallback(
+                    modelPath,
+                    OnnxExecutionSessionFactory.ForPooledSingle(
+                        PlannedPooledRequest() with
+                        {
+                            SessionFactory = (_, _) =>
+                            {
+                                if (++createAttempts == 1 && !unsupportedGraph)
+                                {
+                                    throw new InvalidOperationException(
+                                        "Kernel not found for op: Squeeze(13) under NvTensorRTRTXExecutionProvider");
+                                }
+
+                                return CreateMinimalSession();
+                            }
+                        },
+                        new OnnxExecutionSessionFactory.SessionOptionsSelection(trtOptions, ExecutionProviderKind.TensorRTRtx),
+                        WindowsMlExecutionDevicePolicy.Explicit),
+                    CancellationToken.None);
+
+            using (session)
+            using (selection.Options)
+            {
+                Assert.Equal(ExecutionProviderKind.Cpu, selection.SelectedProvider);
+                Assert.Contains("refusing to bind a different adapter", selection.FallbackReason, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            File.Delete(modelPath);
+        }
+    }
+
+    // No adapter carries this LUID, so only a bind that checks the planned address refuses it.
+    private static OnnxExecutionSessionFactory.PooledSessionRequest PlannedPooledRequest() =>
+        new()
+        {
+            EngineFamily = "trt-fallback-test",
+            Provider = ExecutionProviderKind.TensorRTRtx,
+            CancellationToken = CancellationToken.None,
+            DeviceIndex = 0,
+            AdapterLuid = long.MaxValue,
+            PlannedDeviceKind = DeviceKind.DiscreteGpu,
+            HardwareVendorId = 0x10DE,
+            HardwareDeviceId = 0x2F04,
+            HardwareBindingKey = "pci:0000:01:00.0",
+        };
 
     [Fact]
     public void ResolveEffectiveProviderKindFromSession_keeps_native_cuda_without_catalog_probe()
