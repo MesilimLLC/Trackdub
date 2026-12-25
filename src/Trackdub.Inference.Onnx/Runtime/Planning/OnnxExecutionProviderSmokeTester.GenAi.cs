@@ -130,6 +130,16 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             .ConfigureAwait(false);
     }
 
+    internal static void ThrowIfHostFatalGenAiPairing(ExecutionProviderSmokeTestRequest request, bool isWindows)
+    {
+        if (Milestone5PlanningPolicy.IsHostFatalPairing(request.EngineFamily, request.ExecutionProvider, isWindows))
+        {
+            throw new NotSupportedException(
+                "Whisper GenAI terminates the host process on Windows native CUDA. Use cpu, or a "
+                + "whisper-onnx model to run Whisper on CUDA.");
+        }
+    }
+
     // Approved-export guard for the bundled GenAI graphs. Those exports are CPU/CUDA-targeted.
     // A fatal crash cannot be reported as a smoke failure, so the attempt is refused until an
     // export built for the provider is retested in an isolated process. Retest history:
@@ -267,6 +277,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             ThrowIfGenAiTensorRtProvider(request.ExecutionProvider);
         }
 
+        ThrowIfHostFatalGenAiPairing(request, OperatingSystem.IsWindows());
         ThrowIfFatalTensorRtFamily(request);
     }
 

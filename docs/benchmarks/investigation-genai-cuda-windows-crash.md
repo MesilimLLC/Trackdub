@@ -7,6 +7,8 @@ Packages: `Microsoft.ML.OnnxRuntimeGenAI.Cuda 0.20.0`, `Microsoft.ML.OnnxRuntime
 
 ---
 
+> **Guarded:** the runtime planner and the GenAI smoke test now refuse `whisper-genai` on Windows native CUDA, including explicit pins, so the command below returns a blocked plan. To retest a newer GenAI package, remove the pairing from `Milestone5PlanningPolicy.IsHostFatalPairing` in a local build.
+
 ## Summary
 
 Both `whisper-tiny-genai` and `whisper-medium-genai` terminate immediately with a native host-side access violation (`EXIT=-1073741819` / `0xC0000005`) when executed on Windows native CUDA via `win-x64-cuda`. The crash occurs right after ONNX Runtime emits `VerifyEachNodeIsAssignedToAnEp` during session creation / first generation inside `onnxruntime-genai-cuda.dll 0.20.0`.
