@@ -127,7 +127,8 @@ public sealed class Qwen3TtsEngine(
                     request.VoiceCloneReference.ReferenceTranscript!.Trim(),
                     MapLanguage(request.LanguageCode),
                     progress: null,
-                    maxNewTokens: maxNewTokens).ConfigureAwait(false);
+                    maxNewTokens: maxNewTokens,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
             }
             else
             {
@@ -138,7 +139,8 @@ public sealed class Qwen3TtsEngine(
                     MapLanguage(request.LanguageCode),
                     instruct: null,
                     progress: null,
-                    maxNewTokens: maxNewTokens).ConfigureAwait(false);
+                    maxNewTokens: maxNewTokens,
+                    cancellationToken: cancellationToken).ConfigureAwait(false);
             }
 
             byte[] wavBytes = WaveAudioWriter.EncodeMonoPcm16(samples, SampleRate);

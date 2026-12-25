@@ -126,7 +126,7 @@ internal static class StageRuntimeRequirementsCatalog
                 // specified"). Session-init fallback recovers it to CPU/DirectML, but each run
                 // paid a failed engine build. The planner allows explicit Windows RTX requests
                 // when the manifest provides the fixed-shape Windows export.
-                WithoutTensorRtFamilies(DefaultOnnxStageAllowedProviders),
+                CpuFirst(WithoutTensorRtFamilies(DefaultOnnxStageAllowedProviders)),
                 ["fp16", "q4f16"],
                 ["int8", "quantized", "uint8", "q4"]),
             [RuntimeStage.Asr] = new(
@@ -170,7 +170,7 @@ internal static class StageRuntimeRequirementsCatalog
                 ModelTask.Translation,
                 ["opus-en-es", "helsinki-opus-en-es", "opus-en-fr", "opus-en-de", "opus-en-it", "opus-en-pt", "opus-es-en", "helsinki-opus-es-en", "madlad400-mt", "madlad400"],
                 DefaultOnnxStageAllowedProviders,
-                ["trt-fp16", "int4-kv", "merged-decoder", "quantized", "fp16"],
+                ["trt-fp16", "int4-kv", "merged-decoder", "fp16"],
                 ["int4-kv", "merged-decoder", "quantized", "int8", "fp16"],
                 // OPUS-MT split by provider after the 2026-10-18 isolated retest: the
                 // merged-decoder export passed classic TensorRT smoke, but TensorRT-RTX

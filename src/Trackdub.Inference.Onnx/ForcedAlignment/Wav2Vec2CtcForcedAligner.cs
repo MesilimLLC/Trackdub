@@ -635,7 +635,10 @@ public sealed class Wav2Vec2CtcForcedAligner : IForcedAlignerAdapter, IDisposabl
                 var vocab = new Wav2Vec2PhonemeVocab(_vocabPath);
                 using var opts = new SessionOptions();
                 opts.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+                Diagnostics.OrtPartitionProfileCollector? profiler = Diagnostics.OrtPartitionProfileCollector.Current;
+                profiler?.ConfigureSessionOptions(opts);
                 var session = new InferenceSession(onnxPath, opts);
+                profiler?.TrackSession(session);
 
                 _vocab = vocab;
                 _session = session;

@@ -39,6 +39,14 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         string decoderModelPath = ResolveOpusDecoderPath(encoderModelPath, request.ModelAlias);
         if (string.Equals(request.EngineFamily, "madlad", StringComparison.OrdinalIgnoreCase))
         {
+            if (request.ExecutionProvider is not (ExecutionProviderKind.Cpu or ExecutionProviderKind.Dnnl) &&
+                request.Variant is "quantized" or "int8")
+            {
+                throw new NotSupportedException(
+                    $"MADLAD variant '{request.Variant}' uses CPU-quantized DynamicQuantizeLinear/MatMulInteger ops " +
+                    $"and cannot run efficiently on '{request.ExecutionProvider}'. Use 'trt-fp16' or 'int4-kv' for GPU execution.");
+            }
+
             await Madlad.MadladTranslationEngine.SmokeTestAsync(
                 request, encoderModelPath, decoderModelPath, cancellationToken).ConfigureAwait(false);
             return;
