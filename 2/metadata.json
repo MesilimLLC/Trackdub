@@ -1,0 +1,92 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQNNB437BFNSKEZ916TJD1N",
+  "session_id": "6cdb0fec-89f8-4155-b773-945cdccc0937",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-25T22:38:14.2768043Z",
+  "branch": "fix/migraphx-probe-mixed-gpu",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/decisions/ADR-0002-windows-ml-provider-strategy.md",
+    "docs/decisions/decisions.md",
+    "docs/reference/gpu-execution-providers.md",
+    "src/Trackdub.Composition/Runtime/RuntimeSelectionService.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderDiscovery.cs",
+    "src/Trackdub.Inference/Runtime/Planning/README.md",
+    "src/Trackdub.Inference/Runtime/Planning/StageRuntimeRequirements.cs",
+    "tests/Trackdub.Composition.Tests/Runtime/RuntimeSelectionServiceTests.cs",
+    "tests/Trackdub.Inference.Tests/GenAiTensorRtExclusionTests.cs",
+    "tests/Trackdub.Inference.Tests/MigraphxProviderOrderingTests.cs",
+    "tests/Trackdub.Inference.Tests/OnnxExecutionProviderDiscoveryTests.cs",
+    "tests/Trackdub.Inference.Tests/RuntimePlannerTests.cs",
+    "tests/Trackdub.Inference.Tests/RuntimeProviderTokenCompatibilityTests.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "ee8e85ca0784",
+  "checkpoint_transcript_start": 473,
+  "transcript_lines_at_start": 473,
+  "compact_transcript_start": 22,
+  "token_usage": {
+    "input_tokens": 38,
+    "cache_creation_tokens": 206348,
+    "cache_read_tokens": 6024363,
+    "output_tokens": 23550,
+    "api_call_count": 18
+  },
+  "session_token_usage": {
+    "input_tokens": 62,
+    "cache_creation_tokens": 496720,
+    "cache_read_tokens": 9012099,
+    "output_tokens": 44196,
+    "api_call_count": 29
+  },
+  "redaction": {
+    "replacements": 156,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 35,
+      "credentialed_uri": 0,
+      "entropy": 120,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01JbtjMUzSkJHoFR7MYdpAqi",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:systematic-debugging"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "ee8e85ca0784",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 76,
+        "end": 77,
+        "entry_ids": [
+          "3fbb77e1-e74b-4e86-9bc8-bed8bf90b910"
+        ],
+        "tool_use_id": "toolu_01JbtjMUzSkJHoFR7MYdpAqi"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01JbtjMUzSkJHoFR7MYdpAqi"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:systematic-debugging",
+        "default_collapsed": true
+      }
+    }
+  ]
+}

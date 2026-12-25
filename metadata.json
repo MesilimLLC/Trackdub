@@ -3,8 +3,22 @@
   "checkpoint_id": "01MAQNNB437BFNSKEZ916TJD1N",
   "strategy": "manual-commit",
   "branch": "fix/migraphx-probe-mixed-gpu",
-  "checkpoints_count": 36,
-  "files_touched": null,
+  "checkpoints_count": 37,
+  "files_touched": [
+    "docs/decisions/ADR-0002-windows-ml-provider-strategy.md",
+    "docs/decisions/decisions.md",
+    "docs/reference/gpu-execution-providers.md",
+    "src/Trackdub.Composition/Runtime/RuntimeSelectionService.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderDiscovery.cs",
+    "src/Trackdub.Inference/Runtime/Planning/README.md",
+    "src/Trackdub.Inference/Runtime/Planning/StageRuntimeRequirements.cs",
+    "tests/Trackdub.Composition.Tests/Runtime/RuntimeSelectionServiceTests.cs",
+    "tests/Trackdub.Inference.Tests/GenAiTensorRtExclusionTests.cs",
+    "tests/Trackdub.Inference.Tests/MigraphxProviderOrderingTests.cs",
+    "tests/Trackdub.Inference.Tests/OnnxExecutionProviderDiscoveryTests.cs",
+    "tests/Trackdub.Inference.Tests/RuntimePlannerTests.cs",
+    "tests/Trackdub.Inference.Tests/RuntimeProviderTokenCompatibilityTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,25 +33,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 10,
-    "cache_creation_tokens": 11465,
-    "cache_read_tokens": 1158637,
-    "output_tokens": 1754,
-    "api_call_count": 4
+    "input_tokens": 48,
+    "cache_creation_tokens": 217813,
+    "cache_read_tokens": 7183000,
+    "output_tokens": 25304,
+    "api_call_count": 22
   },
   "redaction": {
-    "replacements": 2015,
+    "replacements": 2171,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 14,
+      "credential_value": 49,
       "credentialed_uri": 0,
-      "entropy": 2448,
-      "key_context": 37,
+      "entropy": 2568,
+      "key_context": 38,
       "provider_token": 0,
       "shell_stdin": 0
     }
