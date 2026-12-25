@@ -1,0 +1,50 @@
+using Trackdub.Benchmarks.Portable;
+
+namespace Trackdub.Benchmarks.Tests.Portable;
+
+public sealed class PortableStageBenchmarkTests
+{
+    [Fact]
+    public void TryParse_AcceptsAllSupportedStagesAndRejectsUnknown()
+    {
+        foreach (string stage in new[] { "translation", "separation", "tts", "vad", "diarization", "text-refinement" })
+        {
+            using var err = new StringWriter();
+            string[] args = stage is "separation" or "vad" or "diarization"
+                ? ["--stage", stage, "--model", "spleeter", "--output", "out.json", "--fixture", "source.wav"]
+                : ["--stage", stage, "--model", "opus-en-es", "--output", "out.json"];
+            Assert.True(PortableStageBenchmarkOptions.TryParse(args, err, out PortableStageBenchmarkOptions? opts), err.ToString());
+            Assert.NotNull(opts);
+            Assert.Equal(stage, opts.Stage);
+        }
+
+        using var badErr = new StringWriter();
+        Assert.False(PortableStageBenchmarkOptions.TryParse(
+            ["--stage", "unknown-stage", "--model", "opus-en-es", "--output", "out.json"], badErr, out _));
+    }
+
+    [Fact]
+    public void TryParse_RequiresFixtureForAudioStages()
+    {
+        using var err = new StringWriter();
+        Assert.False(PortableStageBenchmarkOptions.TryParse(
+            ["--stage", "separation", "--model", "sam-audio", "--output", "out.json"], err, out _));
+        Assert.Contains("--fixture", err.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ComputeChrF_ReturnsPerfectForIdenticalAndLowerForMismatch()
+    {
+        double exact = PortableStageBenchmarkRunner.ComputeChrF(
+            "El tren sale al mediodía.",
+            "El tren sale al mediodía.");
+        double partial = PortableStageBenchmarkRunner.ComputeChrF(
+            "El tren sale tarde.",
+            "El tren sale al mediodía.");
+        double empty = PortableStageBenchmarkRunner.ComputeChrF("", "El tren sale al mediodía.");
+
+        Assert.Equal(100.0, exact);
+        Assert.InRange(partial, 10.0, 90.0);
+        Assert.Equal(0.0, empty);
+    }
+}

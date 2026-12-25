@@ -218,6 +218,7 @@ public sealed record PortableQualityEvidence
     public string? ReferenceSha256 { get; init; }
     public double? WordErrorRate { get; init; }
     public double? CharacterErrorRate { get; init; }
+    public double? ChrF { get; init; }
     public int? SegmentCount { get; init; }
     public bool? HasTimestamps { get; init; }
     public int? TranscriptLengthChars { get; init; }

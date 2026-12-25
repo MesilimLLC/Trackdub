@@ -33,6 +33,7 @@ public static class Program
             ["tts-bench"] = RunTtsBenchAsync,
             ["probe"] = Portable.PortableProbeRunner.RunAsync,
             ["asr-bench"] = Portable.PortableAsrBenchmarkRunner.RunCliAsync,
+            ["stage-bench"] = Portable.PortableStageBenchmarkRunner.RunCliAsync,
             ["catalog-matrix"] = Portable.CatalogMatrixGenerator.RunCliAsync,
         };
 

@@ -62,12 +62,7 @@ internal sealed class WhisperTokenizerDecoder
         }
 
         Dictionary<int, string> tokenTextById = await LoadTokenTextsAsync(vocabPath).ConfigureAwait(false);
-        WhisperModelConfig config = await LoadConfigAsync(configPath).ConfigureAwait(false);
-        int timestampBeginToken = tokenTextById
-            .Where(static pair => pair.Value.Equals("<|0.00|>", StringComparison.Ordinal))
-            .Select(static pair => pair.Key)
-            .DefaultIfEmpty(50364)
-            .First();
+        WhisperModelConfig config = await LoadConfigAsync(modelRootPath, configPath).ConfigureAwait(false);
 
         if (File.Exists(tokenizerConfigPath))
         {
@@ -89,6 +84,13 @@ internal sealed class WhisperTokenizerDecoder
                 }
             }
         }
+
+        // Resolve <|0.00|> after added_tokens_decoder is merged: large-v3 places <|0.00|> at 50365 (not 50364).
+        int timestampBeginToken = tokenTextById
+            .Where(static pair => pair.Value.Equals("<|0.00|>", StringComparison.Ordinal))
+            .Select(static pair => pair.Key)
+            .DefaultIfEmpty(50364)
+            .First();
 
         HashSet<int> languageTokenIds = tokenTextById
             .Where(static pair => IsLanguageTokenText(pair.Value))
@@ -205,7 +207,7 @@ internal sealed class WhisperTokenizerDecoder
         return tokenTextById;
     }
 
-    private static async Task<WhisperModelConfig> LoadConfigAsync(string configPath)
+    private static async Task<WhisperModelConfig> LoadConfigAsync(string modelRootPath, string configPath)
     {
         string configText = await File.ReadAllTextAsync(configPath).ConfigureAwait(false);
         using JsonDocument document = JsonDocument.Parse(configText);
@@ -214,15 +216,24 @@ internal sealed class WhisperTokenizerDecoder
         int decoderStartTokenId = root.GetProperty("decoder_start_token_id").GetInt32();
         int endOfTranscriptTokenId = root.GetProperty("eos_token_id").GetInt32();
 
-        List<int> suppressTokens = root.TryGetProperty("suppress_tokens", out JsonElement suppressElement) &&
-                                   suppressElement.ValueKind is JsonValueKind.Array
-            ? suppressElement.EnumerateArray().Select(static element => element.GetInt32()).ToList()
-            : [];
+        List<int> suppressTokens = ReadIntArray(root, "suppress_tokens");
+        List<int> beginSuppressTokens = ReadIntArray(root, "begin_suppress_tokens");
 
-        List<int> beginSuppressTokens = root.TryGetProperty("begin_suppress_tokens", out JsonElement beginSuppressElement) &&
-                                        beginSuppressElement.ValueKind is JsonValueKind.Array
-            ? beginSuppressElement.EnumerateArray().Select(static element => element.GetInt32()).ToList()
-            : [];
+        // Hugging Face Whisper large-v3 exports often store suppress lists in generation_config.json.
+        string genConfigPath = Path.Join(modelRootPath, "generation_config.json");
+        if ((suppressTokens.Count == 0 || beginSuppressTokens.Count == 0) && File.Exists(genConfigPath))
+        {
+            string genConfigText = await File.ReadAllTextAsync(genConfigPath).ConfigureAwait(false);
+            using JsonDocument genDoc = JsonDocument.Parse(genConfigText);
+            if (suppressTokens.Count == 0)
+            {
+                suppressTokens = ReadIntArray(genDoc.RootElement, "suppress_tokens");
+            }
+            if (beginSuppressTokens.Count == 0)
+            {
+                beginSuppressTokens = ReadIntArray(genDoc.RootElement, "begin_suppress_tokens");
+            }
+        }
 
         return new WhisperModelConfig(
             decoderStartTokenId,
@@ -230,6 +241,11 @@ internal sealed class WhisperTokenizerDecoder
             suppressTokens,
             beginSuppressTokens);
     }
+
+    private static List<int> ReadIntArray(JsonElement root, string propertyName) =>
+        root.TryGetProperty(propertyName, out JsonElement element) && element.ValueKind is JsonValueKind.Array
+            ? element.EnumerateArray().Select(static item => item.GetInt32()).ToList()
+            : [];
 
     private static int? FindTokenId(IReadOnlyDictionary<int, string> tokenTextById, string tokenText)
     {
