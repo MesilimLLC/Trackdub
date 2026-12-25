@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQGMFZ2JSJEVF4NHQQZFZX5",
+  "session_id": "e3ed1611-9728-4747-9cbc-7c9f59a6cf09",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-25T21:10:20.4569164Z",
+  "branch": "claude/heuristic-spence-cafe50",
+  "checkpoints_count": 3,
+  "save_step_count": 2,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "064d2fbdffe1",
+  "checkpoint_transcript_start": 848,
+  "transcript_lines_at_start": 848,
+  "compact_transcript_start": 57,
+  "token_usage": {
+    "input_tokens": 32,
+    "cache_creation_tokens": 453951,
+    "cache_read_tokens": 3649970,
+    "output_tokens": 12734,
+    "api_call_count": 16
+  },
+  "session_token_usage": {
+    "input_tokens": 130,
+    "cache_creation_tokens": 770594,
+    "cache_read_tokens": 18247994,
+    "output_tokens": 53363,
+    "api_call_count": 60
+  },
+  "redaction": {
+    "replacements": 40,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 11,
+      "credentialed_uri": 0,
+      "entropy": 124,
+      "key_context": 9,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 7
+  }
+}

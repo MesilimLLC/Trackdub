@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAQGMFZ2JSJEVF4NHQQZFZX5",
   "strategy": "manual-commit",
   "branch": "claude/heuristic-spence-cafe50",
-  "checkpoints_count": 39,
+  "checkpoints_count": 42,
   "files_touched": [
     "tools/model-evidence/generate_asr_evidence.py"
   ],
@@ -21,25 +21,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 92,
-    "cache_creation_tokens": 445012,
-    "cache_read_tokens": 14445762,
-    "output_tokens": 37064,
-    "api_call_count": 45
+    "input_tokens": 124,
+    "cache_creation_tokens": 898963,
+    "cache_read_tokens": 18095732,
+    "output_tokens": 49798,
+    "api_call_count": 61
   },
   "redaction": {
-    "replacements": 2069,
+    "replacements": 2109,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 54,
+      "credential_value": 65,
       "credentialed_uri": 0,
-      "entropy": 2467,
-      "key_context": 36,
+      "entropy": 2591,
+      "key_context": 45,
       "provider_token": 0,
       "shell_stdin": 0
     }
