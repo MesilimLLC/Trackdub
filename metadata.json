@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAQQGQ95BYZ652M471AQ6M04",
   "strategy": "manual-commit",
   "branch": "fix/mt-eval-repo-root",
-  "checkpoints_count": 43,
+  "checkpoints_count": 45,
   "files_touched": null,
   "sessions": [
     {
@@ -19,25 +19,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 52,
-    "cache_creation_tokens": 310972,
-    "cache_read_tokens": 7799537,
-    "output_tokens": 13912,
-    "api_call_count": 23
+    "input_tokens": 100,
+    "cache_creation_tokens": 784109,
+    "cache_read_tokens": 14044491,
+    "output_tokens": 26203,
+    "api_call_count": 45
   },
   "redaction": {
-    "replacements": 1927,
+    "replacements": 2052,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 33,
+      "credential_value": 135,
       "credentialed_uri": 0,
-      "entropy": 2287,
-      "key_context": 47,
+      "entropy": 2386,
+      "key_context": 50,
       "provider_token": 0,
       "shell_stdin": 0
     }
