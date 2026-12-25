@@ -1,0 +1,53 @@
+Background (from the session that started this one):
+Found while reviewing Trackdub-gated PRs 239 and 244: the gated desktop's core pin bump to 1084296c (PR 244) brings this refusal to the desktop's main branch. The bot reviewers flagged it; it needs a core change and is deliberately not part of either gated PR.
+
+Task:
+In the Trackdub core repo, fix GPU binding on machines with two identical cards. Branch from a freshly fetched `origin/main`.
+
+The problem, read from code (not yet reproduced on hardware): `TryAppendMatchingEpDevice` in `src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.ProviderSelection.cs` requires exactly one ORT EP device matching EP name/type, PCI `VendorId` and `DeviceId`. Two identical cards give two matches, so it refuses with "multiple indistinguishable adapters". The stage then runs on CPU, or throws when the provider is required. It is used for TensorRT RTX, AMDGPU, QNN, OpenVINO, Vitis AI and non-Windows DirectML. Windows DirectML is not affected (indexed append plus an adapter LUID check). At the older commit `fa325ecc`, TensorRT RTX simply took the first TensorRT device, so this is a regression for that provider.
+
+Pick the planned card when several match, using an identity the request already carries (`AdapterLuid`, `DeviceIndex`). First check against ONNX Runtime docs or source what `OrtHardwareDevice.Metadata` actually exposes per platform (for example an LUID on Windows); do not assume it. Keep refusing when nothing tells the cards apart; never bind a guessed card.
+
+Done: the choosing step is unit-tested (two matching devices with distinct identity bind the planned one; no distinguishing identity is still refused), the affected test projects pass, and a PR is open that says real two-GPU hardware was not tested.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_9bb67d5a-1ae1-42de-a4fc-61c1ff410600
+
+---
+
+<task-notification>
+<task-id>b6i8vcg0f</task-id>
+<tool-use-id>toolu_016rFcH3f7N9frXckF7uJ5sN</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\26f746bb8bc41390\85aa6740-7565-4c80-b8d5-585f4df68d43\tasks\b6i8vcg0f.output</output-file>
+<status>completed</status>
+<summary>Background command "Run affected test projects" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b69due1h4</task-id>
+<tool-use-id>toolu_013WAAo6jfnVfkWEKTqqEMNZ</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\26f746bb8bc41390\85aa6740-7565-4c80-b8d5-585f4df68d43\tasks\b69due1h4.output</output-file>
+<status>completed</status>
+<summary>Background command "Compare DirectML tests with the base commit, then run Composition tests" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b0078ys1f</task-id>
+<tool-use-id>toolu_01KaL73yVzk9qkE2qD1UVeUJ</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\26f746bb8bc41390\85aa6740-7565-4c80-b8d5-585f4df68d43\tasks\b0078ys1f.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the full Windows ONNX suite on the base commit" completed (exit code 1: No matches found)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bzlogqu2g</task-id>
+<tool-use-id>toolu_01FPvp4RyG14Jmm2T6v5SUzC</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\26f746bb8bc41390\85aa6740-7565-4c80-b8d5-585f4df68d43\tasks\bzlogqu2g.output</output-file>
+<status>completed</status>
+<summary>Background command "Repeat full runs on branch and base to isolate failures" completed (exit code 0)</summary>
+</task-notification>
