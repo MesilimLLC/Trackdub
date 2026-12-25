@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "reportId": "ddfae073-29ab-44c8-9de7-df67b2ff17fd",
+  "timestampUtc": "2026-12-25T02:16:43.597959+00:00",
+  "gitRevision": "614791003ad1b9d3e5f744d39229c7107952f2ac",
+  "kitVersion": "1.0.0",
+  "mode": "smoke",
+  "outcome": "Pass",
+  "failureReason": null,
+  "caveats": [
+    "Smoke test verifies compatibility only, not optimal performance."
+  ],
+  "modelIdentity": {
+    "stage": "asr",
+    "family": "whisper-genai",
+    "modelId": "openai/whisper-tiny",
+    "modelAlias": "whisper-tiny-genai",
+    "revision": "046cb29be2d6a724755c05f1d262c8abdbf84f94",
+    "artifactSha256": "85d3c99523e594f87bf29bc882294472c6d62479b39282ae4e0c803def075469",
+    "variant": "default",
+    "precision": "fp32",
+    "format": "onnx-genai",
+    "parameterCount": null,
+    "artifactTotalBytes": 234960101,
+    "artifactFileCount": 8,
+    "provenanceUrl": "https://huggingface.co/tonythethompson/whisper-tiny-genai",
+    "license": "Apache-2.0",
+    "commercialAllowed": true,
+    "redistributionAllowed": true
+  },
+  "hardwareRuntime": {
+    "cpuModel": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalProcessors": 16,
+    "configuredThreads": null,
+    "totalSystemRamMb": 65438,
+    "osDescription": "Microsoft Windows 10.0.26300",
+    "osPlatform": "windows",
+    "architecture": "x64",
+    "dotNetVersion": "11.0.1",
+    "onnxRuntimeVersion": "1.32.0.0",
+    "onnxRuntimeGenAiVersion": "0.0.0.0",
+    "devices": [
+      {
+        "kind": "Cpu",
+        "deviceIndex": 0,
+        "name": "CPU",
+        "vendor": "Fallback",
+        "dedicatedVramMb": null,
+        "sharedMemoryMb": null,
+        "driverVersion": null,
+        "supportedProviders": [
+          "Cpu"
+        ]
+      }
+    ],
+    "requestedProvider": "cpu",
+    "actualProvider": "cpu",
+    "bootstrapDetail": "ONNX Runtime GenAI native generator loop (model genai_config.json decoding defaults).",
+    "unsupportedOps": null,
+    "partitionCoverage": null,
+    "fallbackOccurred": false
+  },
+  "fixtureIdentity": {
+    "fixtureId": "multi-speaker-clip-16k",
+    "fileName": "multi-speaker-clip-16k.wav",
+    "sha256": "75b228817faed90a7fad943cf6805c99446ee591d6ebed2bf833c33eb1573080",
+    "durationSeconds": 24.487875,
+    "sampleRateHz": 16000,
+    "channels": 1,
+    "sourceLanguage": "es",
+    "license": null
+  },
+  "memory": {
+    "preRunWorkingSetBytes": 64929792,
+    "peakWorkingSetBytes": 444985344,
+    "incrementalWorkingSetBytes": 380055552,
+    "managedAllocatedBytes": 20226704,
+    "gen0Collections": 2,
+    "gen1Collections": 2,
+    "gen2Collections": 2,
+    "preRunGpuDedicatedBytes": null,
+    "peakGpuDedicatedBytes": null,
+    "incrementalGpuDedicatedBytes": null,
+    "sharedUmaMemoryBytes": null,
+    "npuMemoryBytes": null,
+    "measurementScope": "Process-wide working set and GC; isolated single-stage ASR process.",
+    "samplingIntervalMs": 25,
+    "samplingWarning": null,
+    "unavailableTelemetry": [
+      "processGpuDedicatedBytes",
+      "sharedUmaMemoryBytes",
+      "npuMemoryBytes"
+    ]
+  },
+  "performance": {
+    "downloadMilliseconds": null,
+    "cacheMode": "isolated",
+    "engineCacheSizeBytes": 0,
+    "coldRun": {
+      "runIndex": 0,
+      "isCold": true,
+      "wallMilliseconds": 1690.2013,
+      "audioDurationSeconds": 24.487875,
+      "rtf": 0.06902196699386942,
+      "workingSetBeforeBytes": 65060864,
+      "peakWorkingSetBytes": 444653568,
+      "phaseMilliseconds": null
+    },
+    "warmRuns": [],
+    "summary": {
+      "warmSampleCount": 0,
+      "coldMs": 1690.2013,
+      "medianMs": null,
+      "minMs": null,
+      "maxMs": null,
+      "meanMs": null,
+      "p50Ms": null,
+      "p95Ms": null,
+      "rtf": 0.06902196699386942,
+      "throughputAudioSecondsPerWallSecond": 14.488141146264647,
+      "successCount": 1,
+      "errorCount": 0
+    }
+  },
+  "quality": {
+    "evalSetId": "cosmonaut-es-v1",
+    "referenceSha256": "0d05df3b3ac585bc1aa0105a5513f0c295eb7e1c29346d4841b1bcf3720da047",
+    "wordErrorRate": 0.3815789473684211,
+    "characterErrorRate": 0.15172413793103448,
+    "segmentCount": 1,
+    "hasTimestamps": true,
+    "transcriptLengthChars": 450
+  }
+}

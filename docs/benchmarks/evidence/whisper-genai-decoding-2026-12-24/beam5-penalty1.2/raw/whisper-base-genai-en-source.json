@@ -1,0 +1,133 @@
+{
+  "schemaVersion": 1,
+  "reportId": "64f26ee2-b881-4dbc-88d8-6f45528c771a",
+  "timestampUtc": "2026-12-25T02:42:50.0247873+00:00",
+  "gitRevision": "614791003ad1b9d3e5f744d39229c7107952f2ac",
+  "kitVersion": "1.0.0",
+  "mode": "smoke",
+  "outcome": "Pass",
+  "failureReason": null,
+  "caveats": [
+    "Smoke test verifies compatibility only, not optimal performance."
+  ],
+  "modelIdentity": {
+    "stage": "asr",
+    "family": "whisper-genai",
+    "modelId": "openai/whisper-base",
+    "modelAlias": "whisper-base-genai",
+    "revision": "41ae2872f936330e7e13083cff1f2f929192f72f",
+    "artifactSha256": "d17fadee324e37833b56bcd741ad4bd80866e00ab4cba571b161e66771fc30fd",
+    "variant": "default",
+    "precision": "fp32",
+    "format": "onnx-genai",
+    "parameterCount": null,
+    "artifactTotalBytes": 400816688,
+    "artifactFileCount": 8,
+    "provenanceUrl": "https://huggingface.co/tonythethompson/whisper-base-genai",
+    "license": "Apache-2.0",
+    "commercialAllowed": true,
+    "redistributionAllowed": true
+  },
+  "hardwareRuntime": {
+    "cpuModel": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalProcessors": 16,
+    "configuredThreads": null,
+    "totalSystemRamMb": 65438,
+    "osDescription": "Microsoft Windows 10.0.26300",
+    "osPlatform": "windows",
+    "architecture": "x64",
+    "dotNetVersion": "11.0.1",
+    "onnxRuntimeVersion": "1.32.0.0",
+    "onnxRuntimeGenAiVersion": "0.0.0.0",
+    "devices": [
+      {
+        "kind": "Cpu",
+        "deviceIndex": 0,
+        "name": "CPU",
+        "vendor": "Fallback",
+        "dedicatedVramMb": null,
+        "sharedMemoryMb": null,
+        "driverVersion": null,
+        "supportedProviders": [
+          "Cpu"
+        ]
+      }
+    ],
+    "requestedProvider": "cpu",
+    "actualProvider": "cpu",
+    "bootstrapDetail": "ONNX Runtime GenAI native generator loop.",
+    "unsupportedOps": null,
+    "partitionCoverage": null,
+    "fallbackOccurred": false
+  },
+  "fixtureIdentity": {
+    "fixtureId": "source",
+    "fileName": "source.wav",
+    "sha256": "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7",
+    "durationSeconds": 6.337142857142857,
+    "sampleRateHz": 22050,
+    "channels": 1,
+    "sourceLanguage": "en",
+    "license": null
+  },
+  "memory": {
+    "preRunWorkingSetBytes": 70557696,
+    "peakWorkingSetBytes": 1301970944,
+    "incrementalWorkingSetBytes": 1231413248,
+    "managedAllocatedBytes": 24854336,
+    "gen0Collections": 2,
+    "gen1Collections": 2,
+    "gen2Collections": 2,
+    "preRunGpuDedicatedBytes": 0,
+    "peakGpuDedicatedBytes": 0,
+    "incrementalGpuDedicatedBytes": 0,
+    "sharedUmaMemoryBytes": null,
+    "npuMemoryBytes": null,
+    "measurementScope": "Process-wide working set and GC; isolated single-stage ASR process.",
+    "samplingIntervalMs": 25,
+    "samplingWarning": null,
+    "unavailableTelemetry": [
+      "sharedUmaMemoryBytes",
+      "npuMemoryBytes"
+    ]
+  },
+  "performance": {
+    "downloadMilliseconds": null,
+    "cacheMode": "isolated",
+    "engineCacheSizeBytes": 0,
+    "coldRun": {
+      "runIndex": 0,
+      "isCold": true,
+      "wallMilliseconds": 6579.3535,
+      "audioDurationSeconds": 6.337142857142857,
+      "rtf": 1.0382207957619476,
+      "workingSetBeforeBytes": 70721536,
+      "peakWorkingSetBytes": 1301970944,
+      "phaseMilliseconds": null
+    },
+    "warmRuns": [],
+    "summary": {
+      "warmSampleCount": 0,
+      "coldMs": 6579.3535,
+      "medianMs": null,
+      "minMs": null,
+      "maxMs": null,
+      "meanMs": null,
+      "p50Ms": null,
+      "p95Ms": null,
+      "rtf": 1.0382207957619476,
+      "throughputAudioSecondsPerWallSecond": 0.9631862548718286,
+      "successCount": 1,
+      "errorCount": 0
+    }
+  },
+  "quality": {
+    "evalSetId": "cloud-poc-en-v1",
+    "referenceSha256": "0b874f70e02d26c9327522fe07a82289f9f20d15c4a0d42a29f88f8a768e42c8",
+    "wordErrorRate": 0.0625,
+    "characterErrorRate": 0.0375,
+    "segmentCount": 1,
+    "hasTimestamps": true,
+    "transcriptLengthChars": 80
+  }
+}

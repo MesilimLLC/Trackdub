@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "reportId": "cc8ba85f-f592-43ae-8f22-989ce376efeb",
+  "timestampUtc": "2026-12-25T21:31:06.876551+00:00",
+  "gitRevision": "9d33e5a4c5ed350bfd4d5d10e475d8b3a30cf915",
+  "kitVersion": "1.0.0",
+  "mode": "quick",
+  "outcome": "Pass",
+  "failureReason": null,
+  "caveats": [
+    "Warm sample count (3) is screening evidence; p95 is reported as null until \u003E= 10 warm samples are collected."
+  ],
+  "modelIdentity": {
+    "stage": "asr",
+    "family": "whisper-onnx",
+    "modelId": "Xenova/whisper-medium",
+    "modelAlias": "whisper-medium",
+    "revision": "8c5b90880ab9f79487ab33613413431bf661d595",
+    "artifactSha256": "2089510b7427f03f3126e35a007b9eaf64bd7497d37d13e763264e9178f4a267",
+    "variant": "default",
+    "precision": "fp32",
+    "format": "onnx",
+    "parameterCount": null,
+    "artifactTotalBytes": 6355568764,
+    "artifactFileCount": 13,
+    "provenanceUrl": "https://huggingface.co/Xenova/whisper-medium",
+    "license": "Apache-2.0",
+    "commercialAllowed": true,
+    "redistributionAllowed": true
+  },
+  "hardwareRuntime": {
+    "cpuModel": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "hostId": "ryzen-5700x3d-win11",
+    "runId": null,
+    "logicalProcessors": 16,
+    "configuredThreads": null,
+    "totalSystemRamMb": 65438,
+    "osDescription": "Microsoft Windows 10.0.26300",
+    "osPlatform": "windows",
+    "architecture": "x64",
+    "dotNetVersion": "11.0.1",
+    "onnxRuntimeVersion": "1.32.0.0",
+    "onnxRuntimeGenAiVersion": null,
+    "gpuDriverVersion": "32.0.16.2147",
+    "devices": [
+      {
+        "kind": "Cpu",
+        "deviceIndex": 0,
+        "name": "CPU",
+        "vendor": "Fallback",
+        "dedicatedVramMb": null,
+        "sharedMemoryMb": null,
+        "driverVersion": null,
+        "supportedProviders": [
+          "Cpu"
+        ]
+      }
+    ],
+    "requestedProvider": "cpu",
+    "actualProvider": "cpu",
+    "executionDeviceName": "CPU",
+    "executionDeviceKind": "Cpu",
+    "executionDeviceIndex": 0,
+    "executionVerificationLevel": "SelectedProviderOnly",
+    "bootstrapDetail": "CPU provider is available in the portable ONNX runtime build.",
+    "unsupportedOps": null,
+    "partitionCoverage": null,
+    "fallbackOccurred": false
+  },
+  "fixtureIdentity": {
+    "fixtureId": "cloud-poc-en-v1",
+    "fileName": "source.wav",
+    "sha256": "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7",
+    "durationSeconds": 6.337142857142857,
+    "sampleRateHz": 22050,
+    "channels": 1,
+    "sourceLanguage": "en",
+    "license": "CC0-1.0"
+  },
+  "memory": {
+    "preRunWorkingSetBytes": 72527872,
+    "peakWorkingSetBytes": 7873548288,
+    "incrementalWorkingSetBytes": 7801020416,
+    "managedAllocatedBytes": 262592232,
+    "gen0Collections": 6,
+    "gen1Collections": 4,
+    "gen2Collections": 2,
+    "preRunGpuDedicatedBytes": 0,
+    "peakGpuDedicatedBytes": 0,
+    "incrementalGpuDedicatedBytes": 0,
+    "sharedUmaMemoryBytes": null,
+    "npuMemoryBytes": null,
+    "measurementScope": "Process-wide working set and GC; isolated single-stage ASR process.",
+    "samplingIntervalMs": 25,
+    "samplingWarning": null,
+    "unavailableTelemetry": [
+      "sharedUmaMemoryBytes",
+      "npuMemoryBytes"
+    ]
+  },
+  "performance": {
+    "downloadMilliseconds": null,
+    "cacheMode": "isolated",
+    "engineCacheSizeBytes": 0,
+    "coldRun": {
+      "runIndex": 0,
+      "isCold": true,
+      "wallMilliseconds": 83992.9467,
+      "audioDurationSeconds": 6.337142857142857,
+      "rtf": 13.254071841749324,
+      "workingSetBeforeBytes": 72658944,
+      "peakWorkingSetBytes": 7651753984,
+      "phaseMilliseconds": null
+    },
+    "warmRuns": [
+      {
+        "runIndex": 1,
+        "isCold": false,
+        "wallMilliseconds": 12262.528,
+        "audioDurationSeconds": 6.337142857142857,
+        "rtf": 1.935024706943192,
+        "workingSetBeforeBytes": 7649652736,
+        "peakWorkingSetBytes": 7858487296,
+        "phaseMilliseconds": null
+      },
+      {
+        "runIndex": 2,
+        "isCold": false,
+        "wallMilliseconds": 12144.9314,
+        "audioDurationSeconds": 6.337142857142857,
+        "rtf": 1.9164679846708745,
+        "workingSetBeforeBytes": 7856222208,
+        "peakWorkingSetBytes": 7868436480,
+        "phaseMilliseconds": null
+      },
+      {
+        "runIndex": 3,
+        "isCold": false,
+        "wallMilliseconds": 12041.8152,
+        "audioDurationSeconds": 6.337142857142857,
+        "rtf": 1.9001962669071233,
+        "workingSetBeforeBytes": 7865864192,
+        "peakWorkingSetBytes": 7873548288,
+        "phaseMilliseconds": null
+      }
+    ],
+    "summary": {
+      "warmSampleCount": 3,
+      "coldMs": 83992.9467,
+      "medianMs": 12144.9314,
+      "minMs": 12041.8152,
+      "maxMs": 12262.528,
+      "meanMs": 12149.758199999998,
+      "p50Ms": null,
+      "p95Ms": null,
+      "rtf": 1.9164679846708745,
+      "throughputAudioSecondsPerWallSecond": 0.5217932196095284,
+      "successCount": 4,
+      "errorCount": 0
+    }
+  },
+  "quality": {
+    "evalSetId": "cloud-poc-en-v1",
+    "referenceSha256": "0b874f70e02d26c9327522fe07a82289f9f20d15c4a0d42a29f88f8a768e42c8",
+    "wordErrorRate": 0,
+    "characterErrorRate": 0,
+    "chrF": null,
+    "segmentCount": 1,
+    "hasTimestamps": true,
+    "transcriptLengthChars": 83
+  }
+}
