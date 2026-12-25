@@ -288,6 +288,45 @@ public sealed class OnnxTranscriptEnginesTests
         Assert.True(resolution.UsesRetry);
     }
 
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_PrefersPlausibleFirstDecodeOverARunawayRetry()
+    {
+        string retried = string.Concat(Enumerable.Repeat("no ", 100)).Trim();
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop("no no no no no no", retried, 3d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Kept, resolution.Outcome);
+        Assert.Equal("no no no no no no", resolution.Text);
+        Assert.False(resolution.UsesRetry);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_KeepsTheDecodeThatHasASentence()
+    {
+        string retried = string.Concat(Enumerable.Repeat("no ", 200));
+        string initial = "Please bring the bag. " + retried;
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(initial, retried, 28d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Collapsed, resolution.Outcome);
+        Assert.StartsWith("Please bring the bag.", resolution.Text, StringComparison.Ordinal);
+        Assert.False(resolution.UsesRetry);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_AllowsMoreRepeatsInALongerChunk()
+    {
+        string text = string.Concat(Enumerable.Repeat("la ", 30)).Trim();
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, 28d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Kept, resolution.Outcome);
+        Assert.Equal(text, resolution.Text);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData(". . .")]

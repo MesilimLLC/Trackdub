@@ -37,7 +37,8 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
     private const double SmallModelBeamCount = 5d;
     private const int SingleWordLoopThreshold = 6;
     // Heuristics for telling spoken repetition from a decoder runaway; not tuned on real audio.
-    private const int MaxPlausibleLoopRepeats = 20;
+    private const double MinPlausibleLoopRepeatLimit = 20d;
+    private const double MaxPlausibleLoopRepeatsPerSecond = 2d;
     private const double MaxPlausibleSpeechUnitsPerSecond = 10d;
     private const int MinSpeechUnitsOutsideLoop = 3;
     private const int PhraseLoopMaxWords = 4;
@@ -262,7 +263,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         if (discardedLoopChunks > 0)
         {
             notes.Append(CultureInfo.InvariantCulture,
-                $" Discarded {discardedLoopChunks} chunk(s) that held only a runaway repetition loop.");
+                $" Discarded {discardedLoopChunks} chunk(s) that held little or nothing besides a runaway repetition loop.");
         }
 
         if (droppedDegenerateChunks > 0)
@@ -436,33 +437,67 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         string retriedText,
         double chunkDurationSeconds)
     {
-        bool usesRetry = !IsDegenerateTranscriptText(retriedText);
-        if (usesRetry && !HasSevereRepetitionLoop(retriedText))
+        bool hasRetry = !IsDegenerateTranscriptText(retriedText);
+        if (hasRetry && !HasSevereRepetitionLoop(retriedText))
         {
             return new RepetitionLoopResolution(retriedText, UsesRetry: true, RepetitionLoopOutcome.RetryAccepted);
         }
 
-        string candidate = usesRetry ? retriedText : initialText;
-        string collapsed = candidate;
-        int longestRepeats = 0;
+        if (hasRetry && IsPlausibleSpeech(retriedText, chunkDurationSeconds))
+        {
+            return new RepetitionLoopResolution(retriedText, UsesRetry: true, RepetitionLoopOutcome.Kept);
+        }
+
+        if (IsPlausibleSpeech(initialText, chunkDurationSeconds))
+        {
+            return new RepetitionLoopResolution(initialText, UsesRetry: false, RepetitionLoopOutcome.Kept);
+        }
+
+        if (hasRetry && TryShortenRunaway(retriedText, out string shortened))
+        {
+            return new RepetitionLoopResolution(shortened, UsesRetry: true, RepetitionLoopOutcome.Collapsed);
+        }
+
+        return TryShortenRunaway(initialText, out shortened)
+            ? new RepetitionLoopResolution(shortened, UsesRetry: false, RepetitionLoopOutcome.Collapsed)
+            : new RepetitionLoopResolution(string.Empty, hasRetry, RepetitionLoopOutcome.Discarded);
+    }
+
+    private static bool IsPlausibleSpeech(string text, double chunkDurationSeconds)
+    {
+        if (CountSpeechUnits(text) > MaxPlausibleSpeechUnitsPerSecond * chunkDurationSeconds)
+        {
+            return false;
+        }
+
+        double maxRepeats = Math.Max(
+            MinPlausibleLoopRepeatLimit,
+            MaxPlausibleLoopRepeatsPerSecond * chunkDurationSeconds);
+        while (TryFindRepetitionLoop(text, out RepetitionLoop loop))
+        {
+            if (loop.Repeats > maxRepeats)
+            {
+                return false;
+            }
+
+            text = text.Remove(loop.RemoveStart, loop.RemoveLength);
+        }
+
+        return true;
+    }
+
+    // False when the text holds too little besides the loops to be worth keeping.
+    private static bool TryShortenRunaway(string text, out string shortened)
+    {
         int keptLoopUnits = 0;
-        while (TryFindRepetitionLoop(collapsed, out RepetitionLoop loop))
+        while (TryFindRepetitionLoop(text, out RepetitionLoop loop))
         {
-            longestRepeats = Math.Max(longestRepeats, loop.Repeats);
             keptLoopUnits += loop.KeptUnits;
-            collapsed = collapsed.Remove(loop.RemoveStart, loop.RemoveLength);
+            text = text.Remove(loop.RemoveStart, loop.RemoveLength);
         }
 
-        bool plausible = longestRepeats <= MaxPlausibleLoopRepeats
-            && CountSpeechUnits(candidate) <= MaxPlausibleSpeechUnitsPerSecond * chunkDurationSeconds;
-        if (plausible)
-        {
-            return new RepetitionLoopResolution(candidate, usesRetry, RepetitionLoopOutcome.Kept);
-        }
-
-        return CountSpeechUnits(collapsed) - keptLoopUnits < MinSpeechUnitsOutsideLoop
-            ? new RepetitionLoopResolution(string.Empty, usesRetry, RepetitionLoopOutcome.Discarded)
-            : new RepetitionLoopResolution(collapsed, usesRetry, RepetitionLoopOutcome.Collapsed);
+        shortened = text;
+        return CountSpeechUnits(text) - keptLoopUnits >= MinSpeechUnitsOutsideLoop;
     }
 
     // RemoveStart/RemoveLength cover the repeats beyond the ones kept below the detection threshold.
