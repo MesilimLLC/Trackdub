@@ -35,8 +35,8 @@ Trackdub.OnnxRuntime.Dnnl.Native       RID native package + checksum provenance
 Global probe order when a stage allows multiple providers (`Milestone5PlanningPolicy.SupportedProvidersThisMilestone`, per `Runtime/Planning/README.md`):
 
 ```
-TensorRTRtx → Migraphx → OpenVinoCatalog → Qnn → VitisAi → TensorRt
-           → Cuda → OpenVino → DirectMl → Cpu
+TensorRTRtx → OpenVinoCatalog → Qnn → VitisAi → TensorRt
+           → Cuda → Migraphx → OpenVino → DirectMl → Cpu
 ```
 
 Individual stages override via `AllowedProvidersByEngineFamily` (e.g. Kokoro TTS stays CPU-only; `whisper-onnx` and `latentsync-diffusion` skip TensorRT families because those graphs cannot import). `Cuda` is the Linux path; on Windows the pin remaps to `TensorRTRtx`. CPU is the terminal fallback.

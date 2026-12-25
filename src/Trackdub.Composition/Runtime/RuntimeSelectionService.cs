@@ -104,8 +104,9 @@ public sealed class RuntimeSelectionService(
                     (hardware.GpuDescription?.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ?? false) &&
                     (hardware.OperatingSystem.Equals("linux", StringComparison.OrdinalIgnoreCase) ||
                      hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase)),
+                // A ready MIGraphX probe found an AMD GPU, which the description omits beside a named NVIDIA card.
                 ExecutionProviderKind.Migraphx =>
-                    hardware.GpuDescription?.Contains("AMD", StringComparison.OrdinalIgnoreCase) ?? false,
+                    a.IsAvailable || (hardware.GpuDescription?.Contains("AMD", StringComparison.OrdinalIgnoreCase) ?? false),
                 ExecutionProviderKind.AmdGpu =>
                     hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
                     AmdGpuProviderOrdering.IsAmdGpuHardware(hardware),

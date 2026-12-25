@@ -2037,13 +2037,22 @@ public sealed partial class RuntimePlannerTests
     [InlineData("windows", ExecutionProviderKind.DirectMl, ExecutionProviderKind.TensorRTRtx, true, ExecutionProviderKind.DirectMl, ExecutionProviderKind.DirectMl)]
     [InlineData("windows", ExecutionProviderKind.Qnn, ExecutionProviderKind.DirectMl, true, null, ExecutionProviderKind.Qnn)]
     [InlineData("linux", ExecutionProviderKind.Cuda, ExecutionProviderKind.TensorRTRtx, true, null, ExecutionProviderKind.Cuda)]
+    [InlineData("linux", ExecutionProviderKind.Cuda, ExecutionProviderKind.Migraphx, true, null, ExecutionProviderKind.Cuda)]
+    [InlineData("linux", ExecutionProviderKind.TensorRt, ExecutionProviderKind.Migraphx, true, null, ExecutionProviderKind.TensorRt)]
+    [InlineData("linux", ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.Migraphx, true, null, ExecutionProviderKind.TensorRTRtx)]
+    [InlineData("linux", ExecutionProviderKind.Migraphx, ExecutionProviderKind.Cpu, true, null, ExecutionProviderKind.Migraphx)]
+    [InlineData("linux", ExecutionProviderKind.Migraphx, ExecutionProviderKind.Cuda, true, ExecutionProviderKind.Migraphx, ExecutionProviderKind.Migraphx)]
+    [InlineData("linux", ExecutionProviderKind.TensorRt, ExecutionProviderKind.Migraphx, true, null, ExecutionProviderKind.TensorRt, "AMD Radeon Graphics")]
+    [InlineData("linux", ExecutionProviderKind.TensorRTRtx, ExecutionProviderKind.Migraphx, true, null, ExecutionProviderKind.TensorRTRtx, "AMD Radeon Graphics")]
+    [InlineData("linux", ExecutionProviderKind.Migraphx, ExecutionProviderKind.TensorRt, true, ExecutionProviderKind.Migraphx, ExecutionProviderKind.Migraphx, "AMD Radeon Graphics")]
     public async Task PlanAsync_CurrentBundledOverlapRescueSepformerCached_RanksProviders(
         string operatingSystem,
         ExecutionProviderKind first,
         ExecutionProviderKind second,
         bool secondAvailable,
         ExecutionProviderKind? preferred,
-        ExecutionProviderKind expected)
+        ExecutionProviderKind expected,
+        string? gpuDescription = null)
     {
         using var workspace = new RuntimePlannerTestWorkspace();
         BundledModelManifestRegistry registry = LoadBundledRegistry();
@@ -2066,7 +2075,7 @@ public sealed partial class RuntimePlannerTests
                 return new ExecutionProviderSmokeTestResult(true);
             },
             hardwareProvider: new FixedHardwareProfileProvider(
-                new HardwareProfile(operatingSystem, "x64", HasGpu: true)));
+                new HardwareProfile(operatingSystem, "x64", HasGpu: true, GpuDescription: gpuDescription)));
 
         StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(
             RuntimeStage.OverlapRescue,

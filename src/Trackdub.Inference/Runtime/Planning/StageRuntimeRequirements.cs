@@ -24,12 +24,13 @@ internal static class Milestone5PlanningPolicy
     [
         ExecutionProviderKind.TensorRTRtx,
         ExecutionProviderKind.AmdGpu,
-        ExecutionProviderKind.Migraphx,
         ExecutionProviderKind.OpenVinoCatalog,
         ExecutionProviderKind.Qnn,
         ExecutionProviderKind.VitisAi,
         ExecutionProviderKind.TensorRt,
         ExecutionProviderKind.Cuda,
+        // Behind the NVIDIA providers: beside an NVIDIA card, the AMD GPU may be only an integrated one.
+        ExecutionProviderKind.Migraphx,
         ExecutionProviderKind.OpenVino,
         ExecutionProviderKind.CoreMl,
         ExecutionProviderKind.DirectMl,
@@ -53,6 +54,17 @@ internal static class Milestone5PlanningPolicy
             ExecutionProviderKind.Migraphx => !isWindows,
             _ => true,
         };
+
+    /// <summary>
+    /// True when loading the pairing terminates the host process, which no smoke test can report.
+    /// Explicit pins do not bypass this. ORT GenAI 0.20.0 Whisper raises an access violation on
+    /// Windows native CUDA (docs/benchmarks/investigation-genai-cuda-windows-crash.md); Linux is
+    /// untested and the other GenAI families are not covered by that evidence.
+    /// </summary>
+    public static bool IsHostFatalPairing(string? engineFamily, ExecutionProviderKind provider, bool isWindows) =>
+        isWindows &&
+        provider is ExecutionProviderKind.Cuda &&
+        string.Equals(engineFamily, "whisper-genai", StringComparison.OrdinalIgnoreCase);
 }
 
 internal static class StageRuntimeRequirementsCatalog
@@ -92,11 +104,14 @@ internal static class StageRuntimeRequirementsCatalog
         [ExecutionProviderKind.DirectMl, .. providers.Where(static p => p != ExecutionProviderKind.DirectMl)];
 
     // Unlike PreferDirectMl this leaves every other provider where it was, so vendor routes and
-    // CUDA still outrank DirectML.
+    // CUDA still outrank DirectML. MIGraphX moves with the TensorRT providers to stay behind them.
     internal static IReadOnlyList<ExecutionProviderKind> TensorRtAfterDirectMl(
         IReadOnlyList<ExecutionProviderKind> providers)
     {
-        List<ExecutionProviderKind> ordered = [.. WithoutTensorRtFamilies(providers)];
+        static bool MovesBehindDirectMl(ExecutionProviderKind provider) => provider is
+            ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt or ExecutionProviderKind.Migraphx;
+
+        List<ExecutionProviderKind> ordered = [.. providers.Where(static p => !MovesBehindDirectMl(p))];
         int directMlIndex = ordered.IndexOf(ExecutionProviderKind.DirectMl);
         if (directMlIndex < 0)
         {
@@ -104,9 +119,7 @@ internal static class StageRuntimeRequirementsCatalog
                 $"{nameof(TensorRtAfterDirectMl)} requires {nameof(ExecutionProviderKind.DirectMl)} in the provider list.");
         }
 
-        ordered.InsertRange(
-            directMlIndex + 1,
-            providers.Where(static p => p is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.TensorRt));
+        ordered.InsertRange(directMlIndex + 1, providers.Where(MovesBehindDirectMl));
         return ordered;
     }
 
