@@ -85,6 +85,8 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_BDN_ONNX_MODEL", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BDN_WORKER_IPC_ECHO", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BENCHMARK_DEFAULTS_PATH", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_BENCHMARK_HOST_ID", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_BENCHMARK_RUN_ID", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BUILD_DATE", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BUILD_NUMBER", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_CACHE_ROOT", EnvironmentVariableExposure.EnvironmentOnly),
