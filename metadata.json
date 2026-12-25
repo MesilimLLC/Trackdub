@@ -3,7 +3,7 @@
   "checkpoint_id": "01MANFZE4172FWJ4XJYV0V3Z3C",
   "strategy": "manual-commit",
   "branch": "fix/identical-gpu-ep-binding",
-  "checkpoints_count": 1,
+  "checkpoints_count": 36,
   "files_touched": [
     "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.ProviderSelection.cs",
     "src/Trackdub.Inference.Onnx/Runtime/GpuAdapterAddress.cs",
@@ -17,18 +17,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 348,
+    "cache_creation_tokens": 1470498,
+    "cache_read_tokens": 53870427,
+    "output_tokens": 155359,
+    "api_call_count": 164
+  },
   "redaction": {
-    "replacements": 0,
+    "replacements": 1859,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 0,
+      "credential_value": 14,
       "credentialed_uri": 0,
-      "entropy": 0,
-      "key_context": 0,
+      "entropy": 2079,
+      "key_context": 31,
       "provider_token": 0,
       "shell_stdin": 0
     }
