@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Trackdub.Composition.Runtime;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx.Whisper;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Infrastructure.Persistence.Repositories;
 using Trackdub.Infrastructure.Settings;
@@ -70,20 +71,39 @@ public sealed class AsrModelEvidenceTests
     [Fact]
     public void Current_genai_figures_follow_the_decoding_the_engine_ships()
     {
-        string engine = File.ReadAllText(Path.Join(
-            FindRepoRoot(), "src", "Trackdub.Inference.Onnx", "Whisper", "WhisperGenAiAudioTranscriptionEngine.cs"));
-        bool beamSearchForEveryModel = engine.Contains("GenAiBeamCount = 5d", StringComparison.Ordinal);
-        bool hasPerModelOverrides = engine.Contains("ResolveSearchOverrides", StringComparison.Ordinal);
-
         foreach ((string modelId, ModelEvidence evidence) in AllEvidence())
         {
-            string shipped = beamSearchForEveryModel
-                || (hasPerModelOverrides && engine.Contains($"\"{modelId}\"", StringComparison.Ordinal))
-                    ? "beam5-penalty1.2"
-                    : "model-config";
+            string shipped = WhisperGenAiAudioTranscriptionEngine.ResolveSearchOverrides(modelId) is null
+                ? "model-config"
+                : "beam5-penalty1.2";
             Assert.All(
                 evidence.Runs,
                 run => Assert.Equal(run.DecodingProfile is null || run.DecodingProfile == shipped, run.IsCurrentDecoding));
+        }
+    }
+
+    [Fact]
+    public void Every_genai_size_has_current_figures_with_warm_runs_for_all_three_clips()
+    {
+        foreach ((string modelId, string engineFamily) in WhisperModels.Where(static m => m.EngineFamily == "whisper-genai"))
+        {
+            ModelBenchmarkRun[] current = Find(modelId, engineFamily).Runs
+                .Where(static run => run.IsCurrentDecoding)
+                .ToArray();
+
+            Assert.Equal(["en-6s", "es-101s", "es-24s"], current.Select(static run => run.Clip).Order(StringComparer.Ordinal));
+            Assert.All(current, static run => Assert.Equal(3, run.WarmRunCount));
+        }
+    }
+
+    [Fact]
+    public void A_later_run_replaces_the_earlier_one_for_the_same_clip_and_decoding()
+    {
+        foreach ((_, ModelEvidence evidence) in AllEvidence())
+        {
+            Assert.Equal(
+                evidence.Runs.Count,
+                evidence.Runs.Select(static run => (run.Clip, run.DecodingProfile, run.Provider)).Distinct().Count());
         }
     }
 

@@ -3,9 +3,9 @@
   "currentDecoding": {
     "openai/whisper-tiny": "beam5-penalty1.2",
     "openai/whisper-base": "beam5-penalty1.2",
-    "openai/whisper-small": "beam5-penalty1.2",
-    "openai/whisper-medium": "beam5-penalty1.2",
-    "openai/whisper-large-v3": "beam5-penalty1.2"
+    "openai/whisper-small": "model-config",
+    "openai/whisper-medium": "model-config",
+    "openai/whisper-large-v3": "model-config"
   },
   "runs": [
     {
@@ -114,11 +114,11 @@
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.0625,
       "characterErrorRate": 0.0375,
-      "coldMilliseconds": 6579.3535,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 1301970944,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-base-genai-en-source.json"
+      "coldMilliseconds": 13226.3763,
+      "warmMedianMilliseconds": 1831.3821,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 1672278016,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-en.json"
     },
     {
       "modelId": "openai/whisper-base",
@@ -130,11 +130,11 @@
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.2828282828282828,
       "characterErrorRate": 0.1228486646884273,
-      "coldMilliseconds": 27572.4029,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 1744453632,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-base-genai-es-cosmonaut.json"
+      "coldMilliseconds": 13872.8348,
+      "warmMedianMilliseconds": 12904.1124,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 1828548608,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-es-cosmonaut.json"
     },
     {
       "modelId": "openai/whisper-base",
@@ -146,11 +146,11 @@
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.2894736842105263,
       "characterErrorRate": 0.09195402298850575,
-      "coldMilliseconds": 8342.7486,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 1380368384,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-base-genai-es-multispeaker.json"
+      "coldMilliseconds": 4438.7029,
+      "warmMedianMilliseconds": 3487.0276,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 1767518208,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-es-multispeaker.json"
     },
     {
       "modelId": "openai/whisper-base",
@@ -258,11 +258,11 @@
       "decodingProfile": "model-config",
       "wordErrorRate": 0,
       "characterErrorRate": 0,
-      "coldMilliseconds": 146888.3153,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 7205523456,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-large-v3-genai-en-source.json"
+      "coldMilliseconds": 181233.4085,
+      "warmMedianMilliseconds": 8573.0341,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 7412736000,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-en.json"
     },
     {
       "modelId": "openai/whisper-large-v3",
@@ -274,11 +274,11 @@
       "decodingProfile": "model-config",
       "wordErrorRate": 0.05387205387205387,
       "characterErrorRate": 0.02195845697329377,
-      "coldMilliseconds": 225360.3765,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 7474925568,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-large-v3-genai-es-cosmonaut.json"
+      "coldMilliseconds": 84221.1699,
+      "warmMedianMilliseconds": 75098.7573,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 7574024192,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-es-cosmonaut.json"
     },
     {
       "modelId": "openai/whisper-large-v3",
@@ -290,11 +290,11 @@
       "decodingProfile": "model-config",
       "wordErrorRate": 0.013157894736842105,
       "characterErrorRate": 0.004597701149425287,
-      "coldMilliseconds": 86543.1055,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 7260459008,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-large-v3-genai-es-multispeaker.json"
+      "coldMilliseconds": 53968.9954,
+      "warmMedianMilliseconds": 19715.45,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 7521656832,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-es-multispeaker.json"
     },
     {
       "modelId": "openai/whisper-medium",
@@ -354,11 +354,11 @@
       "decodingProfile": "model-config",
       "wordErrorRate": 0,
       "characterErrorRate": 0,
-      "coldMilliseconds": 29951.4214,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 3783655424,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-medium-genai-en-source.json"
+      "coldMilliseconds": 105690.708,
+      "warmMedianMilliseconds": 4690.1237,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 3879907328,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-en.json"
     },
     {
       "modelId": "openai/whisper-medium",
@@ -370,11 +370,11 @@
       "decodingProfile": "model-config",
       "wordErrorRate": 0.04040404040404041,
       "characterErrorRate": 0.018397626112759646,
-      "coldMilliseconds": 111596.129,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 3896360960,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-medium-genai-es-cosmonaut.json"
+      "coldMilliseconds": 44761.1207,
+      "warmMedianMilliseconds": 40239.9726,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 3970113536,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-es-cosmonaut.json"
     },
     {
       "modelId": "openai/whisper-medium",
@@ -386,11 +386,11 @@
       "decodingProfile": "model-config",
       "wordErrorRate": 0.013157894736842105,
       "characterErrorRate": 0.011494252873563218,
-      "coldMilliseconds": 50672.3987,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 3824947200,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-medium-genai-es-multispeaker.json"
+      "coldMilliseconds": 14671.8313,
+      "warmMedianMilliseconds": 11237.6614,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 3914727424,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-es-multispeaker.json"
     },
     {
       "modelId": "openai/whisper-small",
@@ -450,11 +450,11 @@
       "decodingProfile": "model-config",
       "wordErrorRate": 0,
       "characterErrorRate": 0,
-      "coldMilliseconds": 76669.9298,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 1506848768,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-small-genai-en-source.json"
+      "coldMilliseconds": 33107.4617,
+      "warmMedianMilliseconds": 1700.7537,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 1535123456,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-en.json"
     },
     {
       "modelId": "openai/whisper-small",
@@ -466,11 +466,11 @@
       "decodingProfile": "model-config",
       "wordErrorRate": 0.08417508417508418,
       "characterErrorRate": 0.032640949554896145,
-      "coldMilliseconds": 31028.781,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 1515634688,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-small-genai-es-cosmonaut.json"
+      "coldMilliseconds": 16283.5326,
+      "warmMedianMilliseconds": 14384.8817,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 1601904640,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-es-cosmonaut.json"
     },
     {
       "modelId": "openai/whisper-small",
@@ -482,11 +482,11 @@
       "decodingProfile": "model-config",
       "wordErrorRate": 0.05263157894736842,
       "characterErrorRate": 0.01839080459770115,
-      "coldMilliseconds": 6389.7916,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 1497505792,
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-small-genai-es-multispeaker.json"
+      "coldMilliseconds": 5364.4177,
+      "warmMedianMilliseconds": 3880.2522,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 1544859648,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-es-multispeaker.json"
     },
     {
       "modelId": "openai/whisper-tiny",
@@ -498,11 +498,11 @@
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.0625,
       "characterErrorRate": 0.0125,
-      "coldMilliseconds": 3208.7135,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 885604352,
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-tiny-genai.json"
+      "coldMilliseconds": 1719.4734,
+      "warmMedianMilliseconds": 1013.858,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 961085440,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-en.json"
     },
     {
       "modelId": "openai/whisper-tiny",
@@ -514,11 +514,11 @@
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.4006734006734007,
       "characterErrorRate": 0.18397626112759644,
-      "coldMilliseconds": 9663.862,
-      "warmMedianMilliseconds": 8166.0189,
+      "coldMilliseconds": 7893.523,
+      "warmMedianMilliseconds": 6835.9476,
       "warmRunCount": 3,
-      "peakWorkingSetBytes": 1058033664,
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t3-cosmonaut-es-whisper-tiny-genai.json"
+      "peakWorkingSetBytes": 1077567488,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-es-cosmonaut.json"
     },
     {
       "modelId": "openai/whisper-tiny",
@@ -530,11 +530,11 @@
       "decodingProfile": "beam5-penalty1.2",
       "wordErrorRate": 0.35526315789473684,
       "characterErrorRate": 0.13793103448275862,
-      "coldMilliseconds": 2963.9588,
-      "warmMedianMilliseconds": 2658.3904,
+      "coldMilliseconds": 2720.8527,
+      "warmMedianMilliseconds": 1911.3201,
       "warmRunCount": 3,
-      "peakWorkingSetBytes": 998141952,
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t2-multispeaker-es-whisper-tiny-genai.json"
+      "peakWorkingSetBytes": 1020735488,
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-es-multispeaker.json"
     },
     {
       "modelId": "openai/whisper-tiny",
@@ -599,7 +599,7 @@
       "provider": "Cpu",
       "status": "Passed",
       "detail": "3 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-medium-onnx.json",
+      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t3-cosmonaut-es-whisper-medium-onnx.json",
       "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
@@ -607,7 +607,7 @@
       "provider": "Cuda",
       "status": "Passed",
       "detail": "3 of 3 benchmark runs passed. Native CUDA is off by default on Windows.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t1-source-en-whisper-medium-onnx.json",
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t3-cosmonaut-es-whisper-medium-onnx.json",
       "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
@@ -623,7 +623,7 @@
       "provider": "TensorRTRtx",
       "status": "Passed",
       "detail": "3 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/trtrtx-t1-source-en-whisper-medium-onnx.json",
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/trtrtx-t3-cosmonaut-es-whisper-medium-onnx.json",
       "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
@@ -647,7 +647,7 @@
       "provider": "Cpu",
       "status": "Passed",
       "detail": "4 of 4 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/docker-whisper-tiny-onnx.json",
+      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t3-cosmonaut-es-whisper-tiny-onnx.json",
       "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
@@ -655,7 +655,7 @@
       "provider": "Cuda",
       "status": "Passed",
       "detail": "3 of 3 benchmark runs passed. Native CUDA is off by default on Windows.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t1-source-en-whisper-tiny-onnx.json",
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t3-cosmonaut-es-whisper-tiny-onnx.json",
       "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
@@ -663,7 +663,7 @@
       "provider": "DirectMl",
       "status": "Passed",
       "detail": "3 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/dml-t1-source-en-whisper-tiny-onnx.json",
+      "source": "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/dml-t3-cosmonaut-es-whisper-tiny-onnx.json",
       "hardware": "NVIDIA GeForce RTX 5070"
     },
     {
@@ -678,24 +678,24 @@
       "modelId": "openai/whisper-base",
       "provider": "Cpu",
       "status": "Passed",
-      "detail": "6 of 6 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-base-genai-en-source.json",
+      "detail": "9 of 9 benchmark runs passed.",
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-es-multispeaker.json",
       "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "openai/whisper-large-v3",
       "provider": "Cpu",
       "status": "Passed",
-      "detail": "6 of 6 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-large-v3-genai-en-source.json",
+      "detail": "9 of 9 benchmark runs passed.",
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-es-multispeaker.json",
       "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "openai/whisper-medium",
       "provider": "Cpu",
       "status": "Passed",
-      "detail": "6 of 6 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-medium-genai.json",
+      "detail": "9 of 9 benchmark runs passed.",
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-es-multispeaker.json",
       "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
@@ -710,16 +710,16 @@
       "modelId": "openai/whisper-small",
       "provider": "Cpu",
       "status": "Passed",
-      "detail": "6 of 6 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-small-genai-en-source.json",
+      "detail": "9 of 9 benchmark runs passed.",
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-es-multispeaker.json",
       "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
       "modelId": "openai/whisper-tiny",
       "provider": "Cpu",
       "status": "Passed",
-      "detail": "7 of 7 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/docker-whisper-tiny-genai.json",
+      "detail": "10 of 10 benchmark runs passed.",
+      "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-es-multispeaker.json",
       "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {

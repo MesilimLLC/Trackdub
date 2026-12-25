@@ -11,17 +11,22 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "src/Trackdub.Inference/Runtime/ModelManifest/asr-model-evidence.json"
 EVIDENCE = ROOT / "docs/benchmarks/evidence"
+# Oldest first: a later run of the same model, clip and decoding replaces an earlier one.
 REPORT_DIRS = [
     EVIDENCE / "portable-cpu-2026-12-24/raw",
     EVIDENCE / "rtx5070-2026-12-24/raw",
     EVIDENCE / "whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw",
     EVIDENCE / "whisper-genai-decoding-2026-12-24/model-config/raw",
+    EVIDENCE / "whisper-genai-cpu-2026-12-25/raw",
 ]
 
-# The decoding the shipped engine uses for each model. Core PR 857 (as of 4830eee7) moves Small, Medium and
-# Large-v3 to "model-config" and keeps "beam5-penalty1.2" for Tiny and Base.
+# The decoding the shipped engine uses for each model.
 CURRENT_DECODING = {
-    f"openai/whisper-{size}": "beam5-penalty1.2" for size in ("tiny", "base", "small", "medium", "large-v3")
+    "openai/whisper-tiny": "beam5-penalty1.2",
+    "openai/whisper-base": "beam5-penalty1.2",
+    "openai/whisper-small": "model-config",
+    "openai/whisper-medium": "model-config",
+    "openai/whisper-large-v3": "model-config",
 }
 
 CLIPS = {
@@ -115,7 +120,7 @@ def benchmark_run(path, report):
 
 
 def main():
-    runs = []
+    runs = {}
     outcomes = defaultdict(list)
     for path, report in load_reports():
         requested = report["hardwareRuntime"]["requestedProvider"]
@@ -132,7 +137,8 @@ def main():
         })
         # Docker reports ran in a Linux container, so their timings are not comparable with the host runs.
         if passed and requested == "cpu" and not path.name.startswith("docker-"):
-            runs.append(benchmark_run(path, report))
+            run = benchmark_run(path, report)
+            runs[(run["modelId"], run["clip"], run["decodingProfile"] or "")] = run
 
     providers = []
     for (model_id, provider), results in sorted(outcomes.items()):
@@ -144,11 +150,11 @@ def main():
         if provider == "Cuda" and passes:
             notes.append(CUDA_POLICY_NOTE)
         # Cite a failing report when there is one, so the claim can be checked against it.
-        cited = (failures or results)[0]
+        cited = failures[0] if failures else results[-1]
         providers.append((model_id, provider, status, " ".join(notes), cited["source"], cited["hardware"]))
     providers.extend(CURATED_PROVIDERS)
 
-    runs.sort(key=lambda r: (r["modelId"], r["decodingProfile"] or "", r["clip"]))
+    runs = sorted(runs.values(), key=lambda r: (r["modelId"], r["decodingProfile"] or "", r["clip"]))
     document = {
         "schemaVersion": 1,
         "currentDecoding": CURRENT_DECODING,
