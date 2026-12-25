@@ -1,0 +1,39 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MANKSPZ2K0DDVHFTH1TX5S8W",
+  "session_id": "972624b8-c72b-4c21-8fc7-04562850b954",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-25T03:27:06.8707068Z",
+  "branch": "feat/genai-respect-model-decoding-defaults",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "d2e117705234",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 65,
+    "cache_creation_tokens": 328854,
+    "cache_read_tokens": 9588854,
+    "output_tokens": 36831,
+    "api_call_count": 29
+  },
+  "redaction": {
+    "replacements": 44,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 149,
+      "key_context": 2,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  }
+}
