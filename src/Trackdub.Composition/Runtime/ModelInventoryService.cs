@@ -130,7 +130,8 @@ public sealed class ModelInventoryService(
             OptimizationAvailability: optimizationAvailability,
             OptimizedVariants: BuildOptimizedVariants(cacheRecord),
             Aliases: manifest.Aliases,
-            LanguagePairs: BuildLanguagePairs(manifest));
+            LanguagePairs: BuildLanguagePairs(manifest),
+            Evidence: BundledModelEvidence.Find(manifest.ModelId, manifest.EngineFamily));
     }
 
     private static IReadOnlyList<Trackdub.Domain.ModelLanguagePair> BuildLanguagePairs(BundledModelManifestEntry manifest)

@@ -206,7 +206,8 @@ public sealed record ModelInventoryEntry(
     IReadOnlyList<ModelOptimizedVariantInfo>? OptimizedVariants = null,
     IReadOnlyList<string>? Aliases = null,
     IReadOnlyList<ModelLanguagePair>? LanguagePairs = null,
-    bool RiskAccepted = false)
+    bool RiskAccepted = false,
+    ModelEvidence? Evidence = null)
 {
     // RiskAccepted is only set from a manifest that passed the loader's eligibility checks (ModelRiskAcceptanceReader).
     public bool CommercialClearance => CommercialUseVerified || RiskAccepted;
