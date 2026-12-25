@@ -109,6 +109,42 @@ public sealed class MigraphxProviderOrderingTests
         Assert.True(MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu(profile));
     }
 
+    [Theory]
+    [InlineData("AMD")]
+    [InlineData("AMD Radeon RX 7900 XTX")]
+    [InlineData("Radeon RX 7900 XTX")]
+    [InlineData("ATI")]
+    [InlineData("ATI FirePro V4900")]
+    [InlineData("ATI Technologies Inc.")]
+    [InlineData("ati technologies inc.")]
+    public void LooksLikeAmdGpu_AcceptsAmdRadeonAndAtiNames(string name) =>
+        Assert.True(MigraphxProviderOrdering.LooksLikeAmdGpu(name));
+
+    [Theory]
+    [InlineData("NVIDIA Corporation")]
+    [InlineData("Intel Corporation")]
+    [InlineData("NVIDIA RTX 6000 Ada Generation")]
+    [InlineData("NVIDIA RTX PRO 6000 Blackwell Workstation Edition")]
+    public void LooksLikeAmdGpu_IgnoresAtiInsideAnotherWord(string name) =>
+        Assert.False(MigraphxProviderOrdering.LooksLikeAmdGpu(name));
+
+    [Fact]
+    public void AmdDetection_RejectsAnEnumeratedNvidiaCardNamedGeneration()
+    {
+        var profile = new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "NVIDIA RTX 6000 Ada Generation")
+        {
+            Devices =
+            [
+                new DeviceEntry(
+                    DeviceKind.DiscreteGpu, 0, "NVIDIA RTX 6000 Ada Generation", "NVIDIA", 49140, SharedMemoryMb: 0,
+                    [ExecutionProviderKind.DirectMl]),
+            ],
+        };
+
+        Assert.False(MigraphxProviderOrdering.ShouldPreferMigraphxOnAmdGpu(profile));
+        Assert.False(AmdGpuProviderOrdering.IsAmdGpuHardware(profile));
+    }
+
     [Fact]
     public void ApplyAmdGpuFirst_MovesAmdGpuBeforeDirectMl_OnWindowsAmd()
     {
