@@ -99,6 +99,7 @@ public sealed class PlannedEpDeviceSelectionTests
     public void RequestWithoutLuidOrIndexNamesNoAdapter() =>
         Assert.Null(OnnxExecutionSessionFactory.PlannedAdapterOf(Request()));
 
+    // Runs on every OS against the fake reader; the platform attribute only satisfies CA1416.
     [Theory]
     [SupportedOSPlatform("linux")]
     [InlineData(0, 0x10deu, 0x2684u, "0000:01:00.0")]
