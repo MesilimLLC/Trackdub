@@ -21,6 +21,8 @@
       "coldMilliseconds": 83992.9467,
       "warmMedianMilliseconds": 12144.9314,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 12041.8152,
+      "warmMaxMilliseconds": 12262.528,
       "peakWorkingSetBytes": 7873548288,
       "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-medium-onnx-en.json"
     },
@@ -37,6 +39,8 @@
       "coldMilliseconds": 332258.1141,
       "warmMedianMilliseconds": 288463.3771,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 272287.3796,
+      "warmMaxMilliseconds": 360030.69,
       "peakWorkingSetBytes": 8342327296,
       "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-medium-onnx-es-cosmonaut.json"
     },
@@ -53,6 +57,8 @@
       "coldMilliseconds": 85671.7433,
       "warmMedianMilliseconds": 76361.3925,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 75623.2346,
+      "warmMaxMilliseconds": 85764.4496,
       "peakWorkingSetBytes": 8238370816,
       "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-medium-onnx-es-multispeaker.json"
     },
@@ -69,6 +75,8 @@
       "coldMilliseconds": 6092.5641,
       "warmMedianMilliseconds": 869.0803,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 698.1842,
+      "warmMaxMilliseconds": 1017.2418,
       "peakWorkingSetBytes": 716705792,
       "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-tiny-onnx-en.json"
     },
@@ -85,6 +93,8 @@
       "coldMilliseconds": 17647.3062,
       "warmMedianMilliseconds": 24664.0589,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 16232.9161,
+      "warmMaxMilliseconds": 30806.3323,
       "peakWorkingSetBytes": 835416064,
       "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-tiny-onnx-es-cosmonaut.json"
     },
@@ -101,6 +111,8 @@
       "coldMilliseconds": 6333.4949,
       "warmMedianMilliseconds": 3423.0155,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 3419.243,
+      "warmMaxMilliseconds": 3651.931,
       "peakWorkingSetBytes": 785788928,
       "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-tiny-onnx-es-multispeaker.json"
     },
@@ -117,6 +129,8 @@
       "coldMilliseconds": 13226.3763,
       "warmMedianMilliseconds": 1831.3821,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 1782.6159,
+      "warmMaxMilliseconds": 1933.7598,
       "peakWorkingSetBytes": 1672278016,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-en.json"
     },
@@ -133,6 +147,8 @@
       "coldMilliseconds": 13872.8348,
       "warmMedianMilliseconds": 12904.1124,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 12801.9412,
+      "warmMaxMilliseconds": 13071.2698,
       "peakWorkingSetBytes": 1828548608,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-es-cosmonaut.json"
     },
@@ -149,6 +165,8 @@
       "coldMilliseconds": 4438.7029,
       "warmMedianMilliseconds": 3487.0276,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 3382.3171,
+      "warmMaxMilliseconds": 3501.7743,
       "peakWorkingSetBytes": 1767518208,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-es-multispeaker.json"
     },
@@ -165,6 +183,8 @@
       "coldMilliseconds": 17920.3038,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 609169408,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-base-genai-en-source.json"
     },
@@ -181,6 +201,8 @@
       "coldMilliseconds": 8739.4706,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 636092416,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-base-genai-es-cosmonaut.json"
     },
@@ -197,6 +219,8 @@
       "coldMilliseconds": 3157.113,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 611061760,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-base-genai-es-multispeaker.json"
     },
@@ -213,6 +237,8 @@
       "coldMilliseconds": 113019.908,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 11120586752,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-large-v3-genai-en-source.json"
     },
@@ -229,6 +255,8 @@
       "coldMilliseconds": 467147.3171,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 11486302208,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-large-v3-genai-es-cosmonaut.json"
     },
@@ -245,6 +273,8 @@
       "coldMilliseconds": 166262.9686,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 11419602944,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-large-v3-genai-es-multispeaker.json"
     },
@@ -261,6 +291,8 @@
       "coldMilliseconds": 181233.4085,
       "warmMedianMilliseconds": 8573.0341,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 8412.14,
+      "warmMaxMilliseconds": 8718.9178,
       "peakWorkingSetBytes": 7412736000,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-en.json"
     },
@@ -277,6 +309,8 @@
       "coldMilliseconds": 84221.1699,
       "warmMedianMilliseconds": 75098.7573,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 74763.1138,
+      "warmMaxMilliseconds": 76710.3392,
       "peakWorkingSetBytes": 7574024192,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-es-cosmonaut.json"
     },
@@ -293,6 +327,8 @@
       "coldMilliseconds": 53968.9954,
       "warmMedianMilliseconds": 19715.45,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 19697.1204,
+      "warmMaxMilliseconds": 20328.083,
       "peakWorkingSetBytes": 7521656832,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-es-multispeaker.json"
     },
@@ -309,6 +345,8 @@
       "coldMilliseconds": 49616.1111,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 6039535616,
       "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-medium-genai.json"
     },
@@ -325,6 +363,8 @@
       "coldMilliseconds": 133389.7582,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 7023902720,
       "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t3-cosmonaut-es-whisper-medium-genai.json"
     },
@@ -341,6 +381,8 @@
       "coldMilliseconds": 44898.9139,
       "warmMedianMilliseconds": 31456.8039,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 31329.8929,
+      "warmMaxMilliseconds": 31913.6978,
       "peakWorkingSetBytes": 7032705024,
       "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t2-multispeaker-es-whisper-medium-genai.json"
     },
@@ -357,6 +399,8 @@
       "coldMilliseconds": 105690.708,
       "warmMedianMilliseconds": 4690.1237,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 4596.7653,
+      "warmMaxMilliseconds": 4721.6268,
       "peakWorkingSetBytes": 3879907328,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-en.json"
     },
@@ -373,6 +417,8 @@
       "coldMilliseconds": 44761.1207,
       "warmMedianMilliseconds": 40239.9726,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 40119.5383,
+      "warmMaxMilliseconds": 40379.2308,
       "peakWorkingSetBytes": 3970113536,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-es-cosmonaut.json"
     },
@@ -389,6 +435,8 @@
       "coldMilliseconds": 14671.8313,
       "warmMedianMilliseconds": 11237.6614,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 11099.1563,
+      "warmMaxMilliseconds": 11282.9734,
       "peakWorkingSetBytes": 3914727424,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-es-multispeaker.json"
     },
@@ -405,6 +453,8 @@
       "coldMilliseconds": 18066.693,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 2683547648,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-small-genai-en-source.json"
     },
@@ -421,6 +471,8 @@
       "coldMilliseconds": 92571.8876,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 2934685696,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-small-genai-es-cosmonaut.json"
     },
@@ -437,6 +489,8 @@
       "coldMilliseconds": 26225.0966,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 2788081664,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw/whisper-small-genai-es-multispeaker.json"
     },
@@ -453,6 +507,8 @@
       "coldMilliseconds": 33107.4617,
       "warmMedianMilliseconds": 1700.7537,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 1674.5714,
+      "warmMaxMilliseconds": 1835.2794,
       "peakWorkingSetBytes": 1535123456,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-en.json"
     },
@@ -469,6 +525,8 @@
       "coldMilliseconds": 16283.5326,
       "warmMedianMilliseconds": 14384.8817,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 14349.1421,
+      "warmMaxMilliseconds": 14408.5256,
       "peakWorkingSetBytes": 1601904640,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-es-cosmonaut.json"
     },
@@ -485,6 +543,8 @@
       "coldMilliseconds": 5364.4177,
       "warmMedianMilliseconds": 3880.2522,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 3875.4402,
+      "warmMaxMilliseconds": 3993.5674,
       "peakWorkingSetBytes": 1544859648,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-es-multispeaker.json"
     },
@@ -501,6 +561,8 @@
       "coldMilliseconds": 1719.4734,
       "warmMedianMilliseconds": 1013.858,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 997.3621,
+      "warmMaxMilliseconds": 1114.2696,
       "peakWorkingSetBytes": 961085440,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-en.json"
     },
@@ -517,6 +579,8 @@
       "coldMilliseconds": 7893.523,
       "warmMedianMilliseconds": 6835.9476,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 6766.4977,
+      "warmMaxMilliseconds": 6868.1683,
       "peakWorkingSetBytes": 1077567488,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-es-cosmonaut.json"
     },
@@ -533,6 +597,8 @@
       "coldMilliseconds": 2720.8527,
       "warmMedianMilliseconds": 1911.3201,
       "warmRunCount": 3,
+      "warmMinMilliseconds": 1849.4352,
+      "warmMaxMilliseconds": 2016.1489,
       "peakWorkingSetBytes": 1020735488,
       "source": "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-es-multispeaker.json"
     },
@@ -549,6 +615,8 @@
       "coldMilliseconds": 2753.805,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 443883520,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-tiny-genai-en-source.json"
     },
@@ -565,6 +633,8 @@
       "coldMilliseconds": 5975.6536,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 455438336,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-tiny-genai-es-cosmonaut.json"
     },
@@ -581,6 +651,8 @@
       "coldMilliseconds": 1690.2013,
       "warmMedianMilliseconds": null,
       "warmRunCount": 0,
+      "warmMinMilliseconds": null,
+      "warmMaxMilliseconds": null,
       "peakWorkingSetBytes": 444985344,
       "source": "docs/benchmarks/evidence/whisper-genai-decoding-2026-12-24/model-config/raw/whisper-tiny-genai-es-multispeaker.json"
     }

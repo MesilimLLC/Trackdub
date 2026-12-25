@@ -31,6 +31,8 @@ public sealed record ModelBenchmarkRun(
     double ColdMilliseconds,
     double? WarmMedianMilliseconds,
     int WarmRunCount,
+    double? WarmMinMilliseconds,
+    double? WarmMaxMilliseconds,
     long PeakWorkingSetBytes,
     string Source);
 

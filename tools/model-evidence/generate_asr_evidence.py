@@ -135,6 +135,8 @@ def benchmark_run(path, report):
         "coldMilliseconds": summary["coldMs"],
         "warmMedianMilliseconds": summary.get("medianMs") if warm_runs else None,
         "warmRunCount": warm_runs,
+        "warmMinMilliseconds": summary.get("minMs") if warm_runs else None,
+        "warmMaxMilliseconds": summary.get("maxMs") if warm_runs else None,
         "peakWorkingSetBytes": report["memory"]["peakWorkingSetBytes"],
         "source": path.relative_to(ROOT).as_posix(),
     }

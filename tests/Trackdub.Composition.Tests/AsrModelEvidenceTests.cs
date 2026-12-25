@@ -49,6 +49,8 @@ public sealed class AsrModelEvidenceTests
                 Assert.Equal(summary.GetProperty("coldMs").GetDouble(), run.ColdMilliseconds);
                 Assert.Equal(warmRuns, run.WarmRunCount);
                 Assert.Equal(warmRuns > 0 ? NullableDouble(summary, "medianMs") : null, run.WarmMedianMilliseconds);
+                Assert.Equal(warmRuns > 0 ? NullableDouble(summary, "minMs") : null, run.WarmMinMilliseconds);
+                Assert.Equal(warmRuns > 0 ? NullableDouble(summary, "maxMs") : null, run.WarmMaxMilliseconds);
                 Assert.Equal(root.GetProperty("memory").GetProperty("peakWorkingSetBytes").GetInt64(), run.PeakWorkingSetBytes);
                 JsonElement fixture = root.GetProperty("fixtureIdentity");
                 Assert.Equal(fixture.GetProperty("sourceLanguage").GetString(), run.Language);

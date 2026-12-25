@@ -11,7 +11,8 @@ Ryzen 7 5700X3D, Windows 11, built in Release for `net11.0` from core commit `9d
 Clips are the English 6 s clip and the Spanish video (24.5 s excerpt and the full 101 s), identified by the
 `sha256` in each report.
 
-- No report records a repetition-loop retry, or a shortened or discarded chunk.
+- No report records a repetition-loop retry, or a shortened or discarded chunk, so the later change to
+  that handling (`a04e8d82`) was not exercised.
 - Within a set of three, the slowest warm run is at most 12% longer than the fastest (Tiny, English clip:
   1.00 s to 1.11 s). Cold times include the first load of the model and are longer, up to 181 s for Large-v3;
   do not quote them as transcription speed.

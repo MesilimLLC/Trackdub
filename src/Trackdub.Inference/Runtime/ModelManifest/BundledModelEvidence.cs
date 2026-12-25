@@ -107,6 +107,8 @@ public static class BundledModelEvidence
             ColdMilliseconds: element.GetProperty("coldMilliseconds").GetDouble(),
             WarmMedianMilliseconds: ReadNullableDouble(element, "warmMedianMilliseconds"),
             WarmRunCount: element.GetProperty("warmRunCount").GetInt32(),
+            WarmMinMilliseconds: ReadNullableDouble(element, "warmMinMilliseconds"),
+            WarmMaxMilliseconds: ReadNullableDouble(element, "warmMaxMilliseconds"),
             PeakWorkingSetBytes: element.GetProperty("peakWorkingSetBytes").GetInt64(),
             Source: element.GetProperty("source").GetString()!);
     }
