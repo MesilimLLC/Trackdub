@@ -35,7 +35,23 @@ CLIPS = {
     "eab94c9029": "es-101s",
 }
 
-PROVIDERS = {"cpu": "Cpu", "cuda": "Cuda", "directml": "DirectMl", "trt-rtx": "TensorRTRtx"}
+# Reports keep --provider as typed, so this follows every alias in ExecutionProviderTokens.
+PROVIDERS = {
+    "cpu": "Cpu",
+    "dnnl": "Dnnl", "onednn": "Dnnl", "onnxruntime-dnnl": "Dnnl",
+    "dml": "DirectMl", "directml": "DirectMl",
+    "cuda": "Cuda",
+    "tensorrt": "TensorRt",
+    "trt-rtx": "TensorRTRtx", "tensorrt-rtx": "TensorRTRtx",
+    "migraphx": "Migraphx", "rocm": "Migraphx",
+    "openvino": "OpenVino",
+    "openvino-catalog": "OpenVinoCatalog",
+    "qnn": "Qnn",
+    "amdgpu": "AmdGpu",
+    "vitisai": "VitisAi",
+    "coreml": "CoreMl",
+    "vulkan": "Vulkan",
+}
 
 # Refusals by app policy say nothing about whether the hardware can run the model.
 POLICY_REFUSALS = ("is not allowed for", "host policy disabled", "admission budget")
@@ -128,7 +144,9 @@ def main():
         passed = report["outcome"] == "Pass"
         if not passed and any(text in (report.get("failureReason") or "") for text in POLICY_REFUSALS):
             continue
-        provider = PROVIDERS[requested]
+        provider = PROVIDERS.get(requested.strip().lower())
+        if provider is None:
+            raise ValueError(f"Unknown provider '{requested}' in {path.relative_to(ROOT).as_posix()}.")
         outcomes[(model_id, provider)].append({
             "passed": passed,
             "source": path.relative_to(ROOT).as_posix(),
@@ -136,8 +154,10 @@ def main():
             "reason": None if passed else failure_reason(report),
         })
         # Docker reports ran in a Linux container, so their timings are not comparable with the host runs.
-        if passed and requested == "cpu" and not path.name.startswith("docker-"):
+        if passed and provider == "Cpu" and not path.name.startswith("docker-"):
             run = benchmark_run(path, report)
+            if run["decodingProfile"] and run["modelId"] not in CURRENT_DECODING:
+                raise ValueError(f"Add {run['modelId']} to CURRENT_DECODING.")
             runs[(run["modelId"], run["clip"], run["decodingProfile"] or "")] = run
 
     providers = []
