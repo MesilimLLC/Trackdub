@@ -12,11 +12,15 @@ Clips are the English 6 s clip and the Spanish video (24.5 s excerpt and the ful
 `sha256` in each report.
 
 - No report records a repetition-loop retry, or a shortened or discarded chunk.
-- Warm times within a set of three differ by less than 5%. Cold times include the first load of the model and are
-  much longer; do not quote them as transcription speed.
+- Within a set of three, the slowest warm run is at most 12% longer than the fastest (Tiny, English clip:
+  1.00 s to 1.11 s). Cold times include the first load of the model and are longer, up to 181 s for Large-v3;
+  do not quote them as transcription speed.
 - The machine was in ordinary desktop use. CPU load before a run was 22% to 48%.
 - The evaluation set is small: one 16-word English clip and one Spanish recording.
 
 These rows replace the earlier CPU rows for the same model, clip and decoding in
 `src/Trackdub.Inference/Runtime/ModelManifest/asr-model-evidence.json`. The earlier reports stay, because the
 catalog still cites them for the decodings that are not in use and for provider results.
+
+The ONNX Runtime Whisper rows in the catalog were not re-measured. They come from
+`portable-cpu-2026-12-24`, built before commit `56968bad` changed how that engine turns tokens into text.
