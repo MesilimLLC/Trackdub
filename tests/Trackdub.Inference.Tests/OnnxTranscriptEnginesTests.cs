@@ -265,6 +265,8 @@ public sealed class OnnxTranscriptEnginesTests
     [InlineData("jajajaja, qué risa", false)]
     [InlineData("Nooooooo!", false)]
     [InlineData("公司收入是1000000元", false)]
+    [InlineData("नमस्ते नमस्ते नमस्ते नमस्ते", false)]
+    [InlineData("नमस्ते नमस्ते नमस्ते नमस्ते नमस्ते नमस्ते", true)]
     public void WhisperGenAiAudioTranscriptionEngine_HasSevereRepetitionLoop(
         string? text,
         bool expectedLoop)
@@ -325,6 +327,48 @@ public sealed class OnnxTranscriptEnginesTests
 
         Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Kept, resolution.Outcome);
         Assert.Equal(text, resolution.Text);
+    }
+
+    [Theory]
+    [InlineData("สวัสดี ", 3d)]
+    [InlineData("किताब ", 1d)]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_DoesNotCountCombiningMarks(
+        string word,
+        double chunkDurationSeconds)
+    {
+        string text = string.Concat(Enumerable.Repeat(word, 6)).Trim();
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, chunkDurationSeconds);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Kept, resolution.Outcome);
+        Assert.Equal(text, resolution.Text);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_ShortensOnlyTheLoopOverTheRepeatLimit()
+    {
+        string speech = "Please bring the bag. " + string.Concat(Enumerable.Repeat("no ", 20));
+        string text = speech + string.Concat(Enumerable.Repeat("la ", 100)).Trim();
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, 28d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Collapsed, resolution.Outcome);
+        Assert.Equal(speech + "la la la la la", resolution.Text);
+    }
+
+    [Fact]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_KeepsSpeechAroundNestedLoops()
+    {
+        string text = "Please bring the bag. " + string.Join(" ", Enumerable.Repeat(new string('谢', 6), 6));
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, text, 3d);
+
+        Assert.Equal(WhisperGenAiAudioTranscriptionEngine.RepetitionLoopOutcome.Collapsed, resolution.Outcome);
+        Assert.StartsWith("Please bring the bag.", resolution.Text, StringComparison.Ordinal);
+        Assert.False(WhisperGenAiAudioTranscriptionEngine.HasSevereRepetitionLoop(resolution.Text));
     }
 
     [Theory]

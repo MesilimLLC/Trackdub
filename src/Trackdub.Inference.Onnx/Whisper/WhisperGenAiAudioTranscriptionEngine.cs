@@ -413,7 +413,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
     /// a retry; <see cref="ResolveRepetitionLoop"/> decides whether any text is removed.
     /// </summary>
     internal static bool HasSevereRepetitionLoop(string? text) =>
-        !string.IsNullOrWhiteSpace(text) && TryFindRepetitionLoop(text, out _);
+        !string.IsNullOrWhiteSpace(text) && TryFindRepetitionLoop(text, repeatsAbove: 0, out _);
 
     internal enum RepetitionLoopOutcome
     {
@@ -453,55 +453,57 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             return new RepetitionLoopResolution(initialText, UsesRetry: false, RepetitionLoopOutcome.Kept);
         }
 
-        if (hasRetry && TryShortenRunaway(retriedText, out string shortened))
+        if (hasRetry && TryShortenRunaway(retriedText, chunkDurationSeconds, out string shortened))
         {
             return new RepetitionLoopResolution(shortened, UsesRetry: true, RepetitionLoopOutcome.Collapsed);
         }
 
-        return TryShortenRunaway(initialText, out shortened)
+        return TryShortenRunaway(initialText, chunkDurationSeconds, out shortened)
             ? new RepetitionLoopResolution(shortened, UsesRetry: false, RepetitionLoopOutcome.Collapsed)
             : new RepetitionLoopResolution(string.Empty, hasRetry, RepetitionLoopOutcome.Discarded);
     }
 
-    private static bool IsPlausibleSpeech(string text, double chunkDurationSeconds)
+    private static bool IsPlausibleSpeech(string text, double chunkDurationSeconds) =>
+        IsPlausibleRate(text, chunkDurationSeconds)
+        && !TryFindRepetitionLoop(text, MaxPlausibleRepeats(chunkDurationSeconds), out _);
+
+    private static bool IsPlausibleRate(string text, double chunkDurationSeconds) =>
+        CountSpeechUnits(text) <= MaxPlausibleSpeechUnitsPerSecond * chunkDurationSeconds;
+
+    private static double MaxPlausibleRepeats(double chunkDurationSeconds) =>
+        Math.Max(MinPlausibleLoopRepeatLimit, MaxPlausibleLoopRepeatsPerSecond * chunkDurationSeconds);
+
+    // Shortens only the loops over the repeat limit, and every loop when that still leaves more
+    // than could have been spoken. False when too little remains besides the shortened loops.
+    private static bool TryShortenRunaway(string text, double chunkDurationSeconds, out string shortened)
     {
-        if (CountSpeechUnits(text) > MaxPlausibleSpeechUnitsPerSecond * chunkDurationSeconds)
+        double repeatsAbove = MaxPlausibleRepeats(chunkDurationSeconds);
+        shortened = RewriteLoops(text, repeatsAbove, removeWholeRun: false);
+        if (shortened.Length == text.Length || !IsPlausibleRate(shortened, chunkDurationSeconds))
         {
-            return false;
+            repeatsAbove = 0;
+            shortened = RewriteLoops(text, repeatsAbove, removeWholeRun: false);
         }
 
-        double maxRepeats = Math.Max(
-            MinPlausibleLoopRepeatLimit,
-            MaxPlausibleLoopRepeatsPerSecond * chunkDurationSeconds);
-        while (TryFindRepetitionLoop(text, out RepetitionLoop loop))
-        {
-            if (loop.Repeats > maxRepeats)
-            {
-                return false;
-            }
-
-            text = text.Remove(loop.RemoveStart, loop.RemoveLength);
-        }
-
-        return true;
+        // Measured on a copy without the runs: shortened loops can nest and be counted twice.
+        string outsideLoops = RewriteLoops(text, repeatsAbove, removeWholeRun: true);
+        return CountSpeechUnits(outsideLoops) >= MinSpeechUnitsOutsideLoop;
     }
 
-    // False when the text holds too little besides the loops to be worth keeping.
-    private static bool TryShortenRunaway(string text, out string shortened)
+    private static string RewriteLoops(string text, double repeatsAbove, bool removeWholeRun)
     {
-        int keptLoopUnits = 0;
-        while (TryFindRepetitionLoop(text, out RepetitionLoop loop))
+        while (TryFindRepetitionLoop(text, repeatsAbove, out RepetitionLoop loop))
         {
-            keptLoopUnits += loop.KeptUnits;
-            text = text.Remove(loop.RemoveStart, loop.RemoveLength);
+            int start = removeWholeRun ? loop.RunStart : loop.RemoveStart;
+            text = text.Remove(start, loop.RemoveEnd - start);
         }
 
-        shortened = text;
-        return CountSpeechUnits(text) - keptLoopUnits >= MinSpeechUnitsOutsideLoop;
+        return text;
     }
 
-    // RemoveStart/RemoveLength cover the repeats beyond the ones kept below the detection threshold.
-    private readonly record struct RepetitionLoop(int RemoveStart, int RemoveLength, int Repeats, int KeptUnits);
+    // [RunStart, RemoveEnd) is the whole run; [RemoveStart, RemoveEnd) the repeats beyond the ones
+    // kept below the detection threshold.
+    private readonly record struct RepetitionLoop(int RunStart, int RemoveStart, int RemoveEnd);
 
     private readonly record struct TextSpan(int Start, int End);
 
@@ -511,7 +513,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         int start = -1;
         for (int i = 0; i <= text.Length; i++)
         {
-            bool isWordChar = i < text.Length && char.IsLetterOrDigit(text[i]);
+            bool isWordChar = i < text.Length && IsWordCharacter(text[i]);
             if (isWordChar && start < 0)
             {
                 start = i;
@@ -526,7 +528,15 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         return words;
     }
 
-    // A word counts once; in scripts written without spaces each character counts.
+    // Vowel signs, viramas and tone marks belong to the word they are written in.
+    private static bool IsWordCharacter(char character) =>
+        char.IsLetterOrDigit(character) || IsCombiningMark(character);
+
+    private static bool IsCombiningMark(char character) =>
+        CharUnicodeInfo.GetUnicodeCategory(character)
+            is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
+
+    // A word counts once; in scripts written without spaces each base character counts.
     private static int CountSpeechUnits(string text)
     {
         int units = 0;
@@ -535,10 +545,10 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         {
             if (IsUnsegmentedScript(character))
             {
-                units++;
+                units += IsCombiningMark(character) ? 0 : 1;
                 insideWord = false;
             }
-            else if (!char.IsLetterOrDigit(character))
+            else if (!IsWordCharacter(character))
             {
                 insideWord = false;
             }
@@ -552,12 +562,12 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         return units;
     }
 
-    private static bool TryFindRepetitionLoop(string text, out RepetitionLoop loop)
+    private static bool TryFindRepetitionLoop(string text, double repeatsAbove, out RepetitionLoop loop)
     {
         List<TextSpan> words = SplitWords(text);
         foreach (TextSpan word in words)
         {
-            if (TryFindUnsegmentedRepetitionLoop(text, word, out loop))
+            if (TryFindUnsegmentedRepetitionLoop(text, word, repeatsAbove, out loop))
             {
                 return true;
             }
@@ -576,17 +586,13 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                     repeats++;
                 }
 
-                if (repeats >= threshold)
+                if (repeats >= threshold && repeats > repeatsAbove)
                 {
                     int keptWords = (threshold - 1) * phraseLen;
-                    int removeStart = words[pos + keptWords - 1].End;
-                    int removeEnd = words[pos + (repeats * phraseLen) - 1].End;
-                    int phraseStart = words[pos].Start;
                     loop = new RepetitionLoop(
-                        removeStart,
-                        removeEnd - removeStart,
-                        repeats,
-                        CountSpeechUnits(text[phraseStart..removeStart]));
+                        words[pos].Start,
+                        words[pos + keptWords - 1].End,
+                        words[pos + (repeats * phraseLen) - 1].End);
                     return true;
                 }
             }
@@ -614,7 +620,11 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
 
     // Only scripts written without spaces need a character-level check. Elsewhere a repeated
     // character or syllable is ordinary text such as "1000000" or "jajaja".
-    private static bool TryFindUnsegmentedRepetitionLoop(string text, TextSpan word, out RepetitionLoop loop)
+    private static bool TryFindUnsegmentedRepetitionLoop(
+        string text,
+        TextSpan word,
+        double repeatsAbove,
+        out RepetitionLoop loop)
     {
         int start = word.Start;
         for (int i = word.Start; i <= word.End; i++)
@@ -624,7 +634,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 continue;
             }
 
-            if (TryFindRepeatedSubstringLoop(text, start, i, out loop))
+            if (TryFindRepeatedSubstringLoop(text, start, i, repeatsAbove, out loop))
             {
                 return true;
             }
@@ -645,7 +655,12 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             or (>= '\u1000' and <= '\u109F') // Myanmar
             or (>= '\u1780' and <= '\u17FF'); // Khmer
 
-    private static bool TryFindRepeatedSubstringLoop(string text, int start, int end, out RepetitionLoop loop)
+    private static bool TryFindRepeatedSubstringLoop(
+        string text,
+        int start,
+        int end,
+        double repeatsAbove,
+        out RepetitionLoop loop)
     {
         for (int unitLen = 1; unitLen <= PhraseLoopMaxWords; unitLen++)
         {
@@ -659,10 +674,9 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                     repeats++;
                 }
 
-                if (repeats >= threshold)
+                if (repeats >= threshold && repeats > repeatsAbove)
                 {
-                    int kept = (threshold - 1) * unitLen;
-                    loop = new RepetitionLoop(pos + kept, (repeats * unitLen) - kept, repeats, kept);
+                    loop = new RepetitionLoop(pos, pos + ((threshold - 1) * unitLen), pos + (repeats * unitLen));
                     return true;
                 }
             }
