@@ -9,6 +9,7 @@ using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Runtime.Planning;
 using Microsoft.ML.OnnxRuntimeGenAI;
+using System.Globalization;
 using System.Text.Json;
 
 namespace Trackdub.Inference.Onnx.Whisper;
@@ -33,6 +34,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
     private const double GenAiLanguageDetectionMaxLength = 8d;
     private const double GenAiMaxLength = 448d;
     private const double GenAiLoopRetryRepetitionPenalty = 1.2d;
+    private const double SmallModelBeamCount = 5d;
     private const int SingleWordLoopThreshold = 6;
     private const int PhraseLoopMinWords = 2;
     private const int PhraseLoopMaxWords = 4;
@@ -162,6 +164,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         int droppedDegenerateChunks = 0;
         int repetitionLoopRetries = 0;
         double transcriptionMaxLength = Math.Min(GenAiMaxLength, ReadConfigMaxLength(modelRootPath));
+        SearchOverrides? searchOverrides = ResolveSearchOverrides(plan.ModelId);
         {
             GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
                 modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
@@ -180,7 +183,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             // indices intact for speaker assignment and selective retranscription.
             string? transcriptionLanguage = NormalizeLanguageCode(request.SourceLanguage)
                 ?? DetectTranscriptLanguage(model, processor, targetAudio, effectiveRegions,
-                    durationSeconds, languageTokensById, cancellationToken);
+                    durationSeconds, languageTokensById, searchOverrides, cancellationToken);
             // targetAudio is already loaded above.
             foreach (SpeechRegion region in effectiveRegions.OrderBy(static region => region.Index))
             {
@@ -195,6 +198,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                     transcriptionLanguage,
                     languageTokensById,
                     transcriptionMaxLength,
+                    searchOverrides,
                     cancellationToken);
 
                 droppedDegenerateChunks += transcription.DroppedDegenerateChunks;
@@ -215,7 +219,11 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             }
         }
 
-        string bootstrapDetail = "ONNX Runtime GenAI native generator loop (model genai_config.json decoding defaults).";
+        string bootstrapDetail = searchOverrides is { } applied
+            ? string.Create(
+                CultureInfo.InvariantCulture,
+                $"ONNX Runtime GenAI native generator loop (num_beams={applied.BeamCount:F0}, repetition_penalty={applied.RepetitionPenalty:F1}).")
+            : "ONNX Runtime GenAI native generator loop (model genai_config.json decoding defaults).";
         if (repetitionLoopRetries > 0)
         {
             bootstrapDetail +=
@@ -447,6 +455,20 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         return false;
     }
 
+    internal readonly record struct SearchOverrides(double BeamCount, double RepetitionPenalty);
+
+    // Tiny and Base transcribed Spanish worse with their genai_config.json defaults than with these.
+    internal static SearchOverrides? ResolveSearchOverrides(string? modelId) =>
+        string.Equals(modelId, "openai/whisper-tiny", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(modelId, "openai/whisper-base", StringComparison.OrdinalIgnoreCase)
+            ? new SearchOverrides(SmallModelBeamCount, GenAiLoopRetryRepetitionPenalty)
+            : null;
+
+    // Decoding is deterministic, so a retry with the penalty already applied repeats the same output.
+    internal static bool ShouldRetryRepetitionLoop(string? text, SearchOverrides? overrides) =>
+        !(overrides?.RepetitionPenalty >= GenAiLoopRetryRepetitionPenalty)
+        && HasSevereRepetitionLoop(text);
+
     private RegionTranscription TranscribeRegion(
         Model model,
         MultiModalProcessor processor,
@@ -456,6 +478,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         string? sourceLanguage,
         IReadOnlyDictionary<int, string> languageTokensById,
         double maxLength,
+        SearchOverrides? searchOverrides,
         CancellationToken cancellationToken)
     {
         double startSeconds = Math.Clamp(region.StartSeconds, 0d, durationSeconds);
@@ -487,7 +510,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             byte[] clipBytes = EncodeClip(targetAudio, chunkStartSeconds, chunkEndSeconds, cancellationToken);
 
             string? detectedLanguage = NormalizeLanguageCode(sourceLanguage)
-                ?? DetectClipLanguage(model, processor, clipBytes, languageTokensById, cancellationToken);
+                ?? DetectClipLanguage(model, processor, clipBytes, languageTokensById, searchOverrides, cancellationToken);
             string transcriptionPrompt = BuildTranscriptionPrompt(detectedLanguage);
             int[] transcriptionTokens = GenerateClipTokens(
                 model,
@@ -495,11 +518,12 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                 clipBytes,
                 transcriptionPrompt,
                 maxLength,
+                searchOverrides,
                 cancellationToken);
             string decodedText = processor.Decode(transcriptionTokens);
             string cleanedText = CleanDecodedText(decodedText);
 
-            if (HasSevereRepetitionLoop(cleanedText))
+            if (ShouldRetryRepetitionLoop(cleanedText, searchOverrides))
             {
                 repetitionLoopRetries++;
                 int[] retriedTokens = GenerateClipTokens(
@@ -508,6 +532,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
                     clipBytes,
                     transcriptionPrompt,
                     maxLength,
+                    searchOverrides,
                     cancellationToken,
                     repetitionPenaltyOverride: GenAiLoopRetryRepetitionPenalty);
                 string retriedDecoded = processor.Decode(retriedTokens);
@@ -589,6 +614,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         IReadOnlyList<SpeechRegion> regions,
         double durationSeconds,
         IReadOnlyDictionary<int, string> languageTokensById,
+        SearchOverrides? searchOverrides,
         CancellationToken cancellationToken)
     {
         var languages = new List<string>();
@@ -602,7 +628,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             }
 
             byte[] clipBytes = EncodeClip(targetAudio, region.StartSeconds, endSeconds, cancellationToken);
-            string? language = DetectClipLanguage(model, processor, clipBytes, languageTokensById, cancellationToken);
+            string? language = DetectClipLanguage(model, processor, clipBytes, languageTokensById, searchOverrides, cancellationToken);
             if (!string.IsNullOrWhiteSpace(language))
             {
                 languages.Add(language);
@@ -617,6 +643,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         MultiModalProcessor processor,
         byte[] clipBytes,
         IReadOnlyDictionary<int, string> languageTokensById,
+        SearchOverrides? searchOverrides,
         CancellationToken cancellationToken)
     {
         // Whisper predicts the spoken language as a dedicated token (e.g. <|es|>) right after
@@ -630,6 +657,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             clipBytes,
             WhisperLanguageDetectionPrompt,
             GenAiLanguageDetectionMaxLength,
+            searchOverrides,
             cancellationToken);
         return InferLanguageFromTokenIds(tokens, languageTokensById)
             ?? TryInferDetectedLanguage(processor.Decode(tokens));
@@ -641,6 +669,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         byte[] clipBytes,
         string prompt,
         double maxLength,
+        SearchOverrides? searchOverrides,
         CancellationToken cancellationToken,
         double? repetitionPenaltyOverride = null)
     {
@@ -649,11 +678,14 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
 
         using GeneratorParams generatorParams = new(model);
 
-        // Respect model genai_config.json decoding defaults (num_beams, repetition_penalty, etc.).
-        // Only bound max_length, and optionally apply repetition_penalty on a single-chunk retry
-        // after a severe repetition loop is detected post-hoc.
+        // Without an override the model's genai_config.json decoding defaults apply.
         generatorParams.SetSearchOption("max_length", maxLength);
-        if (repetitionPenaltyOverride is { } penalty)
+        if (searchOverrides is { } search)
+        {
+            generatorParams.SetSearchOption("num_beams", search.BeamCount);
+        }
+
+        if ((repetitionPenaltyOverride ?? searchOverrides?.RepetitionPenalty) is { } penalty)
         {
             generatorParams.SetSearchOption("repetition_penalty", penalty);
         }
@@ -691,7 +723,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             cancellationToken.ThrowIfCancellationRequested();
             using MultiModalProcessor processor = new(model);
             _ = GenerateClipTokens(
-                model, processor, silenceWav, WhisperLanguageDetectionPrompt, 8, cancellationToken);
+                model, processor, silenceWav, WhisperLanguageDetectionPrompt, 8, searchOverrides: null, cancellationToken);
         }, cancellationToken).ConfigureAwait(false);
     }
 

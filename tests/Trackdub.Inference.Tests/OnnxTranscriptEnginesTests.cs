@@ -264,6 +264,44 @@ public sealed class OnnxTranscriptEnginesTests
         Assert.Equal(expectedLoop, WhisperGenAiAudioTranscriptionEngine.HasSevereRepetitionLoop(text));
     }
 
+    [Theory]
+    [InlineData("openai/whisper-tiny", true)]
+    [InlineData("openai/whisper-base", true)]
+    [InlineData("OpenAI/Whisper-Tiny", true)]
+    [InlineData("openai/whisper-small", false)]
+    [InlineData("openai/whisper-medium", false)]
+    [InlineData("openai/whisper-large-v3", false)]
+    [InlineData("someone/whisper-custom", false)]
+    [InlineData(null, false)]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolvesSearchOverridesPerModelSize(
+        string? modelId,
+        bool expectsOverrides)
+    {
+        WhisperGenAiAudioTranscriptionEngine.SearchOverrides? overrides =
+            WhisperGenAiAudioTranscriptionEngine.ResolveSearchOverrides(modelId);
+
+        Assert.Equal(
+            expectsOverrides ? new WhisperGenAiAudioTranscriptionEngine.SearchOverrides(5d, 1.2d) : null,
+            overrides);
+    }
+
+    [Theory]
+    [InlineData("openai/whisper-tiny", "el el el el el el", false)]
+    [InlineData("openai/whisper-base", "el el el el el el", false)]
+    [InlineData("openai/whisper-small", "el el el el el el", true)]
+    [InlineData("openai/whisper-small", "hello world", false)]
+    public void WhisperGenAiAudioTranscriptionEngine_RetriesLoopsOnlyWhenThePenaltyWasNotAlreadyApplied(
+        string modelId,
+        string text,
+        bool expectedRetry)
+    {
+        Assert.Equal(
+            expectedRetry,
+            WhisperGenAiAudioTranscriptionEngine.ShouldRetryRepetitionLoop(
+                text,
+                WhisperGenAiAudioTranscriptionEngine.ResolveSearchOverrides(modelId)));
+    }
+
 #if WINDOWS
     [Fact]
     public void WhisperGenAiAudioTranscriptionEngine_CleansSpecialTokensAndInfersLanguage()
