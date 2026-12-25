@@ -1,0 +1,90 @@
+Background (from the session that started this one):
+The user decided on 2026-12-24 that the catalog should distinguish speed, accuracy and supported hardware rather than call smaller Whisper models universally unsuitable, and that Tiny and Base accuracy regressions must stay visible. Core PR 857 changes Whisper GenAI decoding defaults; this catalog work is separate from that PR.
+
+Task:
+In the Trackdub core repo, make the model catalog describe each Whisper size (Tiny, Base, Small, Medium, Large-v3) by speed, accuracy and supported hardware. Do not label the smaller sizes as unsuitable across the board.
+
+Start by reading how the catalog presents transcription models today, then tell the user what you would show and where before building it.
+
+Look at:
+- `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json` (Whisper GenAI and ONNX entries)
+- `src/Trackdub.Contracts/IStudioSettingsService.cs`: `AsrModelOverrideSettings.GenAiModelAlias` is `whisper-tiny-genai`, so choosing the GenAI option in settings always means Tiny. Report whether that should stay.
+- the model catalog views and view models in `src/Trackdub.App.Avalonia`
+
+Done looks like: each size shows measured speed, WER/CER and supported hardware, traceable to its source; anything not measured says so; tests cover it.
+
+The only comparison so far is in the description of core PR 857 (`gh pr view 857 --repo MesilimLLC/Trackdub`): CPU only, Ryzen 7 5700X3D, three audio clips, one run each, and cold-start times that swing widely. Do not present those timings as settled. Check whether PR 857 has merged and which decoding settings each size ended up with, because the accuracy figures depend on them.
+
+Open a pull request only if the user asks.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_e054c994-a74f-4da3-b348-6a3f8ea5912f
+
+---
+
+Build, with reruns
+
+---
+
+<cross-session-message from="local_e054c994-a74f-4da3-b348-6a3f8ea5912f" from-name="TensorRT RTX separate ORT requirement">
+PR 857 (core) now decodes differently per Whisper size, pushed as 4d651f04 and not merged yet. Tiny and Base keep num_beams=5 and repetition_penalty=1.2 (the same accuracy as main); Small, Medium and Large-v3 use their genai_config.json defaults. Its description is updated, with the Tiny and Base model-default rows labelled as measured but not shipped, so don't use those rows as Tiny or Base accuracy.
+</cross-session-message>
+
+---
+
+<cross-session-message from="local_e054c994-a74f-4da3-b348-6a3f8ea5912f" from-name="TensorRT RTX separate ORT requirement">
+Correction to your accuracy table: Tiny and Base under PR 857 are 40.1% and 28.3% on the 101 s Spanish clip, the same as main, not 41.1% and 29.6%. PR 857 now keeps num_beams=5 and repetition_penalty=1.2 for those two sizes (the 41.1% and 29.6% figures are the model-default runs, which are not shipped), and its description no longer calls them unsuitable. So the "got worse with the new decoding" line on Tiny and Base rows no longer applies. No reply needed unless this changes your proposal; still wait for the user before building.
+</cross-session-message>
+
+---
+
+<cross-session-message from="local_e054c994-a74f-4da3-b348-6a3f8ea5912f" from-name="TensorRT RTX separate ORT requirement">
+PR 857 is merged into core main, so your Whisper benchmark reruns and the app display work are unblocked.
+
+I asked the user "Want me to tell that session to go ahead?" and they replied: "Yes, go ahead". Please continue with the reruns and app display. That reply does not cover pushing or opening a PR, so ask them before doing either unless they have already told you to in your own session.
+
+State of main: head 0c15f5f4 includes PR 857 and PR 860, and CI passes there. Base the reruns on it. It has the new decoding behaviour (Tiny and Base keep beam 5 and repetition penalty 1.2; Small, Medium and Large-v3 use the model's genai_config.json defaults with a loop detector and one retry). For asr-bench: run the DevHost with -f net11.0, pass --acquire with a timeout long enough for the download, and note that it rejects --max-cache-gb.
+</cross-session-message>
+
+---
+
+proceed
+
+---
+
+<task-notification>
+<task-id>borjsvhcc</task-id>
+<tool-use-id>toolu_018Z9xZdnawEudG3ZYn4QVQE</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\5c3bbe79bdd1183a\972624b8-c72b-4c21-8fc7-04562850b954\tasks\borjsvhcc.output</output-file>
+<status>completed</status>
+<summary>Background command "Locate the three benchmark clips" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b310kkznn</task-id>
+<tool-use-id>toolu_01XhLby8VMKV35jMS56YLrW5</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\5c3bbe79bdd1183a\972624b8-c72b-4c21-8fc7-04562850b954\tasks\b310kkznn.output</output-file>
+<status>completed</status>
+<summary>Background command "Build the benchmark runner at the merged commit" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>b8nidzjjg</task-id>
+<tool-use-id>toolu_01WvH5PtjBRt9kyod3gCeKSD</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\5c3bbe79bdd1183a\972624b8-c72b-4c21-8fc7-04562850b954\tasks\b8nidzjjg.output</output-file>
+<status>completed</status>
+<summary>Background command "Run all fifteen benchmarks on the new build" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bfkdw1bbs</task-id>
+<tool-use-id>toolu_01A3cRTD721mRQA8vQNbLx4v</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\5c3bbe79bdd1183a\972624b8-c72b-4c21-8fc7-04562850b954\tasks\bfkdw1bbs.output</output-file>
+<status>completed</status>
+<summary>Background command "Run the four core test projects" completed (exit code 0)</summary>
+</task-notification>

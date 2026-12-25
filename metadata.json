@@ -3,8 +3,28 @@
   "checkpoint_id": "01MAPQJP5XFDNPZBCKFS2SE4MG",
   "strategy": "manual-commit",
   "branch": "claude/heuristic-spence-cafe50",
-  "checkpoints_count": 35,
-  "files_touched": null,
+  "checkpoints_count": 36,
+  "files_touched": [
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/README.md",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-en.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-base-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-en.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-large-v3-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-en.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-medium-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-en.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-small-genai-es-multispeaker.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-en.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-es-cosmonaut.json",
+    "docs/benchmarks/evidence/whisper-genai-cpu-2026-12-25/raw/whisper-tiny-genai-es-multispeaker.json",
+    "src/Trackdub.Inference/Runtime/ModelManifest/asr-model-evidence.json",
+    "tests/Trackdub.Composition.Tests/AsrModelEvidenceTests.cs",
+    "tools/model-evidence/generate_asr_evidence.py"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -12,18 +32,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 112,
+    "cache_creation_tokens": 120806,
+    "cache_read_tokens": 18376635,
+    "output_tokens": 47641,
+    "api_call_count": 54
+  },
   "redaction": {
-    "replacements": 1859,
+    "replacements": 2027,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 14,
+      "credential_value": 34,
       "credentialed_uri": 0,
-      "entropy": 2079,
-      "key_context": 31,
+      "entropy": 2366,
+      "key_context": 34,
       "provider_token": 0,
       "shell_stdin": 0
     }
