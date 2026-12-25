@@ -3,11 +3,29 @@
   "checkpoint_id": "01MAQK9TQ0XZX62M9XDTCMTBV4",
   "strategy": "manual-commit",
   "branch": "fix/benchmark-runner-whitespace",
-  "checkpoints_count": 37,
+  "checkpoints_count": 48,
   "files_touched": [
+    "scripts/benchmark-kit/upload-evidence-run.sh",
     "src/Trackdub.Benchmarks/Portable/PortableAsrBenchmarkRunner.cs",
+    "src/Trackdub.Benchmarks/Portable/PortableBenchmarkModels.cs",
     "src/Trackdub.Benchmarks/Portable/PortableStageBenchmarkRunner.cs",
-    "tests/Trackdub.Benchmarks.Tests/Portable/PortableStageBenchmarkTests.cs"
+    "src/Trackdub.Contracts/Pipeline/ILipSynthesisEngine.cs",
+    "src/Trackdub.Inference.Onnx/Chatterbox/ChatterboxVoiceCloneTtsEngine.cs",
+    "src/Trackdub.Inference.Onnx/ForcedAlignment/QwenForcedAligner.cs",
+    "src/Trackdub.Inference.Onnx/ForcedAlignment/Wav2Vec2CtcForcedAligner.cs",
+    "src/Trackdub.Inference.Onnx/LipSynthesis/LatentSyncOnnxLipSynthesisEngine.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.cs",
+    "src/Trackdub.Inference.Onnx/Qwen3Tts/Models/LanguageModel.cs",
+    "src/Trackdub.Inference.Onnx/Qwen3Tts/Pipeline/TtsPipeline.cs",
+    "src/Trackdub.Inference.Onnx/Qwen3Tts/Pipeline/VoiceClonePipeline.cs",
+    "src/Trackdub.Inference.Onnx/Qwen3Tts/Qwen3TtsEngine.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderSmokeTester.Translation.cs",
+    "src/Trackdub.Inference.Onnx/Whisper/WhisperTokenizerDecoder.cs",
+    "src/Trackdub.Inference/Runtime/Planning/StageRuntimeRequirements.cs",
+    "tests/Trackdub.Benchmarks.Tests/Portable/CatalogMatrixGeneratorTests.cs",
+    "tests/Trackdub.Benchmarks.Tests/Portable/PortableStageBenchmarkTests.cs",
+    "tests/Trackdub.Inference.Tests/RuntimePlannerTests.cs",
+    "tests/Trackdub.Inference.Tests/WhisperTokenizerDecoderTests.cs"
   ],
   "sessions": [
     {
@@ -23,25 +41,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 12,
-    "cache_creation_tokens": 8676,
-    "cache_read_tokens": 2132914,
-    "output_tokens": 4120,
-    "api_call_count": 6
+    "input_tokens": 48,
+    "cache_creation_tokens": 638668,
+    "cache_read_tokens": 6554082,
+    "output_tokens": 15403,
+    "api_call_count": 23
   },
   "redaction": {
-    "replacements": 2018,
+    "replacements": 2961,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 14,
+      "credential_value": 259,
       "credentialed_uri": 0,
-      "entropy": 2248,
-      "key_context": 61,
+      "entropy": 3672,
+      "key_context": 207,
       "provider_token": 0,
       "shell_stdin": 0
     }
