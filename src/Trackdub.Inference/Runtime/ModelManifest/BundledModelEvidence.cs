@@ -35,20 +35,29 @@ public static class BundledModelEvidence
         [
             .. Milestone5PlanningPolicy.SupportedProvidersThisMilestone
                 .Where(provider => !allowed.Contains(provider))
-                .Select(provider => new ModelProviderEvidence(
-                    provider,
-                    ModelProviderStatus.Blocked,
-                    listed.Contains(provider)
-                        ? "Refused on Windows: loading it crashes the app."
-                        : "Not offered for this export.",
-                    Source: null,
-                    Hardware: null))
+                .Select(provider => Block(provider, listed.Contains(provider), measured.Providers))
         ];
 
         return measured with
         {
             Providers = [.. measured.Providers.Where(provider => allowed.Contains(provider.Provider)), .. blocked]
         };
+    }
+
+    private static ModelProviderEvidence Block(
+        ExecutionProviderKind provider, bool isListed, IReadOnlyList<ModelProviderEvidence> recorded)
+    {
+        if (!isListed)
+        {
+            return new ModelProviderEvidence(
+                provider, ModelProviderStatus.Blocked, "Not offered for this export.", Source: null, Hardware: null);
+        }
+
+        const string refusal = "Refused on Windows: loading it crashes the app.";
+        ModelProviderEvidence? observed = recorded.FirstOrDefault(result => result.Provider == provider);
+        return observed is null
+            ? new ModelProviderEvidence(provider, ModelProviderStatus.Blocked, refusal, Source: null, Hardware: null)
+            : observed with { Status = ModelProviderStatus.Blocked, Detail = $"{refusal} {observed.Detail}" };
     }
 
     private static IReadOnlyDictionary<string, ModelEvidence> Load()

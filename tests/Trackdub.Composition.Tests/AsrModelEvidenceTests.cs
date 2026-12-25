@@ -53,6 +53,7 @@ public sealed class AsrModelEvidenceTests
                 JsonElement fixture = root.GetProperty("fixtureIdentity");
                 Assert.Equal(fixture.GetProperty("sourceLanguage").GetString(), run.Language);
                 Assert.Equal(fixture.GetProperty("durationSeconds").GetDouble(), run.AudioSeconds);
+                Assert.Equal(ClipOf(fixture.GetProperty("sha256").GetString()), run.Clip);
 
                 string detail = hardware.GetProperty("bootstrapDetail").GetString() ?? "";
                 string? expectedProfile = root.GetProperty("modelIdentity").GetProperty("family").GetString() != "whisper-genai"
@@ -97,7 +98,7 @@ public sealed class AsrModelEvidenceTests
     }
 
     [Fact]
-    public void Onnx_figures_come_from_the_reports_taken_on_the_current_decoder()
+    public void Onnx_error_rates_are_confirmed_on_the_current_decoder()
     {
         ModelBenchmarkRun[] runs = WhisperModels
             .Where(static model => model.EngineFamily == "whisper-onnx")
@@ -105,8 +106,14 @@ public sealed class AsrModelEvidenceTests
             .ToArray();
 
         Assert.Equal(6, runs.Length);
-        Assert.All(runs, static run => Assert.StartsWith(
-            "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/", run.Source, StringComparison.Ordinal));
+        Assert.All(runs, static run =>
+        {
+            Assert.StartsWith("docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/", run.Source, StringComparison.Ordinal);
+            using JsonDocument recheck = ReadRepoJson(run.Source.Replace("/raw/", "/recheck/", StringComparison.Ordinal));
+            JsonElement quality = recheck.RootElement.GetProperty("quality");
+            Assert.Equal(NullableDouble(quality, "wordErrorRate"), run.WordErrorRate);
+            Assert.Equal(NullableDouble(quality, "characterErrorRate"), run.CharacterErrorRate);
+        });
     }
 
     [Fact]
@@ -212,18 +219,16 @@ public sealed class AsrModelEvidenceTests
     [Fact]
     public void Curated_provider_results_keep_their_recorded_outcomes()
     {
-        List<(string, ExecutionProviderKind, ModelProviderStatus)> recorded =
+        // On Windows the planner refuses the pairing that crashed, and the recorded crash stays cited.
+        ModelProviderStatus genAiCuda = OperatingSystem.IsWindows() ? ModelProviderStatus.Blocked : ModelProviderStatus.Failed;
+        (string, ExecutionProviderKind, ModelProviderStatus)[] recorded =
         [
+            ("openai/whisper-tiny", ExecutionProviderKind.Cuda, genAiCuda),
+            ("openai/whisper-medium", ExecutionProviderKind.Cuda, genAiCuda),
             ("onnx-community/whisper-small", ExecutionProviderKind.Cpu, ModelProviderStatus.Passed),
             ("onnx-community/whisper-small", ExecutionProviderKind.TensorRTRtx, ModelProviderStatus.Passed),
             ("Xenova/whisper-large-v3", ExecutionProviderKind.TensorRTRtx, ModelProviderStatus.Passed),
         ];
-        // On Windows these crashes are reported as the planner's refusal instead.
-        if (!OperatingSystem.IsWindows())
-        {
-            recorded.Add(("openai/whisper-tiny", ExecutionProviderKind.Cuda, ModelProviderStatus.Failed));
-            recorded.Add(("openai/whisper-medium", ExecutionProviderKind.Cuda, ModelProviderStatus.Failed));
-        }
 
         (string, ExecutionProviderKind, ModelProviderStatus)[] curated = AllEvidence()
             .SelectMany(static model => model.Evidence.Providers
@@ -286,6 +291,15 @@ public sealed class AsrModelEvidenceTests
             }
         }
     }
+
+    private static string ClipOf(string? sha256) =>
+        sha256 switch
+        {
+            "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7" => "en-6s",
+            "75b228817faed90a7fad943cf6805c99446ee591d6ebed2bf833c33eb1573080" => "es-24s",
+            "eab94c90290b7a563404137bf158aaa7ae8274f4eb3fbd7fb8058bad2a9ac4d8" => "es-101s",
+            _ => throw new InvalidOperationException($"Unknown clip fixture: {sha256}"),
+        };
 
     private static IEnumerable<(string ModelId, ModelEvidence Evidence)> AllEvidence() =>
         WhisperModels.Select(static model => (model.ModelId, Find(model.ModelId, model.EngineFamily)));

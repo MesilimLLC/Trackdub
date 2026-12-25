@@ -95,12 +95,16 @@ def decoding_profile(report):
     return "model-config" if "genai_config.json decoding defaults" in detail else "beam5-penalty1.2"
 
 
-def hardware_name(report, provider):
+def hardware_name(report, provider, path):
     hardware = report["hardwareRuntime"]
     if provider == "Cpu":
         return hardware["cpuModel"]
     gpus = [device["name"] for device in hardware.get("devices") or [] if device["kind"] == "DiscreteGpu"]
-    return gpus[0] if gpus else RTX_GPU
+    if gpus:
+        return gpus[0]
+    if path.parent == EVIDENCE / "rtx5070-2026-12-24/raw" and path.name.startswith("cuda-"):
+        return RTX_GPU
+    raise ValueError(f"No discrete GPU recorded in {path.relative_to(ROOT).as_posix()}.")
 
 
 def failure_reason(report):
@@ -151,7 +155,7 @@ def main():
         outcomes[(model_id, provider)].append({
             "passed": passed,
             "source": path.relative_to(ROOT).as_posix(),
-            "hardware": hardware_name(report, provider),
+            "hardware": hardware_name(report, provider, path),
             "reason": None if passed else failure_reason(report),
         })
         # Docker reports ran in a Linux container, so their timings are not comparable with the host runs.

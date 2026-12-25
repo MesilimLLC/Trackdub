@@ -22,5 +22,12 @@ GenAI rows.
 
 On the Tiny 101 s clip the earlier run had a warm median of 15.7 s, against 24.7 s here.
 
+## Re-check on the current token decoder
+
+Commit `de503bda` changed which token settings the engine reads, after the build above. The reports in
+`recheck/` repeat all six measurements on `62a11b53`, which includes it. All six transcripts and error
+rates are identical. The machine was busier (CPU load before a run 50% to 87%) and most runs were slower,
+so the catalog keeps the timings in `raw/`.
+
 The evaluation set is small: one 16-word English clip and one Spanish recording. Base, Small and Large-v3
 have no ONNX Runtime figures.
