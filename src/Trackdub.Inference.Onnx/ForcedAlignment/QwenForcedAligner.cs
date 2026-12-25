@@ -251,7 +251,10 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
             {
                 string onnxPath = Path.Join(modelRootPath, OnnxRelativePath);
                 using var options = new SessionOptions();
+                Diagnostics.OrtPartitionProfileCollector? profiler = Diagnostics.OrtPartitionProfileCollector.Current;
+                profiler?.ConfigureSessionOptions(options);
                 session = new InferenceSession(onnxPath, options);
+                profiler?.TrackSession(session);
                 logger?.LogInformation("Qwen3-ForcedAligner ONNX session loaded from {Path}.", onnxPath);
             }
 

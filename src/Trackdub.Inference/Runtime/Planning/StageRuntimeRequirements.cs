@@ -53,6 +53,17 @@ internal static class Milestone5PlanningPolicy
             ExecutionProviderKind.Migraphx => !isWindows,
             _ => true,
         };
+
+    /// <summary>
+    /// True when loading the pairing terminates the host process, which no smoke test can report.
+    /// Explicit pins do not bypass this. ORT GenAI 0.20.0 Whisper raises an access violation on
+    /// Windows native CUDA (docs/benchmarks/investigation-genai-cuda-windows-crash.md); Linux is
+    /// untested and the other GenAI families are not covered by that evidence.
+    /// </summary>
+    public static bool IsHostFatalPairing(string? engineFamily, ExecutionProviderKind provider, bool isWindows) =>
+        isWindows &&
+        provider is ExecutionProviderKind.Cuda &&
+        string.Equals(engineFamily, "whisper-genai", StringComparison.OrdinalIgnoreCase);
 }
 
 internal static class StageRuntimeRequirementsCatalog
@@ -126,7 +137,7 @@ internal static class StageRuntimeRequirementsCatalog
                 // specified"). Session-init fallback recovers it to CPU/DirectML, but each run
                 // paid a failed engine build. The planner allows explicit Windows RTX requests
                 // when the manifest provides the fixed-shape Windows export.
-                WithoutTensorRtFamilies(DefaultOnnxStageAllowedProviders),
+                CpuFirst(WithoutTensorRtFamilies(DefaultOnnxStageAllowedProviders)),
                 ["fp16", "q4f16"],
                 ["int8", "quantized", "uint8", "q4"]),
             [RuntimeStage.Asr] = new(
@@ -170,7 +181,7 @@ internal static class StageRuntimeRequirementsCatalog
                 ModelTask.Translation,
                 ["opus-en-es", "helsinki-opus-en-es", "opus-en-fr", "opus-en-de", "opus-en-it", "opus-en-pt", "opus-es-en", "helsinki-opus-es-en", "madlad400-mt", "madlad400"],
                 DefaultOnnxStageAllowedProviders,
-                ["trt-fp16", "int4-kv", "merged-decoder", "quantized", "fp16"],
+                ["trt-fp16", "int4-kv", "merged-decoder", "fp16"],
                 ["int4-kv", "merged-decoder", "quantized", "int8", "fp16"],
                 // OPUS-MT split by provider after the 2026-10-18 isolated retest: the
                 // merged-decoder export passed classic TensorRT smoke, but TensorRT-RTX

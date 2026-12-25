@@ -556,9 +556,16 @@ internal static partial class OnnxExecutionSessionFactory
 
             return CreateSessionFromFile();
 
-            InferenceSession CreateSessionFromFile() => sessionFactory is null
-                ? new InferenceSession(plan.LoadPath, options)
-                : sessionFactory(plan.LoadPath, options);
+            InferenceSession CreateSessionFromFile()
+            {
+                Diagnostics.OrtPartitionProfileCollector? profiler = Diagnostics.OrtPartitionProfileCollector.Current;
+                profiler?.ConfigureSessionOptions(options);
+                InferenceSession session = sessionFactory is null
+                    ? new InferenceSession(plan.LoadPath, options)
+                    : sessionFactory(plan.LoadPath, options);
+                profiler?.TrackSession(session);
+                return session;
+            }
         }
         catch (Exception ex) when (plan.SelectedProvider is ExecutionProviderKind.TensorRTRtx)
         {

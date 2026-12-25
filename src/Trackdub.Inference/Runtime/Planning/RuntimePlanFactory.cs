@@ -660,6 +660,13 @@ internal sealed class RuntimePlanFactory
             ? providers
             : requirements.AllowedProvidersThisMilestone;
 
+        if (hardwareProfile is not null)
+        {
+            bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
+            allowed = [.. allowed.Where(provider =>
+                !Milestone5PlanningPolicy.IsHostFatalPairing(entry.EngineFamily, provider, isWindows))];
+        }
+
         // Silero's original export still has rank-changing branches. The fixed-shape
         // package is available for explicit Windows RTX requests.
         return preferredExecutionProvider == ExecutionProviderKind.TensorRTRtx &&
