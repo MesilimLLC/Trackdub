@@ -400,15 +400,9 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             }
         }
 
-        if (words.Count > 0)
+        if (words.Exists(HasUnsegmentedRepetitionLoop))
         {
-            foreach (string word in words)
-            {
-                if (HasRepeatedSubstringLoop(word))
-                {
-                    return true;
-                }
-            }
+            return true;
         }
 
         if (words.Count < Math.Min(SingleWordLoopThreshold, PhraseLoopMinWords * PhraseLoopThreshold))
@@ -468,6 +462,38 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
         return false;
     }
 
+    // Only scripts written without spaces need a character-level check. Elsewhere a repeated
+    // character or syllable is ordinary text such as "1000000" or "jajaja".
+    private static bool HasUnsegmentedRepetitionLoop(string word)
+    {
+        int start = 0;
+        for (int i = 0; i <= word.Length; i++)
+        {
+            if (i < word.Length && IsUnsegmentedScript(word[i]))
+            {
+                continue;
+            }
+
+            if (HasRepeatedSubstringLoop(word[start..i]))
+            {
+                return true;
+            }
+
+            start = i + 1;
+        }
+
+        return false;
+    }
+
+    private static bool IsUnsegmentedScript(char character) =>
+        character is (>= '\u3040' and <= '\u30FF') // Japanese kana
+            or (>= '\uFF66' and <= '\uFF9F') // half-width kana
+            or (>= '\u3400' and <= '\u9FFF') // CJK ideographs
+            or (>= '\uF900' and <= '\uFAFF') // CJK compatibility ideographs
+            or (>= '\u0E00' and <= '\u0EFF') // Thai, Lao
+            or (>= '\u1000' and <= '\u109F') // Myanmar
+            or (>= '\u1780' and <= '\u17FF'); // Khmer
+
     private static bool HasRepeatedSubstringLoop(string token)
     {
         if (token.Length < SingleWordLoopThreshold)
@@ -525,7 +551,7 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
 
     // Decoding is deterministic, so a retry with the penalty already applied repeats the same output.
     internal static bool ShouldRetryRepetitionLoop(string? text, SearchOverrides? overrides) =>
-        overrides?.RepetitionPenalty < GenAiLoopRetryRepetitionPenalty
+        overrides is not { RepetitionPenalty: >= GenAiLoopRetryRepetitionPenalty }
         && HasSevereRepetitionLoop(text);
 
     private RegionTranscription TranscribeRegion(

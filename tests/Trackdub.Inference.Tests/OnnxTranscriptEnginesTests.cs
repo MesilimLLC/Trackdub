@@ -259,6 +259,12 @@ public sealed class OnnxTranscriptEnginesTests
     [InlineData("one two three one two three one two three one two three", true)]
     [InlineData("谢谢谢谢谢谢谢谢谢谢谢谢", true)]
     [InlineData("今天天气很好我们去公园散步", false)]
+    [InlineData("那个那个那个那个", true)]
+    [InlineData("The city has 1000000 people.", false)]
+    [InlineData("hahahaha, that was funny", false)]
+    [InlineData("jajajaja, qué risa", false)]
+    [InlineData("Nooooooo!", false)]
+    [InlineData("公司收入是1000000元", false)]
     public void WhisperGenAiAudioTranscriptionEngine_HasSevereRepetitionLoop(
         string? text,
         bool expectedLoop)

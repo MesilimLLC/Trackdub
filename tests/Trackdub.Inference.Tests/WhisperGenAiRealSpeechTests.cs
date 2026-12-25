@@ -33,7 +33,7 @@ public sealed class WhisperGenAiRealSpeechTests
         "whisper-tiny-genai/encoder.onnx.data",
         "whisper-tiny-genai/decoder.onnx.data")]
     [Trait("Category", "Integration")]
-    public async Task WhisperGenAi_TranscribesRealEnglishSpeech()
+    public async Task WhisperGenAi_TranscribesRealSpanishSpeech()
     {
         string wavePath = ResolveFixturePath();
         var engine = CreateEngine();
