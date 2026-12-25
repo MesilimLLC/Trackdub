@@ -50,12 +50,12 @@ public sealed class AsrModelEvidenceTests
                 Assert.Equal(warmRuns, run.WarmRunCount);
                 Assert.Equal(warmRuns > 0 ? NullableDouble(summary, "medianMs") : null, run.WarmMedianMilliseconds);
                 Assert.Equal(root.GetProperty("memory").GetProperty("peakWorkingSetBytes").GetInt64(), run.PeakWorkingSetBytes);
-                Assert.Equal(
-                    root.GetProperty("fixtureIdentity").GetProperty("sourceLanguage").GetString(),
-                    run.Language);
+                JsonElement fixture = root.GetProperty("fixtureIdentity");
+                Assert.Equal(fixture.GetProperty("sourceLanguage").GetString(), run.Language);
+                Assert.Equal(fixture.GetProperty("durationSeconds").GetDouble(), run.AudioSeconds);
 
                 string detail = hardware.GetProperty("bootstrapDetail").GetString() ?? "";
-                string? expectedProfile = run.DecodingProfile is null
+                string? expectedProfile = root.GetProperty("modelIdentity").GetProperty("family").GetString() != "whisper-genai"
                     ? null
                     : detail.Contains("genai_config.json decoding defaults", StringComparison.Ordinal)
                         ? "model-config"
@@ -97,6 +97,19 @@ public sealed class AsrModelEvidenceTests
     }
 
     [Fact]
+    public void Onnx_figures_come_from_the_reports_taken_on_the_current_decoder()
+    {
+        ModelBenchmarkRun[] runs = WhisperModels
+            .Where(static model => model.EngineFamily == "whisper-onnx")
+            .SelectMany(static model => Find(model.ModelId, model.EngineFamily).Runs)
+            .ToArray();
+
+        Assert.Equal(6, runs.Length);
+        Assert.All(runs, static run => Assert.StartsWith(
+            "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/", run.Source, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_later_run_replaces_the_earlier_one_for_the_same_clip_and_decoding()
     {
         foreach ((_, ModelEvidence evidence) in AllEvidence())
@@ -123,7 +136,7 @@ public sealed class AsrModelEvidenceTests
     }
 
     [Fact]
-    public void Genai_models_report_the_providers_the_planner_blocks()
+    public void Whisper_models_report_the_providers_the_planner_blocks()
     {
         foreach ((string modelId, string engineFamily) in WhisperModels)
         {
@@ -141,8 +154,9 @@ public sealed class AsrModelEvidenceTests
                     ExecutionProviderKind.TensorRTRtx,
                     ExecutionProviderKind.Migraphx,
                     ExecutionProviderKind.AmdGpu,
+                    ExecutionProviderKind.Vulkan,
                 ]
-                : [];
+                : [ExecutionProviderKind.Vulkan];
             Assert.Equal(expected.Order(), blocked);
         }
     }
@@ -194,6 +208,27 @@ public sealed class AsrModelEvidenceTests
         Assert.Equal(13, checkedResults);
     }
 
+    [Fact]
+    public void Curated_provider_results_keep_their_recorded_outcomes()
+    {
+        (string, ExecutionProviderKind, ModelProviderStatus)[] recorded =
+        [
+            ("openai/whisper-tiny", ExecutionProviderKind.Cuda, ModelProviderStatus.Failed),
+            ("openai/whisper-medium", ExecutionProviderKind.Cuda, ModelProviderStatus.Failed),
+            ("onnx-community/whisper-small", ExecutionProviderKind.Cpu, ModelProviderStatus.Passed),
+            ("onnx-community/whisper-small", ExecutionProviderKind.TensorRTRtx, ModelProviderStatus.Passed),
+            ("Xenova/whisper-large-v3", ExecutionProviderKind.TensorRTRtx, ModelProviderStatus.Passed),
+        ];
+
+        (string, ExecutionProviderKind, ModelProviderStatus)[] curated = AllEvidence()
+            .SelectMany(static model => model.Evidence.Providers
+                .Where(static provider => provider.Source?.Contains("/raw/", StringComparison.Ordinal) == false)
+                .Select(provider => (model.ModelId, provider.Provider, provider.Status)))
+            .ToArray();
+
+        Assert.Equal(recorded.Order(), curated.Order());
+    }
+
     [Theory]
     [InlineData("Xenova/whisper-medium", ExecutionProviderKind.DirectMl, ModelProviderStatus.Failed, "out of GPU memory")]
     [InlineData("onnx-community/whisper-tiny", ExecutionProviderKind.TensorRTRtx, ModelProviderStatus.Partial, "selected CPU instead")]
@@ -216,7 +251,7 @@ public sealed class AsrModelEvidenceTests
         ModelEvidence evidence = Find("onnx-community/whisper-base", "whisper-onnx");
 
         Assert.Empty(evidence.Runs);
-        Assert.Empty(evidence.Providers);
+        Assert.All(evidence.Providers, static provider => Assert.Equal(ModelProviderStatus.Blocked, provider.Status));
     }
 
     [Fact]

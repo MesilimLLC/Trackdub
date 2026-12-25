@@ -18,11 +18,11 @@
       "decodingProfile": null,
       "wordErrorRate": 0,
       "characterErrorRate": 0,
-      "coldMilliseconds": 35435.2156,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 7639318528,
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-medium-onnx.json"
+      "coldMilliseconds": 83992.9467,
+      "warmMedianMilliseconds": 12144.9314,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 7873548288,
+      "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-medium-onnx-en.json"
     },
     {
       "modelId": "Xenova/whisper-medium",
@@ -34,11 +34,11 @@
       "decodingProfile": null,
       "wordErrorRate": 0.04040404040404041,
       "characterErrorRate": 0.018397626112759646,
-      "coldMilliseconds": 272089.9861,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 8267001856,
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t3-cosmonaut-es-whisper-medium-onnx.json"
+      "coldMilliseconds": 332258.1141,
+      "warmMedianMilliseconds": 288463.3771,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 8342327296,
+      "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-medium-onnx-es-cosmonaut.json"
     },
     {
       "modelId": "Xenova/whisper-medium",
@@ -50,11 +50,11 @@
       "decodingProfile": null,
       "wordErrorRate": 0.013157894736842105,
       "characterErrorRate": 0.011494252873563218,
-      "coldMilliseconds": 80613.8357,
-      "warmMedianMilliseconds": 91636.0598,
+      "coldMilliseconds": 85671.7433,
+      "warmMedianMilliseconds": 76361.3925,
       "warmRunCount": 3,
-      "peakWorkingSetBytes": 8230477824,
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t2-multispeaker-es-whisper-medium-onnx.json"
+      "peakWorkingSetBytes": 8238370816,
+      "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-medium-onnx-es-multispeaker.json"
     },
     {
       "modelId": "onnx-community/whisper-tiny",
@@ -66,11 +66,11 @@
       "decodingProfile": null,
       "wordErrorRate": 0.125,
       "characterErrorRate": 0.05,
-      "coldMilliseconds": 2398.5378,
-      "warmMedianMilliseconds": null,
-      "warmRunCount": 0,
-      "peakWorkingSetBytes": 549101568,
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t1-source-en-whisper-tiny-onnx.json"
+      "coldMilliseconds": 6092.5641,
+      "warmMedianMilliseconds": 869.0803,
+      "warmRunCount": 3,
+      "peakWorkingSetBytes": 716705792,
+      "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-tiny-onnx-en.json"
     },
     {
       "modelId": "onnx-community/whisper-tiny",
@@ -82,11 +82,11 @@
       "decodingProfile": null,
       "wordErrorRate": 0.3872053872053872,
       "characterErrorRate": 0.17566765578635016,
-      "coldMilliseconds": 17665.6875,
-      "warmMedianMilliseconds": 15726.8226,
+      "coldMilliseconds": 17647.3062,
+      "warmMedianMilliseconds": 24664.0589,
       "warmRunCount": 3,
-      "peakWorkingSetBytes": 824840192,
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t3-cosmonaut-es-whisper-tiny-onnx.json"
+      "peakWorkingSetBytes": 835416064,
+      "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-tiny-onnx-es-cosmonaut.json"
     },
     {
       "modelId": "onnx-community/whisper-tiny",
@@ -98,11 +98,11 @@
       "decodingProfile": null,
       "wordErrorRate": 0.3815789473684211,
       "characterErrorRate": 0.15172413793103448,
-      "coldMilliseconds": 7740.1203,
-      "warmMedianMilliseconds": 3778.1743,
+      "coldMilliseconds": 6333.4949,
+      "warmMedianMilliseconds": 3423.0155,
       "warmRunCount": 3,
-      "peakWorkingSetBytes": 776761344,
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t2-multispeaker-es-whisper-tiny-onnx.json"
+      "peakWorkingSetBytes": 785788928,
+      "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-tiny-onnx-es-multispeaker.json"
     },
     {
       "modelId": "openai/whisper-base",
@@ -598,8 +598,8 @@
       "modelId": "Xenova/whisper-medium",
       "provider": "Cpu",
       "status": "Passed",
-      "detail": "3 of 3 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t3-cosmonaut-es-whisper-medium-onnx.json",
+      "detail": "6 of 6 benchmark runs passed.",
+      "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-medium-onnx-es-multispeaker.json",
       "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {
@@ -646,8 +646,8 @@
       "modelId": "onnx-community/whisper-tiny",
       "provider": "Cpu",
       "status": "Passed",
-      "detail": "4 of 4 benchmark runs passed.",
-      "source": "docs/benchmarks/evidence/portable-cpu-2026-12-24/raw/t3-cosmonaut-es-whisper-tiny-onnx.json",
+      "detail": "7 of 7 benchmark runs passed.",
+      "source": "docs/benchmarks/evidence/whisper-onnx-cpu-2026-12-25/raw/whisper-tiny-onnx-es-multispeaker.json",
       "hardware": "AMD Ryzen 7 5700X3D 8-Core Processor"
     },
     {

@@ -28,7 +28,7 @@ public static class BundledModelEvidence
             StageRuntimeRequirementsCatalog.All[RuntimeStage.Asr].AllowedProvidersByEngineFamily![engineFamily];
         ModelProviderEvidence[] blocked =
         [
-            .. Milestone5PlanningPolicy.OnnxProvidersThisMilestone
+            .. Milestone5PlanningPolicy.SupportedProvidersThisMilestone
                 .Where(provider => !allowed.Contains(provider))
                 .Select(static provider => new ModelProviderEvidence(
                     provider,

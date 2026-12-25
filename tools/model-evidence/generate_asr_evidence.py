@@ -18,6 +18,7 @@ REPORT_DIRS = [
     EVIDENCE / "whisper-genai-decoding-2026-12-24/beam5-penalty1.2/raw",
     EVIDENCE / "whisper-genai-decoding-2026-12-24/model-config/raw",
     EVIDENCE / "whisper-genai-cpu-2026-12-25/raw",
+    EVIDENCE / "whisper-onnx-cpu-2026-12-25/raw",
 ]
 
 # The decoding the shipped engine uses for each model.

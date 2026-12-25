@@ -22,5 +22,5 @@ These rows replace the earlier CPU rows for the same model, clip and decoding in
 `src/Trackdub.Inference/Runtime/ModelManifest/asr-model-evidence.json`. The earlier reports stay, because the
 catalog still cites them for the decodings that are not in use and for provider results.
 
-The ONNX Runtime Whisper rows in the catalog were not re-measured. They come from
-`portable-cpu-2026-12-24`, built before commit `56968bad` changed how that engine turns tokens into text.
+The ONNX Runtime Whisper rows were measured separately, on the same build:
+[`whisper-onnx-cpu-2026-12-25`](../whisper-onnx-cpu-2026-12-25/README.md).
