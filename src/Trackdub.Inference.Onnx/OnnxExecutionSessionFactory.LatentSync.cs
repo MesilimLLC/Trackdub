@@ -76,6 +76,12 @@ internal static partial class OnnxExecutionSessionFactory
         using SessionOptions vaeEncOptions = create.Selections.VaeEncoder.Options;
         using SessionOptions vaeDecOptions = create.Selections.VaeDecoder.Options;
         using SessionOptions whisperOptions = create.Selections.WhisperEncoder.Options;
+        foreach (SessionOptionsSelection selection in (SessionOptionsSelection[])
+            [create.Selections.Unet, create.Selections.VaeEncoder, create.Selections.VaeDecoder, create.Selections.WhisperEncoder])
+        {
+            EnsureRequiredProviderSelection(request.Provider, request.RequirePreferredExecutionProvider, selection);
+        }
+
         create = create with { Keys = await BuildLatentSyncPoolKeysAsync(create).ConfigureAwait(false) };
         return await AcquireLatentSyncBundleAsync(create).ConfigureAwait(false);
     }
@@ -93,7 +99,16 @@ internal static partial class OnnxExecutionSessionFactory
 
         ExecutionProviderKind sessionProvider = ResolveSessionOptionsProvider(request.Provider, bootstrapResult.SelectedProvider);
         SessionOptionsSelection ForPath(string path) =>
-            CreateSessionOptions(new SessionOptionsRequest(sessionProvider, devicePolicy, TrtModelPath: path));
+            CreateSessionOptions(new SessionOptionsRequest(
+                sessionProvider,
+                devicePolicy,
+                TrtModelPath: path,
+                DeviceIndex: request.DeviceIndex,
+                AdapterLuid: request.AdapterLuid,
+                PlannedDeviceKind: request.PlannedDeviceKind,
+                HardwareVendorId: request.HardwareVendorId,
+                HardwareDeviceId: request.HardwareDeviceId,
+                HardwareBindingKey: request.HardwareBindingKey));
 
         return new LatentSyncCreate
         {
@@ -116,9 +131,15 @@ internal static partial class OnnxExecutionSessionFactory
     private static async Task<LatentSyncPoolKeys> BuildLatentSyncPoolKeysAsync(LatentSyncCreate create)
     {
         WindowsMlExecutionDevicePolicy devicePolicy = create.Bootstrap!.DevicePolicy;
+        PooledSessionRequest request = create.Request;
         string Fingerprint(SessionOptionsSelection selection) =>
-            BuildSessionOptionsFingerprintForTuning(
-                selection.SelectedProvider, devicePolicy, additionalTrtOptions: null, tuning: selection.Tuning);
+            BuildDeviceFingerprint(
+                BuildSessionOptionsFingerprintForTuning(
+                    selection.SelectedProvider, devicePolicy, additionalTrtOptions: null, tuning: selection.Tuning),
+                request.PlannedDeviceKind,
+                request.HardwareVendorId,
+                request.HardwareDeviceId,
+                request.HardwareBindingKey);
 
         const string poolEngineFamily = "latentsync-diffusion";
         LatentSyncSelections selections = create.Selections!;
@@ -126,19 +147,19 @@ internal static partial class OnnxExecutionSessionFactory
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
             [
                 new SessionPoolKey.PooledKeyRequest(
-                    poolEngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.Unet.SelectedProvider, paths.UnetModelPath, null, "unet", Fingerprint(selections.Unet), create.Request.HardwareBindingKey),
+                    poolEngineFamily, request.ModelId, request.Variant,
+                    selections.Unet.SelectedProvider, paths.UnetModelPath, request.DeviceIndex, "unet", Fingerprint(selections.Unet), request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
-                    poolEngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.VaeEncoder.SelectedProvider, paths.VaeEncoderModelPath, null, "vae-encoder", Fingerprint(selections.VaeEncoder), create.Request.HardwareBindingKey),
+                    poolEngineFamily, request.ModelId, request.Variant,
+                    selections.VaeEncoder.SelectedProvider, paths.VaeEncoderModelPath, request.DeviceIndex, "vae-encoder", Fingerprint(selections.VaeEncoder), request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
-                    poolEngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.VaeDecoder.SelectedProvider, paths.VaeDecoderModelPath, null, "vae-decoder", Fingerprint(selections.VaeDecoder), create.Request.HardwareBindingKey),
+                    poolEngineFamily, request.ModelId, request.Variant,
+                    selections.VaeDecoder.SelectedProvider, paths.VaeDecoderModelPath, request.DeviceIndex, "vae-decoder", Fingerprint(selections.VaeDecoder), request.HardwareBindingKey),
                 new SessionPoolKey.PooledKeyRequest(
-                    poolEngineFamily, create.Request.ModelId, create.Request.Variant,
-                    selections.WhisperEncoder.SelectedProvider, paths.WhisperEncoderModelPath, null, "whisper-encoder", Fingerprint(selections.WhisperEncoder), create.Request.HardwareBindingKey),
+                    poolEngineFamily, request.ModelId, request.Variant,
+                    selections.WhisperEncoder.SelectedProvider, paths.WhisperEncoderModelPath, request.DeviceIndex, "whisper-encoder", Fingerprint(selections.WhisperEncoder), request.HardwareBindingKey),
             ],
-            create.Request.CancellationToken).ConfigureAwait(false);
+            request.CancellationToken).ConfigureAwait(false);
         return new LatentSyncPoolKeys(
             WithOpenVinoResidency(keys[0]),
             WithOpenVinoResidency(keys[1]),

@@ -1831,6 +1831,122 @@ public sealed class OnnxExecutionSessionFactoryTests
         }
     }
 
+    [Theory]
+    [InlineData(1, DeviceKind.DiscreteGpu)]
+    [InlineData(0, DeviceKind.IntegratedGpu)]
+    public async Task CreatePooledLatentSyncAsync_does_not_reuse_sessions_across_planned_devices(
+        int secondDeviceIndex,
+        DeviceKind secondDeviceKind)
+    {
+        string directory = Path.Join(Path.GetTempPath(), "trackdub-latentsync-device-" + Guid.NewGuid().ToString("N"));
+        OnnxExecutionSessionFactory.LatentSyncModelPaths paths = WriteLatentSyncModels(directory);
+        OnnxExecutionSessionFactory.ResetForTests();
+        OnnxExecutionSessionFactory.Initialize(
+            new FixedSelectingBootstrapper(ExecutionProviderKind.Cpu),
+            new MutableDevicePolicyProvider { Policy = WindowsMlExecutionDevicePolicy.Explicit });
+
+        try
+        {
+            using var pool = new InferenceSessionPool(maxSessions: 16, enableMemoryAdmission: false);
+            int creations = 0;
+            var first = new OnnxExecutionSessionFactory.PooledSessionRequest
+            {
+                EngineFamily = "latentsync",
+                Provider = ExecutionProviderKind.Cpu,
+                CancellationToken = CancellationToken.None,
+                DeviceIndex = 0,
+                PlannedDeviceKind = DeviceKind.DiscreteGpu,
+                Pool = pool,
+                SessionFactory = (_, _) =>
+                {
+                    Interlocked.Increment(ref creations);
+                    return CreateMinimalSession();
+                },
+            };
+
+            (await OnnxExecutionSessionFactory.CreatePooledLatentSyncAsync(first, paths)).Dispose();
+            (await OnnxExecutionSessionFactory.CreatePooledLatentSyncAsync(
+                first with { DeviceIndex = secondDeviceIndex, PlannedDeviceKind = secondDeviceKind },
+                paths)).Dispose();
+
+            Assert.Equal(8, creations);
+        }
+        finally
+        {
+            OnnxExecutionSessionFactory.ResetForTests();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreatePooledLatentSyncAsync_refuses_a_DirectML_adapter_that_is_not_the_planned_one(
+        bool requirePreferredProvider)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        string directory = Path.Join(Path.GetTempPath(), "trackdub-latentsync-adapter-" + Guid.NewGuid().ToString("N"));
+        OnnxExecutionSessionFactory.LatentSyncModelPaths paths = WriteLatentSyncModels(directory);
+        OnnxExecutionSessionFactory.ResetForTests();
+        OnnxExecutionSessionFactory.Initialize(
+            new FixedSelectingBootstrapper(ExecutionProviderKind.DirectMl),
+            new MutableDevicePolicyProvider { Policy = WindowsMlExecutionDevicePolicy.Explicit });
+
+        try
+        {
+            using var pool = new InferenceSessionPool(maxSessions: 16, enableMemoryAdmission: false);
+            OnnxExecutionSessionFactory.PooledSessionRequest request = PlannedPooledRequest() with
+            {
+                EngineFamily = "latentsync",
+                Provider = ExecutionProviderKind.DirectMl,
+                RequirePreferredExecutionProvider = requirePreferredProvider,
+                Pool = pool,
+                SessionFactory = (_, _) => CreateMinimalSession(),
+            };
+            Task<OnnxExecutionSessionFactory.LatentSyncSessionLease> Create() =>
+                OnnxExecutionSessionFactory.CreatePooledLatentSyncAsync(request, paths);
+
+            if (requirePreferredProvider)
+            {
+                InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                    (await Create()).Dispose());
+                Assert.Contains("refusing to bind a different adapter", refused.Message, StringComparison.Ordinal);
+                return;
+            }
+
+            using OnnxExecutionSessionFactory.LatentSyncSessionLease lease = await Create();
+            Assert.Equal("cpu", lease.SelectedProvider);
+            Assert.Contains("refusing to bind a different adapter", lease.BootstrapDetail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            OnnxExecutionSessionFactory.ResetForTests();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static OnnxExecutionSessionFactory.LatentSyncModelPaths WriteLatentSyncModels(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        byte[] model = BuildIdentityOnnxModel();
+        string Write(string name)
+        {
+            string path = Path.Join(directory, name);
+            File.WriteAllBytes(path, model);
+            return path;
+        }
+
+        return new OnnxExecutionSessionFactory.LatentSyncModelPaths(
+            Write("unet.onnx"),
+            Write("vae-encoder.onnx"),
+            Write("vae-decoder.onnx"),
+            Write("whisper-encoder.onnx"));
+    }
+
     [Fact]
     public void GetPlatformBootstrapper_selects_the_platform_bootstrapper_at_run_time()
     {
