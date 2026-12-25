@@ -1,6 +1,6 @@
 # Trackdub Model Compatibility Matrix
 
-Generated: `2026-12-25T00:35:01.7577559+00:00`  
+Generated: `2026-12-25T03:20:15.6392782+00:00`  
 Catalog: **51** models across **13** stages  
 Evidence joined: **36** raw report(s) (0 skipped)
 
@@ -12,9 +12,9 @@ Evidence joined: **36** raw report(s) (0 skipped)
 | asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cpu → cpu | SmokeOnly | smoke | 2398.5 | null | null | 0.378 | null | 523.7 | 0.1250 | 0.0500 |
 | asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cpu → cpu | Qualified | quick | 7740.1 | 3778.2 | null | 0.154 | 1.00x | 740.8 | 0.3816 | 0.1517 |
 | asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cpu → cpu | Qualified | quick | 17665.7 | 15726.8 | null | 0.156 | 1.00x | 786.6 | 0.3872 | 0.1757 |
-| asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | SmokeOnly | smoke | 4578.0 | null | null | 0.722 | null | 1027.6 | 0.1250 | 0.0500 |
-| asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | Qualified | quick | 5279.5 | 2069.2 | null | 0.084 | 1.83x | 1084.1 | 0.3816 | 0.1517 |
-| asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | Qualified | quick | 11548.6 | 9330.1 | null | 0.092 | 1.69x | 1127.9 | 0.3872 | 0.1757 |
+| asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | SmokeOnly | smoke | 9075.3 | null | null | 1.432 | null | 1037.3 | 0.1250 | 0.0500 |
+| asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | Qualified | quick | 6349.7 | 2150.6 | null | 0.088 | 1.76x | 1099.5 | 0.3816 | 0.1517 |
+| asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | Qualified | quick | 12250.6 | 7336.8 | null | 0.073 | 2.14x | 1140.0 | 0.3872 | 0.1757 |
 | asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | directml → dml | SmokeOnly | smoke | 9693.8 | null | null | 1.530 | null | 583.2 | 0.1250 | 0.0500 |
 | asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | directml → dml | Qualified | quick | 15542.0 | 8667.2 | null | 0.354 | 0.44x | 669.7 | 0.3816 | 0.1517 |
 | asr | `onnx-community/whisper-tiny` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | directml → dml | Qualified | quick | 45637.7 | 34224.7 | null | 0.339 | 0.46x | 666.4 | 0.3872 | 0.1757 |
@@ -42,9 +42,9 @@ Evidence joined: **36** raw report(s) (0 skipped)
 | asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cpu → cpu | SmokeOnly | smoke | 35435.2 | null | null | 5.592 | null | 7285.4 | 0.0000 | 0.0000 |
 | asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cpu → cpu | Qualified | quick | 80613.8 | 91636.1 | null | 3.742 | 1.00x | 7849.2 | 0.0132 | 0.0115 |
 | asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cpu → cpu | SmokeOnly | smoke | 272090.0 | null | null | 2.691 | null | 7884.0 | 0.0404 | 0.0184 |
-| asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | SmokeOnly | smoke | 10280.7 | null | null | 1.622 | null | 5165.7 | 0.0000 | 0.0000 |
-| asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | Qualified | quick | 20231.8 | 13331.5 | null | 0.544 | 6.87x | 7263.5 | 0.0132 | 0.0115 |
-| asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | Qualified | quick | 53247.9 | 40557.7 | null | 0.401 | null | 5566.7 | 0.0404 | 0.0184 |
+| asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | SmokeOnly | smoke | 24875.3 | null | null | 3.925 | null | 7724.8 | 0.0000 | 0.0000 |
+| asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | Qualified | quick | 22293.8 | 14205.2 | null | 0.580 | 6.45x | 8017.4 | 0.0132 | 0.0115 |
+| asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → cuda | Qualified | quick | 53817.6 | 76637.5 | null | 0.758 | null | 7619.7 | 0.0404 | 0.0184 |
 | asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | cuda → none | Disqualified | smoke | null | null | null | null | null | 85.6 | null | null |
 | asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | directml → none | Disqualified | smoke | null | null | null | null | null | 5874.4 | null | null |
 | asr | `Xenova/whisper-medium` | default | windows | AMD Ryzen 7 5700X3D 8-Core Processor | directml → none | Disqualified | quick | null | null | null | null | null | 4526.4 | null | null |

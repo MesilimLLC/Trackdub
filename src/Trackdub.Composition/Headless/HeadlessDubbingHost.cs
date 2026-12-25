@@ -97,8 +97,8 @@ public sealed class HeadlessDubbingHost : IDisposable
             adapterLuidMap = null;
         }
 #else
-        // No adapter LUIDs off Windows: the reader reports a process total only, which the pool
-        // charges to every device. Null when the platform has no process-GPU source.
+        // No adapter LUIDs in the portable build: a bound reader's process total is charged to every
+        // device. Null when the platform has no source, or only the built-in Windows reader.
         processGpuReader = HeadlessCompositionRoot.BindSharedPoolProcessGpuAdmission(serviceProvider);
         HeadlessCompositionRoot.BindSharedPoolDeviceIdentity(serviceProvider);
 #endif

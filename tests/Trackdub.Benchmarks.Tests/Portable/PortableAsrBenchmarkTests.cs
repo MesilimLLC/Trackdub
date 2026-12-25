@@ -266,6 +266,21 @@ public sealed class PortableAsrBenchmarkTests : IDisposable
         Assert.Equal(PortableBenchmarkOutcomes.Unsupported, report.Outcome);
     }
 
+    [Fact]
+    public void HeadlessHost_OnWindows_RegistersWindowsProcessGpuMemoryReader()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using Trackdub.Composition.Headless.HeadlessDubbingHost host =
+            Trackdub.Composition.Headless.HeadlessDubbingHost.Create(new Trackdub.Composition.Headless.HeadlessTrackdubOptions());
+        IProcessGpuMemoryReader? reader = host.Services.GetService(typeof(IProcessGpuMemoryReader)) as IProcessGpuMemoryReader;
+        Assert.NotNull(reader);
+        Assert.Equal("WindowsProcessGpuMemoryReader", reader!.GetType().Name);
+    }
+
     private static void WriteSilentPcm16Wav(string path, int sampleRate, double durationSeconds)
     {
         int sampleCount = (int)(sampleRate * durationSeconds);
