@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MANNBRTZG199GTS1JZGK49NM",
+  "session_id": "7cc91a4d-c88c-4d22-9af2-12bd4e1d7d50",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-25T03:54:33.8522324Z",
+  "checkpoints_count": 16,
+  "save_step_count": 11,
+  "files_touched": [
+    "src/Trackdub.Composition/CompositionRoot.HardwareRouting.cs",
+    "src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "a04c47ed8dc1",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 140,
+    "cache_creation_tokens": 395544,
+    "cache_read_tokens": 22436613,
+    "output_tokens": 57456,
+    "api_call_count": 66
+  },
+  "session_token_usage": {
+    "input_tokens": 140,
+    "cache_creation_tokens": 395544,
+    "cache_read_tokens": 22436613,
+    "output_tokens": 57456,
+    "api_call_count": 66
+  },
+  "redaction": {
+    "replacements": 73,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 100,
+      "key_context": 13,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 16
+  }
+}
