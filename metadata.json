@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAQQ24CBF992XW7V2G3G5FFN",
   "strategy": "manual-commit",
   "branch": "fix/migraphx-probe-mixed-gpu",
-  "checkpoints_count": 38,
+  "checkpoints_count": 48,
   "files_touched": [
     "src/Trackdub.Inference/Runtime/Migraphx/MigraphxProviderOrdering.cs",
     "tests/Trackdub.Inference.Tests/MigraphxProviderOrderingTests.cs",
@@ -23,25 +23,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 66,
-    "cache_creation_tokens": 93471,
-    "cache_read_tokens": 8708075,
-    "output_tokens": 27081,
-    "api_call_count": 31
+    "input_tokens": 98,
+    "cache_creation_tokens": 120945,
+    "cache_read_tokens": 13897007,
+    "output_tokens": 33195,
+    "api_call_count": 46
   },
   "redaction": {
-    "replacements": 2090,
+    "replacements": 3047,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 49,
+      "credential_value": 294,
       "credentialed_uri": 0,
-      "entropy": 2302,
-      "key_context": 33,
+      "entropy": 3730,
+      "key_context": 189,
       "provider_token": 0,
       "shell_stdin": 0
     }
