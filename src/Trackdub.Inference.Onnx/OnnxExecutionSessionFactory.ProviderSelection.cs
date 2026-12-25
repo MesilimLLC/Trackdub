@@ -565,6 +565,61 @@ internal static partial class OnnxExecutionSessionFactory
         return new SessionOptionsSelection(options, ExecutionProviderKind.Cuda);
     }
 
+    internal static int ChooseEpDevice(
+        IReadOnlyList<GpuAdapterAddress?> matches,
+        GpuAdapterAddress? planned,
+        out string? failure)
+    {
+        failure = null;
+        if (matches.Count == 1)
+        {
+            return 0;
+        }
+
+        if (matches.Count == 0)
+        {
+            failure = "The execution provider did not expose the planned vendor/device pair.";
+            return -1;
+        }
+
+        // Identical cards report the same vendor and device ids, so only an address may pick one.
+        if (planned is null)
+        {
+            failure = "The execution provider exposes multiple indistinguishable adapters for the planned vendor/device pair.";
+            return -1;
+        }
+
+        int[] onPlanned = Enumerable.Range(0, matches.Count)
+            .Where(index => matches[index] is { } match && planned.IsSameAdapter(match.AdapterLuid, match.PciBusId))
+            .ToArray();
+        if (onPlanned.Length == 1)
+        {
+            return onPlanned[0];
+        }
+
+        failure = "The execution provider exposes multiple adapters for the planned vendor/device pair, " +
+            "and not exactly one of them is at the planned adapter's address.";
+        return -1;
+    }
+
+    /// <summary>Where the request was planned: the adapter LUID on Windows, the PCI address on Linux.</summary>
+    internal static GpuAdapterAddress? PlannedAdapterOf(SessionOptionsRequest request)
+    {
+        if (request.AdapterLuid is long luid)
+        {
+            return new GpuAdapterAddress(luid, null);
+        }
+
+        return OperatingSystem.IsLinux()
+            && Runtime.LinuxPciDeviceScanner.GpuAddressAt(
+                new Runtime.PhysicalSysfsReader(),
+                request.DeviceIndex,
+                request.HardwareVendorId,
+                request.HardwareDeviceId) is { } address
+                ? new GpuAdapterAddress(null, address)
+                : null;
+    }
+
     private static bool TryAppendMatchingEpDevice(
         SessionOptions options,
         SessionOptionsRequest request,
@@ -583,20 +638,22 @@ internal static partial class OnnxExecutionSessionFactory
                     && device.HardwareDevice.DeviceId == request.HardwareDeviceId)
                 .ToArray();
 
-            if (matches.Length != 1)
+            int chosen = ChooseEpDevice(
+                [.. matches.Select(static device =>
+                    GpuAdapterAddress.FromOrtDeviceMetadata(device.HardwareDevice.Metadata.Entries))],
+                matches.Length > 1 ? PlannedAdapterOf(request) : null,
+                out failure);
+            if (chosen < 0)
             {
-                failure = matches.Length == 0
-                    ? "The execution provider did not expose the planned vendor/device pair."
-                    : "The execution provider exposes multiple indistinguishable adapters for the planned vendor/device pair.";
                 return false;
             }
 
+            OrtEpDevice selected = matches[chosen];
             options.AppendExecutionProvider(
                 OrtEnv.Instance(),
-                matches,
+                [selected],
                 providerOptions ?? WinMlCatalog.WinMlCatalogSessionOptionsExtensions.BuildDefaultProviderOptions(
-                    matches[0].EpName, matches[0].HardwareDevice.Type));
-            failure = null;
+                    selected.EpName, selected.HardwareDevice.Type));
             return true;
         }
         catch (Exception ex) when (ex is OnnxRuntimeException or InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
