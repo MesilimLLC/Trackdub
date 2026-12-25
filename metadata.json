@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAPH2SDKZ4JXJSHS4P2EQD7X",
   "strategy": "manual-commit",
   "branch": "fix/benchmark-runner-whitespace",
-  "checkpoints_count": 38,
+  "checkpoints_count": 39,
   "files_touched": [
     "src/Trackdub.Benchmarks/Portable/PortableStageBenchmarkRunner.cs"
   ],
@@ -28,25 +28,32 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 46,
-    "cache_creation_tokens": 272681,
-    "cache_read_tokens": 5223594,
-    "output_tokens": 17399,
-    "api_call_count": 21
+    "input_tokens": 72,
+    "cache_creation_tokens": 517957,
+    "cache_read_tokens": 8028941,
+    "output_tokens": 30104,
+    "api_call_count": 32
   },
   "redaction": {
-    "replacements": 2051,
+    "replacements": 2067,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 18,
+      "credential_value": 29,
       "credentialed_uri": 0,
-      "entropy": 2432,
-      "key_context": 48,
+      "entropy": 2479,
+      "key_context": 49,
       "provider_token": 0,
       "shell_stdin": 0
     }
