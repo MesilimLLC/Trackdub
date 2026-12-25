@@ -4,6 +4,13 @@ using Trackdub.Inference.Runtime.ModelManifest;
 
 namespace Trackdub.Benchmarks.Portable;
 
+public sealed record CatalogQualificationPolicy(
+    double AsrMaxWordErrorRate = 0.20,
+    bool RequireCpuBaselineForAccelerators = true,
+    bool RequireQualityForAsr = true,
+    bool RequireFullProfileForQualification = true,
+    bool RequirePerOperatorVerificationForAccelerators = true);
+
 /// <summary>
 /// Dynamically discovers the bundled model catalog and joins raw
 /// <see cref="PortableBenchmarkReport"/> JSON files into one sortable
@@ -133,30 +140,46 @@ public static class CatalogMatrixGenerator
     public static CatalogCompatibilityMatrix Generate(
         BundledModelManifestRegistry registry,
         IReadOnlyList<PortableBenchmarkReport> reports,
-        int skippedMalformedFiles = 0)
+        int skippedMalformedFiles = 0) =>
+        Generate(registry, reports, skippedMalformedFiles, policy: null);
+
+    public static CatalogCompatibilityMatrix Generate(
+        BundledModelManifestRegistry registry,
+        IReadOnlyList<PortableBenchmarkReport> reports,
+        int skippedMalformedFiles,
+        CatalogQualificationPolicy? policy)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(reports);
+        policy ??= new CatalogQualificationPolicy();
 
         Dictionary<string, int> modelsByStage = registry.Entries
             .GroupBy(e => e.Task, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
 
-        // Index verified CPU baselines by (modelId, revision, variant, cpuModel, fixtureSha256)
-        var cpuBaselines = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        // Index verified CPU baselines separately for warm and cold runs so speedups stay apples-to-apples.
+        var cpuWarmBaselines = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        var cpuColdBaselines = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (PortableBenchmarkReport report in reports)
         {
             if (report.Outcome == PortableBenchmarkOutcomes.Pass &&
                 !report.HardwareRuntime.FallbackOccurred &&
                 string.Equals(report.HardwareRuntime.ActualProvider, "cpu", StringComparison.OrdinalIgnoreCase) &&
-                report.Mode is "quick" or "full" &&
-                (report.Performance.Summary.MedianMs ?? report.Performance.Summary.ColdMs) is double baselineMs and > 0)
+                report.Mode is "quick" or "full")
             {
                 string key = BaselineKey(report);
-                if (!cpuBaselines.TryGetValue(key, out double existing) || baselineMs < existing)
+                if (report.Performance.Summary.WarmSampleCount > 0 &&
+                    report.Performance.Summary.MedianMs is double warmMs and > 0 &&
+                    (!cpuWarmBaselines.TryGetValue(key, out double existingWarm) || warmMs < existingWarm))
                 {
-                    cpuBaselines[key] = baselineMs;
+                    cpuWarmBaselines[key] = warmMs;
+                }
+
+                if (report.Performance.Summary.ColdMs is double coldMs and > 0 &&
+                    (!cpuColdBaselines.TryGetValue(key, out double existingCold) || coldMs < existingCold))
+                {
+                    cpuColdBaselines[key] = coldMs;
                 }
             }
         }
@@ -204,23 +227,30 @@ public static class CatalogMatrixGenerator
                     .ThenByDescending(r => r.TimestampUtc)
                     .First();
 
-                string qual = ClassifyQualification(best);
-                double? candidateMs = best.Performance.Summary.MedianMs ?? best.Performance.Summary.ColdMs;
-                double? speedup = null;
-                if (qual == CatalogQualificationStatuses.Qualified &&
-                    candidateMs is > 0 &&
-                    cpuBaselines.TryGetValue(BaselineKey(best), out double cpuMs) &&
-                    cpuMs > 0)
-                {
-                    speedup = Math.Round(cpuMs / candidateMs.Value, 3);
-                }
+                (string? gpuModel, string? gpuDriverVersion, string? execDeviceKind, int? execDeviceIndex) =
+                    ResolveAcceleratorIdentity(best.HardwareRuntime);
+                double? speedup = ComputeApplesToApplesSpeedup(best, cpuWarmBaselines, cpuColdBaselines);
+                bool hasComparableCpuBaseline = IsCpuRun(best.HardwareRuntime) || speedup.HasValue;
 
-                string? notes = qual switch
+                (string qual, string? qualNote) = ClassifyQualification(best, hasComparableCpuBaseline, policy);
+
+                var notesList = new List<string>();
+                if (!string.IsNullOrWhiteSpace(qualNote))
                 {
-                    CatalogQualificationStatuses.SmokeOnly => "SmokeOnly (not a performance recommendation)",
-                    CatalogQualificationStatuses.Disqualified => best.FailureReason ?? best.Outcome,
-                    _ => best.Caveats.Count > 0 ? string.Join(" ", best.Caveats) : null,
-                };
+                    notesList.Add(qualNote);
+                }
+                if (qual is not CatalogQualificationStatuses.Disqualified && best.Caveats.Count > 0)
+                {
+                    notesList.AddRange(best.Caveats);
+                }
+                string? notes = notesList.Count > 0 ? string.Join(" ", notesList) : null;
+
+                string hostSegment = !string.IsNullOrWhiteSpace(best.HardwareRuntime.HostId)
+                    ? $"{best.HardwareRuntime.HostId}:"
+                    : string.Empty;
+                string hardwareKey = gpuModel is null
+                    ? $"{best.HardwareRuntime.OsPlatform}:{hostSegment}{best.HardwareRuntime.CpuModel}"
+                    : $"{best.HardwareRuntime.OsPlatform}:{hostSegment}{best.HardwareRuntime.CpuModel}:{gpuModel}:{gpuDriverVersion}";
 
                 rows.Add(new CatalogMatrixRow
                 {
@@ -234,11 +264,17 @@ public static class CatalogMatrixGenerator
                     License = entry.License,
                     CommercialAllowed = entry.CommercialAllowed,
                     RedistributionAllowed = entry.RedistributionAllowed,
-                    HardwareKey = $"{best.HardwareRuntime.OsPlatform}:{best.HardwareRuntime.CpuModel}",
+                    HardwareKey = hardwareKey,
+                    HostId = best.HardwareRuntime.HostId,
                     CpuModel = best.HardwareRuntime.CpuModel,
+                    GpuModel = gpuModel,
+                    GpuDriverVersion = gpuDriverVersion,
+                    ExecutionDeviceKind = execDeviceKind,
+                    ExecutionDeviceIndex = execDeviceIndex,
                     OsPlatform = best.HardwareRuntime.OsPlatform,
                     RequestedProvider = best.HardwareRuntime.RequestedProvider,
                     ActualProvider = best.HardwareRuntime.ActualProvider,
+                    ExecutionVerificationLevel = best.HardwareRuntime.ExecutionVerificationLevel,
                     FixtureSha256 = best.FixtureIdentity.Sha256,
                     QualificationStatus = qual,
                     Outcome = best.Outcome,
@@ -281,8 +317,8 @@ public static class CatalogMatrixGenerator
         sb.AppendLine($"Catalog: **{matrix.TotalCatalogModels}** models across **{matrix.TotalCatalogStages}** stages  ");
         sb.AppendLine($"Evidence joined: **{matrix.RawReportsLoaded}** raw report(s) ({matrix.SkippedMalformedFiles} skipped)");
         sb.AppendLine();
-        sb.AppendLine("| Stage | Model | Variant | OS | CPU | Req -> Actual EP | Status | Mode | Cold ms | Median ms | P95 ms | RTF | Speedup vs CPU | Peak RAM MB | WER | CER |");
-        sb.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+        sb.AppendLine("| Stage | Model | Variant | OS | CPU | GPU | Driver | Req -> Actual EP | Status | Mode | Cold ms | Median ms | P95 ms | RTF | Speedup vs CPU | Peak RAM MB | WER | CER |");
+        sb.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
 
         foreach (CatalogMatrixRow row in matrix.Rows)
         {
@@ -297,6 +333,8 @@ public static class CatalogMatrixGenerator
                 .Append(" | ").Append(row.Variant)
                 .Append(" | ").Append(row.OsPlatform ?? "—")
                 .Append(" | ").Append(row.CpuModel ?? "—")
+                .Append(" | ").Append(row.GpuModel ?? "—")
+                .Append(" | ").Append(row.GpuDriverVersion ?? "—")
                 .Append(" | ").Append(ep)
                 .Append(" | ").Append(row.QualificationStatus)
                 .Append(" | ").Append(row.Mode ?? "—")
@@ -314,17 +352,142 @@ public static class CatalogMatrixGenerator
         return sb.ToString();
     }
 
-    private static string ClassifyQualification(PortableBenchmarkReport report)
+    private static (string Status, string? Note) ClassifyQualification(
+        PortableBenchmarkReport report,
+        bool hasComparableCpuBaseline,
+        CatalogQualificationPolicy policy)
     {
         if (report.Outcome != PortableBenchmarkOutcomes.Pass || report.HardwareRuntime.FallbackOccurred)
         {
-            return CatalogQualificationStatuses.Disqualified;
+            return (CatalogQualificationStatuses.Disqualified, report.FailureReason ?? report.Outcome);
         }
         if (string.Equals(report.Mode, "smoke", StringComparison.OrdinalIgnoreCase))
         {
-            return CatalogQualificationStatuses.SmokeOnly;
+            return (CatalogQualificationStatuses.SmokeOnly, "SmokeOnly (not a performance recommendation)");
         }
-        return CatalogQualificationStatuses.Qualified;
+
+        bool isAsr = string.Equals(report.ModelIdentity.Stage, "asr", StringComparison.OrdinalIgnoreCase);
+        if (isAsr && report.Quality.WordErrorRate.HasValue && report.Quality.WordErrorRate.Value > policy.AsrMaxWordErrorRate)
+        {
+            return (CatalogQualificationStatuses.Disqualified,
+                $"WER {report.Quality.WordErrorRate.Value:F4} exceeds qualification threshold {policy.AsrMaxWordErrorRate:F2}");
+        }
+
+        if (policy.RequireFullProfileForQualification &&
+            (!string.Equals(report.Mode, "full", StringComparison.OrdinalIgnoreCase) ||
+             report.Performance.Summary.WarmSampleCount < PortableBenchmarkJson.MinSamplesForPercentiles))
+        {
+            return (CatalogQualificationStatuses.Preliminary,
+                $"Screening evidence only (full profile with >= {PortableBenchmarkJson.MinSamplesForPercentiles} warm samples required for Qualified status)");
+        }
+
+        if (!IsCpuRun(report.HardwareRuntime) &&
+            policy.RequirePerOperatorVerificationForAccelerators &&
+            !string.Equals(report.HardwareRuntime.ExecutionVerificationLevel, "PerOperatorPartitionVerified", StringComparison.OrdinalIgnoreCase))
+        {
+            return (CatalogQualificationStatuses.Preliminary,
+                "Execution verified via SelectedProvider only; per-operator EP partition verification required for Qualified status");
+        }
+
+        if (!IsCpuRun(report.HardwareRuntime) && policy.RequireCpuBaselineForAccelerators && !hasComparableCpuBaseline)
+        {
+            return (CatalogQualificationStatuses.Preliminary, "Missing comparable same-host CPU baseline");
+        }
+
+        if (isAsr && policy.RequireQualityForAsr && !report.Quality.WordErrorRate.HasValue)
+        {
+            return (CatalogQualificationStatuses.Preliminary, "Missing quality evaluation (WER is null)");
+        }
+
+        return (CatalogQualificationStatuses.Qualified, null);
+    }
+
+    private static double? ComputeApplesToApplesSpeedup(
+        PortableBenchmarkReport report,
+        IReadOnlyDictionary<string, double> cpuWarmBaselines,
+        IReadOnlyDictionary<string, double> cpuColdBaselines)
+    {
+        if (report.Outcome != PortableBenchmarkOutcomes.Pass || report.HardwareRuntime.FallbackOccurred)
+        {
+            return null;
+        }
+        if (string.Equals(report.Mode, "smoke", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        string key = BaselineKey(report);
+        if (report.Performance.Summary.WarmSampleCount > 0 &&
+            report.Performance.Summary.MedianMs is double warmCandidateMs and > 0)
+        {
+            if (cpuWarmBaselines.TryGetValue(key, out double warmCpuMs) && warmCpuMs > 0)
+            {
+                return Math.Round(warmCpuMs / warmCandidateMs, 3);
+            }
+            return null;
+        }
+
+        if (report.Performance.Summary.ColdMs is double coldCandidateMs and > 0 &&
+            cpuColdBaselines.TryGetValue(key, out double coldCpuMs) &&
+            coldCpuMs > 0)
+        {
+            return Math.Round(coldCpuMs / coldCandidateMs, 3);
+        }
+
+        return null;
+    }
+
+    private static bool IsCpuRun(PortableHardwareRuntime hr) =>
+        string.Equals(hr.RequestedProvider, "cpu", StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(hr.ActualProvider, "cpu", StringComparison.OrdinalIgnoreCase);
+
+    internal static (string? GpuModel, string? DriverVersion, string? DeviceKind, int? DeviceIndex) ResolveAcceleratorIdentity(PortableHardwareRuntime hr)
+    {
+        if (IsCpuRun(hr))
+        {
+            return (null, null, "Cpu", 0);
+        }
+
+        if (!string.IsNullOrWhiteSpace(hr.ExecutionDeviceName))
+        {
+            PortableDeviceRecord? matched = hr.Devices.FirstOrDefault(d =>
+                string.Equals(d.Name, hr.ExecutionDeviceName, StringComparison.OrdinalIgnoreCase) &&
+                (!hr.ExecutionDeviceIndex.HasValue || d.DeviceIndex == hr.ExecutionDeviceIndex.Value));
+            string driver = !string.IsNullOrWhiteSpace(matched?.DriverVersion)
+                ? matched.DriverVersion
+                : !string.IsNullOrWhiteSpace(hr.GpuDriverVersion)
+                    ? hr.GpuDriverVersion
+                    : "unknown";
+            return (hr.ExecutionDeviceName, driver, hr.ExecutionDeviceKind ?? matched?.Kind, hr.ExecutionDeviceIndex ?? matched?.DeviceIndex);
+        }
+
+        string provider = !string.IsNullOrWhiteSpace(hr.ActualProvider) ? hr.ActualProvider : hr.RequestedProvider;
+        List<PortableDeviceRecord> nonCpu = hr.Devices
+            .Where(d => !string.Equals(d.Kind, "Cpu", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        List<PortableDeviceRecord> providerMatches = nonCpu
+            .Where(d => d.SupportedProviders.Any(p => BenchmarkComparison.ProviderMatches(provider, p)))
+            .ToList();
+
+        PortableDeviceRecord? unique = providerMatches.Count == 1
+            ? providerMatches[0]
+            : providerMatches.Count == 0 && nonCpu.Count == 1
+                ? nonCpu[0]
+                : null;
+
+        if (unique is not null)
+        {
+            string gpuModel = !string.IsNullOrWhiteSpace(unique.Name) ? unique.Name : "unknown-accelerator";
+            string driverVersion = !string.IsNullOrWhiteSpace(unique.DriverVersion)
+                ? unique.DriverVersion
+                : !string.IsNullOrWhiteSpace(hr.GpuDriverVersion)
+                    ? hr.GpuDriverVersion
+                    : "unknown";
+            return (gpuModel, driverVersion, unique.Kind, unique.DeviceIndex);
+        }
+
+        string fallbackName = providerMatches.Count > 1 || nonCpu.Count > 1 ? "ambiguous-accelerator" : "unknown-accelerator";
+        return (fallbackName, !string.IsNullOrWhiteSpace(hr.GpuDriverVersion) ? hr.GpuDriverVersion : "unknown", null, null);
     }
 
     private static int ModeRank(PortableBenchmarkReport report) => report.Mode.ToLowerInvariant() switch
@@ -340,20 +503,28 @@ public static class CatalogMatrixGenerator
             report.ModelIdentity.ModelId,
             report.ModelIdentity.Revision,
             report.ModelIdentity.Variant,
-            report.HardwareRuntime.OsPlatform,
-            report.HardwareRuntime.CpuModel,
+            !string.IsNullOrWhiteSpace(report.HardwareRuntime.HostId)
+                ? $"host:{report.HardwareRuntime.HostId}"
+                : $"{report.HardwareRuntime.OsPlatform}:{report.HardwareRuntime.CpuModel}",
             report.FixtureIdentity.Sha256);
 
-    private static string JoinKey(PortableBenchmarkReport report) =>
-        string.Join('|',
+    private static string JoinKey(PortableBenchmarkReport report)
+    {
+        (string? gpuModel, string? gpuDriverVersion, _, int? deviceIndex) = ResolveAcceleratorIdentity(report.HardwareRuntime);
+        return string.Join('|',
             report.ModelIdentity.ModelId,
             report.ModelIdentity.Revision,
             report.ModelIdentity.Variant,
             report.HardwareRuntime.OsPlatform,
+            report.HardwareRuntime.HostId ?? "legacy-host",
             report.HardwareRuntime.CpuModel,
+            gpuModel ?? "cpu",
+            deviceIndex?.ToString() ?? "na",
+            gpuDriverVersion ?? "none",
             report.HardwareRuntime.RequestedProvider,
             report.HardwareRuntime.ActualProvider ?? "none",
             report.FixtureIdentity.Sha256);
+    }
 
     private static string FormatDouble(double? value, string format) =>
         value.HasValue ? value.Value.ToString(format) : "null";

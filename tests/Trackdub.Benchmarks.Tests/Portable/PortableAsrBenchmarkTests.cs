@@ -94,6 +94,63 @@ public sealed class PortableAsrBenchmarkTests : IDisposable
         Assert.DoesNotContain("hello transcript world", json, StringComparison.Ordinal);
         Assert.DoesNotContain(txPath, json, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(PortableBenchmarkOutcomes.Pass, report.Outcome);
+        Assert.Equal("SelectedProviderOnly", report.HardwareRuntime.ExecutionVerificationLevel);
+        Assert.False(string.IsNullOrWhiteSpace(report.HardwareRuntime.HostId));
+        Assert.Equal("Cpu", report.HardwareRuntime.ExecutionDeviceKind);
+    }
+
+    [Fact]
+    public async Task RunAsync_HonorsExplicitHostIdAndRunId()
+    {
+        var fakeEngine = new FakeAsrEngine("Cpu", "hello id");
+        var runner = new PortableAsrBenchmarkRunner(
+            new FakeMonitorFactory(),
+            (_, _) => (new NoopDisposable(), fakeEngine, new FakeSampler(), null, null));
+
+        var options = new PortableAsrBenchmarkOptions
+        {
+            FixturePath = _fixturePath,
+            OutputPath = Path.Join(_tempDir, "host-run-id.json"),
+            ModelAlias = "whisper-tiny",
+            Provider = "cpu",
+            Profile = "smoke",
+            HostId = "lab-node-01",
+            RunId = "20261225T080000Z-lab-node-01",
+        };
+
+        (PortableBenchmarkReport report, _, int exitCode) =
+            await runner.RunAsync(options, TextWriter.Null, CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("lab-node-01", report.HardwareRuntime.HostId);
+        Assert.Equal("20261225T080000Z-lab-node-01", report.HardwareRuntime.RunId);
+    }
+
+    [Fact]
+    public async Task RunAsync_NonCpuPass_ReportsSelectedProviderOnlyCaveat()
+    {
+        var fakeEngine = new FakeAsrEngine("Cuda", "hello cuda world");
+        var runner = new PortableAsrBenchmarkRunner(
+            new FakeMonitorFactory(),
+            (_, _) => (new NoopDisposable(), fakeEngine, new FakeSampler(), null, null));
+
+        var options = new PortableAsrBenchmarkOptions
+        {
+            FixturePath = _fixturePath,
+            OutputPath = Path.Join(_tempDir, "cuda-caveat.json"),
+            ModelAlias = "whisper-tiny",
+            Provider = "cuda",
+            Profile = "smoke",
+            ExpectedFixtureSha256 = _fixtureSha256,
+        };
+
+        (PortableBenchmarkReport report, _, int exitCode) =
+            await runner.RunAsync(options, TextWriter.Null, CancellationToken.None);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(PortableBenchmarkOutcomes.Pass, report.Outcome);
+        Assert.Equal("SelectedProviderOnly", report.HardwareRuntime.ExecutionVerificationLevel);
+        Assert.Contains(report.Caveats, c => c.Contains("SelectedProvider only", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

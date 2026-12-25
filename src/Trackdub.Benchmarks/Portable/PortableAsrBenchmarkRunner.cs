@@ -5,11 +5,13 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Benchmarks.Metrics;
+using Trackdub.Composition;
 using Trackdub.Composition.Headless;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Runtime.Routing;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
@@ -40,6 +42,8 @@ public sealed record PortableAsrBenchmarkOptions
     public bool Acquire { get; init; }
     public int TimeoutSeconds { get; init; } = 600;
     public int? Threads { get; init; }
+    public string? HostId { get; init; }
+    public string? RunId { get; init; }
     public string? SaveTranscriptPath { get; init; }
     public bool AcceptTrtRtxLicense { get; init; }
     public bool AllowNativeCudaWindows { get; init; }
@@ -54,6 +58,7 @@ public sealed record PortableAsrBenchmarkOptions
         "[--quality-eval-set <manifest.json>] " +
         "[--model-directory <dir>] [--model-cache-directory <dir>] [--engine-cache-directory <dir>] " +
         "[--reuse-engine-cache] [--acquire] [--timeout-seconds <n>] [--threads <n>] " +
+        "[--host-id <id>] [--run-id <id>] " +
         "[--save-transcript <path>] [--accept-trt-rtx-license] [--allow-native-cuda-windows]";
 
     public static bool TryParse(
@@ -95,6 +100,8 @@ public sealed record PortableAsrBenchmarkOptions
         bool acquire = false;
         int timeoutSeconds = 600;
         int? threads = null;
+        string? hostId = null;
+        string? runId = null;
         string? saveTranscriptPath = null;
         bool acceptTrtRtxLicense = false;
         bool allowNativeCudaWindows = false;
@@ -179,6 +186,8 @@ public sealed record PortableAsrBenchmarkOptions
                     }
                     threads = parsedThreads;
                     break;
+                case "--host-id": hostId = value; break;
+                case "--run-id": runId = value; break;
                 case "--save-transcript": saveTranscriptPath = value; break;
                 default:
                     error.WriteLine($"Unknown option '{arg}'.");
@@ -235,6 +244,8 @@ public sealed record PortableAsrBenchmarkOptions
             Acquire = acquire,
             TimeoutSeconds = timeoutSeconds,
             Threads = threads,
+            HostId = string.IsNullOrWhiteSpace(hostId) ? null : hostId.Trim(),
+            RunId = string.IsNullOrWhiteSpace(runId) ? null : runId.Trim(),
             SaveTranscriptPath = saveTranscriptPath,
             AcceptTrtRtxLicense = acceptTrtRtxLicense,
             AllowNativeCudaWindows = allowNativeCudaWindows,
@@ -401,6 +412,19 @@ public sealed class PortableAsrBenchmarkRunner
 
         IReadOnlyList<DeviceEntry> devices = await PortableProbeRunner.EnumerateDevicesBestEffortAsync(runToken)
             .ConfigureAwait(false);
+
+        string? gpuDriverVersion = null;
+        try
+        {
+            HardwareProfile profile = await new MachineHardwareProfileProvider()
+                .GetCurrentAsync(runToken)
+                .ConfigureAwait(false);
+            gpuDriverVersion = profile.GpuDriverVersion;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Driver version is optional diagnostic evidence.
+        }
 
         (string? referenceTranscript, string? evalSetId) = await ResolveReferenceTranscriptAsync(options, fixtureSha, runToken)
             .ConfigureAwait(false);
@@ -613,6 +637,12 @@ public sealed class PortableAsrBenchmarkRunner
                     }
                 }
 
+                if (outcome == PortableBenchmarkOutcomes.Pass &&
+                    !string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                {
+                    caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
+                }
+
                 endGpu = TryReadGpuBytes(gpuReader);
                 long? sampledGpuPeak = gpuPeakMonitor?.Stop();
                 gpuPeakMonitor = null;
@@ -696,6 +726,22 @@ public sealed class PortableAsrBenchmarkRunner
             runtimeVersions.TryGetValue("Microsoft.ML.OnnxRuntimeGenAI.Managed", out genAiVersion);
         }
 
+        string cpuModel = BenchmarkHardwareInfo.GetCpuName();
+        long totalRamMb = BenchmarkHardwareInfo.GetTotalMemoryMb();
+        string osPlatform = PortableProbeRunner.ResolveOsPlatform();
+        string arch = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
+        string hostId = ResolveHostId(options.HostId, osPlatform, arch, cpuModel, totalRamMb, devices);
+        string? runId = options.RunId ??
+            (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TRACKDUB_BENCHMARK_RUN_ID"))
+                ? null
+                : Environment.GetEnvironmentVariable("TRACKDUB_BENCHMARK_RUN_ID")!.Trim());
+        (string? execDeviceKind, string? execDeviceName, int? execDeviceIndex, bool execDeviceAmbiguous) =
+            ResolveExecutionDevice(devices, cpuModel, actualProvider, options.Provider);
+        if (execDeviceAmbiguous)
+        {
+            caveats.Add("Multiple candidate accelerators matched the requested provider; actual execution device index was not reported by the engine.");
+        }
+
         var report = new PortableBenchmarkReport
         {
             ReportId = reportId,
@@ -727,6 +773,17 @@ public sealed class PortableAsrBenchmarkRunner
             HardwareRuntime = new PortableHardwareRuntime
             {
                 CpuModel = BenchmarkHardwareInfo.GetCpuName(),
+                HostId = ResolveHostId(
+                    options.HostId,
+                    PortableProbeRunner.ResolveOsPlatform(),
+                    RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
+                    BenchmarkHardwareInfo.GetCpuName(),
+                    BenchmarkHardwareInfo.GetTotalMemoryMb(),
+                    []),
+                RunId = options.RunId ??
+                    (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TRACKDUB_BENCHMARK_RUN_ID"))
+                        ? null
+                        : Environment.GetEnvironmentVariable("TRACKDUB_BENCHMARK_RUN_ID")!.Trim()),
                 LogicalProcessors = Environment.ProcessorCount,
                 ConfiguredThreads = options.Threads,
                 TotalSystemRamMb = BenchmarkHardwareInfo.GetTotalMemoryMb(),
@@ -736,6 +793,7 @@ public sealed class PortableAsrBenchmarkRunner
                 DotNetVersion = Environment.Version.ToString(),
                 OnnxRuntimeVersion = ortVersion,
                 OnnxRuntimeGenAiVersion = genAiVersion,
+                GpuDriverVersion = gpuDriverVersion,
                 Devices = devices.Select(d => new PortableDeviceRecord
                 {
                     Kind = d.Kind.ToString(),
@@ -744,11 +802,15 @@ public sealed class PortableAsrBenchmarkRunner
                     Vendor = d.VendorName,
                     DedicatedVramMb = d.Kind == DeviceKind.Cpu ? null : d.DedicatedVramMb,
                     SharedMemoryMb = d.Kind == DeviceKind.Cpu ? null : d.SharedMemoryMb,
-                    DriverVersion = null,
+                    DriverVersion = d.Kind is DeviceKind.DiscreteGpu or DeviceKind.IntegratedGpu ? gpuDriverVersion : null,
                     SupportedProviders = d.SupportedProviders.Select(p => p.ToString()).ToArray(),
                 }).ToArray(),
                 RequestedProvider = options.Provider,
                 ActualProvider = actualProvider,
+                ExecutionDeviceName = execDeviceName,
+                ExecutionDeviceKind = execDeviceKind,
+                ExecutionDeviceIndex = execDeviceIndex,
+                ExecutionVerificationLevel = string.IsNullOrWhiteSpace(actualProvider) ? null : "SelectedProviderOnly",
                 BootstrapDetail = bootstrapDetail,
                 UnsupportedOps = null,
                 PartitionCoverage = null,
@@ -988,6 +1050,17 @@ public sealed class PortableAsrBenchmarkRunner
             HardwareRuntime = new PortableHardwareRuntime
             {
                 CpuModel = BenchmarkHardwareInfo.GetCpuName(),
+                HostId = ResolveHostId(
+                    options.HostId,
+                    PortableProbeRunner.ResolveOsPlatform(),
+                    RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
+                    BenchmarkHardwareInfo.GetCpuName(),
+                    BenchmarkHardwareInfo.GetTotalMemoryMb(),
+                    []),
+                RunId = options.RunId ??
+                    (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TRACKDUB_BENCHMARK_RUN_ID"))
+                        ? null
+                        : Environment.GetEnvironmentVariable("TRACKDUB_BENCHMARK_RUN_ID")!.Trim()),
                 LogicalProcessors = Environment.ProcessorCount,
                 ConfiguredThreads = options.Threads,
                 TotalSystemRamMb = BenchmarkHardwareInfo.GetTotalMemoryMb(),
@@ -1135,6 +1208,81 @@ public sealed class PortableAsrBenchmarkRunner
         {
             return null;
         }
+    }
+
+    private static string ResolveHostId(
+        string? explicitHostId,
+        string osPlatform,
+        string arch,
+        string cpuModel,
+        long totalRamMb,
+        IReadOnlyList<DeviceEntry> devices)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitHostId))
+        {
+            return explicitHostId.Trim();
+        }
+        string? envHostId = Environment.GetEnvironmentVariable("TRACKDUB_BENCHMARK_HOST_ID");
+        if (!string.IsNullOrWhiteSpace(envHostId))
+        {
+            return envHostId.Trim();
+        }
+
+        string sortedDevices = string.Join(';', devices
+            .Where(d => d.Kind != DeviceKind.Cpu)
+            .OrderBy(d => d.Kind.ToString(), StringComparer.OrdinalIgnoreCase)
+            .ThenBy(d => d.DeviceIndex)
+            .Select(d => $"{d.Kind}:{d.AdapterDescription}"));
+        string raw = $"{osPlatform}|{arch}|{Environment.MachineName}|{cpuModel}|{totalRamMb}|{sortedDevices}";
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
+        return Convert.ToHexString(hash)[..16].ToLowerInvariant();
+    }
+
+    internal static (string? Kind, string? Name, int? Index, bool Ambiguous) ResolveExecutionDevice(
+        IReadOnlyList<DeviceEntry> devices,
+        string cpuModel,
+        string? actualProvider,
+        string? requestedProvider)
+    {
+        string provider = !string.IsNullOrWhiteSpace(actualProvider) ? actualProvider : (requestedProvider ?? "cpu");
+        if (string.Equals(provider, "cpu", StringComparison.OrdinalIgnoreCase))
+        {
+            DeviceEntry? cpu = devices.FirstOrDefault(d => d.Kind == DeviceKind.Cpu);
+            return ("Cpu", cpu?.AdapterDescription ?? cpuModel, cpu?.DeviceIndex ?? 0, false);
+        }
+
+        List<DeviceEntry> candidates = devices
+            .Where(d => d.Kind != DeviceKind.Cpu &&
+                        d.SupportedProviders.Any(p => BenchmarkComparison.ProviderMatches(provider, p.ToString())))
+            .ToList();
+
+        if (candidates.Count > 1 &&
+            (provider.Contains("cuda", StringComparison.OrdinalIgnoreCase) ||
+             provider.Contains("tensorrt", StringComparison.OrdinalIgnoreCase)))
+        {
+            string? visible = Environment.GetEnvironmentVariable("CUDA_VISIBLE_DEVICES")?.Trim();
+            if (int.TryParse(visible, out int visibleIdx) && visibleIdx >= 0)
+            {
+                DeviceEntry? pinned = candidates.FirstOrDefault(d => d.DeviceIndex == visibleIdx);
+                if (pinned is not null)
+                {
+                    return (pinned.Kind.ToString(), pinned.AdapterDescription, pinned.DeviceIndex, false);
+                }
+            }
+        }
+
+        if (candidates.Count == 1)
+        {
+            DeviceEntry match = candidates[0];
+            return (match.Kind.ToString(), match.AdapterDescription, match.DeviceIndex, false);
+        }
+
+        if (candidates.Count > 1)
+        {
+            return (null, null, null, true);
+        }
+
+        return (null, null, null, false);
     }
 
     private static string ResolveReportPath(string outputPath, Guid reportId)

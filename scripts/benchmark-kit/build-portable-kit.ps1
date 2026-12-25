@@ -195,9 +195,17 @@ function Publish-Kit([string]$Rid) {
     Copy-Item -Path $FixtureSrc -Destination (Join-Path $fixturesDir "source.wav") -Force
     Write-EvalManifest -FixturesDir $fixturesDir
 
-    # Bundle bootstrap runner scripts.
-    Copy-Item -Path (Join-Path $PSScriptRoot "run-cpu-asr-benchmark.ps1") -Destination $outDir -Force
-    Copy-Item -Path (Join-Path $PSScriptRoot "run-cpu-asr-benchmark.sh") -Destination $outDir -Force
+    # Bundle bootstrap runner and central evidence scripts.
+    foreach ($scriptName in @(
+        "run-cpu-asr-benchmark.ps1",
+        "run-cpu-asr-benchmark.sh",
+        "upload-evidence-run.ps1",
+        "upload-evidence-run.sh",
+        "rebuild-matrix-from-storage.ps1",
+        "rebuild-matrix-from-storage.sh"
+    )) {
+        Copy-Item -Path (Join-Path $PSScriptRoot $scriptName) -Destination $outDir -Force
+    }
 
     # Write exact build & runtime metadata.
     $metadata = [ordered]@{

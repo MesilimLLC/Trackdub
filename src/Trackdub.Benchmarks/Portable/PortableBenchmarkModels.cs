@@ -40,6 +40,7 @@ public static class CatalogQualificationStatuses
 {
     public const string Untested = "Untested";
     public const string SmokeOnly = "SmokeOnly";
+    public const string Preliminary = "Preliminary";
     public const string Qualified = "Qualified";
     public const string Disqualified = "Disqualified";
 }
@@ -102,6 +103,8 @@ public sealed record PortableDeviceRecord
 public sealed record PortableHardwareRuntime
 {
     public required string CpuModel { get; init; }
+    public string? HostId { get; init; }
+    public string? RunId { get; init; }
     public required int LogicalProcessors { get; init; }
     public int? ConfiguredThreads { get; init; }
     public required long TotalSystemRamMb { get; init; }
@@ -111,9 +114,14 @@ public sealed record PortableHardwareRuntime
     public required string DotNetVersion { get; init; }
     public string? OnnxRuntimeVersion { get; init; }
     public string? OnnxRuntimeGenAiVersion { get; init; }
+    public string? GpuDriverVersion { get; init; }
     public IReadOnlyList<PortableDeviceRecord> Devices { get; init; } = [];
     public required string RequestedProvider { get; init; }
     public string? ActualProvider { get; init; }
+    public string? ExecutionDeviceName { get; init; }
+    public string? ExecutionDeviceKind { get; init; }
+    public int? ExecutionDeviceIndex { get; init; }
+    public string? ExecutionVerificationLevel { get; init; }
     public string? BootstrapDetail { get; init; }
     public string? UnsupportedOps { get; init; }
     public string? PartitionCoverage { get; init; }
@@ -223,6 +231,8 @@ public sealed record PortableProbeReport
     public string? GitRevision { get; init; }
     public string KitVersion { get; init; } = PortableBenchmarkJson.KitVersion;
     public required string CpuModel { get; init; }
+    public string? HostId { get; init; }
+    public string? RunId { get; init; }
     public required int LogicalProcessors { get; init; }
     public required long TotalSystemRamMb { get; init; }
     public required string OsDescription { get; init; }
@@ -253,10 +263,16 @@ public sealed record CatalogMatrixRow
     public required bool CommercialAllowed { get; init; }
     public required bool RedistributionAllowed { get; init; }
     public string? HardwareKey { get; init; }
+    public string? HostId { get; init; }
     public string? CpuModel { get; init; }
+    public string? GpuModel { get; init; }
+    public string? GpuDriverVersion { get; init; }
+    public string? ExecutionDeviceKind { get; init; }
+    public int? ExecutionDeviceIndex { get; init; }
     public string? OsPlatform { get; init; }
     public string? RequestedProvider { get; init; }
     public string? ActualProvider { get; init; }
+    public string? ExecutionVerificationLevel { get; init; }
     public string? FixtureSha256 { get; init; }
     public required string QualificationStatus { get; init; }
     public string? Outcome { get; init; }

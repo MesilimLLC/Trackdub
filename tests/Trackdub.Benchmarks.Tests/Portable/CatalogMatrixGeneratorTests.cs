@@ -14,11 +14,11 @@ public sealed class CatalogMatrixGeneratorTests
         BundledModelManifestEntry asrEntry = registry.Entries.First(e => e.Task == "asr");
         const string fixtureSha = "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7";
 
-        PortableBenchmarkReport cpuQuick = MakeReport(asrEntry, "quick", "cpu", "cpu", PortableBenchmarkOutcomes.Pass, false, 1000.0, fixtureSha);
-        PortableBenchmarkReport gpuSmoke = MakeReport(asrEntry, "smoke", "cuda", "cuda", PortableBenchmarkOutcomes.Pass, false, 200.0, fixtureSha);
-        PortableBenchmarkReport fallback = MakeReport(asrEntry, "quick", "directml", "cpu", PortableBenchmarkOutcomes.UnintendedFallback, true, 900.0, fixtureSha);
+        PortableBenchmarkReport cpuFull = MakeReport(asrEntry, "full", "cpu", "cpu", PortableBenchmarkOutcomes.Pass, false, 1000.0, fixtureSha, wer: 0.04, warmSampleCount: 10);
+        PortableBenchmarkReport gpuSmoke = MakeReport(asrEntry, "smoke", "cuda", "cuda", PortableBenchmarkOutcomes.Pass, false, 200.0, fixtureSha, gpuModel: "NVIDIA L4", gpuDriver: "570.124");
+        PortableBenchmarkReport fallback = MakeReport(asrEntry, "quick", "directml", "cpu", PortableBenchmarkOutcomes.UnintendedFallback, true, 900.0, fixtureSha, gpuModel: "NVIDIA L4", gpuDriver: "570.124");
 
-        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(registry, [cpuQuick, gpuSmoke, fallback]);
+        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(registry, [cpuFull, gpuSmoke, fallback]);
 
         Assert.Equal(registry.Entries.Count, matrix.TotalCatalogModels);
         Assert.Equal(3, matrix.RawReportsLoaded);
@@ -37,9 +37,147 @@ public sealed class CatalogMatrixGeneratorTests
 
         string md = CatalogMatrixGenerator.RenderMarkdown(matrix);
         Assert.Contains("# Trackdub Model Compatibility Matrix", md, StringComparison.Ordinal);
+        Assert.Contains("| GPU | Driver |", md, StringComparison.Ordinal);
         Assert.Contains("SmokeOnly", md, StringComparison.Ordinal);
         Assert.Contains("Disqualified", md, StringComparison.Ordinal);
         Assert.Contains("Untested", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Generate_SeparatesRowsByGpuModelAndDriverVersion()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        Assert.NotNull(registry);
+
+        BundledModelManifestEntry asrEntry = registry.Entries.First(e => e.Task == "asr");
+        const string fixtureSha = "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7";
+
+        PortableBenchmarkReport l4 = MakeReport(asrEntry, "quick", "cuda", "cuda", PortableBenchmarkOutcomes.Pass, false, 200.0, fixtureSha, gpuModel: "NVIDIA L4", gpuDriver: "570.124", wer: 0.04);
+        PortableBenchmarkReport rtx5070 = MakeReport(asrEntry, "quick", "cuda", "cuda", PortableBenchmarkOutcomes.Pass, false, 150.0, fixtureSha, gpuModel: "NVIDIA GeForce RTX 5070", gpuDriver: "570.124", wer: 0.04);
+        PortableBenchmarkReport l4NewDriver = MakeReport(asrEntry, "quick", "cuda", "cuda", PortableBenchmarkOutcomes.Pass, false, 180.0, fixtureSha, gpuModel: "NVIDIA L4", gpuDriver: "575.001", wer: 0.04);
+
+        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(registry, [l4, rtx5070, l4NewDriver]);
+
+        List<CatalogMatrixRow> cudaRows = matrix.Rows
+            .Where(r => r.ModelId == asrEntry.ModelId && r.RequestedProvider == "cuda")
+            .ToList();
+        Assert.Equal(3, cudaRows.Count);
+        Assert.Contains(cudaRows, r => r.GpuModel == "NVIDIA L4" && r.GpuDriverVersion == "570.124");
+        Assert.Contains(cudaRows, r => r.GpuModel == "NVIDIA L4" && r.GpuDriverVersion == "575.001");
+        Assert.Contains(cudaRows, r => r.GpuModel == "NVIDIA GeForce RTX 5070" && r.GpuDriverVersion == "570.124");
+    }
+
+    [Fact]
+    public void Generate_KeepsQuickAndSelectedProviderOnlyPreliminary()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        Assert.NotNull(registry);
+
+        BundledModelManifestEntry asrEntry = registry.Entries.First(e => e.Task == "asr");
+        const string fixtureSha = "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7";
+
+        PortableBenchmarkReport cpuFull = MakeReport(asrEntry, "full", "cpu", "cpu", PortableBenchmarkOutcomes.Pass, false, 1000.0, fixtureSha, wer: 0.04, warmSampleCount: 10, hostId: "host-a");
+        PortableBenchmarkReport cpuQuick = MakeReport(asrEntry, "quick", "cpu", "cpu", PortableBenchmarkOutcomes.Pass, false, 980.0, fixtureSha, wer: 0.04, warmSampleCount: 3, hostId: "host-b");
+        PortableBenchmarkReport gpuSelectedOnly = MakeReport(asrEntry, "full", "cuda", "cuda", PortableBenchmarkOutcomes.Pass, false, 200.0, fixtureSha, gpuModel: "NVIDIA L4", gpuDriver: "570.124", wer: 0.04, warmSampleCount: 10, hostId: "host-a", verificationLevel: "SelectedProviderOnly");
+        PortableBenchmarkReport gpuPerOpVerified = MakeReport(asrEntry, "full", "tensorrt", "tensorrt", PortableBenchmarkOutcomes.Pass, false, 150.0, fixtureSha, gpuModel: "NVIDIA L4", gpuDriver: "570.124", wer: 0.04, warmSampleCount: 10, hostId: "host-a", verificationLevel: "PerOperatorPartitionVerified");
+
+        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(registry, [cpuFull, cpuQuick, gpuSelectedOnly, gpuPerOpVerified]);
+
+        CatalogMatrixRow cpuQuickRow = Assert.Single(matrix.Rows, r => r.ModelId == asrEntry.ModelId && r.HostId == "host-b");
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, cpuQuickRow.QualificationStatus);
+        Assert.Contains("Screening evidence", cpuQuickRow.Notes, StringComparison.OrdinalIgnoreCase);
+
+        CatalogMatrixRow selectedOnlyRow = Assert.Single(matrix.Rows, r => r.ModelId == asrEntry.ModelId && r.RequestedProvider == "cuda");
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, selectedOnlyRow.QualificationStatus);
+        Assert.Contains("SelectedProvider only", selectedOnlyRow.Notes, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(5.0, selectedOnlyRow.SpeedupVsCpuBaseline);
+
+        CatalogMatrixRow verifiedRow = Assert.Single(matrix.Rows, r => r.ModelId == asrEntry.ModelId && r.RequestedProvider == "tensorrt");
+        Assert.Equal(CatalogQualificationStatuses.Qualified, verifiedRow.QualificationStatus);
+    }
+
+    [Fact]
+    public void Generate_DoesNotGuessFirstDiscreteGpuOrCrossMatchHosts()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        Assert.NotNull(registry);
+
+        BundledModelManifestEntry asrEntry = registry.Entries.First(e => e.Task == "asr");
+        const string fixtureSha = "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7";
+
+        // Mixed dGPU + iGPU where execution explicitly ran on the iGPU
+        PortableBenchmarkReport igpuReport = MakeReport(asrEntry, "full", "directml", "directml", PortableBenchmarkOutcomes.Pass, false, 300.0, fixtureSha, wer: 0.04, warmSampleCount: 10, hostId: "host-mixed",
+            devices:
+            [
+                new PortableDeviceRecord { Kind = "DiscreteGpu", DeviceIndex = 0, Name = "NVIDIA RTX 5070", Vendor = "NVIDIA", DriverVersion = "570.124", SupportedProviders = ["Cuda", "DirectMl"] },
+                new PortableDeviceRecord { Kind = "IntegratedGpu", DeviceIndex = 1, Name = "Intel Arc iGPU", Vendor = "Intel", DriverVersion = "32.0.1", SupportedProviders = ["DirectMl", "OpenVino"] },
+            ],
+            executionDeviceName: "Intel Arc iGPU",
+            executionDeviceKind: "IntegratedGpu",
+            executionDeviceIndex: 1,
+            verificationLevel: "PerOperatorPartitionVerified");
+
+        // Legacy multi-GPU report with no ExecutionDeviceName -> ambiguous-accelerator (never silently picks first dGPU)
+        PortableBenchmarkReport ambiguousReport = MakeReport(asrEntry, "full", "cuda", "cuda", PortableBenchmarkOutcomes.Pass, false, 220.0, fixtureSha, wer: 0.04, warmSampleCount: 10, hostId: "host-multi",
+            devices:
+            [
+                new PortableDeviceRecord { Kind = "DiscreteGpu", DeviceIndex = 0, Name = "NVIDIA L4", Vendor = "NVIDIA", DriverVersion = "570.124", SupportedProviders = ["Cuda"] },
+                new PortableDeviceRecord { Kind = "DiscreteGpu", DeviceIndex = 1, Name = "NVIDIA RTX 5070", Vendor = "NVIDIA", DriverVersion = "570.124", SupportedProviders = ["Cuda"] },
+            ]);
+
+        // CPU baseline on host-other (same CPU model & OS, different HostId) must NOT match host-mixed
+        PortableBenchmarkReport otherHostCpu = MakeReport(asrEntry, "full", "cpu", "cpu", PortableBenchmarkOutcomes.Pass, false, 1000.0, fixtureSha, wer: 0.04, warmSampleCount: 10, hostId: "host-other");
+
+        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(registry, [igpuReport, ambiguousReport, otherHostCpu]);
+
+        CatalogMatrixRow igpuRow = Assert.Single(matrix.Rows, r => r.ModelId == asrEntry.ModelId && r.RequestedProvider == "directml");
+        Assert.Equal("Intel Arc iGPU", igpuRow.GpuModel);
+        Assert.Equal("IntegratedGpu", igpuRow.ExecutionDeviceKind);
+        Assert.Equal(1, igpuRow.ExecutionDeviceIndex);
+        Assert.Equal("32.0.1", igpuRow.GpuDriverVersion);
+        Assert.Null(igpuRow.SpeedupVsCpuBaseline);
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, igpuRow.QualificationStatus);
+
+        CatalogMatrixRow ambiguousRow = Assert.Single(matrix.Rows, r => r.ModelId == asrEntry.ModelId && r.RequestedProvider == "cuda");
+        Assert.Equal("ambiguous-accelerator", ambiguousRow.GpuModel);
+    }
+
+    [Fact]
+    public void Generate_EnforcesBaselineQualityAndApplesToApplesSpeedup()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        Assert.NotNull(registry);
+
+        BundledModelManifestEntry asrEntry = registry.Entries.First(e => e.Task == "asr");
+        const string fixtureSha = "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7";
+
+        // 1. Passing GPU full run without same-host CPU baseline -> Preliminary
+        PortableBenchmarkReport gpuNoBaseline = MakeReport(asrEntry, "full", "cuda", "cuda", PortableBenchmarkOutcomes.Pass, false, 200.0, fixtureSha, gpuModel: "NVIDIA L4", gpuDriver: "570.124", wer: 0.04, warmSampleCount: 10, verificationLevel: "PerOperatorPartitionVerified");
+        CatalogCompatibilityMatrix noBaseMatrix = CatalogMatrixGenerator.Generate(registry, [gpuNoBaseline]);
+        CatalogMatrixRow noBaseRow = Assert.Single(noBaseMatrix.Rows, r => r.ModelId == asrEntry.ModelId && r.RequestedProvider == "cuda");
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, noBaseRow.QualificationStatus);
+        Assert.Null(noBaseRow.SpeedupVsCpuBaseline);
+
+        // 2. Passing ASR full run without WER -> Preliminary
+        PortableBenchmarkReport cpuNoWer = MakeReport(asrEntry, "full", "cpu", "cpu", PortableBenchmarkOutcomes.Pass, false, 1000.0, fixtureSha, wer: null, warmSampleCount: 10);
+        CatalogCompatibilityMatrix noWerMatrix = CatalogMatrixGenerator.Generate(registry, [cpuNoWer]);
+        CatalogMatrixRow noWerRow = Assert.Single(noWerMatrix.Rows, r => r.ModelId == asrEntry.ModelId && r.RequestedProvider == "cpu");
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, noWerRow.QualificationStatus);
+
+        // 3. Passing ASR quick run with high WER (> 0.20) -> Disqualified
+        PortableBenchmarkReport badWer = MakeReport(asrEntry, "quick", "cpu", "cpu", PortableBenchmarkOutcomes.Pass, false, 1000.0, fixtureSha, wer: 0.39);
+        CatalogCompatibilityMatrix badWerMatrix = CatalogMatrixGenerator.Generate(registry, [badWer]);
+        CatalogMatrixRow badWerRow = Assert.Single(badWerMatrix.Rows, r => r.ModelId == asrEntry.ModelId && r.RequestedProvider == "cpu");
+        Assert.Equal(CatalogQualificationStatuses.Disqualified, badWerRow.QualificationStatus);
+        Assert.Contains("exceeds qualification threshold", badWerRow.Notes, StringComparison.OrdinalIgnoreCase);
+
+        // 4. Warm GPU run with only a cold CPU baseline -> SpeedupVsCpuBaseline stays null (no warm-vs-cold mismatch)
+        PortableBenchmarkReport cpuColdOnly = MakeReport(asrEntry, "quick", "cpu", "cpu", PortableBenchmarkOutcomes.Pass, false, medianMs: null, fixtureSha, wer: 0.04, warmSampleCount: 0, coldMs: 1200.0);
+        PortableBenchmarkReport gpuWarm = MakeReport(asrEntry, "quick", "cuda", "cuda", PortableBenchmarkOutcomes.Pass, false, medianMs: 200.0, fixtureSha, gpuModel: "NVIDIA L4", gpuDriver: "570.124", wer: 0.04, warmSampleCount: 3, coldMs: 400.0);
+        CatalogCompatibilityMatrix mismatchMatrix = CatalogMatrixGenerator.Generate(registry, [cpuColdOnly, gpuWarm]);
+        CatalogMatrixRow gpuWarmRow = Assert.Single(mismatchMatrix.Rows, r => r.ModelId == asrEntry.ModelId && r.RequestedProvider == "cuda");
+        Assert.Null(gpuWarmRow.SpeedupVsCpuBaseline);
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, gpuWarmRow.QualificationStatus);
     }
 
     private static PortableBenchmarkReport MakeReport(
@@ -49,8 +187,19 @@ public sealed class CatalogMatrixGeneratorTests
         string actualProvider,
         string outcome,
         bool fallback,
-        double medianMs,
-        string fixtureSha) => new()
+        double? medianMs,
+        string fixtureSha,
+        string? gpuModel = null,
+        string? gpuDriver = null,
+        double? wer = null,
+        int? warmSampleCount = null,
+        double? coldMs = null,
+        string? hostId = "test-host",
+        string verificationLevel = "SelectedProviderOnly",
+        IReadOnlyList<PortableDeviceRecord>? devices = null,
+        string? executionDeviceName = null,
+        string? executionDeviceKind = null,
+        int? executionDeviceIndex = null) => new()
         {
             ReportId = Guid.NewGuid(),
             TimestampUtc = DateTimeOffset.UtcNow,
@@ -75,14 +224,33 @@ public sealed class CatalogMatrixGeneratorTests
             HardwareRuntime = new PortableHardwareRuntime
             {
                 CpuModel = "Test CPU",
+                HostId = hostId,
                 LogicalProcessors = 8,
                 TotalSystemRamMb = 16384,
                 OsDescription = "Test OS",
                 OsPlatform = "windows",
                 Architecture = "x64",
                 DotNetVersion = "11.0.0",
+                GpuDriverVersion = gpuDriver,
+                Devices = devices ?? (gpuModel is null
+                    ? []
+                    :
+                    [
+                        new PortableDeviceRecord
+                        {
+                            Kind = "DiscreteGpu",
+                            DeviceIndex = 0,
+                            Name = gpuModel,
+                            Vendor = "NVIDIA",
+                            DriverVersion = gpuDriver,
+                        },
+                    ]),
                 RequestedProvider = reqProvider,
                 ActualProvider = actualProvider,
+                ExecutionDeviceName = executionDeviceName,
+                ExecutionDeviceKind = executionDeviceKind,
+                ExecutionDeviceIndex = executionDeviceIndex,
+                ExecutionVerificationLevel = verificationLevel,
                 FallbackOccurred = fallback,
             },
             FixtureIdentity = new PortableFixtureIdentity
@@ -103,14 +271,17 @@ public sealed class CatalogMatrixGeneratorTests
                 CacheMode = "isolated",
                 Summary = new PortableLatencySummary
                 {
-                    WarmSampleCount = mode == "smoke" ? 0 : 3,
-                    ColdMs = medianMs + 100,
+                    WarmSampleCount = warmSampleCount ?? (mode == "smoke" ? 0 : 3),
+                    ColdMs = coldMs ?? (medianMs.HasValue ? medianMs.Value + 100 : 1100.0),
                     MedianMs = medianMs,
-                    Rtf = medianMs / 1000.0 / 6.34,
+                    Rtf = medianMs.HasValue ? medianMs.Value / 1000.0 / 6.34 : null,
                     SuccessCount = 1,
                     ErrorCount = 0,
                 },
             },
-            Quality = new PortableQualityEvidence(),
+            Quality = new PortableQualityEvidence
+            {
+                WordErrorRate = wer,
+            },
         };
 }

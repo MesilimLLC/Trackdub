@@ -136,8 +136,11 @@ publish_kit() {
 }
 EOF
 
-  cp "$SCRIPT_DIR/run-cpu-asr-benchmark.sh" "$SCRIPT_DIR/run-cpu-asr-benchmark.ps1" "$out_dir/"
-  chmod +x "$out_dir/run-cpu-asr-benchmark.sh"
+  cp "$SCRIPT_DIR/run-cpu-asr-benchmark.sh" "$SCRIPT_DIR/run-cpu-asr-benchmark.ps1" \
+     "$SCRIPT_DIR/upload-evidence-run.sh" "$SCRIPT_DIR/upload-evidence-run.ps1" \
+     "$SCRIPT_DIR/rebuild-matrix-from-storage.sh" "$SCRIPT_DIR/rebuild-matrix-from-storage.ps1" \
+     "$out_dir/"
+  chmod +x "$out_dir/run-cpu-asr-benchmark.sh" "$out_dir/upload-evidence-run.sh" "$out_dir/rebuild-matrix-from-storage.sh"
 
   cat > "$out_dir/build-metadata.json" <<EOF
 {
