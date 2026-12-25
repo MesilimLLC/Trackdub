@@ -7,10 +7,19 @@ public sealed class PortableStageBenchmarkTests
     [Fact]
     public void TryParse_AcceptsAllSupportedStagesAndRejectsUnknown()
     {
-        foreach (string stage in new[] { "translation", "separation", "tts", "vad", "diarization", "text-refinement" })
+        string[] allStages =
+        [
+            "translation", "separation", "tts", "vad", "diarization", "text-refinement",
+            "speech-enhancement", "overlap-rescue", "forced-alignment",
+            "face-detection", "face-landmarks", "lip-synthesis",
+        ];
+        foreach (string stage in allStages)
         {
             using var err = new StringWriter();
-            string[] args = stage is "separation" or "vad" or "diarization"
+            bool needsFixture = stage is "separation" or "vad" or "diarization"
+                or "speech-enhancement" or "overlap-rescue" or "forced-alignment"
+                or "face-detection" or "face-landmarks" or "lip-synthesis";
+            string[] args = needsFixture
                 ? ["--stage", stage, "--model", "spleeter", "--output", "out.json", "--fixture", "source.wav"]
                 : ["--stage", stage, "--model", "opus-en-es", "--output", "out.json"];
             Assert.True(PortableStageBenchmarkOptions.TryParse(args, err, out PortableStageBenchmarkOptions? opts), err.ToString());

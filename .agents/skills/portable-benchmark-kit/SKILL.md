@@ -5,7 +5,7 @@ description: Build, pull, run, or release Trackdub's Portable Hardware Benchmark
 
 # Portable Hardware Benchmark Kit
 
-Runs Trackdub's actual inference stack (`Trackdub.Benchmarks` / `Trackdub.Benchmarks.DevHost`) on local PCs, cloud VMs, and vendor hardware labs without a source checkout or .NET SDK. Only **`asr`** (`asr-bench`) has an implemented portable stage runner today; other catalog stages are planned.
+Runs Trackdub's actual inference stack (`Trackdub.Benchmarks` / `Trackdub.Benchmarks.DevHost`) on local PCs, cloud VMs, and vendor hardware labs without a source checkout or .NET SDK. Covers **all 13 catalog stages**: **`asr`** (`asr-bench`) plus the 12 non-ASR stages via `stage-bench` (`translation`, `separation`, `tts`, `vad`, `diarization`, `text-refinement`, `speech-enhancement`, `overlap-rescue`, `forced-alignment`, `face-detection`, `face-landmarks`, `lip-synthesis`).
 
 ## Sources of truth
 
@@ -28,7 +28,7 @@ Read only the branch below that matches the task.
 4. **Run isolated accelerator benchmarks.** Pass `--provider cuda|tensorrt-rtx|directml`, `--acquire`, `--model-cache-directory <dir>`, `--timeout-seconds <n>`, and `--max-cache-gb <n>`. Use `quick` (1 cold + 3 warm) for screening and `full` (≥10 warm) for `p95`. Test each size, quantization, and runtime (`ONNX` vs `GenAI`) independently — see [`benchmark-campaign-spec.md`](../../../docs/benchmarks/benchmark-campaign-spec.md). Set `TRACKDUB_MODEL_MIRROR_BASE_URL` (query string SAS tokens are stripped before logging) to prefer the private Azure Blob mirror.
 5. **Done when:**
    - Raw JSON reports are uploaded and remotely checksum-verified via `upload-evidence-run.{sh,ps1}` (`--overwrite=false`, scoped SAS) before any cloud shutdown (see [`benchmark-campaign-spec.md`](../../../docs/benchmarks/benchmark-campaign-spec.md)).
-   - `HostId` (optional `--host-id`/`--run-id`) and execution device are recorded honestly; current `asr-bench` reports `ExecutionVerificationLevel: "SelectedProviderOnly"` (`Preliminary` for non-CPU runs until per-operator verification exists; `UnintendedFallback` exits `2`).
+   - `HostId` (optional `--host-id`/`--run-id`) and execution device are recorded honestly; ONNX sessions run with per-operator profiling (`ExecutionVerificationLevel: "PerOperatorPartitionVerified"`), flagging pathological CPU/Memcpy fallbacks as `UnintendedFallback` (exit `2`), while native ORT GenAI `Model` runs stay `SelectedProviderOnly`. Pass `--grant-voice-cloning-consent` explicitly for voice-cloning TTS models; CLI runners arm a hard process watchdog at `--timeout-seconds + 15s` (exit `124`).
    - Speedups compare apples-to-apples (`warm` vs `warm`, or `cold` vs `cold`) against the same-host CPU baseline.
    - Stage-specific quality metrics (e.g., WER/CER for ASR) are recorded when references exist; missing metrics stay `null`.
 

@@ -94,12 +94,14 @@ public sealed class TtsPipeline : ITtsPipeline
     /// <param name="maxNewTokens">Optional cap on generated codec frames (12.5 per second of audio). When null, the model default applies.</param>
     public Task<float[]> SynthesizeSamplesAsync(string text, string speaker,
                                      string language = "auto", string? instruct = null,
-                                     IProgress<string>? progress = null, int? maxNewTokens = null) =>
-        Task.FromResult(SynthesizeSamples(text, speaker, language, instruct, progress, maxNewTokens));
+                                     IProgress<string>? progress = null, int? maxNewTokens = null,
+                                     CancellationToken cancellationToken = default) =>
+        Task.FromResult(SynthesizeSamples(text, speaker, language, instruct, progress, maxNewTokens, cancellationToken));
 
     private float[] SynthesizeSamples(string text, string speaker,
                                      string language, string? instruct,
-                                     IProgress<string>? progress, int? maxNewTokens = null)
+                                     IProgress<string>? progress, int? maxNewTokens = null,
+                                     CancellationToken cancellationToken = default)
     {
         // Input validation
         ArgumentNullException.ThrowIfNull(text);
@@ -126,8 +128,9 @@ public sealed class TtsPipeline : ITtsPipeline
         // Generate RVQ codec frames via LM
         progress?.Report("Running language model inference...");
         var generatedCodecCodes = _languageModel.Generate(tokenIds, speaker, language,
-            maxNewTokens ?? LanguageModel.DefaultMaxNewTokens);
+            maxNewTokens ?? LanguageModel.DefaultMaxNewTokens, cancellationToken: cancellationToken);
 
+        cancellationToken.ThrowIfCancellationRequested();
         int timesteps = generatedCodecCodes.GetLength(2);
         if (timesteps == 0)
             throw new InvalidOperationException("Language model produced no audio codec frames.");

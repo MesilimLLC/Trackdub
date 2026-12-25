@@ -87,6 +87,55 @@ public sealed class WhisperTokenizerDecoderTests
         }
     }
 
+    [Fact]
+    public async Task LoadAsync_PrefersGenerationConfigTokenIdsOverStaleConfigJson()
+    {
+        DirectoryInfo modelRoot = Directory.CreateTempSubdirectory("trackdub-whisper-largev3-override-");
+        try
+        {
+            await File.WriteAllTextAsync(Path.Join(modelRoot.FullName, "vocab.json"), "{}");
+            await File.WriteAllTextAsync(
+                Path.Join(modelRoot.FullName, "config.json"),
+                """
+                {
+                  "decoder_start_token_id": 50257,
+                  "eos_token_id": 50256,
+                  "begin_suppress_tokens": [220, 50256]
+                }
+                """);
+            await File.WriteAllTextAsync(
+                Path.Join(modelRoot.FullName, "generation_config.json"),
+                """
+                {
+                  "decoder_start_token_id": 50258,
+                  "eos_token_id": 50257,
+                  "suppress_tokens": [1, 2, 7],
+                  "begin_suppress_tokens": [220, 50257]
+                }
+                """);
+            await File.WriteAllTextAsync(
+                Path.Join(modelRoot.FullName, "added_tokens.json"),
+                """
+                {
+                  "<|notimestamps|>": 50364,
+                  "<|0.00|>": 50365
+                }
+                """);
+
+            WhisperTokenizerDecoder tokenizer = await WhisperTokenizerDecoder.LoadAsync(modelRoot.FullName);
+
+            Assert.Equal(50258, tokenizer.DecoderStartToken);
+            Assert.Equal(50257, tokenizer.EndOfTranscriptToken);
+            Assert.Equal(50365, tokenizer.TimestampBeginToken);
+            Assert.Contains(50257, tokenizer.GetSuppressedTokens(isFirstOutputToken: true));
+            Assert.DoesNotContain(50256, tokenizer.GetSuppressedTokens(isFirstOutputToken: true));
+        }
+        finally
+        {
+            modelRoot.Delete(recursive: true);
+        }
+    }
+
     [RequiresBundledModelFact("whisper-tiny-onnx/vocab.json", "whisper-tiny-onnx/config.json")]
     public async Task BuildTranscriptionPrompt_DoesNotReuseForcedEnglishToken()
     {

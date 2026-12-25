@@ -85,6 +85,23 @@ internal sealed class WhisperTokenizerDecoder
             }
         }
 
+        string addedTokensPath = Path.Join(modelRootPath, "added_tokens.json");
+        if (File.Exists(addedTokensPath))
+        {
+            string addedTokensText = await File.ReadAllTextAsync(addedTokensPath).ConfigureAwait(false);
+            using JsonDocument addedTokensDoc = JsonDocument.Parse(addedTokensText);
+            if (addedTokensDoc.RootElement.ValueKind is JsonValueKind.Object)
+            {
+                foreach (JsonProperty property in addedTokensDoc.RootElement.EnumerateObject())
+                {
+                    if (property.Value.TryGetInt32(out int tokenId) && !tokenTextById.ContainsKey(tokenId))
+                    {
+                        tokenTextById[tokenId] = property.Name;
+                    }
+                }
+            }
+        }
+
         // Resolve <|0.00|> after added_tokens_decoder is merged: large-v3 places <|0.00|> at 50365 (not 50364).
         int timestampBeginToken = tokenTextById
             .Where(static pair => pair.Value.Equals("<|0.00|>", StringComparison.Ordinal))
@@ -219,19 +236,36 @@ internal sealed class WhisperTokenizerDecoder
         List<int> suppressTokens = ReadIntArray(root, "suppress_tokens");
         List<int> beginSuppressTokens = ReadIntArray(root, "begin_suppress_tokens");
 
-        // Hugging Face Whisper large-v3 exports often store suppress lists in generation_config.json.
+        // Hugging Face Whisper large-v3 exports store authoritative decoder_start_token_id,
+        // eos_token_id, and suppress lists in generation_config.json (config.json often retains
+        // stale base IDs such as 50257/50256 instead of 50258/50257).
         string genConfigPath = Path.Join(modelRootPath, "generation_config.json");
-        if ((suppressTokens.Count == 0 || beginSuppressTokens.Count == 0) && File.Exists(genConfigPath))
+        if (File.Exists(genConfigPath))
         {
             string genConfigText = await File.ReadAllTextAsync(genConfigPath).ConfigureAwait(false);
             using JsonDocument genDoc = JsonDocument.Parse(genConfigText);
-            if (suppressTokens.Count == 0)
+            JsonElement genRoot = genDoc.RootElement;
+            if (genRoot.TryGetProperty("decoder_start_token_id", out JsonElement genStart) &&
+                genStart.ValueKind is JsonValueKind.Number &&
+                genStart.TryGetInt32(out int genStartId))
             {
-                suppressTokens = ReadIntArray(genDoc.RootElement, "suppress_tokens");
+                decoderStartTokenId = genStartId;
             }
-            if (beginSuppressTokens.Count == 0)
+            if (genRoot.TryGetProperty("eos_token_id", out JsonElement genEos) &&
+                genEos.ValueKind is JsonValueKind.Number &&
+                genEos.TryGetInt32(out int genEosId))
             {
-                beginSuppressTokens = ReadIntArray(genDoc.RootElement, "begin_suppress_tokens");
+                endOfTranscriptTokenId = genEosId;
+            }
+            List<int> genSuppress = ReadIntArray(genRoot, "suppress_tokens");
+            if (genSuppress.Count > 0)
+            {
+                suppressTokens = genSuppress;
+            }
+            List<int> genBeginSuppress = ReadIntArray(genRoot, "begin_suppress_tokens");
+            if (genBeginSuppress.Count > 0)
+            {
+                beginSuppressTokens = genBeginSuppress;
             }
         }
 

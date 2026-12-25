@@ -52,6 +52,7 @@ public sealed record PortableStageBenchmarkOptions
     public bool AcceptTrtRtxLicense { get; init; }
     public bool AllowNativeCudaWindows { get; init; }
     public bool GrantVoiceCloningConsent { get; init; }
+    public bool EnableProcessWatchdog { get; init; }
     public bool ShowHelp { get; init; }
 
     public static readonly IReadOnlySet<string> SupportedStages =
@@ -63,13 +64,19 @@ public sealed record PortableStageBenchmarkOptions
             "vad",
             "diarization",
             "text-refinement",
+            "speech-enhancement",
+            "overlap-rescue",
+            "forced-alignment",
+            "face-detection",
+            "face-landmarks",
+            "lip-synthesis",
         };
 
     public const string Usage =
-        "stage-bench --stage <translation|separation|tts|vad|diarization|text-refinement> " +
+        "stage-bench --stage <translation|separation|tts|vad|diarization|text-refinement|speech-enhancement|overlap-rescue|forced-alignment|face-detection|face-landmarks|lip-synthesis> " +
         "--model <alias> --output <report.json|dir> [--variant <alias>] " +
         "[--provider <cpu|cuda|directml|...>] [--profile smoke|quick|full] [--warm-runs <n>] " +
-        "[--fixture <path.wav>] [--sha256 <64-hex>] [--fixture-id <id>] [--fixture-license <str>] " +
+        "[--fixture <path.wav|path.mp4>] [--sha256 <64-hex>] [--fixture-id <id>] [--fixture-license <str>] " +
         "[--text <str>] [--reference-text <str>] [--reference-audio <path.wav>] [--voice-id <id>] " +
         "[--source-language <code>] [--target-language <code>] " +
         "[--model-directory <dir>] [--model-cache-directory <dir>] [--engine-cache-directory <dir>] " +
@@ -229,9 +236,11 @@ public sealed record PortableStageBenchmarkOptions
             error.WriteLine("--sha256 must be 64 hexadecimal characters.");
             return false;
         }
-        if (stage is "separation" or "vad" or "diarization" && string.IsNullOrWhiteSpace(fixturePath))
+        if (stage is "separation" or "vad" or "diarization" or "speech-enhancement" or "overlap-rescue"
+            or "forced-alignment" or "face-detection" or "face-landmarks" or "lip-synthesis"
+            && string.IsNullOrWhiteSpace(fixturePath))
         {
-            error.WriteLine($"--fixture <path.wav> is required for stage '{stage}'.");
+            error.WriteLine($"--fixture <path> is required for stage '{stage}'.");
             return false;
         }
 
@@ -277,7 +286,7 @@ public sealed record PortableStageBenchmarkOptions
         _ => 3,
     };
 
-    public RuntimeStage ToRuntimeStage() => Stage switch
+    public RuntimeStage? ToRuntimeStage() => Stage switch
     {
         "translation" => RuntimeStage.Translation,
         "separation" => RuntimeStage.Separation,
@@ -285,6 +294,10 @@ public sealed record PortableStageBenchmarkOptions
         "vad" => RuntimeStage.Vad,
         "diarization" => RuntimeStage.Diarization,
         "text-refinement" => RuntimeStage.TextRefinement,
+        "speech-enhancement" => RuntimeStage.SpeechEnhancement,
+        "overlap-rescue" => RuntimeStage.OverlapRescue,
+        "lip-synthesis" => RuntimeStage.LipSynthesis,
+        "forced-alignment" or "face-detection" or "face-landmarks" => null,
         _ => throw new NotSupportedException($"Unsupported stage '{Stage}'."),
     };
 }
@@ -315,7 +328,7 @@ public sealed class PortableStageBenchmarkRunner
 
         var runner = new PortableStageBenchmarkRunner();
         (PortableBenchmarkReport report, string reportPath, int exitCode) =
-            await runner.RunAsync(options, output, cancellationToken).ConfigureAwait(false);
+            await runner.RunAsync(options with { EnableProcessWatchdog = true }, output, cancellationToken).ConfigureAwait(false);
 
         output.WriteLine($"stage-bench [{report.Outcome}] {report.ModelIdentity.Stage}/{report.ModelIdentity.ModelAlias} ({report.HardwareRuntime.RequestedProvider} -> {report.HardwareRuntime.ActualProvider ?? "none"})");
         if (report.Performance.Summary.ColdMs.HasValue)
@@ -460,9 +473,25 @@ public sealed class PortableStageBenchmarkRunner
         string? actualProvider = null;
         string? bootstrapDetail = null;
         bool fallbackOccurred = false;
+        string? executionVerificationLevel = null;
+        string? partitionCoverageJson = null;
         double? qualityChrF = null;
         double? refDuration = wavMeta?.DurationSeconds;
         int errorCount = 0;
+
+        using IDisposable watchdog = PortableProcessWatchdog.Start(
+            options.EnableProcessWatchdog,
+            options.TimeoutSeconds,
+            reportPath,
+            options.Profile,
+            options.Stage,
+            options.ModelAlias,
+            options.Variant,
+            options.Provider);
+        using Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileCollector? partitionProfiler =
+            requestedEp is ExecutionProviderKind.Cpu
+                ? null
+                : Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileCollector.BeginScope();
 
         HeadlessDubbingHost? host = null;
         IServiceScope? scope = null;
@@ -472,10 +501,11 @@ public sealed class PortableStageBenchmarkRunner
 
         try
         {
-            var pins = new Dictionary<string, ExecutionProviderKind>
+            var pins = new Dictionary<string, ExecutionProviderKind>();
+            if (options.ToRuntimeStage() is RuntimeStage runtimeStage)
             {
-                [options.ToRuntimeStage().ToString()] = requestedEp,
-            };
+                pins[runtimeStage.ToString()] = requestedEp;
+            }
             bool acceptTrtRtx = options.AcceptTrtRtxLicense ||
                 string.Equals(Environment.GetEnvironmentVariable("TRACKDUB_ACCEPT_NVIDIA_TENSORRT_RTX_LICENSE"), "1", StringComparison.OrdinalIgnoreCase);
             host = HeadlessDubbingHost.Create(new HeadlessTrackdubOptions
@@ -495,11 +525,12 @@ public sealed class PortableStageBenchmarkRunner
 
             if (options.Acquire && downloader is not null)
             {
-                output.WriteLine($"Acquiring {entry.ModelId} (variant: {options.Variant ?? "default"})...");
+                string? variantToAcquire = ResolvePreferredVariantForAcquire(options, entry, requestedEp);
+                output.WriteLine($"Acquiring {entry.ModelId} (variant: {variantToAcquire ?? "default"})...");
                 var dlClock = Stopwatch.StartNew();
                 ModelDownloadResult dlResult = await downloader.DownloadAsync(
                     entry.ModelId,
-                    options.Variant,
+                    variantToAcquire,
                     progress: null,
                     runToken).ConfigureAwait(false);
                 dlClock.Stop();
@@ -509,6 +540,27 @@ public sealed class PortableStageBenchmarkRunner
                     outcome = PortableBenchmarkOutcomes.Failed;
                     failureReason = $"Model acquisition failed: {dlResult.FailureReason ?? dlResult.NewState.ToString()}";
                     errorCount++;
+                }
+
+                // face-landmarks delegates primary face detection to blaze-face-full-range.
+                if (outcome == PortableBenchmarkOutcomes.Pass &&
+                    string.Equals(options.Stage, "face-landmarks", StringComparison.OrdinalIgnoreCase))
+                {
+                    output.WriteLine("Acquiring prerequisite detector blaze-face-full-range...");
+                    if (registry.TryResolve("blaze-face-full-range", out BundledModelManifestResolution? detRes) && detRes is not null)
+                    {
+                        ModelDownloadResult detDl = await downloader.DownloadAsync(
+                            detRes.Entry.ModelId,
+                            null,
+                            progress: null,
+                            runToken).ConfigureAwait(false);
+                        if (!detDl.Success)
+                        {
+                            outcome = PortableBenchmarkOutcomes.Failed;
+                            failureReason = $"Prerequisite blaze-face-full-range download failed: {detDl.FailureReason ?? detDl.NewState.ToString()}";
+                            errorCount++;
+                        }
+                    }
                 }
             }
 
@@ -582,9 +634,48 @@ public sealed class PortableStageBenchmarkRunner
                             Rtf = dur is > 0 ? ms / 1000.0 / dur.Value : null,
                         });
                     }
-                    if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                    if (outcome == PortableBenchmarkOutcomes.Pass &&
+                        !string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
                     {
-                        caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
+                        if (partitionProfiler is not null)
+                        {
+                            Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileSummary profileSummary =
+                                partitionProfiler.CompleteAndAnalyze(requestedEp);
+                            if (profileSummary.TotalNodeCount > 0)
+                            {
+                                partitionCoverageJson = System.Text.Json.JsonSerializer.Serialize(
+                                    profileSummary.ToPartitionCoverageMap(),
+                                    PortableBenchmarkJson.Options);
+                                if (profileSummary.IsPathologicalFallback)
+                                {
+                                    outcome = PortableBenchmarkOutcomes.UnintendedFallback;
+                                    fallbackOccurred = true;
+                                    executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                                    failureReason =
+                                        $"Pathological EP fallback detected: target={profileSummary.TargetProviderNodeCount}, " +
+                                        $"cpu={profileSummary.CpuNodeCount}, memcpy={profileSummary.MemcpyNodeCount} " +
+                                        $"({profileSummary.TargetProviderDurationPercent:F1}% duration on {profileSummary.TargetExecutionProviderName}).";
+                                }
+                                else
+                                {
+                                    executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                                }
+                            }
+                            else
+                            {
+                                executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
+                                caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
+                            }
+                        }
+                        else
+                        {
+                            executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
+                            caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
+                        }
+                    }
+                    else if (outcome == PortableBenchmarkOutcomes.Pass && !string.IsNullOrWhiteSpace(actualProvider))
+                    {
+                        executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
                     }
                 }
 
@@ -700,8 +791,9 @@ public sealed class PortableStageBenchmarkRunner
                 }).ToArray(),
                 RequestedProvider = options.Provider,
                 ActualProvider = actualProvider,
-                ExecutionVerificationLevel = string.IsNullOrWhiteSpace(actualProvider) ? null : "SelectedProviderOnly",
+                ExecutionVerificationLevel = executionVerificationLevel ?? (string.IsNullOrWhiteSpace(actualProvider) ? null : ExecutionVerificationLevels.SelectedProviderOnly),
                 BootstrapDetail = bootstrapDetail,
+                PartitionCoverage = partitionCoverageJson,
                 FallbackOccurred = fallbackOccurred,
             },
             FixtureIdentity = new PortableFixtureIdentity
@@ -813,13 +905,17 @@ public sealed class PortableStageBenchmarkRunner
 
                     var engine = sp.GetRequiredService<ITtsEngine>();
                     string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
+                    bool isQwenCustomVoice = options.ModelAlias.Contains("customvoice", StringComparison.OrdinalIgnoreCase);
+                    string defaultVoiceId = isQwenCustomVoice ? "ryan" : "af_heart";
                     var voice = new VoiceCatalogEntry(
-                        options.VoiceId ?? "af_heart",
+                        options.VoiceId ?? defaultVoiceId,
                         options.SourceLanguage,
                         "neutral",
-                        options.VoiceId ?? "af_heart");
+                        options.VoiceId ?? defaultVoiceId);
                     VoiceCloneReference? cloneRef = null;
-                    if (!string.IsNullOrWhiteSpace(options.ReferenceAudioPath) && File.Exists(options.ReferenceAudioPath))
+                    if (!isQwenCustomVoice &&
+                        !string.IsNullOrWhiteSpace(options.ReferenceAudioPath) &&
+                        File.Exists(options.ReferenceAudioPath))
                     {
                         PortableWavHeaderReader.TryRead(options.ReferenceAudioPath, out WavFixtureMetadata? refWav);
                         double refDur = refWav?.DurationSeconds ?? 3.0;
@@ -916,9 +1012,241 @@ public sealed class PortableStageBenchmarkRunner
                         return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, joined, null);
                     }, null);
                 }
+            case "speech-enhancement":
+                {
+                    ExecutionProviderTokens.TryParse(options.Provider, out ExecutionProviderKind enhProvider);
+                    var registry = sp.GetRequiredService<BundledModelManifestRegistry>();
+                    var modelInventory = sp.GetService<Trackdub.Inference.Runtime.Planning.IModelCacheInventory>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    string destPath = Path.Join(tempOutDir, "enhanced.wav");
+                    return (async ct =>
+                    {
+                        Trackdub.Inference.Onnx.DeepFilterNet.DeepFilterNetModelPaths? dfnPaths = modelInventory is not null
+                            ? await Trackdub.Inference.Onnx.DeepFilterNet.DeepFilterNetModelPaths.TryResolveAsync(registry, modelInventory, ct).ConfigureAwait(false)
+                            : Trackdub.Inference.Onnx.DeepFilterNet.DeepFilterNetModelPaths.TryResolve(registry);
+                        if (dfnPaths is null || !dfnPaths.AllFilesExist())
+                        {
+                            throw new NotSupportedException("DeepFilterNet3 model files are not available in cache.");
+                        }
+
+                        var engine = new Trackdub.Composition.DeepFilterNet.DeepFilterNetEnhancementEngine(
+                            dfnPaths,
+                            provider: enhProvider,
+                            requirePreferredProvider: true,
+                            hasExplicitProviderPreference: true);
+                        SpeechAudioEnhancementResult res = await engine.EnhanceAsync(
+                            new SpeechAudioEnhancementRequest(
+                                fullFixture,
+                                destPath,
+                                SpeechAudioEnhancementOptions.Default with
+                                {
+                                    PreferredExecutionProvider = enhProvider,
+                                    RequirePreferredExecutionProvider = true,
+                                }),
+                            ct).ConfigureAwait(false);
+                        var summary = new StageRuntimeExecutionSummary(
+                            options.Provider,
+                            res.SelectedExecutionProvider ?? options.Provider,
+                            "Rikorose/DeepFilterNet3",
+                            options.ModelAlias,
+                            options.Variant ?? "default",
+                            $"DeepFilterNet3 backend ({res.BackendProfile}).");
+                        return (summary, null, res.DurationSeconds);
+                    }, wavMeta?.DurationSeconds);
+                }
+            case "overlap-rescue":
+                {
+                    var engine = sp.GetRequiredService<IOverlapRescueEngine>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    double dur = wavMeta?.DurationSeconds ?? 6.34;
+                    string cand0 = Path.Join(tempOutDir, "speaker0.wav");
+                    string cand1 = Path.Join(tempOutDir, "speaker1.wav");
+                    var req = new OverlapRescueRequest(
+                        fullFixture,
+                        cand0,
+                        cand1,
+                        RegionStartSeconds: 0.0,
+                        RegionEndSeconds: dur,
+                        PreferredModelAlias: options.ModelAlias,
+                        PreferredExecutionProvider: options.Provider,
+                        RequirePreferredExecutionProvider: true,
+                        PreferredModelVariantAlias: options.Variant);
+                    return (async ct =>
+                    {
+                        OverlapRescueResult res = await engine.RescueAsync(req, progress: null, ct).ConfigureAwait(false);
+                        return ((engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary, null, res.DurationSeconds);
+                    }, dur);
+                }
+            case "forced-alignment":
+                {
+                    if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new NotSupportedException(
+                            $"Forced alignment model '{options.ModelAlias}' currently supports CPU execution only (requested '{options.Provider}').");
+                    }
+
+                    var aligner = sp.GetRequiredService<IForcedAligner>();
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    string transcript = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
+                    var req = new ForcedAlignmentRequest(
+                        fullFixture,
+                        transcript,
+                        options.SourceLanguage,
+                        "bench-seg-0",
+                        new ForcedAlignmentOptions(PreferredModelAlias: options.ModelAlias));
+                    return (async ct =>
+                    {
+                        ForcedAlignmentResult res = await aligner.AlignAsync(req, ct).ConfigureAwait(false);
+                        if (res.Status is ForcedAlignmentStatus.Skipped)
+                        {
+                            throw new NotSupportedException(res.SkipReason ?? $"Forced aligner '{options.ModelAlias}' skipped execution.");
+                        }
+                        if (res.Status is ForcedAlignmentStatus.Failed || res.Words.Count == 0)
+                        {
+                            throw new InvalidOperationException(res.SkipReason ?? $"Forced aligner '{options.ModelAlias}' returned status {res.Status} with {res.Words.Count} words.");
+                        }
+                        var summary = new StageRuntimeExecutionSummary(
+                            options.Provider,
+                            "cpu",
+                            res.ModelId,
+                            options.ModelAlias,
+                            options.Variant ?? "default",
+                            $"Aligned {res.Words.Count} word(s), {res.Phonemes.Count} phoneme(s).");
+                        return (summary, null, wavMeta?.DurationSeconds);
+                    }, wavMeta?.DurationSeconds);
+                }
+            case "face-detection":
+                {
+                    if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new NotSupportedException(
+                            $"Face detector '{options.ModelAlias}' currently supports CPU execution only (requested '{options.Provider}').");
+                    }
+
+                    var detector = sp.GetRequiredService<IFaceDetector>();
+                    if (!detector.IsAvailable)
+                    {
+                        throw new NotSupportedException($"Face detector '{options.ModelAlias}' is not available in cache.");
+                    }
+
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    var req = new FaceAnalysisRequest(fullFixture, TimeSpan.Zero, TimeSpan.FromSeconds(2), SpeakerId: null);
+                    return (async ct =>
+                    {
+                        FaceDetectionResult res = await detector.DetectPrimaryFaceAsync(req, ct).ConfigureAwait(false);
+                        var summary = new StageRuntimeExecutionSummary(
+                            options.Provider,
+                            "cpu",
+                            options.ModelAlias,
+                            options.ModelAlias,
+                            options.Variant ?? "default",
+                            $"FaceFound={res.FaceFound}, Confidence={res.Confidence:F3}.");
+                        return (summary, null, 2.0);
+                    }, 2.0);
+                }
+            case "face-landmarks":
+                {
+                    if (!string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new NotSupportedException(
+                            $"Face landmark provider '{options.ModelAlias}' currently supports CPU execution only (requested '{options.Provider}').");
+                    }
+
+                    var provider = sp.GetRequiredService<IFaceLandmarkProvider>();
+                    if (!provider.IsAvailable)
+                    {
+                        throw new NotSupportedException($"Face landmark provider '{options.ModelAlias}' is not available in cache.");
+                    }
+
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    var req = new FaceAnalysisRequest(fullFixture, TimeSpan.Zero, TimeSpan.FromSeconds(2), SpeakerId: null);
+                    return (async ct =>
+                    {
+                        FaceLandmarkResult res = await provider.DetectLandmarksAsync(req, ct).ConfigureAwait(false);
+                        var summary = new StageRuntimeExecutionSummary(
+                            options.Provider,
+                            "cpu",
+                            options.ModelAlias,
+                            options.ModelAlias,
+                            options.Variant ?? "default",
+                            $"LandmarksFound={res.LandmarksFound}, Count={res.LandmarkCount}, Stable={res.IsStable}.");
+                        return (summary, null, 2.0);
+                    }, 2.0);
+                }
+            case "lip-synthesis":
+                {
+                    var engine = sp.GetRequiredService<ILipSynthesisEngine>();
+                    if (!engine.IsAvailable)
+                    {
+                        throw new NotSupportedException($"Lip-synthesis engine '{options.ModelAlias}' is gated or unavailable on this host.");
+                    }
+
+                    string fullFixture = Path.GetFullPath(options.FixturePath!);
+                    string dubbedAudio = !string.IsNullOrWhiteSpace(options.ReferenceAudioPath)
+                        ? Path.GetFullPath(options.ReferenceAudioPath)
+                        : Path.Join(AppContext.BaseDirectory, "fixtures", "source.wav");
+                    var req = new LipSynthesisRequest(
+                        fullFixture,
+                        dubbedAudio,
+                        Guid.NewGuid(),
+                        TimeSpan.Zero,
+                        TimeSpan.FromSeconds(2),
+                        SpeakerId: null,
+                        new LipSynthesisOptions(),
+                        PreferredModelAlias: options.ModelAlias,
+                        PreferredExecutionProvider: options.Provider,
+                        RequirePreferredExecutionProvider: true);
+                    return (async ct =>
+                    {
+                        LipSynthesisResult res = await engine.SynthesizeTurnAsync(req, ct).ConfigureAwait(false);
+                        if (res.Status == LipSynthesisEngineStatus.Skipped)
+                        {
+                            throw new NotSupportedException(res.SkipReason ?? "Lip-synthesis engine skipped execution.");
+                        }
+                        if (res.Status == LipSynthesisEngineStatus.Failed)
+                        {
+                            throw new InvalidOperationException(res.FailureReason ?? "Lip-synthesis failed.");
+                        }
+                        StageRuntimeExecutionSummary? sum = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
+                        return (sum, null, 2.0);
+                    }, 2.0);
+                }
             default:
                 throw new NotSupportedException($"Unsupported stage '{options.Stage}'.");
         }
+    }
+
+    internal static string? ResolvePreferredVariantForAcquire(
+        PortableStageBenchmarkOptions options,
+        BundledModelManifestEntry entry,
+        ExecutionProviderKind requestedEp)
+    {
+        if (!string.IsNullOrWhiteSpace(options.Variant))
+        {
+            return options.Variant;
+        }
+
+        if (entry.Variants.Count == 0)
+        {
+            return null;
+        }
+
+        bool isCpu = requestedEp is ExecutionProviderKind.Cpu;
+        var available = entry.Variants.Select(static v => v.Alias).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        string[] preferred = isCpu
+            ? ["cpu-int4", "int4-kv", "merged-decoder", "quantized", "int8", "uint8", "q4", "fp16", "default"]
+            : ["gpu-int4", "trt-fp16", "int4-kv", "merged-decoder", "fp16", "q4f16", "default"];
+
+        foreach (string candidate in preferred)
+        {
+            if (available.Contains(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return entry.Variants[0].Alias;
     }
 
     internal static double ComputeChrF(string hypothesis, string reference, int maxN = 6, double beta = 2.0)

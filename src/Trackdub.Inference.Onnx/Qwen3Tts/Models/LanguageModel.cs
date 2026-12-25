@@ -105,16 +105,19 @@ internal sealed class LanguageModel : IDisposable
     /// The lease is released when the synthesis ends so the pool entry's gate is never
     /// held for the engine lifetime; residency still comes from the pin.
     /// </summary>
-    private static OnnxExecutionSessionFactory.SingleSessionLease? AcquirePooledLease(QwenPooledSession? holder) =>
-        holder?.AcquireAsync(CancellationToken.None).GetAwaiter().GetResult();
+    private static OnnxExecutionSessionFactory.SingleSessionLease? AcquirePooledLease(
+        QwenPooledSession? holder,
+        CancellationToken cancellationToken) =>
+        holder?.AcquireAsync(cancellationToken).GetAwaiter().GetResult();
 
     public long[,,] Generate(int[] tokenIds, string speaker, string language,
                              int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
                              int topK = 50, float topP = 1.0f,
-                             float repetitionPenalty = 1.05f)
+                             float repetitionPenalty = 1.05f,
+                             CancellationToken cancellationToken = default)
     {
         var speakerId = _embeddings.GetSpeakerId(speaker.ToLowerInvariant());
-        return GenerateWithSpeakerId(tokenIds, speakerId, language, maxNewTokens, temperature, topK, topP, repetitionPenalty);
+        return GenerateWithSpeakerId(tokenIds, speakerId, language, maxNewTokens, temperature, topK, topP, repetitionPenalty, cancellationToken);
     }
 
     /// <summary>
@@ -124,10 +127,11 @@ internal sealed class LanguageModel : IDisposable
     public long[,,] GenerateWithSpeakerId(int[] tokenIds, int speakerId, string language,
                              int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
                              int topK = 50, float topP = 1.0f,
-                             float repetitionPenalty = 1.05f)
+                             float repetitionPenalty = 1.05f,
+                             CancellationToken cancellationToken = default)
     {
         return GenerateInternal(tokenIds, speakerId, language, speakerEmbedding: null,
-            maxNewTokens, temperature, topK, topP, repetitionPenalty);
+            maxNewTokens, temperature, topK, topP, repetitionPenalty, cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -138,10 +142,11 @@ internal sealed class LanguageModel : IDisposable
     public long[,,] GenerateWithSpeakerEmbedding(int[] tokenIds, float[] speakerEmbedding, string language,
                              int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
                              int topK = 50, float topP = 1.0f,
-                             float repetitionPenalty = 1.05f)
+                             float repetitionPenalty = 1.05f,
+                             CancellationToken cancellationToken = default)
     {
         return GenerateInternal(tokenIds, speakerId: -1, language, speakerEmbedding,
-            maxNewTokens, temperature, topK, topP, repetitionPenalty);
+            maxNewTokens, temperature, topK, topP, repetitionPenalty, cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -165,11 +170,12 @@ internal sealed class LanguageModel : IDisposable
         int[]? refTokenIds = null, long[,,]? refAudioCodes = null,
         int maxNewTokens = DefaultMaxNewTokens, float temperature = 0.9f,
         int topK = 50, float topP = 1.0f,
-        float repetitionPenalty = 1.05f)
+        float repetitionPenalty = 1.05f,
+        CancellationToken cancellationToken = default)
     {
         return GenerateInternal(tokenIds, speakerId: -1, language, speakerEmbedding,
             maxNewTokens, temperature, topK, topP, repetitionPenalty,
-            refTokenIds, refAudioCodes);
+            refTokenIds, refAudioCodes, cancellationToken);
     }
 
     private long[,,] GenerateInternal(int[] tokenIds, int speakerId, string language,
@@ -178,15 +184,17 @@ internal sealed class LanguageModel : IDisposable
                              int topK, float topP,
                              float repetitionPenalty,
                              int[]? refTokenIds = null,
-                             long[,,]? refAudioCodes = null)
+                             long[,,]? refAudioCodes = null,
+                             CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var cfg = _embeddings.Config;
 
         // Synthesis-scoped pooled leases: the gates are held for this synthesis only,
         // never for the engine lifetime (see QwenPooledSession).
-        using var prefillLease = AcquirePooledLease(_pooledSessions?.Prefill);
-        using var decodeLease = AcquirePooledLease(_pooledSessions?.Decode);
-        using var cpLease = AcquirePooledLease(_pooledSessions?.CodePredictor);
+        using var prefillLease = AcquirePooledLease(_pooledSessions?.Prefill, cancellationToken);
+        using var decodeLease = AcquirePooledLease(_pooledSessions?.Decode, cancellationToken);
+        using var cpLease = AcquirePooledLease(_pooledSessions?.CodePredictor, cancellationToken);
         InferenceSession prefillSession = prefillLease?.Session ?? GetDirectPrefillSession();
         InferenceSession decodeSession = decodeLease?.Session ?? GetDirectDecodeSession();
         InferenceSession cpSession = cpLease?.Session ?? GetDirectCpSession();
@@ -305,6 +313,7 @@ internal sealed class LanguageModel : IDisposable
 
             for (int step = 0; step < maxNewTokens; step++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 // Suppress EOS for min_new_tokens=2 (matching Python reference)
                 if (step < 2)
                 {
@@ -351,6 +360,7 @@ internal sealed class LanguageModel : IDisposable
 
                 for (int groupIdx = 1; groupIdx < 16; groupIdx++)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     int cpInputSeqLen = groupIdx == 1 ? 2 : 1;
                     int flatCpSize = cpInputSeqLen * cpInputDim;
 

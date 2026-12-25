@@ -45,6 +45,13 @@ public static class CatalogQualificationStatuses
     public const string Disqualified = "Disqualified";
 }
 
+/// <summary>How actual execution-provider usage was verified during a portable run.</summary>
+public static class ExecutionVerificationLevels
+{
+    public const string SelectedProviderOnly = "SelectedProviderOnly";
+    public const string PerOperatorPartitionVerified = "PerOperatorPartitionVerified";
+}
+
 /// <summary>Canonical portable benchmark evidence report (path-free, one JSON file per run).</summary>
 public sealed record PortableBenchmarkReport
 {
