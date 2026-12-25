@@ -155,6 +155,7 @@ public sealed class AsrModelEvidenceTests
                     ExecutionProviderKind.Migraphx,
                     ExecutionProviderKind.AmdGpu,
                     ExecutionProviderKind.Vulkan,
+                    .. OperatingSystem.IsWindows() ? [ExecutionProviderKind.Cuda] : Array.Empty<ExecutionProviderKind>(),
                 ]
                 : [ExecutionProviderKind.Vulkan];
             Assert.Equal(expected.Order(), blocked);
@@ -211,14 +212,18 @@ public sealed class AsrModelEvidenceTests
     [Fact]
     public void Curated_provider_results_keep_their_recorded_outcomes()
     {
-        (string, ExecutionProviderKind, ModelProviderStatus)[] recorded =
+        List<(string, ExecutionProviderKind, ModelProviderStatus)> recorded =
         [
-            ("openai/whisper-tiny", ExecutionProviderKind.Cuda, ModelProviderStatus.Failed),
-            ("openai/whisper-medium", ExecutionProviderKind.Cuda, ModelProviderStatus.Failed),
             ("onnx-community/whisper-small", ExecutionProviderKind.Cpu, ModelProviderStatus.Passed),
             ("onnx-community/whisper-small", ExecutionProviderKind.TensorRTRtx, ModelProviderStatus.Passed),
             ("Xenova/whisper-large-v3", ExecutionProviderKind.TensorRTRtx, ModelProviderStatus.Passed),
         ];
+        // On Windows these crashes are reported as the planner's refusal instead.
+        if (!OperatingSystem.IsWindows())
+        {
+            recorded.Add(("openai/whisper-tiny", ExecutionProviderKind.Cuda, ModelProviderStatus.Failed));
+            recorded.Add(("openai/whisper-medium", ExecutionProviderKind.Cuda, ModelProviderStatus.Failed));
+        }
 
         (string, ExecutionProviderKind, ModelProviderStatus)[] curated = AllEvidence()
             .SelectMany(static model => model.Evidence.Providers

@@ -24,16 +24,23 @@ public static class BundledModelEvidence
             ? found
             : new ModelEvidence([], []);
 
-        IReadOnlyList<ExecutionProviderKind> allowed =
+        IReadOnlyList<ExecutionProviderKind> listed =
             StageRuntimeRequirementsCatalog.All[RuntimeStage.Asr].AllowedProvidersByEngineFamily![engineFamily];
+        ExecutionProviderKind[] allowed =
+        [
+            .. listed.Where(provider =>
+                !Milestone5PlanningPolicy.IsHostFatalPairing(engineFamily, provider, OperatingSystem.IsWindows()))
+        ];
         ModelProviderEvidence[] blocked =
         [
             .. Milestone5PlanningPolicy.SupportedProvidersThisMilestone
                 .Where(provider => !allowed.Contains(provider))
-                .Select(static provider => new ModelProviderEvidence(
+                .Select(provider => new ModelProviderEvidence(
                     provider,
                     ModelProviderStatus.Blocked,
-                    "Not offered for this export.",
+                    listed.Contains(provider)
+                        ? "Refused on Windows: loading it crashes the app."
+                        : "Not offered for this export.",
                     Source: null,
                     Hardware: null))
         ];
