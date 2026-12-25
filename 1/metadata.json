@@ -1,0 +1,50 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAPH2SDKZ4JXJSHS4P2EQD7X",
+  "session_id": "7cc91a4d-c88c-4d22-9af2-12bd4e1d7d50",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-25T11:58:53.5277007Z",
+  "branch": "fix/benchmark-runner-whitespace",
+  "checkpoints_count": 1,
+  "save_step_count": 11,
+  "files_touched": [
+    "src/Trackdub.Benchmarks/Portable/PortableStageBenchmarkRunner.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "c412e844f223",
+  "checkpoint_transcript_start": 1274,
+  "transcript_lines_at_start": 1274,
+  "compact_transcript_start": 108,
+  "token_usage": {
+    "input_tokens": 46,
+    "cache_creation_tokens": 272681,
+    "cache_read_tokens": 5223594,
+    "output_tokens": 17399,
+    "api_call_count": 21
+  },
+  "session_token_usage": {
+    "input_tokens": 186,
+    "cache_creation_tokens": 668225,
+    "cache_read_tokens": 27660207,
+    "output_tokens": 74855,
+    "api_call_count": 87
+  },
+  "redaction": {
+    "replacements": 126,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 151,
+      "key_context": 15,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 17
+  }
+}
