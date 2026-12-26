@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAQZGC4XJDDVEFS00RDET661",
   "strategy": "manual-commit",
   "branch": "feat/phi-cuda-worker",
-  "checkpoints_count": 7,
+  "checkpoints_count": 42,
   "files_touched": [
     "docs/reference/windows-ml-stage-provider-matrix.md",
     "src/Trackdub.Inference.Onnx/Phi/PhiGenAiTranslationEngine.cs",
@@ -35,6 +35,13 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
@@ -45,15 +52,15 @@
     "api_call_count": 63
   },
   "redaction": {
-    "replacements": 556,
+    "replacements": 2415,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 72,
+      "credential_value": 86,
       "credentialed_uri": 0,
-      "entropy": 1113,
-      "key_context": 33,
+      "entropy": 3192,
+      "key_context": 64,
       "provider_token": 0,
       "shell_stdin": 0
     }
