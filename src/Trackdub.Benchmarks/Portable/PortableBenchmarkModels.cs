@@ -1,13 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Trackdub.Domain;
 
 namespace Trackdub.Benchmarks.Portable;
 
 /// <summary>Shared JSON serialization defaults for portable benchmark evidence and catalog reports.</summary>
 public static class PortableBenchmarkJson
 {
-    public const int EvidenceSchemaVersion = 1;
-    public const int CatalogSchemaVersion = 1;
+    public const int EvidenceSchemaVersion = 2;
+    public const int CatalogSchemaVersion = 2;
     public const int MinSamplesForPercentiles = 10;
     public const string KitVersion = "1.0.0";
 
@@ -45,11 +46,40 @@ public static class CatalogQualificationStatuses
     public const string Disqualified = "Disqualified";
 }
 
-/// <summary>How actual execution-provider usage was verified during a portable run.</summary>
+/// <summary>How actual execution-provider or native acceleration usage was verified during a portable run.</summary>
 public static class ExecutionVerificationLevels
 {
-    public const string SelectedProviderOnly = "SelectedProviderOnly";
-    public const string PerOperatorPartitionVerified = "PerOperatorPartitionVerified";
+    public const string SelectedProviderOnly = RuntimeExecutionVerificationLevels.SelectedProviderOnly;
+    public const string PerOperatorPartitionVerified = RuntimeExecutionVerificationLevels.PerOperatorPartitionVerified;
+    public const string AssetMetadataOnly = RuntimeExecutionVerificationLevels.AssetMetadataOnly;
+    public const string CompilePlanOnly = RuntimeExecutionVerificationLevels.CompilePlanOnly;
+    public const string RuntimeAttested = RuntimeExecutionVerificationLevels.RuntimeAttested;
+    public const string Unverified = RuntimeExecutionVerificationLevels.Unverified;
+}
+
+/// <summary>Distinguishes hosted packaging runs from eligible-hardware qualification runs.</summary>
+public static class PortableEvidenceClasses
+{
+    public const string HostedPackaging = "HostedPackaging";
+    public const string HardwareQualification = "HardwareQualification";
+}
+
+/// <summary>Host eligibility state recorded alongside portable benchmark evidence.</summary>
+public static class PortableHostEligibilities
+{
+    public const string Eligible = "Eligible";
+    public const string DeviceNotEligible = "DeviceNotEligible";
+    public const string Unverified = "Unverified";
+}
+
+/// <summary>Canonical typed scopes for <see cref="PortableMemoryEvidence.MeasurementScope"/>.</summary>
+public static class PortableMemoryMeasurementScopes
+{
+    public const string ProcessOnly = "ProcessOnly";
+    public const string ProcessAndWorker = "ProcessAndWorker";
+    public const string AuxiliaryProcess = "AuxiliaryProcess";
+    public const string SystemUma = "SystemUma";
+    public const string ProcessAndSystemUma = "ProcessAndSystemUma";
 }
 
 /// <summary>Canonical portable benchmark evidence report (path-free, one JSON file per run).</summary>
@@ -124,13 +154,22 @@ public sealed record PortableHardwareRuntime
     public string? OnnxRuntimeVersion { get; init; }
     public string? OnnxRuntimeGenAiVersion { get; init; }
     public string? GpuDriverVersion { get; init; }
+    /// <summary>Software backend executing the run (defaults to <c>onnx</c> for legacy reports).</summary>
+    public string BackendId { get; init; } = RuntimeBackendIds.Onnx;
+    /// <summary>Backend/worker/OS-asset version stamp; <see langword="null"/> when unavailable.</summary>
+    public string? BackendVersion { get; init; }
     public IReadOnlyList<PortableDeviceRecord> Devices { get; init; } = [];
     public required string RequestedProvider { get; init; }
     public string? ActualProvider { get; init; }
+    public string? RequestedAcceleration { get; init; }
+    public string? PlannedAcceleration { get; init; }
+    public string? VerifiedAcceleration { get; init; }
     public string? ExecutionDeviceName { get; init; }
     public string? ExecutionDeviceKind { get; init; }
     public int? ExecutionDeviceIndex { get; init; }
     public string? ExecutionVerificationLevel { get; init; }
+    public string? EvidenceClass { get; init; }
+    public string? HostEligibility { get; init; }
     public string? BootstrapDetail { get; init; }
     public string? UnsupportedOps { get; init; }
     public string? PartitionCoverage { get; init; }
@@ -167,6 +206,14 @@ public sealed record PortableMemoryEvidence
     public long? IncrementalGpuDedicatedBytes { get; init; }
     public long? SharedUmaMemoryBytes { get; init; }
     public long? NpuMemoryBytes { get; init; }
+    /// <summary>Auxiliary/XPC process footprint when separately observable; <see langword="null"/> when unavailable.</summary>
+    public long? AuxiliaryProcessMemoryBytes { get; init; }
+    /// <summary>Total host unified memory observed for system-UMA scopes; never relabeled as dedicated VRAM.</summary>
+    public long? SystemUmaTotalBytes { get; init; }
+    /// <summary>Available host unified memory observed for system-UMA scopes; <see langword="null"/> when unavailable.</summary>
+    public long? SystemUmaAvailableBytes { get; init; }
+    /// <summary>System-wide unified memory delta across the measured run; <see langword="null"/> when unavailable.</summary>
+    public long? SystemUmaDeltaBytes { get; init; }
     public required string MeasurementScope { get; init; }
     public required int SamplingIntervalMs { get; init; }
     public string? SamplingWarning { get; init; }
@@ -282,9 +329,16 @@ public sealed record CatalogMatrixRow
     public string? ExecutionDeviceKind { get; init; }
     public int? ExecutionDeviceIndex { get; init; }
     public string? OsPlatform { get; init; }
+    public string BackendId { get; init; } = RuntimeBackendIds.Onnx;
+    public string? BackendVersion { get; init; }
     public string? RequestedProvider { get; init; }
     public string? ActualProvider { get; init; }
+    public string? RequestedAcceleration { get; init; }
+    public string? PlannedAcceleration { get; init; }
+    public string? VerifiedAcceleration { get; init; }
     public string? ExecutionVerificationLevel { get; init; }
+    public string? EvidenceClass { get; init; }
+    public string? HostEligibility { get; init; }
     public string? FixtureSha256 { get; init; }
     public string? WorkloadSha256 { get; init; }
     public required string QualificationStatus { get; init; }
@@ -298,6 +352,7 @@ public sealed record CatalogMatrixRow
     public double? SpeedupVsCpuBaseline { get; init; }
     public long? PeakWorkingSetBytes { get; init; }
     public long? PeakGpuDedicatedBytes { get; init; }
+    public long? SharedUmaMemoryBytes { get; init; }
     public double? WordErrorRate { get; init; }
     public double? CharacterErrorRate { get; init; }
     public string? ReportId { get; init; }

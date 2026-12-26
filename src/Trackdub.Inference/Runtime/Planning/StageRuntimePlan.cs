@@ -15,6 +15,27 @@ public sealed record StageRuntimePlan
 
     public string? EngineFamily { get; init; }
 
+    /// <summary>
+    /// Software backend executing this stage (for example <c>onnx</c> or <c>apple-native</c>).
+    /// Orthogonal to hardware acceleration; defaults to <see cref="RuntimeBackendIds.Onnx"/>.
+    /// </summary>
+    public string BackendId { get; init; } = RuntimeBackendIds.Onnx;
+
+    /// <summary>Optional backend/worker/OS-asset version stamp.</summary>
+    public string? BackendVersion { get; init; }
+
+    /// <summary>Requested acceleration route, independent of <see cref="BackendId"/>.</summary>
+    public RuntimeAccelerationKind? RequestedAcceleration { get; init; }
+
+    /// <summary>Compile-time or asset-level planned acceleration; never a runtime execution claim.</summary>
+    public RuntimeAccelerationKind? PlannedAcceleration { get; init; }
+
+    /// <summary>Runtime-attested acceleration; <see langword="null"/> when unproven.</summary>
+    public RuntimeAccelerationKind? VerifiedAcceleration { get; init; }
+
+    /// <summary>Verification level describing how execution acceleration was attested.</summary>
+    public string? ExecutionVerificationLevel { get; init; }
+
     public string? ModelTier { get; init; }
 
     public string? Variant { get; init; }

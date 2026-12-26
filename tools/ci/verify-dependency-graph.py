@@ -10,36 +10,22 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-# Canonical allowed dependencies (short project names).
+# Canonical allowed dependencies (directory / project names).
+# Kept reconciled with DependencyGraphTests (which remains authoritative).
 ALLOWED: dict[str, list[str]] = {
-    "Trackdub.App.Avalonia": [
-        "Trackdub.Application",
-        "Trackdub.Composition",
+    "DubBench": [
+        "Trackdub.Benchmarks",
         "Trackdub.Domain",
-        "Trackdub.Media.Playback",
-        "Trackdub.Sdk",
-    ],
-    "Trackdub.Api": [
-        "Trackdub.Sdk",
-        "Trackdub.Application",
         "Trackdub.Inference",
-        "Trackdub.Media",
+        "Trackdub.Inference.Onnx",
     ],
-    "Trackdub.Cli": ["Trackdub.Sdk"],
+    "DubBench.DevHost": [
+        "Trackdub.DubBench",
+        "Trackdub.Infrastructure",
+    ],
+    "Trackdub.Analyzers": [],
+    "Trackdub.Api": ["Trackdub.Cloud.Aws"],
     "Trackdub.Application": ["Trackdub.Contracts", "Trackdub.Domain", "Trackdub.Licensing"],
-    "Trackdub.Infrastructure": [
-        "Trackdub.Application",
-        "Trackdub.Contracts",
-        "Trackdub.Domain",
-    ],
-    "Trackdub.Media": ["Trackdub.Application", "Trackdub.Contracts", "Trackdub.Domain"],
-    "Trackdub.Media.Playback": ["Trackdub.Application", "Trackdub.Domain"],
-    "Trackdub.Inference": ["Trackdub.Contracts", "Trackdub.Domain"],
-    "Trackdub.Inference.Onnx": [
-        "Trackdub.Inference",
-        "Trackdub.Contracts",
-        "Trackdub.Domain",
-    ],
     "Trackdub.Benchmarks": [
         "Trackdub.Application",
         "Trackdub.Composition",
@@ -48,49 +34,82 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Inference.Onnx",
         "Trackdub.Infrastructure",
     ],
-    "Trackdub.Sdk": ["Trackdub.Composition", "Trackdub.Application", "Trackdub.Licensing"],
+    "Trackdub.Benchmarks.DevHost": ["Trackdub.Benchmarks"],
+    "Trackdub.Benchmarks.Micro": ["Trackdub.Inference.Onnx"],
+    "Trackdub.Cli": ["Trackdub.Sdk"],
+    "Trackdub.Cloud": ["Trackdub.Contracts"],
+    "Trackdub.Cloud.Aws": ["Trackdub.Cloud"],
+    "Trackdub.CloudJobAdapter": ["Trackdub.Cloud.Aws"],
     "Trackdub.Composition": [
         "Trackdub.Application",
         "Trackdub.Inference",
         "Trackdub.Inference.Onnx",
+        "Trackdub.InferenceWorker",
         "Trackdub.Infrastructure",
         "Trackdub.Licensing",
         "Trackdub.Media",
         "Trackdub.Media.Playback",
     ],
+    # ADR-0011: Contracts may reference Domain only (intentional coupling).
+    "Trackdub.Contracts": ["Trackdub.Domain"],
+    "Trackdub.Domain": [],
+    "Trackdub.Inference": ["Trackdub.Contracts", "Trackdub.Domain"],
+    "Trackdub.Inference.Apple": [
+        "Trackdub.Inference",
+        "Trackdub.Contracts",
+        "Trackdub.Domain",
+    ],
+    "Trackdub.Inference.Onnx": [
+        "Trackdub.Inference",
+        "Trackdub.Contracts",
+        "Trackdub.Domain",
+    ],
+    "Trackdub.InferenceWorker": ["Trackdub.Inference.Onnx"],
+    "Trackdub.Infrastructure": [
+        "Trackdub.Application",
+        "Trackdub.Contracts",
+        "Trackdub.Domain",
+    ],
+    "Trackdub.Licensing": [],
+    "Trackdub.Media": [
+        "Trackdub.Analyzers",
+        "Trackdub.Application",
+        "Trackdub.Contracts",
+        "Trackdub.Domain",
+    ],
+    "Trackdub.Media.Playback": ["Trackdub.Application", "Trackdub.Domain"],
+    "Trackdub.OnnxRuntime.Dnnl.Native": [],
+    "Trackdub.Sdk": ["Trackdub.Composition", "Trackdub.Application", "Trackdub.Licensing"],
     "Trackdub.Tools": [
         "Trackdub.Application",
         "Trackdub.Domain",
         "Trackdub.Infrastructure",
         "Trackdub.Media",
     ],
-    # ADR-0011: Contracts may reference Domain only (intentional coupling).
-    "Trackdub.Contracts": ["Trackdub.Domain"],
-    "Trackdub.Domain": [],
+    "Trackdub.Analyzers.Tests": ["Trackdub.Analyzers"],
     "Trackdub.Api.Tests": ["Trackdub.Api"],
-    "Trackdub.App.Avalonia.Tests": [
-        "Trackdub.Application",
-        "Trackdub.Composition",
-        "Trackdub.Contracts",
-        "Trackdub.Domain",
-    ],
     "Trackdub.Application.Tests": [
-        "Trackdub.Api",
         "Trackdub.Application",
         "Trackdub.Domain",
         "Trackdub.Infrastructure",
         "Trackdub.Inference",
-        "Trackdub.WebhookDelivery",
     ],
     "Trackdub.Architecture.Tests": [],
     "Trackdub.Benchmarks.Tests": [
+        "Trackdub.Application",
         "Trackdub.Benchmarks",
         "Trackdub.Contracts",
         "Trackdub.Domain",
+        "Trackdub.DubBench",
         "Trackdub.Inference",
         "Trackdub.Inference.Onnx",
+        "Trackdub.Infrastructure",
         "Trackdub.Tools",
     ],
+    "Trackdub.Cloud.Aws.Tests": ["Trackdub.Cloud.Aws"],
+    "Trackdub.Cloud.Tests": ["Trackdub.Cloud"],
+    "Trackdub.CloudJobAdapter.Tests": ["Trackdub.CloudJobAdapter", "Trackdub.CloudJobFixture"],
+    "Trackdub.CloudJobFixture": ["Trackdub.Contracts"],
     "Trackdub.Composition.Tests": [
         "Trackdub.Application",
         "Trackdub.Composition",
@@ -100,6 +119,7 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Media",
     ],
     "Trackdub.Domain.Tests": ["Trackdub.Domain"],
+    "Trackdub.Inference.Onnx.Tests": ["Trackdub.Inference.Onnx", "Trackdub.Contracts"],
     "Trackdub.Inference.Tests": [
         "Trackdub.Application",
         "Trackdub.Inference",
@@ -113,15 +133,15 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Domain",
         "Trackdub.Infrastructure",
     ],
+    "Trackdub.Licensing.Tests": ["Trackdub.Application", "Trackdub.Licensing"],
     "Trackdub.Media.Tests": ["Trackdub.Media", "Trackdub.Media.Playback", "Trackdub.Contracts"],
-    "Trackdub.Inference.Onnx.Tests": ["Trackdub.Inference.Onnx", "Trackdub.Contracts"],
     "Trackdub.Sdk.Tests": [
         "Trackdub.Sdk",
         "Trackdub.Cli",
         "Trackdub.Application",
         "Trackdub.Composition",
+        "Trackdub.Inference.Onnx",
     ],
-    "Trackdub.UI.Tests": ["Trackdub.App.Avalonia"],
 }
 
 PROJECT_REF_PATTERN = re.compile(

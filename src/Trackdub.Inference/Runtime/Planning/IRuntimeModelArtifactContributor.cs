@@ -93,14 +93,13 @@ public sealed class ManifestFileModelArtifactContributor(
         if (entry.Variants.Count > 0)
         {
             return entry.Variants
-                .Select(variant => (IReadOnlyList<string>)(variant.DownloadFiles.Count > 0
+                .Select(variant => (IReadOnlyList<string>)(string.IsNullOrWhiteSpace(variant.EntryPath)
                     ? variant.DownloadFiles
-                        .Where(static path => !string.IsNullOrWhiteSpace(path))
-                        .Select(path => NormalizeRelativeFilePath(entry.RootDirectory, path))
-                        .ToArray()
-                    : string.IsNullOrWhiteSpace(variant.EntryPath)
-                        ? []
-                        : [NormalizeRelativeFilePath(entry.RootDirectory, variant.EntryPath)]))
+                    : variant.DownloadFiles.Append(variant.EntryPath))
+                    .Where(static path => !string.IsNullOrWhiteSpace(path))
+                    .Select(path => NormalizeRelativeFilePath(entry.RootDirectory, path))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray())
                 .Where(static set => set.Count > 0)
                 .ToArray();
         }

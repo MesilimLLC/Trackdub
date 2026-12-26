@@ -7,6 +7,7 @@
     <Project Path="src/Trackdub.Composition/Trackdub.Composition.csproj" />
     <Project Path="src/Trackdub.Contracts/Trackdub.Contracts.csproj" />
     <Project Path="src/Trackdub.Domain/Trackdub.Domain.csproj" />
+    <Project Path="src/Trackdub.Inference.Apple/Trackdub.Inference.Apple.csproj" />
     <Project Path="src/Trackdub.Inference.Onnx/Trackdub.Inference.Onnx.csproj" />
     <Project Path="src/Trackdub.Inference/Trackdub.Inference.csproj" />
     <Project Path="src/Trackdub.Infrastructure/Trackdub.Infrastructure.csproj" />
