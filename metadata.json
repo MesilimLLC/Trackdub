@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQY7K34W796TD84HHG0H6V4",
+  "strategy": "manual-commit",
+  "branch": "fix/phi-translation-engine",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/Phi/PhiGenAiTranslationEngine.cs",
+    "tests/Trackdub.Inference.Tests/PhiGenAiTranslationEngineTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 28,
+    "cache_creation_tokens": 30513,
+    "cache_read_tokens": 5136375,
+    "output_tokens": 18687,
+    "api_call_count": 13
+  },
+  "redaction": {
+    "replacements": 229,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 27,
+      "credentialed_uri": 0,
+      "entropy": 538,
+      "key_context": 12,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
