@@ -88,7 +88,8 @@ internal static partial class OnnxExecutionSessionFactory
             PlannedDeviceKind: request.PlannedDeviceKind,
             HardwareVendorId: request.HardwareVendorId,
             HardwareDeviceId: request.HardwareDeviceId,
-            HardwareBindingKey: request.HardwareBindingKey));
+            HardwareBindingKey: request.HardwareBindingKey,
+            AllowProviderInitFallback: !request.RequirePreferredExecutionProvider));
         try
         {
             EnsureRequiredProviderSelection(request.Provider, request.RequirePreferredExecutionProvider, optionsSelection);
@@ -167,6 +168,7 @@ internal static partial class OnnxExecutionSessionFactory
             AdditionalTrtOptions = request.AdditionalTrtOptions,
             SessionFactory = request.SessionFactory,
             AllowTrtInitFallback = request.AllowTrtInitFallback,
+            AllowCoreMlInitFallback = !request.RequirePreferredExecutionProvider,
             DeviceIndex = request.DeviceIndex,
             AdapterLuid = request.AdapterLuid,
             PlannedDeviceKind = request.PlannedDeviceKind,
@@ -598,6 +600,7 @@ internal static partial class OnnxExecutionSessionFactory
                 Pool = request.Pool ?? InferenceSessionPool.Shared,
                 CancellationToken = request.CancellationToken,
                 SessionFactory = request.SessionFactory,
+                RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider,
             }).ConfigureAwait(false);
     }
 

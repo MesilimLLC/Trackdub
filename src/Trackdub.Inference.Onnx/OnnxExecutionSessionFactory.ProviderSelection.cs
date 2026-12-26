@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
-using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
@@ -12,6 +11,7 @@ using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
 using Trackdub.Inference.Onnx.EpContext;
 using Trackdub.Inference.Onnx.ExecutionProviders;
+using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
 using Trackdub.Inference.Onnx.Pool;
 #if WINDOWS
 using Trackdub.Inference.Onnx.WindowsMl;
@@ -210,6 +210,14 @@ internal static partial class OnnxExecutionSessionFactory
                 new Dictionary<string, string>(BuildCudaOptions(null), StringComparer.Ordinal));
         }
 
+        if (selectedProviderKind is ExecutionProviderKind.CoreMl)
+        {
+            return SessionPoolKey.HashOptions(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["coreml_flags"] = ((int)GetCoreMlFlags()).ToString(CultureInfo.InvariantCulture),
+            });
+        }
+
         if (ShouldIncludePolicyInFingerprint(devicePolicy, selectedProviderKind))
         {
             return SessionPoolKey.HashOptions(new Dictionary<string, string>(StringComparer.Ordinal)
@@ -299,7 +307,8 @@ internal static partial class OnnxExecutionSessionFactory
         uint? HardwareVendorId = null,
         uint? HardwareDeviceId = null,
         string? HardwareBindingKey = null,
-        long? AdapterLuid = null);
+        long? AdapterLuid = null,
+        bool AllowProviderInitFallback = true);
 
     internal static SessionOptions CreateSessionOptionsForTesting(ExecutionProviderKind provider, string modelPath) =>
         CreateSessionOptions(new SessionOptionsRequest(
@@ -326,28 +335,61 @@ internal static partial class OnnxExecutionSessionFactory
             tensorRtRtx: provider is ExecutionProviderKind.TensorRTRtx, logId: request.LogId,
             tuning: request.Tuning);
 
-        if (provider is ExecutionProviderKind.TensorRTRtx)
+        try
         {
-            Chatterbox.ChatterboxTrtProfiles.ApplySessionOptions(options, request.TrtModelPath);
-        }
+            if (provider is ExecutionProviderKind.TensorRTRtx)
+            {
+                Chatterbox.ChatterboxTrtProfiles.ApplySessionOptions(options, request.TrtModelPath);
+            }
 
-        if (provider is ExecutionProviderKind.Cpu)
+            if (provider is ExecutionProviderKind.Cpu)
+            {
+                return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    ProviderNames.BuildIneligiblePolicyReason(request.DevicePolicy, provider));
+            }
+
+            if (useCatalogDevicePolicy && devicePolicyApplied)
+            {
+                return new SessionOptionsSelection(options, provider);
+            }
+
+            SessionOptionsSelection selection;
+            try
+            {
+                selection = AppendProviderSpecificSelection(options, request)
+                    ?? throw new ArgumentOutOfRangeException(nameof(request), provider, "Unsupported execution provider kind.");
+            }
+            catch (Exception ex) when (provider is ExecutionProviderKind.CoreMl
+                && request.AllowProviderInitFallback
+                && ex is not OutOfMemoryException
+                && ex is not OperationCanceledException)
+            {
+                // A failed append may have partially mutated options. Rebuild from clean CPU
+                // options so the fallback cannot accidentally execute on an unlabelled EP.
+                options.Dispose();
+                SessionOptionsSelection cpuSelection = CreateSessionOptionsCore(request with
+                {
+                    Provider = ExecutionProviderKind.Cpu,
+                    AllowProviderInitFallback = false,
+                });
+                return cpuSelection with
+                {
+                    FallbackReason = MergeFallbackReasons(
+                        $"Core ML provider append failed ({ex.Message}); CPU fallback activated.",
+                        cpuSelection.FallbackReason),
+                };
+            }
+
+            string? policyReason = useCatalogDevicePolicy
+                ? BuildDevicePolicyFallbackReason(request.DevicePolicy, devicePolicyApplied)
+                : ProviderNames.BuildIneligiblePolicyReason(request.DevicePolicy, provider);
+            return selection with { FallbackReason = MergeFallbackReasons(selection.FallbackReason, policyReason) };
+        }
+        catch
         {
-            return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
-                ProviderNames.BuildIneligiblePolicyReason(request.DevicePolicy, provider));
+            options.Dispose();
+            throw;
         }
-
-        if (useCatalogDevicePolicy && devicePolicyApplied)
-        {
-            return new SessionOptionsSelection(options, provider);
-        }
-
-        SessionOptionsSelection selection = AppendProviderSpecificSelection(options, request)
-            ?? throw new ArgumentOutOfRangeException(nameof(request), provider, "Unsupported execution provider kind.");
-        string? policyReason = useCatalogDevicePolicy
-            ? BuildDevicePolicyFallbackReason(request.DevicePolicy, devicePolicyApplied)
-            : ProviderNames.BuildIneligiblePolicyReason(request.DevicePolicy, provider);
-        return selection with { FallbackReason = MergeFallbackReasons(selection.FallbackReason, policyReason) };
     }
 
     private static SessionOptionsSelection? AppendProviderSpecificSelection(
@@ -790,19 +832,8 @@ internal static partial class OnnxExecutionSessionFactory
         _ => OrtHardwareDeviceType.GPU,
     };
 
-    private static CoreMLFlags GetCoreMlFlags()
-    {
-        const CoreMLFlags appleSiliconFlags =
-            CoreMLFlags.COREML_FLAG_ONLY_ENABLE_DEVICE_WITH_ANE |
-            CoreMLFlags.COREML_FLAG_CREATE_MLPROGRAM;
-
-        bool isAppleSilicon = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
-            && OperatingSystem.IsMacOS();
-
-        return isAppleSilicon
-            ? appleSiliconFlags
-            : CoreMLFlags.COREML_FLAG_USE_NONE;
-    }
+    private static CoreMLFlags GetCoreMlFlags() =>
+        CoreMlExecutionProviderOptions.ResolveFlags();
 
     internal static bool TryAppendDirectMlProvider(SessionOptions options, out string? failureReason) =>
         TryAppendProvider(options, AppendDirectMlProvider, out failureReason);

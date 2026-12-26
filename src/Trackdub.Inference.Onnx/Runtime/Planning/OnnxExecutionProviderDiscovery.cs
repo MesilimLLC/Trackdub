@@ -1,6 +1,7 @@
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.AudioCpp;
 using Trackdub.Inference.Onnx.Dnnl;
+using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Migraphx;
 using Trackdub.Inference.Onnx.WinMlCatalog;
@@ -21,6 +22,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
     private readonly INativeCudaTensorRtWindowsPolicy _nativeCudaTensorRtWindowsPolicy;
     private readonly IMigraphxReadinessProbe _migraphxReadinessProbe;
     private readonly IDnnlReadinessProbe _dnnlReadinessProbe;
+    private readonly ICoreMlReadinessProbe _coreMlReadinessProbe;
     private readonly IOpenVinoCatalogReadinessProbe _openVinoCatalogReadinessProbe;
     private readonly IQnnCatalogReadinessProbe _qnnCatalogReadinessProbe;
     private readonly IVitisAiCatalogReadinessProbe _vitisAiCatalogReadinessProbe;
@@ -93,7 +95,8 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         IInferenceWorkerClient? workerClient = null,
         ExecutionProviders.LinMl.ILinuxOpenVinoCatalog? linuxOpenVinoCatalog = null,
         IAmdGpuCatalogReadinessProbe? amdGpuCatalogReadinessProbe = null,
-        IAudioCppVulkanReadinessProbe? audioCppVulkanReadinessProbe = null)
+        IAudioCppVulkanReadinessProbe? audioCppVulkanReadinessProbe = null,
+        ICoreMlReadinessProbe? coreMlReadinessProbe = null)
     {
         _openVino = openVino ?? throw new ArgumentNullException(nameof(openVino));
         _linuxOpenVinoCatalog = linuxOpenVinoCatalog ?? DefaultLinuxOpenVinoCatalog();
@@ -114,6 +117,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
         _directMlUnavailableReason = directMlUnavailableReason ?? DirectMlRuntimeProbe.GetUnavailableReason;
         _workerClient = workerClient;
         _audioCppVulkanReadinessProbe = audioCppVulkanReadinessProbe;
+        _coreMlReadinessProbe = coreMlReadinessProbe ?? new CoreMlReadinessProbe();
     }
 
     private static ExecutionProviders.LinMl.ILinuxOpenVinoCatalog? DefaultLinuxOpenVinoCatalog() =>
@@ -208,11 +212,13 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
             cancellationToken).ConfigureAwait(false));
 
         // macOS providers
-        availabilities.Add(isMacOs
-            ? new(ExecutionProviderKind.CoreMl, true,
-                "CoreML is always available on macOS 10.15+.")
+        CoreMlReadinessReport? coreMlReport = isMacOs
+            ? await _coreMlReadinessProbe.ProbeAsync(cancellationToken).ConfigureAwait(false)
+            : null;
+        availabilities.Add(coreMlReport?.IsReady == true
+            ? new(ExecutionProviderKind.CoreMl, true, coreMlReport.Detail)
             : new(ExecutionProviderKind.CoreMl, false,
-                "CoreML is macOS-only."));
+                coreMlReport?.Detail ?? "CoreML is macOS-only."));
 
         // Probe native providers independently of the Windows ML catalog routes.
         bool linuxNvidiaDriverLoaded = isLinux && isNvidiaGpu && _linuxRuntimeProbe.IsNvidiaDriverLoaded();

@@ -85,7 +85,12 @@ internal static class StageRuntimeRequirementsCatalog
     private static IReadOnlyList<ExecutionProviderKind> GenAiProviders(
         IReadOnlyList<ExecutionProviderKind> providers) =>
         [.. WithoutTensorRtFamilies(providers)
-            .Where(static p => p is not ExecutionProviderKind.DirectMl and not ExecutionProviderKind.Migraphx and not ExecutionProviderKind.AmdGpu)];
+            .Where(static p => p is not ExecutionProviderKind.DirectMl
+                and not ExecutionProviderKind.Migraphx
+                and not ExecutionProviderKind.AmdGpu
+                // ORT GenAI's "coreml" append/placement path is not qualified yet. Explicit
+                // pins may still exercise it, but automatic planning must not route GenAI here.
+                and not ExecutionProviderKind.CoreMl)];
 
     private static IReadOnlyList<ExecutionProviderKind> CpuFirst(
         IReadOnlyList<ExecutionProviderKind> providers) =>

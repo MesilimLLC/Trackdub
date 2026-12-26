@@ -29,7 +29,7 @@ public sealed class GenAiTensorRtExclusionTests
 
     [Theory]
     [MemberData(nameof(GenAiFamilyStages))]
-    public void GenAiEngineFamily_StageOverride_ExcludesTensorRtProviders(
+    public void GenAiEngineFamily_StageOverride_ExcludesTensorRtProvidersAndUnqualifiedCoreMl(
         RuntimeStage stage,
         string engineFamily)
     {
@@ -48,6 +48,8 @@ public sealed class GenAiTensorRtExclusionTests
         // Windows ML MIGraphX does not support GenAI; AMDGPU is unvalidated for these exports.
         Assert.DoesNotContain(ExecutionProviderKind.Migraphx, allowed);
         Assert.DoesNotContain(ExecutionProviderKind.AmdGpu, allowed);
+        // ORT GenAI's CoreML append/placement path is not qualified yet.
+        Assert.DoesNotContain(ExecutionProviderKind.CoreMl, allowed);
         Assert.Contains(ExecutionProviderKind.Cpu, allowed);
     }
 
