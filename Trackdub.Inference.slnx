@@ -24,6 +24,7 @@
     <Project Path="tests/Trackdub.Analyzers.Tests/Trackdub.Analyzers.Tests.csproj" />
     <Project Path="tests/Trackdub.Benchmarks.Tests/Trackdub.Benchmarks.Tests.csproj" />
     <Project Path="tests/Trackdub.Composition.Tests/Trackdub.Composition.Tests.csproj" />
+    <Project Path="tests/Trackdub.Inference.Apple.Tests/Trackdub.Inference.Apple.Tests.csproj" />
     <Project Path="tests/Trackdub.Inference.Onnx.Tests/Trackdub.Inference.Onnx.Tests.csproj" />
     <Project Path="tests/Trackdub.Inference.Tests/Trackdub.Inference.Tests.csproj" />
   </Folder>

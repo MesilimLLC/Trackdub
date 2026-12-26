@@ -1,0 +1,303 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Trackdub.Domain;
+
+namespace Trackdub.Inference.Apple;
+
+public interface IAppleWorkerClient
+{
+    bool IsWorkerAvailable { get; }
+
+    Task<AppleWorkerResponse> ProbeAsync(
+        string? locale = null,
+        string? requestedAcceleration = null,
+        CancellationToken cancellationToken = default);
+
+    Task<AppleWorkerResponse> AcquireAsync(
+        string locale,
+        int? timeoutSeconds = null,
+        double? maxCacheGb = null,
+        CancellationToken cancellationToken = default);
+
+    Task<AppleWorkerResponse> TranscribeAsync(
+        string audioPath,
+        string locale,
+        string? requestedAcceleration = null,
+        bool includeVolatileResults = true,
+        bool failOnEmptyFinal = true,
+        int? timeoutSeconds = null,
+        CancellationToken cancellationToken = default);
+}
+
+public static class AppleWorkerLocator
+{
+    public const string EnvironmentVariableName = "TRACKDUB_APPLE_WORKER_PATH";
+    public const string BinaryName = "trackdub-apple-worker";
+
+    public static string? ResolveWorkerExecutablePath(string? baseDirectory = null)
+    {
+        string? overridePath = Environment.GetEnvironmentVariable(EnvironmentVariableName);
+        if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath))
+        {
+            return Path.GetFullPath(overridePath);
+        }
+
+        string root = string.IsNullOrWhiteSpace(baseDirectory) ? AppContext.BaseDirectory : baseDirectory;
+        string[] candidates =
+        [
+            Path.Join(root, "runtimes", "osx-arm64", "native", BinaryName),
+            Path.Join(root, "runtimes", "osx-x64", "native", BinaryName),
+            Path.Join(root, "native", BinaryName),
+            Path.Join(root, BinaryName),
+        ];
+
+        foreach (string candidate in candidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return Path.GetFullPath(candidate);
+            }
+        }
+
+        return null;
+    }
+}
+
+public sealed class AppleWorkerProcessClient : IAppleWorkerClient
+{
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+    private readonly Func<string?> workerPathResolver;
+
+    public AppleWorkerProcessClient(Func<string?>? workerPathResolver = null)
+    {
+        this.workerPathResolver = workerPathResolver ?? (() => AppleWorkerLocator.ResolveWorkerExecutablePath());
+    }
+
+    public bool IsWorkerAvailable =>
+        OperatingSystem.IsMacOS() && !string.IsNullOrWhiteSpace(workerPathResolver());
+
+    public Task<AppleWorkerResponse> ProbeAsync(
+        string? locale = null,
+        string? requestedAcceleration = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            new AppleWorkerRequest(
+                Id: Guid.NewGuid().ToString("N"),
+                Command: "probe",
+                EngineFamily: AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+                Locale: locale,
+                RequestedAcceleration: requestedAcceleration ?? "automatic"),
+            TimeSpan.FromSeconds(AppleWorkerConstants.DefaultProbeTimeoutSeconds),
+            cancellationToken);
+
+    public Task<AppleWorkerResponse> AcquireAsync(
+        string locale,
+        int? timeoutSeconds = null,
+        double? maxCacheGb = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
+        int boundedTimeout = Math.Clamp(
+            timeoutSeconds ?? AppleWorkerConstants.DefaultAcquireTimeoutSeconds,
+            10,
+            1800);
+        double boundedCacheGb = Math.Clamp(
+            maxCacheGb ?? AppleWorkerConstants.DefaultMaxCacheGb,
+            0.5,
+            32.0);
+        return InvokeAsync(
+            new AppleWorkerRequest(
+                Id: Guid.NewGuid().ToString("N"),
+                Command: "acquire",
+                EngineFamily: AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+                Locale: locale,
+                TimeoutSeconds: boundedTimeout,
+                MaxCacheGb: boundedCacheGb),
+            TimeSpan.FromSeconds(boundedTimeout),
+            cancellationToken);
+    }
+
+    public Task<AppleWorkerResponse> TranscribeAsync(
+        string audioPath,
+        string locale,
+        string? requestedAcceleration = null,
+        bool includeVolatileResults = true,
+        bool failOnEmptyFinal = true,
+        int? timeoutSeconds = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(audioPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
+        int boundedTimeout = Math.Clamp(
+            timeoutSeconds ?? AppleWorkerConstants.DefaultTranscribeTimeoutSeconds,
+            5,
+            1800);
+        return InvokeAsync(
+            new AppleWorkerRequest(
+                Id: Guid.NewGuid().ToString("N"),
+                Command: "transcribe",
+                EngineFamily: AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+                Locale: locale,
+                AudioPath: audioPath,
+                TimeoutSeconds: boundedTimeout,
+                RequestedAcceleration: requestedAcceleration ?? "automatic",
+                IncludeVolatileResults: includeVolatileResults,
+                FailOnEmptyFinal: failOnEmptyFinal),
+            TimeSpan.FromSeconds(boundedTimeout),
+            cancellationToken);
+    }
+
+    private async Task<AppleWorkerResponse> InvokeAsync(
+        AppleWorkerRequest request,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (!OperatingSystem.IsMacOS())
+        {
+            return CreateSyntheticError(
+                request.Id,
+                "unsupported_platform",
+                $"Apple native worker is supported on macOS only (current OS: {RuntimeInformation.OSDescription}).");
+        }
+
+        string? workerPath = workerPathResolver();
+        if (string.IsNullOrWhiteSpace(workerPath) || !File.Exists(workerPath))
+        {
+            return CreateSyntheticError(
+                request.Id,
+                "worker_not_found",
+                $"Apple native worker binary '{AppleWorkerLocator.BinaryName}' was not found.");
+        }
+
+        string requestJson = JsonSerializer.Serialize(request, SerializerOptions);
+        var psi = new ProcessStartInfo
+        {
+            FileName = workerPath,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+
+        using var process = new Process { StartInfo = psi };
+        try
+        {
+            if (!process.Start())
+            {
+                return CreateSyntheticError(request.Id, "worker_start_failed", "Failed to start Apple native worker process.");
+            }
+        }
+        catch (Exception ex)
+        {
+            return CreateSyntheticError(request.Id, "worker_start_failed", $"Failed to start Apple native worker: {ex.Message}");
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeout);
+
+        try
+        {
+            await process.StandardInput.WriteLineAsync(requestJson.AsMemory(), timeoutCts.Token).ConfigureAwait(false);
+            await process.StandardInput.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
+            process.StandardInput.Close();
+
+            Task<string?> stdoutTask = process.StandardOutput.ReadLineAsync(timeoutCts.Token).AsTask();
+            Task<string> stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
+
+            string? line = await stdoutTask.ConfigureAwait(false);
+            await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            string stderr = await stderrTask.ConfigureAwait(false);
+
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                return CreateSyntheticError(
+                    request.Id,
+                    "worker_empty_output",
+                    $"Apple native worker exited with code {process.ExitCode} and produced no JSON output.",
+                    detail: string.IsNullOrWhiteSpace(stderr) ? null : stderr.Trim());
+            }
+
+            AppleWorkerResponse? parsed = JsonSerializer.Deserialize<AppleWorkerResponse>(line, SerializerOptions);
+            if (parsed is null)
+            {
+                return CreateSyntheticError(
+                    request.Id,
+                    "worker_invalid_json",
+                    "Apple native worker returned null JSON payload.");
+            }
+
+            return parsed;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            TryKill(process);
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            TryKill(process);
+            return CreateSyntheticError(
+                request.Id,
+                "worker_timeout",
+                $"Apple native worker command '{request.Command}' timed out after {timeout.TotalSeconds:F0}s.",
+                retryable: true);
+        }
+        catch (JsonException ex)
+        {
+            TryKill(process);
+            return CreateSyntheticError(
+                request.Id,
+                "worker_invalid_json",
+                $"Apple native worker returned invalid JSON: {ex.Message}");
+        }
+    }
+
+    private static void TryKill(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup.
+        }
+    }
+
+    private static AppleWorkerResponse CreateSyntheticError(
+        string? id,
+        string code,
+        string message,
+        bool retryable = false,
+        string? detail = null) =>
+        new(
+            Id: id,
+            ProtocolVersion: AppleWorkerConstants.ProtocolVersion,
+            WorkerVersion: AppleWorkerConstants.DefaultWorkerVersion,
+            BackendId: RuntimeBackendIds.AppleNative,
+            Ok: false,
+            Error: new AppleWorkerError(code, message, retryable, detail),
+            Memory: new AppleWorkerMemorySnapshot(
+                ClientRssBytes: null,
+                ClientPhysicalFootprintBytes: null,
+                SystemUmaTotalBytes: null,
+                SystemUmaAvailableBytes: null,
+                SystemUmaWiredBytes: null,
+                SystemUmaActiveBytes: null,
+                MeasurementScope: "unavailable",
+                SamplingIntervalMs: null,
+                UnavailableTelemetry: [AppleWorkerConstants.XpcServiceName]),
+            Acceleration: new AppleWorkerAccelerationEvidence(
+                Requested: "automatic",
+                Planned: null,
+                Verified: null,
+                VerificationLevel: RuntimeExecutionVerificationLevels.Unverified,
+                Detail: message));
+}

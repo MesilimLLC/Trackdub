@@ -11,6 +11,7 @@ using Trackdub.Contracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Apple;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -26,6 +27,11 @@ public sealed record PortableAsrBenchmarkOptions
     public required string ModelAlias { get; init; }
     public string? Variant { get; init; }
     public string Provider { get; init; } = "cpu";
+    public string BackendId { get; init; } = RuntimeBackendIds.Onnx;
+    public string RequestedAcceleration { get; init; } = "automatic";
+    public double? MaxCacheGb { get; init; }
+    public string? EvidenceClass { get; init; }
+    public string? HostEligibility { get; init; }
     public string Profile { get; init; } = "quick";
     public int? WarmRuns { get; init; }
     public string? ExpectedFixtureSha256 { get; init; }
@@ -52,7 +58,9 @@ public sealed record PortableAsrBenchmarkOptions
 
     public const string Usage =
         "asr-bench <fixture.wav> --output <report.json|dir> --model <alias> " +
-        "[--variant <alias>] [--provider <cpu|cuda|directml|...>] " +
+        "[--variant <alias>] [--provider <cpu|cuda|directml|...>] [--backend <onnx|apple-native>] " +
+        "[--acceleration <automatic|cpu|gpu|ane>] [--max-cache-gb <n>] " +
+        "[--evidence-class <HostedPackaging|HardwareQualification>] [--host-eligibility <Verified|Unverified|NotEligible>] " +
         "[--profile smoke|quick|full] [--warm-runs <n>] " +
         "[--sha256 <64-hex>] [--fixture-id <id>] [--fixture-license <str>] " +
         "[--source-language <code>] [--reference-transcript <text>] [--reference-file <path>] " +
@@ -85,6 +93,11 @@ public sealed record PortableAsrBenchmarkOptions
         string? modelAlias = null;
         string? variant = null;
         string provider = "cpu";
+        string backendId = RuntimeBackendIds.Onnx;
+        string requestedAcceleration = "automatic";
+        double? maxCacheGb = null;
+        string? evidenceClass = null;
+        string? hostEligibility = null;
         string profile = "quick";
         int? warmRuns = null;
         string? sha256 = null;
@@ -153,6 +166,18 @@ public sealed record PortableAsrBenchmarkOptions
                 case "--model": modelAlias = value; break;
                 case "--variant": variant = value; break;
                 case "--provider": provider = value; break;
+                case "--backend": backendId = RuntimeBackendIds.Normalize(value); break;
+                case "--acceleration": requestedAcceleration = value.Trim().ToLowerInvariant(); break;
+                case "--max-cache-gb":
+                    if (!double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double parsedCacheGb) || parsedCacheGb <= 0)
+                    {
+                        error.WriteLine($"Invalid --max-cache-gb '{value}'. Expected a positive number.");
+                        return false;
+                    }
+                    maxCacheGb = parsedCacheGb;
+                    break;
+                case "--evidence-class": evidenceClass = value.Trim(); break;
+                case "--host-eligibility": hostEligibility = value.Trim(); break;
                 case "--profile": profile = value.ToLowerInvariant(); break;
                 case "--warm-runs":
                     if (!int.TryParse(value, out int parsedWarm) || parsedWarm < 0)
@@ -229,6 +254,11 @@ public sealed record PortableAsrBenchmarkOptions
             ModelAlias = modelAlias,
             Variant = string.IsNullOrWhiteSpace(variant) ? null : variant.Trim(),
             Provider = ExecutionProviderTokens.ToCanonicalTag(parsedProvider),
+            BackendId = backendId,
+            RequestedAcceleration = requestedAcceleration,
+            MaxCacheGb = maxCacheGb,
+            EvidenceClass = evidenceClass,
+            HostEligibility = hostEligibility,
             Profile = profile,
             WarmRuns = warmRuns,
             ExpectedFixtureSha256 = sha256?.ToLowerInvariant(),
@@ -268,21 +298,24 @@ public sealed record PortableAsrBenchmarkOptions
 /// <see cref="RoutedAudioTranscriptionEngine"/>, <see cref="IModelDownloadOrchestrator"/>,
 /// and <see cref="BundledModelManifestRegistry"/> without requiring a full pipeline or FFmpeg.
 /// </summary>
-public sealed class PortableAsrBenchmarkRunner
+public sealed partial class PortableAsrBenchmarkRunner
 {
     private readonly IWorkingSetPeakMonitorFactory _monitorFactory;
     private readonly Func<PortableAsrBenchmarkOptions, ExecutionProviderKind, (IDisposable Host, IAudioTranscriptionEngine Engine, IWorkingSetSampler Sampler, IProcessGpuMemoryReader? GpuReader, IModelDownloadOrchestrator? Downloader)>? _hostFactory;
+    private readonly IAppleWorkerClient? _appleWorkerClient;
 
-    public PortableAsrBenchmarkRunner() : this(new WorkingSetPeakMonitorFactory(), null)
+    public PortableAsrBenchmarkRunner() : this(new WorkingSetPeakMonitorFactory(), null, null)
     {
     }
 
     internal PortableAsrBenchmarkRunner(
         IWorkingSetPeakMonitorFactory monitorFactory,
-        Func<PortableAsrBenchmarkOptions, ExecutionProviderKind, (IDisposable Host, IAudioTranscriptionEngine Engine, IWorkingSetSampler Sampler, IProcessGpuMemoryReader? GpuReader, IModelDownloadOrchestrator? Downloader)>? hostFactory = null)
+        Func<PortableAsrBenchmarkOptions, ExecutionProviderKind, (IDisposable Host, IAudioTranscriptionEngine Engine, IWorkingSetSampler Sampler, IProcessGpuMemoryReader? GpuReader, IModelDownloadOrchestrator? Downloader)>? hostFactory = null,
+        IAppleWorkerClient? appleWorkerClient = null)
     {
         _monitorFactory = monitorFactory ?? throw new ArgumentNullException(nameof(monitorFactory));
         _hostFactory = hostFactory;
+        _appleWorkerClient = appleWorkerClient;
     }
 
     public static async Task<int> RunCliAsync(
@@ -358,6 +391,17 @@ public sealed class PortableAsrBenchmarkRunner
                 $"Fixture SHA-256 mismatch: expected {options.ExpectedFixtureSha256}, actual {fixtureSha}.");
             await WriteReportAsync(reportPath, mismatch, CancellationToken.None).ConfigureAwait(false);
             return (mismatch, reportPath, 1);
+        }
+
+        if (RuntimeBackendIds.IsAppleNative(options.BackendId))
+        {
+            return await RunAppleNativeSpeechAnalyzerAsync(
+                reportId,
+                reportPath,
+                options,
+                fixtureSha,
+                wavMeta,
+                runToken).ConfigureAwait(false);
         }
 
         if (!BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? manifestError) ||
