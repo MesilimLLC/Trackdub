@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace Trackdub.Media.Playback;
@@ -88,7 +89,7 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
 
         if (OperatingSystem.IsLinux())
         {
-            return ResolveFromCandidates(EnumerateLinuxCandidatePaths());
+            return ResolveFromCandidates(EnumerateLinuxCandidatePaths(Environment.GetEnvironmentVariable("TRACKDUB_LIBMPV_PATH")));
         }
 
         return null;
@@ -136,16 +137,31 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
             ? LinuxArm64SystemLibraryDirectories
             : LinuxX64SystemLibraryDirectories;
 
-    internal static IEnumerable<string> EnumerateLinuxSystemCandidatePaths(
-        Architecture architecture,
-        string? explicitLibraryPath,
-        string? homeDirectory)
+    internal static IEnumerable<string> EnumerateLinuxOverrideCandidatePaths(string? explicitLibraryPath)
     {
-        if (!string.IsNullOrWhiteSpace(explicitLibraryPath))
+        if (string.IsNullOrWhiteSpace(explicitLibraryPath))
         {
-            yield return explicitLibraryPath.Trim();
+            yield break;
         }
 
+        string trimmed = explicitLibraryPath.Trim();
+        if (File.Exists(trimmed))
+        {
+            yield return trimmed;
+        }
+        else
+        {
+            // An override that points at a missing file must not silently fall
+            // through to another copy: say so, then keep probing.
+            Trace.TraceWarning(
+                $"TRACKDUB_LIBMPV_PATH is set to '{trimmed}', but that file does not exist; falling back to packaged and system libmpv locations.");
+        }
+    }
+
+    internal static IEnumerable<string> EnumerateLinuxSystemCandidatePaths(
+        Architecture architecture,
+        string? homeDirectory)
+    {
         foreach (string systemDirectory in GetLinuxSystemLibraryDirectories(architecture))
         {
             foreach (string libraryName in LinuxLibraryNames)
@@ -201,7 +217,7 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         }
     }
 
-    private IEnumerable<string> EnumerateLinuxCandidatePaths()
+    internal IEnumerable<string> EnumerateLinuxCandidatePaths(string? explicitLibraryPath)
     {
         string rid = RuntimeInformation.ProcessArchitecture switch
         {
@@ -209,7 +225,14 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
             _ => "linux-x64",
         };
 
-        // Prefer a packaged runtime first, then an explicit override and system package installs.
+        // An explicit override wins over every probed location, so a user
+        // replacing a stale or broken copy actually gets their library.
+        foreach (string path in EnumerateLinuxOverrideCandidatePaths(explicitLibraryPath))
+        {
+            yield return path;
+        }
+
+        // Then a packaged runtime, then system package installs and the per-user copy.
         foreach (string path in EnumerateBaseDirectoryNativePaths(rid, LinuxLibraryNames))
         {
             yield return path;
@@ -217,7 +240,6 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
 
         foreach (string path in EnumerateLinuxSystemCandidatePaths(
                      RuntimeInformation.ProcessArchitecture,
-                     Environment.GetEnvironmentVariable("TRACKDUB_LIBMPV_PATH"),
                      Environment.GetEnvironmentVariable("HOME")))
         {
             yield return path;

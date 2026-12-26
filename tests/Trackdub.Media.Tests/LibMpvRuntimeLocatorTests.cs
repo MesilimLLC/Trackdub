@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Trackdub.Media.Playback;
 
@@ -137,22 +138,134 @@ public sealed class LibMpvRuntimeLocatorTests
     }
 
     [Fact]
-    public void EnumerateLinuxSystemCandidatePaths_includes_explicit_path_system_libraries_and_user_local_paths()
+    public void EnumerateLinuxSystemCandidatePaths_includes_system_libraries_and_user_local_paths()
     {
-        string explicitPath = Path.Join(Path.GetTempPath(), "custom-libmpv.so.2");
-
         string[] candidates = LibMpvRuntimeLocator.EnumerateLinuxSystemCandidatePaths(
             Architecture.Arm64,
-            explicitPath,
             Path.Join(Path.GetTempPath(), "trackdub-home"))
             .ToArray();
 
-        Assert.Equal(explicitPath, candidates[0]);
-        Assert.Equal(Path.Join("/usr/lib/aarch64-linux-gnu", "libmpv.so.2"), candidates[1]);
+        Assert.Equal(Path.Join("/usr/lib/aarch64-linux-gnu", "libmpv.so.2"), candidates[0]);
         Assert.Contains(Path.Join("/usr/lib/aarch64-linux-gnu", "libmpv.so.1"), candidates);
         Assert.Contains(Path.Join("/usr/lib", "libmpv.so"), candidates);
         Assert.Contains(Path.Join(Path.GetTempPath(), "trackdub-home", ".local", "lib", "libmpv.so.2"), candidates);
         Assert.Contains(Path.Join(Path.GetTempPath(), "trackdub-home", ".local", "lib64", "libmpv.so.2"), candidates);
+    }
+
+    [Fact]
+    public void EnumerateLinuxOverrideCandidatePaths_yields_existing_override_without_warning()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-mpv-locator-").FullName;
+        var listener = new CollectingTraceListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            string overridePath = Path.Join(root, "custom-libmpv.so.2");
+            File.WriteAllText(overridePath, string.Empty);
+
+            string[] candidates = LibMpvRuntimeLocator.EnumerateLinuxOverrideCandidatePaths(overridePath).ToArray();
+
+            Assert.Equal([overridePath], candidates);
+            Assert.DoesNotContain(listener.Messages, m => m.Contains("TRACKDUB_LIBMPV_PATH", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnumerateLinuxOverrideCandidatePaths_warns_and_yields_nothing_when_override_file_is_missing()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-mpv-locator-").FullName;
+        var listener = new CollectingTraceListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            string missingPath = Path.Join(root, "missing-libmpv.so.2");
+
+            string[] candidates = LibMpvRuntimeLocator.EnumerateLinuxOverrideCandidatePaths(missingPath).ToArray();
+
+            Assert.Empty(candidates);
+            string traced = string.Join(Environment.NewLine, listener.Messages);
+            Assert.Contains("TRACKDUB_LIBMPV_PATH", traced, StringComparison.Ordinal);
+            Assert.Contains(missingPath, traced, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnumerateLinuxOverrideCandidatePaths_ignores_unset_override_without_warning()
+    {
+        var listener = new CollectingTraceListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            Assert.Empty(LibMpvRuntimeLocator.EnumerateLinuxOverrideCandidatePaths(null));
+            Assert.Empty(LibMpvRuntimeLocator.EnumerateLinuxOverrideCandidatePaths("  "));
+            Assert.DoesNotContain(listener.Messages, m => m.Contains("TRACKDUB_LIBMPV_PATH", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+        }
+    }
+
+    [Fact]
+    public void EnumerateLinuxCandidatePaths_checks_override_before_packaged_and_system_paths()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-mpv-locator-").FullName;
+        try
+        {
+            string rid = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "linux-arm64" : "linux-x64";
+            string packagedPath = Path.Join(root, "native", rid, "libmpv.so.2");
+            Directory.CreateDirectory(Path.GetDirectoryName(packagedPath)!);
+            File.WriteAllText(packagedPath, string.Empty);
+
+            string overridePath = Path.Join(root, "override-libmpv.so.2");
+            File.WriteAllText(overridePath, string.Empty);
+
+            string[] candidates = new LibMpvRuntimeLocator(root).EnumerateLinuxCandidatePaths(overridePath).ToArray();
+
+            Assert.Equal(overridePath, candidates[0]);
+            Assert.Contains(packagedPath, candidates);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EnumerateLinuxCandidatePaths_falls_back_to_packaged_path_and_warns_when_override_file_is_missing()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-mpv-locator-").FullName;
+        var listener = new CollectingTraceListener();
+        Trace.Listeners.Add(listener);
+        try
+        {
+            string rid = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "linux-arm64" : "linux-x64";
+            string packagedPath = Path.Join(root, "native", rid, "libmpv.so.2");
+            Directory.CreateDirectory(Path.GetDirectoryName(packagedPath)!);
+            File.WriteAllText(packagedPath, string.Empty);
+
+            string[] candidates = new LibMpvRuntimeLocator(root)
+                .EnumerateLinuxCandidatePaths(Path.Join(root, "missing-libmpv.so.2"))
+                .ToArray();
+
+            Assert.Equal(packagedPath, candidates[0]);
+            Assert.Contains(listener.Messages, m => m.Contains("TRACKDUB_LIBMPV_PATH", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Trace.Listeners.Remove(listener);
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
@@ -165,13 +278,34 @@ public sealed class LibMpvRuntimeLocatorTests
             File.WriteAllText(explicitPath, string.Empty);
 
             string? resolved = LibMpvRuntimeLocator.ResolveFromCandidates(
-                LibMpvRuntimeLocator.EnumerateLinuxSystemCandidatePaths(Architecture.Arm64, explicitPath, null));
+                LibMpvRuntimeLocator.EnumerateLinuxOverrideCandidatePaths(explicitPath));
 
             Assert.Equal(Path.GetFullPath(explicitPath), resolved);
         }
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class CollectingTraceListener : TraceListener
+    {
+        public List<string> Messages { get; } = [];
+
+        public override void Write(string? message)
+        {
+            if (message is not null)
+            {
+                Messages.Add(message);
+            }
+        }
+
+        public override void WriteLine(string? message)
+        {
+            if (message is not null)
+            {
+                Messages.Add(message);
+            }
         }
     }
 }
