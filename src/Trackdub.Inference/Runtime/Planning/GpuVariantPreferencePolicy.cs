@@ -44,6 +44,37 @@ internal static class GpuVariantPreferencePolicy
     }
 }
 
+/// <summary>
+/// Which Phi export may take CUDA on Windows, where it runs in the inference worker. Planning does
+/// not load the model and a stage has no CPU retry, so only an export measured to work is offered.
+/// </summary>
+internal static class WindowsCudaPhiPolicy
+{
+    public const string VariantAlias = "gpu-int4";
+
+    private const string ModelId = "microsoft/Phi-4-mini-instruct-onnx";
+
+    // The export reserves about 6.8 GB, which a card passes only when 75% of its memory covers that.
+    private const long MinimumDedicatedVramMb = 9216;
+
+    public static bool AppliesTo(
+        BundledModelManifestEntry entry,
+        ExecutionProviderKind provider,
+        HardwareProfile hardware) =>
+        provider == ExecutionProviderKind.Cuda &&
+        hardware.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+        entry.EngineFamily.Equals("phi-genai", StringComparison.OrdinalIgnoreCase);
+
+    public static bool Allows(
+        BundledModelManifestEntry entry,
+        HardwareProfile hardware,
+        string? requestedVariantAlias) =>
+        entry.ModelId.Equals(ModelId, StringComparison.OrdinalIgnoreCase) &&
+        hardware.DedicatedVramMb >= MinimumDedicatedVramMb &&
+        (requestedVariantAlias is null ||
+         requestedVariantAlias.Equals(VariantAlias, StringComparison.OrdinalIgnoreCase));
+}
+
 internal static class VariantManifestReadiness
 {
     private static readonly HashSet<string> HashGatedVariantAliases =

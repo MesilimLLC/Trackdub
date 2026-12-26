@@ -35,14 +35,16 @@ public sealed class WorkerSmokeRoutingTests
     }
 
     // The worker is a Windows executable; the Linux server image registers a client with nothing to launch.
-    // Production Qwen CUDA translation on Windows throws without it, so only that smoke test still asks for it.
+    // Production Phi and Qwen CUDA translation on Windows throws without it, so only those smoke tests still ask for it.
     [Theory]
     [InlineData(RuntimeStage.Tts, "kokoro", true, 0)]
     [InlineData(RuntimeStage.Tts, "kokoro", false, 0)]
     [InlineData(RuntimeStage.Separation, "sam-audio", true, 0)]
     [InlineData(RuntimeStage.Translation, "qwen-genai", false, 0)]
     [InlineData(RuntimeStage.Translation, "qwen-genai", true, 1)]
-    public async Task Smoke_without_an_installed_worker_asks_for_it_only_for_Windows_qwen(
+    [InlineData(RuntimeStage.Translation, "phi-genai", false, 0)]
+    [InlineData(RuntimeStage.Translation, "phi-genai", true, 1)]
+    public async Task Smoke_without_an_installed_worker_asks_for_it_only_for_Windows_genai_translation(
         RuntimeStage stage, string engineFamily, bool isWindowsHost, int expectedWorkerRequests)
     {
         var worker = new StubWorkerClient();

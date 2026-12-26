@@ -310,13 +310,21 @@ public sealed class PhiGenAiTranslationEngine(
         string SnapshotId,
         Guid SourceRevisionId);
 
+    /// <summary>
+    /// GenAI translation families whose Windows CUDA plans run in the inference worker, because
+    /// the desktop process loads the Windows ML GenAI build, which has no CUDA provider.
+    /// </summary>
+    internal static bool RunsCudaInWorker(string? engineFamily) =>
+        string.Equals(engineFamily, EngineFamilyName, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(engineFamily, QwenEngineFamilyName, StringComparison.OrdinalIgnoreCase);
+
     private bool UseCudaWorker(StageRuntimePlan plan)
     {
-        bool isWindowsCudaQwenHostPlan = OperatingSystem.IsWindows() &&
+        bool isWindowsCudaWorkerHostPlan = OperatingSystem.IsWindows() &&
             plan.ExecutionProvider == ExecutionProviderKind.Cuda &&
-            string.Equals(engineFamily, QwenEngineFamilyName, StringComparison.OrdinalIgnoreCase) &&
+            RunsCudaInWorker(engineFamily) &&
             !inferenceWorkerProcess;
-        if (!isWindowsCudaQwenHostPlan)
+        if (!isWindowsCudaWorkerHostPlan)
         {
             return false;
         }

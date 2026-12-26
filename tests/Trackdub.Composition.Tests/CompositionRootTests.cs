@@ -16,6 +16,7 @@ using Trackdub.Infrastructure.Logging;
 using Trackdub.Infrastructure.Persistence.Sqlite;
 using Trackdub.Infrastructure.Settings;
 using Trackdub.Inference.Onnx.ExecutionProviders;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime.Routing;
 using Trackdub.Inference.Onnx.QwenTextRefinement;
@@ -63,6 +64,32 @@ public sealed class CompositionRootTests : IDisposable
         Assert.All(
             new[] { "phi-genai", "qwen-genai", "gemma-genai" },
             family => Assert.Contains(family, families));
+    }
+
+    [Fact]
+    public async Task AddTrackdub_phi_adapter_sends_windows_cuda_translation_to_the_inference_worker()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var worker = new TranslationRecordingWorkerClient();
+        using ServiceProvider provider = BuildProvider(services =>
+        {
+            services.AddSingleton<IInferenceWorkerClient>(worker);
+            services.AddSingleton<IRuntimePlanner>(new PhiCudaRuntimePlanner());
+        });
+        using IServiceScope scope = provider.CreateScope();
+        ITranslationEngineAdapter adapter = Assert.Single(
+            scope.ServiceProvider.GetServices<ITranslationEngineAdapter>(),
+            candidate => candidate.EngineFamily == "phi-genai");
+
+        await adapter.TranslateAsync(
+            new TranslationRequest("en", "fr", [new TranslationInputSegment(0, 0, 1, "Hello")]),
+            CancellationToken.None);
+
+        Assert.Equal(["phi-genai"], worker.TranslatedFamilies);
     }
 
     [Fact]
@@ -567,6 +594,61 @@ public sealed class CompositionRootTests : IDisposable
         Directory.CreateDirectory(path);
         tempDirectories.Add(path);
         return path;
+    }
+
+    private sealed class PhiCudaRuntimePlanner : IRuntimePlanner
+    {
+        public Task<StageRuntimePlan> PlanAsync(
+            StageRuntimePlanningRequest request,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new StageRuntimePlan
+            {
+                Stage = request.Stage,
+                Status = StageRuntimePlanStatus.Ready,
+                ModelId = "microsoft/Phi-4-mini-instruct-onnx",
+                ModelAlias = "phi-4-mini",
+                EngineFamily = "phi-genai",
+                Variant = "gpu-int4",
+                ExecutionProvider = ExecutionProviderKind.Cuda,
+            });
+    }
+
+    private sealed class TranslationRecordingWorkerClient : IInferenceWorkerClient
+    {
+        public List<string?> TranslatedFamilies { get; } = [];
+
+        public bool IsInstalled => true;
+
+        public Task<WorkerHelloResult?> TryGetHelloAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<WorkerHelloResult?>(null);
+
+        public Task<WorkerTranslationResult> TranslateAsync(
+            TranslationRequest request,
+            StageRuntimePlan plan,
+            CancellationToken cancellationToken,
+            bool nonEvictingWarmup = false)
+        {
+            TranslatedFamilies.Add(plan.EngineFamily);
+            return Task.FromResult(new WorkerTranslationResult([], null));
+        }
+
+        public Task<TtsSynthesisResult> SynthesizeTtsAsync(
+            TtsSynthesisRequest request, StageRuntimePlan plan, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<WorkerWarmResult> WarmTtsAsync(StageRuntimePlan plan, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<WorkerSeparationResult> SeparateAsync(
+            StemSeparationRequest request,
+            StageRuntimePlan plan,
+            IProgress<StemSeparationProgress>? progress,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<WorkerSeparationSmokeResult> SmokeTestSeparationAsync(
+            StageRuntimePlan plan, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class StubTensorRtRtxReadinessProbe(TensorRtRtxReadinessReport report)

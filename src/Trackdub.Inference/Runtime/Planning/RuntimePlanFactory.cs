@@ -715,6 +715,16 @@ internal sealed class RuntimePlanFactory
         string? normalizedPreferredVariantAlias = string.IsNullOrWhiteSpace(preferredModelVariantAlias)
             ? null
             : preferredModelVariantAlias.Trim();
+        if (WindowsCudaPhiPolicy.AppliesTo(entry, provider, hardwareProfile))
+        {
+            if (!WindowsCudaPhiPolicy.Allows(entry, hardwareProfile, normalizedPreferredVariantAlias))
+            {
+                return [];
+            }
+
+            normalizedPreferredVariantAlias = WindowsCudaPhiPolicy.VariantAlias;
+        }
+
         IReadOnlyList<string> preferredAliases = provider switch
         {
             ExecutionProviderKind.DirectMl or ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.AmdGpu
