@@ -236,8 +236,10 @@ internal static class Program
         }
 
         int recovered = status.Count(s => s == "model-masked-retry");
+        int fellBack = status.Count(s => s == "english-fallback");
         Console.WriteLine(
-            $"[{request.TargetLanguage}] Placeholders: {broken.Count} retried masked, {recovered} recovered, {broken.Count - recovered} left in English.");
+            $"[{request.TargetLanguage}] Placeholders: {broken.Count} retried masked, {recovered} recovered, " +
+            $"{fellBack} fell back to English, {broken.Count - recovered - fellBack} came back untranslated.");
         return (result, status);
     }
 
