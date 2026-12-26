@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.Worker;
@@ -472,7 +473,10 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
                     throw new OperationCanceledException(response.Error, cancellationToken);
                 }
 
-                throw new InferenceWorkerException($"Inference worker failed ({response.ErrorType}): {response.Error}");
+                throw new InferenceWorkerException($"Inference worker failed ({response.ErrorType}): {response.Error}")
+                {
+                    IsExternalMemoryAdmissionFailure = response.ErrorType == nameof(ExternalMemoryAdmissionException),
+                };
             }
 
             return response;
@@ -1149,4 +1153,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
     private sealed record SendOptions(Action<WorkerMessage>? OnProgress, TimeSpan? CancelGrace);
 }
 
-public sealed class InferenceWorkerException(string message) : InvalidOperationException(message);
+public sealed class InferenceWorkerException(string message) : InvalidOperationException(message)
+{
+    internal bool IsExternalMemoryAdmissionFailure { get; init; }
+}

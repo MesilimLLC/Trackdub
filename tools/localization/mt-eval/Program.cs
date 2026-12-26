@@ -87,7 +87,7 @@ internal static class Program
 
         var hardwareProfileProvider = new MachineHardwareProfileProvider();
         // Windows runs GenAI on CUDA only in the worker process; without it Phi-4-mini falls back to the CPU.
-        var workerClient = new InferenceWorkerClient();
+        await using var workerClient = new InferenceWorkerClient();
         var executionProviderDiscovery = new OnnxExecutionProviderDiscovery(workerClient);
         var smokeTester = new OnnxExecutionProviderSmokeTester(workerClient: workerClient);
         // Both inventories, as in the app: without the download records a downloaded model looks absent,

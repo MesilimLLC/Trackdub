@@ -2,6 +2,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Onnx.Phi;
+using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
@@ -104,6 +106,61 @@ public sealed class NonEvictingWarmupWorkerTests
         Assert.False(result.NotAttempted);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Oversized_phi_uses_the_installed_cpu_export_only_when_cuda_is_optional(bool requireCuda)
+    {
+        var worker = new FakeWorkerClient(new WorkerTranslationResult([], null))
+        {
+            TranslationFailure = new InferenceWorkerException("CUDA admission budget exceeded.")
+            {
+                IsExternalMemoryAdmissionFailure = true,
+            },
+        };
+        StageRuntimePlan cudaPlan = QwenCudaPlan() with
+        {
+            ModelId = "microsoft/Phi-4-mini-instruct-onnx",
+            ModelAlias = "phi-4-mini-genai",
+            EngineFamily = PhiGenAiTranslationEngine.EngineFamilyName,
+            RequirePreferredExecutionProvider = requireCuda,
+        };
+        StageRuntimePlan cpuPlan = cudaPlan with { ExecutionProvider = ExecutionProviderKind.Cpu, Variant = "default" };
+        var planner = new RecordingPlanner(cpuPlan);
+        var engine = new PhiGenAiTranslationEngine(planner, new BenchmarkModelPathResolver(), workerClient: worker);
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+
+        if (requireCuda)
+        {
+            await Assert.ThrowsAsync<InferenceWorkerException>(() =>
+                engine.TranslateOnWorkerOrPlanCpuAsync(HelloRequest, cudaPlan, cancellationToken));
+            Assert.Null(planner.LastRequest);
+        }
+        else
+        {
+            (StageRuntimePlan effectivePlan, WorkerTranslationResult? workerResult) =
+                await engine.TranslateOnWorkerOrPlanCpuAsync(HelloRequest, cudaPlan, cancellationToken);
+            Assert.Same(cpuPlan, effectivePlan);
+            Assert.Null(workerResult);
+            Assert.NotNull(planner.LastRequest);
+            Assert.Equal("phi-4-mini-genai", planner.LastRequest.PreferredModelAlias);
+            Assert.True(planner.LastRequest.RequirePreferredModelAlias);
+            Assert.Equal(ExecutionProviderKind.Cpu, planner.LastRequest.PreferredExecutionProvider);
+            Assert.True(planner.LastRequest.RequirePreferredExecutionProvider);
+        }
+    }
+
+    private sealed class RecordingPlanner(StageRuntimePlan plan) : IRuntimePlanner
+    {
+        public StageRuntimePlanningRequest? LastRequest { get; private set; }
+
+        public Task<StageRuntimePlan> PlanAsync(StageRuntimePlanningRequest request, CancellationToken cancellationToken = default)
+        {
+            LastRequest = request;
+            return Task.FromResult(plan);
+        }
+    }
+
     private static ExecutionProviderSmokeTestRequest QwenCudaSmokeRequest() =>
         new(RuntimeStage.Translation, "Qwen/Qwen3-4B", "qwen3-4b-translation", "qwen-genai", "cuda-int4",
             ExecutionProviderKind.Cuda, "/models/qwen", "/models/qwen/cuda-int4/genai_config.json");
@@ -123,6 +180,8 @@ public sealed class NonEvictingWarmupWorkerTests
 
     private sealed class FakeWorkerClient(WorkerTranslationResult translation) : IInferenceWorkerClient
     {
+        public InferenceWorkerException? TranslationFailure { get; init; }
+
         public bool? LastNonEvictingWarmup { get; private set; }
 
         public bool IsInstalled => true;
@@ -137,7 +196,9 @@ public sealed class NonEvictingWarmupWorkerTests
             bool nonEvictingWarmup = false)
         {
             LastNonEvictingWarmup = nonEvictingWarmup;
-            return Task.FromResult(translation);
+            return TranslationFailure is { } failure
+                ? Task.FromException<WorkerTranslationResult>(failure)
+                : Task.FromResult(translation);
         }
 
         public Task<TtsSynthesisResult> SynthesizeTtsAsync(

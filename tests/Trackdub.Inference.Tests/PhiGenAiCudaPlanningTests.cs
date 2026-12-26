@@ -43,7 +43,7 @@ public sealed class PhiGenAiCudaPlanningTests
     {
         public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(new HardwareProfile("Windows", "x64", true, DedicatedVramMb: 12227,
-                NvidiaGpuArchitecture: NvidiaGpuArchitectureBucket.Ada));
+                NvidiaGpuArchitecture: NvidiaGpuArchitectureBucket.Blackwell));
     }
 
     private sealed class WorkerCudaDiscovery : IExecutionProviderDiscovery

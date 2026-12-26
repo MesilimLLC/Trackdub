@@ -116,7 +116,7 @@ internal sealed partial class InferenceSessionPool
                 return null;
             }
 
-            throw new InvalidOperationException(
+            throw new ExternalMemoryAdmissionException(
                 $"External resource for '{request.Provider}' needs ~{request.EstimatedMemoryMb} MB, which exceeds the " +
                 $"{DescribeBucket(bucket)} admission budget of {budgetMb} MB.");
         }
@@ -340,3 +340,5 @@ internal sealed partial class InferenceSessionPool
         return true;
     }
 }
+
+internal sealed class ExternalMemoryAdmissionException(string message) : InvalidOperationException(message);
