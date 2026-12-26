@@ -153,7 +153,7 @@ public sealed class PhiGenAiTranslationEngine(
 
         string modelRootPath = PlannedRuntimeModelResolver.ResolveModelRootPath(plan, modelPathResolver);
         LogModelProvenance(plan, modelRootPath);
-        EnsureGenAiModelRoot(modelRootPath);
+        EnsureGenAiModelRoot(modelRootPath, plan, request.PreferredModelAlias);
 
         GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
             modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
@@ -229,7 +229,7 @@ public sealed class PhiGenAiTranslationEngine(
 
         string modelRootPath = PlannedRuntimeModelResolver.ResolveModelRootPath(plan, modelPathResolver);
         LogModelProvenance(plan, modelRootPath);
-        EnsureGenAiModelRoot(modelRootPath);
+        EnsureGenAiModelRoot(modelRootPath, plan, request.PreferredModelAlias);
 
         GenAiModelKey modelKey = await GenAiModelKey.CreateAsync(
             modelRootPath, plan.ExecutionProvider!.Value, plan.ModelId, plan.Variant, plan.DeviceIndex,
@@ -642,13 +642,19 @@ public sealed class PhiGenAiTranslationEngine(
             plan.Fallback?.Detail ?? "Runtime planner did not produce a ready translation plan for Phi GenAI.");
     }
 
-    private static void EnsureGenAiModelRoot(string modelRootPath)
+    // The requested alias is only a preference, so when that model is missing the planner can
+    // return another engine's model. Name both, or the failure reads as a corrupt download.
+    private void EnsureGenAiModelRoot(string modelRootPath, StageRuntimePlan plan, string? requestedAlias)
     {
         string configPath = Path.Join(modelRootPath, GenAiConfigFileName);
         if (!File.Exists(configPath))
         {
+            string requested = string.IsNullOrWhiteSpace(requestedAlias) ? "automatic" : requestedAlias;
             throw new FileNotFoundException(
-                "Phi GenAI model root does not contain genai_config.json.", configPath);
+                $"The translation planner selected '{plan.ModelId}', which has no {GenAiConfigFileName}, " +
+                $"so the {engineFamily} engine cannot load it. Requested model: '{requested}'. " +
+                "Check that the requested model is downloaded.",
+                configPath);
         }
     }
 
