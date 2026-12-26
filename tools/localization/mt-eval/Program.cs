@@ -150,7 +150,7 @@ internal static class Program
 
         Console.WriteLine($"[{lang}] Phi-4-mini done. Engine summary: {phiEngine.LastExecutionSummary?.BootstrapDetail}");
 
-        string[] phi = await KeepPlaceholdersAsync(translationRequest, v1, phiEngine).ConfigureAwait(false);
+        (string[] phi, string[] phiStatus) = await KeepPlaceholdersAsync(translationRequest, v1, phiEngine).ConfigureAwait(false);
 
         Console.WriteLine($"[{lang}] Qwen2.5 translation-polish cleanup...");
         var refinementSegments = phi
@@ -166,9 +166,10 @@ internal static class Program
             .ConfigureAwait(false);
         Console.WriteLine($"[{lang}] Qwen2.5 done. Engine summary: {qwenEngine.LastExecutionSummary?.BootstrapDetail}");
 
-        string[] polished = v2
-            .Select((t, i) => PlaceholderGuard.IsIntact(slice[i].Value, t.DisplayedText) ? t.DisplayedText : phi[i])
-            .ToArray();
+        bool[] polishRejected = [.. v2.Select((t, i) => !PlaceholderGuard.IsIntact(slice[i].Value, t.DisplayedText))];
+        string[] polished = [.. v2.Select((t, i) => polishRejected[i] ? phi[i] : t.DisplayedText)];
+        Console.WriteLine(
+            $"[{lang}] Placeholders: {polishRejected.Count(rejected => rejected)} polished strings rejected, Phi text used instead.");
 
         Dictionary<string, string> baseline = LoadBaseline(resourcesDir, lang);
 
@@ -182,7 +183,9 @@ internal static class Program
                 English: slice[i].Value,
                 Baseline: v0 ?? string.Empty,
                 Phi: phi[i],
-                PhiQwen: polished[i]));
+                PhiStatus: phiStatus[i],
+                PhiQwen: polished[i],
+                PolishRejected: polishRejected[i]));
         }
 
         WriteResx(lang, "phi", slice, [.. phi]);
@@ -191,12 +194,14 @@ internal static class Program
     }
 
     // Retries a broken string with its placeholders masked, and keeps the English when that fails too.
-    private static async Task<string[]> KeepPlaceholdersAsync(
+    // The status keeps a fallback from being read as the model's own output.
+    private static async Task<(string[] Text, string[] Status)> KeepPlaceholdersAsync(
         TranslationRequest request,
         IReadOnlyList<TranslatedTextSegment> translated,
         PhiGenAiTranslationEngine phiEngine)
     {
         string[] result = [.. translated.Select(t => t.Text)];
+        string[] status = [.. result.Select((text, i) => text == request.Segments[i].Text ? "unchanged" : "model")];
         var broken = new List<TranslationInputSegment>();
         for (int i = 0; i < result.Length; i++)
         {
@@ -204,6 +209,7 @@ internal static class Program
             if (!PlaceholderGuard.HasTranslatableText(source))
             {
                 result[i] = source;
+                status[i] = "not-translatable";
             }
             else if (!PlaceholderGuard.IsIntact(source, result[i]))
             {
@@ -213,13 +219,12 @@ internal static class Program
 
         if (broken.Count == 0)
         {
-            return result;
+            return (result, status);
         }
 
         IReadOnlyList<TranslatedTextSegment> retried = await phiEngine
             .TranslateAsync(request with { Segments = broken }, CancellationToken.None)
             .ConfigureAwait(false);
-        int keptEnglish = 0;
         for (int i = 0; i < broken.Count; i++)
         {
             int index = broken[i].Index;
@@ -227,12 +232,13 @@ internal static class Program
             string restored = PlaceholderGuard.Restore(source, retried[i].Text);
             bool intact = PlaceholderGuard.IsIntact(source, restored);
             result[index] = intact ? restored : source;
-            keptEnglish += intact ? 0 : 1;
+            status[index] = !intact ? "english-fallback" : restored == source ? "unchanged" : "model-masked-retry";
         }
 
+        int recovered = status.Count(s => s == "model-masked-retry");
         Console.WriteLine(
-            $"[{request.TargetLanguage}] Placeholders: {broken.Count} retried masked, {broken.Count - keptEnglish} recovered, {keptEnglish} left in English.");
-        return result;
+            $"[{request.TargetLanguage}] Placeholders: {broken.Count} retried masked, {recovered} recovered, {broken.Count - recovered} left in English.");
+        return (result, status);
     }
 
     // --- English master (509 strings) is too much for a pilot. Pick a compact, diverse slice: ---
@@ -389,5 +395,6 @@ internal static class Program
 
     private sealed record ResxEntry(string Name, string Value);
 
-    private sealed record CompareRow(string Key, string English, string Baseline, string Phi, string PhiQwen);
+    private sealed record CompareRow(
+        string Key, string English, string Baseline, string Phi, string PhiStatus, string PhiQwen, bool PolishRejected);
 }
