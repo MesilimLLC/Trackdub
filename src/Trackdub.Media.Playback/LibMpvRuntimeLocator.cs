@@ -89,7 +89,7 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
 
         if (OperatingSystem.IsLinux())
         {
-            return ResolveFromCandidates(EnumerateLinuxCandidatePaths());
+            return ResolveFromCandidates(EnumerateLinuxCandidatePaths(Environment.GetEnvironmentVariable("TRACKDUB_LIBMPV_PATH")));
         }
 
         return null;
@@ -217,7 +217,7 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         }
     }
 
-    internal IEnumerable<string> EnumerateLinuxCandidatePaths()
+    internal IEnumerable<string> EnumerateLinuxCandidatePaths(string? explicitLibraryPath)
     {
         string rid = RuntimeInformation.ProcessArchitecture switch
         {
@@ -227,7 +227,7 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
 
         // An explicit override wins over every probed location, so a user
         // replacing a stale or broken copy actually gets their library.
-        foreach (string path in EnumerateLinuxOverrideCandidatePaths(Environment.GetEnvironmentVariable("TRACKDUB_LIBMPV_PATH")))
+        foreach (string path in EnumerateLinuxOverrideCandidatePaths(explicitLibraryPath))
         {
             yield return path;
         }
