@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
-using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
@@ -12,6 +11,7 @@ using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
 using Trackdub.Inference.Onnx.EpContext;
 using Trackdub.Inference.Onnx.ExecutionProviders;
+using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
 using Trackdub.Inference.Onnx.Pool;
 #if WINDOWS
 using Trackdub.Inference.Onnx.WindowsMl;
@@ -210,6 +210,14 @@ internal static partial class OnnxExecutionSessionFactory
                 new Dictionary<string, string>(BuildCudaOptions(null), StringComparer.Ordinal));
         }
 
+        if (selectedProviderKind is ExecutionProviderKind.CoreMl)
+        {
+            return SessionPoolKey.HashOptions(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["coreml_flags"] = ((int)GetCoreMlFlags()).ToString(CultureInfo.InvariantCulture),
+            });
+        }
+
         if (ShouldIncludePolicyInFingerprint(devicePolicy, selectedProviderKind))
         {
             return SessionPoolKey.HashOptions(new Dictionary<string, string>(StringComparer.Ordinal)
@@ -299,7 +307,8 @@ internal static partial class OnnxExecutionSessionFactory
         uint? HardwareVendorId = null,
         uint? HardwareDeviceId = null,
         string? HardwareBindingKey = null,
-        long? AdapterLuid = null);
+        long? AdapterLuid = null,
+        bool AllowProviderInitFallback = true);
 
     internal static SessionOptions CreateSessionOptionsForTesting(ExecutionProviderKind provider, string modelPath) =>
         CreateSessionOptions(new SessionOptionsRequest(
@@ -374,7 +383,7 @@ internal static partial class OnnxExecutionSessionFactory
         SessionOptionsRequest request) =>
         request.Provider switch
         {
-            ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options),
+            ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options, request),
             ExecutionProviderKind.OpenVinoCatalog => CreateOpenVinoCatalogSelection(options, request),
             ExecutionProviderKind.Qnn => CreateQnnSelection(options, request),
             ExecutionProviderKind.AmdGpu => CreateAmdGpuSelection(options, request),
@@ -546,12 +555,37 @@ internal static partial class OnnxExecutionSessionFactory
         return new SessionOptionsSelection(options, selectedProvider);
     }
 
-    private static SessionOptionsSelection CreateCoreMlSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateCoreMlSelection(
+        SessionOptions options,
+        SessionOptionsRequest request)
     {
         if (!OperatingSystem.IsMacOS())
             throw new InvalidOperationException("CoreML EP is only available on macOS.");
-        options.AppendExecutionProvider_CoreML(GetCoreMlFlags());
-        return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl);
+
+        try
+        {
+            options.AppendExecutionProvider_CoreML(GetCoreMlFlags());
+            return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl);
+        }
+        catch (Exception ex) when (request.AllowProviderInitFallback
+            && ex is not OutOfMemoryException
+            && ex is not OperationCanceledException)
+        {
+            // Rebuild from clean CPU options: a failed append may have partially mutated the
+            // original SessionOptions, which must not be allowed to run as an unlabelled EP.
+            options.Dispose();
+            SessionOptionsSelection cpuSelection = CreateSessionOptionsCore(request with
+            {
+                Provider = ExecutionProviderKind.Cpu,
+                AllowProviderInitFallback = false,
+            });
+            return cpuSelection with
+            {
+                FallbackReason = MergeFallbackReasons(
+                    $"Core ML provider append failed ({ex.Message}); CPU fallback activated.",
+                    cpuSelection.FallbackReason),
+            };
+        }
     }
 
     // CUDA and classic TensorRT ignore the planned vendor/device pair: ORT lists no EP device for them
@@ -790,19 +824,8 @@ internal static partial class OnnxExecutionSessionFactory
         _ => OrtHardwareDeviceType.GPU,
     };
 
-    private static CoreMLFlags GetCoreMlFlags()
-    {
-        const CoreMLFlags appleSiliconFlags =
-            CoreMLFlags.COREML_FLAG_ONLY_ENABLE_DEVICE_WITH_ANE |
-            CoreMLFlags.COREML_FLAG_CREATE_MLPROGRAM;
-
-        bool isAppleSilicon = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
-            && OperatingSystem.IsMacOS();
-
-        return isAppleSilicon
-            ? appleSiliconFlags
-            : CoreMLFlags.COREML_FLAG_USE_NONE;
-    }
+    private static CoreMLFlags GetCoreMlFlags() =>
+        CoreMlExecutionProviderOptions.ResolveFlags();
 
     internal static bool TryAppendDirectMlProvider(SessionOptions options, out string? failureReason) =>
         TryAppendProvider(options, AppendDirectMlProvider, out failureReason);

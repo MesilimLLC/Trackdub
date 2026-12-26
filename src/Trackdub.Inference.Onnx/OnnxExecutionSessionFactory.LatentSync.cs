@@ -108,7 +108,8 @@ internal static partial class OnnxExecutionSessionFactory
                 PlannedDeviceKind: request.PlannedDeviceKind,
                 HardwareVendorId: request.HardwareVendorId,
                 HardwareDeviceId: request.HardwareDeviceId,
-                HardwareBindingKey: request.HardwareBindingKey));
+                HardwareBindingKey: request.HardwareBindingKey,
+                AllowProviderInitFallback: !request.RequirePreferredExecutionProvider));
 
         return new LatentSyncCreate
         {
@@ -182,19 +183,23 @@ internal static partial class OnnxExecutionSessionFactory
                 BuildGraphLeaseRequest(
                     new GraphLeaseSpec(keys.Unet, paths.UnetModelPath, selections.Unet),
                     devicePolicy,
-                    request.SessionFactory),
+                    request.SessionFactory,
+                    !request.RequirePreferredExecutionProvider),
                 BuildGraphLeaseRequest(
                     new GraphLeaseSpec(keys.VaeEncoder, paths.VaeEncoderModelPath, selections.VaeEncoder),
                     devicePolicy,
-                    request.SessionFactory),
+                    request.SessionFactory,
+                    !request.RequirePreferredExecutionProvider),
                 BuildGraphLeaseRequest(
                     new GraphLeaseSpec(keys.VaeDecoder, paths.VaeDecoderModelPath, selections.VaeDecoder),
                     devicePolicy,
-                    request.SessionFactory),
+                    request.SessionFactory,
+                    !request.RequirePreferredExecutionProvider),
                 BuildGraphLeaseRequest(
                     new GraphLeaseSpec(keys.WhisperEncoder, paths.WhisperEncoderModelPath, selections.WhisperEncoder),
                     devicePolicy,
-                    request.SessionFactory),
+                    request.SessionFactory,
+                    !request.RequirePreferredExecutionProvider),
             ],
             request.CancellationToken).ConfigureAwait(false);
 

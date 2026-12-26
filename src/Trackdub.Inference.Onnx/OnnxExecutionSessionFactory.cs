@@ -102,6 +102,7 @@ internal static partial class OnnxExecutionSessionFactory
     {
         public IReadOnlyDictionary<string, string>? AdditionalTrtOptions { get; init; }
         public bool AllowTrtInitFallback { get; init; } = true;
+        public bool AllowCoreMlInitFallback { get; init; } = true;
     }
 
     /// <summary>Inputs for the single-session create/fallback chain.</summary>
@@ -112,6 +113,7 @@ internal static partial class OnnxExecutionSessionFactory
         public IReadOnlyDictionary<string, string>? AdditionalTrtOptions { get; init; }
         public Func<string, SessionOptions, InferenceSession>? SessionFactory { get; init; }
         public bool AllowTrtInitFallback { get; init; } = true;
+        public bool AllowCoreMlInitFallback { get; init; } = true;
         public string? LogId { get; init; }
         public int? DeviceIndex { get; init; }
         public long? AdapterLuid { get; init; }
@@ -180,6 +182,7 @@ internal static partial class OnnxExecutionSessionFactory
         public required InferenceSessionPool Pool { get; init; }
         public required CancellationToken CancellationToken { get; init; }
         public Func<string, SessionOptions, InferenceSession>? SessionFactory { get; init; }
+        public bool RequirePreferredExecutionProvider { get; init; }
     }
 
     /// <summary>One graph's key/path/selection triple inside a multi-graph bundle.</summary>
@@ -192,14 +195,33 @@ internal static partial class OnnxExecutionSessionFactory
     private static SessionLeaseRequest BuildGraphLeaseRequest(
         GraphLeaseSpec spec,
         WindowsMlExecutionDevicePolicy devicePolicy,
-        Func<string, SessionOptions, InferenceSession>? sessionFactory) =>
-        new(
+        Func<string, SessionOptions, InferenceSession>? sessionFactory,
+        bool allowProviderInitFallback)
+    {
+        SessionOptionsSelection effectiveSelection = spec.Selection;
+        return new(
             spec.Key,
-            ct => Task.FromResult(CreateSession(
-                spec.ModelPath,
-                ForGraphSelection(spec.Selection, devicePolicy, sessionFactory),
-                ct)),
-            session => ResolveEffectiveProvider(session, spec.Selection, devicePolicy));
+            ct =>
+            {
+                SessionCreateRequest createRequest = ForGraphSelection(spec.Selection, devicePolicy, sessionFactory) with
+                {
+                    // Preserve existing multi-graph TRT behavior: only Core ML gains the
+                    // soft init fallback here. Hard pins surface the original failure.
+                    AllowTrtInitFallback = false,
+                    AllowCoreMlInitFallback = allowProviderInitFallback,
+                };
+                (InferenceSession session, SessionOptionsSelection selection) =
+                    CreateInferenceSessionWithTrtInitFallback(spec.ModelPath, createRequest, ct);
+                effectiveSelection = selection;
+                if (!ReferenceEquals(selection.Options, spec.Selection.Options))
+                {
+                    selection.Options.Dispose();
+                }
+
+                return Task.FromResult(session);
+            },
+            session => ResolveEffectiveProvider(session, effectiveSelection, devicePolicy));
+    }
 
     /// <summary>Charges a created session to CPU admission when needed and reconciles TRT-RTX tracking.</summary>
     private static void TrackCreatedSession(InferenceSession session, ExecutionProviderKind effective)
@@ -225,6 +247,7 @@ internal static partial class OnnxExecutionSessionFactory
                 HardwareVendorId = request.HardwareVendorId,
                 HardwareDeviceId = request.HardwareDeviceId,
                 HardwareBindingKey = request.HardwareBindingKey,
+                AllowProviderInitFallback = !request.RequirePreferredExecutionProvider,
             }),
             CreateSessionOptions(new SessionOptionsRequest(sessionProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions, DefaultEnableCudaGraph, request.DecoderLogId, request.DecoderModelPath)
             {
@@ -234,6 +257,7 @@ internal static partial class OnnxExecutionSessionFactory
                 HardwareVendorId = request.HardwareVendorId,
                 HardwareDeviceId = request.HardwareDeviceId,
                 HardwareBindingKey = request.HardwareBindingKey,
+                AllowProviderInitFallback = !request.RequirePreferredExecutionProvider,
             }));
     }
 
@@ -338,11 +362,13 @@ internal static partial class OnnxExecutionSessionFactory
                 BuildGraphLeaseRequest(
                     new GraphLeaseSpec(request.EncoderKey, request.EncoderModelPath, request.Selections.Encoder),
                     devicePolicy,
-                    request.SessionFactory),
+                    request.SessionFactory,
+                    !request.RequirePreferredExecutionProvider),
                 BuildGraphLeaseRequest(
                     new GraphLeaseSpec(request.DecoderKey, request.DecoderModelPath, request.Selections.Decoder),
                     devicePolicy,
-                    request.SessionFactory),
+                    request.SessionFactory,
+                    !request.RequirePreferredExecutionProvider),
             ],
             request.CancellationToken).ConfigureAwait(false);
 
@@ -414,6 +440,7 @@ internal static partial class OnnxExecutionSessionFactory
                 DevicePolicy = devicePolicy,
                 AdditionalTrtOptions = additionalTrtOptions,
                 AllowTrtInitFallback = options?.AllowTrtInitFallback ?? true,
+                AllowCoreMlInitFallback = options?.AllowCoreMlInitFallback ?? true,
                 LogId = logId,
             };
             (session, sessionOptionsSelection) = CreateInferenceSessionWithTrtInitFallback(
@@ -621,6 +648,7 @@ internal static partial class OnnxExecutionSessionFactory
         public required CancellationToken CancellationToken { get; init; }
         public IReadOnlyDictionary<string, string>? AdditionalTrtEncoderOptions { get; init; }
         public IReadOnlyDictionary<string, string>? AdditionalTrtDecoderOptions { get; init; }
+        public bool RequirePreferredExecutionProvider { get; init; }
     }
 
     public static async Task<WhisperSessionLease> CreateWhisperAsync(
@@ -675,6 +703,7 @@ internal static partial class OnnxExecutionSessionFactory
             AdditionalTrtDecoderOptions = request.AdditionalTrtDecoderOptions,
             EncoderModelPath = encoderModelPath,
             DecoderModelPath = decoderModelPath,
+            RequirePreferredExecutionProvider = request.RequirePreferredExecutionProvider,
         });
         using SessionOptions encoderOptions = selections.Encoder.Options;
         using SessionOptions decoderOptions = selections.Decoder.Options;
@@ -682,12 +711,37 @@ internal static partial class OnnxExecutionSessionFactory
         InferenceSession? decoderSession = null;
         try
         {
-            // Through CreateSession so smoke probes load (or capture) EP-context artifacts like
-            // pooled sessions do, instead of rebuilding every engine from source.
-            encoderSession = CreateSession(encoderModelPath,
-                ForGraphSelection(selections.Encoder, bootstrap.DevicePolicy, sessionFactory: null), request.CancellationToken);
-            decoderSession = CreateSession(decoderModelPath,
-                ForGraphSelection(selections.Decoder, bootstrap.DevicePolicy, sessionFactory: null), request.CancellationToken);
+            // Through the same init-fallback path as pooled sessions so a soft Core ML failure
+            // creates a CPU session with a recorded reason instead of failing the whole stage.
+            SessionCreateRequest encoderCreate = ForGraphSelection(
+                selections.Encoder, bootstrap.DevicePolicy, sessionFactory: null) with
+            {
+                AllowTrtInitFallback = false,
+                AllowCoreMlInitFallback = !request.RequirePreferredExecutionProvider,
+            };
+            SessionCreateRequest decoderCreate = ForGraphSelection(
+                selections.Decoder, bootstrap.DevicePolicy, sessionFactory: null) with
+            {
+                AllowTrtInitFallback = false,
+                AllowCoreMlInitFallback = !request.RequirePreferredExecutionProvider,
+            };
+
+            (encoderSession, SessionOptionsSelection encoderSelection) =
+                CreateInferenceSessionWithTrtInitFallback(encoderModelPath, encoderCreate, request.CancellationToken);
+            (decoderSession, SessionOptionsSelection decoderSelection) =
+                CreateInferenceSessionWithTrtInitFallback(decoderModelPath, decoderCreate, request.CancellationToken);
+
+            if (!ReferenceEquals(encoderSelection.Options, selections.Encoder.Options))
+            {
+                encoderSelection.Options.Dispose();
+            }
+
+            if (!ReferenceEquals(decoderSelection.Options, selections.Decoder.Options))
+            {
+                decoderSelection.Options.Dispose();
+            }
+
+            selections = selections with { Encoder = encoderSelection, Decoder = decoderSelection };
             DualSessionMetadata metadata = ResolveDualSessionMetadata(
                 new DualSessionPair
                 {

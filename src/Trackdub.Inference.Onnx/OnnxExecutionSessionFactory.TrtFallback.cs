@@ -28,10 +28,9 @@ namespace Trackdub.Inference.Onnx;
 internal static partial class OnnxExecutionSessionFactory
 {
     /// <summary>
-    /// Creates an ORT session; when TensorRT RTX was selected and init fails due to unsupported
-    /// ops/kernels, optionally retries once with DirectML (Windows) then CPU and records FallbackReason.
-    /// Set <see cref="SessionCreateRequest.AllowTrtInitFallback"/> <see langword="false"/> for hard-pin
-    /// routes (<c>RequirePreferredExecutionProvider</c> / CLI <c>--require-execution-provider</c>).
+    /// Creates an ORT session with honest init fallback. TensorRT RTX retries unsupported
+    /// ops/kernels on DirectML (Windows) then CPU. Core ML retries any session-init failure on
+    /// CPU. Soft routes record the reason; hard-pin routes keep the original failure.
     /// </summary>
     internal static (InferenceSession Session, SessionOptionsSelection Selection) CreateInferenceSessionWithTrtInitFallback(
         string modelPath,
@@ -65,6 +64,68 @@ internal static partial class OnnxExecutionSessionFactory
         catch (Exception ex) when (ShouldFallbackAfterTrtInitFailure(request, ex))
         {
             return CreateTrtInitFailureFallback(modelPath, request, cancellationToken, ex);
+        }
+        catch (Exception ex) when (ShouldFallbackAfterCoreMlInitFailure(request, ex))
+        {
+            return CreateCoreMlInitFailureFallback(modelPath, request, cancellationToken, ex);
+        }
+    }
+
+    /// <summary>
+    /// True for a fallback-allowed Core ML selection that failed to create a session. Unlike
+    /// TensorRT RTX, Core ML has no classifier for model-specific init errors, so all non-fatal
+    /// failures are eligible; hard pins and cancellations are not.
+    /// </summary>
+    private static bool ShouldFallbackAfterCoreMlInitFailure(SessionCreateRequest request, Exception ex)
+    {
+        if (!request.AllowCoreMlInitFallback)
+        {
+            return false;
+        }
+
+        if (request.Selection.SelectedProvider is not ExecutionProviderKind.CoreMl)
+        {
+            return false;
+        }
+
+        return ex is not OperationCanceledException
+            && ex is not OutOfMemoryException
+            && ex is not ObjectDisposedException;
+    }
+
+    private static (InferenceSession Session, SessionOptionsSelection Selection) CreateCoreMlInitFailureFallback(
+        string modelPath,
+        SessionCreateRequest request,
+        CancellationToken cancellationToken,
+        Exception originalFailure)
+    {
+        string coreMlError = SummarizeExceptionMessage(originalFailure);
+        SessionOptionsSelection fallbackSelection = CreateSessionOptions(new SessionOptionsRequest(
+            ExecutionProviderKind.Cpu,
+            request.DevicePolicy,
+            LogId: request.LogId,
+            Tuning: request.Selection.Tuning)
+        {
+            AllowProviderInitFallback = false,
+        });
+
+        try
+        {
+            InferenceSession session = CreateSession(
+                modelPath,
+                request with { Selection = fallbackSelection },
+                cancellationToken);
+            request.Selection.Options.Dispose();
+            string reason = $"Core ML session init failed ({coreMlError}); fell back to CPU.";
+            return (session, new SessionOptionsSelection(
+                fallbackSelection.Options,
+                ExecutionProviderKind.Cpu,
+                MergeFallbackReasons(reason, fallbackSelection.FallbackReason)));
+        }
+        catch
+        {
+            fallbackSelection.Options.Dispose();
+            throw;
         }
     }
 

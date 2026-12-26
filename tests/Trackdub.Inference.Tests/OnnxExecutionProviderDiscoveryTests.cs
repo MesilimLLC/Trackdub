@@ -1,6 +1,7 @@
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx;
+using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Planning;
 using Xunit;
@@ -372,6 +373,34 @@ public sealed class OnnxExecutionProviderDiscoveryTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task DiscoverAsync_MacOs_IncludesCoreMlReadinessProbeResult(bool coreMlReady)
+    {
+        var discovery = new OnnxExecutionProviderDiscovery(
+            new StubOpenVinoProvider(false),
+            new StubLinuxNativeGpuRuntimeProbe(nvidiaDriverLoaded: false, nativeTensorRtAvailable: false),
+            new StubNativeCudaTensorRtWindowsPolicy(allowed: false),
+            new StubMigraphxReadinessProbe(),
+            new StubDnnlReadinessProbe(false),
+            new StubTensorRtRtxReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            new StubWinMlCatalogReadinessProbe(),
+            coreMlReadinessProbe: new StubCoreMlReadinessProbe(coreMlReady));
+
+        IReadOnlyList<ExecutionProviderAvailability> availabilities = await discovery.DiscoverAsync(
+            new HardwareProfile("macos", "arm64", HasGpu: true, GpuDescription: "Apple M4"),
+            CancellationToken.None);
+
+        ExecutionProviderAvailability coreMl = Assert.Single(
+            availabilities,
+            a => a.Provider == ExecutionProviderKind.CoreMl);
+        Assert.Equal(coreMlReady, coreMl.IsAvailable);
+        Assert.Contains("Core ML fake", coreMl.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task DiscoverAsync_reports_OpenVino_from_the_Linux_catalog_without_downloads(bool ready)
     {
         var catalog = new StubLinuxOpenVinoCatalog(ready);
@@ -532,5 +561,17 @@ public sealed class OnnxExecutionProviderDiscoveryTests
         public bool IsCudaCuDnn9Available() => cudaCuDnn9Available;
 
         public bool IsMigraphxOrtProviderAvailable() => false;
+    }
+
+    private sealed class StubCoreMlReadinessProbe(bool isReady) : ICoreMlReadinessProbe
+    {
+        public Task<CoreMlReadinessReport> ProbeAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new CoreMlReadinessReport(
+                IsSupportedPlatform: true,
+                IsOrtProviderListed: isReady,
+                CanAppendSessionOptions: isReady,
+                SmokeTestPassed: isReady,
+                isReady ? CoreMlReadinessBlocker.None : CoreMlReadinessBlocker.SmokeSessionFailed,
+                isReady ? "Core ML fake probe passed" : "Core ML fake probe failed"));
     }
 }

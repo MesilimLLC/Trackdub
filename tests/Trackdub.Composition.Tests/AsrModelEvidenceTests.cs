@@ -161,6 +161,7 @@ public sealed class AsrModelEvidenceTests
                     ExecutionProviderKind.DirectMl,
                     ExecutionProviderKind.TensorRt,
                     ExecutionProviderKind.TensorRTRtx,
+                    ExecutionProviderKind.CoreMl,
                     ExecutionProviderKind.Migraphx,
                     ExecutionProviderKind.AmdGpu,
                     ExecutionProviderKind.Vulkan,

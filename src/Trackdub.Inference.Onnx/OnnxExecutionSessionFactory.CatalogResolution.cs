@@ -11,6 +11,7 @@ using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
 using Trackdub.Inference.Onnx.EpContext;
 using Trackdub.Inference.Onnx.ExecutionProviders;
+using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
 using Trackdub.Inference.Onnx.Pool;
 #if WINDOWS
 using Trackdub.Inference.Onnx.WindowsMl;
@@ -32,6 +33,7 @@ internal static partial class OnnxExecutionSessionFactory
         {
             [ExecutionProviderKind.TensorRTRtx] = 0,
             [ExecutionProviderKind.Migraphx] = 1,
+            [ExecutionProviderKind.CoreMl] = 2,
             [ExecutionProviderKind.VitisAi] = 4,
             [ExecutionProviderKind.DirectMl] = 5,
             [ExecutionProviderKind.Cpu] = 10,
@@ -61,6 +63,7 @@ internal static partial class OnnxExecutionSessionFactory
             [QnnProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.Qnn,
             [AmdGpuProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.AmdGpu,
             [VitisAiProviderConstants.OrtExecutionProviderName] = ExecutionProviderKind.VitisAi,
+            [CoreMlExecutionProviderOptions.ExecutionProviderName] = ExecutionProviderKind.CoreMl,
             ["CPUExecutionProvider"] = ExecutionProviderKind.Cpu,
         };
 
@@ -186,7 +189,8 @@ internal static partial class OnnxExecutionSessionFactory
             or ExecutionProviderKind.Migraphx
             or ExecutionProviderKind.Qnn
             or ExecutionProviderKind.OpenVinoCatalog
-            or ExecutionProviderKind.VitisAi;
+            or ExecutionProviderKind.VitisAi
+            or ExecutionProviderKind.CoreMl;
 
     private static ExecutionProviderKind ResolveDnnlEffectiveProviderFromSession(
         InferenceSession session,

@@ -48,6 +48,7 @@ public static class TrackdubEnvironmentVariables
     public const string EcoQos = "TRACKDUB_ECOQOS";
     public const string CpuInferenceMaxConcurrency = "TRACKDUB_CPU_INFERENCE_MAX_CONCURRENCY";
     public const string DisableCpuMemoryArena = "TRACKDUB_DISABLE_CPU_MEM_ARENA";
+    public const string CoreMlComputeUnits = "TRACKDUB_COREML_COMPUTE_UNITS";
     public const string TensorRtRtxCudaGraphs = "TRACKDUB_TRT_RTX_CUDA_GRAPHS";
     public const string TensorRtRtxMaxWorkspaceMb = "TRACKDUB_TRT_RTX_MAX_WORKSPACE_MB";
     public const string TensorRtRtxPersistentContextMemory = "TRACKDUB_TRT_RTX_PERSISTENT_CONTEXT_MEMORY";
@@ -97,6 +98,7 @@ public static class TrackdubEnvironmentVariables
             nameof(StudioSettings.CloudEgressConsents)),
         new("TRACKDUB_CLOUD_TABLE", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_COMPOSITION_SWAPCHAIN", EnvironmentVariableExposure.EnvironmentOnly),
+        new(CoreMlComputeUnits, EnvironmentVariableExposure.EnvironmentOnly),
         new(CpuInferenceMaxConcurrency, EnvironmentVariableExposure.SettingsControl,
             nameof(StudioSettings.CpuInferenceMaxConcurrency)),
         new("TRACKDUB_CUDA_BIN_DIR", EnvironmentVariableExposure.EnvironmentOnly),

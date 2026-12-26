@@ -181,7 +181,8 @@ internal static partial class OnnxExecutionSessionFactory
                 PlannedDeviceKind: create.Request.PlannedDeviceKind,
                 HardwareVendorId: create.Request.HardwareVendorId,
                 HardwareDeviceId: create.Request.HardwareDeviceId,
-                HardwareBindingKey: create.Request.HardwareBindingKey));
+                HardwareBindingKey: create.Request.HardwareBindingKey,
+                AllowProviderInitFallback: !create.Request.RequirePreferredExecutionProvider));
             try
             {
                 EnsureRequiredProviderSelection(
@@ -264,15 +265,18 @@ internal static partial class OnnxExecutionSessionFactory
                 BuildGraphLeaseRequest(
                     new GraphLeaseSpec(keys.Encoder, create.Paths.Encoder, selections.Encoder.Selection),
                     devicePolicy,
-                    request.SessionFactory),
+                    request.SessionFactory,
+                    !request.RequirePreferredExecutionProvider),
                 BuildGraphLeaseRequest(
                     new GraphLeaseSpec(keys.DecoderInit, create.Paths.DecoderInit, selections.DecoderInit.Selection),
                     devicePolicy,
-                    request.SessionFactory),
+                    request.SessionFactory,
+                    !request.RequirePreferredExecutionProvider),
                 BuildGraphLeaseRequest(
                     new GraphLeaseSpec(keys.DecoderStep, create.Paths.DecoderStep, selections.DecoderStep.Selection),
                     devicePolicy,
-                    request.SessionFactory),
+                    request.SessionFactory,
+                    !request.RequirePreferredExecutionProvider),
             ],
             request.CancellationToken).ConfigureAwait(false);
 

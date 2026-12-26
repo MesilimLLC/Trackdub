@@ -5,26 +5,36 @@ using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
 namespace Trackdub.Inference.Tests;
 
 /// <summary>
-/// Tests for MacExecutionProviderBootstrapper: CoreML always succeeds,
-/// CPU always succeeds, all non-macOS EPs fall back to CPU.
+/// Tests for MacExecutionProviderBootstrapper: CoreML follows a real runtime readiness probe,
+/// CPU always succeeds, and all non-macOS EPs fall back to CPU.
 /// </summary>
 [SupportedOSPlatform("macos10.15")]
 public sealed class MacExecutionProviderBootstrapperTests
 {
-    // ── CoreML always succeeds on macOS ──────────────────────────────────────
-
-    [Fact]
-    public async Task CoreMl_always_succeeds()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CoreMl_follows_runtime_readiness_probe(bool isReady)
     {
-        var bootstrapper = new MacExecutionProviderBootstrapper();
+        var probe = new StubCoreMlReadinessProbe(isReady);
+        var bootstrapper = new MacExecutionProviderBootstrapper(probe);
 
-        var result = await bootstrapper.BootstrapAsync(ExecutionProviderKind.CoreMl, allowDownloads: false, default);
+        var result = await bootstrapper.BootstrapAsync(
+            ExecutionProviderKind.CoreMl,
+            allowDownloads: false,
+            default);
 
-        Assert.True(result.Succeeded);
-        Assert.Equal(ExecutionProviderKind.CoreMl, result.SelectedProvider);
+        Assert.Equal(isReady, result.Succeeded);
+        Assert.Equal(
+            isReady ? ExecutionProviderKind.CoreMl : ExecutionProviderKind.Cpu,
+            result.SelectedProvider);
+        Assert.Equal(1, probe.CallCount);
+        if (!isReady)
+        {
+            Assert.NotNull(result.FailureReason);
+            Assert.Contains("fake Core ML probe", result.FailureReason, StringComparison.OrdinalIgnoreCase);
+        }
     }
-
-    // ── CPU always succeeds ──────────────────────────────────────────────────
 
     [Fact]
     public async Task Cpu_always_succeeds()
@@ -36,8 +46,6 @@ public sealed class MacExecutionProviderBootstrapperTests
         Assert.True(result.Succeeded);
         Assert.Equal(ExecutionProviderKind.Cpu, result.SelectedProvider);
     }
-
-    // ── Windows-only EPs rejected ────────────────────────────────────────────
 
     [Fact]
     public async Task DirectMl_falls_back_to_Cpu_on_macOS()
@@ -61,8 +69,6 @@ public sealed class MacExecutionProviderBootstrapperTests
         Assert.Equal(ExecutionProviderKind.Cpu, result.SelectedProvider);
     }
 
-    // ── Linux-only EPs rejected ──────────────────────────────────────────────
-
     [Fact]
     public async Task Cuda_falls_back_to_Cpu_on_macOS()
     {
@@ -85,12 +91,10 @@ public sealed class MacExecutionProviderBootstrapperTests
         Assert.Equal(ExecutionProviderKind.Cpu, result.SelectedProvider);
     }
 
-    // ── CheckReadiness mirrors Bootstrap ────────────────────────────────────
-
     [Fact]
     public async Task CheckReadiness_returns_same_result_as_Bootstrap_for_CoreMl()
     {
-        var bootstrapper = new MacExecutionProviderBootstrapper();
+        var bootstrapper = new MacExecutionProviderBootstrapper(new StubCoreMlReadinessProbe(isReady: true));
 
         var bootstrap = await bootstrapper.BootstrapAsync(ExecutionProviderKind.CoreMl, allowDownloads: false, default);
         var readiness = await bootstrapper.CheckReadinessAsync(ExecutionProviderKind.CoreMl, default);
@@ -98,8 +102,6 @@ public sealed class MacExecutionProviderBootstrapperTests
         Assert.Equal(bootstrap.Succeeded, readiness.Succeeded);
         Assert.Equal(bootstrap.SelectedProvider, readiness.SelectedProvider);
     }
-
-    // ── Failure results carry a reason ──────────────────────────────────────
 
     [Theory]
     [InlineData(ExecutionProviderKind.DirectMl)]
@@ -119,5 +121,22 @@ public sealed class MacExecutionProviderBootstrapperTests
 
         Assert.False(result.Succeeded);
         Assert.NotNull(result.FailureReason);
+    }
+
+    private sealed class StubCoreMlReadinessProbe(bool isReady) : ICoreMlReadinessProbe
+    {
+        public int CallCount { get; private set; }
+
+        public Task<CoreMlReadinessReport> ProbeAsync(CancellationToken cancellationToken = default)
+        {
+            CallCount++;
+            return Task.FromResult(new CoreMlReadinessReport(
+                IsSupportedPlatform: true,
+                IsOrtProviderListed: isReady,
+                CanAppendSessionOptions: isReady,
+                SmokeTestPassed: isReady,
+                isReady ? CoreMlReadinessBlocker.None : CoreMlReadinessBlocker.SmokeSessionFailed,
+                isReady ? "fake Core ML probe passed" : "fake Core ML probe failed"));
+        }
     }
 }
