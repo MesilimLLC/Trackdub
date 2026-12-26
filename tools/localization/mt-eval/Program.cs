@@ -150,9 +150,11 @@ internal static class Program
 
         Console.WriteLine($"[{lang}] Phi-4-mini done. Engine summary: {phiEngine.LastExecutionSummary?.BootstrapDetail}");
 
+        string[] phi = await KeepPlaceholdersAsync(translationRequest, v1, phiEngine).ConfigureAwait(false);
+
         Console.WriteLine($"[{lang}] Qwen2.5 translation-polish cleanup...");
-        var refinementSegments = v1
-            .Select(t => new TextRefinementInputSegment(t.Index, 0, 0, t.Text))
+        var refinementSegments = phi
+            .Select((text, index) => new TextRefinementInputSegment(index, 0, 0, text))
             .ToList();
         var refinementRequest = new TextRefinementRequest(
             Segments: refinementSegments,
@@ -163,6 +165,10 @@ internal static class Program
         IReadOnlyList<RefinedTextSegment> v2 = await qwenEngine.RefineAsync(refinementRequest, CancellationToken.None)
             .ConfigureAwait(false);
         Console.WriteLine($"[{lang}] Qwen2.5 done. Engine summary: {qwenEngine.LastExecutionSummary?.BootstrapDetail}");
+
+        string[] polished = v2
+            .Select((t, i) => PlaceholderGuard.IsIntact(slice[i].Value, t.DisplayedText) ? t.DisplayedText : phi[i])
+            .ToArray();
 
         Dictionary<string, string> baseline = LoadBaseline(resourcesDir, lang);
 
@@ -175,13 +181,58 @@ internal static class Program
                 Key: key,
                 English: slice[i].Value,
                 Baseline: v0 ?? string.Empty,
-                Phi: v1[i].Text,
-                PhiQwen: v2[i].DisplayedText));
+                Phi: phi[i],
+                PhiQwen: polished[i]));
         }
 
-        WriteResx(lang, "phi", slice, v1.Select(t => t.Text).ToList());
-        WriteResx(lang, "phiqwen", slice, v2.Select(t => t.DisplayedText).ToList());
+        WriteResx(lang, "phi", slice, [.. phi]);
+        WriteResx(lang, "phiqwen", slice, [.. polished]);
         WriteCompareJson(lang, compareRows);
+    }
+
+    // Retries a broken string with its placeholders masked, and keeps the English when that fails too.
+    private static async Task<string[]> KeepPlaceholdersAsync(
+        TranslationRequest request,
+        IReadOnlyList<TranslatedTextSegment> translated,
+        PhiGenAiTranslationEngine phiEngine)
+    {
+        string[] result = [.. translated.Select(t => t.Text)];
+        var broken = new List<TranslationInputSegment>();
+        for (int i = 0; i < result.Length; i++)
+        {
+            string source = request.Segments[i].Text;
+            if (!PlaceholderGuard.HasTranslatableText(source))
+            {
+                result[i] = source;
+            }
+            else if (!PlaceholderGuard.IsIntact(source, result[i]))
+            {
+                broken.Add(request.Segments[i] with { Text = PlaceholderGuard.Hide(source) });
+            }
+        }
+
+        if (broken.Count == 0)
+        {
+            return result;
+        }
+
+        IReadOnlyList<TranslatedTextSegment> retried = await phiEngine
+            .TranslateAsync(request with { Segments = broken }, CancellationToken.None)
+            .ConfigureAwait(false);
+        int keptEnglish = 0;
+        for (int i = 0; i < broken.Count; i++)
+        {
+            int index = broken[i].Index;
+            string source = request.Segments[index].Text;
+            string restored = PlaceholderGuard.Restore(source, retried[i].Text);
+            bool intact = PlaceholderGuard.IsIntact(source, restored);
+            result[index] = intact ? restored : source;
+            keptEnglish += intact ? 0 : 1;
+        }
+
+        Console.WriteLine(
+            $"[{request.TargetLanguage}] Placeholders: {broken.Count} retried masked, {broken.Count - keptEnglish} recovered, {keptEnglish} left in English.");
+        return result;
     }
 
     // --- English master (509 strings) is too much for a pilot. Pick a compact, diverse slice: ---
