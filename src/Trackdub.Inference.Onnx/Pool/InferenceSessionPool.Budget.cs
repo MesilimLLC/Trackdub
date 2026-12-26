@@ -150,9 +150,6 @@ internal sealed partial class InferenceSessionPool
     {
         try
         {
-            if (IsUnifiedMemoryHost && AcceleratorVramProbe.QueryMacUnifiedMemoryInfo() is { TotalPhysicalMemoryMb: > 0 } mac)
-                return ScaleUnifiedMemoryBudgetMb(mac.TotalPhysicalMemoryMb);
-
             return ScaleAcceleratorBudgetMb(DetectMaxAcceleratorVramMb());
         }
         catch (Exception)

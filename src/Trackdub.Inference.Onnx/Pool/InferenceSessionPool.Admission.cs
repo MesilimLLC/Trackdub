@@ -239,8 +239,11 @@ internal sealed partial class InferenceSessionPool
         int? deviceId,
         string? hardwareBindingKey) =>
         new(false, provider, deviceId ?? (hardwareBindingKey is null ? 0 : UnknownBoundDeviceId), hardwareBindingKey);
+    private static bool IsUnifiedMemoryProvider(ExecutionProviderKind provider) =>
+        provider is ExecutionProviderKind.Cpu or ExecutionProviderKind.Dnnl or ExecutionProviderKind.CoreMl;
+
     private AdmissionBucket BucketFor(SessionPoolKey key) =>
-        useUnifiedMemoryPool
+        useUnifiedMemoryPool && IsUnifiedMemoryProvider(key.Provider)
             ? new AdmissionBucket(true, null, 0)
             : OnSessionAdapter(key.SessionAdapter, OnCudaPrimaryDevice(key.Provider, BucketOf(key)));
 
@@ -249,7 +252,7 @@ internal sealed partial class InferenceSessionPool
         int? deviceId,
         bool useOpenVinoCpuProxy,
         string? hardwareBindingKey) =>
-        useUnifiedMemoryPool
+        useUnifiedMemoryPool && IsUnifiedMemoryProvider(provider)
             ? new AdmissionBucket(true, null, 0)
             : OnCudaPrimaryDevice(provider, BucketOf(provider, deviceId, useOpenVinoCpuProxy, hardwareBindingKey));
 
@@ -333,7 +336,7 @@ internal sealed partial class InferenceSessionPool
 
     private long BudgetFor(AdmissionBucket bucket)
     {
-        if (useUnifiedMemoryPool)
+        if (useUnifiedMemoryPool && bucket.IsHost)
         {
             long? availableMb = ReadAvailableHostMemoryMb();
             long residentMb = entries

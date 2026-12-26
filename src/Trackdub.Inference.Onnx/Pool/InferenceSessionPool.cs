@@ -84,9 +84,7 @@ internal sealed partial class InferenceSessionPool : IDisposable
         static () => new InferenceSessionPool(
             maxSessions: SharedPoolOptions.MaxSessions,
             enableMemoryAdmission: SharedPoolOptions.EnableMemoryAdmission,
-            memoryBudgetMb: InferenceSessionPool.IsUnifiedMemoryHost
-                ? SharedPoolOptions.UnifiedMemoryBudgetMb
-                : SharedPoolOptions.MemoryBudgetMb,
+            memoryBudgetMb: SharedPoolOptions.MemoryBudgetMb,
             hostMemoryBudgetMb: InferenceSessionPool.IsUnifiedMemoryHost
                 ? SharedPoolOptions.UnifiedMemoryBudgetMb
                 : SharedPoolOptions.HostMemoryBudgetMb,
