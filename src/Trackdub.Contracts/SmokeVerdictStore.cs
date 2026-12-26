@@ -26,15 +26,15 @@ public sealed record SmokeVerdictKey(
         VerifiedAcceleration is null &&
         string.IsNullOrWhiteSpace(ExecutionVerificationLevel);
 
-    /// <summary>GPU arch + driver + TRT RTX EP version + ORT runtime version; shared by every verdict on one machine state.</summary>
+    /// <summary>GPU arch + driver + TRT RTX EP version + ORT runtime version (plus backend version for non-legacy verdicts); shared by every verdict on one machine state.</summary>
     public string EnvironmentFingerprint => UsesLegacyOnnxFormat
         ? $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}"
-        : $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}|{Normalize(BackendVersion)}|{VerifiedAcceleration?.ToString().ToLowerInvariant() ?? "unverified"}|{Normalize(ExecutionVerificationLevel)}";
+        : $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}|{Normalize(BackendVersion)}";
 
-    /// <summary>Model identity + execution provider (plus orthogonal backend identity for non-legacy verdicts).</summary>
+    /// <summary>Model identity + execution provider (plus orthogonal backend identity and per-verdict verification evidence for non-legacy verdicts).</summary>
     public string EntryId => UsesLegacyOnnxFormat
         ? $"{Normalize(ModelSha256).ToLowerInvariant()}|{ExecutionProvider}"
-        : $"{RuntimeBackendIds.Normalize(BackendId)}|{(string.IsNullOrWhiteSpace(ModelSha256) ? "os-asset" : ModelSha256.Trim().ToLowerInvariant())}|{ExecutionProvider}";
+        : $"{RuntimeBackendIds.Normalize(BackendId)}|{(string.IsNullOrWhiteSpace(ModelSha256) ? "os-asset" : ModelSha256.Trim().ToLowerInvariant())}|{ExecutionProvider}|{VerifiedAcceleration?.ToString().ToLowerInvariant() ?? "unverified"}|{Normalize(ExecutionVerificationLevel)}";
 
     public string ToStableString() => $"{EntryId}|{EnvironmentFingerprint}";
 

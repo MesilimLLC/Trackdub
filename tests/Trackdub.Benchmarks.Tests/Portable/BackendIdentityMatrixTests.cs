@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Trackdub.Benchmarks.Portable;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -110,6 +111,90 @@ public sealed class BackendIdentityMatrixTests
         Assert.Equal(2, matrix.Rows.Count);
         Assert.Contains(matrix.Rows, r => r.BackendId == RuntimeBackendIds.Onnx && r.MedianMs == 200);
         Assert.Contains(matrix.Rows, r => r.BackendId == RuntimeBackendIds.AppleNative && r.MedianMs == 70);
+
+        string markdown = CatalogMatrixGenerator.RenderMarkdown(matrix);
+        Assert.Contains("| Backend |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| onnx |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| apple-native |", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CatalogMatrix_RejectsDeviceNotEligible_HostedCpuBaseline_CpuVerifiedNative_AndSeparatesNativeAccelerationRoutes()
+    {
+        using var tempDir = new TempDir();
+        BundledModelManifestRegistry manifest = CreateSingleModelManifest(tempDir.Path, "test/apple-diarizer", "diarization", "fluid-audio");
+
+        // Hosted/unverified CPU baseline must NOT qualify an accelerator run.
+        PortableBenchmarkReport unverifiedCpuBaseline = CreateReport(
+            modelId: "test/apple-diarizer",
+            stage: "diarization",
+            family: "fluid-audio",
+            backendId: RuntimeBackendIds.AppleNative,
+            requestedProvider: "cpu",
+            actualProvider: "cpu",
+            requestedAcceleration: "cpu",
+            plannedAcceleration: "cpu",
+            verifiedAcceleration: "cpu",
+            verificationLevel: ExecutionVerificationLevels.RuntimeAttested,
+            medianMs: 400,
+            hostEligibility: PortableHostEligibilities.Unverified);
+
+        PortableBenchmarkReport gpuRoute = CreateReport(
+            modelId: "test/apple-diarizer",
+            stage: "diarization",
+            family: "fluid-audio",
+            backendId: RuntimeBackendIds.AppleNative,
+            requestedProvider: "coreml",
+            actualProvider: "coreml",
+            requestedAcceleration: "gpu",
+            plannedAcceleration: "gpu",
+            verifiedAcceleration: "gpu",
+            verificationLevel: ExecutionVerificationLevels.RuntimeAttested,
+            medianMs: 80);
+
+        PortableBenchmarkReport automaticCpuVerified = CreateReport(
+            modelId: "test/apple-diarizer",
+            stage: "diarization",
+            family: "fluid-audio",
+            backendId: RuntimeBackendIds.AppleNative,
+            requestedProvider: "coreml",
+            actualProvider: "coreml",
+            requestedAcceleration: "automatic",
+            plannedAcceleration: "gpu",
+            verifiedAcceleration: "cpu",
+            verificationLevel: ExecutionVerificationLevels.RuntimeAttested,
+            medianMs: 250);
+
+        PortableBenchmarkReport ineligibleHost = CreateReport(
+            modelId: "test/apple-diarizer",
+            stage: "diarization",
+            family: "fluid-audio",
+            backendId: RuntimeBackendIds.AppleNative,
+            requestedProvider: "ane",
+            actualProvider: "ane",
+            requestedAcceleration: "ane",
+            plannedAcceleration: "ane",
+            verifiedAcceleration: "ane",
+            verificationLevel: ExecutionVerificationLevels.RuntimeAttested,
+            medianMs: 60,
+            hostEligibility: PortableHostEligibilities.DeviceNotEligible);
+
+        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(
+            manifest,
+            [unverifiedCpuBaseline, gpuRoute, automaticCpuVerified, ineligibleHost]);
+
+        // Separate rows for coreml+gpu and coreml+automatic (must not collapse).
+        CatalogMatrixRow gpuRow = Assert.Single(matrix.Rows, r => r.RequestedProvider == "coreml" && r.RequestedAcceleration == "gpu");
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, gpuRow.QualificationStatus);
+        Assert.Null(gpuRow.SpeedupVsCpuBaseline);
+
+        CatalogMatrixRow autoRow = Assert.Single(matrix.Rows, r => r.RequestedProvider == "coreml" && r.RequestedAcceleration == "automatic");
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, autoRow.QualificationStatus);
+        Assert.Contains("VerifiedAcceleration=cpu", autoRow.Notes ?? string.Empty, StringComparison.Ordinal);
+
+        CatalogMatrixRow ineligibleRow = Assert.Single(matrix.Rows, r => r.RequestedProvider == "ane");
+        Assert.Equal(CatalogQualificationStatuses.Disqualified, ineligibleRow.QualificationStatus);
+        Assert.Contains("DeviceNotEligible", ineligibleRow.Notes ?? string.Empty, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -128,8 +213,11 @@ public sealed class BackendIdentityMatrixTests
             verificationLevel: ExecutionVerificationLevels.SelectedProviderOnly,
             medianMs: 120);
 
-        string json = JsonSerializer.Serialize(report, PortableBenchmarkJson.Options)
-            .Replace("\"backendId\": \"onnx\",", string.Empty, StringComparison.Ordinal);
+        JsonObject root = JsonNode.Parse(JsonSerializer.Serialize(report, PortableBenchmarkJson.Options))!.AsObject();
+        JsonObject hardwareRuntime = root["hardwareRuntime"]!.AsObject();
+        Assert.True(hardwareRuntime.Remove("backendId"));
+        string json = root.ToJsonString(PortableBenchmarkJson.Options);
+        Assert.DoesNotContain("\"backendId\"", json, StringComparison.OrdinalIgnoreCase);
 
         PortableBenchmarkReport? deserialized = JsonSerializer.Deserialize<PortableBenchmarkReport>(json, PortableBenchmarkJson.Options);
         Assert.NotNull(deserialized);
@@ -152,7 +240,8 @@ public sealed class BackendIdentityMatrixTests
         string? verifiedAcceleration,
         string verificationLevel,
         double medianMs,
-        long? sharedUmaBytes = null) =>
+        long? sharedUmaBytes = null,
+        string hostEligibility = PortableHostEligibilities.Eligible) =>
         new()
         {
             ReportId = Guid.NewGuid(),
@@ -192,7 +281,7 @@ public sealed class BackendIdentityMatrixTests
                 VerifiedAcceleration = verifiedAcceleration,
                 ExecutionVerificationLevel = verificationLevel,
                 EvidenceClass = PortableEvidenceClasses.HardwareQualification,
-                HostEligibility = PortableHostEligibilities.Eligible,
+                HostEligibility = hostEligibility,
                 FallbackOccurred = false,
             },
             FixtureIdentity = new PortableFixtureIdentity

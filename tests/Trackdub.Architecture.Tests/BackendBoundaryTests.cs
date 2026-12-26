@@ -42,10 +42,12 @@ public sealed class BackendBoundaryTests
         string repoRoot = FindRepoRoot();
         Dictionary<string, HashSet<string>> graph = ReadAllProjectDependencies(Path.Join(repoRoot, "src"));
 
-        Assert.True(graph.ContainsKey("Trackdub.Inference.Apple"), "Expected src/Trackdub.Inference.Apple/Trackdub.Inference.Apple.csproj.");
+        bool hasAppleProject = graph.TryGetValue("Trackdub.Inference.Apple", out HashSet<string>? appleDependencies);
+        Assert.True(hasAppleProject, "Expected src/Trackdub.Inference.Apple/Trackdub.Inference.Apple.csproj.");
+        Assert.NotNull(appleDependencies);
         Assert.Equal(
             ["Trackdub.Contracts", "Trackdub.Domain", "Trackdub.Inference"],
-            graph["Trackdub.Inference.Apple"].OrderBy(x => x, StringComparer.Ordinal).ToArray());
+            appleDependencies.OrderBy(x => x, StringComparer.Ordinal).ToArray());
 
         HashSet<string> closure = CollectTransitiveDependencies(graph, "Trackdub.Inference.Apple");
         Assert.DoesNotContain("Trackdub.Inference.Onnx", closure);
@@ -136,16 +138,15 @@ public sealed class BackendBoundaryTests
         string workersAppleDir = Path.Join(repoRoot, "workers", "apple");
         if (Directory.Exists(workersAppleDir))
         {
-            foreach (string file in Directory.EnumerateFiles(workersAppleDir, "*.*", SearchOption.AllDirectories))
+            foreach (string file in Directory.EnumerateFiles(workersAppleDir, "*.*", SearchOption.AllDirectories)
+                         .Where(f =>
+                             f.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ||
+                             f.EndsWith(".swift", StringComparison.OrdinalIgnoreCase) ||
+                             f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase)))
             {
-                if (file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase) ||
-                    file.EndsWith(".swift", StringComparison.OrdinalIgnoreCase) ||
-                    file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-                {
-                    string text = File.ReadAllText(file);
-                    Assert.DoesNotContain("Trackdub.Inference.Onnx", text, StringComparison.Ordinal);
-                    Assert.DoesNotContain("Trackdub.InferenceWorker", text, StringComparison.Ordinal);
-                }
+                string text = File.ReadAllText(file);
+                Assert.DoesNotContain("Trackdub.Inference.Onnx", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("Trackdub.InferenceWorker", text, StringComparison.Ordinal);
             }
         }
     }
@@ -185,6 +186,7 @@ public sealed class BackendBoundaryTests
     {
         string repoRoot = FindRepoRoot();
         Dictionary<string, HashSet<string>> graph = ReadAllProjectDependencies(Path.Join(repoRoot, "src"));
+        Assert.True(graph.ContainsKey(hostProject), $"Expected project '{hostProject}' in src graph.");
         HashSet<string> closure = CollectTransitiveDependencies(graph, hostProject);
         Assert.DoesNotContain("Trackdub.Inference.Apple", closure);
     }
@@ -197,6 +199,8 @@ public sealed class BackendBoundaryTests
         string lockPath = Path.Join(repoRoot, "src", "Trackdub.Inference.Apple", "packages.lock.json");
 
         XDocument csproj = XDocument.Load(csprojPath);
+        string? targetFramework = csproj.Descendants("TargetFramework").FirstOrDefault()?.Value?.Trim();
+        Assert.False(string.IsNullOrWhiteSpace(targetFramework), "Expected <TargetFramework> in Trackdub.Inference.Apple.csproj.");
         string ridsText = csproj.Descendants("RuntimeIdentifiers").FirstOrDefault()?.Value ?? string.Empty;
         HashSet<string> declaredRids = ridsText
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -219,8 +223,8 @@ public sealed class BackendBoundaryTests
         foreach (string rid in RequiredPortableRids)
         {
             Assert.True(
-                dependencies.TryGetProperty($"net11.0/{rid}", out _),
-                $"Expected packages.lock.json RID target 'net11.0/{rid}'.");
+                dependencies.TryGetProperty($"{targetFramework}/{rid}", out _),
+                $"Expected packages.lock.json RID target '{targetFramework}/{rid}'.");
         }
     }
 
@@ -236,15 +240,12 @@ public sealed class BackendBoundaryTests
         {
             string name = Path.GetFileNameWithoutExtension(csproj);
             XDocument doc = XDocument.Load(csproj);
-            var deps = new HashSet<string>(StringComparer.Ordinal);
-            foreach (XElement reference in doc.Descendants("ProjectReference"))
-            {
-                string? include = reference.Attribute("Include")?.Value;
-                if (!string.IsNullOrWhiteSpace(include))
-                {
-                    deps.Add(Path.GetFileNameWithoutExtension(include.Replace('\\', '/')));
-                }
-            }
+            var deps = new HashSet<string>(
+                doc.Descendants("ProjectReference")
+                    .Select(reference => reference.Attribute("Include")?.Value)
+                    .Where(include => !string.IsNullOrWhiteSpace(include))
+                    .Select(include => Path.GetFileNameWithoutExtension(include!.Replace('\\', '/'))),
+                StringComparer.Ordinal);
 
             graph[name] = deps;
         }

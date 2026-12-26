@@ -121,8 +121,17 @@ public sealed class AppleBackendIdentityTests
             ExecutionVerificationLevel: RuntimeExecutionVerificationLevels.AssetMetadataOnly);
 
         Assert.NotEqual(legacy.ToStableString(), nativeAsset.ToStableString());
-        Assert.StartsWith("apple-native|os-asset|CoreMl|", nativeAsset.ToStableString(), StringComparison.Ordinal);
-        Assert.Contains("|speech-3100.53002.200000|unverified|AssetMetadataOnly", nativeAsset.ToStableString(), StringComparison.Ordinal);
+        Assert.StartsWith("apple-native|os-asset|CoreMl|unverified|AssetMetadataOnly|", nativeAsset.ToStableString(), StringComparison.Ordinal);
+        Assert.EndsWith("|speech-3100.53002.200000", nativeAsset.EnvironmentFingerprint, StringComparison.Ordinal);
+
+        var nativeVerifiedGpu = nativeAsset with
+        {
+            VerifiedAcceleration = RuntimeAccelerationKind.Gpu,
+            ExecutionVerificationLevel = RuntimeExecutionVerificationLevels.RuntimeAttested,
+        };
+        Assert.Equal(nativeAsset.EnvironmentFingerprint, nativeVerifiedGpu.EnvironmentFingerprint);
+        Assert.NotEqual(nativeAsset.EntryId, nativeVerifiedGpu.EntryId);
+        Assert.NotEqual(nativeAsset.ToStableString(), nativeVerifiedGpu.ToStableString());
     }
 
     [Fact]
