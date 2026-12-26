@@ -145,13 +145,9 @@ public static class DiarizationErrorRate
         foreach ((double dur, int[] activeRef, int[] activeHyp) in intervalPairs)
         {
             minOverlapSum += dur * Math.Min(activeRef.Length, activeHyp.Length);
-            foreach (int mappedHyp in activeRef.Select(r => mapping[r]))
-            {
-                if (mappedHyp >= 0 && activeHyp.Contains(mappedHyp))
-                {
-                    matchedCorrect += dur;
-                }
-            }
+            matchedCorrect += dur * activeRef
+                .Select(r => mapping[r])
+                .Count(mappedHyp => mappedHyp >= 0 && activeHyp.Contains(mappedHyp));
         }
 
         double confusion = Math.Max(0.0, minOverlapSum - matchedCorrect);
