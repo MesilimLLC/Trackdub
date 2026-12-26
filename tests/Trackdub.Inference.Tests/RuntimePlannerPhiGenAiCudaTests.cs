@@ -8,14 +8,15 @@ namespace Trackdub.Inference.Tests;
 public sealed partial class RuntimePlannerTests
 {
     [Theory]
-    [InlineData("windows", true, null, ExecutionProviderKind.Cuda, "gpu-int4")]
-    [InlineData("windows", true, "gpu-int4", ExecutionProviderKind.Cuda, "gpu-int4")]
-    [InlineData("windows", false, null, ExecutionProviderKind.Cpu, "default")]
-    [InlineData("windows", true, "cpu-int4", ExecutionProviderKind.Cpu, "cpu-int4")]
-    [InlineData("linux", false, null, ExecutionProviderKind.Cuda, "default")]
+    [InlineData("windows", true, true, null, ExecutionProviderKind.Cuda, "gpu-int4", null)]
+    [InlineData("windows", true, true, "gpu-int4", ExecutionProviderKind.Cuda, "gpu-int4", null)]
+    [InlineData("windows", true, false, null, ExecutionProviderKind.Cpu, "default", RuntimePlanFallbackCode.ModelNotCached)]
+    [InlineData("windows", false, false, null, ExecutionProviderKind.Cpu, "default", RuntimePlanFallbackCode.NoCompatibleVariant)]
+    [InlineData("windows", true, true, "cpu-int4", ExecutionProviderKind.Cpu, "cpu-int4", RuntimePlanFallbackCode.NoCompatibleVariant)]
+    [InlineData("linux", true, false, null, ExecutionProviderKind.Cuda, "default", null)]
     public async Task PlanAsync_PhiGenAiOnWindowsCuda_TakesOnlyTheGpuExport(
-        string operatingSystem, bool hasGpuExport, string? pinnedVariant,
-        ExecutionProviderKind expectedProvider, string expectedVariant)
+        string operatingSystem, bool hasGpuVariant, bool hasGpuExport, string? pinnedVariant,
+        ExecutionProviderKind expectedProvider, string expectedVariant, RuntimePlanFallbackCode? expectedFallback)
     {
         const string modelId = "microsoft/Phi-4-mini-instruct-onnx";
         using var workspace = new RuntimePlannerTestWorkspace();
@@ -32,11 +33,9 @@ public sealed partial class RuntimePlannerTests
                 Aliases: ["phi-under-test"],
                 RootFolder: "phi-cuda",
                 BenchmarkEntry: "cpu/model.onnx",
-                Variants:
-                [
-                    new ManifestVariantSpec("cpu-int4", "cpu/model.onnx"),
-                    new ManifestVariantSpec("gpu-int4", "gpu/model.onnx")
-                ],
+                Variants: hasGpuVariant
+                    ? [new ManifestVariantSpec("cpu-int4", "cpu/model.onnx"), new ManifestVariantSpec("gpu-int4", "gpu/model.onnx")]
+                    : [new ManifestVariantSpec("cpu-int4", "cpu/model.onnx")],
                 SourceLanguages: ["en"]));
         string root = workspace.CreateCacheRoot(modelId);
         workspace.WriteCacheFile(root, "cpu/model.onnx");
@@ -63,5 +62,14 @@ public sealed partial class RuntimePlannerTests
         Assert.Equal(StageRuntimePlanStatus.Ready, plan.Status);
         Assert.Equal(expectedProvider, plan.ExecutionProvider);
         Assert.Equal(expectedVariant, plan.Variant);
+        if (expectedFallback is null)
+        {
+            Assert.DoesNotContain("gpu-int4", plan.Fallback?.Detail ?? string.Empty);
+        }
+        else
+        {
+            Assert.Equal(expectedFallback, plan.Fallback?.Code);
+            Assert.Contains("gpu-int4", plan.Fallback!.Detail);
+        }
     }
 }
