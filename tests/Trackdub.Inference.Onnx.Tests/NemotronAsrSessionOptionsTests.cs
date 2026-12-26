@@ -21,6 +21,15 @@ public sealed class NemotronAsrSessionOptionsTests
 
         Assert.Equal("0", options.Encoder["enable_cuda_graph"]);
         Assert.Equal("0", options.Decoder["enable_cuda_graph"]);
+        Assert.Equal(
+            "encoder_outputs:1x1024x1,targets:1x1,target_length:1,input_states_1:2x1x640,input_states_2:2x1x640",
+            options.Decoder["trt_profile_max_shapes"]);
+        Assert.Equal(
+            options.Decoder["trt_profile_max_shapes"],
+            options.Decoder["trt_profile_min_shapes"]);
+        Assert.Equal(
+            options.Decoder["trt_profile_max_shapes"],
+            options.Decoder["trt_profile_opt_shapes"]);
     }
 
     [Fact]

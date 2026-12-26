@@ -44,31 +44,31 @@ internal sealed partial class InferenceSessionPool
 
     internal static long DetectMaxAcceleratorVramMb()
     {
-#if WINDOWS
-        if (!OperatingSystem.IsWindows())
-            return 0;
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                return AcceleratorVramProbe.QueryMaxDedicatedVramMb();
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
+        }
 
-        try
+        if (OperatingSystem.IsLinux())
         {
-            return AcceleratorVramProbe.QueryMaxDedicatedVramMb();
+            try
+            {
+                return AcceleratorVramProbe.QueryLinuxMaxDedicatedVramMb();
+            }
+            catch (Exception)
+            {
+                return 0;
+            }
         }
-        catch
-        {
-            return 0;
-        }
-#else
-        if (!OperatingSystem.IsLinux())
-            return 0;
 
-        try
-        {
-            return AcceleratorVramProbe.QueryLinuxMaxDedicatedVramMb();
-        }
-        catch
-        {
-            return 0;
-        }
-#endif
+        return 0;
     }
 
     private static long ResolveDefaultMemoryBudgetMb()
@@ -77,7 +77,7 @@ internal sealed partial class InferenceSessionPool
         {
             return ScaleAcceleratorBudgetMb(DetectMaxAcceleratorVramMb());
         }
-        catch
+        catch (Exception)
         {
             return AcceleratorBudgetFloorMb;
         }
@@ -108,7 +108,7 @@ internal sealed partial class InferenceSessionPool
             long totalRamMb = (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024));
             return ScaleHostMemoryBudgetMb(totalRamMb);
         }
-        catch
+        catch (Exception)
         {
             return HostMemoryBudgetFloorMb;
         }
