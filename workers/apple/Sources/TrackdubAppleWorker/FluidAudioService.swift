@@ -1,6 +1,6 @@
 import Foundation
 #if canImport(CoreML)
-import CoreML
+@preconcurrency import CoreML
 #endif
 #if canImport(CryptoKit)
 import CryptoKit
@@ -153,10 +153,8 @@ actor FluidAudioService {
         let validationError = validateModelSet(bundles: bundles, modelsDir: modelsDir)
         let isInstalled = validationError == nil
         let installStatus = bundles.isEmpty ? "not_installed" : (isInstalled ? "installed" : "incomplete")
-        let config = makeModelConfiguration(requestedAcceleration: requestedAccel)
         let accel = await inspectCompilePlanCached(
             bundlePaths: bundlePaths,
-            configuration: config,
             requestedAcceleration: requestedAccel
         )
         let metadata = FluidAudioModelMetadata(
@@ -247,18 +245,19 @@ actor FluidAudioService {
 
         let preExistingBundles = findModelBundlePaths(in: modelsDir)
         let cacheHit = !preExistingBundles.isEmpty
-        let config = makeModelConfiguration(requestedAcceleration: requestedAccel)
         do {
             try FileManager.default.createDirectory(at: modelsDir, withIntermediateDirectories: true)
             let diarizerDir = modelsDir.appendingPathComponent("diarizer", isDirectory: true)
             let start = Date()
-            let models = try await DiarizerModels.download(to: diarizerDir, configuration: config)
+            let models = try await DiarizerModels.download(
+                to: diarizerDir,
+                configuration: Self.makeModelConfiguration(requestedAcceleration: requestedAccel)
+            )
             let downloadMs = Date().timeIntervalSince(start) * 1000.0
             let bundlePaths = findModelBundlePaths(in: modelsDir)
             let bundles = bundlePaths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
             let accel = await inspectCompilePlanCached(
                 bundlePaths: bundlePaths,
-                configuration: config,
                 requestedAcceleration: requestedAccel
             )
             let metadata = FluidAudioModelMetadata(
@@ -408,10 +407,9 @@ actor FluidAudioService {
             )
         }
 
-        let config = makeModelConfiguration(requestedAcceleration: requestedAccel)
+        let config = Self.makeModelConfiguration(requestedAcceleration: requestedAccel)
         let accel = await inspectCompilePlanCached(
             bundlePaths: bundlePaths,
-            configuration: config,
             requestedAcceleration: requestedAccel
         )
         do {
@@ -539,7 +537,7 @@ actor FluidAudioService {
     }
 
     #if canImport(FluidAudio) && canImport(CoreML)
-    private func makeModelConfiguration(requestedAcceleration: String) -> MLModelConfiguration {
+    private static func makeModelConfiguration(requestedAcceleration: String) -> MLModelConfiguration {
         let config = MLModelConfiguration()
         switch requestedAcceleration.lowercased() {
         case "ane", "npu":
@@ -573,7 +571,6 @@ actor FluidAudioService {
 
     private func inspectCompilePlanCached(
         bundlePaths: [String],
-        configuration: MLModelConfiguration,
         requestedAcceleration: String
     ) async -> WorkerAccelerationEvidence {
         let cacheKey = "\(requestedAcceleration.lowercased())|\(bundlePaths.joined(separator: ";"))"
@@ -582,7 +579,6 @@ actor FluidAudioService {
         }
         let result = await inspectCompilePlan(
             bundlePaths: bundlePaths,
-            configuration: configuration,
             requestedAcceleration: requestedAcceleration
         )
         if !bundlePaths.isEmpty {
@@ -593,7 +589,6 @@ actor FluidAudioService {
 
     private func inspectCompilePlan(
         bundlePaths: [String],
-        configuration: MLModelConfiguration,
         requestedAcceleration: String
     ) async -> WorkerAccelerationEvidence {
         guard !bundlePaths.isEmpty else {
@@ -612,7 +607,8 @@ actor FluidAudioService {
             var hasCpu = false
             for path in bundlePaths {
                 let url = URL(fileURLWithPath: path, isDirectory: true)
-                if let plan = try? await MLComputePlan.load(contentsOf: url, configuration: configuration) {
+                let loopConfig = Self.makeModelConfiguration(requestedAcceleration: requestedAcceleration)
+                if let plan = try? await MLComputePlan.load(contentsOf: url, configuration: loopConfig) {
                     if case .program(let program) = plan.modelStructure {
                         for fn in program.functions.values {
                             for op in fn.block.operations {
