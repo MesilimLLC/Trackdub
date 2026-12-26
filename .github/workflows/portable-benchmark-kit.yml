@@ -89,6 +89,11 @@ jobs:
         run: |
           ./scripts/benchmark-kit/build-portable-kit.ps1 -Runtime "${{ matrix.rid }}" -Version "${{ steps.ver.outputs.version }}"
 
+      - name: Install eSpeak-NG for Kokoro macOS bundle
+        if: runner.os == 'macOS'
+        shell: bash
+        run: brew install espeak-ng
+
       - name: Build Linux/macOS kit
         if: runner.os == 'Linux' || runner.os == 'macOS'
         shell: bash

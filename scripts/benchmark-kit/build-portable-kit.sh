@@ -107,6 +107,101 @@ publish_kit() {
     rm -f "$out_dir"/*providers_cuda* "$out_dir"/*providers_tensorrt* "$out_dir"/*genai-cuda* \
           "$out_dir"/*.lib "$out_dir"/*.so \
           "$out_dir/onnxruntime.dll" "$out_dir/onnxruntime-genai.dll" "$out_dir/onnxruntime_providers_shared.dll"
+
+    # Stage self-contained espeak-ng runtime for Kokoro TTS on macOS (zero Homebrew path dependency at runtime).
+    local espeak_dest="$out_dir/runtimes/${rid}/native/espeak-ng"
+    if [[ -n "${ESPEAK_NG_BUNDLE_DIR:-}" && -d "${ESPEAK_NG_BUNDLE_DIR}" ]]; then
+      mkdir -p "$espeak_dest"
+      cp -R "${ESPEAK_NG_BUNDLE_DIR}/." "$espeak_dest/"
+      chmod +x "$espeak_dest/espeak-ng" 2>/dev/null || true
+    elif [[ "$(uname -s)" == "Darwin" ]] && { { [[ "$rid" == "osx-arm64" && "$(uname -m)" == "arm64" ]]; } || { [[ "$rid" == "osx-x64" && "$(uname -m)" == "x86_64" ]]; }; } && command -v espeak-ng >/dev/null 2>&1; then
+      local espeak_bin espeak_prefix espeak_data=""
+      espeak_bin="$(command -v espeak-ng)"
+      if command -v brew >/dev/null 2>&1 && brew --prefix espeak-ng >/dev/null 2>&1; then
+        espeak_prefix="$(brew --prefix espeak-ng)"
+      else
+        espeak_prefix="$(cd "$(dirname "$espeak_bin")/.." && pwd)"
+      fi
+      if [[ -d "$espeak_prefix/share/espeak-ng-data" ]]; then
+        espeak_data="$espeak_prefix/share/espeak-ng-data"
+      elif [[ -d "$espeak_prefix/espeak-ng-data" ]]; then
+        espeak_data="$espeak_prefix/espeak-ng-data"
+      fi
+      if [[ -z "$espeak_data" ]]; then
+        echo "ERROR: espeak-ng binary found at '$espeak_bin' but espeak-ng-data was not found under '$espeak_prefix'." >&2
+        exit 1
+      fi
+      mkdir -p "$espeak_dest"
+      cp "$espeak_bin" "$espeak_dest/espeak-ng"
+      chmod 755 "$espeak_dest/espeak-ng"
+      cp -R "$espeak_data" "$espeak_dest/espeak-ng-data"
+      if [[ -d "$espeak_prefix/lib" ]]; then
+        for dylib in "$espeak_prefix/lib"/libespeak-ng*.dylib; do
+          [[ -f "$dylib" ]] || continue
+          local dname
+          dname="$(basename "$dylib")"
+          cp -L "$dylib" "$espeak_dest/$dname"
+          chmod 755 "$espeak_dest/$dname"
+          if command -v install_name_tool >/dev/null 2>&1; then
+            install_name_tool -id "@loader_path/$dname" "$espeak_dest/$dname"
+            install_name_tool -change "$dylib" "@loader_path/$dname" "$espeak_dest/espeak-ng"
+            local real_dylib
+            real_dylib="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$dylib" 2>/dev/null || true)"
+            if [[ -n "$real_dylib" && "$real_dylib" != "$dylib" ]]; then
+              install_name_tool -change "$real_dylib" "@loader_path/$dname" "$espeak_dest/espeak-ng"
+            fi
+          fi
+        done
+      fi
+      if command -v otool >/dev/null 2>&1 && command -v install_name_tool >/dev/null 2>&1; then
+        # Fixed-point relocation pass: inspect espeak-ng and every copied dylib so
+        # transitive Homebrew dependencies (e.g., pcaudiolib) are copied and rewritten.
+        local copied_new=1
+        while [[ "$copied_new" -eq 1 ]]; do
+          copied_new=0
+          local macho_files=("$espeak_dest/espeak-ng")
+          for dylib in "$espeak_dest"/*.dylib; do
+            [[ -f "$dylib" ]] && macho_files+=("$dylib")
+          done
+          for macho in "${macho_files[@]}"; do
+            while IFS= read -r dep; do
+              [[ -n "$dep" ]] || continue
+              if [[ "$dep" == *"/opt/homebrew/"* || "$dep" == *"/usr/local/opt/"* || "$dep" == *"/usr/local/Cellar/"* ]]; then
+                local dep_name
+                dep_name="$(basename "$dep")"
+                if [[ -f "$dep" && ! -f "$espeak_dest/$dep_name" ]]; then
+                  cp -L "$dep" "$espeak_dest/$dep_name"
+                  chmod 755 "$espeak_dest/$dep_name"
+                  install_name_tool -id "@loader_path/$dep_name" "$espeak_dest/$dep_name"
+                  copied_new=1
+                fi
+                if [[ -f "$espeak_dest/$dep_name" ]]; then
+                  install_name_tool -change "$dep" "@loader_path/$dep_name" "$macho"
+                  local real_dep
+                  real_dep="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$dep" 2>/dev/null || true)"
+                  if [[ -n "$real_dep" && "$real_dep" != "$dep" ]]; then
+                    install_name_tool -change "$real_dep" "@loader_path/$dep_name" "$macho"
+                  fi
+                fi
+              fi
+            done < <(otool -L "$macho" | awk 'NR>1 {print $1}')
+          done
+        done
+      fi
+      if command -v codesign >/dev/null 2>&1; then
+        # Ad-hoc re-sign after install_name_tool modifies Mach-O load commands;
+        # Apple Silicon terminates unsigned or invalidated binaries with SIGKILL.
+        for dylib in "$espeak_dest"/*.dylib; do
+          [[ -f "$dylib" ]] && codesign --force --sign - "$dylib"
+        done
+        codesign --force --sign - "$espeak_dest/espeak-ng"
+      fi
+      if [[ "$(uname -s)" == "Darwin" ]]; then
+        ESPEAK_DATA_PATH="$espeak_dest/espeak-ng-data" "$espeak_dest/espeak-ng" --version >/dev/null
+      fi
+    else
+      echo "Note: skipping host espeak-ng auto-discovery when cross-building ${rid} on $(uname -s)/$(uname -m); set ESPEAK_NG_BUNDLE_DIR to bundle a target-compatible macOS espeak-ng."
+    fi
   elif [[ "$rid" == win-* ]]; then
     local genai_lib="$NUGET_ROOT/microsoft.ml.onnxruntimegenai/${GENAI_VERSION}/runtimes/${rid}/native/onnxruntime-genai.dll"
     local ort_lib="$NUGET_ROOT/microsoft.ml.onnxruntime/${ORT_VERSION}/runtimes/${rid}/native/onnxruntime.dll"

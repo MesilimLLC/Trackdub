@@ -21,12 +21,27 @@ internal sealed class QwenAudioFeatureExtractor
     private readonly float[,] melFilters = QwenMelSpectrogramMath.BuildMelFilterBank(SampleRate, FftSize, MelBins);
 
     /// <summary>Extracts the normalized log-mel spectrogram, padding or trimming audio to 30 seconds.</summary>
-    public DenseTensor<float> Extract(ReadOnlySpan<float> inputSamples)
+    public DenseTensor<float> Extract(ReadOnlySpan<float> inputSamples) =>
+        ExtractWithMask(inputSamples).MelFeatures;
+
+    /// <summary>
+    /// Extracts the normalized log-mel spectrogram padded/trimmed to 30 seconds along with its
+    /// frame-level <c>feature_attention_mask</c> (<c>1</c> for valid frames, <c>0</c> for padded tail).
+    /// </summary>
+    public (DenseTensor<float> MelFeatures, DenseTensor<long> FeatureAttentionMask, int ValidFrames) ExtractWithMask(
+        ReadOnlySpan<float> inputSamples)
     {
         float[]? rentedPaddedOrTrimmed = null;
         float[]? rentedPaddedForStft = null;
         try
         {
+            int effectiveSamples = Math.Min(inputSamples.Length, MaxSamples);
+            int validFrames = Math.Clamp(1 + (effectiveSamples / HopLength), 1, MaxFrames);
+            if (inputSamples.Length == 0)
+            {
+                validFrames = 1;
+            }
+
             ReadOnlySpan<float> paddedOrTrimmed = PadOrTrim(inputSamples, MaxSamples, out rentedPaddedOrTrimmed);
             ReadOnlySpan<float> paddedForStft = QwenMelSpectrogramMath.ReflectPad(
                 paddedOrTrimmed, FftSize / 2, out rentedPaddedForStft);
@@ -47,7 +62,16 @@ internal sealed class QwenAudioFeatureExtractor
                 }
             }
 
-            return new DenseTensor<float>(data, [1, MelBins, MaxFrames]);
+            var maskData = new long[MaxFrames];
+            for (int frameIndex = 0; frameIndex < validFrames; frameIndex++)
+            {
+                maskData[frameIndex] = 1L;
+            }
+
+            return (
+                new DenseTensor<float>(data, [1, MelBins, MaxFrames]),
+                new DenseTensor<long>(maskData, [1, MaxFrames]),
+                validFrames);
         }
         finally
         {
