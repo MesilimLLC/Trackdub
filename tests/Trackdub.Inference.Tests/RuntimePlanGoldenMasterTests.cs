@@ -59,14 +59,14 @@ public sealed class RuntimePlanGoldenMasterTests
     {
         string root = FixtureRoot();
         Assert.Equal(
-            Normalize(await PlanningGoldenHarness.CaptureTranslationRoutesAsync(RepoRoot())),
-            Normalize(File.ReadAllText(Path.Join(root, "translation-routes.json"))));
+            Normalize(File.ReadAllText(Path.Join(root, "translation-routes.json"))),
+            Normalize(await PlanningGoldenHarness.CaptureTranslationRoutesAsync(RepoRoot())));
         Assert.Equal(
-            Normalize(await PlanningGoldenHarness.CaptureTextRefinementAsync()),
-            Normalize(File.ReadAllText(Path.Join(root, "text-refinement.json"))));
+            Normalize(File.ReadAllText(Path.Join(root, "text-refinement.json"))),
+            Normalize(await PlanningGoldenHarness.CaptureTextRefinementAsync()));
         Assert.Equal(
-            Normalize(PlanningGoldenHarness.CaptureSmokeVerdictKeys()),
-            Normalize(File.ReadAllText(Path.Join(root, "smoke-verdict-keys.json"))));
+            Normalize(File.ReadAllText(Path.Join(root, "smoke-verdict-keys.json"))),
+            Normalize(PlanningGoldenHarness.CaptureSmokeVerdictKeys()));
     }
 
     [Fact]
@@ -167,6 +167,8 @@ public sealed class RuntimePlanGoldenMasterTests
             AssertInvalidGoldenPath(tempRoot, "cache", "../outside.onnx");
             AssertInvalidGoldenPath(tempRoot, "cache", Path.GetFullPath("outside.onnx"));
             AssertInvalidGoldenPath(tempRoot, Path.GetFullPath("outside"), "model.onnx");
+            AssertInvalidGoldenPath(tempRoot, "cache", "model.onnx", "/../../../golden-outside");
+            AssertInvalidGoldenPath(tempRoot, "cache", "model.onnx", "..\\..\\golden-outside");
         }
         finally
         {
@@ -191,7 +193,7 @@ public sealed class RuntimePlanGoldenMasterTests
             type => type.Namespace == "Trackdub.PlanningGolden");
     }
 
-    private static void AssertInvalidGoldenPath(string tempRoot, string cacheRoot, string file)
+    private static void AssertInvalidGoldenPath(string tempRoot, string cacheRoot, string file, string? cacheScenario = null)
     {
         var cases = new GoldenCaseSet
         {
@@ -209,6 +211,21 @@ public sealed class RuntimePlanGoldenMasterTests
                 },
             ],
         };
+        if (cacheScenario is not null)
+        {
+            cases.Cases.Add(new GoldenCase
+            {
+                Id = "case-0001",
+                ModelId = "model",
+                ModelAlias = "model-alias",
+                Stage = RuntimeStage.Asr,
+                OperatingSystem = "windows",
+                Architecture = "x64",
+                CacheScenario = cacheScenario,
+                ProviderAvailability = "all",
+            });
+        }
+
         string path = Path.Join(tempRoot, $"{Guid.NewGuid():N}.json");
         File.WriteAllText(path, PlanningGoldenHarness.CanonicalJson(cases));
         Assert.Throws<InvalidOperationException>(() => PlanningGoldenHarness.LoadCases(path));

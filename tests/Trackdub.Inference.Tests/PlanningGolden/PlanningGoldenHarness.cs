@@ -50,6 +50,14 @@ internal static class PlanningGoldenHarness
             }
         }
 
+        foreach (GoldenCase testCase in cases.Cases)
+        {
+            if (!IsSupportedCacheScenario(testCase.CacheScenario))
+            {
+                throw new InvalidOperationException($"Unsupported golden cache scenario '{testCase.CacheScenario}'.");
+            }
+        }
+
         return cases;
     }
 
@@ -614,6 +622,9 @@ internal static class PlanningGoldenHarness
         yield return ("windows", "x64", 12_227, 32_768);
         yield return ("macos", "arm64", 0, 16_384);
     }
+
+    private static bool IsSupportedCacheScenario(string scenario) =>
+        scenario is "cached" or "not-cached" or "cached-cpu-only" or "partial-gpu-missing";
 
     private static GoldenScenario[] MainScenarios() =>
     [

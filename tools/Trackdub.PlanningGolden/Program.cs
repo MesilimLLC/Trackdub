@@ -109,6 +109,28 @@ internal static class Program
 
         string fixtureDirectory = Path.GetDirectoryName(outputPath)
             ?? throw new InvalidOperationException("The output path must have a parent directory.");
+        StringComparer pathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var generatedPaths = new HashSet<string>(pathComparer)
+        {
+            outputPath,
+            Path.Join(fixtureDirectory, "translation-routes.json"),
+            Path.Join(fixtureDirectory, "text-refinement.json"),
+            Path.Join(fixtureDirectory, "smoke-verdict-keys.json"),
+            Path.Join(fixtureDirectory, "worker-handshake.json"),
+            Path.Join(fixtureDirectory, "public-api.txt"),
+            Path.Join(fixtureDirectory, "baseline-metadata.json"),
+            Path.Join(fixtureDirectory, "SHA256SUMS.txt"),
+        };
+        if (testReport is not null)
+        {
+            generatedPaths.Add(Path.Join(fixtureDirectory, "full-pre-refactor-test-report.txt"));
+        }
+
+        if (generatedPaths.Contains(casesPath))
+        {
+            throw new ArgumentException($"--cases path '{casesPath}' must not alias a generated output path.");
+        }
+
         Directory.CreateDirectory(fixtureDirectory);
 
         BundledModelManifestRegistry registry = PlanningGoldenHarness.LoadRegistry(repoRoot);
@@ -224,10 +246,10 @@ internal static class Program
 
     private static async Task<string> CreateMetadataAsync(string repoRoot, bool hasTestReport)
     {
-        string baseSha = await RunProcessAsync("git", "rev-parse HEAD", repoRoot).ConfigureAwait(false);
-        string branch = await RunProcessAsync("git", "branch --show-current", repoRoot).ConfigureAwait(false);
-        string dotnetSdk = await RunProcessAsync("dotnet", "--version", repoRoot).ConfigureAwait(false);
-        string lockFiles = await RunProcessAsync("git", "ls-files **/packages.lock.json", repoRoot).ConfigureAwait(false);
+        string baseSha = await RunProcessAsync("git", repoRoot, "rev-parse", "HEAD").ConfigureAwait(false);
+        string branch = await RunProcessAsync("git", repoRoot, "branch", "--show-current").ConfigureAwait(false);
+        string dotnetSdk = await RunProcessAsync("dotnet", repoRoot, "--version").ConfigureAwait(false);
+        string lockFiles = await RunProcessAsync("git", repoRoot, "ls-files", "**/packages.lock.json").ConfigureAwait(false);
         var locks = new List<object>();
         foreach (string relativePath in lockFiles.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -268,7 +290,7 @@ internal static class Program
             System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(contents))).ToLowerInvariant();
     }
 
-    private static async Task<string> RunProcessAsync(string fileName, string arguments, string workingDirectory)
+    private static async Task<string> RunProcessAsync(string fileName, string workingDirectory, params string[] arguments)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -278,7 +300,7 @@ internal static class Program
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (string argument in arguments.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (string argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
         }
@@ -291,7 +313,7 @@ internal static class Program
         await Task.WhenAll(standardOutput, standardError).ConfigureAwait(false);
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException($"'{fileName} {arguments}' failed: {standardError.Result}");
+            throw new InvalidOperationException($"'{fileName} {string.Join(" ", arguments)}' failed: {standardError.Result}");
         }
 
         return standardOutput.Result.Trim();
