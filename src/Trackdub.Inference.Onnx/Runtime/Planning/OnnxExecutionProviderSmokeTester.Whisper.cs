@@ -29,6 +29,17 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     {
         string encoderModelPath = request.EntryPath;
         ExecutionProviderKind provider = request.ExecutionProvider;
+        if (provider is ExecutionProviderKind.CoreMl
+            && ExecutionProviders.Mac.CoreMlExecutionProviderOptions.IsWhisperDefaultCoreMlUnsafe())
+        {
+            if (request.RequirePreferredExecutionProvider)
+            {
+                throw new NotSupportedException(
+                    ExecutionProviders.Mac.CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage);
+            }
+
+            provider = ExecutionProviderKind.Cpu;
+        }
         string decoderModelPath = ResolveWhisperDecoderPath(encoderModelPath);
         string? onnxDirectory = Path.GetDirectoryName(encoderModelPath);
         string modelRootPath = Path.GetDirectoryName(onnxDirectory ?? string.Empty)
