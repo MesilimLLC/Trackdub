@@ -4,6 +4,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Domain.Translation;
 using Trackdub.Inference.Onnx.Phi;
+using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Worker;
@@ -108,6 +109,16 @@ public sealed class NonEvictingWarmupWorkerTests
         Assert.False(result.NotAttempted);
     }
 
+    [Fact]
+    public void Worker_error_response_maps_external_memory_admission_exception_flag()
+    {
+        InferenceWorkerException admission = MapWorkerError(new ExternalMemoryAdmissionException("CUDA admission budget exceeded."));
+        Assert.True(admission.IsExternalMemoryAdmissionFailure);
+
+        InferenceWorkerException other = MapWorkerError(new InvalidOperationException("Other failure."));
+        Assert.False(other.IsExternalMemoryAdmissionFailure);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -115,10 +126,7 @@ public sealed class NonEvictingWarmupWorkerTests
     {
         var worker = new FakeWorkerClient(new WorkerTranslationResult([], null))
         {
-            TranslationFailure = new InferenceWorkerException("CUDA admission budget exceeded.")
-            {
-                IsExternalMemoryAdmissionFailure = true,
-            },
+            TranslationFailure = MapWorkerError(new ExternalMemoryAdmissionException("CUDA admission budget exceeded.")),
         };
         StageRuntimePlan cudaPlan = QwenCudaPlan() with
         {
@@ -181,6 +189,94 @@ public sealed class NonEvictingWarmupWorkerTests
         Assert.NotEqual(original.Sha256, resolved.ModelProvenance.Sha256);
         Assert.Contains(cpuPath, resolved.ModelProvenance.FileHashes.Keys);
         Assert.DoesNotContain(gpuPath, resolved.ModelProvenance.FileHashes.Keys);
+    }
+
+    [Fact]
+    public async Task Cuda_smoke_routes_by_stage_and_engine_family_and_skips_text_refinement_phi()
+    {
+        Assert.True(OnnxExecutionProviderDiscovery.SupportsWorkerCuda(RuntimeStage.Translation, PhiGenAiTranslationEngine.EngineFamilyName));
+        Assert.False(OnnxExecutionProviderDiscovery.SupportsWorkerCuda(RuntimeStage.TextRefinement, PhiGenAiTranslationEngine.EngineFamilyName));
+
+        var worker = new FakeWorkerClient(new WorkerTranslationResult([], null));
+        var tester = new OnnxExecutionProviderSmokeTester(worker);
+        var request = new ExecutionProviderSmokeTestRequest(
+            RuntimeStage.TextRefinement,
+            "microsoft/Phi-4-mini-instruct-onnx",
+            "phi-4-mini-genai",
+            PhiGenAiTranslationEngine.EngineFamilyName,
+            "gpu-int4",
+            ExecutionProviderKind.Cuda,
+            "/models/phi",
+            "/models/phi/gpu-int4/genai_config.json");
+
+        ExecutionProviderSmokeTestResult result = await tester.SmokeTestAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.False(result.Passed);
+        Assert.DoesNotContain("Inference worker smoke failed:", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Phi_worker_stream_honors_cancellation_between_segments_and_preserves_order()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        TranslatedTextSegment first = new(0, 0, 1, "Bonjour.");
+        TranslatedTextSegment second = new(1, 1, 2, "Monde.");
+        var worker = new FakeWorkerClient(new WorkerTranslationResult([first, second], null));
+        StageRuntimePlan plan = QwenCudaPlan() with
+        {
+            ModelId = "microsoft/Phi-4-mini-instruct-onnx",
+            ModelAlias = "phi-4-mini-genai",
+            EngineFamily = PhiGenAiTranslationEngine.EngineFamilyName,
+        };
+        var engine = new PhiGenAiTranslationEngine(new RecordingPlanner(plan), new BenchmarkModelPathResolver(), workerClient: worker);
+        var request = new TranslationRequest("en", "fr", [
+            new TranslationInputSegment(0, 0, 1, "Hello."),
+            new TranslationInputSegment(1, 1, 2, "World."),
+        ]);
+
+        // Uncancelled run preserves ordering and sequential workerSequence values.
+        var all = new List<PipelineStreamItem<TranslatedTextSegment>>();
+        await foreach (var item in engine.TranslateStreamAsync(
+            request, Guid.NewGuid(), "snap-1", Guid.NewGuid(), TestContext.Current.CancellationToken))
+        {
+            all.Add(item);
+        }
+
+        Assert.Equal([0L, 1L], all.Select(i => i.Identity.Sequence).ToArray());
+        Assert.Equal(["Bonjour.", "Monde."], all.Select(i => i.Payload.Text).ToArray());
+
+        // Cancelling after the first yielded segment throws before yielding the second.
+        using var cts = new CancellationTokenSource();
+        var seen = new List<PipelineStreamItem<TranslatedTextSegment>>();
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var item in engine.TranslateStreamAsync(
+                request, Guid.NewGuid(), "snap-1", Guid.NewGuid(), cts.Token))
+            {
+                seen.Add(item);
+                cts.Cancel();
+            }
+        });
+
+        Assert.Single(seen);
+        Assert.Equal(0L, seen[0].Identity.Sequence);
+        Assert.Equal("Bonjour.", seen[0].Payload.Text);
+    }
+
+    private static InferenceWorkerException MapWorkerError(Exception exception)
+    {
+        var response = new WorkerMessage(1, InferenceWorkerProtocol.Error)
+        {
+            Error = exception.Message,
+            ErrorType = exception.GetType().Name,
+        };
+
+        return Assert.Throws<InferenceWorkerException>(() =>
+            InferenceWorkerClient.ThrowIfErrorResponse(response, TestContext.Current.CancellationToken));
     }
 
     private sealed class RecordingPlanner(StageRuntimePlan plan) : IRuntimePlanner

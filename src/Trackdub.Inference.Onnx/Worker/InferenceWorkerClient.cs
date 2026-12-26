@@ -466,18 +466,7 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             WorkerMessage response = options?.CancelGrace is { } grace
                 ? await WaitUntilStoppedAsync(running, completion.Task, grace, cancellationToken).ConfigureAwait(false)
                 : await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
-            if (response.Kind == InferenceWorkerProtocol.Error)
-            {
-                if (response.ErrorType == nameof(OperationCanceledException))
-                {
-                    throw new OperationCanceledException(response.Error, cancellationToken);
-                }
-
-                throw new InferenceWorkerException($"Inference worker failed ({response.ErrorType}): {response.Error}")
-                {
-                    IsExternalMemoryAdmissionFailure = response.ErrorType == nameof(ExternalMemoryAdmissionException),
-                };
-            }
+            ThrowIfErrorResponse(response, cancellationToken);
 
             return response;
         }
@@ -486,6 +475,24 @@ public sealed class InferenceWorkerClient : IInferenceWorkerClient, IAsyncDispos
             pending.TryRemove(id, out _);
             KillIfDrained(running);
         }
+    }
+
+    internal static void ThrowIfErrorResponse(WorkerMessage response, CancellationToken cancellationToken)
+    {
+        if (response.Kind != InferenceWorkerProtocol.Error)
+        {
+            return;
+        }
+
+        if (response.ErrorType == nameof(OperationCanceledException))
+        {
+            throw new OperationCanceledException(response.Error, cancellationToken);
+        }
+
+        throw new InferenceWorkerException($"Inference worker failed ({response.ErrorType}): {response.Error}")
+        {
+            IsExternalMemoryAdmissionFailure = response.ErrorType == nameof(ExternalMemoryAdmissionException),
+        };
     }
 
     /// <summary>

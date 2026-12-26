@@ -239,8 +239,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
             return false;
         }
 
-        return OnnxExecutionProviderDiscovery.WorkerCudaEngineFamilies
-            .Contains(request.EngineFamily, StringComparer.OrdinalIgnoreCase);
+        return OnnxExecutionProviderDiscovery.SupportsWorkerCuda(request.Stage, request.EngineFamily);
     }
 
     // Register/validate the requested EP before any probe session. When the bootstrapper
