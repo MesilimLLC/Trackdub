@@ -50,6 +50,32 @@ public sealed class FfmpegAutoDownloaderTests
     }
 
     [Fact]
+    public void GetExplicitMacOsPackages_uses_architecture_specific_pinned_martin_riedl_releases()
+    {
+        (FfmpegDownloadPackage armFfmpeg, FfmpegDownloadPackage armFfprobe) = FfmpegAutoDownloader.GetExplicitMacOsPackages(Architecture.Arm64);
+        (FfmpegDownloadPackage x64Ffmpeg, FfmpegDownloadPackage x64Ffprobe) = FfmpegAutoDownloader.GetExplicitMacOsPackages(Architecture.X64);
+
+        // evermeet.cx removed its getrelease endpoints (HTTP 410) and never shipped
+        // Apple Silicon binaries; the macOS explicit install now pins martin-riedl.de
+        // release-channel zips with vendor-published SHA-256 sidecars.
+        foreach (FfmpegDownloadPackage package in new[] { armFfmpeg, armFfprobe, x64Ffmpeg, x64Ffprobe })
+        {
+            Assert.Contains("ffmpeg.martin-riedl.de", package.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("evermeet", package.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+            Assert.NotNull(package.Sha256);
+            Assert.Equal(64, package.Sha256!.Length);
+            Assert.Contains("9.1", package.VersionTag, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.Contains("/macos/arm64/", armFfmpeg.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/macos/arm64/", armFfprobe.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/macos/amd64/", x64Ffmpeg.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/macos/amd64/", x64Ffprobe.DownloadUrl, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEqual(armFfmpeg.Sha256, x64Ffmpeg.Sha256);
+        Assert.NotEqual(armFfmpeg.VersionTag, x64Ffmpeg.VersionTag);
+    }
+
+    [Fact]
     public void TryEnsureExecutable_records_tofu_baseline_when_package_has_no_pinned_hash()
     {
         // Mirrors the real arm64/Linux packages: Sha256 is null because the source is a
