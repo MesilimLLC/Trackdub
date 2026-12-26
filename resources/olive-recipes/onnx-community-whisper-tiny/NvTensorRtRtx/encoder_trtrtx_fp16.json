@@ -51,6 +51,7 @@
                 "Pow",
                 "ReduceMean",
                 "Sqrt",
+                "Add",
                 "Div",
                 "LayerNormalization",
                 "SkipLayerNormalization",

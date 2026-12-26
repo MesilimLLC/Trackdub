@@ -658,7 +658,7 @@ function New-RecipePassPlan {
             type                  = 'OnnxFloatToFloat16'
             save_as_external_data = $false
             keep_io_types         = $true
-            op_block_list         = @('Pow', 'ReduceMean', 'Sqrt', 'Div', 'LayerNormalization', 'SkipLayerNormalization', 'SimplifiedLayerNormalization')
+            op_block_list         = @('Pow', 'ReduceMean', 'Add', 'Sqrt', 'Div', 'LayerNormalization', 'SkipLayerNormalization', 'SimplifiedLayerNormalization')
         }
     }
     elseif ($Precision -eq 'int8') {
