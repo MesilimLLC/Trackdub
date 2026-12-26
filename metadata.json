@@ -2,10 +2,12 @@
   "cli_version": "0.14.1",
   "checkpoint_id": "01MAQTW7GJHR1R8K2ZZWPVKWZF",
   "strategy": "manual-commit",
-  "checkpoints_count": 36,
+  "checkpoints_count": 40,
   "files_touched": [
     "src/Trackdub.Benchmarks/Portable/PortableAsrBenchmarkRunner.cs",
     "src/Trackdub.Benchmarks/Portable/PortableStageBenchmarkRunner.cs",
+    "src/Trackdub.Inference.Onnx/Diagnostics/OrtPartitionProfileCollector.cs",
+    "src/Trackdub.Inference.Onnx/Pool/InferenceSessionPool.Budget.cs",
     "tools/olive/Repair-Fp16LayerNormPrecision.py"
   ],
   "sessions": [
@@ -22,25 +24,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 4,
-    "cache_creation_tokens": 3368,
-    "cache_read_tokens": 548846,
-    "output_tokens": 1309,
-    "api_call_count": 1
+    "input_tokens": 42,
+    "cache_creation_tokens": 28498,
+    "cache_read_tokens": 7851645,
+    "output_tokens": 13994,
+    "api_call_count": 20
   },
   "redaction": {
-    "replacements": 2067,
+    "replacements": 2322,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 36,
+      "credential_value": 80,
       "credentialed_uri": 0,
-      "entropy": 2568,
-      "key_context": 42,
+      "entropy": 3030,
+      "key_context": 55,
       "provider_token": 0,
       "shell_stdin": 0
     }
