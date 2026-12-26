@@ -199,18 +199,31 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeout);
 
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync(CancellationToken.None);
         try
         {
-            await process.StandardInput.WriteLineAsync(requestJson.AsMemory(), timeoutCts.Token).ConfigureAwait(false);
-            await process.StandardInput.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
-            process.StandardInput.Close();
+            try
+            {
+                await process.StandardInput.WriteLineAsync(requestJson.AsMemory(), timeoutCts.Token).ConfigureAwait(false);
+                await process.StandardInput.FlushAsync(timeoutCts.Token).ConfigureAwait(false);
+                process.StandardInput.Close();
+            }
+            catch (IOException ex)
+            {
+                await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+                string brokenPipeStderr = await SafeReadStderrAsync(stderrTask).ConfigureAwait(false);
+                return CreateSyntheticError(
+                    request.Id,
+                    "worker_broken_pipe",
+                    $"Apple native worker closed stdin prematurely (exit code {process.ExitCode}): {ex.Message}",
+                    detail: string.IsNullOrWhiteSpace(brokenPipeStderr) ? null : brokenPipeStderr.Trim());
+            }
 
             Task<string?> stdoutTask = process.StandardOutput.ReadLineAsync(timeoutCts.Token).AsTask();
-            Task<string> stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
 
             string? line = await stdoutTask.ConfigureAwait(false);
             await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            string stderr = await stderrTask.ConfigureAwait(false);
+            string stderr = await SafeReadStderrAsync(stderrTask).ConfigureAwait(false);
 
             if (string.IsNullOrWhiteSpace(line))
             {
@@ -240,11 +253,13 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         catch (OperationCanceledException)
         {
             TryKill(process);
+            string timeoutStderr = await SafeReadStderrAsync(stderrTask).ConfigureAwait(false);
             return CreateSyntheticError(
                 request.Id,
                 "worker_timeout",
                 $"Apple native worker command '{request.Command}' timed out after {timeout.TotalSeconds:F0}s.",
-                retryable: true);
+                retryable: true,
+                detail: string.IsNullOrWhiteSpace(timeoutStderr) ? null : timeoutStderr.Trim());
         }
         catch (JsonException ex)
         {
@@ -253,6 +268,18 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
                 request.Id,
                 "worker_invalid_json",
                 $"Apple native worker returned invalid JSON: {ex.Message}");
+        }
+    }
+
+    private static async Task<string> SafeReadStderrAsync(Task<string> stderrTask)
+    {
+        try
+        {
+            return await stderrTask.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch
+        {
+            return string.Empty;
         }
     }
 

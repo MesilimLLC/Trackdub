@@ -248,6 +248,18 @@ actor SpeechAnalyzerService {
             let statusBefore = await AssetInventory.status(forModules: [transcriber])
             let start = Date()
             if statusBefore != .installed {
+                if let maxCacheGb = request.maxCacheGb {
+                    let capBytes = maxCacheGb > 0 ? UInt64(maxCacheGb * 1024.0 * 1024.0 * 1024.0) : 0
+                    let currentAssetsBytes = totalSpeechAssetsSizeBytes()
+                    if maxCacheGb <= 0 || currentAssetsBytes >= capBytes {
+                        return errorResponse(
+                            id: request.id,
+                            code: "cache_cap_exceeded",
+                            message: "SpeechAnalyzer asset cache cap (\(maxCacheGb) GB) would be exceeded (current OS speech asset storage: \(currentAssetsBytes) bytes).",
+                            retryable: false
+                        )
+                    }
+                }
                 do {
                     if let installRequest = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
                         try await installRequest.downloadAndInstall()
@@ -367,22 +379,40 @@ actor SpeechAnalyzerService {
             }
 
             // Guard against silent empty-output defect (e.g. 8kHz input when 16kHz is required).
-            if Int(compatibleFormat.sampleRate) != sampleRate || Int(compatibleFormat.channelCount) != channels {
-                return errorResponse(
-                    id: request.id,
-                    code: "incompatible_audio_format",
-                    message: "Input audio format (\(sampleRate)Hz, \(channels)ch) does not match SpeechAnalyzer required format (\(Int(compatibleFormat.sampleRate))Hz, \(Int(compatibleFormat.channelCount))ch).",
-                    retryable: false
-                )
+            let needsConversion =
+                Int(compatibleFormat.sampleRate) != sampleRate ||
+                Int(compatibleFormat.channelCount) != channels ||
+                inputFormat.commonFormat != compatibleFormat.commonFormat
+            let converter: AVAudioConverter?
+            if needsConversion {
+                guard let createdConverter = AVAudioConverter(from: inputFormat, to: compatibleFormat) else {
+                    return errorResponse(
+                        id: request.id,
+                        code: "incompatible_audio_format",
+                        message: "Unable to create AVAudioConverter from (\(sampleRate)Hz, \(channels)ch) to SpeechAnalyzer required format (\(Int(compatibleFormat.sampleRate))Hz, \(Int(compatibleFormat.channelCount))ch).",
+                        retryable: false
+                    )
+                }
+                converter = createdConverter
+            } else {
+                converter = nil
             }
 
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             let includeVolatile = request.includeVolatileResults ?? true
             let failOnEmptyFinal = request.failOnEmptyFinal ?? true
 
-            var finalSegments: [TranscriptSegmentPayload] = []
-            var volatileSegments: [TranscriptSegmentPayload] = []
-            let collectorTask = Task {
+            let prepareStart = Date()
+            do {
+                try await analyzer.prepareToAnalyze(in: compatibleFormat)
+            } catch {
+                return errorResponse(id: request.id, code: "prepare_failed", message: "prepareToAnalyze failed: \(error.localizedDescription)", retryable: true)
+            }
+            let prepareMs = Date().timeIntervalSince(prepareStart) * 1000.0
+
+            let collectorTask = Task<([TranscriptSegmentPayload], [TranscriptSegmentPayload]), Error> {
+                var collectedFinal: [TranscriptSegmentPayload] = []
+                var collectedVolatile: [TranscriptSegmentPayload] = []
                 for try await result in transcriber.results {
                     let text = String(result.text.characters)
                     let range = result.range
@@ -396,45 +426,65 @@ actor SpeechAnalyzerService {
                         alternativeCount: result.alternatives.count
                     )
                     if result.isFinal {
-                        finalSegments.append(payload)
+                        collectedFinal.append(payload)
                     } else if includeVolatile {
-                        volatileSegments.append(payload)
+                        collectedVolatile.append(payload)
                     }
                 }
+                return (collectedFinal, collectedVolatile)
             }
-
-            let prepareStart = Date()
-            do {
-                try await analyzer.prepareToAnalyze(in: compatibleFormat)
-            } catch {
-                collectorTask.cancel()
-                return errorResponse(id: request.id, code: "prepare_failed", message: "prepareToAnalyze failed: \(error.localizedDescription)", retryable: true)
-            }
-            let prepareMs = Date().timeIntervalSince(prepareStart) * 1000.0
 
             let analyzeStart = Date()
             do {
                 let frameCapacity: AVAudioFrameCount = 16_000
-                let stream = AsyncStream<AnalyzerInput> { continuation in
+                let ratio = compatibleFormat.sampleRate / max(1.0, inputFormat.sampleRate)
+                let stream = AsyncThrowingStream<AnalyzerInput, Error> { continuation in
                     Task {
-                        while !(await self.isCancelled()) {
-                            guard let buffer = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: frameCapacity) else {
-                                break
-                            }
-                            do {
+                        do {
+                            while !self.cancelled && audioFile.framePosition < audioFile.length {
+                                guard let buffer = AVAudioPCMBuffer(pcmFormat: inputFormat, frameCapacity: frameCapacity) else {
+                                    throw NSError(domain: "TrackdubAppleWorker", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to allocate input PCM buffer."])
+                                }
                                 try audioFile.read(into: buffer)
-                            } catch {
-                                break
+                                if buffer.frameLength == 0 {
+                                    break
+                                }
+                                if let converter {
+                                    let outCapacity = AVAudioFrameCount(ceil(Double(buffer.frameLength) * ratio)) + 64
+                                    guard let outBuffer = AVAudioPCMBuffer(pcmFormat: compatibleFormat, frameCapacity: max(1, outCapacity)) else {
+                                        throw NSError(domain: "TrackdubAppleWorker", code: 3, userInfo: [NSLocalizedDescriptionKey: "Failed to allocate converted PCM buffer."])
+                                    }
+                                    var provided = false
+                                    var conversionError: NSError?
+                                    let status = converter.convert(to: outBuffer, error: &conversionError) { _, outStatus in
+                                        if provided {
+                                            outStatus.pointee = .noDataNow
+                                            return nil
+                                        }
+                                        provided = true
+                                        outStatus.pointee = .haveData
+                                        return buffer
+                                    }
+                                    if let conversionError {
+                                        throw conversionError
+                                    }
+                                    if status == .error {
+                                        throw NSError(domain: "TrackdubAppleWorker", code: 4, userInfo: [NSLocalizedDescriptionKey: "AVAudioConverter returned error status."])
+                                    }
+                                    if outBuffer.frameLength > 0 {
+                                        continuation.yield(AnalyzerInput(buffer: outBuffer))
+                                    }
+                                } else {
+                                    continuation.yield(AnalyzerInput(buffer: buffer))
+                                }
                             }
-                            if buffer.frameLength == 0 {
-                                break
-                            }
-                            continuation.yield(AnalyzerInput(buffer: buffer))
+                            continuation.finish()
+                        } catch {
+                            continuation.finish(throwing: error)
                         }
-                        continuation.finish()
                     }
                 }
-                _ = try await analyzer.analyzeSequence(from: stream)
+                _ = try await analyzer.analyzeSequence(stream)
             } catch {
                 collectorTask.cancel()
                 return errorResponse(id: request.id, code: "analyze_failed", message: "analyzeSequence failed: \(error.localizedDescription)", retryable: true)
@@ -454,7 +504,22 @@ actor SpeechAnalyzerService {
             }
             let finalizeMs = Date().timeIntervalSince(finalizeStart) * 1000.0
 
-            _ = try? await collectorTask.value
+            let finalSegments: [TranscriptSegmentPayload]
+            let volatileSegments: [TranscriptSegmentPayload]
+            do {
+                (finalSegments, volatileSegments) = try await collectorTask.value
+            } catch {
+                if !cancelled {
+                    return errorResponse(
+                        id: request.id,
+                        code: "results_stream_failed",
+                        message: "SpeechTranscriber results stream failed: \(error.localizedDescription)",
+                        retryable: true
+                    )
+                }
+                finalSegments = []
+                volatileSegments = []
+            }
 
             if !cancelled && failOnEmptyFinal && finalSegments.isEmpty {
                 return errorResponse(
@@ -548,7 +613,8 @@ actor SpeechAnalyzerService {
     }
 
     private func inspectSpeechAssetOnDisk(localeIdentifier: String) -> (bundleId: String?, version: String?, sizeBytes: UInt64?, hasAneWeights: Bool) {
-        let lang = localeIdentifier.split(separator: "_").first.map(String.init)?.lowercased() ?? "en"
+        let normalizedLocale = localeIdentifier.replacingOccurrences(of: "-", with: "_").lowercased()
+        let lang = normalizedLocale.split(separator: "_").first.map(String.init) ?? "en"
         let root = "/System/Library/AssetsV2/com_apple_MobileAsset_UAF_Speech_AutomaticSpeechRecognition"
         let fm = FileManager.default
         guard let entries = try? fm.contentsOfDirectory(atPath: root) else {
@@ -556,14 +622,46 @@ actor SpeechAnalyzerService {
         }
         for entry in entries where entry.hasSuffix(".asset") {
             let plistPath = "\(root)/\(entry)/Info.plist"
-            if let dict = NSDictionary(contentsOfFile: plistPath) {
-                let version = (dict["CFBundleShortVersionString"] as? String) ?? (dict["CFBundleVersion"] as? String)
-                let assetDataDir = "\(root)/\(entry)/AssetData"
-                let hasAne = containsAneArtifacts(in: assetDataDir)
-                return ("com.apple.speech.asr.transcription.\(lang)", version, directorySizeBytes(assetDataDir), hasAne)
+            guard let dict = NSDictionary(contentsOfFile: plistPath),
+                  assetPlistMatchesLocale(dict: dict, normalizedLocale: normalizedLocale, languageCode: lang) else {
+                continue
             }
+            let version = (dict["CFBundleShortVersionString"] as? String) ?? (dict["CFBundleVersion"] as? String)
+            let assetDataDir = "\(root)/\(entry)/AssetData"
+            let hasAne = containsAneArtifacts(in: assetDataDir)
+            return ("com.apple.speech.asr.transcription.\(lang)", version, directorySizeBytes(assetDataDir), hasAne)
         }
         return ("com.apple.speech.asr.transcription.\(lang)", nil, nil, false)
+    }
+
+    private func assetPlistMatchesLocale(dict: NSDictionary, normalizedLocale: String, languageCode: String) -> Bool {
+        let candidateKeys = ["Locale", "Language", "AssetLocale", "CFBundleIdentifier", "MobileAssetProperties"]
+        for key in candidateKeys {
+            guard let value = dict[key] else { continue }
+            if let str = value as? String {
+                let norm = str.replacingOccurrences(of: "-", with: "_").lowercased()
+                if norm == normalizedLocale || norm == languageCode || norm.contains(normalizedLocale) || norm.hasSuffix(".\(languageCode)") {
+                    return true
+                }
+            } else if let nested = value as? NSDictionary {
+                if assetPlistMatchesLocale(dict: nested, normalizedLocale: normalizedLocale, languageCode: languageCode) {
+                    return true
+                }
+            } else if let arr = value as? [String] {
+                for item in arr {
+                    let norm = item.replacingOccurrences(of: "-", with: "_").lowercased()
+                    if norm == normalizedLocale || norm == languageCode {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private func totalSpeechAssetsSizeBytes() -> UInt64 {
+        let root = "/System/Library/AssetsV2/com_apple_MobileAsset_UAF_Speech_AutomaticSpeechRecognition"
+        return directorySizeBytes(root) ?? 0
     }
 
     private func containsAneArtifacts(in dir: String) -> Bool {

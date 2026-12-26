@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Apple;
@@ -16,6 +18,16 @@ public sealed partial class PortableAsrBenchmarkRunner
         WavFixtureMetadata? wavMeta,
         CancellationToken cancellationToken)
     {
+        using var benchmarkTimeoutCts = options.TimeoutSeconds > 0
+            ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+            : null;
+        if (benchmarkTimeoutCts is not null)
+        {
+            benchmarkTimeoutCts.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
+        }
+
+        CancellationToken runToken = benchmarkTimeoutCts?.Token ?? cancellationToken;
+
         IAppleWorkerClient client = _appleWorkerClient ?? new AppleWorkerProcessClient();
         string locale = SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(options.SourceLanguage);
         string evidenceClass = string.IsNullOrWhiteSpace(options.EvidenceClass)
@@ -43,7 +55,7 @@ public sealed partial class PortableAsrBenchmarkRunner
         AppleWorkerResponse probeResponse = await client.ProbeAsync(
             locale: locale,
             requestedAcceleration: options.RequestedAcceleration,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
+            cancellationToken: runToken).ConfigureAwait(false);
 
         if (!probeResponse.Ok || probeResponse.Probe is null || !probeResponse.Probe.Available)
         {
@@ -80,7 +92,7 @@ public sealed partial class PortableAsrBenchmarkRunner
                 locale: locale,
                 timeoutSeconds: options.TimeoutSeconds,
                 maxCacheGb: options.MaxCacheGb,
-                cancellationToken: cancellationToken).ConfigureAwait(false);
+                cancellationToken: runToken).ConfigureAwait(false);
             lastResponse = acquireResponse;
             downloadMs = acquireResponse.Acquire?.Asset.DownloadDurationMs;
             if (!acquireResponse.Ok || acquireResponse.Acquire?.Acquired != true)
@@ -138,13 +150,15 @@ public sealed partial class PortableAsrBenchmarkRunner
             int totalIterations = 1 + warmTarget;
             for (int iteration = 0; iteration < totalIterations; iteration++)
             {
+                var sw = Stopwatch.StartNew();
                 lastSegments = await engine.TranscribeAsync(
                     request,
                     plan,
-                    cancellationToken).ConfigureAwait(false);
+                    runToken).ConfigureAwait(false);
+                sw.Stop();
 
                 lastResponse = engine.LastWorkerResponse ?? lastResponse;
-                double elapsedMs = lastResponse.Transcribe?.TotalInferenceMs ?? 0.0;
+                double elapsedMs = sw.Elapsed.TotalMilliseconds;
                 if (iteration == 0)
                 {
                     coldMs = elapsedMs;
@@ -154,6 +168,29 @@ public sealed partial class PortableAsrBenchmarkRunner
                     warmSamples.Add(elapsedMs);
                 }
             }
+        }
+        catch (OperationCanceledException) when (benchmarkTimeoutCts is not null && !cancellationToken.IsCancellationRequested)
+        {
+            PortableBenchmarkReport timeoutFail = BuildAppleNativeReport(
+                reportId,
+                options,
+                fixtureSha,
+                wavMeta,
+                outcome: PortableBenchmarkOutcomes.Failed,
+                failureReason: $"Apple native SpeechAnalyzer benchmark timed out after {options.TimeoutSeconds}s.",
+                probeResponse: probeResponse,
+                lastResponse: engine.LastWorkerResponse ?? lastResponse,
+                downloadMs: downloadMs,
+                coldMs: coldMs,
+                warmSamples: warmSamples,
+                lastSegments: lastSegments,
+                referenceTranscript: referenceTranscript,
+                evalSetId: evalSetId,
+                evidenceClass: evidenceClass,
+                hostEligibility: hostEligibility,
+                caveats: caveats);
+            await WriteReportAsync(reportPath, timeoutFail, CancellationToken.None).ConfigureAwait(false);
+            return (timeoutFail, reportPath, 1);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -177,6 +214,19 @@ public sealed partial class PortableAsrBenchmarkRunner
                 caveats: caveats);
             await WriteReportAsync(reportPath, runFail, CancellationToken.None).ConfigureAwait(false);
             return (runFail, reportPath, 1);
+        }
+
+        if (!string.IsNullOrWhiteSpace(options.SaveTranscriptPath))
+        {
+            string txPath = Path.GetFullPath(options.SaveTranscriptPath);
+            string? txDir = Path.GetDirectoryName(txPath);
+            if (!string.IsNullOrEmpty(txDir))
+            {
+                Directory.CreateDirectory(txDir);
+            }
+
+            string txText = string.Join(' ', lastSegments.Select(s => s.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
+            await File.WriteAllTextAsync(txPath, txText, Encoding.UTF8, CancellationToken.None).ConfigureAwait(false);
         }
 
         PortableBenchmarkReport success = BuildAppleNativeReport(

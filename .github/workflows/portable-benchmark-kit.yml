@@ -210,17 +210,6 @@ jobs:
           chmod +x ./kit-run/Trackdub.Benchmarks.DevHost
           env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost probe --format json
           env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost asr-bench --help
-          # Verify PR #887 relocated eSpeak-NG runtime and Mach-O signatures from the clean extracted archive.
-          ESPEAK_DIR="./kit-run/runtimes/osx-arm64/native/espeak-ng"
-          test -x "$ESPEAK_DIR/espeak-ng"
-          codesign --verify --strict "$ESPEAK_DIR/espeak-ng"
-          ESPEAK_DATA_PATH="$ESPEAK_DIR/espeak-ng-data" "$ESPEAK_DIR/espeak-ng" --version
-          # Verify bundled Apple native worker signature and probe (hosted packaging only; no real model downloads).
-          APPLE_WORKER="./kit-run/runtimes/osx-arm64/native/trackdub-apple-worker"
-          test -x "$APPLE_WORKER"
-          codesign --verify --strict "$APPLE_WORKER"
-          env -i PATH=/usr/bin:/bin HOME="$HOME" "$APPLE_WORKER" --command probe
-          env -i PATH=/usr/bin:/bin HOME="$HOME" TRACKDUB_APPLE_WORKER_FAKE_MODE=hosted-packaging "$APPLE_WORKER" --command acquire --locale en_US
 
   verify-linux-arm64:
     name: Verify linux-arm64 artifact (no repo, no SDK)
@@ -244,17 +233,6 @@ jobs:
           chmod +x ./kit-run/Trackdub.Benchmarks.DevHost
           env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost probe --format json
           env -i PATH=/usr/bin:/bin HOME="$HOME" ./kit-run/Trackdub.Benchmarks.DevHost asr-bench --help
-          # Verify PR #887 relocated eSpeak-NG runtime and Mach-O signatures from the clean extracted archive.
-          ESPEAK_DIR="./kit-run/runtimes/osx-arm64/native/espeak-ng"
-          test -x "$ESPEAK_DIR/espeak-ng"
-          codesign --verify --strict "$ESPEAK_DIR/espeak-ng"
-          ESPEAK_DATA_PATH="$ESPEAK_DIR/espeak-ng-data" "$ESPEAK_DIR/espeak-ng" --version
-          # Verify bundled Apple native worker signature and probe (hosted packaging only; no real model downloads).
-          APPLE_WORKER="./kit-run/runtimes/osx-arm64/native/trackdub-apple-worker"
-          test -x "$APPLE_WORKER"
-          codesign --verify --strict "$APPLE_WORKER"
-          env -i PATH=/usr/bin:/bin HOME="$HOME" "$APPLE_WORKER" --command probe
-          env -i PATH=/usr/bin:/bin HOME="$HOME" TRACKDUB_APPLE_WORKER_FAKE_MODE=hosted-packaging "$APPLE_WORKER" --command acquire --locale en_US
 
   verify-osx-arm64:
     name: Verify osx-arm64 artifact (no repo, no SDK)
