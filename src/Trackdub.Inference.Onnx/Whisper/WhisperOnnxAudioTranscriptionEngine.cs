@@ -229,18 +229,25 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         ExecutionProviderKind provider = plan.ExecutionProvider!.Value;
         string? requestedProviderOverride = null;
         string? fallbackDetail = null;
-        if (provider is ExecutionProviderKind.CoreMl
-            && ExecutionProviders.Mac.CoreMlExecutionProviderOptions.IsWhisperDefaultCoreMlUnsafe())
+        RuntimeProviderGuardDecision? guardDecision = RuntimePolicyRegistry.Default.EvaluateRuntimeProviderGuard(
+            new RuntimeProviderGuardContext(
+                EngineFamily: EngineFamilyName,
+                Provider: provider,
+                IsMacOs: OperatingSystem.IsMacOS(),
+                IsAppleSilicon: OperatingSystem.IsMacOS()
+                    && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64,
+                OsMajorVersion: Environment.OSVersion.Version.Major,
+                RequirePreferredExecutionProvider: plan.RequirePreferredExecutionProvider));
+        if (guardDecision is not null)
         {
-            if (plan.RequirePreferredExecutionProvider)
+            if (guardDecision.ThrowNotSupported)
             {
-                throw new NotSupportedException(
-                    ExecutionProviders.Mac.CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage);
+                throw new NotSupportedException(guardDecision.RefusalMessage);
             }
 
-            requestedProviderOverride = ProviderNames.FormatProviderLabel(ExecutionProviderKind.CoreMl);
-            fallbackDetail = ExecutionProviders.Mac.CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage;
-            provider = ExecutionProviderKind.Cpu;
+            requestedProviderOverride = guardDecision.RequestedProviderOverride;
+            fallbackDetail = guardDecision.FallbackDetail;
+            provider = guardDecision.SelectedProvider;
         }
         IReadOnlyDictionary<string, string>? encoderOptions = null;
         IReadOnlyDictionary<string, string>? decoderOptions = null;

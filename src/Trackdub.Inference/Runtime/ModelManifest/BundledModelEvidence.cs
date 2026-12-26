@@ -12,9 +12,17 @@ public static class BundledModelEvidence
     private static readonly Lazy<IReadOnlyDictionary<string, ModelEvidence>> Measured = new(Load);
 
     /// <returns>Null for a model that is not a Whisper model; empty lists where nothing has been measured.</returns>
-    public static ModelEvidence? Find(string modelId, string engineFamily)
+    public static ModelEvidence? Find(string modelId, string engineFamily) =>
+        Find(modelId, engineFamily, RuntimePolicyRegistry.Default);
+
+    /// <returns>Null for a model that is not a Whisper model; empty lists where nothing has been measured.</returns>
+    public static ModelEvidence? Find(
+        string modelId,
+        string engineFamily,
+        RuntimePolicyRegistry policyRegistry)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modelId);
+        ArgumentNullException.ThrowIfNull(policyRegistry);
         if (engineFamily is not ("whisper-genai" or "whisper-onnx"))
         {
             return null;
@@ -25,15 +33,15 @@ public static class BundledModelEvidence
             : new ModelEvidence([], []);
 
         IReadOnlyList<ExecutionProviderKind> listed =
-            StageRuntimeRequirementsCatalog.All[RuntimeStage.Asr].AllowedProvidersByEngineFamily![engineFamily];
+            policyRegistry.StageRequirements[RuntimeStage.Asr].AllowedProvidersByEngineFamily![engineFamily];
         ExecutionProviderKind[] allowed =
         [
             .. listed.Where(provider =>
-                !Milestone5PlanningPolicy.IsHostFatalPairing(engineFamily, provider, OperatingSystem.IsWindows()))
+                !policyRegistry.IsHostFatalPairing(engineFamily, provider, OperatingSystem.IsWindows()))
         ];
         ModelProviderEvidence[] blocked =
         [
-            .. Milestone5PlanningPolicy.SupportedProvidersThisMilestone
+            .. policyRegistry.SupportedProviders
                 .Where(provider => !allowed.Contains(provider))
                 .Select(provider => Block(provider, listed.Contains(provider), measured.Providers))
         ];

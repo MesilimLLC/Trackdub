@@ -175,7 +175,8 @@ public static partial class CompositionRoot
                 : DeviceEnumeratorFactory.Create(
                     sp.GetRequiredService<IOpenVinoAvailabilityProvider>(),
                     sp.GetRequiredService<ILoggerFactory>(),
-                    sp.GetRequiredService<IHardwareBindingIdentityProvider>()));
+                    sp.GetRequiredService<IHardwareBindingIdentityProvider>(),
+                    sp.GetService<RuntimePolicyRegistry>()));
 
         // IProcessGpuMemoryReader — this process's dedicated GPU memory, used both as benchmark
         // evidence and as the shared session pool's accelerator-admission observation. Registered

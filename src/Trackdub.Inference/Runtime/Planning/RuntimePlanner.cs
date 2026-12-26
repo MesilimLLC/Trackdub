@@ -17,7 +17,8 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
     private readonly RuntimePlannerRankingStrategy rankingStrategy;
     private readonly RuntimePlannerCacheIndexBuilder cacheIndexBuilder;
     private readonly RuntimePlanFactory planFactory;
-    private readonly IReadOnlyDictionary<RuntimeStage, StageRuntimeRequirements> stageRequirements;
+    private readonly IReadOnlyDictionary<RuntimeStage, StageRuntimeRequirements>? explicitStageRequirements;
+    private readonly RuntimePolicyRegistry policyRegistry;
     private readonly IPipelineDeviceExclusionProvider? deviceExclusionProvider;
     private readonly IDeviceEnumerator? deviceEnumerator;
     private readonly IHardwareSnapshotProvider? hardwareSnapshotProvider;
@@ -44,18 +45,20 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         IDeviceEnumerator? deviceEnumerator = null,
         ISmokeVerdictStore? smokeVerdictStore = null,
         IHardwareMatrix? hardwareMatrix = null,
-        IHardwareSnapshotProvider? hardwareSnapshotProvider = null)
+        IHardwareSnapshotProvider? hardwareSnapshotProvider = null,
+        RuntimePolicyRegistry? policyRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(manifestRegistry);
         this.hardwareProfileProvider = hardwareProfileProvider ?? throw new ArgumentNullException(nameof(hardwareProfileProvider));
         this.executionProviderDiscovery = executionProviderDiscovery ?? throw new ArgumentNullException(nameof(executionProviderDiscovery));
         ArgumentNullException.ThrowIfNull(executionProviderSmokeTester);
         ArgumentNullException.ThrowIfNull(modelCacheInventory);
+        this.policyRegistry = policyRegistry ?? RuntimePolicyRegistry.Default;
         rankingStrategy = new RuntimePlannerRankingStrategy(manifestRegistry);
         cacheIndexBuilder = new RuntimePlannerCacheIndexBuilder(modelCacheInventory);
-        this.hardwareMatrix = hardwareMatrix ?? new HardwareMatrix();
-        planFactory = new RuntimePlanFactory(executionProviderSmokeTester, smokeVerdictStore, this.hardwareMatrix);
-        this.stageRequirements = stageRequirements ?? StageRuntimeRequirementsCatalog.All;
+        this.hardwareMatrix = hardwareMatrix ?? new HardwareMatrix(this.policyRegistry);
+        planFactory = new RuntimePlanFactory(executionProviderSmokeTester, smokeVerdictStore, this.hardwareMatrix, this.policyRegistry);
+        explicitStageRequirements = stageRequirements;
         this.deviceExclusionProvider = deviceExclusionProvider;
         this.deviceEnumerator = deviceEnumerator;
         this.hardwareSnapshotProvider = hardwareSnapshotProvider;
@@ -80,7 +83,9 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         // a named phase of the pipeline-start overhead this run evidence exists to explain.
         using IDisposable planPhase = BenchmarkPhaseCapture.Start("runtime-plan");
 
-        if (!stageRequirements.TryGetValue(request.Stage, out StageRuntimeRequirements? requirements))
+        IReadOnlyDictionary<RuntimeStage, StageRuntimeRequirements> activeStageRequirements =
+            explicitStageRequirements ?? policyRegistry.StageRequirements;
+        if (!activeStageRequirements.TryGetValue(request.Stage, out StageRuntimeRequirements? requirements))
         {
             throw new InvalidOperationException($"Runtime stage '{request.Stage}' is not configured for runtime planning.");
         }
@@ -145,7 +150,7 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
         // A model whose engine family has a single provider fails for that provider's reason, for example a runtime that is
         // not installed. "No compatible variant" would send the user to import a model they already have.
         if (planEntries is [{ Entry: var onlyEntry }] &&
-            RuntimePlanFactory.FindUnavailableOnlyProvider(requirements, onlyEntry, snapshot.ProviderAvailabilities) is { } unavailable)
+            planFactory.FindUnavailableOnlyProvider(requirements, onlyEntry, snapshot.ProviderAvailabilities) is { } unavailable)
         {
             // A provider that discovery found available is unavailable only because its devices are excluded for this
             // run, which a new check cannot change.
@@ -258,7 +263,8 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             ExclusionSetSnapshot: exclusionSnapshot,
             DeviceInventorySnapshot: deviceInventorySnapshot,
             NvidiaGpuArchitecture: hardwareProfile.NvidiaGpuArchitecture,
-            SkipProviderSmokeTest: request.SkipProviderSmokeTest);
+            SkipProviderSmokeTest: request.SkipProviderSmokeTest,
+            PolicyRevision: policyRegistry.Revision);
         return new PlanningSnapshot(
             hardwareProfile, baseProviderAvailabilities, providerAvailabilities, devices, effectiveExclusions, cacheKey);
     }
@@ -799,4 +805,5 @@ internal sealed record PlanCacheKey(
     string ExclusionSetSnapshot,
     string DeviceInventorySnapshot,
     NvidiaGpuArchitectureBucket NvidiaGpuArchitecture,
-    bool SkipProviderSmokeTest);
+    bool SkipProviderSmokeTest,
+    long PolicyRevision);

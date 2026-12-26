@@ -210,6 +210,12 @@ public static partial class CompositionRoot
 
     private static void AddRuntimePlanning(IServiceCollection services)
     {
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeProviderPolicyContributor>(OnnxRuntimeProviderPolicyContributor.Instance));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor>(OnnxRuntimeEngineFamilyPolicyContributor.Instance));
+        services.TryAddSingleton<RuntimePolicyRegistry>(sp =>
+            new RuntimePolicyRegistry(
+                sp.GetServices<IRuntimeProviderPolicyContributor>(),
+                sp.GetServices<IRuntimeEngineFamilyPolicyContributor>()));
         services.TryAddSingleton<IRuntimePlanner, RuntimePlanner>();
         services.TryAddScoped<IStageWarmupCoordinator>(sp =>
             new RuntimeStageWarmupCoordinator(
@@ -219,7 +225,8 @@ public static partial class CompositionRoot
                 sp.GetService<IInferenceWorkerClient>(),
                 allowsConcurrentWarmup: Trackdub.Inference.Onnx.Pool.GenAiModelPool.Shared.MaxEntries >= 2,
                 smokeVerdictStore: sp.GetService<ISmokeVerdictStore>(),
-                hardwareProfileProvider: sp.GetService<IHardwareProfileProvider>()));
+                hardwareProfileProvider: sp.GetService<IHardwareProfileProvider>(),
+                runtimePolicyRegistry: sp.GetService<RuntimePolicyRegistry>()));
         services.TryAddSingleton<IResidentWarmupService>(sp =>
             new ResidentWarmupService(
                 sp.GetRequiredService<IServiceScopeFactory>(),
@@ -254,9 +261,12 @@ public static partial class CompositionRoot
             Path.Join(sp.GetRequiredService<TrackdubStoragePaths>().UserCacheRoot, "translation-catalog.json")));
         services.TryAddSingleton<ITranslationModelProvisioner, CatalogTranslationModelProvisioner>();
         services.TryAddSingleton<TranslationLanguageRouter>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ITranslationRouteContributor, TranslationLanguageRouter>(sp =>
+            sp.GetRequiredService<TranslationLanguageRouter>()));
+        services.TryAddSingleton<CompositeTranslationLanguageRouter>();
         services.TryAddSingleton<ITranslationLanguageRouter>(sp =>
             new CloudAwareTranslationLanguageRouter(
-                sp.GetRequiredService<TranslationLanguageRouter>(),
+                sp.GetRequiredService<CompositeTranslationLanguageRouter>(),
                 sp.GetRequiredService<ICloudApiKeyProvider>()));
         services.TryAddSingleton<IGraphemeToPhoneme>(_ => new EspeakNgPhonemizer());
         services.TryAddSingleton<KokoroVoiceCatalogHolder>();
@@ -330,10 +340,15 @@ public static partial class CompositionRoot
     private static void AddCloudEngines(IServiceCollection services)
     {
         services.AddHttpClient<GeminiCloudTextRefinementEngine>(c => c.Timeout = TimeSpan.FromSeconds(30));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ITextRefinementPolicyContributor, OnnxTextRefinementPolicyContributor>());
+        services.TryAddSingleton<ITextRefinementRoutingPolicy, CompositeTextRefinementRoutingPolicy>();
         services.TryAddScoped<ITextRefinementEngine>(sp =>
-            new RoutedTextRefinementEngine([
-                sp.GetRequiredService<QwenTextRefinementEngine>(),
-                sp.GetRequiredService<GeminiCloudTextRefinementEngine>()]));
+            new RoutedTextRefinementEngine(
+                [
+                    sp.GetRequiredService<QwenTextRefinementEngine>(),
+                    sp.GetRequiredService<GeminiCloudTextRefinementEngine>()
+                ],
+                sp.GetRequiredService<ITextRefinementRoutingPolicy>()));
         services.TryAddScoped<ILocalAssistant, QwenLocalAssistantEngine>();
         services.AddHttpClient<DeepLCloudTranslationEngine>(c => c.Timeout = TimeSpan.FromSeconds(60));
         services.AddHttpClient<OpenAiCloudTranslationEngine>(c => c.Timeout = TimeSpan.FromSeconds(60));

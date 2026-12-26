@@ -3,15 +3,16 @@ using System.Runtime.Versioning;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Trackdub.Domain;
-using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.Runtime;
+namespace Trackdub.Inference.Runtime.Planning;
 
 [SupportedOSPlatform("macos10.15")]
 public sealed class MacDeviceEnumerator : IDeviceEnumerator
 {
     private readonly ILogger<MacDeviceEnumerator> _logger;
     private readonly IHardwareBindingIdentityProvider? _bindingIdentityProvider;
+    private readonly IMacUnifiedMemoryProbe _unifiedMemoryProbe;
+    private readonly RuntimePolicyRegistry _policyRegistry;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private IReadOnlyList<DeviceEntry>? _cachedDevices;
 
@@ -44,10 +45,14 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
 
     public MacDeviceEnumerator(
         ILogger<MacDeviceEnumerator> logger,
-        IHardwareBindingIdentityProvider? bindingIdentityProvider = null)
+        IHardwareBindingIdentityProvider? bindingIdentityProvider = null,
+        IMacUnifiedMemoryProbe? unifiedMemoryProbe = null,
+        RuntimePolicyRegistry? policyRegistry = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _bindingIdentityProvider = bindingIdentityProvider;
+        _unifiedMemoryProbe = unifiedMemoryProbe ?? MacOsUnifiedMemoryProbe.Shared;
+        _policyRegistry = policyRegistry ?? RuntimePolicyRegistry.Default;
     }
 
     public async Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default)
@@ -142,8 +147,8 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
             bool isAppleUma = hasUnified
                 && (string.Equals(vendor, "Apple", StringComparison.OrdinalIgnoreCase)
                     || RuntimeInformation.OSArchitecture == Architecture.Arm64);
-            Pool.AcceleratorVramProbe.MacUnifiedMemoryInfo? macMemory = isAppleUma
-                ? Pool.AcceleratorVramProbe.QueryMacUnifiedMemoryInfo()
+            MacUnifiedMemorySnapshot? macMemory = isAppleUma
+                ? _unifiedMemoryProbe.Query()
                 : null;
             int dedicatedVramMb = isAppleUma ? 0 : (int)Math.Min(vramMb, int.MaxValue);
             int sharedMemoryMb = isAppleUma && macMemory is { TotalPhysicalMemoryMb: > 0 } info
@@ -160,7 +165,7 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
                 VendorName: vendor,
                 DedicatedVramMb: dedicatedVramMb,
                 SharedMemoryMb: sharedMemoryMb,
-                SupportedProviders: [ExecutionProviderKind.CoreMl],
+                SupportedProviders: ResolveGpuProviders(kind),
                 // CoreML currently does not accept a selected Metal device identity here.
                 // Keep physical placement explicitly uncertain until the runtime can prove
                 // which accelerator it selected.
@@ -215,7 +220,7 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
         }
     }
 
-    private List<DeviceEntry> ParseSystemProfilerJson(string json)
+    internal List<DeviceEntry> ParseSystemProfilerJson(string json)
     {
         var entries = new List<DeviceEntry>();
 
@@ -251,8 +256,8 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
             string vendor = InferVendorFromName(name);
             bool isAppleSiliconUma = string.Equals(vendor, "Apple", StringComparison.OrdinalIgnoreCase)
                 || RuntimeInformation.OSArchitecture == Architecture.Arm64;
-            Pool.AcceleratorVramProbe.MacUnifiedMemoryInfo? macMemory = isAppleSiliconUma
-                ? Pool.AcceleratorVramProbe.QueryMacUnifiedMemoryInfo()
+            MacUnifiedMemorySnapshot? macMemory = isAppleSiliconUma
+                ? _unifiedMemoryProbe.Query()
                 : null;
             int sharedMemoryMb = macMemory is { TotalPhysicalMemoryMb: > 0 } info
                 ? (int)Math.Min(info.TotalPhysicalMemoryMb, int.MaxValue)
@@ -264,7 +269,7 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
                 VendorName: vendor,
                 DedicatedVramMb: isAppleSiliconUma ? 0 : (int)Math.Min(vramMb, int.MaxValue),
                 SharedMemoryMb: sharedMemoryMb,
-                SupportedProviders: [ExecutionProviderKind.CoreMl]));
+                SupportedProviders: ResolveGpuProviders(DeviceKind.IntegratedGpu)));
         }
 
         if (entries.Count == 0)
@@ -272,11 +277,14 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
                 Kind: DeviceKind.IntegratedGpu, DeviceIndex: 0,
                 AdapterDescription: "Mac GPU (Metal)", VendorName: "Apple",
                 DedicatedVramMb: 0, SharedMemoryMb: 0,
-                SupportedProviders: [ExecutionProviderKind.CoreMl]));
+                SupportedProviders: ResolveGpuProviders(DeviceKind.IntegratedGpu)));
 
         entries.Add(CpuEntry(entries.Count));
         return entries;
     }
+
+    private IReadOnlyList<ExecutionProviderKind> ResolveGpuProviders(DeviceKind kind) =>
+        _policyRegistry.GetMacDeviceSupportedProviders(kind);
 
     private static string InferVendorFromName(string name)
     {
@@ -290,11 +298,10 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
 
     private DeviceEntry CpuEntry(int index)
     {
-        var providers = new List<ExecutionProviderKind> { ExecutionProviderKind.Cpu };
-        if (RuntimeInformation.ProcessArchitecture == Architecture.X64 && Dnnl.DnnlOrtProbe.IsProviderListed())
-        {
-            providers.Add(ExecutionProviderKind.Dnnl);
-        }
+        IReadOnlyList<ExecutionProviderKind> contributed = _policyRegistry.GetMacDeviceSupportedProviders(DeviceKind.Cpu);
+        IReadOnlyList<ExecutionProviderKind> providers = contributed.Contains(ExecutionProviderKind.Cpu)
+            ? contributed
+            : [ExecutionProviderKind.Cpu, .. contributed];
 
         return new DeviceEntry(
             Kind: DeviceKind.Cpu,

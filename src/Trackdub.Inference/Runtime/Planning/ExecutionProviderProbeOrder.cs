@@ -10,8 +10,8 @@ public static class ExecutionProviderProbeOrder
 {
     // AMDGPU is the promoted Windows AMD route (discovery reports it unavailable until the
     // catalog EP is installed and registered); MIGraphX stays available as an explicit legacy pin.
-    public static IReadOnlyList<ExecutionProviderKind> Global { get; } =
-        Milestone5PlanningPolicy.OnnxProvidersThisMilestone;
+    public static IReadOnlyList<ExecutionProviderKind> Global =>
+        RuntimePolicyRegistry.Default.DefaultProviderOrder;
 
     /// <summary>
     /// Discovered providers that this process can use for any model, in <see cref="Global"/>
@@ -19,16 +19,24 @@ public static class ExecutionProviderProbeOrder
     /// through another host (the inference worker) rather than an in-process session.
     /// </summary>
     public static IReadOnlyList<ExecutionProviderKind> InProcessAvailable(
-        IEnumerable<ExecutionProviderAvailability> availability)
+        IEnumerable<ExecutionProviderAvailability> availability) =>
+        InProcessAvailable(availability, RuntimePolicyRegistry.Default);
+
+    public static IReadOnlyList<ExecutionProviderKind> InProcessAvailable(
+        IEnumerable<ExecutionProviderAvailability> availability,
+        RuntimePolicyRegistry policyRegistry)
     {
+        ArgumentNullException.ThrowIfNull(availability);
+        ArgumentNullException.ThrowIfNull(policyRegistry);
+
         HashSet<ExecutionProviderKind> usable = availability
             .Where(static item => item.IsAvailable && item.EngineFamilies is null)
             .Select(static item => item.Provider)
             .ToHashSet();
         bool isWindows = OperatingSystem.IsWindows();
-        return Global
+        return policyRegistry.DefaultProviderOrder
             .Where(usable.Contains)
-            .Where(provider => Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows))
+            .Where(provider => policyRegistry.IsAutomaticProviderForPlatform(provider, isWindows))
             .ToList();
     }
 }

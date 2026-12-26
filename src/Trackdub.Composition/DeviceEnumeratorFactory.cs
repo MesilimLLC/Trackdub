@@ -23,7 +23,8 @@ public static class DeviceEnumeratorFactory
     public static IDeviceEnumerator Create(
         IOpenVinoAvailabilityProvider? openVinoAvailability = null,
         ILoggerFactory? loggerFactory = null,
-        IHardwareBindingIdentityProvider? bindingIdentityProvider = null)
+        IHardwareBindingIdentityProvider? bindingIdentityProvider = null,
+        RuntimePolicyRegistry? policyRegistry = null)
     {
         openVinoAvailability ??= new NullOpenVinoAvailabilityProvider();
         loggerFactory ??= NullLoggerFactory.Instance;
@@ -38,7 +39,8 @@ public static class DeviceEnumeratorFactory
         {
             return new MacDeviceEnumerator(
                 loggerFactory.CreateLogger<MacDeviceEnumerator>(),
-                bindingIdentityProvider);
+                bindingIdentityProvider,
+                policyRegistry: policyRegistry);
         }
 
         if (OperatingSystem.IsLinux())

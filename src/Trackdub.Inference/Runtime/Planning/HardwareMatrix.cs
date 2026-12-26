@@ -15,6 +15,13 @@ public sealed class HardwareMatrix : IHardwareMatrix
     private const double MemoryRatioExcludeThreshold = 0.8;
     private const double UnknownVramFactor = 0.3;
 
+    private readonly RuntimePolicyRegistry policyRegistry;
+
+    public HardwareMatrix(RuntimePolicyRegistry? policyRegistry = null)
+    {
+        this.policyRegistry = policyRegistry ?? RuntimePolicyRegistry.Default;
+    }
+
     /// <inheritdoc />
     public IReadOnlyList<ScoredDevice> RankDevices(
         RuntimeStage stage,
@@ -150,13 +157,13 @@ public sealed class HardwareMatrix : IHardwareMatrix
         return false;
     }
 
-    private static IReadOnlyList<ExecutionProviderKind> GetAllowedProviders(RuntimeStage stage)
+    private IReadOnlyList<ExecutionProviderKind> GetAllowedProviders(RuntimeStage stage)
     {
-        if (StageRuntimeRequirementsCatalog.All.TryGetValue(stage, out var requirements))
+        if (policyRegistry.StageRequirements.TryGetValue(stage, out var requirements))
             return requirements.AllowedProvidersThisMilestone;
 
-        // Fallback: allow all milestone-supported providers.
-        return Milestone5PlanningPolicy.SupportedProvidersThisMilestone;
+        // Fallback: allow all registered supported providers.
+        return policyRegistry.SupportedProviders;
     }
 
     private static int FindPinnedDeviceIndex(List<ScoredDevice> candidates, AffinityRule affinityRule)

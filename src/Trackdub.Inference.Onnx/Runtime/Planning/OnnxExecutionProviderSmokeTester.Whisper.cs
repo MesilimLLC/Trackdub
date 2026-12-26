@@ -29,16 +29,23 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
     {
         string encoderModelPath = request.EntryPath;
         ExecutionProviderKind provider = request.ExecutionProvider;
-        if (provider is ExecutionProviderKind.CoreMl
-            && ExecutionProviders.Mac.CoreMlExecutionProviderOptions.IsWhisperDefaultCoreMlUnsafe())
+        RuntimeProviderGuardDecision? guardDecision = RuntimePolicyRegistry.Default.EvaluateRuntimeProviderGuard(
+            new RuntimeProviderGuardContext(
+                EngineFamily: WhisperOnnxAudioTranscriptionEngine.EngineFamilyName,
+                Provider: provider,
+                IsMacOs: OperatingSystem.IsMacOS(),
+                IsAppleSilicon: OperatingSystem.IsMacOS()
+                    && System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64,
+                OsMajorVersion: Environment.OSVersion.Version.Major,
+                RequirePreferredExecutionProvider: request.RequirePreferredExecutionProvider));
+        if (guardDecision is not null)
         {
-            if (request.RequirePreferredExecutionProvider)
+            if (guardDecision.ThrowNotSupported)
             {
-                throw new NotSupportedException(
-                    ExecutionProviders.Mac.CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage);
+                throw new NotSupportedException(guardDecision.RefusalMessage);
             }
 
-            provider = ExecutionProviderKind.Cpu;
+            provider = guardDecision.SelectedProvider;
         }
         string decoderModelPath = ResolveWhisperDecoderPath(encoderModelPath);
         string? onnxDirectory = Path.GetDirectoryName(encoderModelPath);
