@@ -28,6 +28,39 @@ public interface IAppleWorkerClient
         bool failOnEmptyFinal = true,
         int? timeoutSeconds = null,
         CancellationToken cancellationToken = default);
+
+    Task<AppleWorkerResponse> ProbeEngineAsync(
+        string engineFamily,
+        string? locale = null,
+        string? modelDirectory = null,
+        string? requestedAcceleration = null,
+        CancellationToken cancellationToken = default) =>
+        ProbeAsync(locale, requestedAcceleration, cancellationToken);
+
+    Task<AppleWorkerResponse> AcquireEngineAsync(
+        string engineFamily,
+        string locale,
+        string? modelDirectory = null,
+        int? timeoutSeconds = null,
+        double? maxCacheGb = null,
+        CancellationToken cancellationToken = default) =>
+        AcquireAsync(locale, timeoutSeconds, maxCacheGb, cancellationToken);
+
+    Task<AppleWorkerResponse> DiarizeAsync(
+        string audioPath,
+        string? modelDirectory = null,
+        string? requestedAcceleration = null,
+        int? timeoutSeconds = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new AppleWorkerResponse(
+            Id: null,
+            ProtocolVersion: AppleWorkerConstants.ProtocolVersion,
+            WorkerVersion: AppleWorkerConstants.DefaultWorkerVersion,
+            BackendId: Trackdub.Domain.RuntimeBackendIds.AppleNative,
+            Ok: false,
+            Error: new AppleWorkerError(
+                "diarize_not_supported",
+                "Worker client does not implement FluidAudio diarization.")));
 }
 
 public static class AppleWorkerLocator
@@ -81,12 +114,26 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         string? locale = null,
         string? requestedAcceleration = null,
         CancellationToken cancellationToken = default) =>
+        ProbeEngineAsync(
+            AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+            locale,
+            modelDirectory: null,
+            requestedAcceleration,
+            cancellationToken);
+
+    public Task<AppleWorkerResponse> ProbeEngineAsync(
+        string engineFamily,
+        string? locale = null,
+        string? modelDirectory = null,
+        string? requestedAcceleration = null,
+        CancellationToken cancellationToken = default) =>
         InvokeAsync(
             new AppleWorkerRequest(
                 Id: Guid.NewGuid().ToString("N"),
                 Command: "probe",
-                EngineFamily: AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+                EngineFamily: engineFamily,
                 Locale: locale,
+                ModelDirectory: modelDirectory,
                 RequestedAcceleration: requestedAcceleration ?? "automatic"),
             TimeSpan.FromSeconds(AppleWorkerConstants.DefaultProbeTimeoutSeconds),
             cancellationToken);
@@ -95,8 +142,24 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         string locale,
         int? timeoutSeconds = null,
         double? maxCacheGb = null,
+        CancellationToken cancellationToken = default) =>
+        AcquireEngineAsync(
+            AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+            locale,
+            modelDirectory: null,
+            timeoutSeconds,
+            maxCacheGb,
+            cancellationToken);
+
+    public Task<AppleWorkerResponse> AcquireEngineAsync(
+        string engineFamily,
+        string locale,
+        string? modelDirectory = null,
+        int? timeoutSeconds = null,
+        double? maxCacheGb = null,
         CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(engineFamily);
         ArgumentException.ThrowIfNullOrWhiteSpace(locale);
         int boundedTimeout = Math.Clamp(
             timeoutSeconds ?? AppleWorkerConstants.DefaultAcquireTimeoutSeconds,
@@ -110,10 +173,36 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
             new AppleWorkerRequest(
                 Id: Guid.NewGuid().ToString("N"),
                 Command: "acquire",
-                EngineFamily: AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+                EngineFamily: engineFamily,
                 Locale: locale,
+                ModelDirectory: modelDirectory,
                 TimeoutSeconds: boundedTimeout,
                 MaxCacheGb: boundedCacheGb),
+            TimeSpan.FromSeconds(boundedTimeout),
+            cancellationToken);
+    }
+
+    public Task<AppleWorkerResponse> DiarizeAsync(
+        string audioPath,
+        string? modelDirectory = null,
+        string? requestedAcceleration = null,
+        int? timeoutSeconds = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(audioPath);
+        int boundedTimeout = Math.Clamp(
+            timeoutSeconds ?? AppleWorkerConstants.DefaultDiarizeTimeoutSeconds,
+            5,
+            1800);
+        return InvokeAsync(
+            new AppleWorkerRequest(
+                Id: Guid.NewGuid().ToString("N"),
+                Command: "diarize",
+                EngineFamily: AppleWorkerConstants.FluidAudioEngineFamily,
+                AudioPath: audioPath,
+                ModelDirectory: modelDirectory,
+                TimeoutSeconds: boundedTimeout,
+                RequestedAcceleration: requestedAcceleration ?? "automatic"),
             TimeSpan.FromSeconds(boundedTimeout),
             cancellationToken);
     }

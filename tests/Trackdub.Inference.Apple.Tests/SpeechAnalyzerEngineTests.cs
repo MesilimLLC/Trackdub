@@ -136,7 +136,8 @@ public sealed class SpeechAnalyzerEngineTests
             probeHandler: (_, _) => Task.FromResult(CreateProbeResponse(available: true, installStatus: "installed", assetVersion: "3100.53002.200000")));
         var installedContributor = new AppleNativeModelArtifactContributor(installedClient);
         RuntimeModelArtifactDescriptor installed = Assert.Single(
-            await installedContributor.GetArtifactsAsync(TestContext.Current.CancellationToken));
+            await installedContributor.GetArtifactsAsync(TestContext.Current.CancellationToken),
+            static a => a.Stage == RuntimeStage.Asr);
 
         Assert.Equal(RuntimeBackendIds.AppleNative, installed.BackendId);
         Assert.Equal(RuntimeModelArtifactKind.OsProvidedAsset, installed.Kind);
@@ -149,7 +150,8 @@ public sealed class SpeechAnalyzerEngineTests
             probeHandler: (_, _) => Task.FromResult(CreateProbeResponse(available: true, installStatus: "supported", assetVersion: null)));
         var notInstalledContributor = new AppleNativeModelArtifactContributor(notInstalledClient);
         RuntimeModelArtifactDescriptor notInstalled = Assert.Single(
-            await notInstalledContributor.GetArtifactsAsync(TestContext.Current.CancellationToken));
+            await notInstalledContributor.GetArtifactsAsync(TestContext.Current.CancellationToken),
+            static a => a.Stage == RuntimeStage.Asr);
 
         Assert.False(notInstalled.IsReady);
         Assert.Null(notInstalled.Sha256);

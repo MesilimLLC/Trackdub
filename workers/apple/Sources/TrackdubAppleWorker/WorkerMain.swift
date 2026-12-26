@@ -4,7 +4,8 @@ import Darwin
 @main
 struct TrackdubAppleWorkerMain {
     static func main() async {
-        let service = SpeechAnalyzerService()
+        let speechService = SpeechAnalyzerService()
+        let fluidAudioService = FluidAudioService()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let decoder = JSONDecoder()
@@ -12,27 +13,36 @@ struct TrackdubAppleWorkerMain {
         let args = Array(CommandLine.arguments.dropFirst())
         if let reqJsonIndex = args.firstIndex(of: "--request-json"), reqJsonIndex + 1 < args.count {
             let raw = args[reqJsonIndex + 1]
-            _ = await processSingleLine(raw, service: service, decoder: decoder, encoder: encoder)
+            _ = await processSingleLine(
+                raw,
+                speechService: speechService,
+                fluidAudioService: fluidAudioService,
+                decoder: decoder,
+                encoder: encoder
+            )
             return
         }
 
         if let cmdIndex = args.firstIndex(of: "--command"), cmdIndex + 1 < args.count {
             let command = args[cmdIndex + 1]
+            let engineFamily = valueAfter("--engine-family", in: args) ?? AppleWorkerConstants.speechAnalyzerEngineFamily
             let locale = valueAfter("--locale", in: args)
             let audioPath = valueAfter("--audio-path", in: args)
+            let modelDirectory = valueAfter("--model-directory", in: args)
             let req = WorkerRequest(
                 id: "cli",
                 command: command,
-                engineFamily: AppleWorkerConstants.speechAnalyzerEngineFamily,
+                engineFamily: engineFamily,
                 locale: locale,
                 audioPath: audioPath,
+                modelDirectory: modelDirectory,
                 timeoutSeconds: nil,
                 maxCacheGb: nil,
                 requestedAcceleration: valueAfter("--acceleration", in: args),
                 includeVolatileResults: true,
                 failOnEmptyFinal: true
             )
-            let resp = await service.handle(req)
+            let resp = await dispatch(req, speechService: speechService, fluidAudioService: fluidAudioService)
             emit(resp, encoder: encoder)
             exit(resp.ok ? 0 : 1)
         }
@@ -43,7 +53,13 @@ struct TrackdubAppleWorkerMain {
             if trimmed.isEmpty {
                 continue
             }
-            let shouldContinue = await processSingleLine(trimmed, service: service, decoder: decoder, encoder: encoder)
+            let shouldContinue = await processSingleLine(
+                trimmed,
+                speechService: speechService,
+                fluidAudioService: fluidAudioService,
+                decoder: decoder,
+                encoder: encoder
+            )
             if !shouldContinue {
                 break
             }
@@ -55,9 +71,22 @@ struct TrackdubAppleWorkerMain {
         return args[idx + 1]
     }
 
+    private static func dispatch(
+        _ request: WorkerRequest,
+        speechService: SpeechAnalyzerService,
+        fluidAudioService: FluidAudioService
+    ) async -> WorkerResponse {
+        let family = (request.engineFamily ?? AppleWorkerConstants.speechAnalyzerEngineFamily).lowercased()
+        if family == AppleWorkerConstants.fluidAudioEngineFamily {
+            return await fluidAudioService.handle(request)
+        }
+        return await speechService.handle(request)
+    }
+
     private static func processSingleLine(
         _ raw: String,
-        service: SpeechAnalyzerService,
+        speechService: SpeechAnalyzerService,
+        fluidAudioService: FluidAudioService,
         decoder: JSONDecoder,
         encoder: JSONEncoder
     ) async -> Bool {
@@ -73,6 +102,7 @@ struct TrackdubAppleWorkerMain {
                 probe: nil,
                 acquire: nil,
                 transcribe: nil,
+                diarize: nil,
                 memory: nil,
                 acceleration: nil
             )
@@ -86,7 +116,8 @@ struct TrackdubAppleWorkerMain {
         }
 
         if cmd == "cancel" {
-            await service.requestCancel()
+            await speechService.requestCancel()
+            await fluidAudioService.requestCancel()
             let ack = WorkerResponse(
                 id: request.id,
                 protocolVersion: AppleWorkerConstants.protocolVersion,
@@ -97,6 +128,7 @@ struct TrackdubAppleWorkerMain {
                 probe: nil,
                 acquire: nil,
                 transcribe: nil,
+                diarize: nil,
                 memory: nil,
                 acceleration: nil
             )
@@ -104,7 +136,7 @@ struct TrackdubAppleWorkerMain {
             return true
         }
 
-        let response = await service.handle(request)
+        let response = await dispatch(request, speechService: speechService, fluidAudioService: fluidAudioService)
         emit(response, encoder: encoder)
         return true
     }

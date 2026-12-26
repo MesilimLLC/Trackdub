@@ -105,7 +105,7 @@ public sealed partial class PortableAsrBenchmarkRunner
                     maxCacheGb: options.MaxCacheGb,
                     cancellationToken: runToken).ConfigureAwait(false);
                 lastResponse = acquireResponse;
-                downloadMs = acquireResponse.Acquire?.Asset.DownloadDurationMs;
+                downloadMs = acquireResponse.Acquire?.Asset?.DownloadDurationMs;
                 if (!acquireResponse.Ok || acquireResponse.Acquire?.Acquired != true)
                 {
                     string reason = acquireResponse.Error?.Message ?? "Apple SpeechAnalyzer asset acquisition failed.";
