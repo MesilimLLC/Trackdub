@@ -121,6 +121,13 @@ public static class LibMpvMacBootstrap
                 return false;
             }
 
+            if (LibMpvRuntimeLocator.HasUnresolvableNixStoreReference(extracted, Directory.Exists("/nix/store")))
+            {
+                Trace.TraceWarning(
+                    $"Skipping extracted macOS libmpv at '{extracted}' because it references missing /nix/store paths; falling back to system/Homebrew libmpv.");
+                return false;
+            }
+
             string? destDir = Path.GetDirectoryName(destinationDylib);
             if (!string.IsNullOrWhiteSpace(destDir))
             {

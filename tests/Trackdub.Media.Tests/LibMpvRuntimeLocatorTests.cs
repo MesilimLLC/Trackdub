@@ -83,4 +83,49 @@ public sealed class LibMpvRuntimeLocatorTests
             }
         }
     }
+
+    [Fact]
+    public void HasUnresolvableNixStoreReference_detects_missing_nix_store_dylib_dependency()
+    {
+        string tempFile = Path.Join(Path.GetTempPath(), $"trackdub-mpv-nix-{Guid.NewGuid():N}.dylib");
+        try
+        {
+            byte[] fakeMachO = [0xCF, 0xFA, 0xED, 0xFE, .. System.Text.Encoding.ASCII.GetBytes("/nix/store/abc123-libass-0.17.3/lib/libass.9.dylib\0")];
+            File.WriteAllBytes(tempFile, fakeMachO);
+
+            Assert.True(LibMpvRuntimeLocator.HasUnresolvableNixStoreReference(tempFile, nixStoreExists: false));
+            Assert.False(LibMpvRuntimeLocator.HasUnresolvableNixStoreReference(tempFile, nixStoreExists: true));
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void HasUnresolvableNixStoreReference_returns_false_for_relocatable_dylib()
+    {
+        string tempFile = Path.Join(Path.GetTempPath(), $"trackdub-mpv-reloc-{Guid.NewGuid():N}.dylib");
+        try
+        {
+            byte[] fakeMachO = [0xCF, 0xFA, 0xED, 0xFE, .. System.Text.Encoding.ASCII.GetBytes("@loader_path/libass.9.dylib\0")];
+            File.WriteAllBytes(tempFile, fakeMachO);
+
+            Assert.False(LibMpvRuntimeLocator.HasUnresolvableNixStoreReference(tempFile, nixStoreExists: false));
+        }
+        finally
+        {
+            File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public void GetMacSystemLibraryDirectories_prefers_homebrew_arm64_then_intel()
+    {
+        IReadOnlyList<string> armDirs = LibMpvRuntimeLocator.GetMacSystemLibraryDirectories(Architecture.Arm64);
+        IReadOnlyList<string> x64Dirs = LibMpvRuntimeLocator.GetMacSystemLibraryDirectories(Architecture.X64);
+
+        Assert.Equal(["/opt/homebrew/lib", "/usr/local/lib"], armDirs);
+        Assert.Equal(["/usr/local/lib", "/opt/homebrew/lib"], x64Dirs);
+    }
 }

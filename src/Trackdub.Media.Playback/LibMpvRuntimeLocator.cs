@@ -40,6 +40,21 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         "libmpv.so",
     ];
 
+    private static readonly string[] MacArm64SystemLibraryDirectories =
+    [
+        "/opt/homebrew/lib",
+        "/usr/local/lib",
+    ];
+
+    private static readonly string[] MacX64SystemLibraryDirectories =
+    [
+        "/usr/local/lib",
+        "/opt/homebrew/lib",
+    ];
+
+    private static readonly byte[] NixStorePathMarker = "/nix/store/"u8.ToArray();
+    private const int MachOHeaderProbeBytes = 65536;
+
     private readonly string baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
 
     public string? ResolveRuntimeLibraryPath()
@@ -64,16 +79,70 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
 
     private string? ResolveFromCandidates(IEnumerable<string> candidates)
     {
+        bool checkMacNixStore = OperatingSystem.IsMacOS() && !Directory.Exists("/nix/store");
         foreach (string candidate in candidates)
         {
-            if (File.Exists(candidate))
+            if (!File.Exists(candidate))
             {
-                return Path.GetFullPath(candidate);
+                continue;
             }
+
+            if (checkMacNixStore && HasUnresolvableNixStoreReference(candidate, nixStoreExists: false))
+            {
+                continue;
+            }
+
+            return Path.GetFullPath(candidate);
         }
 
         return null;
     }
+
+    internal static bool HasUnresolvableNixStoreReference(string libraryPath, bool nixStoreExists)
+    {
+        if (nixStoreExists || string.IsNullOrWhiteSpace(libraryPath) || !File.Exists(libraryPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            using FileStream stream = new(libraryPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            int bytesToRead = (int)Math.Min(stream.Length, MachOHeaderProbeBytes);
+            if (bytesToRead < NixStorePathMarker.Length)
+            {
+                return false;
+            }
+
+            byte[] buffer = new byte[bytesToRead];
+            int totalRead = 0;
+            while (totalRead < bytesToRead)
+            {
+                int read = stream.Read(buffer, totalRead, bytesToRead - totalRead);
+                if (read <= 0)
+                {
+                    break;
+                }
+
+                totalRead += read;
+            }
+
+            return buffer.AsSpan(0, totalRead).IndexOf(NixStorePathMarker) >= 0;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    internal static IReadOnlyList<string> GetMacSystemLibraryDirectories(Architecture architecture) =>
+        architecture == Architecture.Arm64
+            ? MacArm64SystemLibraryDirectories
+            : MacX64SystemLibraryDirectories;
 
     private IEnumerable<string> EnumerateWindowsCandidatePaths()
     {
@@ -91,7 +160,8 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
 
     private IEnumerable<string> EnumerateMacCandidatePaths()
     {
-        string rid = RuntimeInformation.ProcessArchitecture switch
+        Architecture arch = RuntimeInformation.ProcessArchitecture;
+        string rid = arch switch
         {
             Architecture.Arm64 => "osx-arm64",
             _ => "osx-x64",
@@ -100,6 +170,14 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         foreach (string path in EnumerateNativeRootPaths(rid, MacLibraryNames))
         {
             yield return path;
+        }
+
+        foreach (string systemDir in GetMacSystemLibraryDirectories(arch))
+        {
+            foreach (string libraryName in MacLibraryNames)
+            {
+                yield return Path.Join(systemDir, libraryName);
+            }
         }
     }
 
