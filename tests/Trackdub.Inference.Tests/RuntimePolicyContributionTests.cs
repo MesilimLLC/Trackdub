@@ -284,6 +284,62 @@ public sealed class RuntimePolicyContributionTests
             await mismatchedShaContributor.GetArtifactsAsync(TestContext.Current.CancellationToken));
         Assert.False(mismatchedSha.IsReady);
         Assert.Contains("does not match", mismatchedSha.ReadinessDetail, StringComparison.OrdinalIgnoreCase);
+
+        // 4. Variant with DownloadFiles must also require EntryPath (deduplicated)
+        string variantRoot = Path.Join(tempDir.Path, "variant-m");
+        Directory.CreateDirectory(variantRoot);
+        string variantManifestPath = Path.Join(tempDir.Path, "variant.manifest.json");
+        File.WriteAllText(
+            variantManifestPath,
+            $$"""
+            {
+              "schema_version": 2,
+              "models": [
+                {
+                  "model_id": "test/variant-model",
+                  "task": "asr",
+                  "engine_family": "whisper-onnx",
+                  "tier": "balanced",
+                  "lane": "commercial",
+                  "license": "mit",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": true,
+                  "requires_attribution": false,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "source_url": "https://example.invalid/variant-model",
+                  "revision": "main",
+                  "sha256": "{{expectedSha}}",
+                  "aliases": ["whisper-onnx"],
+                  "root_path": "variant-m",
+                  "benchmark_entry": "entry.onnx",
+                  "variants": [
+                    {
+                      "alias": "fp16",
+                      "entry_path": "entry.onnx",
+                      "download_files": ["weights.bin"]
+                    }
+                  ]
+                }
+              ]
+            }
+            """);
+        BundledModelManifestRegistry variantManifest = BundledModelManifestRegistry.Load(variantManifestPath);
+        await File.WriteAllBytesAsync(Path.Join(variantRoot, "weights.bin"), [1], TestContext.Current.CancellationToken);
+
+        var variantContributor = new ManifestFileModelArtifactContributor(
+            variantManifest,
+            new StubModelCacheInventory([new LocalModelCacheRecord("test/variant-model", variantRoot, "main", expectedSha, DateTimeOffset.UtcNow)]));
+        RuntimeModelArtifactDescriptor missingEntry = Assert.Single(
+            await variantContributor.GetArtifactsAsync(TestContext.Current.CancellationToken));
+        Assert.False(missingEntry.IsReady);
+        Assert.Equal(["weights.bin", "entry.onnx"], missingEntry.RelativeFiles);
+
+        await File.WriteAllBytesAsync(Path.Join(variantRoot, "entry.onnx"), [2], TestContext.Current.CancellationToken);
+        RuntimeModelArtifactDescriptor readyVariant = Assert.Single(
+            await variantContributor.GetArtifactsAsync(TestContext.Current.CancellationToken));
+        Assert.True(readyVariant.IsReady);
     }
 
     [Fact]
