@@ -72,7 +72,10 @@ public sealed partial class PortableStageBenchmarkRunner
         }
 
         CancellationToken runToken = timeoutCts?.Token ?? cancellationToken;
-        IAppleWorkerClient client = _appleWorkerClient ?? new AppleWorkerProcessClient();
+        IAppleWorkerSession? ownedSession = _appleWorkerClient is null
+            ? new AppleWorkerProcessClient().CreateSession()
+            : null;
+        IAppleWorkerClient client = ownedSession ?? _appleWorkerClient!;
         string evidenceClass = string.IsNullOrWhiteSpace(options.EvidenceClass)
             ? PortableEvidenceClasses.HardwareQualification
             : options.EvidenceClass;
@@ -103,6 +106,7 @@ public sealed partial class PortableStageBenchmarkRunner
         }
 
         AppleWorkerResponse? probeResponse = null;
+        AppleWorkerResponse? coldResponse = null;
         AppleWorkerResponse? lastResponse = null;
         double? downloadMs = null;
         double? coldMs = null;
@@ -132,6 +136,7 @@ public sealed partial class PortableStageBenchmarkRunner
                     PortableBenchmarkOutcomes.Unsupported,
                     reason,
                     probeResponse,
+                    coldResponse,
                     probeResponse,
                     downloadMs: null,
                     coldMs: null,
@@ -167,6 +172,7 @@ public sealed partial class PortableStageBenchmarkRunner
                         PortableBenchmarkOutcomes.Failed,
                         reason,
                         probeResponse,
+                        coldResponse,
                         acquireResponse,
                         downloadMs,
                         coldMs: null,
@@ -206,7 +212,8 @@ public sealed partial class PortableStageBenchmarkRunner
             lastTurns = await engine.DiarizeAsync(request, plan, runToken).ConfigureAwait(false);
             coldClock.Stop();
             coldMs = coldClock.Elapsed.TotalMilliseconds;
-            lastResponse = engine.LastWorkerResponse ?? lastResponse;
+            coldResponse = engine.LastWorkerResponse ?? lastResponse;
+            lastResponse = coldResponse;
 
             for (int w = 0; w < warmTarget; w++)
             {
@@ -227,6 +234,7 @@ public sealed partial class PortableStageBenchmarkRunner
                 PortableBenchmarkOutcomes.Failed,
                 $"FluidAudio benchmark timed out after {options.TimeoutSeconds}s.",
                 probeResponse,
+                coldResponse,
                 lastResponse,
                 downloadMs,
                 coldMs,
@@ -249,6 +257,7 @@ public sealed partial class PortableStageBenchmarkRunner
                 PortableBenchmarkOutcomes.Failed,
                 ex.Message,
                 probeResponse,
+                coldResponse,
                 lastResponse,
                 downloadMs,
                 coldMs,
@@ -261,6 +270,13 @@ public sealed partial class PortableStageBenchmarkRunner
             await WriteReportAsync(reportPath, failReport).ConfigureAwait(false);
             return (failReport, reportPath, 1);
         }
+        finally
+        {
+            if (ownedSession is not null)
+            {
+                await ownedSession.DisposeAsync().ConfigureAwait(false);
+            }
+        }
 
         PortableBenchmarkReport success = BuildAppleNativeFluidAudioReport(
             reportId,
@@ -270,6 +286,7 @@ public sealed partial class PortableStageBenchmarkRunner
             PortableBenchmarkOutcomes.Pass,
             failureReason: null,
             probeResponse,
+            coldResponse,
             lastResponse,
             downloadMs,
             coldMs,
@@ -306,6 +323,7 @@ public sealed partial class PortableStageBenchmarkRunner
         string outcome,
         string? failureReason,
         AppleWorkerResponse? probeResponse,
+        AppleWorkerResponse? coldResponse,
         AppleWorkerResponse? lastResponse,
         double? downloadMs,
         double? coldMs,
@@ -449,15 +467,13 @@ public sealed partial class PortableStageBenchmarkRunner
             },
             Memory = new PortableMemoryEvidence
             {
-                PeakWorkingSetBytes = mem?.ClientPhysicalFootprintBytes is ulong foot
-                    ? (long)foot
-                    : mem?.ClientRssBytes is ulong rss ? (long)rss : null,
+                PeakWorkingSetBytes = mem?.ClientRssBytes is ulong rss ? (long)rss : null,
                 SharedUmaMemoryBytes = mem?.SystemUmaAvailableBytes is ulong avail ? (long)avail : null,
                 AuxiliaryProcessMemoryBytes = null,
                 SystemUmaTotalBytes = mem?.SystemUmaTotalBytes is ulong umaTotal ? (long)umaTotal : null,
                 SystemUmaAvailableBytes = mem?.SystemUmaAvailableBytes is ulong umaAvail ? (long)umaAvail : null,
-                MeasurementScope = mem?.MeasurementScope ?? "worker_process_and_system_uma",
-                SamplingIntervalMs = mem?.SamplingIntervalMs ?? 25,
+                MeasurementScope = "worker_process_peak_rss_and_system_uma_snapshot",
+                SamplingIntervalMs = mem?.SamplingIntervalMs ?? 0,
                 UnavailableTelemetry = mem?.UnavailableTelemetry ?? [],
             },
             Performance = new PortablePerformanceEvidence
@@ -472,7 +488,7 @@ public sealed partial class PortableStageBenchmarkRunner
                         WallMilliseconds = coldMs.Value,
                         AudioDurationSeconds = wavMeta?.DurationSeconds,
                         Rtf = wavMeta?.DurationSeconds > 0 ? (coldMs.Value / 1000.0) / wavMeta.DurationSeconds : null,
-                        PhaseMilliseconds = lastResponse?.Diarize is { } dz
+                        PhaseMilliseconds = (coldResponse ?? lastResponse)?.Diarize is { } dz
                             ? new PortablePhaseTimings
                             {
                                 SessionInitMs = dz.ModelLoadMs + dz.ModelCompilationMs,

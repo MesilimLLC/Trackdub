@@ -14,6 +14,10 @@ actor FluidAudioService {
     private static let excludedModelTokens = ["campplus"]
 
     private var cancelled = false
+    #if canImport(FluidAudio) && canImport(CoreML)
+    private var cachedCompilePlans: [String: WorkerAccelerationEvidence] = [:]
+    private var cachedDiarizer: (key: String, models: DiarizerModels, manager: DiarizerManager)?
+    #endif
 
     func requestCancel() {
         cancelled = true
@@ -146,9 +150,11 @@ actor FluidAudioService {
         let modelsDir = resolveModelsDirectory(request: request)
         let bundlePaths = findModelBundlePaths(in: modelsDir)
         let bundles = bundlePaths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
-        let isInstalled = !bundles.isEmpty && bundles.allSatisfy { $0.fileCount > 0 && $0.totalBytes > 0 }
+        let validationError = validateModelSet(bundles: bundles, modelsDir: modelsDir)
+        let isInstalled = validationError == nil
+        let installStatus = bundles.isEmpty ? "not_installed" : (isInstalled ? "installed" : "incomplete")
         let config = makeModelConfiguration(requestedAcceleration: requestedAccel)
-        let accel = await inspectCompilePlan(
+        let accel = await inspectCompilePlanCached(
             bundlePaths: bundlePaths,
             configuration: config,
             requestedAcceleration: requestedAccel
@@ -158,7 +164,7 @@ actor FluidAudioService {
             modelRevision: AppleWorkerConstants.fluidAudioModelRevision,
             packageRevision: AppleWorkerConstants.fluidAudioPackageRevision,
             modelsDirectory: modelsDir.path,
-            installStatus: isInstalled ? "installed" : "not_installed",
+            installStatus: installStatus,
             downloadDurationMs: nil,
             compilationDurationMs: nil,
             cacheHit: isInstalled,
@@ -178,9 +184,7 @@ actor FluidAudioService {
                 osVersion: SystemTelemetry.osVersionString(),
                 osBuild: SystemTelemetry.osBuild(),
                 chipModel: SystemTelemetry.chipModel(),
-                reason: isInstalled
-                    ? "FluidAudio CoreML diarization bundles present."
-                    : "FluidAudio CoreML diarization bundles not yet acquired.",
+                reason: validationError ?? "FluidAudio CoreML diarization bundles present.",
                 asset: nil,
                 fluidAudioModels: metadata
             ),
@@ -252,7 +256,7 @@ actor FluidAudioService {
             let downloadMs = Date().timeIntervalSince(start) * 1000.0
             let bundlePaths = findModelBundlePaths(in: modelsDir)
             let bundles = bundlePaths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
-            let accel = await inspectCompilePlan(
+            let accel = await inspectCompilePlanCached(
                 bundlePaths: bundlePaths,
                 configuration: config,
                 requestedAcceleration: requestedAccel
@@ -356,6 +360,15 @@ actor FluidAudioService {
                 memory: memoryBefore
             )
         }
+        if let incompleteReason = validateModelSet(bundles: inspectedBundles, modelsDir: modelsDir) {
+            return errorResponse(
+                id: request.id,
+                code: "incomplete_models",
+                message: incompleteReason,
+                retryable: false,
+                memory: memoryBefore
+            )
+        }
 
         let samples: [Float]
         let audioLoadMs: Double
@@ -396,26 +409,45 @@ actor FluidAudioService {
         }
 
         let config = makeModelConfiguration(requestedAcceleration: requestedAccel)
+        let accel = await inspectCompilePlanCached(
+            bundlePaths: bundlePaths,
+            configuration: config,
+            requestedAcceleration: requestedAccel
+        )
         do {
-            let diarizerDir = modelsDir.appendingPathComponent("diarizer", isDirectory: true)
-            let modelLoadStart = Date()
-            let models = try await DiarizerModels.download(to: diarizerDir, configuration: config)
-            let modelLoadMs = Date().timeIntervalSince(modelLoadStart) * 1000.0
+            let diarizerKey = "\(modelsDir.path)|\(requestedAccel.lowercased())"
+            let models: DiarizerModels
+            let manager: DiarizerManager
+            let modelLoadMs: Double
+            if let cached = cachedDiarizer, cached.key == diarizerKey {
+                models = cached.models
+                manager = cached.manager
+                modelLoadMs = 0.0
+            } else {
+                let diarizerDir = modelsDir.appendingPathComponent("diarizer", isDirectory: true)
+                let modelLoadStart = Date()
+                models = try await DiarizerModels.download(to: diarizerDir, configuration: config)
+                modelLoadMs = Date().timeIntervalSince(modelLoadStart) * 1000.0
 
-            if cancelled {
-                return errorResponse(
-                    id: request.id,
-                    code: "cancelled",
-                    message: "FluidAudio diarization was cancelled before inference.",
-                    retryable: true,
-                    memory: SystemTelemetry.captureMemorySnapshot(includeXpcUnavailable: false)
-                )
+                if cancelled {
+                    return errorResponse(
+                        id: request.id,
+                        code: "cancelled",
+                        message: "FluidAudio diarization was cancelled before inference.",
+                        retryable: true,
+                        memory: SystemTelemetry.captureMemorySnapshot(includeXpcUnavailable: false)
+                    )
+                }
+
+                var diagConfig = DiarizerConfig.default
+                if ProcessInfo.processInfo.environment["TRACKDUB_APPLE_WORKER_DEBUG"] == "1" {
+                    diagConfig.debugMode = true
+                }
+                let createdManager = DiarizerManager(config: diagConfig)
+                createdManager.initialize(models: models)
+                manager = createdManager
+                cachedDiarizer = (diarizerKey, models, manager)
             }
-
-            var diagConfig = DiarizerConfig.default
-            diagConfig.debugMode = true
-            let manager = DiarizerManager(config: diagConfig)
-            manager.initialize(models: models)
 
             let inferStart = Date()
             let result = try manager.performCompleteDiarization(samples, sampleRate: 16000)
@@ -431,11 +463,6 @@ actor FluidAudioService {
                     qualityScore: Double(seg.qualityScore)
                 )
             }
-            let accel = await inspectCompilePlan(
-                bundlePaths: bundlePaths,
-                configuration: config,
-                requestedAcceleration: requestedAccel
-            )
             let payload = DiarizePayload(
                 audioDurationSeconds: audioDurationSeconds,
                 audioSampleRateHz: 16000,
@@ -513,6 +540,42 @@ actor FluidAudioService {
         }
         config.allowLowPrecisionAccumulationOnGPU = true
         return config
+    }
+
+    private func validateModelSet(bundles: [FluidAudioModelBundlePayload], modelsDir: URL) -> String? {
+        guard !bundles.isEmpty else {
+            return "FluidAudio CoreML model bundles not found in '\(modelsDir.path)'."
+        }
+        let names = bundles.map { $0.bundleName.lowercased() }
+        let hasSegmentation = names.contains { $0.contains("pyannote") || $0.contains("segmentation") }
+        let hasEmbedding = names.contains { $0.contains("wespeaker") || $0.contains("embedding") }
+        if !hasSegmentation || !hasEmbedding {
+            return "Incomplete FluidAudio diarization model cache in '\(modelsDir.path)': expected both segmentation and embedding .mlmodelc bundles."
+        }
+        if bundles.contains(where: { $0.fileCount == 0 || $0.totalBytes == 0 }) {
+            return "One or more FluidAudio CoreML model bundles in '\(modelsDir.path)' are empty or corrupt."
+        }
+        return nil
+    }
+
+    private func inspectCompilePlanCached(
+        bundlePaths: [String],
+        configuration: MLModelConfiguration,
+        requestedAcceleration: String
+    ) async -> WorkerAccelerationEvidence {
+        let cacheKey = "\(requestedAcceleration.lowercased())|\(bundlePaths.joined(separator: ";"))"
+        if let cached = cachedCompilePlans[cacheKey] {
+            return cached
+        }
+        let result = await inspectCompilePlan(
+            bundlePaths: bundlePaths,
+            configuration: configuration,
+            requestedAcceleration: requestedAcceleration
+        )
+        if !bundlePaths.isEmpty {
+            cachedCompilePlans[cacheKey] = result
+        }
+        return result
     }
 
     private func inspectCompilePlan(
@@ -634,8 +697,17 @@ actor FluidAudioService {
     }
 
     private func sha256Hex(ofFileAt url: URL) -> String? {
-        guard let data = FileManager.default.contents(atPath: url.path) else { return nil }
-        let digest = SHA256.hash(data: data)
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        let chunkSize = 64 * 1024
+        while true {
+            guard let chunk = try? handle.read(upToCount: chunkSize), !chunk.isEmpty else {
+                break
+            }
+            hasher.update(data: chunk)
+        }
+        let digest = hasher.finalize()
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 

@@ -76,7 +76,7 @@ public sealed class FluidAudioDiarizationEngine(
                 request.NormalizedAudioPath);
         }
 
-        string requestedAcceleration = MapRequestedAcceleration(plan.PlannedAcceleration);
+        string requestedAcceleration = MapRequestedAcceleration(plan.RequestedAcceleration ?? plan.PlannedAcceleration);
         AppleWorkerResponse response = await workerClient.DiarizeAsync(
             audioPath: request.NormalizedAudioPath,
             modelDirectory: modelDirectory,
