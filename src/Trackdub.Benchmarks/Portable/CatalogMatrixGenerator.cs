@@ -192,14 +192,22 @@ public static class CatalogMatrixGenerator
 
         var rows = new List<CatalogMatrixRow>();
 
-        foreach (BundledModelManifestEntry entry in registry.Entries
-                     .OrderBy(e => e.Task, StringComparer.OrdinalIgnoreCase)
-                     .ThenBy(e => e.ModelId, StringComparer.OrdinalIgnoreCase))
+        var catalogModels = registry.Entries.ToDictionary(e => e.ModelId, StringComparer.OrdinalIgnoreCase);
+        IEnumerable<string> modelIds = catalogModels.Keys.Concat(reportsByModel.Keys)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(id => catalogModels.TryGetValue(id, out BundledModelManifestEntry? entry)
+                ? entry.Task : reportsByModel[id][0].ModelIdentity.Stage, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(id => id, StringComparer.OrdinalIgnoreCase);
+
+        foreach (string modelId in modelIds)
         {
-            string defaultAlias = entry.Aliases.FirstOrDefault() ?? entry.ModelId;
-            if (!reportsByModel.TryGetValue(entry.ModelId, out PortableBenchmarkReport[]? modelReports) ||
+            catalogModels.TryGetValue(modelId, out BundledModelManifestEntry? entry);
+            if (!reportsByModel.TryGetValue(modelId, out PortableBenchmarkReport[]? modelReports) ||
                 modelReports.Length == 0)
             {
+                // Only catalog entries can be untested: non-catalog models come from reports.
+                ArgumentNullException.ThrowIfNull(entry);
+                string defaultAlias = entry.Aliases.FirstOrDefault() ?? entry.ModelId;
                 rows.Add(new CatalogMatrixRow
                 {
                     Stage = entry.Task,
@@ -256,16 +264,16 @@ public static class CatalogMatrixGenerator
 
                 rows.Add(new CatalogMatrixRow
                 {
-                    Stage = entry.Task,
-                    Family = entry.EngineFamily,
-                    ModelId = entry.ModelId,
+                    Stage = entry?.Task ?? best.ModelIdentity.Stage,
+                    Family = entry?.EngineFamily ?? best.ModelIdentity.Family,
+                    ModelId = entry?.ModelId ?? best.ModelIdentity.ModelId,
                     ModelAlias = best.ModelIdentity.ModelAlias,
                     Revision = best.ModelIdentity.Revision,
                     Variant = best.ModelIdentity.Variant,
                     Precision = best.ModelIdentity.Precision,
-                    License = entry.License,
-                    CommercialAllowed = entry.CommercialAllowed,
-                    RedistributionAllowed = entry.RedistributionAllowed,
+                    License = entry?.License ?? best.ModelIdentity.License,
+                    CommercialAllowed = entry?.CommercialAllowed ?? best.ModelIdentity.CommercialAllowed,
+                    RedistributionAllowed = entry?.RedistributionAllowed ?? best.ModelIdentity.RedistributionAllowed,
                     HardwareKey = hardwareKey,
                     HostId = best.HardwareRuntime.HostId,
                     CpuModel = best.HardwareRuntime.CpuModel,

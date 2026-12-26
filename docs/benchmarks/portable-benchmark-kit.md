@@ -8,7 +8,7 @@ The portable benchmark kit runs Trackdub's actual inference implementations (`Tr
 | --- | --- |
 | `probe` | Discovers CPU model, logical cores, RAM, OS/arch, GPUs/NPUs, drivers, runtime versions, available EPs, and dynamic catalog counts. |
 | `asr-bench` | Runs an isolated single-stage ASR benchmark on a SHA-256-pinned PCM WAV fixture (no FFmpeg required), with strict actual-provider verification and optional verified model acquisition (`--acquire`). Supports `--save-transcript <path>` (writes plain text separately without polluting JSON reports), `--accept-trt-rtx-license` (enables TensorRT-RTX planning), and `--allow-native-cuda-windows` (benchmark-only opt-in for native Windows CUDA/TensorRT discovery without changing product defaults). |
-| `catalog-matrix` | Dynamically loads `bundled-models.manifest.json` and joins raw JSON reports into one canonical `compatibility-matrix.json` and `compatibility-matrix.md`. |
+| `catalog-matrix` | Loads `bundled-models.manifest.json` and joins raw JSON reports, including report-only models such as OS-managed Apple assets, into one canonical `compatibility-matrix.json` and `compatibility-matrix.md`. |
 
 ## Benchmark Profiles
 
