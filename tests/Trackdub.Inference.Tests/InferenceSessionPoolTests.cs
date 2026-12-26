@@ -13,6 +13,7 @@ namespace Trackdub.Inference.Tests;
 /// Tests that require creating real <see cref="InferenceSession"/> objects are guarded by
 /// <see cref="RequiresBundledModelFactAttribute"/> or use a fake session factory.
 /// </summary>
+[Collection("InferenceSessionPool")]
 public sealed class InferenceSessionPoolTests
 {
     private static readonly SessionPoolKey TestKey = new(
@@ -2747,12 +2748,21 @@ public sealed class InferenceSessionPoolTests
             InferenceSessionPool.DefaultMemoryBudgetMb,
             InferenceSessionPool.AcceleratorBudgetFloorMb,
             InferenceSessionPool.AcceleratorBudgetCapMb);
-        // Host default scales with physical RAM (floor 4GB, cap 16GB) so it is
-        // machine-dependent; it must stay within the documented band.
-        Assert.InRange(
-            InferenceSessionPool.DefaultHostMemoryBudgetMb,
-            InferenceSessionPool.HostMemoryBudgetFloorMb,
-            InferenceSessionPool.HostMemoryBudgetCapMb);
+        // Host default scales with physical RAM (or unified physical memory on Apple Silicon).
+        if (InferenceSessionPool.IsUnifiedMemoryHost)
+        {
+            Assert.InRange(
+                InferenceSessionPool.DefaultHostMemoryBudgetMb,
+                InferenceSessionPool.UnifiedMemoryBudgetFloorMb,
+                InferenceSessionPool.AcceleratorBudgetCapMb);
+        }
+        else
+        {
+            Assert.InRange(
+                InferenceSessionPool.DefaultHostMemoryBudgetMb,
+                InferenceSessionPool.HostMemoryBudgetFloorMb,
+                InferenceSessionPool.HostMemoryBudgetCapMb);
+        }
     }
 
     [Theory]
@@ -3045,12 +3055,13 @@ public sealed class InferenceSessionPoolTests
     public void DefaultHostMemoryBudgetMb_MatchesScaledPhysicalRam()
     {
         // The process default must equal the scale function applied to this
-        // machine's RAM: MADLAD-class bundles (~6.4GB) are admissible by default
-        // on 32GB+ machines and stay guarded on small ones.
-        long totalRamMb = (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024));
-        Assert.Equal(
-            InferenceSessionPool.ScaleHostMemoryBudgetMb(totalRamMb),
-            InferenceSessionPool.DefaultHostMemoryBudgetMb);
+        // machine's RAM (or unified physical memory on Apple Silicon).
+        long expectedMb = InferenceSessionPool.IsUnifiedMemoryHost
+            && AcceleratorVramProbe.QueryMacUnifiedMemoryInfo() is { TotalPhysicalMemoryMb: > 0 } mac
+            ? InferenceSessionPool.ScaleUnifiedMemoryBudgetMb(mac.TotalPhysicalMemoryMb)
+            : InferenceSessionPool.ScaleHostMemoryBudgetMb(
+                (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024)));
+        Assert.Equal(expectedMb, InferenceSessionPool.DefaultHostMemoryBudgetMb);
     }
 
     [Fact]
