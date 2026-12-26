@@ -222,6 +222,17 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         string decoderModelPath = ResolveWhisperDecoderPath(encoderModelPath);
         string modelRootPath = ResolveModelRootPath(encoderModelPath);
         ExecutionProviderKind provider = plan.ExecutionProvider!.Value;
+        if (provider is ExecutionProviderKind.CoreMl
+            && ExecutionProviders.Mac.CoreMlExecutionProviderOptions.IsWhisperDefaultCoreMlUnsafe())
+        {
+            if (plan.RequirePreferredExecutionProvider)
+            {
+                throw new NotSupportedException(
+                    ExecutionProviders.Mac.CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage);
+            }
+
+            provider = ExecutionProviderKind.Cpu;
+        }
         IReadOnlyDictionary<string, string>? encoderOptions = null;
         IReadOnlyDictionary<string, string>? decoderOptions = null;
         if (provider is ExecutionProviderKind.TensorRTRtx)
