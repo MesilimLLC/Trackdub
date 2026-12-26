@@ -89,11 +89,12 @@ public sealed class FfmpegSequenceRenderer : ISequenceExportRenderer
     {
         string ffmpegPath = toolResolver.ResolveFfmpegPath();
         SequenceExportPlan renderPlan = PrepareWatermark(plan, warnings);
+        using SubtitleFontConfiguration? fonts = SubtitleFontConfiguration.Create(renderPlan.BurnInSubtitlePath);
         VideoEncodeProfile? encodeProfile = await ResolveEncoderAsync(renderPlan, cancellationToken).ConfigureAwait(false);
         AddEncoderWarning(encodeProfile, warnings);
 
         ProcessResult result = await RunRenderAsync(
-            new RenderInvocation(ffmpegPath, renderPlan, encodeProfile, temporaryOutputPath),
+            new RenderInvocation(ffmpegPath, renderPlan, encodeProfile, temporaryOutputPath, fonts),
             cancellationToken).ConfigureAwait(false);
         if (ShouldRetryWithSoftware(result, encodeProfile))
         {
@@ -102,11 +103,12 @@ public sealed class FfmpegSequenceRenderer : ISequenceExportRenderer
                 VideoEncoderPreference.Software,
                 capabilities.GetSnapshot());
             result = await RunRenderAsync(
-                new RenderInvocation(ffmpegPath, renderPlan, software, temporaryOutputPath),
+                new RenderInvocation(ffmpegPath, renderPlan, software, temporaryOutputPath, fonts),
                 cancellationToken).ConfigureAwait(false);
         }
 
         EnsureSuccessfulRender(result);
+        SubtitleFontConfiguration.AddWarnings(renderPlan.BurnInSubtitlePath, result.StandardError, warnings);
         EnsureTemporaryOutputExists(temporaryOutputPath);
     }
 
@@ -147,7 +149,7 @@ public sealed class FfmpegSequenceRenderer : ISequenceExportRenderer
                 invocation.EncodeProfile,
                 invocation.OutputPath),
             cancellationToken,
-            new ProcessRunOptions(Timeout: RenderTimeout));
+            new ProcessRunOptions(Timeout: RenderTimeout, EnvironmentVariables: invocation.Fonts?.EnvironmentVariables));
 
     private static SequenceExportPlan PrepareWatermark(SequenceExportPlan plan, ICollection<string> warnings)
     {
@@ -209,5 +211,6 @@ public sealed class FfmpegSequenceRenderer : ISequenceExportRenderer
         string FfmpegPath,
         SequenceExportPlan Plan,
         VideoEncodeProfile? EncodeProfile,
-        string OutputPath);
+        string OutputPath,
+        SubtitleFontConfiguration? Fonts);
 }

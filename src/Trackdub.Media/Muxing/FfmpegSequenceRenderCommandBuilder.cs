@@ -17,7 +17,7 @@ internal static class FfmpegSequenceRenderCommandBuilder
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
         VideoEncodeProfile profile = encodeProfile ?? SoftwareProfile();
-        var arguments = new List<string> { "-y", "-hide_banner", "-loglevel", "error" };
+        var arguments = new List<string> { "-y", "-hide_banner", "-loglevel", string.IsNullOrWhiteSpace(plan.BurnInSubtitlePath) ? "error" : "warning" };
 
         AddHardwareAccelerationArguments(arguments, profile);
         AddInputFiles(arguments, plan);

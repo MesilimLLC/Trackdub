@@ -14,6 +14,33 @@ public sealed class FfmpegSequenceRendererTests
     private const int PcmSampleRate = 48_000;
 
     [RequiresFfmpegAndFfprobeFact]
+    public async Task RenderAsync_burns_multilingual_subtitles_in_sequence()
+    {
+        using RealMediaFixture fixture = await RealMediaFixture.CreateAsync(TestContext.Current.CancellationToken);
+        Guid projectId = Guid.NewGuid();
+        Guid sourceId = Guid.NewGuid();
+        Guid placementId = Guid.NewGuid();
+        var sequence = new SequenceDocument(
+            SequenceDocument.CurrentVersion, projectId, new SequenceFrame(64, 64),
+            [new SequenceSource(sourceId, projectId, Guid.NewGuid(), null, 1.25, 64, 64)],
+            [new SequencePlacement(placementId, sourceId, 0, 1, new SequenceCrop())]);
+        string subtitles = Path.Join(fixture.Root, "captions.srt");
+        await File.WriteAllTextAsync(subtitles,
+            "1\n00:00:00,000 --> 00:00:01,000\nनमस्ते दुनिया\nこんにちは世界\n",
+            TestContext.Current.CancellationToken);
+        var plan = new SequenceExportPlan(sequence,
+            new Dictionary<Guid, SequenceRenderPlacementAssets> { [placementId] = new(fixture.SourcePath, null) },
+            Path.Join(fixture.Root, "subtitled.mp4"), ExportOutputContainer.Mp4,
+            AudioMode: SequenceExportAudioMode.None, VideoEncoder: VideoEncoderPreference.Software,
+            OutputFrameRate: 24, BurnInSubtitlePath: subtitles);
+
+        SequenceExportRenderResult result = await new FfmpegSequenceRenderer(fixture.Probe, fixture.FfmpegPath)
+            .RenderAsync(plan, TestContext.Current.CancellationToken);
+        Assert.True(new FileInfo(result.OutputPath).Length > 0);
+        Assert.DoesNotContain(result.Warnings, warning => warning.Contains("subtitle characters", StringComparison.Ordinal));
+    }
+
+    [RequiresFfmpegAndFfprobeFact]
     public async Task RenderAsync_renders_duplicate_source_ranges_with_linked_audio()
     {
         using RealMediaFixture fixture = await RealMediaFixture.CreateAsync(TestContext.Current.CancellationToken);

@@ -124,7 +124,8 @@ public sealed class FfmpegMuxer : IExportRenderer
                 warnings.Add(encodeProfile.Message);
             }
         }
-        ProcessResult result = await RunMuxAsync(ffmpegPath, plan, encodeProfile, cancellationToken).ConfigureAwait(false);
+        using SubtitleFontConfiguration? fonts = SubtitleFontConfiguration.Create(plan.BurnInSubtitlePath);
+        ProcessResult result = await RunMuxAsync(ffmpegPath, plan, encodeProfile, fonts, cancellationToken).ConfigureAwait(false);
 
         if (result.ExitCode != 0 &&
             encodeProfile is not null &&
@@ -135,7 +136,7 @@ public sealed class FfmpegMuxer : IExportRenderer
                 encoderSnapshot ?? capabilities.GetSnapshot());
             warnings.Add(
                 $"Hardware video encoder '{encodeProfile.EncoderName}' failed; retrying with software libx264.");
-            result = await RunMuxAsync(ffmpegPath, plan, softwareProfile, cancellationToken).ConfigureAwait(false);
+            result = await RunMuxAsync(ffmpegPath, plan, softwareProfile, fonts, cancellationToken).ConfigureAwait(false);
         }
 
         if (result.ExitCode != 0)
@@ -151,6 +152,7 @@ public sealed class FfmpegMuxer : IExportRenderer
             throw new InvalidOperationException("ffmpeg completed without producing an export video.");
         }
 
+        SubtitleFontConfiguration.AddWarnings(plan.BurnInSubtitlePath, result.StandardError, warnings);
         return new ExportRenderResult(outputPath, warnings);
     }
 
@@ -158,12 +160,13 @@ public sealed class FfmpegMuxer : IExportRenderer
         string ffmpegPath,
         ExportPlan plan,
         VideoEncodeProfile? encodeProfile,
+        SubtitleFontConfiguration? fonts,
         CancellationToken cancellationToken) =>
         processRunner.RunAsync(
             ffmpegPath,
             FfmpegMuxCommandBuilder.BuildArguments(plan, encodeProfile),
             cancellationToken,
-            new ProcessRunOptions(Timeout: ExportMuxTimeout));
+            new ProcessRunOptions(Timeout: ExportMuxTimeout, EnvironmentVariables: fonts?.EnvironmentVariables));
 }
 
 internal static class FfmpegMuxCommandBuilder
@@ -180,7 +183,7 @@ internal static class FfmpegMuxCommandBuilder
             "-y",
             "-hide_banner",
             "-loglevel",
-            "error"
+            string.IsNullOrWhiteSpace(plan.BurnInSubtitlePath) ? "error" : "warning"
         };
 
         if (encodeProfile?.InputHwaccelArguments is { Count: > 0 } hwaccelArguments)
