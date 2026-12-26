@@ -60,7 +60,7 @@ public sealed record PortableAsrBenchmarkOptions
         "asr-bench <fixture.wav> --output <report.json|dir> --model <alias> " +
         "[--variant <alias>] [--provider <cpu|cuda|directml|...>] [--backend <onnx|apple-native>] " +
         "[--acceleration <automatic|cpu|gpu|ane>] [--max-cache-gb <n>] " +
-        "[--evidence-class <HostedPackaging|HardwareQualification>] [--host-eligibility <Verified|Unverified|NotEligible>] " +
+        "[--evidence-class <HostedPackaging|HardwareQualification>] [--host-eligibility <Eligible|DeviceNotEligible|Unverified>] " +
         "[--profile smoke|quick|full] [--warm-runs <n>] " +
         "[--sha256 <64-hex>] [--fixture-id <id>] [--fixture-license <str>] " +
         "[--source-language <code>] [--reference-transcript <text>] [--reference-file <path>] " +

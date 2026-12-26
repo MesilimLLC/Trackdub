@@ -341,7 +341,11 @@ public sealed class SpeechAnalyzerEngineTests
                     File.Delete(Path);
                 }
             }
-            catch
+            catch (IOException)
+            {
+                // Best-effort cleanup.
+            }
+            catch (UnauthorizedAccessException)
             {
                 // Best-effort cleanup.
             }

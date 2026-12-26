@@ -24,7 +24,7 @@ internal static class BenchmarkRuntimeVersions
         string? appleWorkerPath = Trackdub.Inference.Apple.AppleWorkerLocator.ResolveWorkerExecutablePath();
         if (!string.IsNullOrWhiteSpace(appleWorkerPath))
         {
-            runtimeVersions["appleNativeWorker"] = Trackdub.Inference.Apple.AppleWorkerConstants.DefaultWorkerVersion;
+            runtimeVersions["appleNativeWorkerBinary"] = "present";
         }
         return runtimeVersions;
     }

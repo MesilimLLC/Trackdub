@@ -11,7 +11,8 @@ namespace Trackdub.Inference.Apple;
 /// volatile-vs-final separation, and unverified runtime-acceleration semantics.
 /// </summary>
 public sealed class SpeechAnalyzerAudioTranscriptionEngine(
-    IAppleWorkerClient workerClient)
+    IAppleWorkerClient workerClient,
+    int? commandTimeoutSeconds = null)
     : IAudioTranscriptionEngineAdapter, IStageRuntimeExecutionReporter
 {
     private readonly IAppleWorkerClient workerClient = workerClient ?? throw new ArgumentNullException(nameof(workerClient));
@@ -85,6 +86,7 @@ public sealed class SpeechAnalyzerAudioTranscriptionEngine(
             requestedAcceleration: requestedAcceleration,
             includeVolatileResults: true,
             failOnEmptyFinal: expectSpeech,
+            timeoutSeconds: commandTimeoutSeconds,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         LastWorkerResponse = response;
@@ -227,6 +229,11 @@ public sealed class SpeechAnalyzerAudioTranscriptionEngine(
         if (normalized.Contains("ane", StringComparison.Ordinal))
         {
             return RuntimeAccelerationKind.Ane;
+        }
+
+        if (normalized.Contains("npu", StringComparison.Ordinal))
+        {
+            return RuntimeAccelerationKind.Npu;
         }
 
         if (normalized.Contains("gpu", StringComparison.Ordinal))

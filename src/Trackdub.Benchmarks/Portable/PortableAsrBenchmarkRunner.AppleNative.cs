@@ -53,7 +53,9 @@ public sealed partial class PortableAsrBenchmarkRunner
         }
 
         AppleWorkerResponse? probeResponse = null;
+        AppleWorkerResponse? acquireResponse = null;
         double? downloadMs = null;
+        AppleWorkerResponse? coldResponse = null;
         AppleWorkerResponse? lastResponse = null;
         double? coldMs = null;
         var warmSamples = new List<double>(warmTarget);
@@ -61,6 +63,41 @@ public sealed partial class PortableAsrBenchmarkRunner
         string? referenceTranscript = null;
         string? evalSetId = null;
         SpeechAnalyzerAudioTranscriptionEngine? engine = null;
+
+        if (!IsSupportedSpeechAnalyzerAlias(options.ModelAlias))
+        {
+            string unsupportedReason =
+                $"Apple native backend does not support model alias '{options.ModelAlias}'. Supported aliases: speech-analyzer, apple/speechanalyzer.";
+            AppleWorkerResponse emptyProbe = new(
+                Id: null,
+                ProtocolVersion: AppleWorkerConstants.ProtocolVersion,
+                WorkerVersion: AppleWorkerConstants.DefaultWorkerVersion,
+                BackendId: RuntimeBackendIds.AppleNative,
+                Ok: false,
+                Error: new AppleWorkerError("unsupported_model_alias", unsupportedReason));
+            PortableBenchmarkReport unsupportedModel = BuildAppleNativeReport(
+                reportId,
+                options,
+                fixtureSha,
+                wavMeta,
+                outcome: PortableBenchmarkOutcomes.Unsupported,
+                failureReason: unsupportedReason,
+                probeResponse: emptyProbe,
+                acquireResponse: null,
+                coldResponse: null,
+                lastResponse: emptyProbe,
+                downloadMs: null,
+                coldMs: null,
+                warmSamples: [],
+                lastSegments: [],
+                referenceTranscript: null,
+                evalSetId: null,
+                evidenceClass: evidenceClass,
+                hostEligibility: hostEligibility,
+                caveats: caveats);
+            await WriteReportAsync(reportPath, unsupportedModel, CancellationToken.None).ConfigureAwait(false);
+            return (unsupportedModel, reportPath, 1);
+        }
 
         try
         {
@@ -75,14 +112,19 @@ public sealed partial class PortableAsrBenchmarkRunner
                 string reason = probeResponse.Error?.Message
                     ?? probeResponse.Probe?.Reason
                     ?? "Apple native SpeechAnalyzer worker is unavailable on this host.";
+                string probeOutcome = IsProbeInfrastructureFailure(probeResponse.Error?.Code)
+                    ? PortableBenchmarkOutcomes.Failed
+                    : PortableBenchmarkOutcomes.Unsupported;
                 PortableBenchmarkReport unavailable = BuildAppleNativeReport(
                     reportId,
                     options,
                     fixtureSha,
                     wavMeta,
-                    outcome: PortableBenchmarkOutcomes.Unsupported,
+                    outcome: probeOutcome,
                     failureReason: reason,
                     probeResponse: probeResponse,
+                    acquireResponse: null,
+                    coldResponse: null,
                     lastResponse: probeResponse,
                     downloadMs: null,
                     coldMs: null,
@@ -99,7 +141,7 @@ public sealed partial class PortableAsrBenchmarkRunner
 
             if (options.Acquire)
             {
-                AppleWorkerResponse acquireResponse = await client.AcquireAsync(
+                acquireResponse = await client.AcquireAsync(
                     locale: locale,
                     timeoutSeconds: options.TimeoutSeconds,
                     maxCacheGb: options.MaxCacheGb,
@@ -117,6 +159,8 @@ public sealed partial class PortableAsrBenchmarkRunner
                         outcome: PortableBenchmarkOutcomes.Failed,
                         failureReason: reason,
                         probeResponse: probeResponse,
+                        acquireResponse: acquireResponse,
+                        coldResponse: null,
                         lastResponse: acquireResponse,
                         downloadMs: downloadMs,
                         coldMs: null,
@@ -135,7 +179,9 @@ public sealed partial class PortableAsrBenchmarkRunner
             (referenceTranscript, evalSetId) = await ResolveReferenceTranscriptAsync(options, fixtureSha, runToken)
                 .ConfigureAwait(false);
 
-            engine = new SpeechAnalyzerAudioTranscriptionEngine(client);
+            engine = new SpeechAnalyzerAudioTranscriptionEngine(
+                client,
+                commandTimeoutSeconds: options.TimeoutSeconds > 0 ? options.TimeoutSeconds : null);
             var request = new AudioTranscriptionRequest(
                 NormalizedAudioPath: options.FixturePath,
                 Regions: [new SpeechRegion(0, 0.0, wavMeta?.DurationSeconds ?? 1.0)],
@@ -168,6 +214,7 @@ public sealed partial class PortableAsrBenchmarkRunner
                 if (iteration == 0)
                 {
                     coldMs = elapsedMs;
+                    coldResponse = engine.LastWorkerResponse;
                 }
                 else
                 {
@@ -186,6 +233,8 @@ public sealed partial class PortableAsrBenchmarkRunner
                 outcome: PortableBenchmarkOutcomes.Failed,
                 failureReason: $"Apple native SpeechAnalyzer benchmark timed out after {options.TimeoutSeconds}s.",
                 probeResponse: probeResponse ?? fallbackResponse,
+                acquireResponse: acquireResponse,
+                coldResponse: coldResponse,
                 lastResponse: engine?.LastWorkerResponse ?? lastResponse ?? fallbackResponse,
                 downloadMs: downloadMs,
                 coldMs: coldMs,
@@ -210,6 +259,8 @@ public sealed partial class PortableAsrBenchmarkRunner
                 outcome: PortableBenchmarkOutcomes.Failed,
                 failureReason: ex.Message,
                 probeResponse: probeResponse ?? fallbackResponse,
+                acquireResponse: acquireResponse,
+                coldResponse: coldResponse,
                 lastResponse: engine?.LastWorkerResponse ?? lastResponse ?? fallbackResponse,
                 downloadMs: downloadMs,
                 coldMs: coldMs,
@@ -245,6 +296,8 @@ public sealed partial class PortableAsrBenchmarkRunner
             outcome: PortableBenchmarkOutcomes.Pass,
             failureReason: null,
             probeResponse: probeResponse,
+            acquireResponse: acquireResponse,
+            coldResponse: coldResponse,
             lastResponse: lastResponse,
             downloadMs: downloadMs,
             coldMs: coldMs,
@@ -267,6 +320,8 @@ public sealed partial class PortableAsrBenchmarkRunner
         string outcome,
         string? failureReason,
         AppleWorkerResponse probeResponse,
+        AppleWorkerResponse? acquireResponse,
+        AppleWorkerResponse? coldResponse,
         AppleWorkerResponse lastResponse,
         double? downloadMs,
         double? coldMs,
@@ -279,7 +334,7 @@ public sealed partial class PortableAsrBenchmarkRunner
         List<string> caveats)
     {
         AppleProbePayload? probe = probeResponse.Probe;
-        AppleSpeechAssetMetadata? asset = lastResponse.Acquire?.Asset ?? probe?.Asset;
+        AppleSpeechAssetMetadata? asset = acquireResponse?.Acquire?.Asset ?? lastResponse.Acquire?.Asset ?? probe?.Asset;
         AppleWorkerMemorySnapshot? mem = lastResponse.Memory ?? probeResponse.Memory;
         AppleWorkerAccelerationEvidence? accel = lastResponse.Acceleration ?? probeResponse.Acceleration;
 
@@ -290,31 +345,42 @@ public sealed partial class PortableAsrBenchmarkRunner
             ? accel?.Verified
             : null;
 
-        double? medianMs = null;
-        double? p95Ms = null;
-        double? rtf = null;
-        if (warmSamples.Count > 0)
-        {
-            double[] sorted = warmSamples.OrderBy(static x => x).ToArray();
-            medianMs = sorted[sorted.Length / 2];
-            if (sorted.Length >= PortableBenchmarkJson.MinSamplesForPercentiles)
-            {
-                int p95Index = (int)Math.Ceiling(sorted.Length * 0.95) - 1;
-                p95Ms = sorted[Math.Clamp(p95Index, 0, sorted.Length - 1)];
-            }
-
-            if (wavMeta?.DurationSeconds > 0)
-            {
-                rtf = (medianMs.Value / 1000.0) / wavMeta.DurationSeconds;
-            }
-        }
-        else if (coldMs.HasValue && wavMeta?.DurationSeconds > 0)
-        {
-            rtf = (coldMs.Value / 1000.0) / wavMeta.DurationSeconds;
-        }
-
         bool passed = outcome == PortableBenchmarkOutcomes.Pass;
         PortableQualityEvidence quality = BuildQualityEvidence(lastSegments, referenceTranscript, evalSetId, passed);
+
+        PortableRunSample? coldRun = coldMs.HasValue
+            ? new PortableRunSample
+            {
+                RunIndex = 0,
+                IsCold = true,
+                WallMilliseconds = coldMs.Value,
+                AudioDurationSeconds = wavMeta?.DurationSeconds,
+                Rtf = wavMeta?.DurationSeconds > 0 ? (coldMs.Value / 1000.0) / wavMeta.DurationSeconds : null,
+                PhaseMilliseconds = (coldResponse ?? lastResponse).Transcribe is { } tr
+                    ? new PortablePhaseTimings
+                    {
+                        SessionInitMs = tr.PrepareToAnalyzeMs,
+                        InferenceMs = tr.TotalInferenceMs,
+                    }
+                    : null,
+            }
+            : null;
+        PortableRunSample[] warmRunSamples = warmSamples
+            .Select((ms, index) => new PortableRunSample
+            {
+                RunIndex = index + 1,
+                IsCold = false,
+                WallMilliseconds = ms,
+                AudioDurationSeconds = wavMeta?.DurationSeconds,
+                Rtf = wavMeta?.DurationSeconds > 0 ? (ms / 1000.0) / wavMeta.DurationSeconds : null,
+            })
+            .ToArray();
+        PortableLatencySummary summary = BuildLatencySummary(
+            coldRun,
+            warmRunSamples,
+            wavMeta?.DurationSeconds,
+            passed,
+            passed ? 0 : 1);
 
         string cpuModel = probe?.ChipModel ?? BenchmarkHardwareInfo.GetCpuName();
         long totalRamMb = mem?.SystemUmaTotalBytes is ulong systemUmaTotalBytes
@@ -406,45 +472,25 @@ public sealed partial class PortableAsrBenchmarkRunner
                 SystemUmaTotalBytes = mem?.SystemUmaTotalBytes is ulong umaTotalBytes ? (long)umaTotalBytes : null,
                 SystemUmaAvailableBytes = mem?.SystemUmaAvailableBytes is ulong umaAvailableBytes ? (long)umaAvailableBytes : null,
                 MeasurementScope = mem?.MeasurementScope ?? "worker_process_and_system_uma_excluding_xpc",
-                SamplingIntervalMs = mem?.SamplingIntervalMs ?? 25,
+                SamplingIntervalMs = mem?.SamplingIntervalMs ?? 0,
                 UnavailableTelemetry = unavailable,
             },
             Performance = new PortablePerformanceEvidence
             {
                 DownloadMilliseconds = downloadMs,
                 CacheMode = options.ReuseEngineCache ? "reused" : "isolated",
-                ColdRun = coldMs.HasValue
-                    ? new PortableRunSample
-                    {
-                        RunIndex = 0,
-                        IsCold = true,
-                        WallMilliseconds = coldMs.Value,
-                        AudioDurationSeconds = wavMeta?.DurationSeconds,
-                        Rtf = wavMeta?.DurationSeconds > 0 ? (coldMs.Value / 1000.0) / wavMeta.DurationSeconds : null,
-                        PhaseMilliseconds = lastResponse.Transcribe is { } tr
-                            ? new PortablePhaseTimings
-                            {
-                                SessionInitMs = tr.PrepareToAnalyzeMs,
-                                InferenceMs = tr.TotalInferenceMs,
-                            }
-                            : null,
-                    }
-                    : null,
-                Summary = new PortableLatencySummary
-                {
-                    ColdMs = coldMs,
-                    MedianMs = medianMs,
-                    P50Ms = medianMs,
-                    P95Ms = p95Ms,
-                    Rtf = rtf,
-                    WarmSampleCount = warmSamples.Count,
-                    SuccessCount = passed ? 1 + warmSamples.Count : 0,
-                    ErrorCount = passed ? 0 : 1,
-                },
+                ColdRun = coldRun,
+                Summary = summary,
             },
             Quality = quality,
         };
     }
+
+    private static bool IsSupportedSpeechAnalyzerAlias(string modelAlias) =>
+        modelAlias.Trim().ToLowerInvariant() is "speech-analyzer" or "apple/speechanalyzer";
+
+    private static bool IsProbeInfrastructureFailure(string? errorCode) =>
+        errorCode is "worker_timeout" or "worker_start_failed" or "worker_broken_pipe" or "worker_empty_output" or "worker_invalid_json";
 
     private static AppleWorkerResponse CreateSyntheticTimeoutResponse(int timeoutSeconds, string? message = null) =>
         new(

@@ -275,12 +275,36 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         {
             if (!process.Start())
             {
-                return CreateSyntheticError(request.Id, "worker_start_failed", "Failed to start Apple native worker process.");
+                return CreateSyntheticError(
+                    request.Id,
+                    "worker_start_failed",
+                    "Failed to start Apple native worker process.",
+                    requestedAcceleration: request.RequestedAcceleration);
             }
         }
-        catch (Exception ex)
+        catch (System.ComponentModel.Win32Exception ex)
         {
-            return CreateSyntheticError(request.Id, "worker_start_failed", $"Failed to start Apple native worker: {ex.Message}");
+            return CreateSyntheticError(
+                request.Id,
+                "worker_start_failed",
+                $"Failed to start Apple native worker: {ex.Message}",
+                requestedAcceleration: request.RequestedAcceleration);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            return CreateSyntheticError(
+                request.Id,
+                "worker_start_failed",
+                $"Failed to start Apple native worker: {ex.Message}",
+                requestedAcceleration: request.RequestedAcceleration);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return CreateSyntheticError(
+                request.Id,
+                "worker_start_failed",
+                $"Failed to start Apple native worker: {ex.Message}",
+                requestedAcceleration: request.RequestedAcceleration);
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -314,7 +338,8 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
                     request.Id,
                     "worker_broken_pipe",
                     $"Apple native worker closed stdin prematurely ({exitDescription}): {ex.Message}",
-                    detail: string.IsNullOrWhiteSpace(brokenPipeStderr) ? null : brokenPipeStderr.Trim());
+                    detail: string.IsNullOrWhiteSpace(brokenPipeStderr) ? null : brokenPipeStderr.Trim(),
+                    requestedAcceleration: request.RequestedAcceleration);
             }
 
             Task<string?> stdoutTask = process.StandardOutput.ReadLineAsync(timeoutCts.Token).AsTask();
@@ -335,7 +360,8 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
                     request.Id,
                     "worker_empty_output",
                     $"Apple native worker exited with code {process.ExitCode} and produced no JSON output.",
-                    detail: string.IsNullOrWhiteSpace(stderr) ? null : stderr.Trim());
+                    detail: string.IsNullOrWhiteSpace(stderr) ? null : stderr.Trim(),
+                    requestedAcceleration: request.RequestedAcceleration);
             }
 
             AppleWorkerResponse? parsed = JsonSerializer.Deserialize<AppleWorkerResponse>(line, SerializerOptions);
@@ -344,7 +370,8 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
                 return CreateSyntheticError(
                     request.Id,
                     "worker_invalid_json",
-                    "Apple native worker returned null JSON payload.");
+                    "Apple native worker returned null JSON payload.",
+                    requestedAcceleration: request.RequestedAcceleration);
             }
 
             return parsed;
@@ -363,7 +390,8 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
                 "worker_timeout",
                 $"Apple native worker command '{request.Command}' timed out after {timeout.TotalSeconds:F0}s.",
                 retryable: true,
-                detail: string.IsNullOrWhiteSpace(timeoutStderr) ? null : timeoutStderr.Trim());
+                detail: string.IsNullOrWhiteSpace(timeoutStderr) ? null : timeoutStderr.Trim(),
+                requestedAcceleration: request.RequestedAcceleration);
         }
         catch (JsonException ex)
         {
@@ -371,7 +399,8 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
             return CreateSyntheticError(
                 request.Id,
                 "worker_invalid_json",
-                $"Apple native worker returned invalid JSON: {ex.Message}");
+                $"Apple native worker returned invalid JSON: {ex.Message}",
+                requestedAcceleration: request.RequestedAcceleration);
         }
     }
 
@@ -381,7 +410,19 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         {
             return await stderrTask.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
         }
-        catch
+        catch (TimeoutException)
+        {
+            return string.Empty;
+        }
+        catch (OperationCanceledException)
+        {
+            return string.Empty;
+        }
+        catch (IOException)
+        {
+            return string.Empty;
+        }
+        catch (ObjectDisposedException)
         {
             return string.Empty;
         }
@@ -396,7 +437,19 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
                 process.Kill(entireProcessTree: true);
             }
         }
-        catch
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Best-effort cleanup.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Best-effort cleanup.
+        }
+        catch (InvalidOperationException)
+        {
+            // Best-effort cleanup.
+        }
+        catch (NotSupportedException)
         {
             // Best-effort cleanup.
         }
@@ -407,7 +460,8 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         string code,
         string message,
         bool retryable = false,
-        string? detail = null) =>
+        string? detail = null,
+        string? requestedAcceleration = null) =>
         new(
             Id: id,
             ProtocolVersion: AppleWorkerConstants.ProtocolVersion,
@@ -426,7 +480,7 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
                 SamplingIntervalMs: null,
                 UnavailableTelemetry: [AppleWorkerConstants.XpcServiceName]),
             Acceleration: new AppleWorkerAccelerationEvidence(
-                Requested: "automatic",
+                Requested: string.IsNullOrWhiteSpace(requestedAcceleration) ? "automatic" : requestedAcceleration,
                 Planned: null,
                 Verified: null,
                 VerificationLevel: RuntimeExecutionVerificationLevels.Unverified,

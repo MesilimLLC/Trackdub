@@ -420,7 +420,23 @@ internal static class BenchmarkHardwareInfo
             string trimmed = output.Trim();
             return string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
         }
-        catch (Exception)
+        catch (ObjectDisposedException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
+        catch (NotSupportedException)
+        {
+            return null;
+        }
+        catch (IOException)
         {
             return null;
         }
