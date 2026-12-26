@@ -9,6 +9,8 @@ using Trackdub.Inference.Onnx.QwenTextRefinement;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Infrastructure.Persistence.Repositories;
+using Trackdub.Infrastructure.Settings;
 
 namespace Trackdub.LocalizationEval;
 
@@ -85,14 +87,19 @@ internal static class Program
         var hardwareProfileProvider = new MachineHardwareProfileProvider();
         var executionProviderDiscovery = new OnnxExecutionProviderDiscovery();
         var smokeTester = new OnnxExecutionProviderSmokeTester();
-        var modelCacheInventory = new BundledManifestModelCacheInventory(registry!);
+        // Both inventories, as in the app: without the download records a downloaded model looks absent,
+        // and the planner hands the Phi engine a different one.
+        var storagePaths = new TrackdubStoragePaths();
+        var modelCacheInventory = new CompositeModelCacheInventory(
+            new LocalModelCacheInventory(new LocalModelCacheRecordStore(storagePaths)),
+            new BundledManifestModelCacheInventory(registry!));
         var runtimePlanner = new RuntimePlanner(
             registry!,
             hardwareProfileProvider,
             executionProviderDiscovery,
             smokeTester,
             modelCacheInventory);
-        BenchmarkModelPathResolver modelPathResolver = BenchmarkModelPathResolver.CreateDefault();
+        var modelPathResolver = new BenchmarkModelPathResolver(registry, storagePaths.ModelCacheDirectory);
 
         var phiEngine = new PhiGenAiTranslationEngine(runtimePlanner, modelPathResolver);
         var qwenEngine = new QwenTextRefinementEngine(runtimePlanner, modelPathResolver);
