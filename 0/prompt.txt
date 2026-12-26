@@ -1,0 +1,83 @@
+\## The issue\
+\
+The PR's goal was to re-bundle \`native/win-x64/libmpv-2.dll\` so the committed binary matches the manifest pin (\`runtime/win-native-deps.manifest.json\` → zhongfly/mpv-winbuild tag \`2026-12-25-af4a2cd749\`). The work is done and verified locally, but the push is hard-blocked:\
+\
+\| | Old bundled DLL | New pinned DLL |\
+\|---|---|---|\
+\| mpv version | \`v0.41.0-744-g304426c39\` | \`v0.42.0-303-gaf4a2cd74\` |\
+\| Size | 95.86 MiB — fits | \*\*101.72 MiB — over GitHub's 100 MiB blob limit\*\* |\
+\| SHA-256 | \`d9c2711b…b93b1a\` | \`7ab0f315…c41923\` |\
+\
+The new DLL exceeds the limit by \~1.7 MiB. GitHub measures raw file size, so git compression doesn't help, and the repo has no Git LFS. The pre-receive hook rejected the push. Commit \`f2dc2352\` exists locally; smoke test passed (\`Total: 1, Failed: 0\`).\
+\
+\## Potential solutions\
+\
+\| # | Option | Bundle==manifest? | Pros | Cons |\
+\|---|---|---|---|---|\
+\| 1 | \*\*Adopt Git LFS\*\* for the DLLs | Yes, at new version | Standard fix for >100 MB; keeps mpv current | Ongoing cost/quota (bandwidth every clone + CI run); history migration needs force-push (breaks active worktrees); every client/CI needs git-lfs; partial migration leaves old blobs in history |\
+\| 2 | \*\*Re-pin manifest to an older tag whose x64 DLL fits\*\*, re-bundle from it | Yes, at older version | No LFS; plain commit; minimal ongoing cost | Gives up v0.42.0 gains; if arm64 stays on new tag, x64/arm64 diverge (or re-do arm64 too for consistency) |\
+\| 3 | \*\*Keep current DLL, leave pin at new tag\*\* (status quo) | No | Zero change | PR goal abandoned; mismatch caveat persists in notices |\
+\| 4 | \*\*Find an intermediate tag\*\* <100 MiB with some fixes | Yes, at that tag | May capture useful fixes while fitting | Requires investigation; still may diverge from arm64 |\
+\| 5 | \*\*Stop bundling in-repo\*\*; fetch DLL at packaging/first-run from manifest URL | n/a (not a git blob) | Sidesteps size limit entirely; \`LibMpvWindowsBootstrap\` already downloads | Changes shipping/packaging model — largest blast radius; offline/install behavior changes |\
+\| 6 | \*\*Shrink the DLL\*\* (strip/UPX) to fit | Yes | Keeps new version, plain commit | Modifies vendor binary; breaks "byte-identical to archive member"; fragile; not recommended |\
+\
+\## My read\
+\
+The v0.42.0 gains relevant to Trackdub are modest (D3D11VA hardware-decode improvements, a D3D11 render backend, HDR/Dolby Vision profile 7) — nice but not blocking. The deciding questions are really:\
+\
+1\. Is bundle==manifest at the \*\*new\*\* version a hard requirement, or is a consistent older pin acceptable?\
+2\. Is LFS's ongoing cost acceptable to stay current on mpv?\
+\
+If you want the new version and accept LFS overhead → \*\*option 1\*\*. If you want to avoid LFS and keep everything consistent on plain commits → \*\*option 2\*\* (re-pin both RIDs to the newest tag whose DLLs both fit). Option 5 is the architecturally cleanest long-term but biggest change.\
+\
+Tell me which direction and I'll execute it — for option 2 or 4 I'll first find the newest zhongfly tag whose x64 (and arm64) DLLs fit under 100 MiB.
+
+---
+
+what if we served it from cloudflare
+
+---
+
+is there no way to do a terminal command?
+
+---
+
+no i mean is there  way to use tmerinal to download zhongfly/linmpv
+
+---
+
+but what about downloading latest from github release instead of specific date?
+
+---
+
+oh but that downloads the whole thing and not just the dll?
+
+ok lets get creative here. any ideas?
+
+what if we... downloaded it and modified it ourselves to remove just a tiny it of whatever thats not neeced and get it down to size?
+
+or what if we just did libvlc and thats it?
+
+or a completely new and different soluition or dll?
+
+---
+
+ok lets do option 1 for both x64 and arm64. use zip and have msbuild automatically extract and verify the dll. commit push and pr
+
+---
+
+do they need to be unzipped during runtime?
+
+---
+
+can we make it a step in the release workflow that the latest is dowwnloaded and zipped?
+
+---
+
+# Response annotations:
+Each item contains text selected from an earlier Codex response and may include a user comment. Treat items as Annotation 1, Annotation 2, and so on in array order. Use every selection as context and address every comment. For every annotation you address, include `:codex-annotation{index="N" id="ID"}`, where N is its one-based array position and ID is its exact id (omit the id attribute if absent). Do not use unstructured annotation labels.
+<response-annotations>
+[{"id":"3a4353bc-4aea-45d1-aabd-3c5b80b5f674","text":"ship the latest build automatically","source":{"bodyOffsets":{"startOffset":378,"endOffset":413},"messageId":"msg_0e6d5e187b6f89a7016b2f8aaa6b3887d2ab0673224a6bfe71","turnId":"01a2b1b5-343a-7ec2-91ba-ee3681231232","startOffset":378,"endOffset":413}}]
+</response-annotations>
+
+## My request:
