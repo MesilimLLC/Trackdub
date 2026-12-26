@@ -1,0 +1,25 @@
+Background (from the session that started this one):
+In Trackdub, Phi translation (`phi-genai`) has no GPU route on Windows, so it runs on the CPU even on an NVIDIA machine (RTX 5070, 12 GB). The planner reports `CpuFallback`. `qwen-genai` already runs on CUDA through the stock ORT inference worker (ADR-0017). Running the GPU-format `gpu-int4` Phi export on the CPU is slow; a 3-string, 4-language eval run with `tools/localization/mt-eval` took several minutes.
+
+Task:
+Make Phi-4-mini translation run on CUDA on Windows through the inference worker, if the export supports it.
+
+First step, before any product change: in an isolated process, confirm the bundled `microsoft/Phi-4-mini-instruct-onnx` `gpu-int4` export loads and translates on CUDA with ORT GenAI. Nobody has shown this yet. If it fails, report the error and stop.
+
+If it works, the places to look are: `WorkerCudaEngineFamilies` in `src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderDiscovery.cs`; `UseCudaWorker` in `src/Trackdub.Inference.Onnx/Phi/PhiGenAiTranslationEngine.cs` (limited to `qwen-genai`); the translate handler in `src/Trackdub.InferenceWorker/Program.cs` (rejects other families); the Phi adapter registration in `src/Trackdub.Composition/CompositionRoot.Inference.cs`; and `docs/reference/windows-ml-stage-provider-matrix.md`. Check VRAM admission against a 12 GB card.
+
+Note: a change setting Phi-4-mini's repetition penalty to 1.0 may still be on the local branch `fix/phi-translation-engine`; it edits the same engine file, so check whether it has merged.
+
+Done: tests for the planning and worker routing, a measured CPU versus CUDA timing on the same input, the docs matrix updated, and a PR.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_ada31238-344b-49c1-93cd-9c6f520b4a03
+
+---
+
+<task-notification>
+<task-id>bp0b8x4to</task-id>
+<tool-use-id>toolu_018dtqYk56f3A5ur1Tc3F9DH</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\5c3bbe79bdd1183a\16bd51d3-324a-4f65-bc9e-31ee60925e50\tasks\bp0b8x4to.output</output-file>
+<status>completed</status>
+<summary>Background command "Time both Phi exports on the CPU" completed (exit code 0)</summary>
+</task-notification>
