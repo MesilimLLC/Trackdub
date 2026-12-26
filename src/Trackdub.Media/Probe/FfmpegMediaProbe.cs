@@ -398,10 +398,18 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         MediaVideoStream video = snapshot.VideoStreams[0];
         FfprobeStream stream = payload.Streams.First(candidate => candidate.Index == video.Index);
         double fileStartSeconds = ParseOrDefault(payload.Format!.StartTime, 0d);
+        DurationTagMeaning tagMeaning = ResolveDurationTagMeaning(stream, payload.Format!);
         double? endSeconds = video.EndSeconds is double reportedEndSeconds
             ? await ConfirmReportedEndAsync(command, video, stream, reportedEndSeconds, fileStartSeconds, snapshot.DurationSeconds, cancellationToken)
                 .ConfigureAwait(false)
-            : await ResolveAmbiguousTagEndAsync(command, video, stream, fileStartSeconds, cancellationToken).ConfigureAwait(false);
+            : await ResolveAmbiguousTagEndAsync(
+                command,
+                video,
+                stream,
+                fileStartSeconds,
+                snapshot.DurationSeconds,
+                tagMeaning,
+                cancellationToken).ConfigureAwait(false);
         return endSeconds == video.EndSeconds
             ? snapshot
             : snapshot with
@@ -443,6 +451,8 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         MediaVideoStream video,
         FfprobeStream stream,
         double fileStartSeconds,
+        double fileDurationSeconds,
+        DurationTagMeaning tagMeaning,
         CancellationToken cancellationToken)
     {
         if (!TryParseDurationTag(stream.Tags?.Duration, out double tagSeconds))
@@ -458,7 +468,14 @@ public sealed class FfmpegMediaProbe : IMediaProbe
         VideoTail? tail = await ReadVideoTailAsync(command, video, earliestEndSeconds, cancellationToken).ConfigureAwait(false);
         if (tail is null)
         {
-            return null;
+            return tagMeaning == DurationTagMeaning.Unknown
+                ? ResolveTagOnlyEndWithoutPacketTail(
+                    fileStartSeconds,
+                    fileDurationSeconds,
+                    tagSeconds,
+                    startSeconds,
+                    lengthEndSeconds)
+                : null;
         }
 
         if (tail.IsEndCertain)
@@ -477,6 +494,38 @@ public sealed class FfmpegMediaProbe : IMediaProbe
 
         return tail.EstimatedEndSeconds - fileStartSeconds;
     }
+
+    private static double? ResolveTagOnlyEndWithoutPacketTail(
+        double fileStartSeconds,
+        double fileDurationSeconds,
+        double tagSeconds,
+        double startSeconds,
+        double lengthEndSeconds)
+    {
+        double streamStartSeconds = startSeconds - fileStartSeconds;
+        double endTimestampCandidate = tagSeconds - fileStartSeconds;
+        double trackLengthCandidate = lengthEndSeconds - fileStartSeconds;
+
+        bool endTimestampIsPossible = endTimestampCandidate > streamStartSeconds &&
+            IsWithinContainerDuration(endTimestampCandidate, fileDurationSeconds);
+        bool trackLengthIsPossible = trackLengthCandidate > streamStartSeconds &&
+            IsWithinContainerDuration(trackLengthCandidate, fileDurationSeconds);
+
+        if (endTimestampIsPossible && !trackLengthIsPossible)
+        {
+            return endTimestampCandidate;
+        }
+
+        if (trackLengthIsPossible && !endTimestampIsPossible)
+        {
+            return trackLengthCandidate;
+        }
+
+        return null;
+    }
+
+    private static bool IsWithinContainerDuration(double endSeconds, double fileDurationSeconds) =>
+        fileDurationSeconds <= 0d || endSeconds <= fileDurationSeconds + 0.5d;
 
     private async Task<VideoTail?> ReadVideoTailAsync(
         FfprobeCommand command,
