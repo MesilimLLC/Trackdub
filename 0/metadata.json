@@ -1,0 +1,85 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQTW7GJHR1R8K2ZZWPVKWZF",
+  "session_id": "3c33bedb-6ec9-4ebe-9fdb-fc513b63324a",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-26T00:09:17.1428798Z",
+  "checkpoints_count": 1,
+  "save_step_count": 5,
+  "files_touched": [
+    "src/Trackdub.Benchmarks/Portable/PortableAsrBenchmarkRunner.cs",
+    "src/Trackdub.Benchmarks/Portable/PortableStageBenchmarkRunner.cs",
+    "tools/olive/Repair-Fp16LayerNormPrecision.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "4a67ba634533",
+  "checkpoint_transcript_start": 2451,
+  "transcript_lines_at_start": 2451,
+  "compact_transcript_start": 153,
+  "token_usage": {
+    "input_tokens": 4,
+    "cache_creation_tokens": 3368,
+    "cache_read_tokens": 548846,
+    "output_tokens": 1309,
+    "api_call_count": 1
+  },
+  "session_token_usage": {
+    "input_tokens": 248,
+    "cache_creation_tokens": 1100795,
+    "cache_read_tokens": 35601841,
+    "output_tokens": 123552,
+    "api_call_count": 114
+  },
+  "redaction": {
+    "replacements": 208,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 22,
+      "credentialed_uri": 0,
+      "entropy": 489,
+      "key_context": 11,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01Ui6ipHSHuBAexALZT8UBYk",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:systematic-debugging"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "67325fc66361",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1736,
+        "end": 1737,
+        "entry_ids": [
+          "477c291f-d43e-40c2-8c0d-9ec5cea863d3"
+        ],
+        "tool_use_id": "toolu_01Ui6ipHSHuBAexALZT8UBYk"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01Ui6ipHSHuBAexALZT8UBYk"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:systematic-debugging",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 11
+  }
+}
