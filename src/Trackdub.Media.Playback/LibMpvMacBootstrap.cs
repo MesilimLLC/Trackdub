@@ -33,22 +33,19 @@ public static class LibMpvMacBootstrap
                 return;
             }
 
+            Attempted = true;
             try
             {
-                if (TryEnsureCore())
-                {
-                    Attempted = true;
-                }
+                TryEnsureCore();
             }
             catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 Trace.TraceWarning($"LibMpv bootstrap failed: {ex}");
-                Attempted = true;
             }
         }
     }
 
-    private static bool TryEnsureCore()
+    private static void TryEnsureCore()
     {
         string rid = ResolveMacRid();
         if (string.IsNullOrWhiteSpace(rid) ||
@@ -57,7 +54,7 @@ public static class LibMpvMacBootstrap
             rid.Contains(Path.AltDirectorySeparatorChar) ||
             rid.Contains("..", StringComparison.Ordinal))
         {
-            return false;
+            return;
         }
 
         string destinationDylib = Path.Join(
@@ -71,7 +68,7 @@ public static class LibMpvMacBootstrap
 
         if (File.Exists(destinationDylib))
         {
-            return true;
+            return;
         }
 
         WinNativeDepsManifestRoot? manifest = WinNativeDepsManifestLoader.TryLoadFromApplicationDirectory();
@@ -80,7 +77,7 @@ public static class LibMpvMacBootstrap
             !manifest.Runtimes.TryGetValue(rid, out WinNativeDepsRuntimeEntry? entry) ||
             string.IsNullOrWhiteSpace(entry.LibmpvDevArchiveUrl))
         {
-            return false;
+            return;
         }
 
         string member = string.IsNullOrWhiteSpace(entry.LibmpvExtractMember)
@@ -118,7 +115,14 @@ public static class LibMpvMacBootstrap
 
             if (string.IsNullOrWhiteSpace(extracted) || !File.Exists(extracted))
             {
-                return false;
+                return;
+            }
+
+            if (!LibMpvRuntimeLocator.CanLoadMacLibrary(extracted))
+            {
+                Trace.TraceWarning(
+                    $"Skipping extracted macOS libmpv at '{extracted}' because dyld could not load it; falling back to system/Homebrew libmpv.");
+                return;
             }
 
             string? destDir = Path.GetDirectoryName(destinationDylib);
@@ -128,7 +132,6 @@ public static class LibMpvMacBootstrap
             }
 
             File.Copy(extracted, destinationDylib, overwrite: true);
-            return File.Exists(destinationDylib);
         }
         finally
         {

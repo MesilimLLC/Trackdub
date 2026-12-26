@@ -71,6 +71,48 @@ public sealed class PhiGenAiTranslationEngineTests
     }
 
     [Theory]
+    [InlineData("microsoft/Phi-4-mini-instruct-onnx", 1.0)]
+    [InlineData("microsoft/Phi-3.5-mini-instruct-onnx", 1.1)]
+    [InlineData("microsoft/phi-4-onnx", 1.1)]
+    [InlineData(null, 1.1)]
+    public void RepetitionPenaltyLeavesPhi4MiniFreeToCopyPlaceholders(string? modelId, double expected) =>
+        Assert.Equal(expected, PhiGenAiTranslationEngine.ResolveRepetitionPenalty(modelId));
+
+    [Fact]
+    public async Task PlanForAnotherEngineFailsNamingThePlannedAndRequestedModels()
+    {
+        DirectoryInfo modelRoot = Directory.CreateTempSubdirectory("trackdub-phi-wrong-plan-");
+        try
+        {
+            string entryPath = Path.Join(modelRoot.FullName, "decoder_model_merged.onnx");
+            await File.WriteAllTextAsync(entryPath, string.Empty);
+            var engine = new PhiGenAiTranslationEngine(
+                new StubRuntimePlanner(new StageRuntimePlan
+                {
+                    Status = StageRuntimePlanStatus.Ready,
+                    ModelId = "onnx-community/opus-mt-en-es",
+                    ModelAlias = "opus-en-es",
+                    ExecutionProvider = ExecutionProviderKind.Cpu,
+                    ModelEntryPath = entryPath,
+                    ModelRootPath = modelRoot.FullName,
+                }),
+                BenchmarkModelPathResolver.CreateDefault());
+            var request = new TranslationRequest(
+                "en", "es", [new TranslationInputSegment(0, 0, 1, "Hello")], PreferredModelAlias: "phi-4-mini-genai");
+
+            FileNotFoundException failure = await Assert.ThrowsAsync<FileNotFoundException>(
+                () => engine.TranslateAsync(request, CancellationToken.None));
+
+            Assert.Contains("onnx-community/opus-mt-en-es", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("phi-4-mini-genai", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            modelRoot.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
     [InlineData("phi-genai")]
     [InlineData("qwen-genai")]
     public async Task CudaWorkerForwardsNonEvictingWarmupFlag(string engineFamily)

@@ -53,10 +53,14 @@ fi
 mkdir -p "$OUTPUT_DIR" "$MODEL_CACHE_DIR"
 
 if [[ "$ACQUIRE" -eq 1 ]]; then
-  CACHE_BYTES=$(du -sb "$MODEL_CACHE_DIR" 2>/dev/null | awk '{print $1}' || echo 0)
-  MAX_BYTES=$(( MAX_CACHE_GB * 1024 * 1024 * 1024 ))
-  if [[ "$CACHE_BYTES" -ge "$MAX_BYTES" ]]; then
-    echo "ERROR: Model cache ($CACHE_BYTES bytes) exceeds MaxCacheGb (${MAX_CACHE_GB} GB). Refusing download." >&2
+  if ! CACHE_KIB=$(du -sk "$MODEL_CACHE_DIR" | awk 'NR == 1 { print $1 }') ||
+    [[ ! "$CACHE_KIB" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: Could not measure the model cache. Refusing download." >&2
+    exit 1
+  fi
+  MAX_KIB=$(( MAX_CACHE_GB * 1024 * 1024 ))
+  if [[ "$CACHE_KIB" -ge "$MAX_KIB" ]]; then
+    echo "ERROR: Model cache ($CACHE_KIB KiB) exceeds MaxCacheGb (${MAX_CACHE_GB} GB). Refusing download." >&2
     exit 1
   fi
 fi

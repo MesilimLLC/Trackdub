@@ -40,6 +40,18 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         "libmpv.so",
     ];
 
+    private static readonly string[] MacArm64SystemLibraryDirectories =
+    [
+        "/opt/homebrew/lib",
+        "/usr/local/lib",
+    ];
+
+    private static readonly string[] MacX64SystemLibraryDirectories =
+    [
+        "/usr/local/lib",
+        "/opt/homebrew/lib",
+    ];
+
     private readonly string baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
 
     public string? ResolveRuntimeLibraryPath()
@@ -51,7 +63,7 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
 
         if (OperatingSystem.IsMacOS())
         {
-            return ResolveFromCandidates(EnumerateMacCandidatePaths());
+            return ResolveFromCandidates(EnumerateMacCandidatePaths(), CanLoadMacLibrary);
         }
 
         if (OperatingSystem.IsLinux())
@@ -62,18 +74,42 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         return null;
     }
 
-    private string? ResolveFromCandidates(IEnumerable<string> candidates)
+    internal static string? ResolveFromCandidates(IEnumerable<string> candidates, Func<string, bool>? canLoad = null)
     {
         foreach (string candidate in candidates)
         {
-            if (File.Exists(candidate))
+            if (!File.Exists(candidate))
             {
-                return Path.GetFullPath(candidate);
+                continue;
+            }
+
+            string fullPath = Path.GetFullPath(candidate);
+            if (canLoad is null || canLoad(fullPath))
+            {
+                return fullPath;
             }
         }
 
         return null;
     }
+
+    internal static bool CanLoadMacLibrary(string libraryPath)
+    {
+        // Let dyld validate the process architecture and resolve the required dependencies,
+        // including dependencies of dependencies and paths relative to this library.
+        if (!NativeLibrary.TryLoad(libraryPath, out IntPtr library))
+        {
+            return false;
+        }
+
+        NativeLibrary.Free(library);
+        return true;
+    }
+
+    internal static IReadOnlyList<string> GetMacSystemLibraryDirectories(Architecture architecture) =>
+        architecture == Architecture.Arm64
+            ? MacArm64SystemLibraryDirectories
+            : MacX64SystemLibraryDirectories;
 
     private IEnumerable<string> EnumerateWindowsCandidatePaths()
     {
@@ -91,7 +127,8 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
 
     private IEnumerable<string> EnumerateMacCandidatePaths()
     {
-        string rid = RuntimeInformation.ProcessArchitecture switch
+        Architecture arch = RuntimeInformation.ProcessArchitecture;
+        string rid = arch switch
         {
             Architecture.Arm64 => "osx-arm64",
             _ => "osx-x64",
@@ -100,6 +137,14 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         foreach (string path in EnumerateNativeRootPaths(rid, MacLibraryNames))
         {
             yield return path;
+        }
+
+        foreach (string systemDir in GetMacSystemLibraryDirectories(arch))
+        {
+            foreach (string libraryName in MacLibraryNames)
+            {
+                yield return Path.Join(systemDir, libraryName);
+            }
         }
     }
 

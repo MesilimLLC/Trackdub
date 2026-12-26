@@ -83,4 +83,42 @@ public sealed class LibMpvRuntimeLocatorTests
             }
         }
     }
+
+    [Fact]
+    public void ResolveFromCandidates_skips_existing_library_if_loader_rejects_it()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-mpv-locator-").FullName;
+        try
+        {
+            string missing = Path.Join(root, "missing.dylib");
+            string bundled = Path.Join(root, "bundled.dylib");
+            string system = Path.Join(root, "system.dylib");
+            File.WriteAllText(bundled, string.Empty);
+            File.WriteAllText(system, string.Empty);
+            var probed = new List<string>();
+
+            string? resolved = LibMpvRuntimeLocator.ResolveFromCandidates([missing, bundled, system], path =>
+            {
+                probed.Add(path);
+                return path == system;
+            });
+
+            Assert.Equal(system, resolved);
+            Assert.Equal([bundled, system], probed);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void GetMacSystemLibraryDirectories_prefers_homebrew_arm64_then_intel()
+    {
+        IReadOnlyList<string> armDirs = LibMpvRuntimeLocator.GetMacSystemLibraryDirectories(Architecture.Arm64);
+        IReadOnlyList<string> x64Dirs = LibMpvRuntimeLocator.GetMacSystemLibraryDirectories(Architecture.X64);
+
+        Assert.Equal(["/opt/homebrew/lib", "/usr/local/lib"], armDirs);
+        Assert.Equal(["/usr/local/lib", "/opt/homebrew/lib"], x64Dirs);
+    }
 }

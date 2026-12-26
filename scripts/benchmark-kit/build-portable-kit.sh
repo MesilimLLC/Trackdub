@@ -165,12 +165,16 @@ EOF
 
 case "$RUNTIME" in
   both) publish_kit "linux-x64"; publish_kit "win-x64" ;;
-  all)  publish_kit "linux-x64"; publish_kit "linux-arm64"; publish_kit "win-x64"; publish_kit "win-arm64" ;;
+  all)  publish_kit "linux-x64"; publish_kit "linux-arm64"; publish_kit "win-x64"; publish_kit "win-arm64"; publish_kit "osx-arm64" ;;
   *)    publish_kit "$RUNTIME" ;;
 esac
 
 (
   cd "$RELEASES_DIR"
-  sha256sum -- * | grep -v 'SHA256SUMS.txt$' > SHA256SUMS.txt
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -- * | grep -v 'SHA256SUMS.txt$' > SHA256SUMS.txt
+  else
+    shasum -a 256 -- * | grep -v 'SHA256SUMS.txt$' > SHA256SUMS.txt
+  fi
 )
 echo "Checksums written: $RELEASES_DIR/SHA256SUMS.txt"
