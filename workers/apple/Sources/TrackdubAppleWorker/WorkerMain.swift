@@ -12,7 +12,7 @@ struct TrackdubAppleWorkerMain {
         let args = Array(CommandLine.arguments.dropFirst())
         if let reqJsonIndex = args.firstIndex(of: "--request-json"), reqJsonIndex + 1 < args.count {
             let raw = args[reqJsonIndex + 1]
-            await processSingleLine(raw, service: service, decoder: decoder, encoder: encoder)
+            _ = await processSingleLine(raw, service: service, decoder: decoder, encoder: encoder)
             return
         }
 
@@ -43,10 +43,10 @@ struct TrackdubAppleWorkerMain {
             if trimmed.isEmpty {
                 continue
             }
-            if trimmed == "{\"command\":\"shutdown\"}" {
+            let shouldContinue = await processSingleLine(trimmed, service: service, decoder: decoder, encoder: encoder)
+            if !shouldContinue {
                 break
             }
-            await processSingleLine(trimmed, service: service, decoder: decoder, encoder: encoder)
         }
     }
 
@@ -60,7 +60,7 @@ struct TrackdubAppleWorkerMain {
         service: SpeechAnalyzerService,
         decoder: JSONDecoder,
         encoder: JSONEncoder
-    ) async {
+    ) async -> Bool {
         guard let data = raw.data(using: .utf8),
               let request = try? decoder.decode(WorkerRequest.self, from: data) else {
             let invalid = WorkerResponse(
@@ -77,10 +77,15 @@ struct TrackdubAppleWorkerMain {
                 acceleration: nil
             )
             emit(invalid, encoder: encoder)
-            return
+            return true
         }
 
-        if request.command.lowercased() == "cancel" {
+        let cmd = request.command.lowercased()
+        if cmd == "shutdown" {
+            return false
+        }
+
+        if cmd == "cancel" {
             await service.requestCancel()
             let ack = WorkerResponse(
                 id: request.id,
@@ -96,17 +101,28 @@ struct TrackdubAppleWorkerMain {
                 acceleration: nil
             )
             emit(ack, encoder: encoder)
-            return
+            return true
         }
 
         let response = await service.handle(request)
         emit(response, encoder: encoder)
+        return true
     }
 
     private static func emit(_ response: WorkerResponse, encoder: JSONEncoder) {
-        if let data = try? encoder.encode(response),
-           let json = String(data: data, encoding: .utf8) {
+        do {
+            let data = try encoder.encode(response)
+            guard let json = String(data: data, encoding: .utf8) else {
+                throw NSError(domain: "TrackdubAppleWorker", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to convert encoded response to UTF-8."])
+            }
             print(json)
+            fflush(stdout)
+        } catch {
+            let detail = error.localizedDescription.replacingOccurrences(of: "\"", with: "'")
+            fputs("trackdub-apple-worker: failed to encode WorkerResponse: \(error)\n", stderr)
+            fflush(stderr)
+            let fallback = "{\"backendId\":\"\(AppleWorkerConstants.backendId)\",\"error\":{\"code\":\"serialization_failed\",\"detail\":\"\(detail)\",\"message\":\"Failed to serialize WorkerResponse JSON.\",\"retryable\":false},\"ok\":false,\"protocolVersion\":\"\(AppleWorkerConstants.protocolVersion)\",\"workerVersion\":\"\(AppleWorkerConstants.workerVersion)\"}"
+            print(fallback)
             fflush(stdout)
         }
     }

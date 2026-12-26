@@ -155,6 +155,19 @@ public sealed class SpeechAnalyzerEngineTests
         Assert.Null(notInstalled.Sha256);
     }
 
+    [Theory]
+    [InlineData(null, "en_US")]
+    [InlineData("", "en_US")]
+    [InlineData("en", "en_US")]
+    [InlineData("EN", "en_US")]
+    [InlineData("en-us", "en_US")]
+    [InlineData("EN_US", "en_US")]
+    [InlineData("fr-CA", "fr_CA")]
+    public void NormalizeLocale_NormalizesLanguageAndRegionCase(string? input, string expected)
+    {
+        Assert.Equal(expected, SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(input));
+    }
+
     [Fact]
     public void AppleNativeEngineFamilyPolicyContributor_DoesNotOverrideAutomaticStageRequirements()
     {

@@ -148,9 +148,12 @@ public sealed class SpeechAnalyzerAudioTranscriptionEngine(
         }
 
         string trimmed = sourceLanguage.Trim().Replace('-', '_');
-        if (trimmed.Contains('_', StringComparison.Ordinal))
+        int underscoreIndex = trimmed.IndexOf('_', StringComparison.Ordinal);
+        if (underscoreIndex > 0 && underscoreIndex < trimmed.Length - 1)
         {
-            return trimmed;
+            string language = trimmed[..underscoreIndex].ToLowerInvariant();
+            string region = trimmed[(underscoreIndex + 1)..].ToUpperInvariant();
+            return $"{language}_{region}";
         }
 
         return trimmed.ToLowerInvariant() switch
