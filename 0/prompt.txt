@@ -1,0 +1,13 @@
+<pasted_content id="ae1e">
+took the handover and verified the actual repo state in this worktree before touching anything. The note's assumptions need a few corrections:
+
+* Patch is not applied here. This worktree (`cc/phi-4-mini-cuda-hand` @ `2993d56f`) is clean; `WorkerCudaEngineFamilies` is still `kokoro/qwen-genai/sam-audio/speech`, `UseCudaWorker` is qwen-only, and `WindowsCudaPhiPolicy`/`RunsCudaInWorker` don't exist. The on-disk `phi-cuda-unadopted.patch` is missing from the worktree, old session dir, and scratchpad — the inline diff is the reference.
+* The work isn't only a missing patch. In the old Claude worktree (`D:/Dev/Trackdub_Workspace/Trackdub/.claude/worktrees/heuristic-spence-cafe50`, branch `claude/unruffled-villani-43daeb`) it's committed as `3d314dfa` ("feat(translation): run Phi-4-mini on CUDA through the inference worker"), merged with current main as `dd9f0a6d`, plus one uncommitted edit to GpuVariantPreferencePolicyTests.cs.
+* PR #876 has merged (`0af3465e`/`783e9427`) and is already in this branch. It changed repetition-penalty/placeholder handling, not the qwen-only CUDA worker gate, so the routing hunk still matches with a small offset.
+* `phi-cuda-worker` is a separate, pushed-but-diverged branch (`feat/phi-cuda-worker`, `ded44728`; local ahead 6 / behind 20 vs origin). It does the bare phi CUDA routing without the VRAM/export eligibility gate — that's the "someone else owns this" effort the note said not to modify. I haven't touched that worktree or branch.
+* The eligibility warning is the real crux, and the code supports it. `EnumerateVariants` returns `IReadOnlyList<VariantCandidate>`; the patch's gate does `return []` for disallowed Windows/phi CUDA plans (anything but Phi-4-mini, <9216 MiB, or a non-`gpu-int4` pin), yielding no CUDA candidates, and the handover's planner run observed fallback to CPU. The 2 failures were wrong test expectations (`cpu-int4` vs the planner's `default` label; provider was correctly CPU). Barely adding `phi-genai` to `WorkerCudaEngineFamilies` — the `feat/phi-cuda-worker` approach — skips that gate and can leave normal cpu-int4/default downloads on an over-budget CUDA plan with no smoke test or CPU retry.
+</pasted_content id="ae1e">
+
+---
+
+Add the rule
