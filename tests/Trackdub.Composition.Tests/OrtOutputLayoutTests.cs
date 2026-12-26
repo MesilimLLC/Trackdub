@@ -1,6 +1,7 @@
 #if WINDOWS
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using Trackdub.Inference.Onnx.Runtime;
 
 namespace Trackdub.Composition.Tests;
@@ -16,8 +17,8 @@ namespace Trackdub.Composition.Tests;
 /// </summary>
 public sealed class OrtOutputLayoutTests
 {
-    private const string Rid = "win-x64";
-    private const string NativeSlot = "runtimes\\" + Rid + "\\native\\";
+    private static readonly string Rid = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "win-arm64" : "win-x64";
+    private static readonly string NativeSlot = "runtimes\\" + Rid + "\\native\\";
     private const string NativeOrt = "onnxruntime.dll";
     private const string NativeGenAi = "onnxruntime-genai.dll";
     private const string ManagedOrt = "Microsoft.ML.OnnxRuntime.dll";
@@ -60,6 +61,8 @@ public sealed class OrtOutputLayoutTests
     [Fact]
     public void Worker_loads_only_the_stock_CUDA_runtime()
     {
+        Assert.SkipUnless(Rid == "win-x64", "The stock CUDA worker native payload is provided for Windows x64.");
+
         AssertOrtNatives(Worker);
 
         Assert.True(File.Exists(Worker.At("Trackdub.InferenceWorker.exe")),
@@ -91,6 +94,8 @@ public sealed class OrtOutputLayoutTests
     [Fact]
     public void Worker_GenAI_pairs_with_the_stock_CUDA_runtime()
     {
+        Assert.SkipUnless(Rid == "win-x64", "The stock CUDA worker native payload is provided for Windows x64.");
+
         AssertGenAiPair(Worker);
 
         // deps.json lists the runtimes slot for the CUDA package, so it must hold that build too.
@@ -109,6 +114,8 @@ public sealed class OrtOutputLayoutTests
     [Fact]
     public void Application_and_worker_do_not_share_ORT_files()
     {
+        Assert.SkipUnless(Rid == "win-x64", "The stock CUDA worker native payload is provided for Windows x64.");
+
         RequireOrt(App);
 
         Assert.NotEqual(GenAiNativeRuntimeSelection.HashFile(App.At(ManagedOrt)), GenAiNativeRuntimeSelection.HashFile(Worker.At(ManagedOrt)));

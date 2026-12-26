@@ -98,8 +98,9 @@
   </ItemGroup>
 
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-windows10.0.19041.0'">
-    <_WinMlRuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</_WinMlRuntimeIdentifier>
     <_WinMlRuntimeIdentifier Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_WinMlRuntimeIdentifier>
+    <_WinMlRuntimeIdentifier Condition="'$(_WinMlRuntimeIdentifier)' == '' And ('$(PlatformTarget)' == 'ARM64' Or '$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64')">win-arm64</_WinMlRuntimeIdentifier>
+    <_WinMlRuntimeIdentifier Condition="'$(_WinMlRuntimeIdentifier)' == ''">win-x64</_WinMlRuntimeIdentifier>
     <!-- Managed WinML projection ships under lib/, not runtimes/*/native/. -->
     <_WinMlProjectionLibTfm>net8.0-windows10.0.17763.0</_WinMlProjectionLibTfm>
     <_WindowsAppSDKML>true</_WindowsAppSDKML>
