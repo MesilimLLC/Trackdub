@@ -261,37 +261,35 @@ public sealed class OrtPartitionProfileCollector : IDisposable
                                 dur = Math.Max(0L, parsedDur);
                             }
                         }
-                        else if (reader.ValueTextEquals("args"u8))
+                        else if (reader.ValueTextEquals("args"u8)
+                            && ReadNext(profileStream, ref buffer, ref bytesRead, ref reader)
+                            && reader.TokenType == JsonTokenType.StartObject)
                         {
-                            if (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) && reader.TokenType == JsonTokenType.StartObject)
+                            int argsDepth = reader.CurrentDepth;
+                            while (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader))
                             {
-                                int argsDepth = reader.CurrentDepth;
-                                while (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader))
+                                if (reader.TokenType == JsonTokenType.EndObject && reader.CurrentDepth == argsDepth)
                                 {
-                                    if (reader.TokenType == JsonTokenType.EndObject && reader.CurrentDepth == argsDepth)
-                                    {
-                                        break;
-                                    }
+                                    break;
+                                }
 
-                                    if (reader.TokenType != JsonTokenType.PropertyName || reader.CurrentDepth != argsDepth + 1)
-                                    {
-                                        continue;
-                                    }
+                                if (reader.TokenType != JsonTokenType.PropertyName || reader.CurrentDepth != argsDepth + 1)
+                                {
+                                    continue;
+                                }
 
-                                    if (reader.ValueTextEquals("op_name"u8))
+                                if (reader.ValueTextEquals("op_name"u8))
+                                {
+                                    if (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) && reader.TokenType == JsonTokenType.String)
                                     {
-                                        if (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) && reader.TokenType == JsonTokenType.String)
-                                        {
-                                            opName = reader.GetString();
-                                        }
+                                        opName = reader.GetString();
                                     }
-                                    else if (reader.ValueTextEquals("provider"u8))
-                                    {
-                                        if (ReadNext(profileStream, ref buffer, ref bytesRead, ref reader) && reader.TokenType == JsonTokenType.String)
-                                        {
-                                            provider = reader.GetString();
-                                        }
-                                    }
+                                }
+                                else if (reader.ValueTextEquals("provider"u8)
+                                    && ReadNext(profileStream, ref buffer, ref bytesRead, ref reader)
+                                    && reader.TokenType == JsonTokenType.String)
+                                {
+                                    provider = reader.GetString();
                                 }
                             }
                         }

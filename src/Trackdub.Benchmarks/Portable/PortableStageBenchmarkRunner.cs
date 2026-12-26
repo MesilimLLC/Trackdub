@@ -478,6 +478,16 @@ public sealed class PortableStageBenchmarkRunner
         double? refDuration = wavMeta?.DurationSeconds;
         int errorCount = 0;
 
+        IDisposable StartWatchdog() => PortableProcessWatchdog.Start(
+            options.EnableProcessWatchdog,
+            options.TimeoutSeconds,
+            reportPath,
+            options.Profile,
+            options.Stage,
+            options.ModelAlias,
+            options.Variant,
+            options.Provider);
+
         IDisposable? watchdog = null;
         using Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileCollector? partitionProfiler =
             requestedEp is ExecutionProviderKind.Cpu
@@ -499,6 +509,9 @@ public sealed class PortableStageBenchmarkRunner
             }
             bool acceptTrtRtx = options.AcceptTrtRtxLicense ||
                 string.Equals(Environment.GetEnvironmentVariable("TRACKDUB_ACCEPT_NVIDIA_TENSORRT_RTX_LICENSE"), "1", StringComparison.OrdinalIgnoreCase);
+            // Host setup makes native GPU calls, so it needs its own hard deadline.
+            watchdog = StartWatchdog();
+
             host = HeadlessDubbingHost.Create(new HeadlessTrackdubOptions
             {
                 ModelDirectory = options.ModelDirectory,
@@ -516,6 +529,8 @@ public sealed class PortableStageBenchmarkRunner
 
             if (options.Acquire && downloader is not null)
             {
+                watchdog.Dispose();
+                watchdog = null;
                 using var downloadCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 downloadCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1800, options.TimeoutSeconds * 6)));
                 string? variantToAcquire = ResolvePreferredVariantForAcquire(options, entry, requestedEp);
@@ -559,15 +574,7 @@ public sealed class PortableStageBenchmarkRunner
 
             // Bound model load + inference (not model acquisition) with --timeout-seconds and watchdog.
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));
-            watchdog = PortableProcessWatchdog.Start(
-                options.EnableProcessWatchdog,
-                options.TimeoutSeconds,
-                reportPath,
-                options.Profile,
-                options.Stage,
-                options.ModelAlias,
-                options.Variant,
-                options.Provider);
+            watchdog ??= StartWatchdog();
 
             if (outcome == PortableBenchmarkOutcomes.Pass)
             {

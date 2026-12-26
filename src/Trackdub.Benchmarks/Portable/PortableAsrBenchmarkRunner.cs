@@ -471,6 +471,16 @@ public sealed class PortableAsrBenchmarkRunner
         IReadOnlyList<RecognizedTranscriptSegment> lastSegments = [];
         int errorCount = 0;
 
+        IDisposable StartWatchdog() => PortableProcessWatchdog.Start(
+            options.EnableProcessWatchdog,
+            options.TimeoutSeconds,
+            reportPath,
+            options.Profile,
+            "asr",
+            options.ModelAlias,
+            options.Variant,
+            options.Provider);
+
         IDisposable? watchdog = null;
         using Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileCollector? partitionProfiler =
             requestedEp is ExecutionProviderKind.Cpu
@@ -483,6 +493,9 @@ public sealed class PortableAsrBenchmarkRunner
             IWorkingSetSampler sampler;
             IProcessGpuMemoryReader? gpuReader;
             IModelDownloadOrchestrator? downloader;
+
+            // Host setup makes native GPU calls, so it needs its own hard deadline.
+            watchdog = StartWatchdog();
 
             if (_hostFactory is not null)
             {
@@ -522,6 +535,8 @@ public sealed class PortableAsrBenchmarkRunner
 
             if (options.Acquire && downloader is not null)
             {
+                watchdog.Dispose();
+                watchdog = null;
                 using var downloadCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 downloadCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1800, options.TimeoutSeconds * 6)));
                 var dlClock = Stopwatch.StartNew();
@@ -545,15 +560,7 @@ public sealed class PortableAsrBenchmarkRunner
 
             // Bound model load + inference (not model acquisition) with --timeout-seconds and watchdog.
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));
-            watchdog = PortableProcessWatchdog.Start(
-                options.EnableProcessWatchdog,
-                options.TimeoutSeconds,
-                reportPath,
-                options.Profile,
-                "asr",
-                options.ModelAlias,
-                options.Variant,
-                options.Provider);
+            watchdog ??= StartWatchdog();
 
             if (outcome == PortableBenchmarkOutcomes.Pass)
             {

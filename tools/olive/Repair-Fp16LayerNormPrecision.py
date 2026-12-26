@@ -11,60 +11,30 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Set, Tuple
 
 import numpy as np
 import onnx
 from onnx import TensorProto, helper, numpy_helper
 
 
-def _is_fp16_dtype(dtype: int) -> bool:
-    return dtype == TensorProto.FLOAT16
-
-
-def _promote_scalar_initializer(
-    graph: onnx.GraphProto,
-    tensor_name: str,
+def _scalar_tensor(
+    name: str,
     init_by_name: Dict[str, onnx.TensorProto],
-    promoted_inits: Set[str],
-) -> bool:
-    """Promote an inline FP16 scalar/small initializer used by Pow/Add inside LayerNorm to FP32."""
-    init = init_by_name.get(tensor_name)
-    if init is None or tensor_name in promoted_inits:
-        return init is not None and init.data_type == TensorProto.FLOAT
-    if init.data_type == TensorProto.FLOAT:
-        return True
-    if init.data_type != TensorProto.FLOAT16:
-        return False
-    # Never mutate external-data tensors in place.
-    if init.data_location == TensorProto.EXTERNAL:
-        return False
-    arr = numpy_helper.to_array(init)
-    if arr.size > 16:
-        return False
-    arr32 = arr.astype(np.float32)
-    new_init = numpy_helper.from_array(arr32, name=init.name)
-    idx = list(graph.initializer).index(init)
-    graph.initializer[idx].CopyFrom(new_init)
-    init_by_name[tensor_name] = graph.initializer[idx]
-    promoted_inits.add(tensor_name)
-    return True
-
-
-def _promote_constant_node_to_fp32(
-    node: onnx.NodeProto,
-) -> bool:
-    for attr in node.attribute:
-        if attr.name == "value" and attr.type == onnx.AttributeProto.TENSOR:
-            t = attr.t
-            if t.data_type == TensorProto.FLOAT:
-                return True
-            if t.data_type == TensorProto.FLOAT16 and t.data_location != TensorProto.EXTERNAL:
-                arr = numpy_helper.to_array(t)
-                if arr.size <= 16:
-                    t.CopyFrom(numpy_helper.from_array(arr.astype(np.float32), name=t.name))
-                    return True
-    return False
+    producers: Dict[str, onnx.NodeProto],
+):
+    """Return the small inline tensor behind an initializer or Constant output, else None."""
+    tensor = init_by_name.get(name)
+    if tensor is None:
+        node = producers.get(name)
+        if node is None or node.op_type != "Constant":
+            return None
+        tensor = next((a.t for a in node.attribute if a.name == "value"), None)
+    if tensor is None or tensor.data_location == TensorProto.EXTERNAL:
+        return None
+    if tensor.data_type not in (TensorProto.FLOAT16, TensorProto.FLOAT):
+        return None
+    return tensor if numpy_helper.to_array(tensor).size <= 16 else None
 
 
 def _find_layernorm_chains(graph: onnx.GraphProto) -> List[Tuple[onnx.NodeProto, ...]]:
@@ -131,17 +101,17 @@ def repair_model(path: Path) -> int:
     model = onnx.load(str(path), load_external_data=False)
     graph = model.graph
 
-    # Skip if graph already has no FP16 LayerNorm chains or uses fused LayerNormalization.
     init_by_name: Dict[str, onnx.TensorProto] = {init.name: init for init in graph.initializer}
     producers: Dict[str, onnx.NodeProto] = {}
-    value_info_types: Dict[str, int] = {}
-    for vi in list(graph.input) + list(graph.value_info) + list(graph.output):
-        if vi.type.HasField("tensor_type"):
-            value_info_types[vi.name] = vi.type.tensor_type.elem_type
+    consumers: Dict[str, List[onnx.NodeProto]] = {}
     for n in graph.node:
         for out in n.output:
             if out:
                 producers[out] = n
+        for inp in n.input:
+            if inp:
+                consumers.setdefault(inp, []).append(n)
+    graph_outputs = {o.name for o in graph.output}
 
     chains = _find_layernorm_chains(graph)
     if not chains:
@@ -151,7 +121,6 @@ def repair_model(path: Path) -> int:
     # Collect edges to remove stale value_info for and track already-created Cast-to-FP32 nodes.
     edges_to_clear: Set[str] = set()
     cast_to_fp32_by_input: Dict[str, str] = {}
-    promoted_inits: Set[str] = set()
     repaired = 0
     new_nodes: List[onnx.NodeProto] = []
     insert_before: Dict[int, List[onnx.NodeProto]] = {}
@@ -160,29 +129,30 @@ def repair_model(path: Path) -> int:
 
     for r1, sub, pow_node, r2, add_node, sq_node, div_node in chains:
         x_name = r1.input[0]
-        # Skip chains already running in FP32.
-        if value_info_types.get(pow_node.output[0]) == TensorProto.FLOAT:
-            continue
-        if value_info_types.get(r1.output[0]) == TensorProto.FLOAT:
+
+        # A consumer outside the chain would silently start receiving FP32.
+        chain_outputs = {n.output[0] for n in (r1, sub, pow_node, r2, add_node, sq_node, div_node)}
+        intermediates = [n.output[0] for n in (r1, sub, pow_node, r2, add_node, sq_node)]
+        if any(
+            edge in graph_outputs or any(c.output[0] not in chain_outputs for c in consumers.get(edge, []))
+            for edge in intermediates
+        ):
             continue
 
-        # Check Pow exponent & Add epsilon can be promoted to FP32 cleanly.
-        exp_name = pow_node.input[1] if len(pow_node.input) >= 2 else ""
-        eps_name = add_node.input[1] if len(add_node.input) >= 2 else ""
-
-        def ensure_scalar_fp32(sname: str) -> bool:
-            if sname in init_by_name:
-                return _promote_scalar_initializer(graph, sname, init_by_name, promoted_inits)
-            p = producers.get(sname)
-            if p is not None and p.op_type == "Constant":
-                ok = _promote_constant_node_to_fp32(p)
-                if ok:
-                    edges_to_clear.add(sname)
-                return ok
-            return True  # Non-initializer edge (handled only if already scalar FP32)
-
-        if not ensure_scalar_fp32(exp_name) or not ensure_scalar_fp32(eps_name):
+        eps_slot = 1 if add_node.input[0] == r2.output[0] else 0
+        exponent = _scalar_tensor(pow_node.input[1], init_by_name, producers)
+        epsilon = _scalar_tensor(add_node.input[eps_slot], init_by_name, producers)
+        # Add requires matching types, so a non-FP16 epsilon means the chain is not FP16.
+        if exponent is None or epsilon is None or epsilon.data_type != TensorProto.FLOAT16:
             continue
+
+        # The originals may be shared with FP16 operators, so give this chain its own FP32 copies.
+        for node, slot, tensor, label in ((pow_node, 1, exponent, "exp"), (add_node, eps_slot, epsilon, "eps")):
+            name = f"ln_{label}_fp32_{repaired}"
+            graph.initializer.append(
+                numpy_helper.from_array(numpy_helper.to_array(tensor).astype(np.float32), name=name)
+            )
+            node.input[slot] = name
 
         # Reuse or insert Cast(x -> FP32) right before r1.
         cast_in_out = cast_to_fp32_by_input.get(x_name)

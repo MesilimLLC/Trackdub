@@ -50,7 +50,7 @@ internal sealed partial class InferenceSessionPool
             {
                 return AcceleratorVramProbe.QueryMaxDedicatedVramMb();
             }
-            catch
+            catch (Exception)
             {
                 return 0;
             }
@@ -62,7 +62,7 @@ internal sealed partial class InferenceSessionPool
             {
                 return AcceleratorVramProbe.QueryLinuxMaxDedicatedVramMb();
             }
-            catch
+            catch (Exception)
             {
                 return 0;
             }
@@ -77,7 +77,7 @@ internal sealed partial class InferenceSessionPool
         {
             return ScaleAcceleratorBudgetMb(DetectMaxAcceleratorVramMb());
         }
-        catch
+        catch (Exception)
         {
             return AcceleratorBudgetFloorMb;
         }
@@ -108,7 +108,7 @@ internal sealed partial class InferenceSessionPool
             long totalRamMb = (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024));
             return ScaleHostMemoryBudgetMb(totalRamMb);
         }
-        catch
+        catch (Exception)
         {
             return HostMemoryBudgetFloorMb;
         }
