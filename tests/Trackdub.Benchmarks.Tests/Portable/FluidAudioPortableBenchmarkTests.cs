@@ -156,7 +156,7 @@ public sealed class FluidAudioPortableBenchmarkTests
 
         for (int i = 2; i < 9; i++)
         {
-            double start = 20.0 + (i - 2) * 5.0;
+            double start = 20.0 + ((i - 2) * 5.0);
             reference.Add(new DiarizationTurn($"R{i}", start, start + 5.0));
             hypothesis.Add(new DiarizationTurn($"H{i}", start, start + 5.0));
         }
