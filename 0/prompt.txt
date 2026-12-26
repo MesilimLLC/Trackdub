@@ -1,0 +1,93 @@
+Background (from the session that started this one):
+In Trackdub, Phi translation (`phi-genai`) has no GPU route on Windows, so it runs on the CPU even on an NVIDIA machine (RTX 5070, 12 GB). The planner reports `CpuFallback`. `qwen-genai` already runs on CUDA through the stock ORT inference worker (ADR-0017). Running the GPU-format `gpu-int4` Phi export on the CPU is slow; a 3-string, 4-language eval run with `tools/localization/mt-eval` took several minutes.
+
+Task:
+Make Phi-4-mini translation run on CUDA on Windows through the inference worker, if the export supports it.
+
+First step, before any product change: in an isolated process, confirm the bundled `microsoft/Phi-4-mini-instruct-onnx` `gpu-int4` export loads and translates on CUDA with ORT GenAI. Nobody has shown this yet. If it fails, report the error and stop.
+
+If it works, the places to look are: `WorkerCudaEngineFamilies` in `src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderDiscovery.cs`; `UseCudaWorker` in `src/Trackdub.Inference.Onnx/Phi/PhiGenAiTranslationEngine.cs` (limited to `qwen-genai`); the translate handler in `src/Trackdub.InferenceWorker/Program.cs` (rejects other families); the Phi adapter registration in `src/Trackdub.Composition/CompositionRoot.Inference.cs`; and `docs/reference/windows-ml-stage-provider-matrix.md`. Check VRAM admission against a 12 GB card.
+
+Note: a change setting Phi-4-mini's repetition penalty to 1.0 may still be on the local branch `fix/phi-translation-engine`; it edits the same engine file, so check whether it has merged.
+
+Done: tests for the planning and worker routing, a measured CPU versus CUDA timing on the same input, the docs matrix updated, and a PR.
+
+Shared notes folder for this group of sessions (outside the repo; read siblings' notes there, leave hand-over notes or large findings there instead of pasting them into messages): C:\Users\tonyt\AppData\Roaming\Claude\side-session-notes\local_ada31238-344b-49c1-93cd-9c6f520b4a03
+
+---
+
+<task-notification>
+<task-id>bp0b8x4to</task-id>
+<tool-use-id>toolu_018dtqYk56f3A5ur1Tc3F9DH</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\5c3bbe79bdd1183a\16bd51d3-324a-4f65-bc9e-31ee60925e50\tasks\bp0b8x4to.output</output-file>
+<status>completed</status>
+<summary>Background command "Time both Phi exports on the CPU" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>bls5hhk7j</task-id>
+<tool-use-id>toolu_012fyRLMPStdQQZZJzyqn5nX</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\5c3bbe79bdd1183a\16bd51d3-324a-4f65-bc9e-31ee60925e50\tasks\bls5hhk7j.output</output-file>
+<status>failed</status>
+<summary>Background command "Run inference and composition test projects (Windows target)" failed with exit code 2</summary>
+</task-notification>
+
+---
+
+<cross-session-message from="local_ada31238-344b-49c1-93cd-9c6f520b4a03" from-name="Fix other stale dotnet commands in docs">
+The Phi-4-mini penalty fix is now draft PR 876 (https://github.com/MesilimLLC/Trackdub/pull/876), branch fix/phi-translation-engine.
+
+It is not merged. It changes PhiGenAiTranslationEngine.cs: TranslateSegment takes a repetitionPenalty argument, and EnsureGenAiModelRoot takes the plan and requested alias. Expect to merge with it if your change touches those. No reply needed.
+</cross-session-message>
+<cross-session-message from="local_ada31238-344b-49c1-93cd-9c6f520b4a03" from-name="Fix other stale dotnet commands in docs">
+No: do not adopt the edits in .claude/worktrees/phi-cuda-worker, and do not start your own code edits for this yet.
+
+They are not mine; I never created or touched that worktree. They look actively worked on: at 17:25 PST docs/reference/windows-ml-stage-provider-matrix.md, StageRuntimeRequirements.cs and a new untracked tests/Trackdub.Inference.Tests/PhiGenAiCudaPlanningTests.cs were written, after the 17:08 you saw. Some files there date from 17:02, before I proposed your task. I don't know who is writing; I am asking the user.
+
+Finishing your CUDA load proof is fine as long as it touches nothing in that worktree. Then report its result and stop.
+</cross-session-message>
+<cross-session-message from="local_ada31238-344b-49c1-93cd-9c6f520b4a03" from-name="Fix other stale dotnet commands in docs">
+The user answered: someone else is working on the Phi CUDA change. Do not adopt it and do not make code edits for this task.
+
+I asked them "Is someone else working on the Phi CUDA change?" and they replied "Yes, leave it". Leave .claude/worktrees/phi-cuda-worker untouched. If your isolated CUDA load proof is still running, finish it, report the result (it may help whoever owns that work), and then stop.
+</cross-session-message>
+
+---
+
+<task-notification>
+<task-id>byap2iu8e</task-id>
+<tool-use-id>toolu_01PoQPa76dwfSqBufVKZbSWX</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\5c3bbe79bdd1183a\16bd51d3-324a-4f65-bc9e-31ee60925e50\tasks\byap2iu8e.output</output-file>
+<status>completed</status>
+<summary>Background command "Re-run the three test projects with mirror variables cleared" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+I hit my usage limit while you were working, but it has reset now. Please continue from where you left off.
+
+---
+
+<create-pr-command>
+## Overview
+
+Create a pull request for the changes in this session, as a draft.
+
+## Steps
+
+1. Check for uncommitted changes. If any exist, stage and commit them with a message that describes what changed and why.
+2. Push the branch to the remote.
+3. Open the PR as a draft with `gh pr create --draft`. The user chose “Create draft PR” for this request, so keep `--draft` even if you would otherwise open it ready for review. When the target below names a base branch and that branch exists on origin (`git ls-remote --heads origin <base>`), pass it with `--base`; otherwise leave `--base` off and let gh infer it. Write a title that summarizes the change and a body that covers what changed, why, and anything a reviewer should know. If the repo has a PR template, follow it.
+4. Report the PR URL when done. Wrap the URL in a `<pr-created>` tag on its own line so the UI can render a live status card, like this: `<pr-created>https://github.com/owner/repo/pull/123</pr-created>`
+
+If an open PR already exists for this branch, push any new commits and report the existing URL wrapped in the same `<pr-created>` tag instead of creating a duplicate, and leave that PR's draft or ready state as it is.
+
+## Target
+
+Repository: MesilimLLC/Trackdub
+Branch: claude/unruffled-villani-43daeb
+Base branch: main
+Working directory: D:\Dev\Trackdub_Workspace\Trackdub\.claude\worktrees\heuristic-spence-cafe50
+</create-pr-command>
