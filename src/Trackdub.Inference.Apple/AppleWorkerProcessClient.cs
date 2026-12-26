@@ -210,12 +210,23 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
             }
             catch (IOException ex)
             {
-                await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+                using var exitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                exitCts.CancelAfter(TimeSpan.FromSeconds(2));
+                try
+                {
+                    await process.WaitForExitAsync(exitCts.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    TryKill(process);
+                }
+
+                string exitDescription = process.HasExited ? $"exit code {process.ExitCode}" : "process killed after closing stdin";
                 string brokenPipeStderr = await SafeReadStderrAsync(stderrTask).ConfigureAwait(false);
                 return CreateSyntheticError(
                     request.Id,
                     "worker_broken_pipe",
-                    $"Apple native worker closed stdin prematurely (exit code {process.ExitCode}): {ex.Message}",
+                    $"Apple native worker closed stdin prematurely ({exitDescription}): {ex.Message}",
                     detail: string.IsNullOrWhiteSpace(brokenPipeStderr) ? null : brokenPipeStderr.Trim());
             }
 
