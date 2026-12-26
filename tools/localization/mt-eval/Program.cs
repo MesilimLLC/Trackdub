@@ -9,6 +9,8 @@ using Trackdub.Inference.Onnx.QwenTextRefinement;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Infrastructure.Persistence.Repositories;
+using Trackdub.Infrastructure.Settings;
 
 namespace Trackdub.LocalizationEval;
 
@@ -85,14 +87,19 @@ internal static class Program
         var hardwareProfileProvider = new MachineHardwareProfileProvider();
         var executionProviderDiscovery = new OnnxExecutionProviderDiscovery();
         var smokeTester = new OnnxExecutionProviderSmokeTester();
-        var modelCacheInventory = new BundledManifestModelCacheInventory(registry!);
+        // Both inventories, as in the app: without the download records a downloaded model looks absent,
+        // and the planner hands the Phi engine a different one.
+        var storagePaths = new TrackdubStoragePaths();
+        var modelCacheInventory = new CompositeModelCacheInventory(
+            new LocalModelCacheInventory(new LocalModelCacheRecordStore(storagePaths)),
+            new BundledManifestModelCacheInventory(registry!));
         var runtimePlanner = new RuntimePlanner(
             registry!,
             hardwareProfileProvider,
             executionProviderDiscovery,
             smokeTester,
             modelCacheInventory);
-        BenchmarkModelPathResolver modelPathResolver = BenchmarkModelPathResolver.CreateDefault();
+        var modelPathResolver = new BenchmarkModelPathResolver(registry, storagePaths.ModelCacheDirectory);
 
         var phiEngine = new PhiGenAiTranslationEngine(runtimePlanner, modelPathResolver);
         var qwenEngine = new QwenTextRefinementEngine(runtimePlanner, modelPathResolver);
@@ -133,11 +140,21 @@ internal static class Program
 
         IReadOnlyList<TranslatedTextSegment> v1 = await phiEngine.TranslateAsync(translationRequest, CancellationToken.None)
             .ConfigureAwait(false);
+        // The requested alias is only a preference: another downloaded Phi model can run in its place.
+        string? ranAlias = phiEngine.LastExecutionSummary?.ModelAlias;
+        if (!string.Equals(ranAlias, translationRequest.PreferredModelAlias, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Requested '{translationRequest.PreferredModelAlias}' but the planner ran '{ranAlias}'. Download the requested model and rerun.");
+        }
+
         Console.WriteLine($"[{lang}] Phi-4-mini done. Engine summary: {phiEngine.LastExecutionSummary?.BootstrapDetail}");
 
+        (string[] phi, string[] phiStatus) = await KeepPlaceholdersAsync(translationRequest, v1, phiEngine).ConfigureAwait(false);
+
         Console.WriteLine($"[{lang}] Qwen2.5 translation-polish cleanup...");
-        var refinementSegments = v1
-            .Select(t => new TextRefinementInputSegment(t.Index, 0, 0, t.Text))
+        var refinementSegments = phi
+            .Select((text, index) => new TextRefinementInputSegment(index, 0, 0, text))
             .ToList();
         var refinementRequest = new TextRefinementRequest(
             Segments: refinementSegments,
@@ -148,6 +165,11 @@ internal static class Program
         IReadOnlyList<RefinedTextSegment> v2 = await qwenEngine.RefineAsync(refinementRequest, CancellationToken.None)
             .ConfigureAwait(false);
         Console.WriteLine($"[{lang}] Qwen2.5 done. Engine summary: {qwenEngine.LastExecutionSummary?.BootstrapDetail}");
+
+        bool[] polishRejected = [.. v2.Select((t, i) => !PlaceholderGuard.IsIntact(slice[i].Value, t.DisplayedText))];
+        string[] polished = [.. v2.Select((t, i) => polishRejected[i] ? phi[i] : t.DisplayedText)];
+        Console.WriteLine(
+            $"[{lang}] Placeholders: {polishRejected.Count(rejected => rejected)} polished strings rejected, Phi text used instead.");
 
         Dictionary<string, string> baseline = LoadBaseline(resourcesDir, lang);
 
@@ -160,13 +182,65 @@ internal static class Program
                 Key: key,
                 English: slice[i].Value,
                 Baseline: v0 ?? string.Empty,
-                Phi: v1[i].Text,
-                PhiQwen: v2[i].DisplayedText));
+                Phi: phi[i],
+                PhiStatus: phiStatus[i],
+                PhiQwen: polished[i],
+                PolishRejected: polishRejected[i]));
         }
 
-        WriteResx(lang, "phi", slice, v1.Select(t => t.Text).ToList());
-        WriteResx(lang, "phiqwen", slice, v2.Select(t => t.DisplayedText).ToList());
+        WriteResx(lang, "phi", slice, [.. phi]);
+        WriteResx(lang, "phiqwen", slice, [.. polished]);
         WriteCompareJson(lang, compareRows);
+    }
+
+    // Retries a broken string with its placeholders masked, and keeps the English when that fails too.
+    // The status keeps a fallback from being read as the model's own output.
+    private static async Task<(string[] Text, string[] Status)> KeepPlaceholdersAsync(
+        TranslationRequest request,
+        IReadOnlyList<TranslatedTextSegment> translated,
+        PhiGenAiTranslationEngine phiEngine)
+    {
+        string[] result = [.. translated.Select(t => t.Text)];
+        string[] status = [.. result.Select((text, i) => text == request.Segments[i].Text ? "unchanged" : "model")];
+        var broken = new List<TranslationInputSegment>();
+        for (int i = 0; i < result.Length; i++)
+        {
+            string source = request.Segments[i].Text;
+            if (!PlaceholderGuard.HasTranslatableText(source))
+            {
+                result[i] = source;
+                status[i] = "not-translatable";
+            }
+            else if (!PlaceholderGuard.IsIntact(source, result[i]))
+            {
+                broken.Add(request.Segments[i] with { Text = PlaceholderGuard.Hide(source) });
+            }
+        }
+
+        if (broken.Count == 0)
+        {
+            return (result, status);
+        }
+
+        IReadOnlyList<TranslatedTextSegment> retried = await phiEngine
+            .TranslateAsync(request with { Segments = broken }, CancellationToken.None)
+            .ConfigureAwait(false);
+        for (int i = 0; i < broken.Count; i++)
+        {
+            int index = broken[i].Index;
+            string source = request.Segments[index].Text;
+            string restored = PlaceholderGuard.Restore(source, retried[i].Text);
+            bool intact = PlaceholderGuard.IsIntact(source, restored);
+            result[index] = intact ? restored : source;
+            status[index] = !intact ? "english-fallback" : restored == source ? "unchanged" : "model-masked-retry";
+        }
+
+        int recovered = status.Count(s => s == "model-masked-retry");
+        int fellBack = status.Count(s => s == "english-fallback");
+        Console.WriteLine(
+            $"[{request.TargetLanguage}] Placeholders: {broken.Count} retried masked, {recovered} recovered, " +
+            $"{fellBack} fell back to English, {broken.Count - recovered - fellBack} came back untranslated.");
+        return (result, status);
     }
 
     // --- English master (509 strings) is too much for a pilot. Pick a compact, diverse slice: ---
@@ -323,5 +397,6 @@ internal static class Program
 
     private sealed record ResxEntry(string Name, string Value);
 
-    private sealed record CompareRow(string Key, string English, string Baseline, string Phi, string PhiQwen);
+    private sealed record CompareRow(
+        string Key, string English, string Baseline, string Phi, string PhiStatus, string PhiQwen, bool PolishRejected);
 }
