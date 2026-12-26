@@ -1,0 +1,84 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MATCDM4ZCDW7RGR90HJD9RJD",
+  "session_id": "85aa6740-7565-4c80-b8d5-585f4df68d43",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-26T23:54:22.6017282Z",
+  "branch": "fix/m1-evidence-matrix",
+  "checkpoints_count": 3,
+  "save_step_count": 6,
+  "files_touched": [
+    "docs/benchmarks/portable-benchmark-kit.md"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "d25d327900ae",
+  "checkpoint_transcript_start": 1194,
+  "transcript_lines_at_start": 1194,
+  "compact_transcript_start": 75,
+  "token_usage": {
+    "input_tokens": 18,
+    "cache_creation_tokens": 17451,
+    "cache_read_tokens": 2727150,
+    "output_tokens": 4295,
+    "api_call_count": 9
+  },
+  "session_token_usage": {
+    "input_tokens": 154,
+    "cache_creation_tokens": 583251,
+    "cache_read_tokens": 21418957,
+    "output_tokens": 58242,
+    "api_call_count": 71
+  },
+  "redaction": {
+    "replacements": 187,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 150,
+      "credentialed_uri": 0,
+      "entropy": 157,
+      "key_context": 3,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01AFCijk6XRJeU7ovZtoCtTg",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:test-driven-development"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "79157248f1fd",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 76,
+        "end": 77,
+        "entry_ids": [
+          "f0a68594-f6a3-4b53-b635-100181df9ea1"
+        ],
+        "tool_use_id": "toolu_01AFCijk6XRJeU7ovZtoCtTg"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01AFCijk6XRJeU7ovZtoCtTg"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:test-driven-development",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 6
+  }
+}
