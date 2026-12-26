@@ -74,15 +74,14 @@ jobs:
 
       - name: Determine kit version
         id: ver
-        shell: pwsh
+        shell: bash
         run: |
-          $short = "$env:GITHUB_SHA".Substring(0, 8)
-          $ver = if ($env:GITHUB_REF_TYPE -eq "tag") {
-            $env:GITHUB_REF_NAME -replace '^benchmark-kit-v',''
-          } else {
-            "$(Get-Date -Format 'yyyyMMdd')-$short"
-          }
-          "version=$ver" >> $env:GITHUB_OUTPUT
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME#benchmark-kit-v}"
+          else
+            version="$(date +%Y%m%d)-${GITHUB_SHA:0:8}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Build Windows kit
         if: runner.os == 'Windows'
