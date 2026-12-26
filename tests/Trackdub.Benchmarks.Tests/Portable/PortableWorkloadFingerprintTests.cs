@@ -26,6 +26,17 @@ public sealed class PortableWorkloadFingerprintTests : IDisposable
     }
 
     [Fact]
+    public void Asr_DependsOnTheResolvedTranscriptButNotOnWhereItCameFrom()
+    {
+        var options = new PortableAsrBenchmarkOptions { FixturePath = "clip.wav", OutputPath = "report.json", ModelAlias = "model" };
+        string Asr(PortableAsrBenchmarkOptions value, string transcript) =>
+            PortableWorkloadFingerprint.ForAsr(value, "fixture", transcript);
+
+        Assert.Equal(Asr(options, "noon"), Asr(options with { QualityEvalSetPath = "edited-manifest.json" }, "noon"));
+        Assert.NotEqual(Asr(options, "noon"), Asr(options, "midnight"));
+    }
+
+    [Fact]
     public void Tts_HashesTheEffectiveVoiceAndTheReferenceByContent()
     {
         PortableStageBenchmarkOptions options = Options("tts");

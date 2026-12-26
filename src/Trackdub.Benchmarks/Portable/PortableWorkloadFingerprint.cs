@@ -26,14 +26,9 @@ internal static class PortableWorkloadFingerprint
         };
     }
 
-    public static string ForAsr(PortableAsrBenchmarkOptions options, string fixtureSha) =>
-        Hash(
-            "asr",
-            fixtureSha,
-            Language(options.SourceLanguage),
-            options.ReferenceTranscript,
-            FileContent(options.ReferenceFile),
-            FileContent(options.QualityEvalSetPath));
+    // The transcript the run is scored against, not the files it was looked up in.
+    public static string ForAsr(PortableAsrBenchmarkOptions options, string fixtureSha, string? referenceTranscript) =>
+        Hash("asr", fixtureSha, Language(options.SourceLanguage), referenceTranscript?.Trim());
 
     private static string ForSpeech(
         PortableStageBenchmarkOptions options,

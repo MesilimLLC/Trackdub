@@ -1121,7 +1121,7 @@ public sealed class PortableStageBenchmarkRunner
                             "cpu",
                             res.ModelId,
                             options.ModelAlias,
-                            "default",
+                            res.ModelVariant,
                             $"Aligned {res.Words.Count} word(s), {res.Phonemes.Count} phoneme(s).");
                         return (summary, null, wavMeta?.DurationSeconds);
                     }, wavMeta?.DurationSeconds);

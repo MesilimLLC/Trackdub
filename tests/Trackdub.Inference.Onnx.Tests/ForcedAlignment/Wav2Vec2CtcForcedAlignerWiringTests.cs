@@ -56,6 +56,12 @@ public sealed class Wav2Vec2CtcForcedAlignerWiringTests : IDisposable
         Assert.Equal(int8, resolved);
     }
 
+    [Theory]
+    [InlineData("model_int8.onnx", "performance")]
+    [InlineData("model_fp16.onnx", "default")]
+    public void VariantForPath_UsesTheManifestName(string fileName, string expected) =>
+        Assert.Equal(expected, Wav2Vec2CtcForcedAligner.VariantForPath(Path.Join(_tempRoot, "onnx", fileName)));
+
     [Fact]
     public void ResolveOnnxPath_AcceptsFp16_WhenInt8Missing()
     {
