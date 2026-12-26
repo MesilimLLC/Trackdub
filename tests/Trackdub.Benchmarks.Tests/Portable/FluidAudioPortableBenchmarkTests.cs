@@ -123,6 +123,100 @@ public sealed class FluidAudioPortableBenchmarkTests
             Assert.Equal(2, report.Quality.SpeakerCount);
             Assert.Equal(0.0, report.Quality.DiarizationErrorRate);
             Assert.Equal(DiarizationErrorRate.MultiSpeakerScope, report.Quality.QualityEvidenceScope);
+            Assert.Equal(12_000_000, report.ModelIdentity.ArtifactTotalBytes);
+            Assert.Equal(4, report.ModelIdentity.ArtifactFileCount);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void DiarizationErrorRate_NineSpeakers_FindsOptimalAssignmentOverGreedy()
+    {
+        // Ref R0 overlaps Hyp H0 for 10s and H1 for 9s.
+        // Ref R1 overlaps Hyp H0 for 9s and never overlaps H1.
+        // Seven additional speakers (R2..R8 -> H2..H8) each have 5s exact overlap.
+        // Greedy picks R0->H0 (10s) leaving R1/H1 unmatched (total 10+35 = 45s matched).
+        // Optimal picks R0->H1 (9s) + R1->H0 (9s) (total 18+35 = 53s matched, DER = 2 / 55).
+        var reference = new List<DiarizationTurn>
+        {
+            new("R0", 0.0, 10.0),
+            new("R1", 10.0, 19.0),
+        };
+        var hypothesis = new List<DiarizationTurn>
+        {
+            new("H0", 0.0, 19.0),
+            new("H1", 0.0, 9.0),
+        };
+
+        for (int i = 2; i < 9; i++)
+        {
+            double start = 20.0 + (i - 2) * 5.0;
+            reference.Add(new DiarizationTurn($"R{i}", start, start + 5.0));
+            hypothesis.Add(new DiarizationTurn($"H{i}", start, start + 5.0));
+        }
+
+        DiarizationEvaluationResult result = DiarizationErrorRate.Evaluate(reference, hypothesis);
+
+        Assert.Equal(9, result.ReferenceSpeakerCount);
+        Assert.Equal(9, result.HypothesisSpeakerCount);
+        // Total ref speech = 10 + 9 + 7*5 = 54s; optimal match recovers 9+9+35=53s, missed/false alarm = 10s?
+        // Wait: H0=[0,19] and H1=[0,9] overlap on [0,9]; total ref=54, optimal correct=53, false alarm on [0,9] extra speaker = 9s.
+        // Crucially, greedy would have only 45s matched (speaker confusion 9s higher, DER > 0.30).
+        Assert.True(result.DiarizationErrorRate < 0.25, $"Expected optimal Hungarian assignment DER < 0.25, got {result.DiarizationErrorRate}");
+    }
+
+    [Fact]
+    public void DiarizationErrorRate_ParseRttm_MultipleRecordingsWithoutFilterThrows()
+    {
+        string rttm = """
+            SPEAKER rec_a 1 0.0 2.0 <NA> <NA> spk1 <NA> <NA>
+            SPEAKER rec_b 1 0.0 2.0 <NA> <NA> spk2 <NA> <NA>
+            """;
+
+        Assert.Throws<InvalidDataException>(() => DiarizationErrorRate.ParseRttm(rttm));
+
+        IReadOnlyList<DiarizationTurn> filtered = DiarizationErrorRate.ParseRttm(rttm, recordingId: "rec_b");
+        DiarizationTurn turn = Assert.Single(filtered);
+        Assert.Equal("spk2", turn.SpeakerId);
+    }
+
+    [Fact]
+    public async Task PortableStageBenchmarkRunner_MissingReferenceRttm_ReturnsFailedReportAndNonZeroExit()
+    {
+        string tempDir = Path.Join(Path.GetTempPath(), $"trackdub-fluid-missing-rttm-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string wavPath = Path.Join(tempDir, "sample.wav");
+            await File.WriteAllBytesAsync(wavPath, CreateMinimal16kMonoWavBytes(durationSeconds: 2), TestContext.Current.CancellationToken);
+            string outDir = Path.Join(tempDir, "out");
+            string missingRttm = Path.Join(tempDir, "does-not-exist.rttm");
+
+            var runner = new PortableStageBenchmarkRunner(new FakeFluidBenchmarkAppleWorker());
+            var options = new PortableStageBenchmarkOptions
+            {
+                Stage = "diarization",
+                ModelAlias = AppleWorkerConstants.FluidAudioEngineFamily,
+                BackendId = RuntimeBackendIds.AppleNative,
+                Profile = "smoke",
+                FixturePath = wavPath,
+                ReferenceRttmPath = missingRttm,
+                OutputPath = outDir,
+            };
+
+            (PortableBenchmarkReport report, string reportPath, int exitCode) =
+                await runner.RunAsync(options, TextWriter.Null, TestContext.Current.CancellationToken);
+
+            Assert.Equal(1, exitCode);
+            Assert.True(File.Exists(reportPath));
+            Assert.Equal(PortableBenchmarkOutcomes.Failed, report.Outcome);
+            Assert.Contains("does-not-exist.rttm", report.FailureReason);
         }
         finally
         {

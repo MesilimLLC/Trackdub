@@ -99,13 +99,32 @@ public sealed partial class PortableStageBenchmarkRunner
             caveats.Add($"Warm sample count ({warmTarget}) is screening evidence; p95 is reported as null until >= {PortableBenchmarkJson.MinSamplesForPercentiles} warm samples are collected.");
         }
 
-        IReadOnlyList<DiarizationTurn> referenceTurns = ResolveReferenceTurns(options);
+        IReadOnlyList<DiarizationTurn> referenceTurns;
+        try
+        {
+            referenceTurns = ResolveReferenceTurns(options);
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException or InvalidDataException or IOException)
+        {
+            PortableBenchmarkReport refFailure = BuildMinimalFailure(
+                reportId,
+                options,
+                entry: null,
+                fixtureSha: fixtureSha,
+                wavMeta: wavMeta,
+                outcome: PortableBenchmarkOutcomes.Failed,
+                reason: ex.Message);
+            await WriteReportAsync(reportPath, refFailure).ConfigureAwait(false);
+            return (refFailure, reportPath, 1);
+        }
+
         if (referenceTurns.Count == 0 || referenceTurns.Select(static t => t.SpeakerId).Distinct(StringComparer.Ordinal).Count() < 2)
         {
             caveats.Add("No multi-speaker reference diarization turns provided; treating quality output as single_speaker_limited_evidence.");
         }
 
         AppleWorkerResponse? probeResponse = null;
+        AppleWorkerResponse? acquireResponse = null;
         AppleWorkerResponse? coldResponse = null;
         AppleWorkerResponse? lastResponse = null;
         double? downloadMs = null;
@@ -136,6 +155,7 @@ public sealed partial class PortableStageBenchmarkRunner
                     PortableBenchmarkOutcomes.Unsupported,
                     reason,
                     probeResponse,
+                    acquireResponse,
                     coldResponse,
                     probeResponse,
                     downloadMs: null,
@@ -152,7 +172,7 @@ public sealed partial class PortableStageBenchmarkRunner
 
             if (options.Acquire)
             {
-                AppleWorkerResponse acquireResponse = await client.AcquireEngineAsync(
+                acquireResponse = await client.AcquireEngineAsync(
                     engineFamily: AppleWorkerConstants.FluidAudioEngineFamily,
                     locale: options.SourceLanguage,
                     modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory,
@@ -172,6 +192,7 @@ public sealed partial class PortableStageBenchmarkRunner
                         PortableBenchmarkOutcomes.Failed,
                         reason,
                         probeResponse,
+                        acquireResponse,
                         coldResponse,
                         acquireResponse,
                         downloadMs,
@@ -234,6 +255,7 @@ public sealed partial class PortableStageBenchmarkRunner
                 PortableBenchmarkOutcomes.Failed,
                 $"FluidAudio benchmark timed out after {options.TimeoutSeconds}s.",
                 probeResponse,
+                acquireResponse,
                 coldResponse,
                 lastResponse,
                 downloadMs,
@@ -257,6 +279,7 @@ public sealed partial class PortableStageBenchmarkRunner
                 PortableBenchmarkOutcomes.Failed,
                 ex.Message,
                 probeResponse,
+                acquireResponse,
                 coldResponse,
                 lastResponse,
                 downloadMs,
@@ -286,6 +309,7 @@ public sealed partial class PortableStageBenchmarkRunner
             PortableBenchmarkOutcomes.Pass,
             failureReason: null,
             probeResponse,
+            acquireResponse,
             coldResponse,
             lastResponse,
             downloadMs,
@@ -307,8 +331,15 @@ public sealed partial class PortableStageBenchmarkRunner
             return options.ReferenceTurns;
         }
 
-        if (!string.IsNullOrWhiteSpace(options.ReferenceRttmPath) && File.Exists(options.ReferenceRttmPath))
+        if (!string.IsNullOrWhiteSpace(options.ReferenceRttmPath))
         {
+            if (!File.Exists(options.ReferenceRttmPath))
+            {
+                throw new FileNotFoundException(
+                    $"Reference RTTM file not found: '{options.ReferenceRttmPath}'.",
+                    options.ReferenceRttmPath);
+            }
+
             return DiarizationErrorRate.ParseRttm(File.ReadAllText(options.ReferenceRttmPath));
         }
 
@@ -323,6 +354,7 @@ public sealed partial class PortableStageBenchmarkRunner
         string outcome,
         string? failureReason,
         AppleWorkerResponse? probeResponse,
+        AppleWorkerResponse? acquireResponse,
         AppleWorkerResponse? coldResponse,
         AppleWorkerResponse? lastResponse,
         double? downloadMs,
@@ -335,7 +367,10 @@ public sealed partial class PortableStageBenchmarkRunner
         List<string> caveats)
     {
         AppleProbePayload? probe = probeResponse?.Probe;
-        AppleFluidAudioModelMetadata? modelsMeta = lastResponse?.Acquire?.FluidAudioModels ?? probe?.FluidAudioModels;
+        AppleFluidAudioModelMetadata? modelsMeta =
+            acquireResponse?.Acquire?.FluidAudioModels
+            ?? lastResponse?.Acquire?.FluidAudioModels
+            ?? probe?.FluidAudioModels;
         AppleWorkerMemorySnapshot? mem = lastResponse?.Memory ?? probeResponse?.Memory;
         AppleWorkerAccelerationEvidence? accel = lastResponse?.Acceleration ?? probeResponse?.Acceleration;
 

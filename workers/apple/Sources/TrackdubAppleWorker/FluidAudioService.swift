@@ -16,7 +16,7 @@ actor FluidAudioService {
     private var cancelled = false
     #if canImport(FluidAudio) && canImport(CoreML)
     private var cachedCompilePlans: [String: WorkerAccelerationEvidence] = [:]
-    private var cachedDiarizer: (key: String, models: DiarizerModels, manager: DiarizerManager)?
+    private var cachedModels: (key: String, models: DiarizerModels)?
     #endif
 
     func requestCancel() {
@@ -417,41 +417,54 @@ actor FluidAudioService {
         do {
             let diarizerKey = "\(modelsDir.path)|\(requestedAccel.lowercased())"
             let models: DiarizerModels
-            let manager: DiarizerManager
             let modelLoadMs: Double
-            if let cached = cachedDiarizer, cached.key == diarizerKey {
+            if let cached = cachedModels, cached.key == diarizerKey {
                 models = cached.models
-                manager = cached.manager
                 modelLoadMs = 0.0
             } else {
-                let diarizerDir = modelsDir.appendingPathComponent("diarizer", isDirectory: true)
-                let modelLoadStart = Date()
-                models = try await DiarizerModels.download(to: diarizerDir, configuration: config)
-                modelLoadMs = Date().timeIntervalSince(modelLoadStart) * 1000.0
-
-                if cancelled {
+                guard let segPath = bundlePaths.first(where: { URL(fileURLWithPath: $0).lastPathComponent == "pyannote_segmentation.mlmodelc" }),
+                      let embPath = bundlePaths.first(where: { URL(fileURLWithPath: $0).lastPathComponent == "wespeaker_v2.mlmodelc" }) else {
                     return errorResponse(
                         id: request.id,
-                        code: "cancelled",
-                        message: "FluidAudio diarization was cancelled before inference.",
-                        retryable: true,
+                        code: "incomplete_models",
+                        message: "Incomplete FluidAudio diarization model cache in '\(modelsDir.path)': expected both 'pyannote_segmentation.mlmodelc' and 'wespeaker_v2.mlmodelc' bundles.",
+                        retryable: false,
                         memory: SystemTelemetry.captureMemorySnapshot(includeXpcUnavailable: false)
                     )
                 }
-
-                var diagConfig = DiarizerConfig.default
-                if ProcessInfo.processInfo.environment["TRACKDUB_APPLE_WORKER_DEBUG"] == "1" {
-                    diagConfig.debugMode = true
-                }
-                let createdManager = DiarizerManager(config: diagConfig)
-                createdManager.initialize(models: models)
-                manager = createdManager
-                cachedDiarizer = (diarizerKey, models, manager)
+                let modelLoadStart = Date()
+                models = try DiarizerModels.load(
+                    localSegmentationModel: URL(fileURLWithPath: segPath, isDirectory: true),
+                    localEmbeddingModel: URL(fileURLWithPath: embPath, isDirectory: true),
+                    configuration: config
+                )
+                modelLoadMs = Date().timeIntervalSince(modelLoadStart) * 1000.0
+                cachedModels = (diarizerKey, models)
             }
+
+            if cancelled {
+                resetCancel()
+                return errorResponse(
+                    id: request.id,
+                    code: "cancelled",
+                    message: "FluidAudio diarization was cancelled before inference.",
+                    retryable: true,
+                    memory: SystemTelemetry.captureMemorySnapshot(includeXpcUnavailable: false)
+                )
+            }
+
+            var diagConfig = DiarizerConfig.default
+            if ProcessInfo.processInfo.environment["TRACKDUB_APPLE_WORKER_DEBUG"] == "1" {
+                diagConfig.debugMode = true
+            }
+            let manager = DiarizerManager(config: diagConfig)
+            manager.initialize(models: models)
 
             let inferStart = Date()
             let result = try manager.performCompleteDiarization(samples, sampleRate: 16000)
             let inferWallMs = Date().timeIntervalSince(inferStart) * 1000.0
+            let wasCancelled = cancelled
+            resetCancel()
 
             let timings = result.timings
             let turns = result.segments.map { seg in
@@ -469,15 +482,15 @@ actor FluidAudioService {
                 audioChannels: 1,
                 audioLoadMs: audioLoadMs,
                 modelLoadMs: modelLoadMs,
-                modelCompilationMs: timings?.modelCompilationSeconds.map { $0 * 1000.0 } ?? (models.compilationDuration * 1000.0),
-                segmentationMs: timings?.segmentationSeconds.map { $0 * 1000.0 } ?? 0.0,
-                embeddingExtractionMs: timings?.embeddingExtractionSeconds.map { $0 * 1000.0 } ?? 0.0,
-                speakerClusteringMs: timings?.speakerClusteringSeconds.map { $0 * 1000.0 } ?? 0.0,
-                postProcessingMs: timings?.postProcessingSeconds.map { $0 * 1000.0 } ?? 0.0,
-                totalInferenceMs: timings?.totalInferenceSeconds.map { $0 * 1000.0 } ?? inferWallMs,
-                totalProcessingMs: timings?.totalProcessingSeconds.map { $0 * 1000.0 } ?? inferWallMs,
+                modelCompilationMs: timings != nil ? timings!.modelCompilationSeconds * 1000.0 : (models.compilationDuration * 1000.0),
+                segmentationMs: (timings?.segmentationSeconds ?? 0.0) * 1000.0,
+                embeddingExtractionMs: (timings?.embeddingExtractionSeconds ?? 0.0) * 1000.0,
+                speakerClusteringMs: (timings?.speakerClusteringSeconds ?? 0.0) * 1000.0,
+                postProcessingMs: (timings?.postProcessingSeconds ?? 0.0) * 1000.0,
+                totalInferenceMs: timings != nil ? timings!.totalInferenceSeconds * 1000.0 : inferWallMs,
+                totalProcessingMs: timings != nil ? timings!.totalProcessingSeconds * 1000.0 : inferWallMs,
                 turns: turns,
-                cancelled: cancelled
+                cancelled: wasCancelled
             )
             return WorkerResponse(
                 id: request.id,
@@ -546,11 +559,11 @@ actor FluidAudioService {
         guard !bundles.isEmpty else {
             return "FluidAudio CoreML model bundles not found in '\(modelsDir.path)'."
         }
-        let names = bundles.map { $0.bundleName.lowercased() }
-        let hasSegmentation = names.contains { $0.contains("pyannote") || $0.contains("segmentation") }
-        let hasEmbedding = names.contains { $0.contains("wespeaker") || $0.contains("embedding") }
+        let names = Set(bundles.map(\.bundleName))
+        let hasSegmentation = names.contains("pyannote_segmentation.mlmodelc")
+        let hasEmbedding = names.contains("wespeaker_v2.mlmodelc")
         if !hasSegmentation || !hasEmbedding {
-            return "Incomplete FluidAudio diarization model cache in '\(modelsDir.path)': expected both segmentation and embedding .mlmodelc bundles."
+            return "Incomplete FluidAudio diarization model cache in '\(modelsDir.path)': expected both 'pyannote_segmentation.mlmodelc' and 'wespeaker_v2.mlmodelc' bundles."
         }
         if bundles.contains(where: { $0.fileCount == 0 || $0.totalBytes == 0 }) {
             return "One or more FluidAudio CoreML model bundles in '\(modelsDir.path)' are empty or corrupt."
@@ -630,7 +643,7 @@ actor FluidAudioService {
                 verificationLevel: planned == nil ? "Unverified" : "CompilePlanOnly",
                 detail: planned == nil
                     ? "MLComputePlan inspection returned no device usage; runtime execution is unverified."
-                    : "MLComputePlan reported supported devices (\(planned)); runtime execution dispatch is unverified."
+                    : "MLComputePlan reported supported devices (\(planned ?? "unknown")); runtime execution dispatch is unverified."
             )
         }
 

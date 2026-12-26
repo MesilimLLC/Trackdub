@@ -172,7 +172,7 @@ public static class DiarizationErrorRate
             QualityEvidenceScope: scope);
     }
 
-    public static IReadOnlyList<DiarizationTurn> ParseRttm(string rttmContent)
+    public static IReadOnlyList<DiarizationTurn> ParseRttm(string rttmContent, string? recordingId = null)
     {
         if (string.IsNullOrWhiteSpace(rttmContent))
         {
@@ -180,6 +180,7 @@ public static class DiarizationErrorRate
         }
 
         var turns = new List<DiarizationTurn>();
+        var seenRecordingIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (string rawLine in rttmContent.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (rawLine.StartsWith('#'))
@@ -193,12 +194,26 @@ public static class DiarizationErrorRate
                 continue;
             }
 
+            string rowRecordingId = parts[1];
+            seenRecordingIds.Add(rowRecordingId);
+            if (!string.IsNullOrWhiteSpace(recordingId) &&
+                !string.Equals(rowRecordingId, recordingId, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             if (double.TryParse(parts[3], System.Globalization.CultureInfo.InvariantCulture, out double start) &&
                 double.TryParse(parts[4], System.Globalization.CultureInfo.InvariantCulture, out double dur) &&
                 dur > 0)
             {
                 turns.Add(new DiarizationTurn(parts[7], start, start + dur));
             }
+        }
+
+        if (string.IsNullOrWhiteSpace(recordingId) && seenRecordingIds.Count > 1)
+        {
+            throw new InvalidDataException(
+                $"RTTM content contains {seenRecordingIds.Count} distinct recording IDs ({string.Join(", ", seenRecordingIds.Take(5))}); specify a recording ID or provide a single-recording RTTM file.");
         }
 
         return turns;
@@ -212,68 +227,98 @@ public static class DiarizationErrorRate
             return best;
         }
 
-        // Exact branch-and-bound for up to 8 speakers; greedy fallback for larger casts.
-        if (refCount <= 8 && hypCount <= 8)
-        {
-            double bestScore = -1.0;
-            int[] current = Enumerable.Repeat(-1, refCount).ToArray();
-            bool[] usedHyp = new bool[hypCount];
-
-            void Search(int r, double score)
-            {
-                if (r == refCount)
-                {
-                    if (score > bestScore)
-                    {
-                        bestScore = score;
-                        Array.Copy(current, best, refCount);
-                    }
-                    return;
-                }
-
-                // Option: leave unmatched
-                current[r] = -1;
-                Search(r + 1, score);
-
-                for (int h = 0; h < hypCount; h++)
-                {
-                    if (usedHyp[h])
-                    {
-                        continue;
-                    }
-
-                    usedHyp[h] = true;
-                    current[r] = h;
-                    Search(r + 1, score + overlapMatrix[r, h]);
-                    usedHyp[h] = false;
-                }
-            }
-
-            Search(0, 0.0);
-            return best;
-        }
-
-        var pairs = new List<(int Ref, int Hyp, double Overlap)>(refCount * hypCount);
+        // Exact Hungarian (Kuhn-Munkres) maximum-weight bipartite matching for all speaker counts.
+        int n = Math.Max(refCount, hypCount);
+        double maxWeight = 0.0;
         for (int r = 0; r < refCount; r++)
         {
             for (int h = 0; h < hypCount; h++)
             {
-                pairs.Add((r, h, overlapMatrix[r, h]));
+                if (overlapMatrix[r, h] > maxWeight)
+                {
+                    maxWeight = overlapMatrix[r, h];
+                }
             }
         }
 
-        bool[] usedR = new bool[refCount];
-        bool[] usedH = new bool[hypCount];
-        foreach ((int r, int h, double ov) in pairs.OrderByDescending(static p => p.Overlap))
-        {
-            if (ov <= 0 || usedR[r] || usedH[h])
-            {
-                continue;
-            }
+        double[] u = new double[n + 1];
+        double[] v = new double[n + 1];
+        int[] p = new int[n + 1];
+        int[] way = new int[n + 1];
 
-            usedR[r] = true;
-            usedH[h] = true;
-            best[r] = h;
+        for (int i = 1; i <= n; i++)
+        {
+            p[0] = i;
+            int j0 = 0;
+            double[] minv = new double[n + 1];
+            Array.Fill(minv, double.PositiveInfinity);
+            bool[] used = new bool[n + 1];
+
+            do
+            {
+                used[j0] = true;
+                int i0 = p[j0];
+                double delta = double.PositiveInfinity;
+                int j1 = 0;
+
+                for (int j = 1; j <= n; j++)
+                {
+                    if (used[j])
+                    {
+                        continue;
+                    }
+
+                    double weight = (i0 - 1 < refCount && j - 1 < hypCount)
+                        ? overlapMatrix[i0 - 1, j - 1]
+                        : 0.0;
+                    double cur = (maxWeight - weight) - u[i0] - v[j];
+                    if (cur < minv[j])
+                    {
+                        minv[j] = cur;
+                        way[j] = j0;
+                    }
+
+                    if (minv[j] < delta)
+                    {
+                        delta = minv[j];
+                        j1 = j;
+                    }
+                }
+
+                for (int j = 0; j <= n; j++)
+                {
+                    if (used[j])
+                    {
+                        u[p[j]] += delta;
+                        v[j] -= delta;
+                    }
+                    else
+                    {
+                        minv[j] -= delta;
+                    }
+                }
+
+                j0 = j1;
+            }
+            while (p[j0] != 0);
+
+            do
+            {
+                int j1 = way[j0];
+                p[j0] = p[j1];
+                j0 = j1;
+            }
+            while (j0 != 0);
+        }
+
+        for (int j = 1; j <= n; j++)
+        {
+            int r = p[j] - 1;
+            int h = j - 1;
+            if (r >= 0 && r < refCount && h >= 0 && h < hypCount && overlapMatrix[r, h] > 0.0)
+            {
+                best[r] = h;
+            }
         }
 
         return best;

@@ -30,18 +30,18 @@ public static class FluidAudioModelSpec
     [
         new FluidAudioComponentLicense(
             ComponentId: "pyannote-segmentation-3.0",
-            License: "MIT",
-            CommercialAllowed: true,
+            License: "MIT (upstream) / CoreML bundle unverified",
+            CommercialAllowed: false,
             RequiresAttribution: false,
-            LicenseVerified: true,
-            Notes: "MIT license verified on upstream pyannote/segmentation-3.0."),
+            LicenseVerified: false,
+            Notes: "Upstream pyannote/segmentation-3.0 is MIT, but FluidInference/speaker-diarization-coreml NOTICE.md excludes pyannote_segmentation.mlmodelc from its license-scope confirmation pending legal review."),
         new FluidAudioComponentLicense(
             ComponentId: "wespeaker-voxceleb-resnet34-LM",
-            License: "CC-BY-4.0",
-            CommercialAllowed: true,
+            License: "CC-BY-4.0 (upstream) / CoreML bundle unverified",
+            CommercialAllowed: false,
             RequiresAttribution: true,
-            LicenseVerified: true,
-            Notes: "CC-BY-4.0 license verified; requires attribution notice."),
+            LicenseVerified: false,
+            Notes: "Upstream WeSpeaker is CC-BY-4.0, but FluidInference/speaker-diarization-coreml NOTICE.md excludes wespeaker_v2.mlmodelc from its license-scope confirmation pending legal review."),
         new FluidAudioComponentLicense(
             ComponentId: "sortformer-coreml",
             License: "CC-BY-4.0 (CoreML card) / NVIDIA-Open-Model-License (ONNX)",
@@ -54,7 +54,7 @@ public static class FluidAudioModelSpec
     public const bool HasUnresolvedLicenseDiscrepancy = true;
     public const bool IsCommercialAllowed = false;
     public const bool RequiresAttribution = true;
-    public const string AggregateLicenseSummary = "MIT + CC-BY-4.0 (attribution); Sortformer license discrepancy unresolved";
+    public const string AggregateLicenseSummary = "Upstream MIT + CC-BY-4.0 (CoreML bundle provenance/license unverified; Sortformer license discrepancy unresolved)";
 
     public static bool IsExcludedModelPath(string? pathOrName)
     {
