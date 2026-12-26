@@ -147,10 +147,10 @@ public sealed partial class PortableStageBenchmarkRunner
                 string reason = probeResponse.Error?.Message
                     ?? probeResponse.Probe?.Reason
                     ?? "Apple native FluidAudio worker is unavailable on this host.";
-        string outcome = PortableAsrBenchmarkRunner.IsProbeInfrastructureFailure(probeResponse.Error?.Code)
-            ? PortableBenchmarkOutcomes.Failed
-            : PortableBenchmarkOutcomes.Unsupported;
-        PortableBenchmarkReport unavailable = BuildAppleNativeFluidAudioReport(
+                string outcome = PortableAsrBenchmarkRunner.IsProbeInfrastructureFailure(probeResponse.Error?.Code)
+                    ? PortableBenchmarkOutcomes.Failed
+                    : PortableBenchmarkOutcomes.Unsupported;
+                PortableBenchmarkReport unavailable = BuildAppleNativeFluidAudioReport(
                     reportId,
                     options,
                     fixtureSha,
