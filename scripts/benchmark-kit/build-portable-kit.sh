@@ -114,7 +114,7 @@ publish_kit() {
       mkdir -p "$espeak_dest"
       cp -R "${ESPEAK_NG_BUNDLE_DIR}/." "$espeak_dest/"
       chmod +x "$espeak_dest/espeak-ng" 2>/dev/null || true
-    elif command -v espeak-ng >/dev/null 2>&1; then
+    elif [[ "$(uname -s)" == "Darwin" ]] && { { [[ "$rid" == "osx-arm64" && "$(uname -m)" == "arm64" ]]; } || { [[ "$rid" == "osx-x64" && "$(uname -m)" == "x86_64" ]]; }; } && command -v espeak-ng >/dev/null 2>&1; then
       local espeak_bin espeak_prefix espeak_data=""
       espeak_bin="$(command -v espeak-ng)"
       if command -v brew >/dev/null 2>&1 && brew --prefix espeak-ng >/dev/null 2>&1; then
@@ -199,6 +199,8 @@ publish_kit() {
       if [[ "$(uname -s)" == "Darwin" ]]; then
         ESPEAK_DATA_PATH="$espeak_dest/espeak-ng-data" "$espeak_dest/espeak-ng" --version >/dev/null
       fi
+    else
+      echo "Note: skipping host espeak-ng auto-discovery when cross-building ${rid} on $(uname -s)/$(uname -m); set ESPEAK_NG_BUNDLE_DIR to bundle a target-compatible macOS espeak-ng."
     fi
   elif [[ "$rid" == win-* ]]; then
     local genai_lib="$NUGET_ROOT/microsoft.ml.onnxruntimegenai/${GENAI_VERSION}/runtimes/${rid}/native/onnxruntime-genai.dll"
