@@ -23,6 +23,7 @@
     <ProjectReference Include="..\Trackdub.Application\Trackdub.Application.csproj" />
     <ProjectReference Include="..\Trackdub.Licensing\Trackdub.Licensing.csproj" />
     <ProjectReference Include="..\Trackdub.Inference\Trackdub.Inference.csproj" />
+    <ProjectReference Include="..\Trackdub.Inference.Apple\Trackdub.Inference.Apple.csproj" />
     <ProjectReference Include="..\Trackdub.Inference.Onnx\Trackdub.Inference.Onnx.csproj">
       <SetTargetFramework>TargetFramework=$(TargetFramework)</SetTargetFramework>
       <PrivateAssets>compile</PrivateAssets>

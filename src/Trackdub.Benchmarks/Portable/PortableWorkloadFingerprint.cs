@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using Trackdub.Benchmarks.Metrics;
 
 namespace Trackdub.Benchmarks.Portable;
 
@@ -29,6 +30,19 @@ internal static class PortableWorkloadFingerprint
     // The transcript the run is scored against, not the files it was looked up in.
     public static string ForAsr(PortableAsrBenchmarkOptions options, string fixtureSha, string? referenceTranscript) =>
         Hash("asr", fixtureSha, Language(options.SourceLanguage), referenceTranscript?.Trim());
+
+    public static string ForDiarization(string fixtureSha, IReadOnlyList<DiarizationTurn> referenceTurns)
+    {
+        string normalizedTurns = string.Join(
+            ';',
+            referenceTurns
+                .Where(static t => t.EndSeconds > t.StartSeconds && !string.IsNullOrWhiteSpace(t.SpeakerId))
+                .OrderBy(static t => t.StartSeconds)
+                .ThenBy(static t => t.EndSeconds)
+                .ThenBy(static t => t.SpeakerId.Trim(), StringComparer.Ordinal)
+                .Select(static t => $"{t.SpeakerId.Trim()}:{t.StartSeconds:F3}-{t.EndSeconds:F3}"));
+        return Hash("diarization", fixtureSha, normalizedTurns);
+    }
 
     private static string ForSpeech(
         PortableStageBenchmarkOptions options,

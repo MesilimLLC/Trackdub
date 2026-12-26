@@ -360,6 +360,14 @@
           "Trackdub.Domain": "[1.0.0, )"
         }
       },
+      "trackdub.inference.apple": {
+        "type": "Project",
+        "dependencies": {
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
+        }
+      },
       "trackdub.inference.onnx": {
         "type": "Project",
         "dependencies": {
@@ -1278,6 +1286,14 @@
         "dependencies": {
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )"
+        }
+      },
+      "trackdub.inference.apple": {
+        "type": "Project",
+        "dependencies": {
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
         }
       },
       "trackdub.inference.onnx": {

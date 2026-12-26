@@ -31,6 +31,7 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Composition",
         "Trackdub.Domain",
         "Trackdub.Inference",
+        "Trackdub.Inference.Apple",
         "Trackdub.Inference.Onnx",
         "Trackdub.Infrastructure",
     ],
@@ -43,6 +44,7 @@ ALLOWED: dict[str, list[str]] = {
     "Trackdub.Composition": [
         "Trackdub.Application",
         "Trackdub.Inference",
+        "Trackdub.Inference.Apple",
         "Trackdub.Inference.Onnx",
         "Trackdub.InferenceWorker",
         "Trackdub.Infrastructure",
@@ -119,6 +121,12 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Media",
     ],
     "Trackdub.Domain.Tests": ["Trackdub.Domain"],
+    "Trackdub.Inference.Apple.Tests": [
+        "Trackdub.Contracts",
+        "Trackdub.Domain",
+        "Trackdub.Inference",
+        "Trackdub.Inference.Apple",
+    ],
     "Trackdub.Inference.Onnx.Tests": ["Trackdub.Inference.Onnx", "Trackdub.Contracts"],
     "Trackdub.Inference.Tests": [
         "Trackdub.Application",

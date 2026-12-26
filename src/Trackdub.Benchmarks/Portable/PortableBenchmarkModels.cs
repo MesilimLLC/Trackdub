@@ -280,6 +280,9 @@ public sealed record PortableQualityEvidence
     public int? SegmentCount { get; init; }
     public bool? HasTimestamps { get; init; }
     public int? TranscriptLengthChars { get; init; }
+    public double? DiarizationErrorRate { get; init; }
+    public int? SpeakerCount { get; init; }
+    public string? QualityEvidenceScope { get; init; }
 }
 
 /// <summary>Output of the <c>probe</c> discovery command.</summary>

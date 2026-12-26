@@ -66,11 +66,19 @@ else
   azcopy sync "${STORAGE_URL}/runs/?${SAS_TOKEN}" "${RUNS_DIR}" --recursive
 fi
 
+sha256_check() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -c "$@"
+  else
+    shasum -a 256 -c "$@"
+  fi
+}
+
 # Verify every run directory that carries SHA256SUMS.txt.
 VERIFIED=0
 while IFS= read -r sums_file; do
   run_dir="$(dirname "$sums_file")"
-  (cd "$run_dir" && sha256sum -c SHA256SUMS.txt >/dev/null)
+  (cd "$run_dir" && sha256_check SHA256SUMS.txt >/dev/null)
   VERIFIED=$(( VERIFIED + 1 ))
 done < <(find "$RUNS_DIR" -type f -name 'SHA256SUMS.txt' | sort)
 echo "Verified ${VERIFIED} run directory checksum file(s)."

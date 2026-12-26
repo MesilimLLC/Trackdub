@@ -16,6 +16,7 @@ COPY src/Trackdub.Domain/Trackdub.Domain.csproj src/Trackdub.Domain/
 COPY src/Trackdub.Composition/Trackdub.Composition.csproj src/Trackdub.Composition/
 COPY src/Trackdub.Infrastructure/Trackdub.Infrastructure.csproj src/Trackdub.Infrastructure/
 COPY src/Trackdub.Inference/Trackdub.Inference.csproj src/Trackdub.Inference/
+COPY src/Trackdub.Inference.Apple/Trackdub.Inference.Apple.csproj src/Trackdub.Inference.Apple/
 COPY src/Trackdub.Inference.Onnx/Trackdub.Inference.Onnx.csproj src/Trackdub.Inference.Onnx/
 COPY src/Trackdub.Licensing/Trackdub.Licensing.csproj src/Trackdub.Licensing/
 COPY src/Trackdub.Media/Trackdub.Media.csproj src/Trackdub.Media/
