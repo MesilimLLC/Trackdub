@@ -81,6 +81,7 @@ internal sealed class RuntimePlanFactory
                 continue;
             }
 
+            RuntimePlanFallback? cacheFailure = null;
             foreach (VariantCandidate variant in EnumerateVariants(
                          candidate.Entry,
                          provider,
@@ -97,9 +98,10 @@ internal sealed class RuntimePlanFactory
                         out string? entryPath,
                         out string? rootPath,
                         out RuntimeModelIntegrityStatus modelIntegrityStatus,
-                        out _,
+                        out RuntimePlanFallback? integrityFallback,
                         out string? modelSha256))
                 {
+                    cacheFailure = integrityFallback;
                     continue;
                 }
 
@@ -188,9 +190,50 @@ internal sealed class RuntimePlanFactory
                     devices: devices,
                     exclusions: exclusions);
             }
+
+            if (RequiresPhiGpuExport(candidate.Entry, provider, hardwareProfile) &&
+                providerFallback is null or { Code: RuntimePlanFallbackCode.ProviderUnavailable })
+            {
+                providerFallback = DescribePhiGpuExportSkip(candidate.Entry, preferredModelVariantAlias, cacheFailure);
+            }
         }
 
         return null;
+    }
+
+    private static bool RequiresPhiGpuExport(
+        BundledModelManifestEntry entry,
+        ExecutionProviderKind provider,
+        HardwareProfile hardwareProfile) =>
+        provider == ExecutionProviderKind.Cuda &&
+        hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+        entry.EngineFamily.Equals("phi-genai", StringComparison.OrdinalIgnoreCase);
+
+    private static RuntimePlanFallback DescribePhiGpuExportSkip(
+        BundledModelManifestEntry entry,
+        string? requestedVariantAlias,
+        RuntimePlanFallback? cacheFailure)
+    {
+        const string Rule = "Phi GenAI takes Windows CUDA only with its gpu-int4 export";
+        string? requested = requestedVariantAlias?.Trim();
+
+        if (!string.IsNullOrEmpty(requested) && !requested.Equals("gpu-int4", StringComparison.OrdinalIgnoreCase))
+        {
+            return new RuntimePlanFallback(
+                RuntimePlanFallbackCode.NoCompatibleVariant,
+                $"{Rule}; variant '{requested}' was requested.");
+        }
+
+        if (!entry.Variants.Any(variant => variant.Alias.Equals("gpu-int4", StringComparison.OrdinalIgnoreCase)))
+        {
+            return new RuntimePlanFallback(
+                RuntimePlanFallbackCode.NoCompatibleVariant,
+                $"{Rule}, which '{entry.ModelId}' does not have.");
+        }
+
+        return new RuntimePlanFallback(
+            cacheFailure?.Code ?? RuntimePlanFallbackCode.ModelNotCached,
+            $"{Rule}, which is not ready in the model cache. {cacheFailure?.Detail}".TrimEnd());
     }
 
     public StageRuntimePlan? TryCreateDownloadRequiredPlan(
@@ -715,6 +758,19 @@ internal sealed class RuntimePlanFactory
         string? normalizedPreferredVariantAlias = string.IsNullOrWhiteSpace(preferredModelVariantAlias)
             ? null
             : preferredModelVariantAlias.Trim();
+
+        // The CPU export is too large for the worker's CUDA budget on smaller cards and untried on larger ones.
+        if (RequiresPhiGpuExport(entry, provider, hardwareProfile))
+        {
+            if (normalizedPreferredVariantAlias is not null &&
+                !normalizedPreferredVariantAlias.Equals("gpu-int4", StringComparison.OrdinalIgnoreCase))
+            {
+                return [];
+            }
+
+            normalizedPreferredVariantAlias = "gpu-int4";
+        }
+
         IReadOnlyList<string> preferredAliases = provider switch
         {
             ExecutionProviderKind.DirectMl or ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.AmdGpu
