@@ -335,7 +335,6 @@ public sealed class PortableAsrBenchmarkRunner
         Directory.CreateDirectory(reportDir);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));
         CancellationToken runToken = timeoutCts.Token;
 
         if (!File.Exists(options.FixturePath))
@@ -473,7 +472,7 @@ public sealed class PortableAsrBenchmarkRunner
         IReadOnlyList<RecognizedTranscriptSegment> lastSegments = [];
         int errorCount = 0;
 
-        using IDisposable watchdog = PortableProcessWatchdog.Start(
+        IDisposable StartWatchdog() => PortableProcessWatchdog.Start(
             options.EnableProcessWatchdog,
             options.TimeoutSeconds,
             reportPath,
@@ -482,6 +481,8 @@ public sealed class PortableAsrBenchmarkRunner
             options.ModelAlias,
             options.Variant,
             options.Provider);
+
+        IDisposable? watchdog = null;
         using Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileCollector? partitionProfiler =
             requestedEp is ExecutionProviderKind.Cpu
                 ? null
@@ -493,6 +494,9 @@ public sealed class PortableAsrBenchmarkRunner
             IWorkingSetSampler sampler;
             IProcessGpuMemoryReader? gpuReader;
             IModelDownloadOrchestrator? downloader;
+
+            // Host setup makes native GPU calls, so it needs its own hard deadline.
+            watchdog = StartWatchdog();
 
             if (_hostFactory is not null)
             {
@@ -532,12 +536,16 @@ public sealed class PortableAsrBenchmarkRunner
 
             if (options.Acquire && downloader is not null)
             {
+                watchdog.Dispose();
+                watchdog = null;
+                using var downloadCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                downloadCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1800, options.TimeoutSeconds * 6)));
                 var dlClock = Stopwatch.StartNew();
                 ModelDownloadResult dlResult = await downloader.DownloadAsync(
                     entry.ModelId,
                     options.Variant,
                     progress: null,
-                    cancellationToken: runToken).ConfigureAwait(false);
+                    cancellationToken: downloadCts.Token).ConfigureAwait(false);
                 dlClock.Stop();
                 downloadMs = dlClock.Elapsed.TotalMilliseconds;
 
@@ -550,6 +558,10 @@ public sealed class PortableAsrBenchmarkRunner
                     errorCount++;
                 }
             }
+
+            // Bound model load + inference (not model acquisition) with --timeout-seconds and watchdog.
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));
+            watchdog ??= StartWatchdog();
 
             if (outcome == PortableBenchmarkOutcomes.Pass)
             {
@@ -740,6 +752,7 @@ public sealed class PortableAsrBenchmarkRunner
         }
         finally
         {
+            watchdog?.Dispose();
             if (gpuPeakMonitor is not null)
             {
                 long? stoppedGpu = gpuPeakMonitor.Stop();

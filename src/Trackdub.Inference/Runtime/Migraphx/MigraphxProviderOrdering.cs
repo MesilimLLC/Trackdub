@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 
@@ -45,5 +46,6 @@ public static class MigraphxProviderOrdering
         !string.IsNullOrWhiteSpace(description) &&
         (description.Contains("AMD", StringComparison.OrdinalIgnoreCase) ||
          description.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ||
-         description.Contains("ATI", StringComparison.OrdinalIgnoreCase));
+         // Whole word: "Corporation", "Generation" and "Workstation" all contain "ati".
+         Regex.IsMatch(description, @"\bATI\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
 }

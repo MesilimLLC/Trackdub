@@ -369,7 +369,6 @@ public sealed class PortableStageBenchmarkRunner
         Directory.CreateDirectory(reportDir);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));
         CancellationToken runToken = timeoutCts.Token;
 
         if (!BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? manifestError) || registry is null)
@@ -491,7 +490,7 @@ public sealed class PortableStageBenchmarkRunner
         double? refDuration = wavMeta?.DurationSeconds;
         int errorCount = 0;
 
-        using IDisposable watchdog = PortableProcessWatchdog.Start(
+        IDisposable StartWatchdog() => PortableProcessWatchdog.Start(
             options.EnableProcessWatchdog,
             options.TimeoutSeconds,
             reportPath,
@@ -500,6 +499,8 @@ public sealed class PortableStageBenchmarkRunner
             options.ModelAlias,
             options.Variant,
             options.Provider);
+
+        IDisposable? watchdog = null;
         using Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileCollector? partitionProfiler =
             requestedEp is ExecutionProviderKind.Cpu
                 ? null
@@ -520,6 +521,9 @@ public sealed class PortableStageBenchmarkRunner
             }
             bool acceptTrtRtx = options.AcceptTrtRtxLicense ||
                 string.Equals(Environment.GetEnvironmentVariable("TRACKDUB_ACCEPT_NVIDIA_TENSORRT_RTX_LICENSE"), "1", StringComparison.OrdinalIgnoreCase);
+            // Host setup makes native GPU calls, so it needs its own hard deadline.
+            watchdog = StartWatchdog();
+
             host = HeadlessDubbingHost.Create(new HeadlessTrackdubOptions
             {
                 ModelDirectory = options.ModelDirectory,
@@ -537,6 +541,10 @@ public sealed class PortableStageBenchmarkRunner
 
             if (options.Acquire && downloader is not null)
             {
+                watchdog.Dispose();
+                watchdog = null;
+                using var downloadCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                downloadCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1800, options.TimeoutSeconds * 6)));
                 string? variantToAcquire = ResolvePreferredVariantForAcquire(options, entry, requestedEp);
                 output.WriteLine($"Acquiring {entry.ModelId} (variant: {variantToAcquire ?? "default"})...");
                 var dlClock = Stopwatch.StartNew();
@@ -544,7 +552,7 @@ public sealed class PortableStageBenchmarkRunner
                     entry.ModelId,
                     variantToAcquire,
                     progress: null,
-                    runToken).ConfigureAwait(false);
+                    downloadCts.Token).ConfigureAwait(false);
                 dlClock.Stop();
                 downloadMs = dlClock.Elapsed.TotalMilliseconds;
                 if (!dlResult.Success)
@@ -565,7 +573,7 @@ public sealed class PortableStageBenchmarkRunner
                             detRes.Entry.ModelId,
                             null,
                             progress: null,
-                            runToken).ConfigureAwait(false);
+                            downloadCts.Token).ConfigureAwait(false);
                         if (!detDl.Success)
                         {
                             outcome = PortableBenchmarkOutcomes.Failed;
@@ -575,6 +583,10 @@ public sealed class PortableStageBenchmarkRunner
                     }
                 }
             }
+
+            // Bound model load + inference (not model acquisition) with --timeout-seconds and watchdog.
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));
+            watchdog ??= StartWatchdog();
 
             if (outcome == PortableBenchmarkOutcomes.Pass)
             {
@@ -732,6 +744,7 @@ public sealed class PortableStageBenchmarkRunner
         }
         finally
         {
+            watchdog?.Dispose();
             if (gpuPeakMonitor is not null) peakGpu ??= gpuPeakMonitor.Stop();
             if (runPeakMonitor is not null && !peakWs.HasValue) peakWs = runPeakMonitor.Stop();
             scope?.Dispose();

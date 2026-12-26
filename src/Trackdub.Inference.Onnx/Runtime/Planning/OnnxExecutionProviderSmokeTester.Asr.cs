@@ -97,7 +97,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         string encoderModelPath = request.EntryPath;
         string decoderJointPath = ResolveNemotronDecoderJointPath(encoderModelPath);
         NemotronAsrEncoderTrtProfiles.SessionOptions sessionOptions =
-            NemotronAsrEncoderTrtProfiles.BuildRuntimeOptions(encoderModelPath);
+            NemotronAsrEncoderTrtProfiles.BuildRuntimeOptions(encoderModelPath, decoderJointPath);
         // modelId/variant must match NemotronAsrOnnxAudioTranscriptionEngine or the stage
         // misses this pooled session and pays cold load again.
         using OnnxExecutionSessionFactory.NemotronAsrSessionLease sessionLease = await OnnxExecutionSessionFactory

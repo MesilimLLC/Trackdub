@@ -12,7 +12,6 @@ namespace Trackdub.Inference.Onnx.Pool;
 /// </summary>
 internal static class AcceleratorVramProbe
 {
-#if WINDOWS
     /// <summary>
     /// Largest accelerator memory (MB) across hardware DXGI adapters used to size the
     /// admission budget. Discrete GPUs report dedicated VRAM only; integrated/UMA GPUs
@@ -21,6 +20,9 @@ internal static class AcceleratorVramProbe
     /// </summary>
     internal static long QueryMaxDedicatedVramMb()
     {
+        if (!OperatingSystem.IsWindows())
+            return 0;
+
         try
         {
             int hr = NativeMethods.CreateDXGIFactory1(ref NativeMethods.IID_IDXGIFactory1, out nint factoryPtr);
@@ -91,7 +93,6 @@ internal static class AcceleratorVramProbe
             return 0;
         }
     }
-#endif
 
     /// <summary>Dedicated VRAM at/above this is discrete/real VRAM; below it, an adapter is an integrated/UMA aperture.</summary>
     internal const ulong IntegratedDedicatedVramThresholdBytes = 1024UL * 1024 * 1024; // 1 GiB
@@ -506,7 +507,6 @@ internal static class AcceleratorVramProbe
         }
     }
 
-#if WINDOWS
     private static class NativeMethods
     {
         public static Guid IID_IDXGIFactory1 = new("770aae78-f26f-4dba-a829-253c83d1b387");
@@ -563,5 +563,4 @@ internal static class AcceleratorVramProbe
         public long AdapterLuid;
         public uint Flags;
     }
-#endif
 }

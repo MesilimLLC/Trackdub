@@ -105,11 +105,13 @@ public sealed class NemotronAsrTrtRtxValidationTests
 
         IReadOnlyDictionary<string, string> encoderProfiles =
             NemotronAsrEncoderTrtProfiles.BuildOptions(encoderPath);
+        IReadOnlyDictionary<string, string> decoderProfiles =
+            NemotronAsrEncoderTrtProfiles.BuildDecoderOptions(decoderPath);
 
         IReadOnlyList<int> tokensGraphsOff = await DecodeWithModeAsync(
-            encoderPath, decoderPath, vocab, exportConfig, mel, encoderProfiles, enableGraphs: false);
+            encoderPath, decoderPath, vocab, exportConfig, mel, encoderProfiles, decoderProfiles, enableGraphs: false);
         IReadOnlyList<int> tokensGraphsOn = await DecodeWithModeAsync(
-            encoderPath, decoderPath, vocab, exportConfig, mel, encoderProfiles, enableGraphs: true);
+            encoderPath, decoderPath, vocab, exportConfig, mel, encoderProfiles, decoderProfiles, enableGraphs: true);
 
         Assert.NotEmpty(tokensGraphsOff);
         Assert.NotEmpty(tokensGraphsOn);
@@ -123,8 +125,18 @@ public sealed class NemotronAsrTrtRtxValidationTests
         NemotronAsrExportConfig exportConfig,
         float[,] mel,
         IReadOnlyDictionary<string, string> encoderProfiles,
+        IReadOnlyDictionary<string, string> decoderProfiles,
         bool enableGraphs)
     {
+        var decoderOptions = new Dictionary<string, string>(decoderProfiles, StringComparer.Ordinal);
+        if (enableGraphs)
+        {
+            foreach ((string key, string value) in NemotronAsrEncoderTrtProfiles.DecoderJointCudaGraphOptions)
+            {
+                decoderOptions[key] = value;
+            }
+        }
+
         using OnnxExecutionSessionFactory.NemotronAsrSessionLease lease = await OnnxExecutionSessionFactory
             .CreatePooledNemotronAsrAsync(new OnnxExecutionSessionFactory.PooledSessionRequest
             {
@@ -136,9 +148,7 @@ public sealed class NemotronAsrTrtRtxValidationTests
                 AdditionalTrtEncoderOptions = enableGraphs
                     ? OnnxExecutionSessionFactory.WithCudaGraphsEnabled(encoderProfiles)
                     : encoderProfiles,
-                AdditionalTrtDecoderOptions = enableGraphs
-                    ? NemotronAsrEncoderTrtProfiles.DecoderJointCudaGraphOptions
-                    : null
+                AdditionalTrtDecoderOptions = decoderOptions
             }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderPath, Decoder = decoderPath });
 
         Assert.Equal(
