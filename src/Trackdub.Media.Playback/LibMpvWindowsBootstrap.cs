@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 
 namespace Trackdub.Media.Playback;
 
@@ -38,17 +39,11 @@ public static class LibMpvWindowsBootstrap
         {
             TryEnsureCoreAsync(CancellationToken.None).GetAwaiter().GetResult();
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-        catch (InvalidOperationException)
-        {
+            // Match LibMpvMacBootstrap: a failed first-run download must leave a
+            // trace instead of failing silently.
+            Trace.TraceWarning($"LibMpv bootstrap failed: {ex}");
         }
     }
 
@@ -76,17 +71,9 @@ public static class LibMpvWindowsBootstrap
         {
             await TryEnsureCoreAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (HttpRequestException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
-        catch (InvalidOperationException)
-        {
+            Trace.TraceWarning($"LibMpv bootstrap failed: {ex}");
         }
     }
 
@@ -128,6 +115,20 @@ public static class LibMpvWindowsBootstrap
             string archivePath = Path.Join(scratch, "mpv-dev.7z");
             await DownloadToFileAsync(manifest.SevenZipPortableExeUrl, sevenZip, cancellationToken).ConfigureAwait(false);
             await DownloadToFileAsync(entry.LibmpvDevArchiveUrl, archivePath, cancellationToken).ConfigureAwait(false);
+
+            // Mirror LibMpvMacBootstrap: when the manifest pins a SHA-256 for the
+            // archive, verify it before extraction so a replaced or tampered archive
+            // is rejected instead of loaded.
+            if (!string.IsNullOrWhiteSpace(entry.LibmpvDevArchiveSha256))
+            {
+                string actualDigest = ComputeSha256(archivePath);
+                string expectedDigest = entry.LibmpvDevArchiveSha256.Trim();
+                if (!string.Equals(actualDigest, expectedDigest, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        $"libmpv archive integrity check failed. Expected SHA256: {expectedDigest}, Actual: {actualDigest}");
+                }
+            }
 
             ProcessStartInfo psi = new()
             {
@@ -202,6 +203,13 @@ public static class LibMpvWindowsBootstrap
     private static void DownloadToFile(string uri, string destinationPath)
     {
         DownloadToFileAsync(uri, destinationPath, CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    private static string ComputeSha256(string filePath)
+    {
+        using FileStream stream = File.OpenRead(filePath);
+        byte[] hash = SHA256.HashData(stream);
+        return Convert.ToHexString(hash);
     }
 
     private static HttpClient CreateHttpClient()
