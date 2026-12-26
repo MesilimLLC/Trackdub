@@ -13,6 +13,7 @@ namespace Trackdub.Inference.Tests;
 /// Tests that require creating real <see cref="InferenceSession"/> objects are guarded by
 /// <see cref="RequiresBundledModelFactAttribute"/> or use a fake session factory.
 /// </summary>
+[Collection("InferenceSessionPool")]
 public sealed class InferenceSessionPoolTests
 {
     private static readonly SessionPoolKey TestKey = new(

@@ -905,12 +905,14 @@ internal sealed partial class InferenceSessionPool : IDisposable
             }
 
             // Buckets that differ only by card: the lookup of CUDA device 0 told them apart, not
-            // the provider's budget.
-            bool onlyCardChanged = BucketOf(attempt.Key) == BucketOf(
-                attempt.CreatedProvider,
-                attempt.Key.DeviceId,
-                attempt.Key.UseOpenVinoCpuProxy,
-                attempt.Key.HardwareBindingKey);
+            // the provider's budget. On unified-memory hosts, a move between a unified provider
+            // (host bucket) and a non-unified accelerator bucket changes budgets and must re-admit.
+            bool onlyCardChanged = createdBucket.IsHost == attempt.Bucket.IsHost
+                && BucketOf(attempt.Key) == BucketOf(
+                    attempt.CreatedProvider,
+                    attempt.Key.DeviceId,
+                    attempt.Key.UseOpenVinoCpuProxy,
+                    attempt.Key.HardwareBindingKey);
 
             // The session was created outside the bucket its key was admitted against, so that
             // bucket never holds this memory.

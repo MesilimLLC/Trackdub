@@ -3,6 +3,7 @@ using Trackdub.Inference.Onnx.Pool;
 
 namespace Trackdub.Inference.Tests;
 
+[Collection("InferenceSessionPool")]
 public sealed class UmaMemoryAdmissionTests
 {
     [Theory]
@@ -226,4 +227,19 @@ public sealed class UmaMemoryAdmissionTests
         Assert.NotNull(l3.Session);
         Assert.Equal(2, pool.ResidentCount);
     }
+
+    [Theory]
+    [InlineData(null, null, 9_831L, 9_831L)]
+    [InlineData(12_000L, null, 9_831L, 12_000L)]
+    [InlineData(null, 8_000L, 9_831L, 8_000L)]
+    [InlineData(12_000L, 8_000L, 9_831L, 8_000L)]
+    [InlineData(6_000L, 10_000L, 9_831L, 6_000L)]
+    public void ResolveUnifiedMemoryBudgetMb_AppliesOverridePrecedence(
+        long? vramOverride,
+        long? ramOverride,
+        long defaultBudgetMb,
+        long expectedBudgetMb) =>
+        Assert.Equal(
+            expectedBudgetMb,
+            SharedPoolOptions.ResolveUnifiedMemoryBudgetMb(vramOverride, ramOverride, defaultBudgetMb));
 }

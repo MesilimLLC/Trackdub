@@ -563,7 +563,8 @@ internal static class AcceleratorVramProbe
         if (totalPhysicalMb <= 0)
             return null;
 
-        bool isUnified = RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
+        bool isAppleSilicon = RuntimeInformation.OSArchitecture == Architecture.Arm64;
+        bool isUnified = isAppleSilicon;
         long recommendedWorkingSetMb = 0;
 
         try
@@ -585,7 +586,7 @@ internal static class AcceleratorVramProbe
                         if (device == nint.Zero)
                             continue;
 
-                        if (MacNativeMethods.CallGetHasUnifiedMemory(device, selHasUnified))
+                        if (isAppleSilicon && MacNativeMethods.CallGetHasUnifiedMemory(device, selHasUnified))
                             isUnified = true;
 
                         nuint workingSetBytes = MacNativeMethods.CallGetMaxWorkingSetSize(device, selMaxWorkingSet);
@@ -695,12 +696,36 @@ internal static class AcceleratorVramProbe
             }
             finally
             {
-                _ = MacNativeMethods.mach_port_deallocate(MacNativeMethods.mach_task_self(), host);
+                uint taskSelf = CachedMachTaskSelf.Value;
+                if (taskSelf != 0)
+                    _ = MacNativeMethods.mach_port_deallocate(taskSelf, host);
             }
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or InvalidOperationException or OverflowException or System.Runtime.InteropServices.ExternalException)
         {
             return 0;
+        }
+    }
+
+    private static readonly Lazy<uint> CachedMachTaskSelf = new(ReadMachTaskSelf);
+
+    private static uint ReadMachTaskSelf()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return 0;
+
+        if (!NativeLibrary.TryLoad("/usr/lib/libSystem.B.dylib", out nint lib))
+            return 0;
+
+        try
+        {
+            return NativeLibrary.TryGetExport(lib, "mach_task_self_", out nint sym) && sym != nint.Zero
+                ? unchecked((uint)Marshal.ReadInt32(sym))
+                : 0;
+        }
+        finally
+        {
+            NativeLibrary.Free(lib);
         }
     }
 
@@ -716,9 +741,6 @@ internal static class AcceleratorVramProbe
 
         [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "mach_host_self")]
         public static extern uint mach_host_self();
-
-        [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "mach_task_self")]
-        public static extern uint mach_task_self();
 
         [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "mach_port_deallocate")]
         public static extern int mach_port_deallocate(uint task, uint name);

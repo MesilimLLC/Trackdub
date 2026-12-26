@@ -137,17 +137,20 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
 
             nuint workingSetBytes = TryGetMaxWorkingSetSize(device, selMaxWorkingSet);
             long vramMb = (long)(workingSetBytes / 1024 / 1024);
+            string vendor = InferVendorFromName(name);
             bool hasUnified = TryGetHasUnifiedMemory(device, selHasUnified);
-            Pool.AcceleratorVramProbe.MacUnifiedMemoryInfo? macMemory = hasUnified
+            bool isAppleUma = hasUnified
+                && (string.Equals(vendor, "Apple", StringComparison.OrdinalIgnoreCase)
+                    || RuntimeInformation.OSArchitecture == Architecture.Arm64);
+            Pool.AcceleratorVramProbe.MacUnifiedMemoryInfo? macMemory = isAppleUma
                 ? Pool.AcceleratorVramProbe.QueryMacUnifiedMemoryInfo()
                 : null;
-            int dedicatedVramMb = hasUnified ? 0 : (int)Math.Min(vramMb, int.MaxValue);
-            int sharedMemoryMb = macMemory is { TotalPhysicalMemoryMb: > 0 } info
+            int dedicatedVramMb = isAppleUma ? 0 : (int)Math.Min(vramMb, int.MaxValue);
+            int sharedMemoryMb = isAppleUma && macMemory is { TotalPhysicalMemoryMb: > 0 } info
                 ? (int)Math.Min(info.TotalPhysicalMemoryMb, int.MaxValue)
-                : hasUnified
+                : isAppleUma
                     ? (int)Math.Min(vramMb, int.MaxValue)
                     : 0;
-            string vendor = InferVendorFromName(name);
             DeviceKind kind = hasUnified ? DeviceKind.IntegratedGpu : DeviceKind.DiscreteGpu;
 
             entries.Add(new DeviceEntry(
@@ -246,11 +249,12 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
             }
 
             string vendor = InferVendorFromName(name);
-            bool isAppleSiliconUma = string.Equals(vendor, "Apple", StringComparison.OrdinalIgnoreCase) && vramMb == 0;
+            bool isAppleSiliconUma = string.Equals(vendor, "Apple", StringComparison.OrdinalIgnoreCase)
+                || RuntimeInformation.OSArchitecture == Architecture.Arm64;
             Pool.AcceleratorVramProbe.MacUnifiedMemoryInfo? macMemory = isAppleSiliconUma
                 ? Pool.AcceleratorVramProbe.QueryMacUnifiedMemoryInfo()
                 : null;
-            int sharedMemoryMb = macMemory is { IsUnifiedMemory: true, TotalPhysicalMemoryMb: > 0 } info
+            int sharedMemoryMb = macMemory is { TotalPhysicalMemoryMb: > 0 } info
                 ? (int)Math.Min(info.TotalPhysicalMemoryMb, int.MaxValue)
                 : 0;
             entries.Add(new DeviceEntry(

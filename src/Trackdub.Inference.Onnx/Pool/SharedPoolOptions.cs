@@ -75,13 +75,20 @@ public static class SharedPoolOptions
     /// </summary>
     internal static long UnifiedMemoryBudgetMb { get; } = ResolveUnifiedMemoryBudgetMb();
 
-    private static long ResolveUnifiedMemoryBudgetMb()
+    private static long ResolveUnifiedMemoryBudgetMb() =>
+        ResolveUnifiedMemoryBudgetMb(
+            ReadPositiveInt64(BudgetMbVariable),
+            ReadPositiveInt64(HostBudgetMbVariable),
+            InferenceSessionPool.DefaultHostMemoryBudgetMb);
+
+    internal static long ResolveUnifiedMemoryBudgetMb(
+        long? vramOverride,
+        long? ramOverride,
+        long defaultBudgetMb)
     {
-        long? vramOverride = ReadPositiveInt64(BudgetMbVariable);
-        long? ramOverride = ReadPositiveInt64(HostBudgetMbVariable);
         if (vramOverride is long v && ramOverride is long r)
             return Math.Min(v, r);
-        return vramOverride ?? ramOverride ?? InferenceSessionPool.DefaultHostMemoryBudgetMb;
+        return vramOverride ?? ramOverride ?? defaultBudgetMb;
     }
 
     /// <summary>Maximum pooled session capacity; the pool default when unset or invalid.</summary>
