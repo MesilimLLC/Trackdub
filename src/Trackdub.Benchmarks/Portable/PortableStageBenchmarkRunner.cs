@@ -11,6 +11,7 @@ using Trackdub.Contracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Inference.Apple;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -27,7 +28,14 @@ public sealed record PortableStageBenchmarkOptions
     public required string Stage { get; init; }
     public required string ModelAlias { get; init; }
     public string? Variant { get; init; }
+    public string BackendId { get; init; } = RuntimeBackendIds.Onnx;
     public string Provider { get; init; } = "cpu";
+    public string RequestedAcceleration { get; init; } = "automatic";
+    public string? EvidenceClass { get; init; }
+    public string? HostEligibility { get; init; }
+    public double MaxCacheGb { get; init; } = AppleWorkerConstants.DefaultMaxCacheGb;
+    public string? ReferenceRttmPath { get; init; }
+    public IReadOnlyList<DiarizationTurn>? ReferenceTurns { get; init; }
     public string Profile { get; init; } = "quick";
     public int? WarmRuns { get; init; }
     public required string OutputPath { get; init; }
@@ -115,7 +123,13 @@ public sealed record PortableStageBenchmarkOptions
         string? stage = null;
         string? modelAlias = null;
         string? variant = null;
+        string backendId = RuntimeBackendIds.Onnx;
         string provider = "cpu";
+        string requestedAcceleration = "automatic";
+        string? evidenceClass = null;
+        string? hostEligibility = null;
+        double maxCacheGb = AppleWorkerConstants.DefaultMaxCacheGb;
+        string? referenceRttmPath = null;
         string profile = "quick";
         int? warmRuns = null;
         string? outputPath = null;
@@ -170,7 +184,19 @@ public sealed record PortableStageBenchmarkOptions
                 case "--stage": stage = value.Trim().ToLowerInvariant(); break;
                 case "--model": modelAlias = value.Trim(); break;
                 case "--variant": variant = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); break;
+                case "--backend": backendId = value.Trim().ToLowerInvariant(); break;
                 case "--provider": provider = value; break;
+                case "--acceleration": requestedAcceleration = value.Trim().ToLowerInvariant(); break;
+                case "--evidence-class": evidenceClass = value.Trim(); break;
+                case "--host-eligibility": hostEligibility = value.Trim(); break;
+                case "--max-cache-gb":
+                    if (!double.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out maxCacheGb) || maxCacheGb <= 0)
+                    {
+                        error.WriteLine($"Invalid --max-cache-gb '{value}'.");
+                        return false;
+                    }
+                    break;
+                case "--reference-rttm": referenceRttmPath = value; break;
                 case "--profile": profile = value.Trim().ToLowerInvariant(); break;
                 case "--warm-runs":
                     if (!int.TryParse(value, out int pw) || pw < 0)
@@ -260,7 +286,13 @@ public sealed record PortableStageBenchmarkOptions
             Stage = stage,
             ModelAlias = modelAlias,
             Variant = variant,
+            BackendId = backendId,
             Provider = ExecutionProviderTokens.ToCanonicalTag(parsedProvider),
+            RequestedAcceleration = requestedAcceleration,
+            EvidenceClass = evidenceClass,
+            HostEligibility = hostEligibility,
+            MaxCacheGb = maxCacheGb,
+            ReferenceRttmPath = referenceRttmPath,
             Profile = profile,
             WarmRuns = warmRuns,
             OutputPath = outputPath,
@@ -318,8 +350,15 @@ public sealed record PortableStageBenchmarkOptions
 /// TTS (Kokoro / CosyVoice / Chatterbox / Qwen3-TTS), VAD, diarization, and text refinement.
 /// Emits canonical <see cref="PortableBenchmarkReport"/> JSON compatible with <see cref="CatalogMatrixGenerator"/>.
 /// </summary>
-public sealed class PortableStageBenchmarkRunner
+public sealed partial class PortableStageBenchmarkRunner
 {
+    private readonly IAppleWorkerClient? _appleWorkerClient;
+
+    public PortableStageBenchmarkRunner(IAppleWorkerClient? appleWorkerClient = null)
+    {
+        _appleWorkerClient = appleWorkerClient;
+    }
+
     public static async Task<int> RunCliAsync(
         string[] args,
         TextWriter output,
@@ -370,6 +409,11 @@ public sealed class PortableStageBenchmarkRunner
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         CancellationToken runToken = timeoutCts.Token;
+
+        if (string.Equals(options.BackendId, RuntimeBackendIds.AppleNative, StringComparison.OrdinalIgnoreCase))
+        {
+            return await RunAppleNativeAsync(reportId, reportPath, options, runToken).ConfigureAwait(false);
+        }
 
         if (!BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? manifestError) || registry is null)
         {

@@ -88,7 +88,7 @@ enum SystemTelemetry {
         guard kr == KERN_SUCCESS else {
             return (nil, nil, nil)
         }
-        let pageSize = UInt64(vm_kernel_page_size)
+        let pageSize = UInt64(sysconf(_SC_PAGESIZE))
         let freeBytes = UInt64(stats.free_count) * pageSize
         let inactiveBytes = UInt64(stats.inactive_count) * pageSize
         let purgeableBytes = UInt64(stats.purgeable_count) * pageSize
