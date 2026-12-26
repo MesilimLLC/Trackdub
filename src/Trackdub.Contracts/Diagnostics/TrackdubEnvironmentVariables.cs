@@ -77,6 +77,7 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_AUTO_IMPORT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BDN_COSYVOICE_MODEL_ROOT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BDN_GENAI_DECODE_TOKENS", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_APPLE_WORKER_PATH", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BDN_GENAI_EP", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BDN_GENAI_MODEL", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_BDN_GENAI_PROMPT", EnvironmentVariableExposure.EnvironmentOnly),
