@@ -1,7 +1,6 @@
 using Trackdub.Contracts.ApplicationContracts;
-using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.Runtime.Planning;
+namespace Trackdub.Inference.Runtime.Planning;
 
 public static class StageRuntimePlanningRequestFactory
 {

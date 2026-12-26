@@ -1,7 +1,7 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.Runtime.Routing;
+namespace Trackdub.Inference.Runtime.Routing;
 
 public interface IInferenceEngineAdapter
 {
@@ -62,6 +62,16 @@ public interface ITranslationEngineAdapter : IInferenceEngineAdapter, ITranslati
 /// </summary>
 public interface IStreamingTranslationEngineAdapter : ITranslationEngineAdapter, IStreamingTranslationEngine
 {
+}
+
+public interface ITextRefinementEngineAdapter : IInferenceEngineAdapter, ITextRefinementEngine
+{
+    new string EngineFamily { get; }
+}
+
+public interface ITextCondensationEngineAdapter : IInferenceEngineAdapter, ITextCondensationEngine
+{
+    new string EngineFamily { get; }
 }
 
 public interface ITtsEngineAdapter : IInferenceEngineAdapter, ITtsEngine

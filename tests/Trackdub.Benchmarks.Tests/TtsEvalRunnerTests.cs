@@ -2,7 +2,7 @@ using System.Text.Json;
 using Trackdub.Benchmarks;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
-using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Benchmarks.Tests;

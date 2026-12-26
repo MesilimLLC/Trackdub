@@ -1,4 +1,5 @@
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Inference.Pipelines.TextRefinement;
 using Trackdub.Inference.Onnx.QwenTextRefinement;
 
 namespace Trackdub.Inference.Onnx.Tests;
