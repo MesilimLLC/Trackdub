@@ -165,3 +165,13 @@ for each new route.
 
 These operations use protocol v5. The Windows pipeline CLI accepts a native CUDA pin with
 `--execution-provider cuda`. The `trt-rtx` token selects TensorRT RTX.
+
+## Amendment (2026-12-25): Phi translation in the worker
+
+The worker also runs `phi-genai` translation on CUDA, over the same translation request and smoke
+as `qwen-genai`. The application ships the Windows ML GenAI build, which has no CUDA provider, so
+without a usable worker CUDA is not offered to the family.
+
+Planning does not load the model, and a stage has no CPU retry. So on Windows only Phi-4-mini's
+`gpu-int4` export takes CUDA, on a GPU with at least 9 GB; other exports and Phi models stay on CPU.
+The protocol is unchanged.

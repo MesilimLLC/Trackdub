@@ -18,7 +18,7 @@ Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto
 |-|-|-|
 |VAD|No TensorRT (stage-level rule)|`silero-vad`: If/else subgraph fails TensorRT engine building; other providers keep the milestone order|
 |ASR|Milestone default|`whisper-genai` → no TensorRT/DirectML (GenAI); `qwen3-asr` → DirectML first, no classic TensorRT; `whisper-onnx`, `parakeet-tdt` → TensorRT RTX allowed|
-|Translation|Milestone default|`opus-mt` → no TensorRT RTX; `phi-genai`, `qwen-genai` → no TensorRT, DirectML, AMDGPU or MIGraphX (CUDA, CPU and the other default providers stay allowed; only `qwen-genai` has Windows worker CUDA); `madlad` → TensorRT RTX, then classic TensorRT, then CPU and the other default providers (the smoke guard refuses non-`trt-fp16` exports on either TensorRT provider)|
+|Translation|Milestone default|`opus-mt` → no TensorRT RTX; `phi-genai`, `qwen-genai` → no TensorRT, DirectML, AMDGPU or MIGraphX (CUDA, CPU and the other default providers stay allowed; Windows CUDA runs in the inference worker, ADR-0017, and `phi-genai` takes its `gpu-int4` export there, see [Phi translation on Windows CUDA](#phi-translation-on-windows-cuda)); `madlad` → TensorRT RTX, then classic TensorRT, then CPU and the other default providers (the smoke guard refuses non-`trt-fp16` exports on either TensorRT provider)|
 |Diarization|Milestone default|—|
 |Separation|Milestone default|`sam-audio` → CUDA or CPU (NVIDIA ≥ 6144 MB for automatic selection; not worker-hosted, so Windows executes CPU unless `AllowNativeCudaTensorRtOnWindows` is enabled); `sam-audio-vulkan` → Vulkan only, used only when a request names it; `spleeter` → milestone default|
 |OverlapRescue|Milestone default|`sepformer` (family allow-list)|
@@ -27,6 +27,28 @@ Milestone probe order (2026-12-17): `TensorRTRtx` → `AmdGpu` (Windows AMD auto
 |LipSynthesis|Milestone default|`latentsync-diffusion` → no TensorRT|
 |TextRefinement|Milestone default|`qwen-instruct`, `phi-genai` → no TensorRT (ORT GenAI `NvTensorRtRtx` terminates the process)|
 |TTS|Milestone default|**`kokoro` → CUDA (worker) or CPU** (ConvTranspose / DirectML incompatible); `chatterbox`, `qwen3-tts` → no TensorRT; `cosyvoice` → TensorRT allowed (per-graph scanner + session-init fallback)|
+
+## Phi translation on Windows CUDA
+
+The desktop process loads the Windows ML GenAI build, which has no CUDA provider, so `phi-genai` runs
+CUDA in the inference worker (ADR-0017). Planning does not load the model and a stage has no CPU retry,
+so only Phi-4-mini's `gpu-int4` export is eligible, on a GPU with at least 9216 MB. Its reservation is
+about 6.8 GB against an admission budget of about 9 GB on a 12 GB card. The CPU export does not fit
+that budget, and Phi-3.5 and phi-4 stay on CPU.
+
+`gpu-int4` has to be downloaded separately from the `default` export:
+
+```
+trackdub models download microsoft/Phi-4-mini-instruct-onnx --variant gpu-int4
+```
+
+Measured with a direct ONNX Runtime GenAI probe, not through the application: RTX 5070 (12 GB),
+3 strings into 4 languages, repetition penalty 1.1.
+
+| Export | Provider | Load | Translate | GPU memory, baseline to peak |
+|---|---|---|---|---|
+| `gpu-int4` | CUDA | 4.9 s | 2.5 s | 2629 to 7729 MiB |
+| `gpu-int4` | CPU | 5.7 s | 70.3 s | not used |
 
 ## Windows manual smoke checklist
 

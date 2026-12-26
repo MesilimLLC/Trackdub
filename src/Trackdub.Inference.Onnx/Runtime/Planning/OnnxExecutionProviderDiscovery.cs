@@ -33,7 +33,7 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
 
     /// <summary>Engine families the stock ORT inference worker runs on CUDA (ADR-0017).</summary>
     internal static IReadOnlyList<string> WorkerCudaEngineFamilies { get; } =
-        ["kokoro", "qwen-genai", "sam-audio", .. CudaSpeechWorkerRoutes.EngineFamilies];
+        ["kokoro", "phi-genai", "qwen-genai", "sam-audio", .. CudaSpeechWorkerRoutes.EngineFamilies];
 
     public OnnxExecutionProviderDiscovery()
         : this(new NullOpenVinoAvailabilityProvider())

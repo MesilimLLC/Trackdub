@@ -38,18 +38,29 @@ public sealed class PhiGenAiTranslationEngineTests
         Assert.Same(provenance, engine.LastExecutionMetadata?.ModelProvenance);
     }
 
-    [Fact]
-    public async Task WindowsQwenCudaPlanWithoutWorkerFailsWithActionableMessage()
+    [Theory]
+    [InlineData("phi-genai", true)]
+    [InlineData("qwen-genai", true)]
+    [InlineData("gemma-genai", false)]
+    [InlineData(null, false)]
+    public void RunsCudaInWorker_CoversPhiAndQwenOnly(string? engineFamily, bool expected)
+    {
+        Assert.Equal(expected, PhiGenAiTranslationEngine.RunsCudaInWorker(engineFamily));
+    }
+
+    [Theory]
+    [InlineData("phi-genai")]
+    [InlineData("qwen-genai")]
+    public async Task WindowsCudaPlanWithoutWorkerFailsWithActionableMessage(string engineFamily)
     {
         if (!OperatingSystem.IsWindows())
         {
             return;
         }
 
-        var plan = CreateQwenCudaPlan();
         var engine = new PhiGenAiTranslationEngine(
-            new StubRuntimePlanner(plan), BenchmarkModelPathResolver.CreateDefault(),
-            engineFamily: PhiGenAiTranslationEngine.QwenEngineFamilyName);
+            new StubRuntimePlanner(CreateCudaPlan(engineFamily)), BenchmarkModelPathResolver.CreateDefault(),
+            engineFamily: engineFamily);
         var request = new TranslationRequest(
             "en", "fr", [new TranslationInputSegment(0, 0, 1, "Hello")]);
 
@@ -101,8 +112,10 @@ public sealed class PhiGenAiTranslationEngineTests
         }
     }
 
-    [Fact]
-    public async Task QwenCudaWorkerForwardsNonEvictingWarmupFlag()
+    [Theory]
+    [InlineData("phi-genai")]
+    [InlineData("qwen-genai")]
+    public async Task CudaWorkerForwardsNonEvictingWarmupFlag(string engineFamily)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -111,8 +124,8 @@ public sealed class PhiGenAiTranslationEngineTests
 
         var worker = new RecordingWorkerClient();
         var engine = new PhiGenAiTranslationEngine(
-            new StubRuntimePlanner(CreateQwenCudaPlan()), BenchmarkModelPathResolver.CreateDefault(),
-            engineFamily: PhiGenAiTranslationEngine.QwenEngineFamilyName,
+            new StubRuntimePlanner(CreateCudaPlan(engineFamily)), BenchmarkModelPathResolver.CreateDefault(),
+            engineFamily: engineFamily,
             workerClient: worker)
         {
             NonEvictingWarmup = true
@@ -148,6 +161,7 @@ public sealed class PhiGenAiTranslationEngineTests
         InferenceWorkerException failure = await Assert.ThrowsAsync<InferenceWorkerException>(
             () => client.TranslateAsync(request, plan, CancellationToken.None));
         Assert.Contains("qwen-genai", failure.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("phi-genai", failure.Message, StringComparison.OrdinalIgnoreCase);
 
         StageRuntimePlan missingModel = plan with
         {
@@ -207,6 +221,27 @@ public sealed class PhiGenAiTranslationEngineTests
         }
         Assert.Contains("Bonjour", Assert.Single(streamed).Payload.Text, StringComparison.OrdinalIgnoreCase);
     }
+
+    [PhiWorkerFact]
+    public async Task Phi4Mini_CudaWorker_Translates()
+    {
+        string root = Environment.GetEnvironmentVariable("TRACKDUB_PHI_TRANSLATION_MODEL")!;
+        using var client = new InferenceWorkerClient(Environment.GetEnvironmentVariable("TRACKDUB_INFERENCE_WORKER_PATH"));
+        var plan = CreateCudaPlan(PhiGenAiTranslationEngine.EngineFamilyName) with
+        {
+            ModelEntryPath = Path.Join(root, "genai_config.json"),
+            ModelRootPath = root
+        };
+        var request = new TranslationRequest("en", "fr",
+            [new TranslationInputSegment(0, 0, 1, "Hello, how are you today?")],
+            PreferredModelAlias: "phi-4-mini");
+
+        WorkerTranslationResult result = await client.TranslateAsync(request, plan, CancellationToken.None);
+
+        Assert.Equal("cuda", result.ExecutionSummary?.SelectedProvider);
+        AssertFrenchTranslation(Assert.Single(result.Segments).Text);
+    }
+
     [GemmaTranslationModelFact]
     public async Task Gemma4_Model_TranslatesWithGlossary()
     {
@@ -301,17 +336,20 @@ public sealed class PhiGenAiTranslationEngineTests
         Assert.Contains("<|turn>model", gemmaPrompt, StringComparison.Ordinal);
     }
 
-    private static StageRuntimePlan CreateQwenCudaPlan() =>
-        new()
+    private static StageRuntimePlan CreateCudaPlan(string engineFamily)
+    {
+        bool isPhi = engineFamily == PhiGenAiTranslationEngine.EngineFamilyName;
+        return new()
         {
             Stage = RuntimeStage.Translation,
             Status = StageRuntimePlanStatus.Ready,
-            ModelId = "Qwen/Qwen3-4B",
-            ModelAlias = "qwen3-4b-translation",
-            EngineFamily = PhiGenAiTranslationEngine.QwenEngineFamilyName,
+            ModelId = isPhi ? "microsoft/Phi-4-mini-instruct-onnx" : "Qwen/Qwen3-4B",
+            ModelAlias = isPhi ? "phi-4-mini" : "qwen3-4b-translation",
+            EngineFamily = engineFamily,
             ExecutionProvider = ExecutionProviderKind.Cuda,
-            Variant = "cuda-int4"
+            Variant = isPhi ? "gpu-int4" : "cuda-int4"
         };
+    }
 
     /// <summary>Model root the bundled manifest declares for the Phi-3.5 CPU int4 variant.</summary>
     private const string BundledModelRootRelativePath =
@@ -608,6 +646,18 @@ public sealed class QwenWorkerFactAttribute : FactAttribute
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TRACKDUB_INFERENCE_WORKER_PATH")))
         {
             Skip = "Set TRACKDUB_QWEN_TRANSLATION_MODEL and TRACKDUB_INFERENCE_WORKER_PATH to run the CUDA worker test.";
+        }
+    }
+}
+
+public sealed class PhiWorkerFactAttribute : FactAttribute
+{
+    public PhiWorkerFactAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TRACKDUB_PHI_TRANSLATION_MODEL")) ||
+            string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("TRACKDUB_INFERENCE_WORKER_PATH")))
+        {
+            Skip = "Set TRACKDUB_PHI_TRANSLATION_MODEL and TRACKDUB_INFERENCE_WORKER_PATH to run the CUDA worker test.";
         }
     }
 }

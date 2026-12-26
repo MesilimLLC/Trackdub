@@ -64,15 +64,17 @@ public sealed class NonEvictingWarmupWorkerTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Smoke_test_forwards_the_warmup_mode_to_the_worker(bool nonEvictingWarmup)
+    [InlineData("qwen-genai", true)]
+    [InlineData("qwen-genai", false)]
+    [InlineData("phi-genai", true)]
+    public async Task Smoke_test_forwards_the_warmup_mode_to_the_worker(string engineFamily, bool nonEvictingWarmup)
     {
         var worker = new FakeWorkerClient(new WorkerTranslationResult([], null));
         var tester = new OnnxExecutionProviderSmokeTester(worker);
 
         await tester.SmokeTestAsync(
-            QwenCudaSmokeRequest() with { NonEvictingWarmup = nonEvictingWarmup }, TestContext.Current.CancellationToken);
+            QwenCudaSmokeRequest() with { EngineFamily = engineFamily, NonEvictingWarmup = nonEvictingWarmup },
+            TestContext.Current.CancellationToken);
 
         Assert.Equal(nonEvictingWarmup, worker.LastNonEvictingWarmup);
     }

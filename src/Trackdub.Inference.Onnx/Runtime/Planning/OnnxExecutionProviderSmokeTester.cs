@@ -101,8 +101,8 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         {
             _ when CudaSpeechWorkerRoutes.Supports(request.Stage, request.EngineFamily) =>
                 workerClient!.SmokeTestSpeechAnalysisAsync(request, cancellationToken),
-            RuntimeStage.Translation when string.Equals(request.EngineFamily, "qwen-genai", StringComparison.OrdinalIgnoreCase) =>
-                SmokeTestQwenTranslationWorkerAsync(plan, request.NonEvictingWarmup, cancellationToken),
+            RuntimeStage.Translation when PhiGenAiTranslationEngine.RunsCudaInWorker(request.EngineFamily) =>
+                SmokeTestGenAiTranslationWorkerAsync(plan, request.NonEvictingWarmup, cancellationToken),
             RuntimeStage.Separation => SmokeTestSeparationWorkerAsync(plan, cancellationToken),
             _ => SmokeTestTtsWorkerAsync(request, plan, cancellationToken),
         };
@@ -117,7 +117,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         return new ExecutionProviderSmokeTestResult(result.Passed, $"Inference worker: {result.Detail}");
     }
 
-    private async Task<ExecutionProviderSmokeTestResult> SmokeTestQwenTranslationWorkerAsync(
+    private async Task<ExecutionProviderSmokeTestResult> SmokeTestGenAiTranslationWorkerAsync(
         StageRuntimePlan plan,
         bool nonEvictingWarmup,
         CancellationToken cancellationToken)
@@ -233,7 +233,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         // PhiGenAiTranslationEngine refuses this plan without the worker, so its smoke test must fail too.
         bool workerRequired = isWindowsHost &&
             request.Stage is RuntimeStage.Translation &&
-            string.Equals(request.EngineFamily, PhiGenAiTranslationEngine.QwenEngineFamilyName, StringComparison.OrdinalIgnoreCase);
+            PhiGenAiTranslationEngine.RunsCudaInWorker(request.EngineFamily);
         if (!workerClient.IsInstalled && !workerRequired)
         {
             return false;

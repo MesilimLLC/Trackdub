@@ -270,7 +270,7 @@ these as `AllowedProvidersByEngineFamily` overrides:
 | ASR | `whisper-genai` | ORT GenAI `NvTensorRtRtx` can terminate the process |
 | Translation | `opus-mt` | InferenceSession ctor stack overflow under TRT RTX |
 | Translation | `madlad` | Not excluded: TRT RTX first (the `trt-fp16` variant), then CPU, then DirectML |
-| Translation | `phi-genai` | Same GenAI crash class as `whisper-genai` |
+| Translation | `phi-genai` | Same GenAI crash class as `whisper-genai`; on Windows CUDA runs in the inference worker (ADR-0017) |
 | TextRefinement | `qwen-instruct`, `phi-genai` | Same GenAI crash class (observed on Qwen2.5-1.5B) |
 | TTS | `kokoro` | CUDA or CPU only: DirectML fails the decoder `ConvTranspose`, TensorRT RTX cannot infer duration-dependent shapes. On Windows CUDA runs in the inference worker (ADR-0017) |
 | TTS | `chatterbox`, `qwen3-tts` | Contrib ops / graphs TRT RTX cannot import |
