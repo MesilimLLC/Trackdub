@@ -5,6 +5,11 @@ set -euo pipefail
 
 MODEL="whisper-tiny"
 VARIANT=""
+BACKEND="onnx"
+PROVIDER="cpu"
+ACCELERATION="automatic"
+EVIDENCE_CLASS=""
+HOST_ELIGIBILITY=""
 PROFILE="quick"
 OUTPUT_DIR="./results"
 MODEL_CACHE_DIR="./model-cache"
@@ -20,6 +25,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --model) MODEL="$2"; shift 2 ;;
     --variant) VARIANT="$2"; shift 2 ;;
+    --backend) BACKEND="$2"; shift 2 ;;
+    --provider) PROVIDER="$2"; shift 2 ;;
+    --acceleration) ACCELERATION="$2"; shift 2 ;;
+    --evidence-class) EVIDENCE_CLASS="$2"; shift 2 ;;
+    --host-eligibility) HOST_ELIGIBILITY="$2"; shift 2 ;;
     --profile) PROFILE="$2"; shift 2 ;;
     --output-dir) OUTPUT_DIR="$2"; shift 2 ;;
     --model-cache-dir) MODEL_CACHE_DIR="$2"; shift 2 ;;
@@ -74,12 +84,14 @@ fi
 echo "Step 1/3: Probing host hardware and runtime..."
 "${RUNNER_CMD[@]}" probe --output "$OUTPUT_DIR/probe.json" --format both
 
-echo "Step 2/3: Running CPU ASR benchmark ($MODEL, profile=$PROFILE)..."
+echo "Step 2/3: Running ASR benchmark ($MODEL, backend=$BACKEND, provider=$PROVIDER, profile=$PROFILE)..."
 BENCH_ARGS=(
   asr-bench "$FIXTURE_PATH"
   --output "$OUTPUT_DIR"
   --model "$MODEL"
-  --provider cpu
+  --backend "$BACKEND"
+  --provider "$PROVIDER"
+  --acceleration "$ACCELERATION"
   --profile "$PROFILE"
   --sha256 "$FIXTURE_SHA256"
   --fixture-id "cloud-poc-en-v1"
@@ -87,8 +99,11 @@ BENCH_ARGS=(
   --source-language en
   --model-cache-directory "$MODEL_CACHE_DIR"
   --timeout-seconds "$TIMEOUT_SECONDS"
+  --max-cache-gb "$MAX_CACHE_GB"
 )
 [[ -n "$VARIANT" ]] && BENCH_ARGS+=(--variant "$VARIANT")
+[[ -n "$EVIDENCE_CLASS" ]] && BENCH_ARGS+=(--evidence-class "$EVIDENCE_CLASS")
+[[ -n "$HOST_ELIGIBILITY" ]] && BENCH_ARGS+=(--host-eligibility "$HOST_ELIGIBILITY")
 [[ -f "$EVAL_MANIFEST_PATH" ]] && BENCH_ARGS+=(--quality-eval-set "$EVAL_MANIFEST_PATH")
 [[ "$ACQUIRE" -eq 1 ]] && BENCH_ARGS+=(--acquire)
 
