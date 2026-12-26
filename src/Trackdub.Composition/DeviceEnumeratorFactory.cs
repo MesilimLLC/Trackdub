@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Trackdub.Inference.Onnx.Runtime;
+using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Composition;
@@ -37,6 +38,11 @@ public static class DeviceEnumeratorFactory
 #else
         if (OperatingSystem.IsMacOSVersionAtLeast(10, 15))
         {
+            if (policyRegistry is null)
+            {
+                OnnxRuntimePolicyRegistration.EnsureRegistered();
+            }
+
             return new MacDeviceEnumerator(
                 loggerFactory.CreateLogger<MacDeviceEnumerator>(),
                 bindingIdentityProvider,

@@ -63,19 +63,14 @@ public sealed class ManifestFileModelArtifactContributor(
                 continue;
             }
 
-            bool hasCache = cachedByModelId.TryGetValue(entry.ModelId, out LocalModelCacheRecord[]? records) &&
-                records.Length > 0;
-            IReadOnlyList<string> relativeFiles = entry.Variants.Count > 0
-                ? entry.Variants
-                    .SelectMany(static variant => variant.DownloadFiles.Count > 0
-                        ? variant.DownloadFiles
-                        : [variant.EntryPath])
-                    .Where(static path => !string.IsNullOrWhiteSpace(path))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToArray()
-                : string.IsNullOrWhiteSpace(entry.DefaultBenchmarkEntryPath)
-                    ? []
-                    : [entry.DefaultBenchmarkEntryPath];
+            cachedByModelId.TryGetValue(entry.ModelId, out LocalModelCacheRecord[]? records);
+            IReadOnlyList<IReadOnlyList<string>> candidateFileSets = BuildCandidateFileSets(entry);
+            IReadOnlyList<string> relativeFiles = candidateFileSets
+                .SelectMany(static set => set)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            (bool isReady, string readinessDetail) = EvaluateCacheReadiness(entry, records, candidateFileSets);
 
             artifacts.Add(new RuntimeModelArtifactDescriptor(
                 BackendId: BackendId,
@@ -85,12 +80,105 @@ public sealed class ManifestFileModelArtifactContributor(
                 Kind: RuntimeModelArtifactKind.FileBacked,
                 Version: entry.Revision,
                 Sha256: string.IsNullOrWhiteSpace(entry.Sha256) ? null : entry.Sha256,
-                IsReady: hasCache,
-                ReadinessDetail: hasCache ? "Present in local model cache." : "Not present in local model cache.",
+                IsReady: isReady,
+                ReadinessDetail: readinessDetail,
                 RelativeFiles: relativeFiles));
         }
 
         return artifacts;
+    }
+
+    private static IReadOnlyList<IReadOnlyList<string>> BuildCandidateFileSets(BundledModelManifestEntry entry)
+    {
+        if (entry.Variants.Count > 0)
+        {
+            return entry.Variants
+                .Select(variant => (IReadOnlyList<string>)(variant.DownloadFiles.Count > 0
+                    ? variant.DownloadFiles
+                        .Where(static path => !string.IsNullOrWhiteSpace(path))
+                        .Select(path => NormalizeRelativeFilePath(entry.RootDirectory, path))
+                        .ToArray()
+                    : string.IsNullOrWhiteSpace(variant.EntryPath)
+                        ? []
+                        : [NormalizeRelativeFilePath(entry.RootDirectory, variant.EntryPath)]))
+                .Where(static set => set.Count > 0)
+                .ToArray();
+        }
+
+        if (entry.DownloadFiles.Count > 0)
+        {
+            string[] downloadFiles = entry.DownloadFiles
+                .Where(static path => !string.IsNullOrWhiteSpace(path))
+                .Select(path => NormalizeRelativeFilePath(entry.RootDirectory, path))
+                .ToArray();
+            if (downloadFiles.Length > 0)
+            {
+                return [downloadFiles];
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(entry.DefaultBenchmarkEntryPath)
+            ? []
+            : [[NormalizeRelativeFilePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath)]];
+    }
+
+    private static string NormalizeRelativeFilePath(string rootDirectory, string path)
+    {
+        if (!Path.IsPathRooted(path) || string.IsNullOrWhiteSpace(rootDirectory))
+        {
+            return path;
+        }
+
+        return Path.GetRelativePath(rootDirectory, path);
+    }
+
+    private static (bool IsReady, string Detail) EvaluateCacheReadiness(
+        BundledModelManifestEntry entry,
+        LocalModelCacheRecord[]? records,
+        IReadOnlyList<IReadOnlyList<string>> candidateFileSets)
+    {
+        if (records is null || records.Length == 0)
+        {
+            return (false, "Not present in local model cache.");
+        }
+
+        if (candidateFileSets.Count == 0)
+        {
+            return (false, "Manifest entry defines no required artifact files.");
+        }
+
+        string? firstFailureReason = null;
+        foreach (LocalModelCacheRecord record in records)
+        {
+            foreach (IReadOnlyList<string> requiredFiles in candidateFileSets)
+            {
+                if (ModelArtifactIntegrity.DescribeFailure(record, requiredFiles) is { } integrityFailure)
+                {
+                    firstFailureReason ??= integrityFailure;
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(entry.Sha256) &&
+                    !string.IsNullOrWhiteSpace(record.Sha256) &&
+                    !string.Equals(entry.Sha256.Trim(), record.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    firstFailureReason ??=
+                        $"Cached artifact manifest SHA-256 '{record.Sha256}' does not match expected '{entry.Sha256}'.";
+                    continue;
+                }
+
+                if (string.IsNullOrWhiteSpace(record.RootPath) ||
+                    !requiredFiles.All(file => File.Exists(Path.Join(record.RootPath, file))))
+                {
+                    firstFailureReason ??= "Cached artifact is missing one or more required files on disk.";
+                    continue;
+                }
+
+                return (true, "Present and verified in local model cache.");
+            }
+        }
+
+        return (false, firstFailureReason ?? "Cached artifact failed readiness validation.");
     }
 
     private static bool TryMapTaskToStage(string task, out RuntimeStage stage)

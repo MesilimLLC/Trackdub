@@ -231,6 +231,76 @@ public sealed class RuntimePolicyContributionTests
     }
 
     [Fact]
+    public async Task ManifestFileModelArtifactContributor_DoesNotFakeReadinessForInvalidOrMissingCacheRecords()
+    {
+        using var tempDir = new TempDirectory();
+        string modelRoot = Path.Join(tempDir.Path, "m");
+        Directory.CreateDirectory(modelRoot);
+        string expectedSha = new('c', 64);
+        string wrongSha = new('d', 64);
+        BundledModelManifestRegistry manifest = CreateManifestRegistry(
+            tempDir.Path,
+            modelId: "test/file-model",
+            task: "asr",
+            engineFamily: "whisper-onnx",
+            relativeRoot: "m",
+            relativeEntryPath: "model.onnx",
+            sha256: expectedSha);
+
+        // 1. Missing required file on disk
+        var missingFilesContributor = new ManifestFileModelArtifactContributor(
+            manifest,
+            new StubModelCacheInventory([new LocalModelCacheRecord("test/file-model", modelRoot, "main", expectedSha, DateTimeOffset.UtcNow)]));
+        RuntimeModelArtifactDescriptor missingFiles = Assert.Single(
+            await missingFilesContributor.GetArtifactsAsync(TestContext.Current.CancellationToken));
+        Assert.False(missingFiles.IsReady);
+        Assert.Contains("missing", missingFiles.ReadinessDetail, StringComparison.OrdinalIgnoreCase);
+
+        // Create file on disk for remaining checks
+        await File.WriteAllBytesAsync(Path.Join(modelRoot, "model.onnx"), [1], TestContext.Current.CancellationToken);
+
+        // 2. IntegrityFailed status
+        var failedIntegrityContributor = new ManifestFileModelArtifactContributor(
+            manifest,
+            new StubModelCacheInventory([
+                new LocalModelCacheRecord(
+                    "test/file-model",
+                    modelRoot,
+                    "main",
+                    expectedSha,
+                    DateTimeOffset.UtcNow,
+                    IntegrityFailed: true),
+            ]));
+        RuntimeModelArtifactDescriptor failedIntegrity = Assert.Single(
+            await failedIntegrityContributor.GetArtifactsAsync(TestContext.Current.CancellationToken));
+        Assert.False(failedIntegrity.IsReady);
+        Assert.Contains("integrity", failedIntegrity.ReadinessDetail, StringComparison.OrdinalIgnoreCase);
+
+        // 3. Manifest SHA-256 mismatch
+        var mismatchedShaContributor = new ManifestFileModelArtifactContributor(
+            manifest,
+            new StubModelCacheInventory([new LocalModelCacheRecord("test/file-model", modelRoot, "main", wrongSha, DateTimeOffset.UtcNow)]));
+        RuntimeModelArtifactDescriptor mismatchedSha = Assert.Single(
+            await mismatchedShaContributor.GetArtifactsAsync(TestContext.Current.CancellationToken));
+        Assert.False(mismatchedSha.IsReady);
+        Assert.Contains("does not match", mismatchedSha.ReadinessDetail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void RuntimePolicyRegistry_CollectionConstructorInitializesNonZeroRevisionAndHandlesMissingDirectMl()
+    {
+        var empty = new RuntimePolicyRegistry();
+        Assert.Equal(0, empty.Revision);
+
+        var populated = new RuntimePolicyRegistry(
+            [new StubProviderContributor("mac-only", priority: 10, [ExecutionProviderKind.CoreMl, ExecutionProviderKind.Cpu])],
+            [OnnxRuntimeEngineFamilyPolicyContributor.Instance]);
+        Assert.True(populated.Revision > 0);
+        Assert.Contains(RuntimeStage.OverlapRescue, populated.StageRequirements.Keys);
+        Assert.Contains(RuntimeStage.Tts, populated.StageRequirements.Keys);
+    }
+
+    [Fact]
     public async Task CompositeTranslationLanguageRouter_PrefersAvailableOverUnavailableAndMergesTargets()
     {
         var unavailableFirst = new StubTranslationRouteContributor(

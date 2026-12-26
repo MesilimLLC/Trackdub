@@ -27,17 +27,24 @@ public sealed class RuntimePolicyRegistry
         ArgumentNullException.ThrowIfNull(providerContributors);
         ArgumentNullException.ThrowIfNull(engineFamilyContributors);
 
-        foreach (IRuntimeProviderPolicyContributor contributor in providerContributors)
+        lock (sync)
         {
-            AddProviderContributorCore(contributor, allowDuplicateIdempotent: false);
-        }
+            foreach (IRuntimeProviderPolicyContributor contributor in providerContributors)
+            {
+                AddProviderContributorCore(contributor, allowDuplicateIdempotent: false);
+            }
 
-        foreach (IRuntimeEngineFamilyPolicyContributor contributor in engineFamilyContributors)
-        {
-            AddEngineFamilyContributorCore(contributor, allowDuplicateIdempotent: false);
-        }
+            foreach (IRuntimeEngineFamilyPolicyContributor contributor in engineFamilyContributors)
+            {
+                AddEngineFamilyContributorCore(contributor, allowDuplicateIdempotent: false);
+            }
 
-        SortLocked();
+            SortLocked();
+            if (this.providerContributors.Count > 0 || this.engineFamilyContributors.Count > 0)
+            {
+                revision = 1;
+            }
+        }
     }
 
     public event Action? Changed;

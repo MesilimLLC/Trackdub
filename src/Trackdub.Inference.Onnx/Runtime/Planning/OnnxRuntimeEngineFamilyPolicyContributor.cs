@@ -100,7 +100,7 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
                 ["default"],
                 new Dictionary<string, IReadOnlyList<ExecutionProviderKind>>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["sepformer"] = StageRuntimeRequirementsCatalog.TensorRtAfterDirectMl(defaultOnnxStageAllowedProviders),
+                    ["sepformer"] = TensorRtAfterDirectMlOrFallback(defaultOnnxStageAllowedProviders),
                 },
                 AllowedEngineFamilies: ["sepformer"]),
             [RuntimeStage.SpeechEnhancement] = new(
@@ -127,7 +127,7 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
                     ["kokoro"] = [ExecutionProviderKind.Cuda, ExecutionProviderKind.Cpu],
                     ["chatterbox"] = WithoutTensorRtFamilies(defaultOnnxStageAllowedProviders),
                     ["qwen3-tts"] = WithoutTensorRtFamilies(defaultOnnxStageAllowedProviders),
-                    ["cosyvoice"] = StageRuntimeRequirementsCatalog.TensorRtAfterDirectMl(defaultOnnxStageAllowedProviders),
+                    ["cosyvoice"] = TensorRtAfterDirectMlOrFallback(defaultOnnxStageAllowedProviders),
                 },
                 AllowedEngineFamilies: ["kokoro", "chatterbox", "cosyvoice", "qwen3-tts"]),
             [RuntimeStage.LipSync] = new(
@@ -226,4 +226,10 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
     private static IReadOnlyList<ExecutionProviderKind> PreferDirectMl(
         IReadOnlyList<ExecutionProviderKind> providers) =>
         [ExecutionProviderKind.DirectMl, .. providers.Where(static p => p != ExecutionProviderKind.DirectMl)];
+
+    private static IReadOnlyList<ExecutionProviderKind> TensorRtAfterDirectMlOrFallback(
+        IReadOnlyList<ExecutionProviderKind> providers) =>
+        providers.Contains(ExecutionProviderKind.DirectMl)
+            ? StageRuntimeRequirementsCatalog.TensorRtAfterDirectMl(providers)
+            : WithoutTensorRtFamilies(providers);
 }
