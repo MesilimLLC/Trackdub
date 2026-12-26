@@ -413,6 +413,19 @@ public sealed class FfmpegMediaProbeTests
     }
 
     [Fact]
+    public async Task ProbeAsync_uses_the_only_tag_reading_that_fits_the_container_when_packets_are_unavailable()
+    {
+        const string Payload = """{"format":{"start_time":"0.0","duration":"3.25","tags":{"ENCODER":"Edit63.17.100"}},"streams":[{"index":0,"codec_type":"video","start_time":"2.0","tags":{"DURATION":"00:00:03.250000000"}}]}""";
+        await WithProbeAsync("trackdub-probe-tagfallback-", async (probe, source, runner) =>
+        {
+            MediaProbeSnapshot snapshot = await probe.ProbeAsync(source, TestContext.Current.CancellationToken);
+
+            Assert.Equal(2, runner.Calls);
+            Assert.Equal(3.25d, Assert.Single(snapshot.VideoStreams).EndSeconds ?? 0d, 6);
+        }, Payload, "not-json");
+    }
+
+    [Fact]
     public async Task ProbeAsync_reprobes_when_source_stat_changes()
     {
         await WithProbeAsync("trackdub-probe-miss-", async (probe, source, runner) =>

@@ -75,7 +75,7 @@ public sealed class FfmpegMuxCommandBuilderTests
             string ffmpeg = new FfmpegToolResolver().ResolveFfmpegPath();
             string[][] commands =
             [
-                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=25:d=16", "-vf", "select='lt(t,4)+not(mod(n,20))'", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", $"{reorderedFrames}", "-b_strategy", "0", "-sc_threshold", "0", source],
+                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=25:d=16", "-vf", "select='lt(t,4)+not(mod(n,20))'", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", $"{reorderedFrames}", "-b_strategy", "0", "-sc_threshold", "0", "-threads", "1", source],
                 ["-y", "-v", "error", "-f", "lavfi", "-i", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"sine=d={AudioSeconds}"), audio]
             ];
             foreach (string[] arguments in commands)
