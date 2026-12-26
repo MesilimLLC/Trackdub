@@ -10,7 +10,7 @@ using Trackdub.Domain.Translation;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Runtime.Planning;
-using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Onnx.Translation;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;

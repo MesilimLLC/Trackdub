@@ -5,7 +5,7 @@ using Trackdub.Composition.Headless;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
-using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Onnx.Spleeter;
 
 namespace Trackdub.Benchmarks;

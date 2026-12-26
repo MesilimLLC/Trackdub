@@ -2,7 +2,7 @@ using Microsoft.ML.OnnxRuntimeGenAI;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
-using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Pool;
@@ -15,7 +15,7 @@ public sealed class QwenTextRefinementEngine(
     IRuntimePlanner runtimePlanner,
     BenchmarkModelPathResolver modelPathResolver,
     IRuntimePlanningPreferences? runtimePlanningPreferences = null)
-    : ITextRefinementEngine, IStageRuntimeExecutionReporter
+    : ITextRefinementEngineAdapter, ITextCondensationEngineAdapter, IStageRuntimeExecutionReporter
 {
     public const string EngineFamilyName = "qwen-instruct";
 

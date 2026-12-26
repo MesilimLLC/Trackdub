@@ -1,10 +1,9 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Contracts.ApplicationContracts;
-using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.Runtime.Routing;
+namespace Trackdub.Inference.Runtime.Routing;
 
 public sealed class RoutedSpeechRegionDetector(IRuntimePlanner runtimePlanner,
     IEnumerable<ISpeechRegionDetectorAdapter> adapters,

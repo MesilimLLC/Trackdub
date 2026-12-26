@@ -1,7 +1,7 @@
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
 
-namespace Trackdub.Inference.Onnx.Runtime.Routing;
+namespace Trackdub.Inference.Runtime.Routing;
 
 internal static class InferenceEngineAdapterSelector
 {

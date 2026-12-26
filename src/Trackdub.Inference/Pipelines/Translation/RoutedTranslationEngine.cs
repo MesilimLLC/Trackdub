@@ -1,9 +1,9 @@
 using System.Runtime.CompilerServices;
 using Trackdub.Contracts.Translation;
 using Trackdub.Contracts.Pipeline;
-using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Runtime.Routing;
 
-namespace Trackdub.Inference.Onnx.Translation;
+namespace Trackdub.Inference.Pipelines.Translation;
 
 public sealed class RoutedTranslationEngine(
     ITranslationLanguageRouter translationLanguageRouter,
