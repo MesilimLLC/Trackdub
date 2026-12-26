@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAQV96F9A86R0YGNFDJW596A",
   "strategy": "manual-commit",
   "branch": "fix/loop-shortening-and-bench-identity",
-  "checkpoints_count": 36,
+  "checkpoints_count": 39,
   "files_touched": [
     "src/Trackdub.Benchmarks/Portable/PortableAsrBenchmarkRunner.cs",
     "src/Trackdub.Benchmarks/Portable/PortableStageBenchmarkRunner.cs",
@@ -23,18 +23,25 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "redaction": {
-    "replacements": 2072,
+    "replacements": 2212,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 36,
+      "credential_value": 143,
       "credentialed_uri": 0,
-      "entropy": 2572,
-      "key_context": 43,
+      "entropy": 2754,
+      "key_context": 48,
       "provider_token": 0,
       "shell_stdin": 0
     }
