@@ -35,10 +35,26 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
 
     /// <summary>Engine families the stock ORT inference worker runs on CUDA (ADR-0017).</summary>
     internal static IReadOnlyList<string> WorkerCudaEngineFamilies { get; } =
-        ["kokoro", "qwen-genai", "sam-audio", .. CudaSpeechWorkerRoutes.EngineFamilies];
+        ["kokoro", "phi-genai", "qwen-genai", "sam-audio", .. CudaSpeechWorkerRoutes.EngineFamilies];
 
     public OnnxExecutionProviderDiscovery()
         : this(new NullOpenVinoAvailabilityProvider())
+    {
+    }
+
+    /// <summary>Default probes plus the inference worker, for hosts that compose without DI.</summary>
+    public OnnxExecutionProviderDiscovery(IInferenceWorkerClient workerClient)
+        : this(
+            new NullOpenVinoAvailabilityProvider(),
+            new LinuxNativeGpuRuntimeProbe(),
+            NullNativeCudaTensorRtWindowsPolicy.Instance,
+            new MigraphxReadinessProbe(),
+            new DnnlReadinessProbe(),
+            new TensorRtRtxReadinessProbe(),
+            new OpenVinoCatalogReadinessProbe(),
+            new QnnCatalogReadinessProbe(),
+            new VitisAiCatalogReadinessProbe(),
+            workerClient: workerClient)
     {
     }
 

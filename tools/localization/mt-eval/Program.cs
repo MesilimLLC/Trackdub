@@ -6,6 +6,7 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Phi;
 using Trackdub.Inference.Onnx.QwenTextRefinement;
+using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
@@ -85,8 +86,10 @@ internal static class Program
         }
 
         var hardwareProfileProvider = new MachineHardwareProfileProvider();
-        var executionProviderDiscovery = new OnnxExecutionProviderDiscovery();
-        var smokeTester = new OnnxExecutionProviderSmokeTester();
+        // Windows runs GenAI on CUDA only in the worker process; without it Phi-4-mini falls back to the CPU.
+        var workerClient = new InferenceWorkerClient();
+        var executionProviderDiscovery = new OnnxExecutionProviderDiscovery(workerClient);
+        var smokeTester = new OnnxExecutionProviderSmokeTester(workerClient: workerClient);
         // Both inventories, as in the app: without the download records a downloaded model looks absent,
         // and the planner hands the Phi engine a different one.
         var storagePaths = new TrackdubStoragePaths();
@@ -101,7 +104,7 @@ internal static class Program
             modelCacheInventory);
         var modelPathResolver = new BenchmarkModelPathResolver(registry, storagePaths.ModelCacheDirectory);
 
-        var phiEngine = new PhiGenAiTranslationEngine(runtimePlanner, modelPathResolver);
+        var phiEngine = new PhiGenAiTranslationEngine(runtimePlanner, modelPathResolver, workerClient: workerClient);
         var qwenEngine = new QwenTextRefinementEngine(runtimePlanner, modelPathResolver);
 
         foreach (string lang in PilotLanguages)

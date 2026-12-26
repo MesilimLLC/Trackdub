@@ -170,13 +170,13 @@ static async Task<WorkerTranslationResult> TranslateAsync(WorkerTranslationReque
 
     if (!SupportsTranslationRequest(request))
     {
-        throw new NotSupportedException("The inference worker supports CUDA translation for qwen-genai.");
+        throw new NotSupportedException("The inference worker supports CUDA translation for phi-genai and qwen-genai.");
     }
 
     var engine = new PhiGenAiTranslationEngine(
         new SuppliedTranslationPlan(request.Plan.ToStageRuntimePlan()),
         BenchmarkModelPathResolver.CreateDefault(),
-        engineFamily: PhiGenAiTranslationEngine.QwenEngineFamilyName,
+        engineFamily: request.Plan.EngineFamily!,
         inferenceWorkerProcess: true)
     {
         NonEvictingWarmup = request.NonEvictingWarmup,
@@ -193,7 +193,7 @@ static async Task<WorkerTranslationResult> TranslateAsync(WorkerTranslationReque
 }
 
 static bool SupportsTranslationRequest(WorkerTranslationRequest request) =>
-    string.Equals(request.Plan.EngineFamily, PhiGenAiTranslationEngine.QwenEngineFamilyName, StringComparison.OrdinalIgnoreCase)
+    PhiGenAiTranslationEngine.RunsCudaInWorker(request.Plan.EngineFamily)
     && request.Plan.Stage == Trackdub.Domain.RuntimeStage.Translation
     && request.Plan.ExecutionProvider == Trackdub.Domain.ExecutionProviderKind.Cuda;
 
