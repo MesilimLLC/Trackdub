@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Trackdub.Domain;
 using Trackdub.Inference.Runtime.ModelManifest;
 
 namespace Trackdub.Benchmarks.Portable;
@@ -272,9 +273,16 @@ public static class CatalogMatrixGenerator
                     ExecutionDeviceKind = execDeviceKind,
                     ExecutionDeviceIndex = execDeviceIndex,
                     OsPlatform = best.HardwareRuntime.OsPlatform,
+                    BackendId = RuntimeBackendIds.Normalize(best.HardwareRuntime.BackendId),
+                    BackendVersion = best.HardwareRuntime.BackendVersion,
                     RequestedProvider = best.HardwareRuntime.RequestedProvider,
                     ActualProvider = best.HardwareRuntime.ActualProvider,
+                    RequestedAcceleration = best.HardwareRuntime.RequestedAcceleration,
+                    PlannedAcceleration = best.HardwareRuntime.PlannedAcceleration,
+                    VerifiedAcceleration = best.HardwareRuntime.VerifiedAcceleration,
                     ExecutionVerificationLevel = best.HardwareRuntime.ExecutionVerificationLevel,
+                    EvidenceClass = best.HardwareRuntime.EvidenceClass,
+                    HostEligibility = best.HardwareRuntime.HostEligibility,
                     FixtureSha256 = best.FixtureIdentity.Sha256,
                     WorkloadSha256 = best.FixtureIdentity.WorkloadSha256,
                     QualificationStatus = qual,
@@ -288,6 +296,7 @@ public static class CatalogMatrixGenerator
                     SpeedupVsCpuBaseline = speedup,
                     PeakWorkingSetBytes = best.Memory.PeakWorkingSetBytes,
                     PeakGpuDedicatedBytes = best.Memory.PeakGpuDedicatedBytes,
+                    SharedUmaMemoryBytes = best.Memory.SharedUmaMemoryBytes,
                     WordErrorRate = best.Quality.WordErrorRate,
                     CharacterErrorRate = best.Quality.CharacterErrorRate,
                     ReportId = best.ReportId.ToString("N"),
@@ -362,6 +371,12 @@ public static class CatalogMatrixGenerator
         {
             return (CatalogQualificationStatuses.Disqualified, report.FailureReason ?? report.Outcome);
         }
+        if (string.Equals(report.HardwareRuntime.EvidenceClass, PortableEvidenceClasses.HostedPackaging, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(report.HardwareRuntime.HostEligibility, PortableHostEligibilities.Unverified, StringComparison.OrdinalIgnoreCase))
+        {
+            return (CatalogQualificationStatuses.SmokeOnly, "Hosted/unverified packaging evidence cannot qualify hardware execution");
+        }
+
         if (string.Equals(report.Mode, "smoke", StringComparison.OrdinalIgnoreCase))
         {
             return (CatalogQualificationStatuses.SmokeOnly, "SmokeOnly (not a performance recommendation)");
@@ -384,10 +399,21 @@ public static class CatalogMatrixGenerator
 
         if (!IsCpuRun(report.HardwareRuntime) &&
             policy.RequirePerOperatorVerificationForAccelerators &&
-            !string.Equals(report.HardwareRuntime.ExecutionVerificationLevel, "PerOperatorPartitionVerified", StringComparison.OrdinalIgnoreCase))
+            !RuntimeExecutionVerificationLevels.IsRuntimeVerified(report.HardwareRuntime.ExecutionVerificationLevel))
+        {
+            string note = string.IsNullOrWhiteSpace(report.HardwareRuntime.ExecutionVerificationLevel) ||
+                          string.Equals(report.HardwareRuntime.ExecutionVerificationLevel, ExecutionVerificationLevels.SelectedProviderOnly, StringComparison.OrdinalIgnoreCase)
+                ? "Execution verified via SelectedProvider only; per-operator EP partition verification required for Qualified status"
+                : $"Execution verified via {report.HardwareRuntime.ExecutionVerificationLevel} only; runtime acceleration verification required for Qualified status";
+            return (CatalogQualificationStatuses.Preliminary, note);
+        }
+
+        if (!IsCpuRun(report.HardwareRuntime) &&
+            !RuntimeBackendIds.IsOnnx(report.HardwareRuntime.BackendId) &&
+            string.IsNullOrWhiteSpace(report.HardwareRuntime.VerifiedAcceleration))
         {
             return (CatalogQualificationStatuses.Preliminary,
-                "Execution verified via SelectedProvider only; per-operator EP partition verification required for Qualified status");
+                "Native backend has no runtime-verified acceleration; VerifiedAcceleration is required for Qualified status");
         }
 
         if (!IsCpuRun(report.HardwareRuntime) && policy.RequireCpuBaselineForAccelerators && !hasComparableCpuBaseline)
@@ -501,6 +527,7 @@ public static class CatalogMatrixGenerator
 
     private static string BaselineKey(PortableBenchmarkReport report) =>
         string.Join('|',
+            RuntimeBackendIds.Normalize(report.HardwareRuntime.BackendId),
             report.ModelIdentity.ModelId,
             report.ModelIdentity.Revision,
             report.ModelIdentity.Variant,
@@ -513,6 +540,7 @@ public static class CatalogMatrixGenerator
     {
         (string? gpuModel, string? gpuDriverVersion, _, int? deviceIndex) = ResolveAcceleratorIdentity(report.HardwareRuntime);
         return string.Join('|',
+            RuntimeBackendIds.Normalize(report.HardwareRuntime.BackendId),
             report.ModelIdentity.ModelId,
             report.ModelIdentity.Revision,
             report.ModelIdentity.Variant,

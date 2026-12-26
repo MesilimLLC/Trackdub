@@ -9,20 +9,32 @@ namespace Trackdub.Contracts;
 /// compiled engine cache entries unusable.
 /// </summary>
 public sealed record SmokeVerdictKey(
-    string ModelSha256,
+    string? ModelSha256,
     ExecutionProviderKind ExecutionProvider,
     NvidiaGpuArchitectureBucket GpuArchitecture,
     string? DriverVersion,
     string? TrtRtxEpVersion,
-    string? OrtRuntimeVersion = null)
+    string? OrtRuntimeVersion = null,
+    string? BackendId = null,
+    string? BackendVersion = null,
+    RuntimeAccelerationKind? VerifiedAcceleration = null,
+    string? ExecutionVerificationLevel = null)
 {
-    /// <summary>GPU arch + driver + TRT RTX EP version + ORT runtime version; shared by every verdict on one machine state.</summary>
-    public string EnvironmentFingerprint =>
-        $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}";
+    private bool UsesLegacyOnnxFormat =>
+        RuntimeBackendIds.IsOnnx(BackendId) &&
+        string.IsNullOrWhiteSpace(BackendVersion) &&
+        VerifiedAcceleration is null &&
+        string.IsNullOrWhiteSpace(ExecutionVerificationLevel);
 
-    /// <summary>Model identity + execution provider.</summary>
-    public string EntryId =>
-        $"{Normalize(ModelSha256).ToLowerInvariant()}|{ExecutionProvider}";
+    /// <summary>GPU arch + driver + TRT RTX EP version + ORT runtime version; shared by every verdict on one machine state.</summary>
+    public string EnvironmentFingerprint => UsesLegacyOnnxFormat
+        ? $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}"
+        : $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}|{Normalize(BackendVersion)}|{VerifiedAcceleration?.ToString().ToLowerInvariant() ?? "unverified"}|{Normalize(ExecutionVerificationLevel)}";
+
+    /// <summary>Model identity + execution provider (plus orthogonal backend identity for non-legacy verdicts).</summary>
+    public string EntryId => UsesLegacyOnnxFormat
+        ? $"{Normalize(ModelSha256).ToLowerInvariant()}|{ExecutionProvider}"
+        : $"{RuntimeBackendIds.Normalize(BackendId)}|{(string.IsNullOrWhiteSpace(ModelSha256) ? "os-asset" : ModelSha256.Trim().ToLowerInvariant())}|{ExecutionProvider}";
 
     public string ToStableString() => $"{EntryId}|{EnvironmentFingerprint}";
 

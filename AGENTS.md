@@ -16,6 +16,7 @@ Infrastructure → Application, Contracts, Domain
 Media → Application, Analyzers, Contracts, Domain
 Media.Playback → Application, Domain
 Inference → Contracts, Domain
+Inference.Apple → Inference, Contracts, Domain
 Inference.Onnx → Inference, Contracts, Domain
 InferenceWorker → Inference.Onnx
 Composition → Application, Inference, Inference.Onnx, InferenceWorker, Infrastructure, Licensing, Media, Media.Playback
