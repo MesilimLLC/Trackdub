@@ -1,0 +1,28 @@
+<!-- attach -->
+> The system prompt has no placeholder guidance and sets repetition_penalty to 1.1, which could discourage copying {0}. I'm checking the model's search settings next, then testing each factor on its own.
+
+add placeholder guidance for future agents
+
+---
+
+<!-- attach -->
+> - On Windows, CUDA runs only in a separate worker process, and the worker takes qwen-genai but not phi-genai. The other GPU routes are excluded for Phi because those exports crashed on them.
+> - The planner therefore runs the downloaded GPU-format model on the CPU.
+> - Going by the code, the app does the same, so my earlier "the app looks unaffected" doesn't cover speed.
+> - The model list also has a CPU-optimized version of Phi-4-mini that you haven't downloaded. It would likely be faster, but I haven't measured it, and it's a download of several GB, so I'd ask first.
+
+troubleshoot
+
+---
+
+both
+
+---
+
+<task-notification>
+<task-id>bb0pn9ov3</task-id>
+<tool-use-id>toolu_01KWq61r3ZQtEAvW4BSW9Mx8</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\7a368e2da31d86f0\a93c21de-b8aa-48f1-955a-fe382ceddc3c\tasks\bb0pn9ov3.output</output-file>
+<status>completed</status>
+<summary>Background command "Download the CPU Phi-4-mini model" completed (exit code 0)</summary>
+</task-notification>
