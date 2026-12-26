@@ -1,0 +1,1440 @@
+  Determining projects to restore...
+  Restored <repo>/src\Trackdub.Cloud\Trackdub.Cloud.csproj (in 116 ms).
+  Restored <repo>/src\Trackdub.Application\Trackdub.Application.csproj (in 123 ms).
+  Restored <repo>/src\Trackdub.Domain\Trackdub.Domain.csproj (in 131 ms).
+  Restored <repo>/src\Trackdub.Contracts\Trackdub.Contracts.csproj (in 136 ms).
+  Restored <repo>/src\Trackdub.Inference\Trackdub.Inference.csproj (in 142 ms).
+  Restored <repo>/src\Trackdub.InferenceWorker\Trackdub.InferenceWorker.csproj (in 158 ms).
+  Restored <repo>/src\Trackdub.Inference.Onnx\Trackdub.Inference.Onnx.csproj (in 174 ms).
+  Restored <repo>/src\DubBench\Trackdub.DubBench.csproj (in 182 ms).
+  Restored <repo>/src\Trackdub.Benchmarks.DevHost\Trackdub.Benchmarks.DevHost.csproj (in 183 ms).
+  Restored <repo>/tests\Trackdub.CloudJobFixture\Trackdub.CloudJobFixture.csproj (in 34 ms).
+  Restored <repo>/src\Trackdub.Benchmarks\Trackdub.Benchmarks.csproj (in 227 ms).
+  Restored <repo>/src\Trackdub.Tools\Trackdub.Tools.csproj (in 9 ms).
+  Restored <repo>/src\DubBench.DevHost\Trackdub.DubBench.DevHost.csproj (in 241 ms).
+  Restored <repo>/src\Trackdub.Composition\Trackdub.Composition.csproj (in 242 ms).
+  Restored <repo>/src\Trackdub.Analyzers\Trackdub.Analyzers.csproj (in 36 ms).
+  Restored <repo>/src\Trackdub.Media\Trackdub.Media.csproj (in 3 ms).
+  Restored <repo>/src\Trackdub.Media.Playback\Trackdub.Media.Playback.csproj (in 9 ms).
+  Restored <repo>/src\Trackdub.Sdk\Trackdub.Sdk.csproj (in 12 ms).
+  Restored <repo>/src\Trackdub.OnnxRuntime.Dnnl.Native\Trackdub.OnnxRuntime.Dnnl.Native.csproj (in 6 ms).
+  Restored <repo>/src\Trackdub.Cli\Trackdub.Cli.csproj (in 720 ms).
+  Restored <repo>/src\Trackdub.CloudJobAdapter\Trackdub.CloudJobAdapter.csproj (in 1.43 sec).
+  Restored <repo>/src\Trackdub.Cloud.Aws\Trackdub.Cloud.Aws.csproj (in 1.28 sec).
+  Restored <repo>/src\Trackdub.Licensing\Trackdub.Licensing.csproj (in 2 ms).
+  Restored <repo>/src\Trackdub.Infrastructure\Trackdub.Infrastructure.csproj (in 10 ms).
+  Restored <repo>/src\Trackdub.Api\Trackdub.Api.csproj (in 2.26 sec).
+  Restored <repo>/tests\Trackdub.Analyzers.Tests\Trackdub.Analyzers.Tests.csproj (in 2.98 sec).
+  Restored <repo>/tests\Trackdub.Benchmarks.Tests\Trackdub.Benchmarks.Tests.csproj (in 2.97 sec).
+  Restored <repo>/tests\Trackdub.Licensing.Tests\Trackdub.Licensing.Tests.csproj (in 3.21 sec).
+  Restored <repo>/tests\Trackdub.Sdk.Tests\Trackdub.Sdk.Tests.csproj (in 1.77 sec).
+  Restored <repo>/tests\Trackdub.Inference.Tests\Trackdub.Inference.Tests.csproj (in 2.97 sec).
+  Restored <repo>/tests\Trackdub.Architecture.Tests\Trackdub.Architecture.Tests.csproj (in 3.39 sec).
+  Restored <repo>/tests\Trackdub.Domain.Tests\Trackdub.Domain.Tests.csproj (in 3.24 sec).
+  Restored <repo>/tests\Trackdub.Cloud.Tests\Trackdub.Cloud.Tests.csproj (in 3.38 sec).
+  Restored <repo>/tests\Trackdub.Cloud.Aws.Tests\Trackdub.Cloud.Aws.Tests.csproj (in 3.34 sec).
+  Restored <repo>/tests\Trackdub.Infrastructure.Tests\Trackdub.Infrastructure.Tests.csproj (in 3.63 sec).
+  Restored <repo>/tests\Trackdub.CloudJobAdapter.Tests\Trackdub.CloudJobAdapter.Tests.csproj (in 3.41 sec).
+  Restored <repo>/tests\Trackdub.Media.Tests\Trackdub.Media.Tests.csproj (in 2.16 sec).
+  Restored <repo>/tests\Trackdub.Application.Tests\Trackdub.Application.Tests.csproj (in 1.08 sec).
+  Restored <repo>/src\Trackdub.Benchmarks.Micro\Trackdub.Benchmarks.Micro.csproj (in 3.64 sec).
+  Restored <repo>/tests\Trackdub.Inference.Onnx.Tests\Trackdub.Inference.Onnx.Tests.csproj (in 3.38 sec).
+  Restored <repo>/tests\Trackdub.Composition.Tests\Trackdub.Composition.Tests.csproj (in 2.74 sec).
+  Restored <repo>/tests\Trackdub.Api.Tests\Trackdub.Api.Tests.csproj (in 613 ms).
+  Trackdub.Domain -> <repo>/src\Trackdub.Domain\bin\Release\net11.0\Trackdub.Domain.dll
+  Trackdub.Contracts -> <repo>/src\Trackdub.Contracts\bin\Release\net11.0\Trackdub.Contracts.dll
+  Trackdub.Licensing -> <repo>/src\Trackdub.Licensing\bin\Release\net11.0\Trackdub.Licensing.dll
+  Trackdub.Application -> <repo>/src\Trackdub.Application\bin\Release\net11.0\Trackdub.Application.dll
+  Trackdub.Inference -> <repo>/src\Trackdub.Inference\bin\Release\net11.0\Trackdub.Inference.dll
+  Trackdub.Infrastructure -> <repo>/src\Trackdub.Infrastructure\bin\Release\net11.0\Trackdub.Infrastructure.dll
+  Trackdub.Analyzers -> <repo>/src\Trackdub.Analyzers\bin\Release\netstandard2.0\Trackdub.Analyzers.dll
+  Trackdub.Media -> <repo>/src\Trackdub.Media\bin\Release\net11.0\Trackdub.Media.dll
+  Trackdub.Inference.Onnx -> <repo>/src\Trackdub.Inference.Onnx\bin\Release\net11.0\Trackdub.Inference.Onnx.dll
+  Trackdub.Media.Playback -> <repo>/src\Trackdub.Media.Playback\bin\Release\net11.0\Trackdub.Media.Playback.dll
+  Trackdub.Composition -> <repo>/src\Trackdub.Composition\bin\Release\net11.0\Trackdub.Composition.dll
+  Trackdub.Benchmarks -> <repo>/src\Trackdub.Benchmarks\bin\Release\net11.0\Trackdub.Benchmarks.dll
+  Trackdub.DubBench -> <repo>/src\DubBench\bin\Release\net11.0\DubBench.dll
+  Trackdub.DubBench.DevHost -> <repo>/src\DubBench.DevHost\bin\Release\net11.0\Trackdub.DubBench.DevHost.dll
+  Trackdub.Inference.Onnx -> <repo>/src\Trackdub.Inference.Onnx\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.dll
+  Trackdub.Media.Playback -> <repo>/src\Trackdub.Media.Playback\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Media.Playback.dll
+  Trackdub.Domain -> <repo>/src\Trackdub.Domain\bin\Release\net11.0\Trackdub.Domain.dll
+  Trackdub.Contracts -> <repo>/src\Trackdub.Contracts\bin\Release\net11.0\Trackdub.Contracts.dll
+  Trackdub.Inference -> <repo>/src\Trackdub.Inference\bin\Release\net11.0\Trackdub.Inference.dll
+  Trackdub.Inference.Onnx -> <repo>/src\Trackdub.Inference.Onnx\bin\Release\net11.0-windows10.0.19041.0\stock-ort\Trackdub.Inference.Onnx.dll
+  Trackdub.InferenceWorker -> <repo>/src\Trackdub.InferenceWorker\bin\Release\net11.0-windows10.0.19041.0\Trackdub.InferenceWorker.dll
+  Trackdub.Composition -> <repo>/src\Trackdub.Composition\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.dll
+  Trackdub.Benchmarks -> <repo>/src\Trackdub.Benchmarks\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.dll
+  Trackdub.DubBench -> <repo>/src\DubBench\bin\Release\net11.0-windows10.0.19041.0\DubBench.dll
+  Trackdub.DubBench.DevHost -> <repo>/src\DubBench.DevHost\bin\Release\net11.0-windows10.0.19041.0\Trackdub.DubBench.DevHost.dll
+  Trackdub.Cloud -> <repo>/src\Trackdub.Cloud\bin\Release\net11.0\Trackdub.Cloud.dll
+  Trackdub.Cloud.Aws -> <repo>/src\Trackdub.Cloud.Aws\bin\Release\net11.0\Trackdub.Cloud.Aws.dll
+  Trackdub.Api -> <repo>/src\Trackdub.Api\bin\Release\net11.0\Trackdub.Api.dll
+  Trackdub.Benchmarks.DevHost -> <repo>/src\Trackdub.Benchmarks.DevHost\bin\Release\net11.0\Trackdub.Benchmarks.DevHost.dll
+  Trackdub.Benchmarks.DevHost -> <repo>/src\Trackdub.Benchmarks.DevHost\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.DevHost.dll
+  Trackdub.Benchmarks.Micro -> <repo>/src\Trackdub.Benchmarks.Micro\bin\Release\net11.0\Trackdub.Benchmarks.Micro.dll
+  Trackdub.Sdk -> <repo>/src\Trackdub.Sdk\bin\Release\net11.0\Trackdub.Sdk.dll
+  Trackdub.Cli -> <repo>/src\Trackdub.Cli\bin\Release\net11.0\Trackdub.Cli.dll
+  Trackdub.Sdk -> <repo>/src\Trackdub.Sdk\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.dll
+  Trackdub.Cli -> <repo>/src\Trackdub.Cli\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Cli.dll
+  Trackdub.CloudJobAdapter -> <repo>/src\Trackdub.CloudJobAdapter\bin\Release\net11.0\Trackdub.CloudJobAdapter.dll
+  Trackdub.OnnxRuntime.Dnnl.Native -> <repo>/src\Trackdub.OnnxRuntime.Dnnl.Native\bin\Release\net11.0\Trackdub.OnnxRuntime.Dnnl.Native.dll
+  Trackdub.Tools -> <repo>/src\Trackdub.Tools\bin\Release\net11.0\Trackdub.Tools.dll
+  Trackdub.Analyzers.Tests -> <repo>/tests\Trackdub.Analyzers.Tests\bin\Release\net11.0\Trackdub.Analyzers.Tests.dll
+  Trackdub.Api.Tests -> <repo>/tests\Trackdub.Api.Tests\bin\Release\net11.0\Trackdub.Api.Tests.dll
+  Trackdub.Application.Tests -> <repo>/tests\Trackdub.Application.Tests\bin\Release\net11.0\Trackdub.Application.Tests.dll
+  Trackdub.Architecture.Tests -> <repo>/tests\Trackdub.Architecture.Tests\bin\Release\net11.0\Trackdub.Architecture.Tests.dll
+  Trackdub.Benchmarks.Tests -> <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0\Trackdub.Benchmarks.Tests.dll
+  Trackdub.Benchmarks.Tests -> <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll
+  Trackdub.Cloud.Aws.Tests -> <repo>/tests\Trackdub.Cloud.Aws.Tests\bin\Release\net11.0\Trackdub.Cloud.Aws.Tests.dll
+  Trackdub.Cloud.Tests -> <repo>/tests\Trackdub.Cloud.Tests\bin\Release\net11.0\Trackdub.Cloud.Tests.dll
+  Trackdub.CloudJobFixture -> <repo>/tests\Trackdub.CloudJobFixture\bin\Release\net11.0\Trackdub.CloudJobFixture.dll
+  Trackdub.CloudJobAdapter.Tests -> <repo>/tests\Trackdub.CloudJobAdapter.Tests\bin\Release\net11.0\Trackdub.CloudJobAdapter.Tests.dll
+  Trackdub.Composition.Tests -> <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll
+  Trackdub.Composition.Tests -> <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll
+  Trackdub.Domain.Tests -> <repo>/tests\Trackdub.Domain.Tests\bin\Release\net11.0\Trackdub.Domain.Tests.dll
+  Trackdub.Inference.Onnx.Tests -> <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll
+  Trackdub.Inference.Onnx.Tests -> <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll
+  Trackdub.Inference.Tests -> <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll
+  Trackdub.Infrastructure.Tests -> <repo>/tests\Trackdub.Infrastructure.Tests\bin\Release\net11.0\Trackdub.Infrastructure.Tests.dll
+  Trackdub.Licensing.Tests -> <repo>/tests\Trackdub.Licensing.Tests\bin\Release\net11.0\Trackdub.Licensing.Tests.dll
+  Trackdub.Media.Tests -> <repo>/tests\Trackdub.Media.Tests\bin\Release\net11.0\Trackdub.Media.Tests.dll
+  Trackdub.Sdk.Tests -> <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll
+  Trackdub.Sdk.Tests -> <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:04:53.67
+Running tests from <repo>/tests\Trackdub.Cloud.Aws.Tests\bin\Release\net11.0\Trackdub.Cloud.Aws.Tests.dll (net11.0|x64)
+skipped Trackdub.Cloud.Aws.Tests.DynamoDbJobStoreTests.LocalTransactionsAreAtomicDurableAndConditional
+  Set TRACKDUB_DYNAMODB_LOCAL to the local DynamoDB fixture URL.
+  from <repo>/tests\Trackdub.Cloud.Aws.Tests\bin\Release\net11.0\Trackdub.Cloud.Aws.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Cloud.Aws.Tests\bin\Release\net11.0\Trackdub.Cloud.Aws.Tests.dll (net11.0|x64) passed [+1/x0/?1] (1s 481ms)
+Running tests from <repo>/tests\Trackdub.Application.Tests\bin\Release\net11.0\Trackdub.Application.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Application.Tests\bin\Release\net11.0\Trackdub.Application.Tests.dll (net11.0|x64) passed [+1597/x0/?0] (10s 343ms)
+Running tests from <repo>/tests\Trackdub.Architecture.Tests\bin\Release\net11.0\Trackdub.Architecture.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Architecture.Tests\bin\Release\net11.0\Trackdub.Architecture.Tests.dll (net11.0|x64) passed [+34/x0/?0] (3s 450ms)
+Running tests from <repo>/tests\Trackdub.Cloud.Tests\bin\Release\net11.0\Trackdub.Cloud.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Cloud.Tests\bin\Release\net11.0\Trackdub.Cloud.Tests.dll (net11.0|x64) passed [+33/x0/?0] (1s 007ms)
+Running tests from <repo>/tests\Trackdub.Api.Tests\bin\Release\net11.0\Trackdub.Api.Tests.dll (net11.0|x64)
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 POST http://localhost/uploads - application/json;+charset=utf-8 118
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
+      Executing endpoint 'HTTP: POST /uploads'
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
+      Executed endpoint 'HTTP: POST /uploads'
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 POST http://localhost/uploads - 503 - application/json;+charset=utf-8 300.5819ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 POST http://localhost/jobs - application/json;+charset=utf-8 172
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
+      Executing endpoint 'HTTP: POST /jobs'
+info: Microsoft.AspNetCore.Http.Result.AcceptedResult[1]
+      Setting HTTP status code 202.
+info: Microsoft.AspNetCore.Http.Result.AcceptedResult[3]
+      Writing value of type '<>f__AnonymousType3`1' as Json.
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
+      Executed endpoint 'HTTP: POST /jobs'
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 POST http://localhost/jobs - 202 - application/json;+charset=utf-8 63.4288ms
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/5c405ae8-08aa-4890-a3e9-7aeff5723a97 - - -
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
+      Executing endpoint 'HTTP: GET /jobs/{id:guid}'
+info: Microsoft.AspNetCore.Http.Result.OkObjectResult[1]
+      Setting HTTP status code 200.
+info: Microsoft.AspNetCore.Http.Result.OkObjectResult[3]
+      Writing value of type '<>f__AnonymousType3`1' as Json.
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
+      Executed endpoint 'HTTP: GET /jobs/{id:guid}'
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/5c405ae8-08aa-4890-a3e9-7aeff5723a97 - 200 - application/json;+charset=utf-8 3.5925ms
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/5c405ae8-08aa-4890-a3e9-7aeff5723a97 - - -
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
+      Executing endpoint 'HTTP: GET /jobs/{id:guid}'
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
+      Executed endpoint 'HTTP: GET /jobs/{id:guid}'
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/5c405ae8-08aa-4890-a3e9-7aeff5723a97 - 404 - application/json;+charset=utf-8 3.2693ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/bd661be3-043b-4f2c-8bfd-27796737523b - - -
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[1]
+      Failed to validate the token.
+      Microsoft.IdentityModel.Tokens.SecurityTokenExpiredException: IDX10223: Lifetime validation failed. The token is expired. ValidTo (UTC): '12/26/2026 8:19:40 AM', Current time (UTC): '12/26/2026 9:19:41 AM'.
+         at Microsoft.IdentityModel.Tokens.ValidatorUtilities.ValidateLifetime(Nullable`1 notBefore, Nullable`1 expires, SecurityToken securityToken, TokenValidationParameters validationParameters)
+         at Microsoft.IdentityModel.Tokens.Validators.ValidateLifetime(Nullable`1 notBefore, Nullable`1 expires, SecurityToken securityToken, TokenValidationParameters validationParameters)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateTokenPayloadAsync(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateJWSAsync(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[7]
+      Bearer was not authenticated. Failure message: IDX10223: Lifetime validation failed. The token is expired. ValidTo (UTC): '12/26/2026 8:19:40 AM', Current time (UTC): '12/26/2026 9:19:41 AM'.
+info: Microsoft.AspNetCore.Authorization.DefaultAuthorizationService[2]
+      Authorization failed. These requirements were not met:
+      DenyAnonymousAuthorizationRequirement: Requires an authenticated user.
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[12]
+      AuthenticationScheme: Bearer was challenged.
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/bd661be3-043b-4f2c-8bfd-27796737523b - 401 - application/json;+charset=utf-8 21.4042ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/20f3d4e8-d123-4c3a-83d5-b9b45c5a979a - - -
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[1]
+      Failed to validate the token.
+      Microsoft.IdentityModel.Tokens.SecurityTokenInvalidSignatureException: IDX10511: Signature validation failed. Keys tried: 'Microsoft.IdentityModel.Tokens.RsaSecurityKey, KeyId: 'test-key', InternalId: 'mL7PbuI1vPRFyJBNKo88H162mk6sS0lZu8DdtiHhHtE'. , KeyId: test-key\r\n'. 
+Number of keys in TokenValidationParameters: '0'. 
+Number of keys in Configuration: '1'. 
+Matched key was in 'Configuration'. 
+kid: 'test-key'. 
+Exceptions caught:
+ '[PII of type 'System.String' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]'.
+token: '[PII of type 'Microsoft.IdentityModel.JsonWebTokens.JsonWebToken' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]'. See https://aka.ms/IDX10511 for details.
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateSignature(JsonWebToken jwtToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateSignatureAndIssuerSecurityKey(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateJWSAsync(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[7]
+      Bearer was not authenticated. Failure message: IDX10511: Signature validation failed. Keys tried: 'Microsoft.IdentityModel.Tokens.RsaSecurityKey, KeyId: 'test-key', InternalId: 'mL7PbuI1vPRFyJBNKo88H162mk6sS0lZu8DdtiHhHtE'. , KeyId: test-key\r\n'. 
+Number of keys in TokenValidationParameters: '0'. 
+Number of keys in Configuration: '1'. 
+Matched key was in 'Configuration'. 
+kid: 'test-key'. 
+Exceptions caught:
+ '[PII of type 'System.String' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]'.
+token: '[PII of type 'Microsoft.IdentityModel.JsonWebTokens.JsonWebToken' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]'. See https://aka.ms/IDX10511 for details.
+info: Microsoft.AspNetCore.Authorization.DefaultAuthorizationService[2]
+      Authorization failed. These requirements were not met:
+      DenyAnonymousAuthorizationRequirement: Requires an authenticated user.
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[12]
+      AuthenticationScheme: Bearer was challenged.
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/20f3d4e8-d123-4c3a-83d5-b9b45c5a979a - 401 - application/json;+charset=utf-8 76.2383ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/8a06c0ab-eb51-4cc5-9888-e74773f5de6f - - -
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[1]
+      Failed to validate the token.
+      Microsoft.IdentityModel.Tokens.SecurityTokenInvalidIssuerException: IDX10205: Issuer validation failed. Issuer: 'https://wrong.example'. Did not match: validationParameters.ValidIssuer: 'https://issuer.example' or validationParameters.ValidIssuers: 'null' or validationParameters.ConfigurationManager.CurrentConfiguration.Issuer: 'https://issuer.example'. For more details, see https://aka.ms/IdentityModel/issuer-validation. 
+         at Microsoft.IdentityModel.Tokens.Validators.ValidateIssuerAsync(String issuer, SecurityToken securityToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateTokenPayloadAsync(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateJWSAsync(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[7]
+      Bearer was not authenticated. Failure message: IDX10205: Issuer validation failed. Issuer: 'https://wrong.example'. Did not match: validationParameters.ValidIssuer: 'https://issuer.example' or validationParameters.ValidIssuers: 'null' or validationParameters.ConfigurationManager.CurrentConfiguration.Issuer: 'https://issuer.example'. For more details, see https://aka.ms/IdentityModel/issuer-validation. 
+info: Microsoft.AspNetCore.Authorization.DefaultAuthorizationService[2]
+      Authorization failed. These requirements were not met:
+      DenyAnonymousAuthorizationRequirement: Requires an authenticated user.
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[12]
+      AuthenticationScheme: Bearer was challenged.
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/8a06c0ab-eb51-4cc5-9888-e74773f5de6f - 401 - application/json;+charset=utf-8 9.2665ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/730743b5-c1c2-4b1f-b292-c32e32d8e23b - - -
+info: Microsoft.AspNetCore.Authorization.DefaultAuthorizationService[2]
+      Authorization failed. These requirements were not met:
+      DenyAnonymousAuthorizationRequirement: Requires an authenticated user.
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[12]
+      AuthenticationScheme: Bearer was challenged.
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/730743b5-c1c2-4b1f-b292-c32e32d8e23b - 401 - application/json;+charset=utf-8 8.0767ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/bc854a58-6d42-4751-a9f6-1fb47d228b54 - - -
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[1]
+      Failed to validate the token.
+      Microsoft.IdentityModel.Tokens.SecurityTokenInvalidAudienceException: IDX10231: Audience validation failed. Delegate returned false, securitytoken: '[PII of type 'Microsoft.IdentityModel.Logging.SecurityArtifact' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]'.
+         at Microsoft.IdentityModel.Tokens.Validators.ValidateAudience(IEnumerable`1 audiences, SecurityToken securityToken, TokenValidationParameters validationParameters)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateTokenPayloadAsync(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateJWSAsync(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[7]
+      Bearer was not authenticated. Failure message: IDX10231: Audience validation failed. Delegate returned false, securitytoken: '[PII of type 'Microsoft.IdentityModel.Logging.SecurityArtifact' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]'.
+info: Microsoft.AspNetCore.Authorization.DefaultAuthorizationService[2]
+      Authorization failed. These requirements were not met:
+      DenyAnonymousAuthorizationRequirement: Requires an authenticated user.
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[12]
+      AuthenticationScheme: Bearer was challenged.
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/bc854a58-6d42-4751-a9f6-1fb47d228b54 - 401 - application/json;+charset=utf-8 11.5753ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/2440baca-18cb-432f-aa48-d9d854de4497 - - -
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[7]
+      Bearer was not authenticated. Failure message: An access token with a subject is required.
+info: Microsoft.AspNetCore.Authorization.DefaultAuthorizationService[2]
+      Authorization failed. These requirements were not met:
+      DenyAnonymousAuthorizationRequirement: Requires an authenticated user.
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[12]
+      AuthenticationScheme: Bearer was challenged.
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/2440baca-18cb-432f-aa48-d9d854de4497 - 401 - application/json;+charset=utf-8 10.1441ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/55b9af64-81ce-4cd6-81c8-0de34c9065dd - - -
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
+      Executing endpoint 'HTTP: GET /jobs/{id:guid}'
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
+      Executed endpoint 'HTTP: GET /jobs/{id:guid}'
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/55b9af64-81ce-4cd6-81c8-0de34c9065dd - 404 - application/json;+charset=utf-8 9.6033ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 GET http://localhost/jobs/55b0ef7a-e162-4827-b4cc-0a7d6de550c9 - - -
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[1]
+      Failed to validate the token.
+      Microsoft.IdentityModel.Tokens.SecurityTokenInvalidAudienceException: IDX10231: Audience validation failed. Delegate returned false, securitytoken: '[PII of type 'Microsoft.IdentityModel.Logging.SecurityArtifact' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]'.
+         at Microsoft.IdentityModel.Tokens.Validators.ValidateAudience(IEnumerable`1 audiences, SecurityToken securityToken, TokenValidationParameters validationParameters)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateTokenPayloadAsync(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+         at Microsoft.IdentityModel.JsonWebTokens.JsonWebTokenHandler.ValidateJWSAsync(JsonWebToken jsonWebToken, TokenValidationParameters validationParameters, BaseConfiguration configuration)
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[7]
+      Bearer was not authenticated. Failure message: IDX10231: Audience validation failed. Delegate returned false, securitytoken: '[PII of type 'Microsoft.IdentityModel.Logging.SecurityArtifact' is hidden. For more details, see https://aka.ms/IdentityModel/PII.]'.
+info: Microsoft.AspNetCore.Authorization.DefaultAuthorizationService[2]
+      Authorization failed. These requirements were not met:
+      DenyAnonymousAuthorizationRequirement: Requires an authenticated user.
+info: Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerHandler[12]
+      AuthenticationScheme: Bearer was challenged.
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 GET http://localhost/jobs/55b0ef7a-e162-4827-b4cc-0a7d6de550c9 - 401 - application/json;+charset=utf-8 10.5987ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+info: Microsoft.AspNetCore.DataProtection.KeyManagement.XmlKeyManager[63]
+      User profile is available. Using '<localappdata>/ASP.NET\DataProtection-Keys' as key repository and Windows DPAPI to encrypt keys at rest.
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: <repo>/src\Trackdub.Api
+info: Microsoft.AspNetCore.Hosting.Diagnostics[1]
+      Request starting HTTP/1.1 POST http://localhost/jobs - application/json;+charset=utf-8 166
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[0]
+      Executing endpoint 'HTTP: POST /jobs'
+info: Microsoft.AspNetCore.Routing.EndpointMiddleware[1]
+      Executed endpoint 'HTTP: POST /jobs'
+info: Microsoft.AspNetCore.Hosting.Diagnostics[2]
+      Request finished HTTP/1.1 POST http://localhost/jobs - 503 - application/json;+charset=utf-8 10.7214ms
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+<repo>/tests\Trackdub.Api.Tests\bin\Release\net11.0\Trackdub.Api.Tests.dll (net11.0|x64) passed [+11/x0/?0] (4s 190ms)
+Running tests from <repo>/tests\Trackdub.Analyzers.Tests\bin\Release\net11.0\Trackdub.Analyzers.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Analyzers.Tests\bin\Release\net11.0\Trackdub.Analyzers.Tests.dll (net11.0|x64) passed [+4/x0/?0] (1s 988ms)
+Running tests from <repo>/tests\Trackdub.Infrastructure.Tests\bin\Release\net11.0\Trackdub.Infrastructure.Tests.dll (net11.0|x64)
+skipped Trackdub.Infrastructure.Tests.ConsumerImageArchitectureTests.Read_skips_a_non_executable_search_path_entry
+  Windows has no execute bit to skip on.
+  from <repo>/tests\Trackdub.Infrastructure.Tests\bin\Release\net11.0\Trackdub.Infrastructure.Tests.dll (net11.0|x64)
+skipped Trackdub.Infrastructure.Tests.ConsumerImageArchitectureTests.FindTrtRtxProviderLibrary_selects_the_linux_bundle_for_an_x64_child
+  ELF consumer images select a Linux RID.
+  from <repo>/tests\Trackdub.Infrastructure.Tests\bin\Release\net11.0\Trackdub.Infrastructure.Tests.dll (net11.0|x64)
+skipped Trackdub.Infrastructure.Tests.ConsumerImageArchitectureTests.Read_runs_a_path_qualified_env_program_directly
+  A rooted '/...' program path is fully qualified only on Unix.
+  from <repo>/tests\Trackdub.Infrastructure.Tests\bin\Release\net11.0\Trackdub.Infrastructure.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Infrastructure.Tests\bin\Release\net11.0\Trackdub.Infrastructure.Tests.dll (net11.0|x64) passed [+621/x0/?3] (44s 386ms)
+Running tests from <repo>/tests\Trackdub.Licensing.Tests\bin\Release\net11.0\Trackdub.Licensing.Tests.dll (net11.0|x64)
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+<repo>/tests\Trackdub.Licensing.Tests\bin\Release\net11.0\Trackdub.Licensing.Tests.dll (net11.0|x64) passed [+22/x0/?0] (3s 551ms)
+Running tests from <repo>/tests\Trackdub.CloudJobAdapter.Tests\bin\Release\net11.0\Trackdub.CloudJobAdapter.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.CloudJobAdapter.Tests\bin\Release\net11.0\Trackdub.CloudJobAdapter.Tests.dll (net11.0|x64) passed [+10/x0/?0] (3s 925ms)
+Running tests from <repo>/tests\Trackdub.Media.Tests\bin\Release\net11.0\Trackdub.Media.Tests.dll (net11.0|x64)
+FFmpeg package 'ffmpeg-test.zip' has no published hash; recording first-seen hash (TOFU) once install succeeds: 5601324146c48e273183bbf003fc28c2282670d6b069b8dc7acae107d5ce087b.
+FFmpeg package 'ffmpeg-test.zip' has no published hash; recording first-seen hash (TOFU) once install succeeds: 5601324146c48e273183bbf003fc28c2282670d6b069b8dc7acae107d5ce087b.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+<repo>/tests\Trackdub.Media.Tests\bin\Release\net11.0\Trackdub.Media.Tests.dll (net11.0|x64) passed [+346/x0/?0] (13s 416ms)
+Running tests from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+{"errorCode":"invalidArgument","message":"Invalid --variant format: \u0027trt-fp16\u0027. Expected format: stage:variant (e.g., translation:trt-fp16)","parameter":"--variant"}
+{"errorCode":"invalidArgument","message":"Invalid --variant stage: \u0027nonsense\u0027. Expected one of: asr, audio-preparation, diarization, lip-sync, lip-synthesis, overlap-rescue, separation, speech-enhancement, text-refinement-asr, translation, tts, vad.","parameter":"--variant"}
+{"errorCode":"invalidArgument","message":"Invalid --variant format: \u0027translation:\u0027. Expected format: stage:variant (e.g., translation:trt-fp16)","parameter":"--variant"}
+{"errorCode":"invalidArgument","message":"Invalid --variant format: \u0027:trt-fp16\u0027. Expected format: stage:variant (e.g., translation:trt-fp16)","parameter":"--variant"}
+{"errorCode":"invalidArgument","message":"Invalid --variant stage: \u0027export\u0027. Expected one of: asr, audio-preparation, diarization, lip-sync, lip-synthesis, overlap-rescue, separation, speech-enhancement, text-refinement-asr, translation, tts, vad.","parameter":"--variant"}
+Ok, passed 100 tests.
+skipped Trackdub.Sdk.Tests.HeadlessPipelineSmokeTests.FullPipeline_ProducesExportAndPassesRoundTripVerification
+  Smoke media not found. Place 'smoke.mp4' at: <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Fixtures
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.HeadlessPipelineSmokeTests.FullPipelineWithLipSync_ProducesLipSyncedExport
+  Smoke media not found. Place 'smoke.mp4' at: <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Fixtures
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+[0;93m2026-12-26 01:21:16.1734556 [W:onnxruntime:, graph.cc:5809 onnxruntime::Graph::CleanUnusedInitializersAndNodeArgs] Removing initializer '/erb_conv0/0/Constant_8_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-26 01:21:16.1745069 [W:onnxruntime:, graph.cc:5809 onnxruntime::Graph::CleanUnusedInitializersAndNodeArgs] Removing initializer '/df_conv0/0/Constant_8_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-26 01:21:16.4107621 [W:onnxruntime:, graph.cc:5809 onnxruntime::Graph::CleanUnusedInitializersAndNodeArgs] Removing initializer '/df_convp/df_convp.0/Constant_8_output_0'. It is not used by any node and should be removed from the model.[m
+Ok, passed 100 tests.
+{"errorCode":"invalidArgument","message":"Warmup inputs name \u0027c\u0027 matches no --model.","parameter":"--warmup-inputs"}
+{"errorCode":"invalidArgument","message":"Model name \u0027encoder\u0027 is used more than once; give each model a distinct name=path.","parameter":"--model"}
+{"errorCode":"invalidArgument","message":"Model file not found: <temp>/TrackdubTests\\<run>\\absent.onnx","parameter":"--model"}
+{"errorCode":"projectLocked","message":"A run is already in progress for this project in this app. Wait for it to finish, then try again."}
+Argument 'fish' not recognized. Must be one of:
+	'bash'
+	'zsh'
+	'pwsh'
+
+Description:
+  Print a shell completion script for bash, zsh, or pwsh.
+  
+  Examples:
+    eval "$(trackdub completion bash)"
+    trackdub completion zsh >> ~/.zshrc
+    trackdub completion pwsh | Out-String | Invoke-Expression
+
+Usage:
+  Trackdub.Sdk.Tests completion <shell> [options]
+
+Arguments:
+  <bash|pwsh|zsh>  Target shell (bash, zsh, or pwsh)
+
+Options:
+  --executable-name <executable-name>                                                                                                                                                    Command name to register in the shell script (defaults to the current executable name) [default: Trackdub.Sdk.Tests]
+  -?, -h, --help                                                                                                                                                                         Show help and usage information
+  --model-directory <model-directory>                                                                                                                                                    Path to the model directory containing downloaded models
+  --verbose                                                                                                                                                                              Enable verbose logging to stderr
+  --progress <json|text>                                                                                                                                                                 Progress output format (json or text). Text uses live Spectre progress bars when stderr is an interactive terminal. [default: text]
+  --skip-preflight                                                                                                                                                                       Skip pre-flight model and runtime validation
+  --execution-provider <amdgpu|auto|coreml|cpu|cuda|directml|dml|dnnl|migraphx|onednn|onnxruntime-dnnl|openvino|openvino-catalog|qnn|rocm|tensorrt|tensorrt-rtx|trt-rtx|vitisai|vulkan>  Preferred ONNX Runtime execution provider (auto, cpu, directml, trt-rtx, openvino, coreml, cuda, tensorrt, migraphx, qnn, openvino-catalog, vitisai, dnnl, amdgpu, vulkan). Soft prefer: the planner tries this EP first, then falls through when the engine family forbids it or smoke fails. TensorRT RTX session-init fallback applies only to supported TensorRT RTX failures. Auto lets the runtime planner choose. On Windows, use trt-rtx for NVIDIA TensorRT RTX (cuda selects native CUDA for models supported by the inference worker). Pass --require-execution-provider to hard-pin instead of soft-prefer. [default: auto]
+  --require-execution-provider                                                                                                                                                           Require the --execution-provider Kind pin when the stage allow-list includes it. Without this flag, Kind pins are soft preferences and may fall through to DirectML/CPU; TensorRT RTX session-init fallback applies only to supported TensorRT RTX failures.
+  --prefer-gpu                                                                                                                                                                           Prefer GPU inference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → amdgpu, Intel → openvino-catalog), then DirectML, then CPU. GPU vendor detection is Windows-only; on Linux pin the provider with --execution-provider. Soft preference — stages may still fall through when the engine family forbids the EP or GPU is unavailable. Explicit --execution-provider wins over this flag.
+  --require-gpu                                                                                                                                                                          Same resolution as --prefer-gpu (vendor EP first, then DirectML) but hard-requires the preferred EP when a stage allows it. Conflict: cannot combine with --execution-provider cpu.
+  --device-policy <default-render|explicit|max-efficiency|max-performance|min-overall-power|min-power|prefer-npu>                                                                        Windows ML catalog device policy (advanced, Windows-only): explicit, max-performance, prefer-npu, max-efficiency, min-overall-power, default-render, min-power. Explicit keeps Trackdub's own catalog device selection; other values delegate device choice to ONNX Runtime's SetEpSelectionPolicy. Applies to WinML catalog EPs (amdgpu, migraphx, qnn, vitisai, openvino-catalog). Ignored for cpu, directml, trt-rtx, cuda, tensorrt. When omitted, uses the host settings.json windowsMlExecutionDevicePolicy value. [default: explicit]
+
+SKIP asr-whisper-tiny: Model alias 'openai/whisper-tiny' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-base: Model alias 'openai/whisper-base' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-large-v3: Model alias 'openai/whisper-large-v3' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-tiny-onnx: Model alias 'onnx-community/whisper-tiny' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-base-onnx: Model alias 'onnx-community/whisper-base' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-small-onnx: Model alias 'onnx-community/whisper-small' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-medium-onnx: Model alias 'Xenova/whisper-medium' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-large-v3-onnx: Model alias 'Xenova/whisper-large-v3' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-nemotron-0.6b: Model alias 'tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-parakeet-tdt-0.6b-v3: Model alias 'tonythethompson/parakeet-tdt-0.6b-v3-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP text-refinement-qwen: Model alias 'tonythethompson/Qwen2.5-1.5B-Instruct' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-madlad-trt-fp16: Model alias 'google/madlad400-3b-mt' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-es: Model alias 'onnx-community/opus-mt-en-es' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-es-en: Model alias 'onnx-community/opus-mt-es-en' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-fr: Model alias 'onnx-community/opus-mt-en-fr' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-de: Model alias 'onnx-community/opus-mt-en-de' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-it: Model alias 'onnx-community/opus-mt-en-it' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-romance: Model alias 'onnx-community/opus-mt-en-ROMANCE' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-es-fr: Model alias 'Xenova/opus-mt-es-fr' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-es-de: Model alias 'Xenova/opus-mt-es-de' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-es-it: Model alias 'Xenova/opus-mt-es-it' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-chatterbox-onnx: Model alias 'onnx-community/chatterbox-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-chatterbox-multilingual: Model alias 'onnx-community/chatterbox-multilingual-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-cosyvoice: Model alias 'tonythethompson/CosyVoice-300M-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-qwen-0.6b-custom: Model alias 'tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-qwen-1.7b-custom: Model alias 'tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-qwen-0.6b-base: Model alias 'tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-qwen-1.7b-base: Model alias 'tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP separation-spleeter: Model alias 'csukuangfj/sherpa-onnx-spleeter-2stems' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP enhancement-deepfilternet3: Model alias 'Rikorose/DeepFilterNet3' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP vad-silero: Model alias 'onnx-community/silero-vad' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP overlap-sepformer: Model alias 'tonythethompson/sepformer-whamr16k-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP align-wav2vec2: Model alias 'wav2vec2-lv60-espeak-cv-ft-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP align-qwen: Model alias 'qwen3-forced-aligner-0.6b-q4-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP lip-latentsync: Model alias 'ByteDance/LatentSync-1.6' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+TRT RTX smoke summary: passed=0, failed=0, skipped=35.
+No TRT RTX smoke targets were cached locally. Download starter-pack models first.
+{"errorCode":"invalidArgument","message":"--lip-sync and --repair-lips cannot be combined with --only; list the desired stages with --only.","parameter":"--only"}
+{"errorCode":"invalidArgument","message":"Requested lip stage precedes --from-stage.","parameter":"--from-stage"}
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Dispose_ReleaseViaRealPath_AllowsAcquireViaSymlink
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_UnreadableLockFile_ReportsPermissionFailureWithoutDeleting
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.FileSystemIsCaseInsensitive_CaseVariantSibling_ReportsCaseSensitive
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_DirectoryWithTrailingSeparator_LocksTheProjectDirectory
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_SamePhysicalDirectory_ViaSymlink_ThrowsProjectLockedException
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_CorruptLockFileHeldByAnotherHandle_FailsClosed
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_EmptyLockFileHeldByAnotherHandle_FailsClosed
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_SamePhysicalDirectory_ViaSymlinkedAncestor_ThrowsProjectLockedException
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+Ok, passed 100 tests.
+{"errorCode":"invalidArgument","message":"The TUI requires an interactive terminal (stdin and stderr must not be redirected).","parameter":"ui"}
+Downloading mediapipe blazeface full-range (face detection) model...
+{"errorCode":"invalidArgument","message":"Execution provider \u0027tensorrt\u0027 is available on Linux. Use --execution-provider trt-rtx for TensorRT RTX on Windows.","parameter":"--execution-provider"}
+{"errorCode":"invalidArgument","message":"Unknown execution provider: \u0027unknown-provider\u0027. Expected one of: auto, cpu, directml, trt-rtx, openvino, coreml, cuda, tensorrt, migraphx, qnn, openvino-catalog, vitisai, dnnl, amdgpu, vulkan.","parameter":"--execution-provider"}
+{"errorCode":"invalidArgument","message":"--require-execution-provider needs a non-auto --execution-provider Kind pin.","parameter":"--require-execution-provider"}
+Warning: execution provider 'openvino-catalog' cannot run in this build. DirectML and Windows ML catalog providers require the net11.0-windows10.0.19041.0 target; this build supports trt-rtx and cpu.
+Warning: execution provider 'vitisai' cannot run in this build. DirectML and Windows ML catalog providers require the net11.0-windows10.0.19041.0 target; this build supports trt-rtx and cpu.
+Warning: execution provider 'qnn' cannot run in this build. DirectML and Windows ML catalog providers require the net11.0-windows10.0.19041.0 target; this build supports trt-rtx and cpu.
+Warning: execution provider 'migraphx' cannot run in this build. DirectML and Windows ML catalog providers require the net11.0-windows10.0.19041.0 target; this build supports trt-rtx and cpu.
+Warning: execution provider 'coreml' cannot run in this build. DirectML and Windows ML catalog providers require the net11.0-windows10.0.19041.0 target; this build supports trt-rtx and cpu.
+Warning: execution provider 'directml' cannot run in this build. DirectML and Windows ML catalog providers require the net11.0-windows10.0.19041.0 target; this build supports trt-rtx and cpu.
+{"errorCode":"invalidArgument","message":"Unknown device policy: \u0027unknown-policy\u0027. Expected one of: explicit, max-performance, prefer-npu, max-efficiency, min-overall-power, default-render, min-power.","parameter":"--device-policy"}
+{"status":"fail","checks":[{"id":"model-cache-writable","status":"pass","message":"Model cache directory is writable: <temp>/TrackdubTests\\<run>\\models"},{"id":"hf-download-acceleration","status":"pass","message":"Hugging Face downloads use parallel HTTP (8 connections); disable_xet=on; hf CLI=auto (available); cli_hf_transfer=off.","remediation":"Optional speedups: Trackdub parallel HTTP is on by default (TRACKDUB_HF_PARALLEL_DOWNLOADS). For native CLI hf_transfer only, set TRACKDUB_HF_CLI_TRANSFER=1 (requires pip install hf_transfer). Set HF_HUB_DISABLE_XET=1 / TRACKDUB_HF_DISABLE_XET=1 to disable Xet. Install the hf CLI for TRACKDUB_HF_USE_CLI=auto."},{"id":"bundled-manifest","status":"pass","message":"Bundled manifest loaded 51 model entries."},{"id":"ffmpeg-tools","status":"pass","message":"ffmpeg and ffprobe are available (<path>/ffmpeg\\bin\\ffmpeg.exe; <path>/ffmpeg\\bin\\ffprobe.exe)."},{"id":"espeak-ng","status":"pass","message":"eSpeak-NG is available (<path>/Program Files\\eSpeak NG\\espeak-ng.exe)."},{"id":"log-path","status":"pass","message":"Log file path is available: <temp>/TrackdubTests\\<run>\\models\\trackdub.log"},{"id":"accelerator-vram-budget","status":"pass","message":"Session VRAM admission budget is 8957 MB (source: detected VRAM; detected GPU VRAM 11943 MB)."},{"id":"engine-cache","status":"warn","message":"Engine cache contains 103 file(s) (~164.2 MiB) at <path>/Trackdub\\EngineCache.","remediation":"After GPU/driver changes or TRT RTX EP bumps: trackdub cache clear engines, then trackdub cache warm"},{"id":"engine-capture","status":"pass","message":"No model large enough to benefit from an EP-context engine artifact."},{"id":"playback-natives","status":"warn","message":"No bundled libmpv found under <repo>/tests\\Trackdub.Sdk.Tests\\bin\\Release\\net11.0\\native\\win-x64. CLI pipeline runs do not require playback natives; Avalonia preview/export playback may fall back to bootstrap or LibVLC.","remediation":"For desktop preview, run tools/dev fetch scripts or publish with native/{rid}/ assets."},{"id":"windows-ml","status":"warn","message":"Windows ML EP registration is an app-shell/inference concern. CLI doctor does not execute ONNX smoke tests here.","remediation":"Run trackdub check --json for model/runtime readiness. Set the policy via --device-policy on the CLI (headless) or Avalonia Advanced settings (app)."},{"id":"tensorrt-rtx-plugin","status":"pass","message":"TensorRT RTX EP ABI plugin ready (Windows (EP ABI plugin); ORT provider listed=True)."},{"id":"execution-provider-migraphx","status":"pass","message":"migraphx: MIGraphX is supported on Windows (WinML catalog) and Linux (LinML catalog plugin EP) only."},{"id":"execution-provider-qnn","status":"pass","message":"qnn: QNN catalog EP is supported on Windows only."},{"id":"execution-provider-vitisai","status":"pass","message":"vitisai: Vitis AI catalog EP is supported on Windows only."},{"id":"execution-provider-openvino-catalog","status":"pass","message":"openvino-catalog: OpenVINO catalog EP is supported on Windows (Windows ML) and Linux (LinML) only."},{"id":"pipeline-readiness","status":"fail","message":"Blocking readiness states detected: vad:DownloadRequired, asr:DownloadRequired, diarization:DownloadRequired, tts:DownloadRequired","remediation":"Run trackdub models bundle-needed and trackdub models download \u003Cmodel-id\u003E for missing commercial models."}]}
+audio-cpp/SAM-Audio-GGUF	Missing	SAM-Audio small (Vulkan)
+ByteDance/LatentSync-1.6	Missing	LatentSync 1.6 (ONNX lip synthesis)
+cgus/diar_streaming_sortformer_4spk-v2.1-onnx	Missing	diar-streaming-sortformer-4spk-v2.1
+csukuangfj/sherpa-onnx-spleeter-2stems	Missing	spleeter
+google/madlad400-3b-mt	Missing	madlad400-mt
+MediaPipe/blaze-face-full-range	Missing	MediaPipe BlazeFace full-range (face detection)
+MediaPipe/face-landmarks-detector	Missing	MediaPipe Face Landmarker mesh (478 landmarks)
+microsoft/Phi-3.5-mini-instruct-onnx	Missing	phi-3.5-mini-genai
+microsoft/Phi-4-mini-instruct-onnx	Missing	phi-4-mini-genai
+microsoft/phi-4-onnx	Missing	phi-4-genai
+onnx-community/chatterbox-multilingual-ONNX	Missing	chatterbox-multilingual-onnx
+onnx-community/chatterbox-ONNX	Missing	chatterbox-onnx
+onnx-community/Kokoro-82M-v1.0-ONNX	Missing	kokoro-onnx
+onnx-community/opus-mt-en-de	Missing	opus-en-de
+onnx-community/opus-mt-en-es	Missing	opus-en-es
+onnx-community/opus-mt-en-fr	Missing	opus-en-fr
+onnx-community/opus-mt-en-it	Missing	opus-en-it
+onnx-community/opus-mt-en-ROMANCE	Missing	opus-en-pt
+onnx-community/opus-mt-es-en	Missing	opus-es-en
+onnx-community/silero-vad	Missing	silero-vad
+onnx-community/whisper-base	Missing	whisper-base
+onnx-community/whisper-small	Missing	whisper-small
+onnx-community/whisper-tiny	Missing	whisper-tiny
+openai/whisper-base	Missing	whisper-base-genai
+openai/whisper-large-v3	Missing	whisper-large-v3-genai
+openai/whisper-medium	Missing	whisper-medium-genai
+openai/whisper-small	Missing	whisper-small-genai
+openai/whisper-tiny	Missing	whisper-tiny-genai
+Qwen/Qwen3-4B	Missing	qwen3-4b-translation
+qwen3-forced-aligner-0.6b-q4-onnx	Missing	Qwen3 Forced Aligner 0.6B (q4, word-level alignment)
+ResembleAI/chatterbox-turbo-ONNX	Missing	chatterbox-turbo-onnx
+Rikorose/DeepFilterNet3	Missing	deepfilternet3
+tonythethompson/CosyVoice-300M-ONNX	Missing	cosyvoice-300m
+tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx	Missing	Nemotron 3.5 ASR 0.6B (Quality)
+tonythethompson/parakeet-tdt-0.6b-v3-onnx	Missing	Parakeet TDT 0.6B v3 (European)
+tonythethompson/Qwen2.5-1.5B-Instruct	Missing	qwen2.5-1.5b-instruct
+tonythethompson/qwen3-asr-0.6b-onnx	Missing	Qwen3 ASR 0.6B (Balanced)
+tonythethompson/qwen3-asr-1.7b-onnx	Missing	Qwen3 ASR 1.7B (Quality)
+tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX	Missing	Qwen3-TTS 0.6B Base
+tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX	Missing	Qwen3-TTS 0.6B CustomVoice
+tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX	Missing	Qwen3-TTS 1.7B Base
+tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX	Missing	Qwen3-TTS 1.7B CustomVoice
+tonythethompson/sam-audio-small-onnx	Missing	SAM-Audio small (ONNX)
+tonythethompson/sam-audio-small-tv-onnx	Missing	SAM-Audio Small TV
+tonythethompson/sepformer-whamr16k-onnx	Missing	sepformer
+wav2vec2-lv60-espeak-cv-ft-onnx	Missing	wav2vec2 LV-60 + eSpeak (CTC forced alignment)
+Xenova/opus-mt-es-de	Missing	opus-es-de
+Xenova/opus-mt-es-fr	Missing	opus-es-fr
+Xenova/opus-mt-es-it	Missing	opus-es-it
+Xenova/whisper-large-v3	Missing	whisper-large-v3
+Xenova/whisper-medium	Missing	whisper-medium
+{"errorCode":"invalidArgument","message":"Option \u0027--media\u0027 is required. Run this command in an interactive terminal for guided setup, or pass --media explicitly.","parameter":"--media"}
+{"errorCode":"invalidArgument","message":"Option \u0027--target-language\u0027 is required. Run this command in an interactive terminal for guided setup, or pass --target-language explicitly.","parameter":"--target-language"}
+{"errorCode":"mediaNotFound","message":"Media file not found: <temp>/nonexistent-abadf403a4c8487e842143b04ee435a4.mp4","parameter":"--media"}
+{"errorCode":"invalidArgument","message":"Unknown stage \u0027transcription\u0027.","parameter":"--only"}
+{"errorCode":"invalidArgument","message":"Option \u0027--media\u0027 is required. Run this command in an interactive terminal for guided setup, or pass --media explicitly.","parameter":"--media"}
+{"errorCode":"invalidArgument","message":"Option \u0027--target-language\u0027 is required. Run this command in an interactive terminal for guided setup, or pass --target-language explicitly.","parameter":"--target-language"}
+{"errorCode":"projectNotFound","message":"Project directory not found: <temp>/nonexistent-project-de70c1245f39475ca83c9c0401eeb7be","parameter":"--project"}
+Argument 'invalid-stage' not recognized. Must be one of:
+	'separation'
+	'vad'
+	'asr'
+	'diarization'
+	'translation'
+	'tts'
+	'lip-sync'
+	'export'
+	'lip-synthesis'
+
+Description:
+  Execute a single named pipeline stage against an existing project.
+  
+  Examples:
+    trackdub run-stage --project ./sample.trackdub --stage vad
+    trackdub run-stage --project ./sample.trackdub --stage translation --model translation:madlad400
+
+Usage:
+  Trackdub.Sdk.Tests run-stage [options]
+
+Options:
+  --project <project> (REQUIRED)                                                                                                                                                         Path to an existing .trackdub project directory
+  --stage <asr|diarization|export|lip-sync|lip-synthesis|separation|translation|tts|vad> (REQUIRED)                                                                                      Canonical stage name to execute (e.g., vad, asr, translation, tts, export)
+  --model <model>                                                                                                                                                                        Model alias override for the target stage
+  -?, -h, --help                                                                                                                                                                         Show help and usage information
+  --model-directory <model-directory>                                                                                                                                                    Path to the model directory containing downloaded models
+  --verbose                                                                                                                                                                              Enable verbose logging to stderr
+  --progress <json|text>                                                                                                                                                                 Progress output format (json or text). Text uses live Spectre progress bars when stderr is an interactive terminal. [default: text]
+  --skip-preflight                                                                                                                                                                       Skip pre-flight model and runtime validation
+  --execution-provider <amdgpu|auto|coreml|cpu|cuda|directml|dml|dnnl|migraphx|onednn|onnxruntime-dnnl|openvino|openvino-catalog|qnn|rocm|tensorrt|tensorrt-rtx|trt-rtx|vitisai|vulkan>  Preferred ONNX Runtime execution provider (auto, cpu, directml, trt-rtx, openvino, coreml, cuda, tensorrt, migraphx, qnn, openvino-catalog, vitisai, dnnl, amdgpu, vulkan). Soft prefer: the planner tries this EP first, then falls through when the engine family forbids it or smoke fails. TensorRT RTX session-init fallback applies only to supported TensorRT RTX failures. Auto lets the runtime planner choose. On Windows, use trt-rtx for NVIDIA TensorRT RTX (cuda selects native CUDA for models supported by the inference worker). Pass --require-execution-provider to hard-pin instead of soft-prefer. [default: auto]
+  --require-execution-provider                                                                                                                                                           Require the --execution-provider Kind pin when the stage allow-list includes it. Without this flag, Kind pins are soft preferences and may fall through to DirectML/CPU; TensorRT RTX session-init fallback applies only to supported TensorRT RTX failures.
+  --prefer-gpu                                                                                                                                                                           Prefer GPU inference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → amdgpu, Intel → openvino-catalog), then DirectML, then CPU. GPU vendor detection is Windows-only; on Linux pin the provider with --execution-provider. Soft preference — stages may still fall through when the engine family forbids the EP or GPU is unavailable. Explicit --execution-provider wins over this flag.
+  --require-gpu                                                                                                                                                                          Same resolution as --prefer-gpu (vendor EP first, then DirectML) but hard-requires the preferred EP when a stage allows it. Conflict: cannot combine with --execution-provider cpu.
+  --device-policy <default-render|explicit|max-efficiency|max-performance|min-overall-power|min-power|prefer-npu>                                                                        Windows ML catalog device policy (advanced, Windows-only): explicit, max-performance, prefer-npu, max-efficiency, min-overall-power, default-render, min-power. Explicit keeps Trackdub's own catalog device selection; other values delegate device choice to ONNX Runtime's SetEpSelectionPolicy. Applies to WinML catalog EPs (amdgpu, migraphx, qnn, vitisai, openvino-catalog). Ignored for cpu, directml, trt-rtx, cuda, tensorrt. When omitted, uses the host settings.json windowsMlExecutionDevicePolicy value. [default: explicit]
+
+{"errorCode":"modelNotAvailable","message":"Model \u0027definitely-not-a-trackdub-model-id\u0027 not found in manifest."}
+{"status":"fail","checks":[{"id":"model-cache-writable","status":"pass","message":"Model cache directory is writable: <temp>/TrackdubTests\\<run>\\models"},{"id":"hf-download-acceleration","status":"pass","message":"Hugging Face downloads use parallel HTTP (8 connections); disable_xet=on; hf CLI=auto (available); cli_hf_transfer=off.","remediation":"Optional speedups: Trackdub parallel HTTP is on by default (TRACKDUB_HF_PARALLEL_DOWNLOADS). For native CLI hf_transfer only, set TRACKDUB_HF_CLI_TRANSFER=1 (requires pip install hf_transfer). Set HF_HUB_DISABLE_XET=1 / TRACKDUB_HF_DISABLE_XET=1 to disable Xet. Install the hf CLI for TRACKDUB_HF_USE_CLI=auto."},{"id":"bundled-manifest","status":"pass","message":"Bundled manifest loaded 51 model entries."},{"id":"ffmpeg-tools","status":"pass","message":"ffmpeg and ffprobe are available (<path>/ffmpeg\\bin\\ffmpeg.exe; <path>/ffmpeg\\bin\\ffprobe.exe)."},{"id":"espeak-ng","status":"pass","message":"eSpeak-NG is available (<path>/Program Files\\eSpeak NG\\espeak-ng.exe)."},{"id":"log-path","status":"pass","message":"Log file path is available: <temp>/TrackdubTests\\<run>\\models\\trackdub.log"},{"id":"accelerator-vram-budget","status":"pass","message":"Session VRAM admission budget is 8957 MB (source: detected VRAM; detected GPU VRAM 11943 MB)."},{"id":"engine-cache","status":"warn","message":"Engine cache contains 103 file(s) (~164.2 MiB) at <path>/Trackdub\\EngineCache.","remediation":"After GPU/driver changes or TRT RTX EP bumps: trackdub cache clear engines, then trackdub cache warm"},{"id":"engine-capture","status":"pass","message":"No model large enough to benefit from an EP-context engine artifact."},{"id":"playback-natives","status":"warn","message":"No bundled libmpv found under <repo>/tests\\Trackdub.Sdk.Tests\\bin\\Release\\net11.0\\native\\win-x64. CLI pipeline runs do not require playback natives; Avalonia preview/export playback may fall back to bootstrap or LibVLC.","remediation":"For desktop preview, run tools/dev fetch scripts or publish with native/{rid}/ assets."},{"id":"windows-ml","status":"warn","message":"Windows ML EP registration is an app-shell/inference concern. CLI doctor does not execute ONNX smoke tests here.","remediation":"Run trackdub check --json for model/runtime readiness. Set the policy via --device-policy on the CLI (headless) or Avalonia Advanced settings (app)."},{"id":"tensorrt-rtx-plugin","status":"pass","message":"TensorRT RTX EP ABI plugin ready (Windows (EP ABI plugin); ORT provider listed=True)."},{"id":"execution-provider-migraphx","status":"pass","message":"migraphx: MIGraphX is supported on Windows (WinML catalog) and Linux (LinML catalog plugin EP) only."},{"id":"execution-provider-qnn","status":"pass","message":"qnn: QNN catalog EP is supported on Windows only."},{"id":"execution-provider-vitisai","status":"pass","message":"vitisai: Vitis AI catalog EP is supported on Windows only."},{"id":"execution-provider-openvino-catalog","status":"pass","message":"openvino-catalog: OpenVINO catalog EP is supported on Windows (Windows ML) and Linux (LinML) only."},{"id":"pipeline-readiness","status":"fail","message":"Blocking readiness states detected: vad:DownloadRequired, asr:DownloadRequired, diarization:DownloadRequired, tts:DownloadRequired","remediation":"Run trackdub models bundle-needed and trackdub models download \u003Cmodel-id\u003E for missing commercial models."}]}
+{"ready":false,"stages":[{"stage":"separation","ready":true,"readinessState":"skippableOptional","detail":"Separation is optional and currently disabled"},{"stage":"vad","ready":false,"readinessState":"downloadRequired","detail":"Model \u0027onnx-community/silero-vad\u0027 needs to be downloaded","modelId":"onnx-community/silero-vad","modelAlias":"silero-vad","resolveAction":"bundle-needed"},{"stage":"asr","ready":false,"readinessState":"downloadRequired","detail":"Model \u0027tonythethompson/parakeet-tdt-0.6b-v3-onnx\u0027 needs to be downloaded","modelId":"tonythethompson/parakeet-tdt-0.6b-v3-onnx","modelAlias":"parakeet-tdt-0.6b-v3","resolveAction":"bundle-needed"},{"stage":"diarization","ready":false,"readinessState":"downloadRequired","detail":"Model \u0027cgus/diar_streaming_sortformer_4spk-v2.1-onnx\u0027 needs to be downloaded","modelId":"cgus/diar_streaming_sortformer_4spk-v2.1-onnx","modelAlias":"diar-streaming-sortformer-4spk-v2.1","resolveAction":"bundle-needed"},{"stage":"translation","ready":true,"readinessState":"pendingTranslationResolution","detail":"Translation model selection and provisioning will be checked after source language resolution."},{"stage":"tts","ready":false,"readinessState":"downloadRequired","detail":"Model \u0027onnx-community/Kokoro-82M-v1.0-ONNX\u0027 needs to be downloaded","modelId":"onnx-community/Kokoro-82M-v1.0-ONNX","modelAlias":"kokoro-onnx","resolveAction":"bundle-needed"}]}
+{"errorCode":"projectNotFound","message":"Project directory not found: <temp>/missing-project-08280ec46f5a473abc6904737dc042f7","parameter":"--project"}
+{"errorCode":"projectNotFound","message":"Project directory not found: <temp>/missing-project-9b7e1c7babe444d1ac9f6a4ab62a98a3","parameter":"--project"}
+{"ready":false,"models":[{"stage":"vad","readinessState":"downloadRequired","modelId":"onnx-community/silero-vad","modelAlias":"silero-vad","detail":"Model \u0027onnx-community/silero-vad\u0027 needs to be downloaded","inventoryState":"missing","downloadCommand":"trackdub models download onnx-community/silero-vad"},{"stage":"asr","readinessState":"downloadRequired","modelId":"tonythethompson/parakeet-tdt-0.6b-v3-onnx","modelAlias":"parakeet-tdt-0.6b-v3","detail":"Model \u0027tonythethompson/parakeet-tdt-0.6b-v3-onnx\u0027 needs to be downloaded","inventoryState":"missing","downloadCommand":"trackdub models download tonythethompson/parakeet-tdt-0.6b-v3-onnx"},{"stage":"diarization","readinessState":"downloadRequired","modelId":"cgus/diar_streaming_sortformer_4spk-v2.1-onnx","modelAlias":"diar-streaming-sortformer-4spk-v2.1","detail":"Model \u0027cgus/diar_streaming_sortformer_4spk-v2.1-onnx\u0027 needs to be downloaded","inventoryState":"missing","downloadCommand":"trackdub models download cgus/diar_streaming_sortformer_4spk-v2.1-onnx"},{"stage":"tts","readinessState":"downloadRequired","modelId":"onnx-community/Kokoro-82M-v1.0-ONNX","modelAlias":"kokoro-onnx","detail":"Model \u0027onnx-community/Kokoro-82M-v1.0-ONNX\u0027 needs to be downloaded","inventoryState":"missing","downloadCommand":"trackdub models download onnx-community/Kokoro-82M-v1.0-ONNX"}]}
+{"errorCode":"projectNotFound","message":"Project directory not found: <temp>/nonexistent-project-9c1c2c8e9bfb400e9ed62f67d84d0c1e","parameter":"--project"}
+<repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64) passed [+623/x0/?10] (1m 27s 071ms)
+Running tests from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.HeadlessPipelineSmokeTests.FullPipelineWithLipSync_ProducesLipSyncedExport
+  Smoke media not found. Place 'smoke.mp4' at: <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Fixtures
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.HeadlessPipelineSmokeTests.FullPipeline_ProducesExportAndPassesRoundTripVerification
+  Smoke media not found. Place 'smoke.mp4' at: <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Fixtures
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+Downloading mediapipe blazeface full-range (face detection) model...
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_SamePhysicalDirectory_ViaSymlinkedAncestor_ThrowsProjectLockedException
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Dispose_ReleaseViaRealPath_AllowsAcquireViaSymlink
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_CorruptLockFileHeldByAnotherHandle_FailsClosed
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.FileSystemIsCaseInsensitive_CaseVariantSibling_ReportsCaseSensitive
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_DirectoryWithTrailingSeparator_LocksTheProjectDirectory
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_EmptyLockFileHeldByAnotherHandle_FailsClosed
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_UnreadableLockFile_ReportsPermissionFailureWithoutDeleting
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+skipped Trackdub.Sdk.Tests.ProjectLockTests.Acquire_SamePhysicalDirectory_ViaSymlink_ThrowsProjectLockedException
+  Unix-only test: the reproduction depends on Unix file, permission and symlink semantics.
+  from <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64)
+{"errorCode":"invalidArgument","message":"Requested lip stage precedes --from-stage.","parameter":"--from-stage"}
+{"errorCode":"invalidArgument","message":"--lip-sync and --repair-lips cannot be combined with --only; list the desired stages with --only.","parameter":"--only"}
+{"errorCode":"invalidArgument","message":"Unknown device policy: \u0027unknown-policy\u0027. Expected one of: explicit, max-performance, prefer-npu, max-efficiency, min-overall-power, default-render, min-power.","parameter":"--device-policy"}
+{"errorCode":"invalidArgument","message":"Execution provider \u0027tensorrt\u0027 is available on Linux. Use --execution-provider trt-rtx for TensorRT RTX on Windows.","parameter":"--execution-provider"}
+Warning: execution provider 'coreml' cannot run in this build. DirectML and Windows ML catalog providers require the net11.0-windows10.0.19041.0 target; this build supports trt-rtx and cpu.
+{"errorCode":"invalidArgument","message":"--require-execution-provider needs a non-auto --execution-provider Kind pin.","parameter":"--require-execution-provider"}
+{"errorCode":"invalidArgument","message":"Unknown execution provider: \u0027unknown-provider\u0027. Expected one of: auto, cpu, directml, trt-rtx, openvino, coreml, cuda, tensorrt, migraphx, qnn, openvino-catalog, vitisai, dnnl, amdgpu, vulkan.","parameter":"--execution-provider"}
+{"errorCode":"invalidArgument","message":"Model name \u0027encoder\u0027 is used more than once; give each model a distinct name=path.","parameter":"--model"}
+{"errorCode":"invalidArgument","message":"Model file not found: <temp>/TrackdubTests\\<run>\\absent.onnx","parameter":"--model"}
+{"errorCode":"invalidArgument","message":"Warmup inputs name \u0027c\u0027 matches no --model.","parameter":"--warmup-inputs"}
+{"errorCode":"invalidArgument","message":"The TUI requires an interactive terminal (stdin and stderr must not be redirected).","parameter":"ui"}
+SKIP asr-whisper-tiny: Model alias 'openai/whisper-tiny' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-base: Model alias 'openai/whisper-base' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-large-v3: Model alias 'openai/whisper-large-v3' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-tiny-onnx: Model alias 'onnx-community/whisper-tiny' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-base-onnx: Model alias 'onnx-community/whisper-base' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-small-onnx: Model alias 'onnx-community/whisper-small' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-medium-onnx: Model alias 'Xenova/whisper-medium' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-whisper-large-v3-onnx: Model alias 'Xenova/whisper-large-v3' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-nemotron-0.6b: Model alias 'tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP asr-parakeet-tdt-0.6b-v3: Model alias 'tonythethompson/parakeet-tdt-0.6b-v3-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP text-refinement-qwen: Model alias 'tonythethompson/Qwen2.5-1.5B-Instruct' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-madlad-trt-fp16: Model alias 'google/madlad400-3b-mt' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-es: Model alias 'onnx-community/opus-mt-en-es' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-es-en: Model alias 'onnx-community/opus-mt-es-en' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-fr: Model alias 'onnx-community/opus-mt-en-fr' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-de: Model alias 'onnx-community/opus-mt-en-de' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-it: Model alias 'onnx-community/opus-mt-en-it' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-en-romance: Model alias 'onnx-community/opus-mt-en-ROMANCE' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-es-fr: Model alias 'Xenova/opus-mt-es-fr' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-es-de: Model alias 'Xenova/opus-mt-es-de' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP translation-opus-es-it: Model alias 'Xenova/opus-mt-es-it' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-chatterbox-onnx: Model alias 'onnx-community/chatterbox-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-chatterbox-multilingual: Model alias 'onnx-community/chatterbox-multilingual-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-cosyvoice: Model alias 'tonythethompson/CosyVoice-300M-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-qwen-0.6b-custom: Model alias 'tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-qwen-1.7b-custom: Model alias 'tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-qwen-0.6b-base: Model alias 'tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP tts-qwen-1.7b-base: Model alias 'tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP separation-spleeter: Model alias 'csukuangfj/sherpa-onnx-spleeter-2stems' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP enhancement-deepfilternet3: Model alias 'Rikorose/DeepFilterNet3' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP vad-silero: Model alias 'onnx-community/silero-vad' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP overlap-sepformer: Model alias 'tonythethompson/sepformer-whamr16k-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP align-wav2vec2: Model alias 'wav2vec2-lv60-espeak-cv-ft-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP align-qwen: Model alias 'qwen3-forced-aligner-0.6b-q4-onnx' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+SKIP lip-latentsync: Model alias 'ByteDance/LatentSync-1.6' is declared in the bundled manifest, but no ONNX entry point exists on disk.
+TRT RTX smoke summary: passed=0, failed=0, skipped=35.
+No TRT RTX smoke targets were cached locally. Download starter-pack models first.
+Argument 'fish' not recognized. Must be one of:
+	'bash'
+	'zsh'
+	'pwsh'
+
+Description:
+  Print a shell completion script for bash, zsh, or pwsh.
+  
+  Examples:
+    eval "$(trackdub completion bash)"
+    trackdub completion zsh >> ~/.zshrc
+    trackdub completion pwsh | Out-String | Invoke-Expression
+
+Usage:
+  Trackdub.Sdk.Tests completion <shell> [options]
+
+Arguments:
+  <bash|pwsh|zsh>  Target shell (bash, zsh, or pwsh)
+
+Options:
+  --executable-name <executable-name>                                                                                                                                                    Command name to register in the shell script (defaults to the current executable name) [default: Trackdub.Sdk.Tests]
+  -?, -h, --help                                                                                                                                                                         Show help and usage information
+  --model-directory <model-directory>                                                                                                                                                    Path to the model directory containing downloaded models
+  --verbose                                                                                                                                                                              Enable verbose logging to stderr
+  --progress <json|text>                                                                                                                                                                 Progress output format (json or text). Text uses live Spectre progress bars when stderr is an interactive terminal. [default: text]
+  --skip-preflight                                                                                                                                                                       Skip pre-flight model and runtime validation
+  --execution-provider <amdgpu|auto|coreml|cpu|cuda|directml|dml|dnnl|migraphx|onednn|onnxruntime-dnnl|openvino|openvino-catalog|qnn|rocm|tensorrt|tensorrt-rtx|trt-rtx|vitisai|vulkan>  Preferred ONNX Runtime execution provider (auto, cpu, directml, trt-rtx, openvino, coreml, cuda, tensorrt, migraphx, qnn, openvino-catalog, vitisai, dnnl, amdgpu, vulkan). Soft prefer: the planner tries this EP first, then falls through when the engine family forbids it or smoke fails. TensorRT RTX session-init fallback applies only to supported TensorRT RTX failures. Auto lets the runtime planner choose. On Windows, use trt-rtx for NVIDIA TensorRT RTX (cuda selects native CUDA for models supported by the inference worker). Pass --require-execution-provider to hard-pin instead of soft-prefer. [default: auto]
+  --require-execution-provider                                                                                                                                                           Require the --execution-provider Kind pin when the stage allow-list includes it. Without this flag, Kind pins are soft preferences and may fall through to DirectML/CPU; TensorRT RTX session-init fallback applies only to supported TensorRT RTX failures.
+  --prefer-gpu                                                                                                                                                                           Prefer GPU inference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → amdgpu, Intel → openvino-catalog), then DirectML, then CPU. GPU vendor detection is Windows-only; on Linux pin the provider with --execution-provider. Soft preference — stages may still fall through when the engine family forbids the EP or GPU is unavailable. Explicit --execution-provider wins over this flag.
+  --require-gpu                                                                                                                                                                          Same resolution as --prefer-gpu (vendor EP first, then DirectML) but hard-requires the preferred EP when a stage allows it. Conflict: cannot combine with --execution-provider cpu.
+  --device-policy <default-render|explicit|max-efficiency|max-performance|min-overall-power|min-power|prefer-npu>                                                                        Windows ML catalog device policy (advanced, Windows-only): explicit, max-performance, prefer-npu, max-efficiency, min-overall-power, default-render, min-power. Explicit keeps Trackdub's own catalog device selection; other values delegate device choice to ONNX Runtime's SetEpSelectionPolicy. Applies to WinML catalog EPs (amdgpu, migraphx, qnn, vitisai, openvino-catalog). Ignored for cpu, directml, trt-rtx, cuda, tensorrt. When omitted, uses the host settings.json windowsMlExecutionDevicePolicy value. [default: explicit]
+
+{"errorCode":"projectLocked","message":"A run is already in progress for this project in this app. Wait for it to finish, then try again."}
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+{"errorCode":"projectNotFound","message":"Project directory not found: <temp>/nonexistent-project-cd81b86f7c8340778211ecdc494b2829","parameter":"--project"}
+{"errorCode":"projectNotFound","message":"Project directory not found: <temp>/missing-project-7267b3c452004adc981d0a9f5a3f05a0","parameter":"--project"}
+{"errorCode":"invalidArgument","message":"Unknown stage \u0027transcription\u0027.","parameter":"--only"}
+{"status":"fail","checks":[{"id":"model-cache-writable","status":"pass","message":"Model cache directory is writable: <temp>/TrackdubTests\\<run>\\models"},{"id":"hf-download-acceleration","status":"pass","message":"Hugging Face downloads use parallel HTTP (8 connections); disable_xet=on; hf CLI=auto (available); cli_hf_transfer=off.","remediation":"Optional speedups: Trackdub parallel HTTP is on by default (TRACKDUB_HF_PARALLEL_DOWNLOADS). For native CLI hf_transfer only, set TRACKDUB_HF_CLI_TRANSFER=1 (requires pip install hf_transfer). Set HF_HUB_DISABLE_XET=1 / TRACKDUB_HF_DISABLE_XET=1 to disable Xet. Install the hf CLI for TRACKDUB_HF_USE_CLI=auto."},{"id":"bundled-manifest","status":"pass","message":"Bundled manifest loaded 51 model entries."},{"id":"ffmpeg-tools","status":"pass","message":"ffmpeg and ffprobe are available (<path>/ffmpeg\\bin\\ffmpeg.exe; <path>/ffmpeg\\bin\\ffprobe.exe)."},{"id":"espeak-ng","status":"pass","message":"eSpeak-NG is available (<path>/Program Files\\eSpeak NG\\espeak-ng.exe)."},{"id":"log-path","status":"pass","message":"Log file path is available: <temp>/TrackdubTests\\<run>\\models\\trackdub.log"},{"id":"accelerator-vram-budget","status":"pass","message":"Session VRAM admission budget is 8957 MB (source: detected VRAM; detected GPU VRAM 11943 MB)."},{"id":"engine-cache","status":"warn","message":"Engine cache contains 103 file(s) (~164.2 MiB) at <path>/Trackdub\\EngineCache.","remediation":"After GPU/driver changes or TRT RTX EP bumps: trackdub cache clear engines, then trackdub cache warm"},{"id":"engine-capture","status":"pass","message":"No model large enough to benefit from an EP-context engine artifact."},{"id":"playback-natives","status":"warn","message":"No bundled libmpv found under <repo>/tests\\Trackdub.Sdk.Tests\\bin\\Release\\net11.0-windows10.0.19041.0\\native\\win-x64. CLI pipeline runs do not require playback natives; Avalonia preview/export playback may fall back to bootstrap or LibVLC.","remediation":"For desktop preview, run tools/dev fetch scripts or publish with native/{rid}/ assets."},{"id":"windows-ml","status":"warn","message":"Windows ML EP registration is an app-shell/inference concern. CLI doctor does not execute ONNX smoke tests here.","remediation":"Run trackdub check --json for model/runtime readiness. Set the policy via --device-policy on the CLI (headless) or Avalonia Advanced settings (app)."},{"id":"tensorrt-rtx-plugin","status":"pass","message":"TensorRT RTX EP ABI plugin ready (Windows (EP ABI plugin); ORT provider listed=True)."},{"id":"execution-provider-migraphx","status":"warn","message":"migraphx: No AMD discrete GPU detected for MIGraphX.","remediation":"Install the Windows ML MIGraphX catalog package, or ROCm with MIGraphX 2.17\u002B on Linux."},{"id":"execution-provider-qnn","status":"warn","message":"qnn: Requires Snapdragon X Elite/Plus with Hexagon NPU driver \u2265 30.0.140.0.","remediation":"Install the Windows ML qnn catalog EP and accept the vendor license in settings. Pin with --execution-provider qnn."},{"id":"execution-provider-vitisai","status":"warn","message":"vitisai: Requires AMD Ryzen AI (XDNA) NPU with Adrenalin driver 25.6.3\u201325.9.1.","remediation":"Install the Windows ML vitisai catalog EP and accept the vendor license in settings. Pin with --execution-provider vitisai."},{"id":"execution-provider-openvino-catalog","status":"warn","message":"openvino-catalog: Requires Intel Tiger Lake (11th Gen) CPU\u002B, Alder Lake (12th Gen) GPU\u002B, or Arrow Lake (15th Gen) NPU per Windows ML catalog.","remediation":"Install the Windows ML openvino-catalog catalog EP and accept the vendor license in settings. Pin with --execution-provider openvino-catalog."},{"id":"pipeline-readiness","status":"fail","message":"Blocking readiness states detected: vad:DownloadRequired, asr:DownloadRequired, diarization:DownloadRequired, tts:DownloadRequired","remediation":"Run trackdub models bundle-needed and trackdub models download \u003Cmodel-id\u003E for missing commercial models."}]}
+{"ready":false,"stages":[{"stage":"separation","ready":true,"readinessState":"skippableOptional","detail":"Separation is optional and currently disabled"},{"stage":"vad","ready":false,"readinessState":"downloadRequired","detail":"Model \u0027onnx-community/silero-vad\u0027 needs to be downloaded","modelId":"onnx-community/silero-vad","modelAlias":"silero-vad","resolveAction":"bundle-needed"},{"stage":"asr","ready":false,"readinessState":"downloadRequired","detail":"Model \u0027tonythethompson/parakeet-tdt-0.6b-v3-onnx\u0027 needs to be downloaded","modelId":"tonythethompson/parakeet-tdt-0.6b-v3-onnx","modelAlias":"parakeet-tdt-0.6b-v3","resolveAction":"bundle-needed"},{"stage":"diarization","ready":false,"readinessState":"downloadRequired","detail":"Model \u0027cgus/diar_streaming_sortformer_4spk-v2.1-onnx\u0027 needs to be downloaded","modelId":"cgus/diar_streaming_sortformer_4spk-v2.1-onnx","modelAlias":"diar-streaming-sortformer-4spk-v2.1","resolveAction":"bundle-needed"},{"stage":"translation","ready":true,"readinessState":"pendingTranslationResolution","detail":"Translation model selection and provisioning will be checked after source language resolution."},{"stage":"tts","ready":false,"readinessState":"downloadRequired","detail":"Model \u0027onnx-community/Kokoro-82M-v1.0-ONNX\u0027 needs to be downloaded","modelId":"onnx-community/Kokoro-82M-v1.0-ONNX","modelAlias":"kokoro-onnx","resolveAction":"bundle-needed"}]}
+{"status":"fail","checks":[{"id":"model-cache-writable","status":"pass","message":"Model cache directory is writable: <temp>/TrackdubTests\\<run>\\models"},{"id":"hf-download-acceleration","status":"pass","message":"Hugging Face downloads use parallel HTTP (8 connections); disable_xet=on; hf CLI=auto (available); cli_hf_transfer=off.","remediation":"Optional speedups: Trackdub parallel HTTP is on by default (TRACKDUB_HF_PARALLEL_DOWNLOADS). For native CLI hf_transfer only, set TRACKDUB_HF_CLI_TRANSFER=1 (requires pip install hf_transfer). Set HF_HUB_DISABLE_XET=1 / TRACKDUB_HF_DISABLE_XET=1 to disable Xet. Install the hf CLI for TRACKDUB_HF_USE_CLI=auto."},{"id":"bundled-manifest","status":"pass","message":"Bundled manifest loaded 51 model entries."},{"id":"ffmpeg-tools","status":"pass","message":"ffmpeg and ffprobe are available (<path>/ffmpeg\\bin\\ffmpeg.exe; <path>/ffmpeg\\bin\\ffprobe.exe)."},{"id":"espeak-ng","status":"pass","message":"eSpeak-NG is available (<path>/Program Files\\eSpeak NG\\espeak-ng.exe)."},{"id":"log-path","status":"pass","message":"Log file path is available: <temp>/TrackdubTests\\<run>\\models\\trackdub.log"},{"id":"accelerator-vram-budget","status":"pass","message":"Session VRAM admission budget is 8957 MB (source: detected VRAM; detected GPU VRAM 11943 MB)."},{"id":"engine-cache","status":"warn","message":"Engine cache contains 103 file(s) (~164.2 MiB) at <path>/Trackdub\\EngineCache.","remediation":"After GPU/driver changes or TRT RTX EP bumps: trackdub cache clear engines, then trackdub cache warm"},{"id":"engine-capture","status":"pass","message":"No model large enough to benefit from an EP-context engine artifact."},{"id":"playback-natives","status":"warn","message":"No bundled libmpv found under <repo>/tests\\Trackdub.Sdk.Tests\\bin\\Release\\net11.0-windows10.0.19041.0\\native\\win-x64. CLI pipeline runs do not require playback natives; Avalonia preview/export playback may fall back to bootstrap or LibVLC.","remediation":"For desktop preview, run tools/dev fetch scripts or publish with native/{rid}/ assets."},{"id":"windows-ml","status":"warn","message":"Windows ML EP registration is an app-shell/inference concern. CLI doctor does not execute ONNX smoke tests here.","remediation":"Run trackdub check --json for model/runtime readiness. Set the policy via --device-policy on the CLI (headless) or Avalonia Advanced settings (app)."},{"id":"tensorrt-rtx-plugin","status":"pass","message":"TensorRT RTX EP ABI plugin ready (Windows (EP ABI plugin); ORT provider listed=True)."},{"id":"execution-provider-migraphx","status":"warn","message":"migraphx: No AMD discrete GPU detected for MIGraphX.","remediation":"Install the Windows ML MIGraphX catalog package, or ROCm with MIGraphX 2.17\u002B on Linux."},{"id":"execution-provider-qnn","status":"warn","message":"qnn: Requires Snapdragon X Elite/Plus with Hexagon NPU driver \u2265 30.0.140.0.","remediation":"Install the Windows ML qnn catalog EP and accept the vendor license in settings. Pin with --execution-provider qnn."},{"id":"execution-provider-vitisai","status":"warn","message":"vitisai: Requires AMD Ryzen AI (XDNA) NPU with Adrenalin driver 25.6.3\u201325.9.1.","remediation":"Install the Windows ML vitisai catalog EP and accept the vendor license in settings. Pin with --execution-provider vitisai."},{"id":"execution-provider-openvino-catalog","status":"warn","message":"openvino-catalog: Requires Intel Tiger Lake (11th Gen) CPU\u002B, Alder Lake (12th Gen) GPU\u002B, or Arrow Lake (15th Gen) NPU per Windows ML catalog.","remediation":"Install the Windows ML openvino-catalog catalog EP and accept the vendor license in settings. Pin with --execution-provider openvino-catalog."},{"id":"pipeline-readiness","status":"fail","message":"Blocking readiness states detected: vad:DownloadRequired, asr:DownloadRequired, diarization:DownloadRequired, tts:DownloadRequired","remediation":"Run trackdub models bundle-needed and trackdub models download \u003Cmodel-id\u003E for missing commercial models."}]}
+{"errorCode":"invalidArgument","message":"Option \u0027--media\u0027 is required. Run this command in an interactive terminal for guided setup, or pass --media explicitly.","parameter":"--media"}
+{"errorCode":"invalidArgument","message":"Option \u0027--target-language\u0027 is required. Run this command in an interactive terminal for guided setup, or pass --target-language explicitly.","parameter":"--target-language"}
+{"errorCode":"modelNotAvailable","message":"Model \u0027definitely-not-a-trackdub-model-id\u0027 not found in manifest."}
+{"ready":false,"models":[{"stage":"vad","readinessState":"downloadRequired","modelId":"onnx-community/silero-vad","modelAlias":"silero-vad","detail":"Model \u0027onnx-community/silero-vad\u0027 needs to be downloaded","inventoryState":"missing","downloadCommand":"trackdub models download onnx-community/silero-vad"},{"stage":"asr","readinessState":"downloadRequired","modelId":"tonythethompson/parakeet-tdt-0.6b-v3-onnx","modelAlias":"parakeet-tdt-0.6b-v3","detail":"Model \u0027tonythethompson/parakeet-tdt-0.6b-v3-onnx\u0027 needs to be downloaded","inventoryState":"missing","downloadCommand":"trackdub models download tonythethompson/parakeet-tdt-0.6b-v3-onnx"},{"stage":"diarization","readinessState":"downloadRequired","modelId":"cgus/diar_streaming_sortformer_4spk-v2.1-onnx","modelAlias":"diar-streaming-sortformer-4spk-v2.1","detail":"Model \u0027cgus/diar_streaming_sortformer_4spk-v2.1-onnx\u0027 needs to be downloaded","inventoryState":"missing","downloadCommand":"trackdub models download cgus/diar_streaming_sortformer_4spk-v2.1-onnx"},{"stage":"tts","readinessState":"downloadRequired","modelId":"onnx-community/Kokoro-82M-v1.0-ONNX","modelAlias":"kokoro-onnx","detail":"Model \u0027onnx-community/Kokoro-82M-v1.0-ONNX\u0027 needs to be downloaded","inventoryState":"missing","downloadCommand":"trackdub models download onnx-community/Kokoro-82M-v1.0-ONNX"}]}
+{"errorCode":"invalidArgument","message":"Option \u0027--media\u0027 is required. Run this command in an interactive terminal for guided setup, or pass --media explicitly.","parameter":"--media"}
+{"errorCode":"invalidArgument","message":"Option \u0027--target-language\u0027 is required. Run this command in an interactive terminal for guided setup, or pass --target-language explicitly.","parameter":"--target-language"}
+{"errorCode":"projectNotFound","message":"Project directory not found: <temp>/missing-project-5b77aef9a7354947b621102f39800c41","parameter":"--project"}
+{"errorCode":"projectNotFound","message":"Project directory not found: <temp>/nonexistent-project-a01ce9dd2f944a0eaa87ace20aa0ce98","parameter":"--project"}
+audio-cpp/SAM-Audio-GGUF	Missing	SAM-Audio small (Vulkan)
+ByteDance/LatentSync-1.6	Missing	LatentSync 1.6 (ONNX lip synthesis)
+cgus/diar_streaming_sortformer_4spk-v2.1-onnx	Missing	diar-streaming-sortformer-4spk-v2.1
+csukuangfj/sherpa-onnx-spleeter-2stems	Missing	spleeter
+google/madlad400-3b-mt	Missing	madlad400-mt
+MediaPipe/blaze-face-full-range	Missing	MediaPipe BlazeFace full-range (face detection)
+MediaPipe/face-landmarks-detector	Missing	MediaPipe Face Landmarker mesh (478 landmarks)
+microsoft/Phi-3.5-mini-instruct-onnx	Missing	phi-3.5-mini-genai
+microsoft/Phi-4-mini-instruct-onnx	Missing	phi-4-mini-genai
+microsoft/phi-4-onnx	Missing	phi-4-genai
+onnx-community/chatterbox-multilingual-ONNX	Missing	chatterbox-multilingual-onnx
+onnx-community/chatterbox-ONNX	Missing	chatterbox-onnx
+onnx-community/Kokoro-82M-v1.0-ONNX	Missing	kokoro-onnx
+onnx-community/opus-mt-en-de	Missing	opus-en-de
+onnx-community/opus-mt-en-es	Missing	opus-en-es
+onnx-community/opus-mt-en-fr	Missing	opus-en-fr
+onnx-community/opus-mt-en-it	Missing	opus-en-it
+onnx-community/opus-mt-en-ROMANCE	Missing	opus-en-pt
+onnx-community/opus-mt-es-en	Missing	opus-es-en
+onnx-community/silero-vad	Missing	silero-vad
+onnx-community/whisper-base	Missing	whisper-base
+onnx-community/whisper-small	Missing	whisper-small
+onnx-community/whisper-tiny	Missing	whisper-tiny
+openai/whisper-base	Missing	whisper-base-genai
+openai/whisper-large-v3	Missing	whisper-large-v3-genai
+openai/whisper-medium	Missing	whisper-medium-genai
+openai/whisper-small	Missing	whisper-small-genai
+openai/whisper-tiny	Missing	whisper-tiny-genai
+Qwen/Qwen3-4B	Missing	qwen3-4b-translation
+qwen3-forced-aligner-0.6b-q4-onnx	Missing	Qwen3 Forced Aligner 0.6B (q4, word-level alignment)
+ResembleAI/chatterbox-turbo-ONNX	Missing	chatterbox-turbo-onnx
+Rikorose/DeepFilterNet3	Missing	deepfilternet3
+tonythethompson/CosyVoice-300M-ONNX	Missing	cosyvoice-300m
+tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx	Missing	Nemotron 3.5 ASR 0.6B (Quality)
+tonythethompson/parakeet-tdt-0.6b-v3-onnx	Missing	Parakeet TDT 0.6B v3 (European)
+tonythethompson/Qwen2.5-1.5B-Instruct	Missing	qwen2.5-1.5b-instruct
+tonythethompson/qwen3-asr-0.6b-onnx	Missing	Qwen3 ASR 0.6B (Balanced)
+tonythethompson/qwen3-asr-1.7b-onnx	Missing	Qwen3 ASR 1.7B (Quality)
+tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX	Missing	Qwen3-TTS 0.6B Base
+tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX	Missing	Qwen3-TTS 0.6B CustomVoice
+tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX	Missing	Qwen3-TTS 1.7B Base
+tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX	Missing	Qwen3-TTS 1.7B CustomVoice
+tonythethompson/sam-audio-small-onnx	Missing	SAM-Audio small (ONNX)
+tonythethompson/sam-audio-small-tv-onnx	Missing	SAM-Audio Small TV
+tonythethompson/sepformer-whamr16k-onnx	Missing	sepformer
+wav2vec2-lv60-espeak-cv-ft-onnx	Missing	wav2vec2 LV-60 + eSpeak (CTC forced alignment)
+Xenova/opus-mt-es-de	Missing	opus-es-de
+Xenova/opus-mt-es-fr	Missing	opus-es-fr
+Xenova/opus-mt-es-it	Missing	opus-es-it
+Xenova/whisper-large-v3	Missing	whisper-large-v3
+Xenova/whisper-medium	Missing	whisper-medium
+Argument 'invalid-stage' not recognized. Must be one of:
+	'separation'
+	'vad'
+	'asr'
+	'diarization'
+	'translation'
+	'tts'
+	'lip-sync'
+	'export'
+	'lip-synthesis'
+
+Description:
+  Execute a single named pipeline stage against an existing project.
+  
+  Examples:
+    trackdub run-stage --project ./sample.trackdub --stage vad
+    trackdub run-stage --project ./sample.trackdub --stage translation --model translation:madlad400
+
+Usage:
+  Trackdub.Sdk.Tests run-stage [options]
+
+Options:
+  --project <project> (REQUIRED)                                                                                                                                                         Path to an existing .trackdub project directory
+  --stage <asr|diarization|export|lip-sync|lip-synthesis|separation|translation|tts|vad> (REQUIRED)                                                                                      Canonical stage name to execute (e.g., vad, asr, translation, tts, export)
+  --model <model>                                                                                                                                                                        Model alias override for the target stage
+  -?, -h, --help                                                                                                                                                                         Show help and usage information
+  --model-directory <model-directory>                                                                                                                                                    Path to the model directory containing downloaded models
+  --verbose                                                                                                                                                                              Enable verbose logging to stderr
+  --progress <json|text>                                                                                                                                                                 Progress output format (json or text). Text uses live Spectre progress bars when stderr is an interactive terminal. [default: text]
+  --skip-preflight                                                                                                                                                                       Skip pre-flight model and runtime validation
+  --execution-provider <amdgpu|auto|coreml|cpu|cuda|directml|dml|dnnl|migraphx|onednn|onnxruntime-dnnl|openvino|openvino-catalog|qnn|rocm|tensorrt|tensorrt-rtx|trt-rtx|vitisai|vulkan>  Preferred ONNX Runtime execution provider (auto, cpu, directml, trt-rtx, openvino, coreml, cuda, tensorrt, migraphx, qnn, openvino-catalog, vitisai, dnnl, amdgpu, vulkan). Soft prefer: the planner tries this EP first, then falls through when the engine family forbids it or smoke fails. TensorRT RTX session-init fallback applies only to supported TensorRT RTX failures. Auto lets the runtime planner choose. On Windows, use trt-rtx for NVIDIA TensorRT RTX (cuda selects native CUDA for models supported by the inference worker). Pass --require-execution-provider to hard-pin instead of soft-prefer. [default: auto]
+  --require-execution-provider                                                                                                                                                           Require the --execution-provider Kind pin when the stage allow-list includes it. Without this flag, Kind pins are soft preferences and may fall through to DirectML/CPU; TensorRT RTX session-init fallback applies only to supported TensorRT RTX failures.
+  --prefer-gpu                                                                                                                                                                           Prefer GPU inference: vendor EP first (Windows NVIDIA → trt-rtx, AMD → amdgpu, Intel → openvino-catalog), then DirectML, then CPU. GPU vendor detection is Windows-only; on Linux pin the provider with --execution-provider. Soft preference — stages may still fall through when the engine family forbids the EP or GPU is unavailable. Explicit --execution-provider wins over this flag.
+  --require-gpu                                                                                                                                                                          Same resolution as --prefer-gpu (vendor EP first, then DirectML) but hard-requires the preferred EP when a stage allows it. Conflict: cannot combine with --execution-provider cpu.
+  --device-policy <default-render|explicit|max-efficiency|max-performance|min-overall-power|min-power|prefer-npu>                                                                        Windows ML catalog device policy (advanced, Windows-only): explicit, max-performance, prefer-npu, max-efficiency, min-overall-power, default-render, min-power. Explicit keeps Trackdub's own catalog device selection; other values delegate device choice to ONNX Runtime's SetEpSelectionPolicy. Applies to WinML catalog EPs (amdgpu, migraphx, qnn, vitisai, openvino-catalog). Ignored for cpu, directml, trt-rtx, cuda, tensorrt. When omitted, uses the host settings.json windowsMlExecutionDevicePolicy value. [default: explicit]
+
+{"errorCode":"mediaNotFound","message":"Media file not found: <temp>/nonexistent-df20a07f7b034f7a96807b2af531fdec.mp4","parameter":"--media"}
+{"errorCode":"invalidArgument","message":"Invalid --variant format: \u0027:trt-fp16\u0027. Expected format: stage:variant (e.g., translation:trt-fp16)","parameter":"--variant"}
+{"errorCode":"invalidArgument","message":"Invalid --variant stage: \u0027nonsense\u0027. Expected one of: asr, audio-preparation, diarization, lip-sync, lip-synthesis, overlap-rescue, separation, speech-enhancement, text-refinement-asr, translation, tts, vad.","parameter":"--variant"}
+{"errorCode":"invalidArgument","message":"Invalid --variant stage: \u0027export\u0027. Expected one of: asr, audio-preparation, diarization, lip-sync, lip-synthesis, overlap-rescue, separation, speech-enhancement, text-refinement-asr, translation, tts, vad.","parameter":"--variant"}
+{"errorCode":"invalidArgument","message":"Invalid --variant format: \u0027translation:\u0027. Expected format: stage:variant (e.g., translation:trt-fp16)","parameter":"--variant"}
+{"errorCode":"invalidArgument","message":"Invalid --variant format: \u0027trt-fp16\u0027. Expected format: stage:variant (e.g., translation:trt-fp16)","parameter":"--variant"}
+[0;93m2026-12-26 01:24:25.9731613 [W:onnxruntime:, graph.cc:5618 onnxruntime::Graph::CleanUnusedInitializersAndNodeArgs] Removing initializer '/erb_conv0/0/Constant_8_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-26 01:24:25.9748271 [W:onnxruntime:, graph.cc:5618 onnxruntime::Graph::CleanUnusedInitializersAndNodeArgs] Removing initializer '/df_conv0/0/Constant_8_output_0'. It is not used by any node and should be removed from the model.[m
+[0;93m2026-12-26 01:24:26.1243134 [W:onnxruntime:, graph.cc:5618 onnxruntime::Graph::CleanUnusedInitializersAndNodeArgs] Removing initializer '/df_convp/df_convp.0/Constant_8_output_0'. It is not used by any node and should be removed from the model.[m
+<repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64) passed [+623/x0/?10] (2m 10s 882ms)
+Running tests from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.DeepFilterNet.DeepFilterNetEnhancementEngineTests.EnhanceAsync_LiveModel_ProducesEnhancedWav
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.LipSynthesisRealEngineIntegrationTests.HandleAsync_RealEngineAndFaceStack_ProducesLipSynthesisTakeOrHonestSkip
+  LatentSync ONNX bundle not present in model cache (<localappdata>/Trackdub\model-cache\ByteDance\LatentSync-1.6). Download via Model Manager or `trackdub models download latentsync`.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LinuxProcessGpuMemoryReaderTests.Native_source_reports_a_reason_when_the_nvidia_driver_is_absent
+  NVML is bound through libnvidia-ml.so on Linux only.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.LatentSyncOnnxLipSynthesisEngineIntegrationTests.SynthesizeTurnAsync_RealModel_ShortTurn_ReturnsSynthesizedOrHonestSkip
+  LatentSync ONNX bundle not present in model cache (<localappdata>/Trackdub\model-cache\ByteDance\LatentSync-1.6). Download via Model Manager or `trackdub models download latentsync`.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.LatentSyncOnnxLipSynthesisEngineIntegrationTests.IsAvailable_WhenModelsCached_ReturnsTrue
+  LatentSync ONNX bundle not present in model cache (<localappdata>/Trackdub\model-cache\ByteDance\LatentSync-1.6). Download via Model Manager or `trackdub models download latentsync`.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.ForcedAlignment.LipSyncRealAlignerIntegrationTests.HandleAsync_RealAlignerAndStretch_ProducesLipSyncTakeArtifact
+  wav2vec2 aligner model not present in model cache (<localappdata>/Trackdub\model-cache\wav2vec2-lv60-espeak-cv-ft-onnx). Need vocab.json plus onnx/model_int8.onnx or onnx/model_fp16.onnx.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.FaceAnalysisRealModelTests.FrontalFaceFixture_PassesEveryQualityGate
+  TRACKDUB_LIPSYNTH_VIDEO_FIXTURE is not set to a video file.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.NvidiaMaxineRealStageTests.HandleAsync_FrontalFaceFixture_SynthesizesWithMaxine
+  Maxine LipSync host was not found; set TRACKDUB_MAXINE_LIPSYNC_HOST.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Studio_voice_streamed_processing_matches_whole_buffer_across_six_second_frames
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Studio_voice_processes_real_audio_at_each_supported_rate
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Probe_succeeds_for_every_selectable_profile_and_rate
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Telephony_upscale_changes_the_sample_rate_when_models_are_present
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Streamed_processing_matches_whole_buffer_processing_across_chunk_boundaries
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Enhancement_service_runs_afx_end_to_end_on_a_wav_file
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Architecture_detector_finds_the_installed_nvidia_gpu
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Readiness_service_reports_ready_for_every_selectable_profile
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Probe_agrees_with_a_full_run_for_early_access_profiles
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Intensity_changes_the_output_for_every_profile_that_advertises_it
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Same_rate_effects_process_real_audio_at_every_supported_rate
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.Runtime.SamAudioVulkanDeviceRoutingTests.This_machine_gives_both_lists_the_same_identifier_for_each_gpu
+  Needs a GPU that both Vulkan and the device enumerator list.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.ResourceTelemetryRegistrationTests.Linux_reader_logs_through_the_registered_application_logger
+  Only the Linux reader reports through the application logger.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.ResourceTelemetryRegistrationTests.Headless_does_not_bind_an_unavailable_reader_where_the_platform_has_no_source
+  Windows binds whatever reader the host registered.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64) passed [+651/x0/?22] (8s 512ms)
+Running tests from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.HardwareProfiler.TranslationBenchmarkSmokeTests.RunBenchmarkSuiteAsync_RecordsCompletedTranslationScenario
+  Opus translation ONNX not on disk (encoder_model.onnx plus decoder_model.onnx or decoder_model_merged.onnx). Set TRACKDUB_OPUS_ONNX_PRESENT=1 when opus/helsinki ONNX is installed, or download models/opus/Helsinki-NLP-opus-mt-en-es.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.FaceAnalysisRealModelTests.FrontalFaceFixture_PassesEveryQualityGate
+  TRACKDUB_LIPSYNTH_VIDEO_FIXTURE is not set to a video file.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.DeepFilterNet.DeepFilterNetEnhancementEngineTests.EnhanceAsync_LiveModel_ProducesEnhancedWav
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.NvidiaMaxineRealStageTests.HandleAsync_FrontalFaceFixture_SynthesizesWithMaxine
+  Maxine LipSync host was not found; set TRACKDUB_MAXINE_LIPSYNC_HOST.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.ForcedAlignment.LipSyncRealAlignerIntegrationTests.HandleAsync_RealAlignerAndStretch_ProducesLipSyncTakeArtifact
+  wav2vec2 aligner model not present in model cache (<localappdata>/Trackdub\model-cache\wav2vec2-lv60-espeak-cv-ft-onnx). Need vocab.json plus onnx/model_int8.onnx or onnx/model_fp16.onnx.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.LatentSyncOnnxLipSynthesisEngineIntegrationTests.IsAvailable_WhenModelsCached_ReturnsTrue
+  LatentSync ONNX bundle not present in model cache (<localappdata>/Trackdub\model-cache\ByteDance\LatentSync-1.6). Download via Model Manager or `trackdub models download latentsync`.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.LatentSyncOnnxLipSynthesisEngineIntegrationTests.SynthesizeTurnAsync_RealModel_ShortTurn_ReturnsSynthesizedOrHonestSkip
+  LatentSync ONNX bundle not present in model cache (<localappdata>/Trackdub\model-cache\ByteDance\LatentSync-1.6). Download via Model Manager or `trackdub models download latentsync`.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LipSynthesis.LipSynthesisRealEngineIntegrationTests.HandleAsync_RealEngineAndFaceStack_ProducesLipSynthesisTakeOrHonestSkip
+  LatentSync ONNX bundle not present in model cache (<localappdata>/Trackdub\model-cache\ByteDance\LatentSync-1.6). Download via Model Manager or `trackdub models download latentsync`.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Same_rate_effects_process_real_audio_at_every_supported_rate
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Probe_succeeds_for_every_selectable_profile_and_rate
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Studio_voice_streamed_processing_matches_whole_buffer_across_six_second_frames
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Architecture_detector_finds_the_installed_nvidia_gpu
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Probe_agrees_with_a_full_run_for_early_access_profiles
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Telephony_upscale_changes_the_sample_rate_when_models_are_present
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Streamed_processing_matches_whole_buffer_processing_across_chunk_boundaries
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Intensity_changes_the_output_for_every_profile_that_advertises_it
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Readiness_service_reports_ready_for_every_selectable_profile
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Studio_voice_processes_real_audio_at_each_supported_rate
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.NvidiaAfxLiveRuntimeTests.Enhancement_service_runs_afx_end_to_end_on_a_wav_file
+  Set TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT to an installed NVIDIA AFX runtime (folder containing NVAudioEffects.dll) on a Windows NVIDIA RTX machine to run the live create/run proofs.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.LinuxProcessGpuMemoryReaderTests.Native_source_reports_a_reason_when_the_nvidia_driver_is_absent
+  NVML is bound through libnvidia-ml.so on Linux only.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.ResourceTelemetryRegistrationTests.Linux_reader_logs_through_the_registered_application_logger
+  Only the Linux reader reports through the application logger.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+skipped Trackdub.Composition.Tests.ResourceTelemetryRegistrationTests.Headless_does_not_bind_an_unavailable_reader_where_the_platform_has_no_source
+  Windows binds whatever reader the host registered.
+  from <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64) passed [+654/x0/?22] (9s 478ms)
+Running tests from <repo>/tests\Trackdub.Domain.Tests\bin\Release\net11.0\Trackdub.Domain.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Domain.Tests\bin\Release\net11.0\Trackdub.Domain.Tests.dll (net11.0|x64) passed [+175/x0/?0] (696ms)
+Running tests from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.QualityEvalRunnerTests.RunAsync_atomically_replaces_hard_link_outputs_without_changing_fixture_audio
+  Hard-link regression coverage currently uses the Linux libc link call.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+[0;93m2026-12-26 01:25:15.2379468 [W:onnxruntime:, tensorrt_rtx_execution_provider.cc:2016 trt_rtx_ep::TensorrtRtxExecutionProvider::CreateNodeComputeInfoFromGraph] [NvTensorRTRTX EP] No explicit optimization profile was specified. We will assume a single profile with fully dynamic range. This feature is experimental and may change in the future.If you plan to use this model as fixed shape we recommend using a free dimension override: https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html#freedimensionoverrides.[m
+<repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64) passed [+821/x0/?1] (1m 17s 663ms)
+Running tests from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.OnnxModelBenchmarkRunnerTests.RunAsync_RecordsWindowsMlBootstrapOutcomeForNonCpuProviders
+  Required bundled model not present at models\silero-vad/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.OnnxModelBenchmarkRunnerTests.RunAsync_ResolvesSingleOnnxFileFromOnnxSubdirectory
+  Required bundled model not present at models\silero-vad/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.OnnxModelBenchmarkRunnerTests.RunAsync_BuildsCompletedReportForOpusEncoderModel
+  Required bundled model not present at models\opus/Helsinki-NLP-opus-mt-en-es/encoder_model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.OnnxModelBenchmarkRunnerTests.RunAsync_BuildsCompletedReportForManifestScopedOpusModel
+  Required bundled model not present at models\opus/Helsinki-NLP-opus-mt-en-es/encoder_model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.OnnxModelBenchmarkRunnerTests.RunAsync_BuildsCompletedReportForManifestScopedSileroModel
+  Required bundled model not present at models\silero-vad/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.OnnxModelBenchmarkRunnerTests.RunAsync_UsesExplicitProviderRouting
+  Required bundled model not present at models\silero-vad/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.OnnxModelBenchmarkRunnerTests.RunAsync_BuildsPlannedReportForExistingModel
+  Required bundled model not present at models\silero-vad/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.OnnxModelBenchmarkRunnerTests.RunAsync_BuildsCompletedReportForWhisperEncoderModel
+  Required bundled model not present at models\whisper-tiny-onnx/onnx/encoder_model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.BenchmarkOptionsTests.ProgramRunAsync_PromptsForAmbiguousDirectoryAndStoresChoice
+  Required bundled model not present at models\silero-vad/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.BenchmarkOptionsTests.ProgramRunAsync_HonorsEmbeddedVariantReference
+  Required bundled model not present at models\silero-vad/onnx/model_q4.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.BenchmarkOptionsTests.ProgramRunAsync_AllVariantsWritesAggregateAndPerVariantReports
+  Required bundled model not present at models\silero-vad/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.BenchmarkOptionsTests.ProgramRunAsync_TrtRtxSmokeScope_WritesBatchReportPathInJsonMode
+  Required bundled model not present at models\sortformer/cgus-diar_streaming_sortformer_4spk-v2.1-onnx/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+skipped Trackdub.Benchmarks.Tests.QualityEvalRunnerTests.RunAsync_atomically_replaces_hard_link_outputs_without_changing_fixture_audio
+  Hard-link regression coverage currently uses the Linux libc link call.
+  from <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64) passed [+829/x0/?13] (1m 26s 461ms)
+Running tests from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioVulkanNativeTests.The_smoke_test_passes_on_the_gpu
+  Set TRACKDUB_AUDIOCPP_DIR to run this test on a Vulkan GPU.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioVulkanNativeTests.Speech_and_music_are_separated_on_the_gpu
+  Set TRACKDUB_AUDIOCPP_DIR to run this test on a Vulkan GPU.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.TensorRtRtxCudaRuntimeBootstrapTests.EnumerateChildDirectoriesSafe_SurvivesUnreadableRoot
+  Directory enumeration access could not be denied for the current platform or user.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioParityTests.Chunked_decoding_matches_the_full_decode_reference
+  Set TRACKDUB_SAM_AUDIO_ONNX_PATH and TRACKDUB_SAM_AUDIO_PARITY_PATH to run the SAM-Audio parity test.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioParityTests.Real_graphs_reproduce_the_python_onnx_reference
+  Set TRACKDUB_SAM_AUDIO_ONNX_PATH and TRACKDUB_SAM_AUDIO_PARITY_PATH to run the SAM-Audio parity test.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.ForcedAlignment.Wav2Vec2CtcForcedAlignerIntegrationTests.AlignAsync_RealModel_ShortWav_ReturnsNonEmptyPhonemes
+  Model files for 'wav2vec2-lv60-espeak-cv-ft-onnx' not present in model cache (<localappdata>/Trackdub\model-cache\wav2vec2-lv60-espeak-cv-ft-onnx). Need vocab.json plus onnx/model_int8.onnx or onnx/model_fp16.onnx.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.CoreMlReadinessProbeTests.ProbeAsync_OnMacOs_VerifiesNativeProviderAndCpuFallbackDisabledSmoke
+  Core ML readiness is macOS-only.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioTvConditioningTests.Exported_graphs_accept_track_and_optional_text_through_the_csharp_runner
+  Set TRACKDUB_SAM_AUDIO_TV_ONNX_PATH to run the real Small TV graphs.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.CoreMlPlacementVerificationTests.LiveAppleSilicon_SmokeVerifiesCoreMlPlacementAndRejectsZeroNodeFallback
+  Live Core ML placement verification requires Apple Silicon.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Failed_refresh_keeps_serving_from_the_healthy_worker_and_retains_no_handle
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Build_mismatch_on_first_start_still_marks_the_client_unusable
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Build_mismatch_on_refresh_rejects_the_candidate_without_marking_the_client_unusable
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Silent_refresh_candidate_does_not_delay_requests_to_the_healthy_worker
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Worker_whose_response_stream_closes_after_publication_is_restarted_by_the_next_call
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Worker_that_closes_stdout_immediately_fails_the_handshake_without_waiting_for_the_timeout
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Request_that_triggers_a_refresh_does_not_abort_it_and_the_replaced_worker_is_stopped_when_it_finishes
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Retry_delay_prevents_a_candidate_per_idle_request
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64) passed [+1130/x0/?17] (17s 845ms)
+Running tests from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioParityTests.Chunked_decoding_matches_the_full_decode_reference
+  Set TRACKDUB_SAM_AUDIO_ONNX_PATH and TRACKDUB_SAM_AUDIO_PARITY_PATH to run the SAM-Audio parity test.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioParityTests.Real_graphs_reproduce_the_python_onnx_reference
+  Set TRACKDUB_SAM_AUDIO_ONNX_PATH and TRACKDUB_SAM_AUDIO_PARITY_PATH to run the SAM-Audio parity test.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.CoreMlPlacementVerificationTests.LiveAppleSilicon_SmokeVerifiesCoreMlPlacementAndRejectsZeroNodeFallback
+  Live Core ML placement verification requires Apple Silicon.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioVulkanNativeTests.The_smoke_test_passes_on_the_gpu
+  Set TRACKDUB_AUDIOCPP_DIR to run this test on a Vulkan GPU.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioVulkanNativeTests.Speech_and_music_are_separated_on_the_gpu
+  Set TRACKDUB_AUDIOCPP_DIR to run this test on a Vulkan GPU.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.ForcedAlignment.Wav2Vec2CtcForcedAlignerIntegrationTests.AlignAsync_RealModel_ShortWav_ReturnsNonEmptyPhonemes
+  Model files for 'wav2vec2-lv60-espeak-cv-ft-onnx' not present in model cache (<localappdata>/Trackdub\model-cache\wav2vec2-lv60-espeak-cv-ft-onnx). Need vocab.json plus onnx/model_int8.onnx or onnx/model_fp16.onnx.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.SamAudio.SamAudioTvConditioningTests.Exported_graphs_accept_track_and_optional_text_through_the_csharp_runner
+  Set TRACKDUB_SAM_AUDIO_TV_ONNX_PATH to run the real Small TV graphs.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.CoreMlReadinessProbeTests.ProbeAsync_OnMacOs_VerifiesNativeProviderAndCpuFallbackDisabledSmoke
+  Core ML readiness is macOS-only.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.WindowsMl.AmdGpuRouteTests.MatMulExecutesOnHardPinnedAmdGpu
+  Set TRACKDUB_AMDGPU_EVIDENCE_DIR on a Windows Radeon runner.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Failed_refresh_keeps_serving_from_the_healthy_worker_and_retains_no_handle
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Build_mismatch_on_first_start_still_marks_the_client_unusable
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Silent_refresh_candidate_does_not_delay_requests_to_the_healthy_worker
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Retry_delay_prevents_a_candidate_per_idle_request
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Build_mismatch_on_refresh_rejects_the_candidate_without_marking_the_client_unusable
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Request_that_triggers_a_refresh_does_not_abort_it_and_the_replaced_worker_is_stopped_when_it_finishes
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Worker_whose_response_stream_closes_after_publication_is_restarted_by_the_next_call
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Onnx.Tests.Worker.InferenceWorkerClientRefreshTests.Worker_that_closes_stdout_immediately_fails_the_handshake_without_waiting_for_the_timeout
+  The scripted worker needs a POSIX shebang.
+  from <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64) passed [+1197/x0/?17] (25s 345ms)
+Running tests from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.BundledInventoryRuntimePlannerTests.RuntimePlanner_UsesBundledManifestInventoryForVadCpuPlan
+  Required bundled model not present at models\silero-vad/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.QwenTextRefinementEngineTests.QwenTextRefinementEngine_PolishesBundledModelSegment
+  Required bundled model not present at models\Qwen2.5-1.5B-Instruct/genai_config.json. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.KokoroTtsEngineTests.KokoroTtsEngine_PhonemeOverride_SkipsG2P
+  Required bundled model not present at models\kokoro-onnx/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.KokoroTtsEngineTests.KokoroTtsEngine_SynthesizesWithBundledModel
+  Required bundled model not present at models\kokoro-onnx/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.OpusMtTranslationEngine_StreamParity_MatchesBatchPerSegment
+  Required bundled model not present at models\opus/onnx-community-opus-mt-en-es. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.OpusMtTranslationEngine_TranslatesBundledEnglishToSpanishSentence
+  Required bundled model not present at models\opus/onnx-community-opus-mt-en-es. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.GenAiNativeConstructionProbeTests.ConstructsRealCpuModelInAChildProcess
+  Set TRACKDUB_GENAI_PROBE_EXE and TRACKDUB_GENAI_PROBE_MODEL to run the real native child probe.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.OpusMtTranslationEngine_ConfiglessModelRoot_TranslatesWithVocabDerivedSpecialTokens
+  Required bundled model not present at models\opus/onnx-community-opus-mt-en-fr. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.OpusMtTranslationEngine_UsesFixtureModelWhenProvided
+  Set TRACKDUB_OPUS_FIXTURE_ROOT to a fixture model directory to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+Ok, passed 200 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 200 tests.
+Ok, passed 200 tests.
+Ok, passed 200 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 200 tests.
+Ok, passed 200 tests.
+Ok, passed 200 tests.
+Ok, passed 200 tests.
+skipped Trackdub.Inference.Tests.WhisperGenAiRealSpeechTests.WhisperGenAi_AutoLanguageContext_PreservesSeparateRegionIdentities
+  Required bundled model not present at models\whisper-tiny-genai/genai_config.json. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.WhisperGenAiRealSpeechTests.WhisperGenAi_RealSpeechTranscript_IsDeterministicAcrossRuns
+  Required bundled model not present at models\whisper-tiny-genai/genai_config.json. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.WhisperGenAiRealSpeechTests.WhisperGenAi_TranscribesRealSpanishSpeech
+  Required bundled model not present at models\whisper-tiny-genai/genai_config.json. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+Ok, passed 100 tests.
+skipped Trackdub.Inference.Tests.CosyVoiceTtsEngineTests.CosyVoiceTtsEngine_SynthesizesZeroShotWithBundledModel
+  Required bundled model not present at models\cosyvoice-300m-onnx/llm/text_encoder.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+Ok, passed 100 tests.
+skipped Trackdub.Inference.Tests.CosyVoiceTtsEngineTests.CosyVoiceTtsEngine_SynthesizesInt8VariantWhenPresent
+  Required bundled model not present at models\cosyvoice-300m-onnx/llm/text_encoder.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.PhiGenAiTranslationEngineTests.PhiGenAiTranslationEngine_StreamParity_MatchesBatchPerSegment
+  Required bundled model not present at models\phi-3.5-mini-genai/cpu_and_mobile/cpu-int4-awq-block-128-acc-level-4/genai_config.json. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.PhiGenAiTranslationEngineTests.Qwen3_CudaWorker_TranslatesWithGlossary
+  Set TRACKDUB_QWEN_TRANSLATION_MODEL and TRACKDUB_INFERENCE_WORKER_PATH to run the CUDA worker test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.PhiGenAiTranslationEngineTests.Gemma4_Model_TranslatesWithGlossary
+  Set TRACKDUB_GEMMA_TRANSLATION_MODEL to run the real Gemma model test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.PhiGenAiTranslationEngineTests.TranslationWorkerRejectsUnsupportedFamilyAndHonorsCancellation
+  Set TRACKDUB_INFERENCE_WORKER_PATH to run the worker protocol test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.PhiGenAiTranslationEngineTests.PhiGenAiTranslationEngine_ConfiglessModelRoot_TranslatesEnglishToFrench
+  Required bundled model not present at models\phi-3.5-mini-genai/cpu_and_mobile/cpu-int4-awq-block-128-acc-level-4/genai_config.json. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.SortFormerDiarizationEngineTests.DiarizeAsync_with_real_sortformer_fixture_produces_valid_turns
+  SortFormer ONNX fixture is not present in the local models directory.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.SortFormerDiarizationEngineTests.DiarizeAsync_with_trtrtx_staged_model_uses_bound_path_after_cache_saturation
+  TRT-RTX staging directory not found: <repo>/build\sortformer-4spk-onnx-trtrtx-validated-fp16 (run tools/olive/Validate-SortFormerTrtRtx.ps1).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.SortFormerDiarizationEngineTests.DiarizeAsync_with_trtrtx_staged_model_selects_tensorrt_rtx_provider
+  TRT-RTX staging directory not found: <repo>/build\sortformer-4spk-onnx-trtrtx-validated-fp16 (run tools/olive/Validate-SortFormerTrtRtx.ps1).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.SortFormerDiarizationEngineTests.DiarizeAsync_with_local_cached_v21_onnx_accepts_streaming_feature_inputs
+  Set TRACKDUB_RUN_LOCAL_MODEL_TESTS=1 to run local cached model tests.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.PhiGenAiTranslationEngineTests.Qwen3_Model_TranslatesWithGlossary
+  Set TRACKDUB_QWEN_TRANSLATION_MODEL to run the real Qwen model test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OpusTokenizerDecoderTests.EncodeSourceText_MapsSentencePiecePiecesThroughMarianVocabulary
+  Required bundled model not present at models\opus/onnx-community-opus-mt-es-en. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.Qwen3TtsEngineTests.Qwen3TtsEngine_SynthesizesCustomVoice17WithBundledModel
+  Required bundled model not present at models\qwen3-tts-1.7b-customvoice/talker_prefill.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.Qwen3TtsEngineTests.Qwen3TtsEngine_SynthesizesBase17CloneWithBundledModel
+  Required bundled model not present at models\qwen3-tts-1.7b-customvoice/talker_prefill.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.Qwen3TtsEngineTests.Qwen3TtsEngine_SynthesizesCustomVoice06WithBundledModel
+  Required bundled model not present at models\qwen3-tts-0.6b-customvoice/talker_prefill.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.Qwen3TtsEngineTests.Qwen3TtsEngine_SynthesizesBase06CloneWithBundledModel
+  Required bundled model not present at models\qwen3-tts-0.6b-customvoice/talker_prefill.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.Qwen3TtsEngineTests.Qwen3TtsEngine_SynthesizesCustomVoice06WithDirectMl
+  DirectML execution provider is not available: DirectML catalog execution provider is not visible in OrtEnv.GetEpDevices().
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+Ok, passed 100 tests.
+skipped Trackdub.Inference.Tests.NemotronAsrTrtRtxValidationTests.NemotronAsrTrtRtx_BoundDecoderTokens_MatchBetweenGraphModes
+  TRT-RTX staging directory not found: <repo>/build\nemotron-3.5-asr-onnx-trtrtx-validated-fp16 (run the nemotron TRT-RTX staging pipeline (tools/olive)).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.NemotronAsrTrtRtxValidationTests.NemotronAsrTrtRtx_TranscribesRealSpeech_DeterministicAcrossRuns
+  TRT-RTX staging directory not found: <repo>/build\nemotron-3.5-asr-onnx-trtrtx-validated-fp16 (run the nemotron TRT-RTX staging pipeline (tools/olive)).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.DeepFilterNet.DeepFilterNetStreamingEnhancerTests.EnhanceAsync_AllQuietInput_ReturnsZerosOfNativeLength
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.DeepFilterNet.DeepFilterNetStreamingEnhancerTests.EnhanceAsync_WindowSize_DoesNotChangeOutput
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.DeepFilterNet.DeepFilterNetStreamingEnhancerTests.EnhanceAsync_LongQuietSourceUsesLongOffsetsAndStopsOnSinkCancellation
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.DeepFilterNet.DeepFilterNetStreamingEnhancerTests.EnhanceAsync_StreamsBeforeEofWithBackpressureAndNoPrefixReplay
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.DeepFilterNet.DeepFilterNetStreamingEnhancerTests.EnhanceAsync_SinkFailureStopsReadingImmediately
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.DeepFilterNet.DeepFilterNetStreamingEnhancerTests.EnhanceAsync_AttenuationLimit_ChangesOutputOnNoisyInput
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.DeepFilterNet.DeepFilterNetStreamingEnhancerTests.EnhanceAsync_QuietGapsAndPartialHopKeepStateAcrossSingleHopWindows
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.DeepFilterNet.DeepFilterNetStreamingEnhancerTests.EnhanceAsync_CanceledToken_Throws
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.DeepFilterNet.DeepFilterNetStreamingEnhancerTests.EnhanceAsync_ReadsEachSampleOnceInBoundedWindows
+  Set TRACKDUB_DF_MODEL_DIR to a directory containing enc.onnx, erb_dec.onnx and df_dec.onnx to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.TrtRtxStarterPackSmokeTests.StarterPackTurboGpuModels_PassTrtRtxPlannerSmokeWhenCached
+  Set TRACKDUB_TRT_RTX_SMOKE=1 to run TensorRT RTX integration smoke on this machine.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.WhisperOnnxTrtRtxValidationTests.WhisperOnnxTrtRtx_SmallModel_SessionLoadsAndTranscribesSilence
+  TRT-RTX staging directory not found: <repo>/build\whisper-small-onnx-trtrtx-validated (run tools/olive/Validate-WhisperOnnxTrtRtx.ps1 -ModelSize small).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.WhisperOnnxTrtRtxValidationTests.WhisperOnnxTrtRtx_TinyModel_BoundPathMatchesManagedOnRealSpeech
+  TRT-RTX staging directory not found: <repo>/build\whisper-tiny-onnx-trtrtx-validated (run tools/olive/Validate-WhisperOnnxTrtRtx.ps1 -ModelSize tiny).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.WhisperOnnxTrtRtxValidationTests.WhisperOnnxTrtRtx_LargeV3Model_SessionLoadsAndTranscribesSilence
+  TRT-RTX staging directory not found: <repo>/build\whisper-large-v3-onnx-trtrtx-validated (run tools/olive/Validate-WhisperOnnxTrtRtx.ps1 -ModelSize large-v3).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.WhisperOnnxTrtRtxValidationTests.WhisperOnnxTrtRtx_TinyModel_SessionLoadsAndTranscribesSilence
+  TRT-RTX staging directory not found: <repo>/build\whisper-tiny-onnx-trtrtx-validated (run tools/olive/Validate-WhisperOnnxTrtRtx.ps1 -ModelSize tiny).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.WhisperOnnxTrtRtxValidationTests.WhisperOnnxTrtRtx_MediumModel_SessionLoadsAndTranscribesSilence
+  TRT-RTX staging directory not found: <repo>/build\whisper-medium-onnx-trtrtx-validated (run tools/olive/Validate-WhisperOnnxTrtRtx.ps1 -ModelSize medium).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.WhisperOnnxTrtRtxValidationTests.WhisperOnnxTrtRtx_BaseModel_SessionLoadsAndTranscribesSilence
+  TRT-RTX staging directory not found: <repo>/build\whisper-base-onnx-trtrtx-validated (run tools/olive/Validate-WhisperOnnxTrtRtx.ps1 -ModelSize base).
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.WhisperTokenizerDecoderTests.BuildTranscriptionPrompt_DoesNotReuseForcedEnglishToken
+  Required bundled model not present at models\whisper-tiny-onnx/vocab.json. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.SileroVadSpeechRegionDetector_RunsBundledModelOnSilence
+  Required bundled model not present at models\silero-vad/onnx/model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.MadladTranslationEngine_StreamParity_MatchesBatchPerSegment
+  Set TRACKDUB_MADLAD_FIXTURE_ROOT to a fixture model directory to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.MadladTokenizerDecoder_EncodeSourceText_TerminatesWithEndOfSentence
+  Set TRACKDUB_MADLAD_FIXTURE_ROOT to a fixture model directory to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.MadladTranslationEngine_UsesFixtureModelWhenProvided
+  Set TRACKDUB_MADLAD_FIXTURE_ROOT to a fixture model directory to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.Qwen3AsrOnnxAudioTranscriptionEngine_RunsBundled1Point7BModelOnSilence
+  Required bundled model not present at models\qwen3-asr-1.7b-onnx/encoder.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.MadladTranslationEngine_TensorRtRtx_StaticShapesMatchUnpaddedFp16Reference
+  Set TRACKDUB_MADLAD_TRT_FIXTURE_ROOT to a fixture model directory to run this integration test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.OpusMtTranslationEngine_TranslatesBundledSpanishToEnglishSentence
+  Required bundled model not present at models\opus/onnx-community-opus-mt-es-en. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.WhisperOnnxAudioTranscriptionEngine_RunsBundledModelOnSilence
+  Required bundled model not present at models\whisper-tiny-onnx/onnx/encoder_model.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.Qwen3AsrOnnxAudioTranscriptionEngine_RunsBundledModelOnSilence
+  Required bundled model not present at models\qwen3-asr-0.6b-onnx/encoder.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.NemotronAsrOnnxAudioTranscriptionEngine_RunsBundledModelOnSilence
+  Required bundled model not present at models\nemotron-3.5-asr-onnx/config.json. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxTranscriptEnginesTests.NemotronAsrEncoderTrtProfiles_MatchesBundledEncoderPromptInput
+  Required bundled model not present at models\nemotron-3.5-asr-onnx/encoder.onnx. Download the model bundle (gitignored under models/) to run this test.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxExecutionSessionFactoryTests.CreateSingleAsync_directml_selects_dml_not_cpu
+  DirectML execution provider is not available: DirectML catalog execution provider is not visible in OrtEnv.GetEpDevices().
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxExecutionSessionFactoryTests.BuildTensorRtProviderOptions_carries_engine_cache_options_and_creates_cache_directory
+  Classic TensorRT execution provider is not enabled in this ONNX Runtime build.
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+skipped Trackdub.Inference.Tests.OnnxExecutionSessionFactoryTests.CreateSingleAsync_directml_appends_even_when_bootstrap_selected_cpu
+  DirectML execution provider is not available: DirectML catalog execution provider is not visible in OrtEnv.GetEpDevices().
+  from <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64)
+<repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64) passed [+1945/x0/?63] (32s 556ms)
+
+Test run summary: Passed!
+  <repo>/tests\Trackdub.Cloud.Aws.Tests\bin\Release\net11.0\Trackdub.Cloud.Aws.Tests.dll (net11.0|x64) passed [+1/x0/?1] (1s 481ms)
+  <repo>/tests\Trackdub.Application.Tests\bin\Release\net11.0\Trackdub.Application.Tests.dll (net11.0|x64) passed [+1597/x0/?0] (10s 343ms)
+  <repo>/tests\Trackdub.Architecture.Tests\bin\Release\net11.0\Trackdub.Architecture.Tests.dll (net11.0|x64) passed [+34/x0/?0] (3s 450ms)
+  <repo>/tests\Trackdub.Cloud.Tests\bin\Release\net11.0\Trackdub.Cloud.Tests.dll (net11.0|x64) passed [+33/x0/?0] (1s 007ms)
+  <repo>/tests\Trackdub.Api.Tests\bin\Release\net11.0\Trackdub.Api.Tests.dll (net11.0|x64) passed [+11/x0/?0] (4s 190ms)
+  <repo>/tests\Trackdub.Analyzers.Tests\bin\Release\net11.0\Trackdub.Analyzers.Tests.dll (net11.0|x64) passed [+4/x0/?0] (1s 988ms)
+  <repo>/tests\Trackdub.Infrastructure.Tests\bin\Release\net11.0\Trackdub.Infrastructure.Tests.dll (net11.0|x64) passed [+621/x0/?3] (44s 386ms)
+  <repo>/tests\Trackdub.Licensing.Tests\bin\Release\net11.0\Trackdub.Licensing.Tests.dll (net11.0|x64) passed [+22/x0/?0] (3s 551ms)
+  <repo>/tests\Trackdub.CloudJobAdapter.Tests\bin\Release\net11.0\Trackdub.CloudJobAdapter.Tests.dll (net11.0|x64) passed [+10/x0/?0] (3s 925ms)
+  <repo>/tests\Trackdub.Media.Tests\bin\Release\net11.0\Trackdub.Media.Tests.dll (net11.0|x64) passed [+346/x0/?0] (13s 416ms)
+  <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0\Trackdub.Sdk.Tests.dll (net11.0|x64) passed [+623/x0/?10] (1m 27s 071ms)
+  <repo>/tests\Trackdub.Sdk.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Sdk.Tests.dll (net11.0|x64) passed [+623/x0/?10] (2m 10s 882ms)
+  <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0\Trackdub.Composition.Tests.dll (net11.0|x64) passed [+651/x0/?22] (8s 512ms)
+  <repo>/tests\Trackdub.Composition.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Composition.Tests.dll (net11.0|x64) passed [+654/x0/?22] (9s 478ms)
+  <repo>/tests\Trackdub.Domain.Tests\bin\Release\net11.0\Trackdub.Domain.Tests.dll (net11.0|x64) passed [+175/x0/?0] (696ms)
+  <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64) passed [+821/x0/?1] (1m 17s 663ms)
+  <repo>/tests\Trackdub.Benchmarks.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Benchmarks.Tests.dll (net11.0|x64) passed [+829/x0/?13] (1m 26s 461ms)
+  <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64) passed [+1130/x0/?17] (17s 845ms)
+  <repo>/tests\Trackdub.Inference.Onnx.Tests\bin\Release\net11.0-windows10.0.19041.0\Trackdub.Inference.Onnx.Tests.dll (net11.0|x64) passed [+1197/x0/?17] (25s 345ms)
+  <repo>/tests\Trackdub.Inference.Tests\bin\Release\net11.0\Trackdub.Inference.Tests.dll (net11.0|x64) passed [+1945/x0/?63] (32s 556ms)
+
+  total: 11506
+  failed: 0
+  succeeded: 11327
+  skipped: 179
+  duration: 9m 55s 136ms

@@ -1,0 +1,621 @@
+{
+  "schemaVersion": 1,
+  "routes": [
+    {
+      "sourceLanguage": "en",
+      "targetLanguage": "es",
+      "routingKind": "Direct",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "providerName": "opus-mt",
+      "routeDetail": "Direct Opus-MT",
+      "modelId": "onnx-community/opus-mt-en-es",
+      "resolvedModelAlias": "opus-en-es",
+      "resolvedModelEntryPath": "\u003Ccache\u003E",
+      "engineFamily": "opus-mt",
+      "modelProvenance": {
+        "repository": "onnx-community/opus-mt-en-es",
+        "revision": "b5eba94a023a1954c90401b43537f479f962981d",
+        "sha256": "6db5233c7d899fb25fb10b32f4824dea3210062e714cd1265148a5c6eaabfe39",
+        "fileHashes": {
+          "onnx/decoder_model_merged.onnx": "fed268dded1979475a180719ddbdd2958b62a7b211cc85eb6ca43d79af9059c8",
+          "onnx/encoder_model.onnx": "6db5233c7d899fb25fb10b32f4824dea3210062e714cd1265148a5c6eaabfe39",
+          "source.spm": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791",
+          "target.spm": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3",
+          "vocab.json": "b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163"
+        }
+      }
+    },
+    {
+      "sourceLanguage": "en",
+      "targetLanguage": "fr",
+      "routingKind": "Direct",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "providerName": "opus-mt",
+      "routeDetail": "Direct Opus-MT",
+      "modelId": "onnx-community/opus-mt-en-fr",
+      "resolvedModelAlias": "opus-en-fr",
+      "resolvedModelEntryPath": "\u003Ccache\u003E",
+      "engineFamily": "opus-mt",
+      "modelProvenance": {
+        "repository": "onnx-community/opus-mt-en-fr",
+        "revision": "060ab253b6aae185f277c1e048fb0cf61a02c6c0",
+        "sha256": "15f3560a9982e2172d5fd64dd7221a7c8d7e46fb7ac2c02c9c151f386f62c312",
+        "fileHashes": {
+          "onnx/decoder_model_merged.onnx": "022550dea88dd707b583238bd487c6f317bab7c0a9dbc83884a42ec1639200ba",
+          "onnx/encoder_model.onnx": "15f3560a9982e2172d5fd64dd7221a7c8d7e46fb7ac2c02c9c151f386f62c312",
+          "source.spm": "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838",
+          "target.spm": "78d0e717c77053f1c4b856d8661d9cb87c64f083a35418c087b9146300e4f585",
+          "vocab.json": "f2ba9c69ae20f96b8bd821239a9152be422394f980350b77907cffc183db5f2d"
+        }
+      }
+    },
+    {
+      "sourceLanguage": "en",
+      "targetLanguage": "es",
+      "preferredModelAlias": "madlad400-mt",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "providerName": "madlad400",
+      "routeDetail": "MADLAD-400 pivot (direct translation pair missing)",
+      "modelId": "google/madlad400-3b-mt",
+      "resolvedModelAlias": "madlad400-mt",
+      "resolvedModelEntryPath": "\u003Ccache\u003E",
+      "engineFamily": "madlad",
+      "modelProvenance": {
+        "repository": "tonythethompson/madlad400-3b-mt-onnx",
+        "revision": "67037ad42f58d6c0fc3dafaa45f3ec97a46e7eb9",
+        "sha256": "3ab4690aab2174ca29a9ce30cdb8152d9b639606cf2cf48e77112314e064e393",
+        "fileHashes": {
+          "config.json": "a7f208db9a60aad30bdbbdd6beb1de5c92a14e1a4c85ce37de7201ea6c3712d9",
+          "decoder_model_quantized.onnx": "1894294807c530df6a17e773fe8753833866838fcd41084bdd21cad17e0b50c1",
+          "encoder_model_quantized.onnx": "3ab4690aab2174ca29a9ce30cdb8152d9b639606cf2cf48e77112314e064e393",
+          "mixed_fp16_int4/config.json": "8235de5df0aafb667662e02571aef4dd54f40958460b73d465c3d081b4803940",
+          "mixed_fp16_int4/decoder_model_merged.onnx": "0b2dcd996563fea546576cb38e2195da5f0069f01fd08c77c6b6b9408ea1dbc5",
+          "mixed_fp16_int4/decoder_model_merged.onnx.data": "62d253bc68aca845129dbba3c04a6e21d2fcf080ab4cb8cad982622a8374e3f9",
+          "mixed_fp16_int4/encoder_model.onnx": "92b0fa9611848e7d43dfb3d59c792a1062396a8cf90f0774837bd5dc6d712109",
+          "mixed_fp16_int4/encoder_model.onnx.data": "612c552d68ff5e702f95bcc56996da5069a4c5e50895599e797f7bb27cd0c422",
+          "mixed_fp16_int4/generation_config.json": "53eda8ba8ebbf3b341354d74a5d3b997a685c6b9bf17271cbd4cc842d0ed5a7c",
+          "mixed_fp16_int4/special_tokens_map.json": "7f79f1d5063d56c4b980eec0692f3c7429bdef335071d34e566bd00fd4b5e3e0",
+          "mixed_fp16_int4/spiece.model": "ef11ac9a22c7503492f56d48dce53be20e339b63605983e9f27d2cd0e0f3922c",
+          "mixed_fp16_int4/tokenizer_config.json": "4235d93cc064bfff45727f48ddedcb3e2857410406fa1ebac3e5add05964cf7f",
+          "spiece.model": "ef11ac9a22c7503492f56d48dce53be20e339b63605983e9f27d2cd0e0f3922c",
+          "tokenizer_config.json": "21de89977129392c6f079c6fe3f8f5f616dd09c7c85d468084aec278111dcb1a",
+          "trt_rtx_mixed_fp16_fp32/config.json": "8235de5df0aafb667662e02571aef4dd54f40958460b73d465c3d081b4803940",
+          "trt_rtx_mixed_fp16_fp32/decoder_model.onnx": "d33d09af679703fe662b346901651c74f5e06c7128f5533057a92a90096f6062",
+          "trt_rtx_mixed_fp16_fp32/decoder_model.onnx_data": "a489c50a7d329d80f904c10f03ab64fbebe26c6936b4cc3e434bd1e3c59d3dda",
+          "trt_rtx_mixed_fp16_fp32/encoder_model.onnx": "57b32c9aa009811da07d51e9cfadf12f73fcbb11916ff9065e5c7469e52d52f7",
+          "trt_rtx_mixed_fp16_fp32/encoder_model.onnx_data": "4eb7d71dd36f8f623e34202045a321e6f859eb8a662ec6dcc0ff9eb303481baa",
+          "trt_rtx_mixed_fp16_fp32/generation_config.json": "53eda8ba8ebbf3b341354d74a5d3b997a685c6b9bf17271cbd4cc842d0ed5a7c",
+          "trt_rtx_mixed_fp16_fp32/special_tokens_map.json": "7f79f1d5063d56c4b980eec0692f3c7429bdef335071d34e566bd00fd4b5e3e0",
+          "trt_rtx_mixed_fp16_fp32/spiece.model": "ef11ac9a22c7503492f56d48dce53be20e339b63605983e9f27d2cd0e0f3922c",
+          "trt_rtx_mixed_fp16_fp32/tokenizer_config.json": "4235d93cc064bfff45727f48ddedcb3e2857410406fa1ebac3e5add05964cf7f"
+        }
+      }
+    },
+    {
+      "sourceLanguage": "en",
+      "targetLanguage": "de",
+      "routingKind": "Direct",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "DownloadRequired",
+      "providerName": "opus-mt",
+      "routeDetail": "Download required",
+      "modelId": "onnx-community/opus-mt-en-de",
+      "resolvedModelAlias": "opus-en-de",
+      "engineFamily": "opus-mt"
+    },
+    {
+      "sourceLanguage": "auto",
+      "targetLanguage": "es",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": false,
+      "preparationStatus": "SourceUnresolved",
+      "providerName": "none",
+      "routeDetail": "Waiting for source language detection"
+    },
+    {
+      "sourceLanguage": "en",
+      "targetLanguage": "zz",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": false,
+      "preparationStatus": "Unavailable",
+      "providerName": "none",
+      "routeDetail": "Unavailable",
+      "unavailableReason": "No approved translation route is known for en -\u003E zz."
+    },
+    {
+      "sourceLanguage": "en",
+      "targetLanguage": "es",
+      "routingKind": "Direct",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "DownloadRequired",
+      "providerName": "opus-mt",
+      "routeDetail": "Download required",
+      "modelId": "onnx-community/opus-mt-en-es",
+      "resolvedModelAlias": "opus-en-es",
+      "engineFamily": "opus-mt"
+    }
+  ],
+  "targetOptions": [
+    {
+      "sourceLanguage": "en",
+      "languageCode": "ar",
+      "displayName": "Arabic",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "zh",
+      "displayName": "Chinese",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "da",
+      "displayName": "Danish",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "nl",
+      "displayName": "Dutch",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "fi",
+      "displayName": "Finnish",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "fr",
+      "displayName": "French",
+      "routingKind": "Direct",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "Direct Opus-MT"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "de",
+      "displayName": "German",
+      "routingKind": "Direct",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "DownloadRequired",
+      "detail": "Download required"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "el",
+      "displayName": "Greek",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "he",
+      "displayName": "Hebrew",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "hi",
+      "displayName": "Hindi",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "it",
+      "displayName": "Italian",
+      "routingKind": "Direct",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "DownloadRequired",
+      "detail": "Download required"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "ja",
+      "displayName": "Japanese",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "ko",
+      "displayName": "Korean",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "ms",
+      "displayName": "Malay",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "no",
+      "displayName": "Norwegian",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "pl",
+      "displayName": "Polish",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "pt",
+      "displayName": "Portuguese",
+      "routingKind": "Direct",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "DownloadRequired",
+      "detail": "Download required"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "ru",
+      "displayName": "Russian",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "es",
+      "displayName": "Spanish",
+      "routingKind": "Direct",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "Direct Opus-MT"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "sw",
+      "displayName": "Swahili",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "sv",
+      "displayName": "Swedish",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "tr",
+      "displayName": "Turkish",
+      "routingKind": "Pivot",
+      "isAvailable": true,
+      "isSelectable": true,
+      "preparationStatus": "Ready",
+      "detail": "MADLAD-400 pivot"
+    },
+    {
+      "sourceLanguage": "en",
+      "languageCode": "ro",
+      "displayName": "ro",
+      "routingKind": "Direct",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "DownloadRequired",
+      "detail": "Download required"
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "ar",
+      "displayName": "Arabic",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "zh",
+      "displayName": "Chinese",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "da",
+      "displayName": "Danish",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "nl",
+      "displayName": "Dutch",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "en",
+      "displayName": "English",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "fi",
+      "displayName": "Finnish",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "fr",
+      "displayName": "French",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "de",
+      "displayName": "German",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "el",
+      "displayName": "Greek",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "he",
+      "displayName": "Hebrew",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "hi",
+      "displayName": "Hindi",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "it",
+      "displayName": "Italian",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "ja",
+      "displayName": "Japanese",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "ko",
+      "displayName": "Korean",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "ms",
+      "displayName": "Malay",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "no",
+      "displayName": "Norwegian",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "pl",
+      "displayName": "Polish",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "pt",
+      "displayName": "Portuguese",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "ru",
+      "displayName": "Russian",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "es",
+      "displayName": "Spanish",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "sw",
+      "displayName": "Swahili",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "sv",
+      "displayName": "Swedish",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "tr",
+      "displayName": "Turkish",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    },
+    {
+      "sourceLanguage": "auto",
+      "languageCode": "ro",
+      "displayName": "ro",
+      "routingKind": "Unavailable",
+      "isAvailable": false,
+      "isSelectable": true,
+      "preparationStatus": "SourceUnresolved",
+      "detail": "Translation model selection waits for source language detection."
+    }
+  ]
+}

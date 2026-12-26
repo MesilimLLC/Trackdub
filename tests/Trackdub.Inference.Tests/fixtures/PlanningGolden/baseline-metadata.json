@@ -1,0 +1,230 @@
+{
+  "schemaVersion": 1,
+  "generatorVersion": "1",
+  "generatedAtUtc": "2026-12-26T09:29:41.1480531+00:00",
+  "baseCommitSha": "b113c9c53e1865cf75d23576793ce7d96a3621e2",
+  "branch": "phase2/pr0-frozen-baseline-b113c9c",
+  "dotnetSdkVersion": "11.0.101",
+  "operatingSystem": "Microsoft Windows 10.0.26300",
+  "architecture": "X64",
+  "pr887": {
+    "headSha": "9af9a77fdef58a162378e8009e9b6ccd80cf11dd",
+    "mergeCommitSha": "2233e1af3e0aa98f2417d84e5bcc6f063100ca7f",
+    "mergedAtUtc": "2026-12-26T06:56:08Z"
+  },
+  "packageLocks": [
+    {
+      "path": ".agents/skills/windows-ml/samples/CgEpSpike/packages.lock.json",
+      "sha256": "78696cb87d085a1363add92d6e79bf103c183f43db4622ca91fcead784882bcc"
+    },
+    {
+      "path": ".agents/skills/windows-ml/samples/ResNetWalkthrough/packages.lock.json",
+      "sha256": "260ddf05e29fcd67ebcb093b1fec3787915705148d76dcfe184021de71d18a3c"
+    },
+    {
+      "path": ".claude/skills/windows-ml/samples/CgEpSpike/packages.lock.json",
+      "sha256": "78696cb87d085a1363add92d6e79bf103c183f43db4622ca91fcead784882bcc"
+    },
+    {
+      "path": ".claude/skills/windows-ml/samples/ResNetWalkthrough/packages.lock.json",
+      "sha256": "260ddf05e29fcd67ebcb093b1fec3787915705148d76dcfe184021de71d18a3c"
+    },
+    {
+      "path": "src/DubBench.DevHost/packages.lock.json",
+      "sha256": "df979b3e1f0ef9ff09360248163eef79412504bd63331eca8f54b5aea6148e96"
+    },
+    {
+      "path": "src/DubBench/packages.lock.json",
+      "sha256": "01a3d0ef18df4d96604b3adfe56603a32f4489fdbfa43176cf981234757f6422"
+    },
+    {
+      "path": "src/Trackdub.Analyzers/packages.lock.json",
+      "sha256": "af77fbd9baefd065569c6dff0bc52698d6a8709ed8a758ab91c08a072dd60765"
+    },
+    {
+      "path": "src/Trackdub.Api/packages.lock.json",
+      "sha256": "f59f63a4097f96f3e553fe1ee2015712ee48e186b4d9a73453844b4bc5584d0b"
+    },
+    {
+      "path": "src/Trackdub.Application/packages.lock.json",
+      "sha256": "bd30f7e971855d1bf515942fb3bd19909c3952c04c4c4a6546618135d221d525"
+    },
+    {
+      "path": "src/Trackdub.Benchmarks.DevHost/packages.lock.json",
+      "sha256": "ed54aa1f0111c8531093c5e33672c0baa6f227d38d939c6fbeed4becd0f35e52"
+    },
+    {
+      "path": "src/Trackdub.Benchmarks.Micro/packages.lock.json",
+      "sha256": "556b408b467fc3c3cf187472864d367626583111c51e56074efba26c27b8cb02"
+    },
+    {
+      "path": "src/Trackdub.Benchmarks/packages.lock.json",
+      "sha256": "3268ce6962aeb2dc785fa10ee830f842fd1bdefd779ea866dff513e7eabbc621"
+    },
+    {
+      "path": "src/Trackdub.Cli/packages.lock.json",
+      "sha256": "ae92dd99759bc23c4d58d02e73bfc7d07d526af7d93050ffe1eed832214c46e5"
+    },
+    {
+      "path": "src/Trackdub.Cloud.Aws/packages.lock.json",
+      "sha256": "d3ff9802fd48c5cf3240100fbdd76563969b9439e983e29a161c5e3833a76cdc"
+    },
+    {
+      "path": "src/Trackdub.Cloud/packages.lock.json",
+      "sha256": "6caa9cb9d3e9819a182e867a387f0297b83ccece4eff314e904621cdff2129db"
+    },
+    {
+      "path": "src/Trackdub.CloudJobAdapter/packages.lock.json",
+      "sha256": "bd01eab8398a8edc8fec6231cca66d9b0d17c279d66e28f3ca05638930b6a0a5"
+    },
+    {
+      "path": "src/Trackdub.Composition/packages.lock.json",
+      "sha256": "82263ebb45b93b71e7f0a7e089c8aa2a108c8788bc876983e5dc7c17811d1b17"
+    },
+    {
+      "path": "src/Trackdub.Contracts/packages.lock.json",
+      "sha256": "dc5e34bbbe2025e46e3e3ba63a0c741217eeb952de416bb7b4dbb76be87839f2"
+    },
+    {
+      "path": "src/Trackdub.Domain/packages.lock.json",
+      "sha256": "6deb728d2d47e4e855de12ee263009c2fb0d9aa19a51ba7e6ad83cb65c4e748e"
+    },
+    {
+      "path": "src/Trackdub.Inference.Onnx/packages.lock.json",
+      "sha256": "af36a12fd684dc29f4be98e7e6b9485516217e7f0faa652562c1915f4c0cc8c7"
+    },
+    {
+      "path": "src/Trackdub.Inference/packages.lock.json",
+      "sha256": "e58921755e8e27c3199a434eab187f95da31458224d06f80543b4f763ffcd5ae"
+    },
+    {
+      "path": "src/Trackdub.InferenceWorker/packages.lock.json",
+      "sha256": "df7df1b1fc323a7d8e8416dfc3ce8837f4582ca6d67861d459b577bbfb77c9b9"
+    },
+    {
+      "path": "src/Trackdub.Infrastructure/packages.lock.json",
+      "sha256": "cb64af10093a8201797e3944f7fa1123a3117978d8ef9b1fba4050063bc8ad68"
+    },
+    {
+      "path": "src/Trackdub.Licensing/packages.lock.json",
+      "sha256": "b0fab0e7fe78ea83b9c50cb179373727483630dc4868f0a7315a99d7c66832e4"
+    },
+    {
+      "path": "src/Trackdub.Media.Playback/packages.lock.json",
+      "sha256": "dbf36276063a379d528f0d38668e651bad581df452c225cb654fcdf953de444c"
+    },
+    {
+      "path": "src/Trackdub.Media/packages.lock.json",
+      "sha256": "51276c721c88886a4aee64bef911a56d610336048dedd41ce577f3e11bab9cf1"
+    },
+    {
+      "path": "src/Trackdub.OnnxRuntime.Dnnl.Native/packages.lock.json",
+      "sha256": "b0fab0e7fe78ea83b9c50cb179373727483630dc4868f0a7315a99d7c66832e4"
+    },
+    {
+      "path": "src/Trackdub.Sdk/packages.lock.json",
+      "sha256": "8129fc97a4439b011c37f7de1ddcec790b1cf1f7f5e40b41b3f97a8bbbe0b3fb"
+    },
+    {
+      "path": "src/Trackdub.Tools/packages.lock.json",
+      "sha256": "738239373dcf4e5ca8920312f172d0265475543eb0fed2dedc899bbc50b31bbb"
+    },
+    {
+      "path": "tests/Trackdub.Analyzers.Tests/packages.lock.json",
+      "sha256": "e33bcb8a401180354c2903c73cf9dcf280b8db3407d1be32c872f9d548813476"
+    },
+    {
+      "path": "tests/Trackdub.Api.Tests/packages.lock.json",
+      "sha256": "9cb9d81a736c17eaa2c62f7992127a9626f5bfa4d1aec29b51fcb8d52165542b"
+    },
+    {
+      "path": "tests/Trackdub.Application.Tests/packages.lock.json",
+      "sha256": "53485252c0b815f42b862eaf3519218fcf6e25cf8bd83190b4599b084aa5c5f8"
+    },
+    {
+      "path": "tests/Trackdub.Architecture.Tests/packages.lock.json",
+      "sha256": "63ac7a732263041b7ea56fffdc7ad85ccbfdce46612f298efa655f1fc9fe6d56"
+    },
+    {
+      "path": "tests/Trackdub.Benchmarks.Tests/packages.lock.json",
+      "sha256": "270a70be7aaefe90835207d0ad57a08d12f61d17af65b60b2703a7a96c88983d"
+    },
+    {
+      "path": "tests/Trackdub.Cloud.Aws.Tests/packages.lock.json",
+      "sha256": "5e14cbfba635f70da5b23ed48cdc5d5040cc2e5f3018595c9d8eba43b60d97dd"
+    },
+    {
+      "path": "tests/Trackdub.Cloud.Tests/packages.lock.json",
+      "sha256": "6ac2ec29588479a5ceb936077d04df32dbe5ef3f523ccaed5be61c6890f38cbe"
+    },
+    {
+      "path": "tests/Trackdub.CloudJobAdapter.Tests/packages.lock.json",
+      "sha256": "eee0982eddcf524d2e98b7fe321fd7621525935bce8c353734a3b3f825a02052"
+    },
+    {
+      "path": "tests/Trackdub.CloudJobFixture/packages.lock.json",
+      "sha256": "6caa9cb9d3e9819a182e867a387f0297b83ccece4eff314e904621cdff2129db"
+    },
+    {
+      "path": "tests/Trackdub.Composition.Tests/packages.lock.json",
+      "sha256": "967d24667605cb91c5c415e3528075e951b8d811d2bf9800f0700f87733b909a"
+    },
+    {
+      "path": "tests/Trackdub.Domain.Tests/packages.lock.json",
+      "sha256": "1cca5f1764a67da194c6bcd00b7bdd460d16fa2d1437fd8a4ea96a3c1a6ea581"
+    },
+    {
+      "path": "tests/Trackdub.Inference.Onnx.Tests/packages.lock.json",
+      "sha256": "dd884c967058bbc99a3b918eafa37d9b1e92a22846a921ce529ae3156388eecf"
+    },
+    {
+      "path": "tests/Trackdub.Inference.Tests/packages.lock.json",
+      "sha256": "730bc4c84b47161d06147828b31b5a2ead7ea2c89afa4ad7f7f5323e0ee2bdc3"
+    },
+    {
+      "path": "tests/Trackdub.Infrastructure.Tests/packages.lock.json",
+      "sha256": "6f6baf2caa5861b7aebabf481bf658dd5ae7b74457cc77a921fe6afaa34ce94a"
+    },
+    {
+      "path": "tests/Trackdub.Licensing.Tests/packages.lock.json",
+      "sha256": "68a7c7924fb9d95ba575aa0758b6e37865e41d44d3dfc87f0e6c671f829a6e75"
+    },
+    {
+      "path": "tests/Trackdub.Media.Tests/packages.lock.json",
+      "sha256": "1315d17fceb7252e54daf2eed528dd27ecedc9f31b2992b2dba77ec06a51a07c"
+    },
+    {
+      "path": "tests/Trackdub.Sdk.Tests/packages.lock.json",
+      "sha256": "13d677629a419a3c2e38f6ee5fdbdea7561d5fb4d76d7e9f66fb4afd3a951329"
+    },
+    {
+      "path": "tools/Trackdub.GenAiProbe/packages.lock.json",
+      "sha256": "7bd569581167c4e677152eb0d0d4a37021880485599d011eb73feb5788cabab4"
+    },
+    {
+      "path": "tools/Trackdub.PlanningGolden/packages.lock.json",
+      "sha256": "7b9dcca24174f78edac8a91ef320eb24599a4f5b4f73099ffc225828508b37c5"
+    },
+    {
+      "path": "tools/Trackdub.SidecarHost.Tests/FakeWorker/packages.lock.json",
+      "sha256": "b0fab0e7fe78ea83b9c50cb179373727483630dc4868f0a7315a99d7c66832e4"
+    },
+    {
+      "path": "tools/Trackdub.SidecarHost.Tests/packages.lock.json",
+      "sha256": "7cff70716525fc54ca9a16585ee67f15b2edf27fd51ec3a2918a76ead0ac198f"
+    },
+    {
+      "path": "tools/Trackdub.SidecarHost/packages.lock.json",
+      "sha256": "b0fab0e7fe78ea83b9c50cb179373727483630dc4868f0a7315a99d7c66832e4"
+    },
+    {
+      "path": "tools/localization/mt-eval/packages.lock.json",
+      "sha256": "ad27a25aeaffccde1da053276f5dad48f16e220910aa1ea975379d144a88632a"
+    },
+    {
+      "path": "tools/localization/srt-refine/packages.lock.json",
+      "sha256": "b1d129a12901598d7ba79d91b60a61e4c92de1d5295a6162cc11fa040f4a7e95"
+    }
+  ],
+  "testReport": "full-pre-refactor-test-report.txt"
+}
