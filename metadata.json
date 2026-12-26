@@ -3,8 +3,11 @@
   "checkpoint_id": "01MAQV8SMKPAVBBSQJ1KESF5T8",
   "strategy": "manual-commit",
   "branch": "fix/loop-shortening-and-bench-identity",
-  "checkpoints_count": 36,
-  "files_touched": null,
+  "checkpoints_count": 37,
+  "files_touched": [
+    "src/Trackdub.Inference.Onnx/Whisper/WhisperGenAiAudioTranscriptionEngine.cs",
+    "tests/Trackdub.Inference.Tests/OnnxTranscriptEnginesTests.cs"
+  ],
   "sessions": [
     {
       "metadata": "/0/metadata.json",
@@ -19,25 +22,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 20,
-    "cache_creation_tokens": 21492,
-    "cache_read_tokens": 2549389,
-    "output_tokens": 9400,
-    "api_call_count": 9
+    "input_tokens": 64,
+    "cache_creation_tokens": 76296,
+    "cache_read_tokens": 9461118,
+    "output_tokens": 34142,
+    "api_call_count": 30
   },
   "redaction": {
-    "replacements": 2072,
+    "replacements": 2096,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 36,
+      "credential_value": 40,
       "credentialed_uri": 0,
-      "entropy": 2572,
-      "key_context": 43,
+      "entropy": 2644,
+      "key_context": 45,
       "provider_token": 0,
       "shell_stdin": 0
     }
