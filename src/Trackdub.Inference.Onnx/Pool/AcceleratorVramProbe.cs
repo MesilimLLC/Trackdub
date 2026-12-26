@@ -601,7 +601,7 @@ internal static class AcceleratorVramProbe
                 }
             }
         }
-        catch
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
         {
             // Keep sysctl total and architecture-inferred IsUnifiedMemory when Metal is unavailable.
         }
@@ -641,7 +641,7 @@ internal static class AcceleratorVramProbe
             if (MacNativeMethods.sysctlbyname("hw.memsize", ref bytes, ref len, nint.Zero, 0) == 0 && bytes > 0)
                 return (long)(bytes / (1024UL * 1024UL));
         }
-        catch
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or InvalidOperationException or System.Runtime.InteropServices.ExternalException)
         {
             // Fall through to GC.GetGCMemoryInfo fallback below.
         }
@@ -651,7 +651,7 @@ internal static class AcceleratorVramProbe
             long gcBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
             return gcBytes > 0 ? gcBytes / (1024L * 1024L) : 0;
         }
-        catch
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Runtime.InteropServices.ExternalException)
         {
             return 0;
         }
@@ -673,26 +673,32 @@ internal static class AcceleratorVramProbe
             if (host == 0)
                 return 0;
 
-            // Verified on macOS 27.3 arm64: sizeof(vm_statistics64_data_t)=416,
-            // HOST_VM_INFO64=4, HOST_VM_INFO64_COUNT=104 (uint32 ints).
-            const int HostVmInfo64 = 4;
-            const int HostVmInfo64Count = 104;
-            uint[] vmStats = new uint[HostVmInfo64Count];
-            uint count = HostVmInfo64Count;
-            if (MacNativeMethods.host_statistics64(host, HostVmInfo64, vmStats, ref count) != 0)
-                return 0;
+            try
+            {
+                // Verified on macOS 27.3 arm64: sizeof(vm_statistics64_data_t)=416,
+                // HOST_VM_INFO64=4, HOST_VM_INFO64_COUNT=104 (uint32 ints).
+                const int HostVmInfo64 = 4;
+                const int HostVmInfo64Count = 104;
+                uint[] vmStats = new uint[HostVmInfo64Count];
+                uint count = HostVmInfo64Count;
+                if (MacNativeMethods.host_statistics64(host, HostVmInfo64, vmStats, ref count) != 0)
+                    return 0;
 
-            // Offsets (in uint32 slots): free=0, inactive=2, purgeable=22, speculative=23.
-            ulong reclaimablePages =
-                (ulong)vmStats[0] +
-                vmStats[2] +
-                vmStats[22] +
-                vmStats[23];
-            ulong availableBytes = reclaimablePages * pageSize;
-            long availableMb = (long)(availableBytes / (1024UL * 1024UL));
-            return totalPhysicalMb > 0 ? Math.Clamp(availableMb, 0, totalPhysicalMb) : Math.Max(0, availableMb);
+                // Offsets (in uint32 slots): free=0 (includes speculative), inactive=2, purgeable=22.
+                ulong reclaimablePages =
+                    (ulong)vmStats[0] +
+                    vmStats[2] +
+                    vmStats[22];
+                ulong availableBytes = reclaimablePages * pageSize;
+                long availableMb = (long)(availableBytes / (1024UL * 1024UL));
+                return totalPhysicalMb > 0 ? Math.Clamp(availableMb, 0, totalPhysicalMb) : Math.Max(0, availableMb);
+            }
+            finally
+            {
+                _ = MacNativeMethods.mach_port_deallocate(MacNativeMethods.mach_task_self(), host);
+            }
         }
-        catch
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException or InvalidOperationException or OverflowException or System.Runtime.InteropServices.ExternalException)
         {
             return 0;
         }
@@ -710,6 +716,12 @@ internal static class AcceleratorVramProbe
 
         [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "mach_host_self")]
         public static extern uint mach_host_self();
+
+        [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "mach_task_self")]
+        public static extern uint mach_task_self();
+
+        [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "mach_port_deallocate")]
+        public static extern int mach_port_deallocate(uint task, uint name);
 
         [DllImport("/usr/lib/libSystem.B.dylib", EntryPoint = "host_statistics64")]
         public static extern int host_statistics64(

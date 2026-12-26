@@ -6,6 +6,23 @@ namespace Trackdub.Inference.Onnx.Pool;
 /// </summary>
 internal sealed partial class InferenceSessionPool
 {
+    internal static bool IsUnifiedMemoryHost { get; } = DetectUnifiedMemoryHost();
+
+    private static bool DetectUnifiedMemoryHost()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return false;
+
+        try
+        {
+            return AcceleratorVramProbe.QueryMacUnifiedMemoryInfo() is { IsUnifiedMemory: true, TotalPhysicalMemoryMb: > 0 };
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or System.Runtime.InteropServices.ExternalException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Default accelerator (VRAM) admission budget per device when <c>enableMemoryAdmission</c> is on.
     /// Scaled with detected accelerator memory (dedicated VRAM for discrete GPUs, or dedicated + shared system memory for integrated/UMA on Windows; three-quarters of the largest adapter up to 16GB,
@@ -40,23 +57,6 @@ internal sealed partial class InferenceSessionPool
         // Cards at or below 16 GiB keep the more conservative 75%.
         long scaled = maxVramMb > 16384 ? maxVramMb * 85 / 100 : maxVramMb * 3 / 4;
         return Math.Clamp(scaled, AcceleratorBudgetFloorMb, AcceleratorBudgetCapMb);
-    }
-
-    internal static bool IsUnifiedMemoryHost { get; } = DetectUnifiedMemoryHost();
-
-    private static bool DetectUnifiedMemoryHost()
-    {
-        if (!OperatingSystem.IsMacOS())
-            return false;
-
-        try
-        {
-            return AcceleratorVramProbe.QueryMacUnifiedMemoryInfo() is { IsUnifiedMemory: true, TotalPhysicalMemoryMb: > 0 };
-        }
-        catch (Exception)
-        {
-            return false;
-        }
     }
 
     /// <summary>Floor for the scaled unified-memory budget on small UMA Macs (e.g., 8 GB).</summary>
@@ -137,7 +137,7 @@ internal sealed partial class InferenceSessionPool
             {
                 return AcceleratorVramProbe.QueryMacUnifiedMemoryMb();
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or System.Runtime.InteropServices.ExternalException or System.ComponentModel.Win32Exception)
             {
                 return 0;
             }

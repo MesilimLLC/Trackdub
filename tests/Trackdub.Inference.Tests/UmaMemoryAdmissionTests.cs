@@ -139,4 +139,91 @@ public sealed class UmaMemoryAdmissionTests
             key, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()), CancellationToken.None);
         Assert.NotNull(lease.Session);
     }
+
+    [Fact]
+    public async Task UnifiedMemoryPool_ExternalReservation_IsAddedBackToLiveBudget()
+    {
+        // Static cap 9,830 MB, live OS-available 6,000 MB, external model already resident at 4,000 MB.
+        // Without external add-back: effective budget = (6,000 - 2,048) = 3,952 MB (blocks even 1,024 MB).
+        // With external add-back:    effective budget = min(9,830, (6,000 - 2,048) + 4,000) = 7,952 MB
+        // so 4,000 + 1,024 = 5,024 MB fits.
+        long availableMb = 12_000;
+        using var pool = new InferenceSessionPool(
+            maxSessions: 8,
+            memoryBudgetMb: 9_830,
+            hostMemoryBudgetMb: 9_830,
+            useUnifiedMemoryPool: true,
+            availableHostMemoryMbReader: () => Volatile.Read(ref availableMb));
+
+        using ExternalMemoryReservation external = await pool.ReserveExternalAsync(
+            new ExternalReservationRequest(
+                Provider: ExecutionProviderKind.CoreMl,
+                DeviceId: 0,
+                EstimatedMemoryMb: 4_000,
+                EngineFamily: "genai-ext-test"),
+            CancellationToken.None);
+        Assert.NotNull(external);
+
+        // Simulate OS-available memory dropping after the external model occupies RAM.
+        Volatile.Write(ref availableMb, 6_000);
+
+        var key = new SessionPoolKey("uma-test", "m-after-ext", "v1", ExecutionProviderKind.CoreMl, "ext-1", 0, "default")
+        {
+            EstimatedVramMb = 1_024,
+        };
+
+        using SessionLease lease = await pool.GetLeaseAsync(
+            key, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()), CancellationToken.None);
+        Assert.NotNull(lease.Session);
+    }
+
+    [Fact]
+    public async Task UnifiedMemoryPool_PressureEviction_RetainsPendingDisposalAddBackWithinPass()
+    {
+        // Two idle 2,000 MB sessions are resident; OS reports 2,500 MB free while both occupy RAM.
+        // Effective budget with both resident: min(9,830, (2,500 - 2,048) + 4,000) = 4,452 MB.
+        // Requesting 1,500 MB needs 4,000 + 1,500 = 5,500 MB > 4,452 MB, so one idle session must be evicted.
+        // Retaining pending disposal add-back keeps the pass budget at 4,452 MB while the evicted session
+        // awaits disposal, so the remaining 2,000 + 1,500 = 3,500 MB fits without draining the second session.
+        long availableMb = 12_000;
+        using var pool = new InferenceSessionPool(
+            maxSessions: 8,
+            memoryBudgetMb: 9_830,
+            hostMemoryBudgetMb: 9_830,
+            useUnifiedMemoryPool: true,
+            availableHostMemoryMbReader: () => Volatile.Read(ref availableMb));
+
+        var k1 = new SessionPoolKey("uma-test", "idle-1", "v1", ExecutionProviderKind.CoreMl, "i1", 0, "default")
+        {
+            EstimatedVramMb = 2_000,
+        };
+        var k2 = new SessionPoolKey("uma-test", "idle-2", "v1", ExecutionProviderKind.CoreMl, "i2", 0, "default")
+        {
+            EstimatedVramMb = 2_000,
+        };
+        var k3 = new SessionPoolKey("uma-test", "incoming", "v1", ExecutionProviderKind.CoreMl, "i3", 0, "default")
+        {
+            EstimatedVramMb = 1_500,
+        };
+
+        using (SessionLease l1 = await pool.GetLeaseAsync(
+            k1, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()), CancellationToken.None))
+        {
+        }
+
+        using (SessionLease l2 = await pool.GetLeaseAsync(
+            k2, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()), CancellationToken.None))
+        {
+        }
+
+        Assert.Equal(2, pool.ResidentCount);
+
+        // Simulate OS-available memory dropping once both 2,000 MB sessions are resident.
+        Volatile.Write(ref availableMb, 2_500);
+
+        using SessionLease l3 = await pool.GetLeaseAsync(
+            k3, _ => Task.FromResult(InferenceSessionPoolTests.CreateMinimalSession()), CancellationToken.None);
+        Assert.NotNull(l3.Session);
+        Assert.Equal(2, pool.ResidentCount);
+    }
 }
