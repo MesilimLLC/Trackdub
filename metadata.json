@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQTNWSZT52JC02D0SE617WG",
+  "strategy": "manual-commit",
+  "branch": "feat/mt-eval-download-records",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "tools/localization/mt-eval/Program.cs",
+    "tools/localization/mt-eval/Trackdub.LocalizationEval.csproj"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 237693,
+    "cache_read_tokens": 4128238,
+    "output_tokens": 15007,
+    "api_call_count": 12
+  },
+  "redaction": {
+    "replacements": 206,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 22,
+      "credentialed_uri": 0,
+      "entropy": 459,
+      "key_context": 11,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
