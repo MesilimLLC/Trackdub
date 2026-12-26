@@ -1,0 +1,48 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQTNWSZT52JC02D0SE617WG",
+  "session_id": "8cf337d4-47fd-47ed-b380-50d2e843406b",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-26T00:05:54.3853024Z",
+  "branch": "feat/mt-eval-download-records",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "tools/localization/mt-eval/Program.cs",
+    "tools/localization/mt-eval/Trackdub.LocalizationEval.csproj"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "f010de2fefa8",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 44,
+    "cache_creation_tokens": 310001,
+    "cache_read_tokens": 5298564,
+    "output_tokens": 20725,
+    "api_call_count": 20
+  },
+  "session_token_usage": {
+    "input_tokens": 44,
+    "cache_creation_tokens": 310001,
+    "cache_read_tokens": 5298564,
+    "output_tokens": 20725,
+    "api_call_count": 20
+  },
+  "redaction": {
+    "replacements": 15,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 0,
+      "entropy": 63,
+      "key_context": 2,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  }
+}

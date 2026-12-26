@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAQTNWSZT52JC02D0SE617WG",
   "strategy": "manual-commit",
   "branch": "feat/mt-eval-download-records",
-  "checkpoints_count": 36,
+  "checkpoints_count": 37,
   "files_touched": [
     "tools/localization/mt-eval/Program.cs",
     "tools/localization/mt-eval/Trackdub.LocalizationEval.csproj"
@@ -22,25 +22,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 26,
-    "cache_creation_tokens": 237693,
-    "cache_read_tokens": 4128238,
-    "output_tokens": 15007,
-    "api_call_count": 12
+    "input_tokens": 70,
+    "cache_creation_tokens": 547694,
+    "cache_read_tokens": 9426802,
+    "output_tokens": 35732,
+    "api_call_count": 32
   },
   "redaction": {
-    "replacements": 2065,
+    "replacements": 2080,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 36,
+      "credential_value": 40,
       "credentialed_uri": 0,
-      "entropy": 2538,
-      "key_context": 42,
+      "entropy": 2601,
+      "key_context": 44,
       "provider_token": 0,
       "shell_stdin": 0
     }
