@@ -145,9 +145,8 @@ public static class DiarizationErrorRate
         foreach ((double dur, int[] activeRef, int[] activeHyp) in intervalPairs)
         {
             minOverlapSum += dur * Math.Min(activeRef.Length, activeHyp.Length);
-            foreach (int r in activeRef)
+            foreach (int mappedHyp in activeRef.Select(r => mapping[r]))
             {
-                int mappedHyp = mapping[r];
                 if (mappedHyp >= 0 && activeHyp.Contains(mappedHyp))
                 {
                     matchedCorrect += dur;

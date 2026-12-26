@@ -428,7 +428,7 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         }
     }
 
-    private static void TryKill(Process process)
+    internal static void TryKill(Process process)
     {
         try
         {
@@ -749,35 +749,34 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
         disposed = true;
         if (process is not null)
         {
+            using Process activeProcess = process;
+            process = null;
             try
             {
-                if (!process.HasExited)
+                if (!activeProcess.HasExited)
                 {
-                    await process.StandardInput.WriteLineAsync("{\"command\":\"shutdown\"}").ConfigureAwait(false);
-                    await process.StandardInput.FlushAsync().ConfigureAwait(false);
-                    process.StandardInput.Close();
+                    await activeProcess.StandardInput.WriteLineAsync("{\"command\":\"shutdown\"}").ConfigureAwait(false);
+                    await activeProcess.StandardInput.FlushAsync().ConfigureAwait(false);
+                    activeProcess.StandardInput.Close();
                     using var exitCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                    await process.WaitForExitAsync(exitCts.Token).ConfigureAwait(false);
+                    await activeProcess.WaitForExitAsync(exitCts.Token).ConfigureAwait(false);
                 }
             }
-            catch
+            catch (ObjectDisposedException)
             {
-                try
-                {
-                    if (!process.HasExited)
-                    {
-                        process.Kill(entireProcessTree: true);
-                    }
-                }
-                catch
-                {
-                    // Best-effort cleanup.
-                }
+                AppleWorkerProcessClient.TryKill(activeProcess);
             }
-            finally
+            catch (InvalidOperationException)
             {
-                process.Dispose();
-                process = null;
+                AppleWorkerProcessClient.TryKill(activeProcess);
+            }
+            catch (IOException)
+            {
+                AppleWorkerProcessClient.TryKill(activeProcess);
+            }
+            catch (OperationCanceledException)
+            {
+                AppleWorkerProcessClient.TryKill(activeProcess);
             }
         }
 
