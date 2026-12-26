@@ -52,62 +52,39 @@ public sealed partial class PortableAsrBenchmarkRunner
             caveats.Add($"Warm sample count ({warmTarget}) is screening evidence; p95 is reported as null until >= {PortableBenchmarkJson.MinSamplesForPercentiles} warm samples are collected.");
         }
 
-        AppleWorkerResponse probeResponse = await client.ProbeAsync(
-            locale: locale,
-            requestedAcceleration: options.RequestedAcceleration,
-            cancellationToken: runToken).ConfigureAwait(false);
-
-        if (!probeResponse.Ok || probeResponse.Probe is null || !probeResponse.Probe.Available)
-        {
-            string reason = probeResponse.Error?.Message
-                ?? probeResponse.Probe?.Reason
-                ?? "Apple native SpeechAnalyzer worker is unavailable on this host.";
-            PortableBenchmarkReport unavailable = BuildAppleNativeReport(
-                reportId,
-                options,
-                fixtureSha,
-                wavMeta,
-                outcome: PortableBenchmarkOutcomes.Unsupported,
-                failureReason: reason,
-                probeResponse: probeResponse,
-                lastResponse: probeResponse,
-                downloadMs: null,
-                coldMs: null,
-                warmSamples: [],
-                lastSegments: [],
-                referenceTranscript: null,
-                evalSetId: null,
-                evidenceClass: evidenceClass,
-                hostEligibility: hostEligibility,
-                caveats: caveats);
-            await WriteReportAsync(reportPath, unavailable, CancellationToken.None).ConfigureAwait(false);
-            return (unavailable, reportPath, 1);
-        }
-
+        AppleWorkerResponse? probeResponse = null;
         double? downloadMs = null;
-        AppleWorkerResponse lastResponse = probeResponse;
-        if (options.Acquire)
+        AppleWorkerResponse? lastResponse = null;
+        double? coldMs = null;
+        var warmSamples = new List<double>(warmTarget);
+        IReadOnlyList<RecognizedTranscriptSegment> lastSegments = [];
+        string? referenceTranscript = null;
+        string? evalSetId = null;
+        SpeechAnalyzerAudioTranscriptionEngine? engine = null;
+
+        try
         {
-            AppleWorkerResponse acquireResponse = await client.AcquireAsync(
+            probeResponse = await client.ProbeAsync(
                 locale: locale,
-                timeoutSeconds: options.TimeoutSeconds,
-                maxCacheGb: options.MaxCacheGb,
+                requestedAcceleration: options.RequestedAcceleration,
                 cancellationToken: runToken).ConfigureAwait(false);
-            lastResponse = acquireResponse;
-            downloadMs = acquireResponse.Acquire?.Asset.DownloadDurationMs;
-            if (!acquireResponse.Ok || acquireResponse.Acquire?.Acquired != true)
+            lastResponse = probeResponse;
+
+            if (!probeResponse.Ok || probeResponse.Probe is null || !probeResponse.Probe.Available)
             {
-                string reason = acquireResponse.Error?.Message ?? "Apple SpeechAnalyzer asset acquisition failed.";
-                PortableBenchmarkReport acquireFail = BuildAppleNativeReport(
+                string reason = probeResponse.Error?.Message
+                    ?? probeResponse.Probe?.Reason
+                    ?? "Apple native SpeechAnalyzer worker is unavailable on this host.";
+                PortableBenchmarkReport unavailable = BuildAppleNativeReport(
                     reportId,
                     options,
                     fixtureSha,
                     wavMeta,
-                    outcome: PortableBenchmarkOutcomes.Failed,
+                    outcome: PortableBenchmarkOutcomes.Unsupported,
                     failureReason: reason,
                     probeResponse: probeResponse,
-                    lastResponse: acquireResponse,
-                    downloadMs: downloadMs,
+                    lastResponse: probeResponse,
+                    downloadMs: null,
                     coldMs: null,
                     warmSamples: [],
                     lastSegments: [],
@@ -116,37 +93,66 @@ public sealed partial class PortableAsrBenchmarkRunner
                     evidenceClass: evidenceClass,
                     hostEligibility: hostEligibility,
                     caveats: caveats);
-                await WriteReportAsync(reportPath, acquireFail, CancellationToken.None).ConfigureAwait(false);
-                return (acquireFail, reportPath, 1);
+                await WriteReportAsync(reportPath, unavailable, CancellationToken.None).ConfigureAwait(false);
+                return (unavailable, reportPath, 1);
             }
-        }
 
-        (string? referenceTranscript, string? evalSetId) = await ResolveReferenceTranscriptAsync(options, fixtureSha, cancellationToken)
-            .ConfigureAwait(false);
+            if (options.Acquire)
+            {
+                AppleWorkerResponse acquireResponse = await client.AcquireAsync(
+                    locale: locale,
+                    timeoutSeconds: options.TimeoutSeconds,
+                    maxCacheGb: options.MaxCacheGb,
+                    cancellationToken: runToken).ConfigureAwait(false);
+                lastResponse = acquireResponse;
+                downloadMs = acquireResponse.Acquire?.Asset.DownloadDurationMs;
+                if (!acquireResponse.Ok || acquireResponse.Acquire?.Acquired != true)
+                {
+                    string reason = acquireResponse.Error?.Message ?? "Apple SpeechAnalyzer asset acquisition failed.";
+                    PortableBenchmarkReport acquireFail = BuildAppleNativeReport(
+                        reportId,
+                        options,
+                        fixtureSha,
+                        wavMeta,
+                        outcome: PortableBenchmarkOutcomes.Failed,
+                        failureReason: reason,
+                        probeResponse: probeResponse,
+                        lastResponse: acquireResponse,
+                        downloadMs: downloadMs,
+                        coldMs: null,
+                        warmSamples: [],
+                        lastSegments: [],
+                        referenceTranscript: null,
+                        evalSetId: null,
+                        evidenceClass: evidenceClass,
+                        hostEligibility: hostEligibility,
+                        caveats: caveats);
+                    await WriteReportAsync(reportPath, acquireFail, CancellationToken.None).ConfigureAwait(false);
+                    return (acquireFail, reportPath, 1);
+                }
+            }
 
-        var engine = new SpeechAnalyzerAudioTranscriptionEngine(client);
-        var request = new AudioTranscriptionRequest(
-            NormalizedAudioPath: options.FixturePath,
-            Regions: [new SpeechRegion(0, 0.0, wavMeta?.DurationSeconds ?? 1.0)],
-            SourceLanguage: locale);
-        var plan = new StageRuntimePlan
-        {
-            Stage = RuntimeStage.Asr,
-            Status = StageRuntimePlanStatus.Ready,
-            ModelId = AppleWorkerConstants.SpeechAnalyzerModelId,
-            ModelAlias = options.ModelAlias,
-            EngineFamily = AppleWorkerConstants.SpeechAnalyzerEngineFamily,
-            ExecutionProvider = ExecutionProviderKind.Cpu,
-            BackendId = RuntimeBackendIds.AppleNative,
-            RequestedAcceleration = ParseAppleAcceleration(options.RequestedAcceleration),
-            PlannedAcceleration = ParseAppleAcceleration(options.RequestedAcceleration),
-        };
+            (referenceTranscript, evalSetId) = await ResolveReferenceTranscriptAsync(options, fixtureSha, runToken)
+                .ConfigureAwait(false);
 
-        double? coldMs = null;
-        var warmSamples = new List<double>(warmTarget);
-        IReadOnlyList<RecognizedTranscriptSegment> lastSegments = [];
-        try
-        {
+            engine = new SpeechAnalyzerAudioTranscriptionEngine(client);
+            var request = new AudioTranscriptionRequest(
+                NormalizedAudioPath: options.FixturePath,
+                Regions: [new SpeechRegion(0, 0.0, wavMeta?.DurationSeconds ?? 1.0)],
+                SourceLanguage: locale);
+            var plan = new StageRuntimePlan
+            {
+                Stage = RuntimeStage.Asr,
+                Status = StageRuntimePlanStatus.Ready,
+                ModelId = AppleWorkerConstants.SpeechAnalyzerModelId,
+                ModelAlias = options.ModelAlias,
+                EngineFamily = AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+                ExecutionProvider = ExecutionProviderKind.Cpu,
+                BackendId = RuntimeBackendIds.AppleNative,
+                RequestedAcceleration = ParseAppleAcceleration(options.RequestedAcceleration),
+                PlannedAcceleration = ParseAppleAcceleration(options.RequestedAcceleration),
+            };
+
             int totalIterations = 1 + warmTarget;
             for (int iteration = 0; iteration < totalIterations; iteration++)
             {
@@ -171,6 +177,7 @@ public sealed partial class PortableAsrBenchmarkRunner
         }
         catch (OperationCanceledException) when (benchmarkTimeoutCts is not null && !cancellationToken.IsCancellationRequested)
         {
+            AppleWorkerResponse fallbackResponse = CreateSyntheticTimeoutResponse(options.TimeoutSeconds);
             PortableBenchmarkReport timeoutFail = BuildAppleNativeReport(
                 reportId,
                 options,
@@ -178,8 +185,8 @@ public sealed partial class PortableAsrBenchmarkRunner
                 wavMeta,
                 outcome: PortableBenchmarkOutcomes.Failed,
                 failureReason: $"Apple native SpeechAnalyzer benchmark timed out after {options.TimeoutSeconds}s.",
-                probeResponse: probeResponse,
-                lastResponse: engine.LastWorkerResponse ?? lastResponse,
+                probeResponse: probeResponse ?? fallbackResponse,
+                lastResponse: engine?.LastWorkerResponse ?? lastResponse ?? fallbackResponse,
                 downloadMs: downloadMs,
                 coldMs: coldMs,
                 warmSamples: warmSamples,
@@ -194,6 +201,7 @@ public sealed partial class PortableAsrBenchmarkRunner
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            AppleWorkerResponse fallbackResponse = CreateSyntheticTimeoutResponse(options.TimeoutSeconds, ex.Message);
             PortableBenchmarkReport runFail = BuildAppleNativeReport(
                 reportId,
                 options,
@@ -201,8 +209,8 @@ public sealed partial class PortableAsrBenchmarkRunner
                 wavMeta,
                 outcome: PortableBenchmarkOutcomes.Failed,
                 failureReason: ex.Message,
-                probeResponse: probeResponse,
-                lastResponse: engine.LastWorkerResponse ?? lastResponse,
+                probeResponse: probeResponse ?? fallbackResponse,
+                lastResponse: engine?.LastWorkerResponse ?? lastResponse ?? fallbackResponse,
                 downloadMs: downloadMs,
                 coldMs: coldMs,
                 warmSamples: warmSamples,
@@ -437,6 +445,18 @@ public sealed partial class PortableAsrBenchmarkRunner
             Quality = quality,
         };
     }
+
+    private static AppleWorkerResponse CreateSyntheticTimeoutResponse(int timeoutSeconds, string? message = null) =>
+        new(
+            Id: null,
+            ProtocolVersion: AppleWorkerConstants.ProtocolVersion,
+            WorkerVersion: AppleWorkerConstants.DefaultWorkerVersion,
+            BackendId: RuntimeBackendIds.AppleNative,
+            Ok: false,
+            Error: new AppleWorkerError(
+                "benchmark_timeout",
+                message ?? $"Apple native SpeechAnalyzer benchmark timed out after {timeoutSeconds}s.",
+                Retryable: true));
 
     private static RuntimeAccelerationKind ParseAppleAcceleration(string value) =>
         value.Trim().ToLowerInvariant() switch
