@@ -3,7 +3,7 @@
   "checkpoint_id": "01MATCDM4ZCDW7RGR90HJD9RJD",
   "strategy": "manual-commit",
   "branch": "fix/m1-evidence-matrix",
-  "checkpoints_count": 44,
+  "checkpoints_count": 47,
   "files_touched": [
     "docs/benchmarks/portable-benchmark-kit.md",
     "src/Trackdub.Benchmarks/Portable/CatalogMatrixGenerator.cs"
@@ -36,6 +36,13 @@
       "compact_transcript": "/3/transcript.jsonl",
       "content_hash": "/3/content_hash.txt",
       "prompt": "/3/prompt.txt"
+    },
+    {
+      "metadata": "/4/metadata.json",
+      "transcript": "/4/full.jsonl",
+      "compact_transcript": "/4/transcript.jsonl",
+      "content_hash": "/4/content_hash.txt",
+      "prompt": "/4/prompt.txt"
     }
   ],
   "token_usage": {
@@ -46,15 +53,15 @@
     "api_call_count": 11
   },
   "redaction": {
-    "replacements": 3260,
+    "replacements": 3400,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 453,
+      "credential_value": 560,
       "credentialed_uri": 0,
-      "entropy": 4126,
-      "key_context": 205,
+      "entropy": 4308,
+      "key_context": 210,
       "provider_token": 0,
       "shell_stdin": 0
     }
