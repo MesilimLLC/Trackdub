@@ -58,19 +58,21 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         Assert.Equal(expected, Filter(AutomaticOnRadeon, Gpu(gpu, vramMb), vulkan, cuda)[0].Entry.EngineFamily);
     }
 
-    [Fact]
-    public void Turning_it_on_leaves_a_machine_whose_graphics_card_is_not_amd_as_it_is()
+    [Theory]
+    [InlineData("Intel Arc A770", "Intel")]
+    [InlineData("NVIDIA RTX 6000 Ada Generation", "NVIDIA")]
+    public void Turning_it_on_leaves_a_machine_whose_graphics_card_is_not_amd_as_it_is(string card, string vendor)
     {
-        HardwareProfile amdProcessorWithIntelCard = Gpu("Intel Arc A770", 16384) with
+        HardwareProfile amdProcessorWithOtherCard = Gpu(card, 16384) with
         {
             Devices =
             [
                 Device(DeviceKind.IntegratedGpu, 0, "AMD Radeon Graphics", "AMD", 512),
-                Device(DeviceKind.DiscreteGpu, 1, "Intel Arc A770", "Intel", 16384),
+                Device(DeviceKind.DiscreteGpu, 1, card, vendor, 16384),
             ],
         };
 
-        Assert.Equal("spleeter", Filter(AutomaticOnRadeon, amdProcessorWithIntelCard, VulkanReady)[0].Entry.EngineFamily);
+        Assert.Equal("spleeter", Filter(AutomaticOnRadeon, amdProcessorWithOtherCard, VulkanReady)[0].Entry.EngineFamily);
     }
 
     [Theory]
