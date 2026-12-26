@@ -1,6 +1,7 @@
 using Trackdub.Contracts;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Contracts.Translation;
+using Trackdub.Inference.Pipelines.Translation;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
 
@@ -12,8 +13,11 @@ public sealed partial class TranslationLanguageRouter(
     IRuntimePlanner? runtimePlanner = null,
     ITranslationModelProvisioner? modelProvisioner = null,
     IStudioSettingsService? settingsService = null)
-    : ITranslationLanguageRouter
+    : ITranslationRouteContributor
 {
+    public string BackendId => "onnx";
+
+    public int Priority => 100;
     private readonly BundledModelManifestRegistry manifestRegistry = manifestRegistry ?? throw new ArgumentNullException(nameof(manifestRegistry));
     private readonly IModelCacheInventory modelCacheInventory = modelCacheInventory ?? throw new ArgumentNullException(nameof(modelCacheInventory));
 

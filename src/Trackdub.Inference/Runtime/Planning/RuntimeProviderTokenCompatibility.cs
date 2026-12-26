@@ -21,18 +21,32 @@ public static class RuntimeProviderTokenCompatibility
 
     public static bool IsVariantSupportedForProvider(
         IReadOnlyList<string>? supportedProviders,
-        ExecutionProviderKind provider)
+        ExecutionProviderKind provider) =>
+        IsVariantSupportedForProvider(supportedProviders, provider, RuntimePolicyRegistry.Default);
+
+    public static bool IsVariantSupportedForProvider(
+        IReadOnlyList<string>? supportedProviders,
+        ExecutionProviderKind provider,
+        RuntimePolicyRegistry policyRegistry)
     {
+        ArgumentNullException.ThrowIfNull(policyRegistry);
         if (supportedProviders is null || supportedProviders.Count == 0)
         {
             return true;
         }
 
-        return supportedProviders.Any(token => TokenMatchesProvider(token, provider));
+        return supportedProviders.Any(token => TokenMatchesProvider(token, provider, policyRegistry));
     }
 
-    public static bool IsExpectedRuntimeCompatible(string? expectedRuntime, ExecutionProviderKind provider)
+    public static bool IsExpectedRuntimeCompatible(string? expectedRuntime, ExecutionProviderKind provider) =>
+        IsExpectedRuntimeCompatible(expectedRuntime, provider, RuntimePolicyRegistry.Default);
+
+    public static bool IsExpectedRuntimeCompatible(
+        string? expectedRuntime,
+        ExecutionProviderKind provider,
+        RuntimePolicyRegistry policyRegistry)
     {
+        ArgumentNullException.ThrowIfNull(policyRegistry);
         if (string.IsNullOrWhiteSpace(expectedRuntime))
         {
             return true;
@@ -41,18 +55,21 @@ public static class RuntimeProviderTokenCompatibility
         bool sawRecognizedProviderToken = false;
         foreach (string token in expectedRuntime.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (ExpectedRuntimeTokenMatchesProvider(token, provider))
+            if (ExpectedRuntimeTokenMatchesProvider(token, provider, policyRegistry))
             {
                 return true;
             }
 
-            sawRecognizedProviderToken |= IsRecognizedExpectedRuntimeProviderToken(token);
+            sawRecognizedProviderToken |= IsRecognizedExpectedRuntimeProviderToken(token, policyRegistry);
         }
 
         return !sawRecognizedProviderToken;
     }
 
-    private static bool TokenMatchesProvider(string token, ExecutionProviderKind provider)
+    private static bool TokenMatchesProvider(
+        string token,
+        ExecutionProviderKind provider,
+        RuntimePolicyRegistry policyRegistry)
     {
         if (TryParseProviderToken(token, out ExecutionProviderKind parsedProvider) &&
             parsedProvider == provider)
@@ -60,57 +77,32 @@ public static class RuntimeProviderTokenCompatibility
             return true;
         }
 
-        return token.Trim().ToLowerInvariant() switch
-        {
-            "openvino" or "openvino-catalog" => provider is ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.OpenVino,
-            _ => false
-        };
+        return !string.IsNullOrWhiteSpace(token) &&
+               policyRegistry.MatchesVariantProviderToken(token.Trim().ToLowerInvariant(), provider);
     }
 
-    private static bool ExpectedRuntimeTokenMatchesProvider(string token, ExecutionProviderKind provider)
+    private static bool ExpectedRuntimeTokenMatchesProvider(
+        string token,
+        ExecutionProviderKind provider,
+        RuntimePolicyRegistry policyRegistry)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
             return false;
         }
 
-        return token.Trim().ToLowerInvariant() switch
-        {
-            "onnxruntime-cpu" => provider is ExecutionProviderKind.Cpu,
-            "onnxruntime-dnnl" => provider is ExecutionProviderKind.Dnnl,
-            "onnxruntime-directml" => provider is ExecutionProviderKind.DirectMl,
-            "windows-ml" => provider is ExecutionProviderKind.DirectMl or ExecutionProviderKind.Migraphx
-                or ExecutionProviderKind.Qnn or ExecutionProviderKind.OpenVinoCatalog or ExecutionProviderKind.VitisAi or ExecutionProviderKind.AmdGpu,
-            "onnxruntime-cuda" or "python-cuda" => provider is ExecutionProviderKind.Cuda,
-            "onnxruntime-tensorrt" => provider is ExecutionProviderKind.TensorRt,
-            "tensorrt-rtx" or "trt-rtx" => provider is ExecutionProviderKind.TensorRTRtx,
-            "onnxruntime-migraphx" => provider is ExecutionProviderKind.Migraphx,
-            "onnxruntime-coreml" or "coreml" => provider is ExecutionProviderKind.CoreMl,
-            "audiocpp-vulkan" => provider is ExecutionProviderKind.Vulkan,
-            _ => false
-        };
+        return policyRegistry.IsExpectedRuntimeTokenCompatible(token.Trim().ToLowerInvariant(), provider);
     }
 
-    private static bool IsRecognizedExpectedRuntimeProviderToken(string token)
+    private static bool IsRecognizedExpectedRuntimeProviderToken(
+        string token,
+        RuntimePolicyRegistry policyRegistry)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
             return false;
         }
 
-        return token.Trim().ToLowerInvariant() is
-            "onnxruntime-cpu" or
-            "onnxruntime-dnnl" or
-            "onnxruntime-directml" or
-            "windows-ml" or
-            "onnxruntime-cuda" or
-            "python-cuda" or
-            "onnxruntime-tensorrt" or
-            "tensorrt-rtx" or
-            "trt-rtx" or
-            "onnxruntime-migraphx" or
-            "onnxruntime-coreml" or
-            "coreml" or
-            "audiocpp-vulkan";
+        return policyRegistry.IsRecognizedExpectedRuntimeToken(token.Trim().ToLowerInvariant());
     }
 }

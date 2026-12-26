@@ -1,7 +1,7 @@
 using System.Runtime.Versioning;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Dnnl;
-using Trackdub.Inference.Onnx.Runtime;
+using Trackdub.Inference.Runtime.Planning;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Trackdub.Inference.Tests;

@@ -13,20 +13,22 @@ internal sealed class RuntimePlanFactory
     private const string WindowsRtxVariantAlias = "windows-rtx";
     private const string BundledSileroModelId = "onnx-community/silero-vad";
     private readonly ISmokeVerdictStore smokeVerdictStore;
+    private readonly IHardwareMatrix hardwareMatrix;
+    private readonly RuntimePolicyRegistry policyRegistry;
 
     // The smoke tester parameter is retained for constructor compatibility with existing
     // hosts/tests; planning no longer smokes (see TryCreateReadyPlanAsync), so it is unused.
     public RuntimePlanFactory(
         IExecutionProviderSmokeTester executionProviderSmokeTester,
         ISmokeVerdictStore? smokeVerdictStore = null,
-        IHardwareMatrix? hardwareMatrix = null)
+        IHardwareMatrix? hardwareMatrix = null,
+        RuntimePolicyRegistry? policyRegistry = null)
     {
         ArgumentNullException.ThrowIfNull(executionProviderSmokeTester);
+        this.policyRegistry = policyRegistry ?? RuntimePolicyRegistry.Default;
         this.smokeVerdictStore = smokeVerdictStore ?? NullSmokeVerdictStore.Instance;
-        this.hardwareMatrix = hardwareMatrix ?? new HardwareMatrix();
+        this.hardwareMatrix = hardwareMatrix ?? new HardwareMatrix(this.policyRegistry);
     }
-
-    private readonly IHardwareMatrix hardwareMatrix;
 
     public async Task<StageRuntimePlan?> TryCreateReadyPlanAsync(
         RuntimeStage stage,
@@ -134,7 +136,7 @@ internal sealed class RuntimePlanFactory
                 // Source hashes cannot establish a verdict for a locally derived graph.
                 SmokeVerdictKey? verdictKey = variant.IsLocalOptimizedVariant ||
                     (hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
-                     SmokeVerdictPolicy.UsesLocalGraphForWindowsRtx(candidate.Entry.ModelId, provider))
+                     SmokeVerdictPolicy.UsesLocalGraphForWindowsRtx(candidate.Entry.ModelId, provider, policyRegistry))
                     ? null
                     : TryBuildVerdictKey(modelSha256, provider, hardwareProfile);
                 if (verdictKey is not null && smokeVerdictStore.IsVerified(verdictKey))
@@ -191,49 +193,19 @@ internal sealed class RuntimePlanFactory
                     exclusions: exclusions);
             }
 
-            if (RequiresPhiGpuExport(candidate.Entry, provider, hardwareProfile) &&
-                providerFallback is null or { Code: RuntimePlanFallbackCode.ProviderUnavailable })
+            if (providerFallback is null or { Code: RuntimePlanFallbackCode.ProviderUnavailable } &&
+                policyRegistry.DescribeProviderExportSkip(
+                    candidate.Entry,
+                    provider,
+                    hardwareProfile,
+                    preferredModelVariantAlias,
+                    cacheFailure) is { } exportSkipFallback)
             {
-                providerFallback = DescribePhiGpuExportSkip(candidate.Entry, preferredModelVariantAlias, cacheFailure);
+                providerFallback = exportSkipFallback;
             }
         }
 
         return null;
-    }
-
-    private static bool RequiresPhiGpuExport(
-        BundledModelManifestEntry entry,
-        ExecutionProviderKind provider,
-        HardwareProfile hardwareProfile) =>
-        provider == ExecutionProviderKind.Cuda &&
-        hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
-        entry.EngineFamily.Equals("phi-genai", StringComparison.OrdinalIgnoreCase);
-
-    private static RuntimePlanFallback DescribePhiGpuExportSkip(
-        BundledModelManifestEntry entry,
-        string? requestedVariantAlias,
-        RuntimePlanFallback? cacheFailure)
-    {
-        const string Rule = "Phi GenAI takes Windows CUDA only with its gpu-int4 export";
-        string? requested = requestedVariantAlias?.Trim();
-
-        if (!string.IsNullOrEmpty(requested) && !requested.Equals("gpu-int4", StringComparison.OrdinalIgnoreCase))
-        {
-            return new RuntimePlanFallback(
-                RuntimePlanFallbackCode.NoCompatibleVariant,
-                $"{Rule}; variant '{requested}' was requested.");
-        }
-
-        if (!entry.Variants.Any(variant => variant.Alias.Equals("gpu-int4", StringComparison.OrdinalIgnoreCase)))
-        {
-            return new RuntimePlanFallback(
-                RuntimePlanFallbackCode.NoCompatibleVariant,
-                $"{Rule}, which '{entry.ModelId}' does not have.");
-        }
-
-        return new RuntimePlanFallback(
-            cacheFailure?.Code ?? RuntimePlanFallbackCode.ModelNotCached,
-            $"{Rule}, which is not ready in the model cache. {cacheFailure?.Detail}".TrimEnd());
     }
 
     public StageRuntimePlan? TryCreateDownloadRequiredPlan(
@@ -575,7 +547,7 @@ internal sealed class RuntimePlanFactory
         return (null, null, null, null, null, null, null);
     }
 
-    private static IReadOnlyList<RuntimePlanWarning> BuildWarnings(
+    private IReadOnlyList<RuntimePlanWarning> BuildWarnings(
         BundledModelManifestEntry entry,
         ExecutionProviderKind provider,
         bool includeCpuFallbackWarning,
@@ -613,7 +585,7 @@ internal sealed class RuntimePlanFactory
             warnings.Add(new RuntimePlanWarning(RuntimePlanWarningCode.UserConsentRequired));
         }
 
-        if (!RuntimeProviderTokenCompatibility.IsExpectedRuntimeCompatible(entry.ExpectedRuntime, provider))
+        if (!RuntimeProviderTokenCompatibility.IsExpectedRuntimeCompatible(entry.ExpectedRuntime, provider, policyRegistry))
         {
             warnings.Add(new RuntimePlanWarning(
                 RuntimePlanWarningCode.ExpectedRuntimeMismatch,
@@ -623,7 +595,7 @@ internal sealed class RuntimePlanFactory
         return warnings;
     }
 
-    private static IReadOnlyList<ExecutionProviderKind> GetOrderedProviders(
+    private IReadOnlyList<ExecutionProviderKind> GetOrderedProviders(
         StageRuntimeRequirements requirements,
         BundledModelManifestEntry entry,
         HardwareProfile hardwareProfile,
@@ -647,20 +619,13 @@ internal sealed class RuntimePlanFactory
         bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
         bool isLinux = hardwareProfile.OperatingSystem.Equals("linux", StringComparison.OrdinalIgnoreCase);
 
-        // This bundled graph produced false speaker activity on silence with Windows RTX.
-        // Allow an explicit RTX request for the qualified split.
-        bool excludeAutomaticSortformerRtx = isWindows &&
-            preferredExecutionProvider != ExecutionProviderKind.TensorRTRtx &&
-            entry.ModelId.Equals("cgus/diar_streaming_sortformer_4spk-v2.1-onnx", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(entry.Sha256, "82b9c735e1cfc6b36b4ff8a994d9a0573e922d0e80a58a8553b2c58f7aff0c00", StringComparison.OrdinalIgnoreCase);
-
         // Family overrides may intentionally change priority (for example, DirectML
         // before an expensive TensorRT RTX compile for Qwen ASR).
         var availableProviders = allowedProviders
-            .Where(provider => !excludeAutomaticSortformerRtx || provider != ExecutionProviderKind.TensorRTRtx)
-            .Where(provider => Milestone5PlanningPolicy.SupportedProvidersThisMilestone.Contains(provider))
+            .Where(provider => !policyRegistry.ExcludeProviderForAutomaticSelection(entry, provider, hardwareProfile, preferredExecutionProvider))
+            .Where(provider => policyRegistry.SupportedProviders.Contains(provider))
             .Where(provider => provider == preferredExecutionProvider ||
-                               Milestone5PlanningPolicy.IsAutomaticProviderForPlatform(provider, isWindows));
+                               policyRegistry.IsAutomaticProviderForPlatform(provider, isWindows));
 
         IReadOnlyList<ExecutionProviderKind> allowedList = availableProviders.ToArray();
         IReadOnlyList<ExecutionProviderKind> amdOrdered = isWindows
@@ -670,14 +635,9 @@ internal sealed class RuntimePlanFactory
             : MigraphxProviderOrdering.ApplyAmdMigraphxFirst(
                 allowedList,
                 isLinux && preferMigraphxOnAmdGpu);
-        int tensorRtRtxPriority = isWindows ? entry.EngineFamily.ToLowerInvariant() switch
-        {
-            "sepformer" => -1, // Qualified on Windows through overlap rescue with the fixed input profile.
-            _ => 0,
-        } : 0;
         IReadOnlyList<ExecutionProviderKind> ordered = amdOrdered
             .OrderByDescending(provider => provider == preferredExecutionProvider)
-            .ThenBy(provider => provider is ExecutionProviderKind.TensorRTRtx ? tensorRtRtxPriority : 0)
+            .ThenBy(provider => policyRegistry.GetProviderPriorityAdjustment(entry, provider, hardwareProfile))
             .ToArray();
         return QualcommAdrenoProviderOrdering.ApplyCpuBeforeDirectMl(
             ordered,
@@ -685,7 +645,7 @@ internal sealed class RuntimePlanFactory
             preferredExecutionProvider);
     }
 
-    internal static ExecutionProviderAvailability? FindUnavailableOnlyProvider(
+    internal ExecutionProviderAvailability? FindUnavailableOnlyProvider(
         StageRuntimeRequirements requirements,
         BundledModelManifestEntry entry,
         IReadOnlyList<ExecutionProviderAvailability> providerAvailabilities) =>
@@ -694,7 +654,7 @@ internal sealed class RuntimePlanFactory
             ? availability
             : null;
 
-    private static IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(
+    private IReadOnlyList<ExecutionProviderKind> ResolveAllowedProviders(
         StageRuntimeRequirements requirements, BundledModelManifestEntry entry,
         HardwareProfile? hardwareProfile = null, ExecutionProviderKind? preferredExecutionProvider = null)
     {
@@ -707,20 +667,17 @@ internal sealed class RuntimePlanFactory
         {
             bool isWindows = hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase);
             allowed = [.. allowed.Where(provider =>
-                !Milestone5PlanningPolicy.IsHostFatalPairing(entry.EngineFamily, provider, isWindows))];
+                !policyRegistry.IsHostFatalPairing(entry.EngineFamily, provider, isWindows))];
         }
 
-        // Silero's original export still has rank-changing branches. The fixed-shape
-        // package is available for explicit Windows RTX requests.
-        return preferredExecutionProvider == ExecutionProviderKind.TensorRTRtx &&
-               hardwareProfile?.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) == true &&
-               entry.ModelId.Equals(BundledSileroModelId, StringComparison.OrdinalIgnoreCase) &&
-               entry.Variants.Any(variant => variant.Alias.Equals(WindowsRtxVariantAlias, StringComparison.OrdinalIgnoreCase))
-            ? [.. allowed, ExecutionProviderKind.TensorRTRtx]
-            : allowed;
+        return policyRegistry.ApplyAllowedProviderAugmentations(
+            entry,
+            hardwareProfile,
+            preferredExecutionProvider,
+            allowed);
     }
 
-    private static bool IsPreferredProviderForbiddenForEngine(
+    private bool IsPreferredProviderForbiddenForEngine(
         StageRuntimeRequirements requirements,
         BundledModelManifestEntry entry,
         HardwareProfile hardwareProfile,
@@ -747,7 +704,7 @@ internal sealed class RuntimePlanFactory
         };
     }
 
-    private static IReadOnlyList<VariantCandidate> EnumerateVariants(
+    private IReadOnlyList<VariantCandidate> EnumerateVariants(
         BundledModelManifestEntry entry,
         ExecutionProviderKind provider,
         StageRuntimeRequirements requirements,
@@ -759,16 +716,15 @@ internal sealed class RuntimePlanFactory
             ? null
             : preferredModelVariantAlias.Trim();
 
-        // The CPU export is too large for the worker's CUDA budget on smaller cards and untried on larger ones.
-        if (RequiresPhiGpuExport(entry, provider, hardwareProfile))
+        if (policyRegistry.GetRequiredVariantAliasForProvider(entry, provider, hardwareProfile) is string requiredVariantAlias)
         {
             if (normalizedPreferredVariantAlias is not null &&
-                !normalizedPreferredVariantAlias.Equals("gpu-int4", StringComparison.OrdinalIgnoreCase))
+                !normalizedPreferredVariantAlias.Equals(requiredVariantAlias, StringComparison.OrdinalIgnoreCase))
             {
                 return [];
             }
 
-            normalizedPreferredVariantAlias = "gpu-int4";
+            normalizedPreferredVariantAlias = requiredVariantAlias;
         }
 
         IReadOnlyList<string> preferredAliases = provider switch
@@ -1171,15 +1127,15 @@ internal sealed class RuntimePlanFactory
                 : null;
     }
 
-    private static SmokeVerdictKey? TryBuildVerdictKey(
+    private SmokeVerdictKey? TryBuildVerdictKey(
         string? modelSha256,
         ExecutionProviderKind provider,
         HardwareProfile hardwareProfile) =>
         // The persisted key does not yet include the Windows ML device policy. A verdict
         // from a different policy cannot establish this session's actual placement.
         string.IsNullOrWhiteSpace(modelSha256) ||
-        (OperatingSystem.IsWindows() && SmokeVerdictPolicy.IsWindowsMlPolicyDependent(provider)) ||
-        SmokeVerdictPolicy.TensorRtRtxIdentityFor(provider) is not { } tensorRtRtxIdentity
+        (OperatingSystem.IsWindows() && SmokeVerdictPolicy.IsWindowsMlPolicyDependent(provider, policyRegistry)) ||
+        SmokeVerdictPolicy.TensorRtRtxIdentityFor(provider, policyRegistry) is not { } tensorRtRtxIdentity
             ? null
             : new SmokeVerdictKey(
                 modelSha256,

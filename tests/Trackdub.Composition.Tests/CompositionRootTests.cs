@@ -208,7 +208,7 @@ public sealed class CompositionRootTests : IDisposable
 
         Assert.IsType<Trackdub.Inference.Onnx.ExecutionProviders.Mac.MacExecutionProviderBootstrapper>(
             provider.GetRequiredService<IExecutionProviderBootstrapper>());
-        Assert.IsType<Trackdub.Inference.Onnx.Runtime.MacDeviceEnumerator>(
+        Assert.IsType<Trackdub.Inference.Runtime.Planning.MacDeviceEnumerator>(
             provider.GetRequiredService<Trackdub.Inference.Runtime.Planning.IDeviceEnumerator>());
     }
 #endif

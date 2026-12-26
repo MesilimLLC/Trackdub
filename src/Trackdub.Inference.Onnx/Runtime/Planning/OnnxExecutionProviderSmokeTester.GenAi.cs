@@ -132,7 +132,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
 
     internal static void ThrowIfHostFatalGenAiPairing(ExecutionProviderSmokeTestRequest request, bool isWindows)
     {
-        if (Milestone5PlanningPolicy.IsHostFatalPairing(request.EngineFamily, request.ExecutionProvider, isWindows))
+        if (RuntimePolicyRegistry.Default.IsHostFatalPairing(request.EngineFamily, request.ExecutionProvider, isWindows))
         {
             throw new NotSupportedException(
                 "Whisper GenAI terminates the host process on Windows native CUDA. Use cpu, or a "

@@ -30,9 +30,12 @@ public sealed class RuntimeStageWarmupCoordinator(
     Func<bool>? hostCudaProviderListed = null,
     bool allowsConcurrentWarmup = false,
     ISmokeVerdictStore? smokeVerdictStore = null,
-    IHardwareProfileProvider? hardwareProfileProvider = null)
+    IHardwareProfileProvider? hardwareProfileProvider = null,
+    RuntimePolicyRegistry? runtimePolicyRegistry = null)
     : IStageWarmupCoordinator
 {
+    private readonly RuntimePolicyRegistry policyRegistry = runtimePolicyRegistry ?? RuntimePolicyRegistry.Default;
+
     public bool AllowsConcurrentWarmup => allowsConcurrentWarmup;
 
     public async Task<StageModelResidency?> ResolveModelResidencyAsync(
@@ -277,7 +280,7 @@ public sealed class RuntimeStageWarmupCoordinator(
         // Catalog placement can change with the saved policy, which the persisted key lacks.
         if (verdictStore is null || profileProvider is null || string.IsNullOrWhiteSpace(modelRevisionHash) ||
             !ShouldRecordVerifiedVerdict(plan, provider) ||
-            SmokeVerdictPolicy.TensorRtRtxIdentityFor(provider) is not { } tensorRtRtxIdentity)
+            SmokeVerdictPolicy.TensorRtRtxIdentityFor(provider, policyRegistry) is not { } tensorRtRtxIdentity)
         {
             return;
         }
@@ -300,7 +303,7 @@ public sealed class RuntimeStageWarmupCoordinator(
         }
     }
 
-    private static bool ShouldRecordVerifiedVerdict(
+    private bool ShouldRecordVerifiedVerdict(
         StageRuntimePlan plan,
         ExecutionProviderKind provider)
     {
@@ -313,8 +316,8 @@ public sealed class RuntimeStageWarmupCoordinator(
             return true;
         }
 
-        return !SmokeVerdictPolicy.IsWindowsMlPolicyDependent(provider) &&
-            !SmokeVerdictPolicy.UsesLocalGraphForWindowsRtx(plan.ModelId, provider);
+        return !SmokeVerdictPolicy.IsWindowsMlPolicyDependent(provider, policyRegistry) &&
+            !SmokeVerdictPolicy.UsesLocalGraphForWindowsRtx(plan.ModelId, provider, policyRegistry);
     }
     private Task<ExecutionProviderSmokeTestResult> SmokeAsync(
         StageRuntimePlan plan,
