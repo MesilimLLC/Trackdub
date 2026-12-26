@@ -123,8 +123,9 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
             float[] samples = new float[totalSamples];
             audio.ReadMonoSamples(0, samples);
 
-            // ── 4. Extract mel features ───────────────────────────────────────
-            DenseTensor<float> melFeatures = featureExtractor.Extract(samples);
+            // ── 4. Extract mel features + feature attention mask ──────────────
+            (DenseTensor<float> melFeatures, DenseTensor<long> featureAttentionMask, _) =
+                featureExtractor.ExtractWithMask(samples);
             int numFrames = melFeatures.Dimensions[2];
 
             // ── 5. Tokenize + inject timestamp slots ──────────────────────────
@@ -149,6 +150,10 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
                 NamedOnnxValue.CreateFromTensor("attention_mask", attentionMaskTensor),
                 NamedOnnxValue.CreateFromTensor("input_features", melFeatures),
             };
+            if (session!.InputMetadata.TryGetValue("feature_attention_mask", out NodeMetadata? featureMaskMeta))
+            {
+                inputs.Add(CreateFeatureAttentionMaskInput(featureAttentionMask, featureMaskMeta.ElementType, numFrames));
+            }
 
             // ── 7. ONNX forward pass ──────────────────────────────────────────
             cancellationToken.ThrowIfCancellationRequested();
@@ -237,6 +242,40 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
     }
 
     // ── Private helpers ────────────────────────────────────────────────────────
+
+    internal static NamedOnnxValue CreateFeatureAttentionMaskInput(
+        DenseTensor<long> mask,
+        Type elementType,
+        int numFrames)
+    {
+        if (elementType == typeof(int))
+        {
+            var data = new int[numFrames];
+            for (int i = 0; i < numFrames; i++)
+            {
+                data[i] = (int)mask[0, i];
+            }
+
+            return NamedOnnxValue.CreateFromTensor(
+                "feature_attention_mask",
+                new DenseTensor<int>(data, [1, numFrames]));
+        }
+
+        if (elementType == typeof(float))
+        {
+            var data = new float[numFrames];
+            for (int i = 0; i < numFrames; i++)
+            {
+                data[i] = mask[0, i];
+            }
+
+            return NamedOnnxValue.CreateFromTensor(
+                "feature_attention_mask",
+                new DenseTensor<float>(data, [1, numFrames]));
+        }
+
+        return NamedOnnxValue.CreateFromTensor("feature_attention_mask", mask);
+    }
 
     private async Task EnsureSessionLoadedAsync(CancellationToken cancellationToken)
     {
