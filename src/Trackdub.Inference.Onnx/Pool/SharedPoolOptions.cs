@@ -65,6 +65,25 @@ public static class SharedPoolOptions
     public static long HostMemoryBudgetMb { get; } =
         ReadPositiveInt64(HostBudgetMbVariable) ?? InferenceSessionPool.DefaultHostMemoryBudgetMb;
 
+    /// <summary>Whether the user explicitly overrode either admission budget via environment variable.</summary>
+    internal static bool HasExplicitMemoryBudgetOverride { get; } =
+        ReadPositiveInt64(BudgetMbVariable) is not null || ReadPositiveInt64(HostBudgetMbVariable) is not null;
+
+    /// <summary>
+    /// Shared budget for unified-memory hosts (Apple Silicon). Uses the minimum when both
+    /// overrides are set, the single override when one is set, or the scaled UMA default otherwise.
+    /// </summary>
+    internal static long UnifiedMemoryBudgetMb { get; } = ResolveUnifiedMemoryBudgetMb();
+
+    private static long ResolveUnifiedMemoryBudgetMb()
+    {
+        long? vramOverride = ReadPositiveInt64(BudgetMbVariable);
+        long? ramOverride = ReadPositiveInt64(HostBudgetMbVariable);
+        if (vramOverride is long v && ramOverride is long r)
+            return Math.Min(v, r);
+        return vramOverride ?? ramOverride ?? InferenceSessionPool.DefaultHostMemoryBudgetMb;
+    }
+
     /// <summary>Maximum pooled session capacity; the pool default when unset or invalid.</summary>
     public static int MaxSessions { get; } =
         ReadPositiveInt32(MaxSessionsVariable) ?? InferenceSessionPool.DefaultMaxSessions;

@@ -84,14 +84,27 @@ internal sealed partial class InferenceSessionPool : IDisposable
         static () => new InferenceSessionPool(
             maxSessions: SharedPoolOptions.MaxSessions,
             enableMemoryAdmission: SharedPoolOptions.EnableMemoryAdmission,
-            memoryBudgetMb: SharedPoolOptions.MemoryBudgetMb,
-            hostMemoryBudgetMb: SharedPoolOptions.HostMemoryBudgetMb,
+            memoryBudgetMb: InferenceSessionPool.IsUnifiedMemoryHost
+                ? SharedPoolOptions.UnifiedMemoryBudgetMb
+                : SharedPoolOptions.MemoryBudgetMb,
+            hostMemoryBudgetMb: InferenceSessionPool.IsUnifiedMemoryHost
+                ? SharedPoolOptions.UnifiedMemoryBudgetMb
+                : SharedPoolOptions.HostMemoryBudgetMb,
             // Resolved late: a host registers its process-GPU reader through
             // SharedPoolOptions.UseProcessGpuMemoryReader, which can happen after this static
             // pool was first resolved.
             processGpuMemoryReader: static () => SharedPoolOptions.ProcessGpuMemoryReader,
             cudaPrimaryDeviceSource: static () => SharedPoolOptions.CudaPrimaryDeviceSource,
-            adapterDeviceSource: static () => SharedPoolOptions.AdapterDeviceSource),
+            adapterDeviceSource: static () => SharedPoolOptions.AdapterDeviceSource,
+            useUnifiedMemoryPool: InferenceSessionPool.IsUnifiedMemoryHost,
+            availableHostMemoryMbReader: InferenceSessionPool.IsUnifiedMemoryHost
+                ? static () =>
+                {
+                    long mb = AcceleratorVramProbe.QueryMacAvailableMemoryMb();
+                    return mb > 0 ? mb : null;
+                }
+        : null,
+            hasExplicitUnifiedBudgetOverride: SharedPoolOptions.HasExplicitMemoryBudgetOverride),
         LazyThreadSafetyMode.ExecutionAndPublication);
 
     // Sized for a full dub working set (VAD + separation + diarization + ASR encoder/decoder
@@ -276,6 +289,9 @@ internal sealed partial class InferenceSessionPool : IDisposable
     private readonly bool enableMemoryAdmission;
     private readonly long memoryBudgetMb;
     private readonly long hostMemoryBudgetMb;
+    private readonly bool useUnifiedMemoryPool;
+    private readonly Func<long?>? availableHostMemoryMbReader;
+    private readonly bool hasExplicitUnifiedBudgetOverride;
     private readonly Func<InferenceSession, string, bool> setWeightStreamingBudget;
     private readonly Func<Func<CudaPrimaryDevice?>?> cudaPrimaryDeviceSource;
     private CudaPrimaryDeviceAnswer? cudaPrimaryDeviceAnswer;
@@ -292,7 +308,10 @@ internal sealed partial class InferenceSessionPool : IDisposable
         Func<IProcessGpuMemoryReader?>? processGpuMemoryReader = null,
         Func<InferenceSession, string, bool>? setWeightStreamingBudget = null,
         Func<Func<CudaPrimaryDevice?>?>? cudaPrimaryDeviceSource = null,
-        Func<Func<GpuAdapterAddress, DeviceEntry?>?>? adapterDeviceSource = null)
+        Func<Func<GpuAdapterAddress, DeviceEntry?>?>? adapterDeviceSource = null,
+        bool useUnifiedMemoryPool = false,
+        Func<long?>? availableHostMemoryMbReader = null,
+        bool hasExplicitUnifiedBudgetOverride = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxSessions, 1);
         long resolvedMemoryBudgetMb = memoryBudgetMb ?? DefaultMemoryBudgetMb;
@@ -303,6 +322,9 @@ internal sealed partial class InferenceSessionPool : IDisposable
         this.enableMemoryAdmission = enableMemoryAdmission;
         this.memoryBudgetMb = resolvedMemoryBudgetMb;
         this.hostMemoryBudgetMb = resolvedHostBudgetMb;
+        this.useUnifiedMemoryPool = useUnifiedMemoryPool;
+        this.availableHostMemoryMbReader = availableHostMemoryMbReader;
+        this.hasExplicitUnifiedBudgetOverride = hasExplicitUnifiedBudgetOverride;
         this.processGpuMemoryReader = processGpuMemoryReader;
         this.cudaPrimaryDeviceSource = cudaPrimaryDeviceSource ?? (static () => null);
         this.adapterDeviceSource = adapterDeviceSource ?? (static () => null);

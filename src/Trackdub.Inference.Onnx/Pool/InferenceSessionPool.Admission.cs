@@ -240,14 +240,18 @@ internal sealed partial class InferenceSessionPool
         string? hardwareBindingKey) =>
         new(false, provider, deviceId ?? (hardwareBindingKey is null ? 0 : UnknownBoundDeviceId), hardwareBindingKey);
     private AdmissionBucket BucketFor(SessionPoolKey key) =>
-        OnSessionAdapter(key.SessionAdapter, OnCudaPrimaryDevice(key.Provider, BucketOf(key)));
+        useUnifiedMemoryPool
+            ? new AdmissionBucket(true, null, 0)
+            : OnSessionAdapter(key.SessionAdapter, OnCudaPrimaryDevice(key.Provider, BucketOf(key)));
 
     private AdmissionBucket BucketFor(
         ExecutionProviderKind provider,
         int? deviceId,
         bool useOpenVinoCpuProxy,
         string? hardwareBindingKey) =>
-        OnCudaPrimaryDevice(provider, BucketOf(provider, deviceId, useOpenVinoCpuProxy, hardwareBindingKey));
+        useUnifiedMemoryPool
+            ? new AdmissionBucket(true, null, 0)
+            : OnCudaPrimaryDevice(provider, BucketOf(provider, deviceId, useOpenVinoCpuProxy, hardwareBindingKey));
 
     // A fallback can create the session on another adapter than the key names, so only the
     // address reported by that creation counts then.
@@ -327,8 +331,38 @@ internal sealed partial class InferenceSessionPool
         return device;
     }
 
-    private long BudgetFor(AdmissionBucket bucket) =>
-        bucket.IsHost ? hostMemoryBudgetMb : memoryBudgetMb;
+    private long BudgetFor(AdmissionBucket bucket)
+    {
+        if (useUnifiedMemoryPool)
+        {
+            long? availableMb = ReadAvailableHostMemoryMb();
+            long residentMb = entries
+                .Where(pair => pair.Value.Bucket == bucket)
+                .Sum(pair => ResolveReservationMb(pair.Key));
+            return EffectiveUnifiedBudgetMb(
+                hostMemoryBudgetMb,
+                availableMb,
+                residentMb,
+                hasExplicitUnifiedBudgetOverride);
+        }
+
+        return bucket.IsHost ? hostMemoryBudgetMb : memoryBudgetMb;
+    }
+
+    private long? ReadAvailableHostMemoryMb()
+    {
+        if (availableHostMemoryMbReader is null)
+            return null;
+
+        try
+        {
+            return availableHostMemoryMbReader();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
     private static string DescribeBucket(AdmissionBucket bucket) =>
         bucket.IsHost
             ? "host RAM"
