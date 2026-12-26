@@ -14,7 +14,7 @@ public sealed class RoutedTextRefinementEngine(
 
     public StageRuntimeExecutionSummary? LastExecutionSummary { get; private set; }
 
-    public string EngineFamily => SelectEngine().EngineFamily;
+    public string EngineFamily => engines.Count > 0 ? SelectEngine().EngineFamily : string.Empty;
 
     public async Task<IReadOnlyList<RefinedTextSegment>> RefineAsync(
         TextRefinementRequest request,

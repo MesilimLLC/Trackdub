@@ -108,13 +108,15 @@ public sealed class NeutralRoutingCharacterizationTests
 
         var streamAdapter = new RecordingStreamingTranslationAdapter("madlad", summary: null, adapterProvenance);
         var streamEngine = new RoutedTranslationEngine(router, [streamAdapter]);
-        await foreach (PipelineStreamItem<TranslatedTextSegment> _ in streamEngine.TranslateStreamAsync(
+        await foreach (PipelineStreamItem<TranslatedTextSegment> item in streamEngine.TranslateStreamAsync(
             new TranslationRequest("en", "fr", [new TranslationInputSegment(0, 0, 1, "hello")]),
             Guid.NewGuid(),
             "snap-2",
             Guid.NewGuid(),
             CancellationToken.None))
         {
+            // Drain stream to populate LastExecutionMetadata on the routed engine.
+            _ = item;
         }
 
         Assert.Null(streamEngine.LastExecutionSummary);
