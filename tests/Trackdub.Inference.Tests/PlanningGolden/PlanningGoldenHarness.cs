@@ -600,7 +600,7 @@ internal static class PlanningGoldenHarness
             normalized = normalized[2..];
         }
 
-        if (normalized.Length == 0 || normalized.StartsWith("/", StringComparison.Ordinal) ||
+        if (normalized.Length == 0 || normalized.StartsWith('/') ||
             normalized.Split('/').Any(segment => segment == ".."))
         {
             throw new InvalidOperationException($"Golden model file path escapes its cache root: '{path}'.");
@@ -705,7 +705,7 @@ internal static class PlanningGoldenHarness
         return name.Equals(".DS_Store", StringComparison.OrdinalIgnoreCase)
             || name.Equals("Thumbs.db", StringComparison.OrdinalIgnoreCase)
             || name.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)
-            || name.EndsWith("~", StringComparison.Ordinal)
+            || name.EndsWith('~')
             || name.StartsWith(".~", StringComparison.Ordinal);
     }
 
