@@ -85,37 +85,30 @@ public sealed class LibMpvRuntimeLocatorTests
     }
 
     [Fact]
-    public void HasUnresolvableNixStoreReference_detects_missing_nix_store_dylib_dependency()
+    public void ResolveFromCandidates_skips_existing_library_if_loader_rejects_it()
     {
-        string tempFile = Path.Join(Path.GetTempPath(), $"trackdub-mpv-nix-{Guid.NewGuid():N}.dylib");
+        string root = Directory.CreateTempSubdirectory("trackdub-mpv-locator-").FullName;
         try
         {
-            byte[] fakeMachO = [0xCF, 0xFA, 0xED, 0xFE, .. System.Text.Encoding.ASCII.GetBytes("/nix/store/abc123-libass-0.17.3/lib/libass.9.dylib\0")];
-            File.WriteAllBytes(tempFile, fakeMachO);
+            string missing = Path.Join(root, "missing.dylib");
+            string bundled = Path.Join(root, "bundled.dylib");
+            string system = Path.Join(root, "system.dylib");
+            File.WriteAllText(bundled, string.Empty);
+            File.WriteAllText(system, string.Empty);
+            var probed = new List<string>();
 
-            Assert.True(LibMpvRuntimeLocator.HasUnresolvableNixStoreReference(tempFile, nixStoreExists: false));
-            Assert.False(LibMpvRuntimeLocator.HasUnresolvableNixStoreReference(tempFile, nixStoreExists: true));
+            string? resolved = LibMpvRuntimeLocator.ResolveFromCandidates([missing, bundled, system], path =>
+            {
+                probed.Add(path);
+                return path == system;
+            });
+
+            Assert.Equal(system, resolved);
+            Assert.Equal([bundled, system], probed);
         }
         finally
         {
-            File.Delete(tempFile);
-        }
-    }
-
-    [Fact]
-    public void HasUnresolvableNixStoreReference_returns_false_for_relocatable_dylib()
-    {
-        string tempFile = Path.Join(Path.GetTempPath(), $"trackdub-mpv-reloc-{Guid.NewGuid():N}.dylib");
-        try
-        {
-            byte[] fakeMachO = [0xCF, 0xFA, 0xED, 0xFE, .. System.Text.Encoding.ASCII.GetBytes("@loader_path/libass.9.dylib\0")];
-            File.WriteAllBytes(tempFile, fakeMachO);
-
-            Assert.False(LibMpvRuntimeLocator.HasUnresolvableNixStoreReference(tempFile, nixStoreExists: false));
-        }
-        finally
-        {
-            File.Delete(tempFile);
+            Directory.Delete(root, recursive: true);
         }
     }
 

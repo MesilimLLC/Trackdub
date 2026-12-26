@@ -52,9 +52,6 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         "/opt/homebrew/lib",
     ];
 
-    private static readonly byte[] NixStorePathMarker = "/nix/store/"u8.ToArray();
-    private const int MachOHeaderProbeBytes = 65536;
-
     private readonly string baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
 
     public string? ResolveRuntimeLibraryPath()
@@ -66,7 +63,7 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
 
         if (OperatingSystem.IsMacOS())
         {
-            return ResolveFromCandidates(EnumerateMacCandidatePaths());
+            return ResolveFromCandidates(EnumerateMacCandidatePaths(), CanLoadMacLibrary);
         }
 
         if (OperatingSystem.IsLinux())
@@ -77,9 +74,8 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         return null;
     }
 
-    private string? ResolveFromCandidates(IEnumerable<string> candidates)
+    internal static string? ResolveFromCandidates(IEnumerable<string> candidates, Func<string, bool>? canLoad = null)
     {
-        bool checkMacNixStore = OperatingSystem.IsMacOS() && !Directory.Exists("/nix/store");
         foreach (string candidate in candidates)
         {
             if (!File.Exists(candidate))
@@ -87,56 +83,27 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
                 continue;
             }
 
-            if (checkMacNixStore && HasUnresolvableNixStoreReference(candidate, nixStoreExists: false))
+            string fullPath = Path.GetFullPath(candidate);
+            if (canLoad is null || canLoad(fullPath))
             {
-                continue;
+                return fullPath;
             }
-
-            return Path.GetFullPath(candidate);
         }
 
         return null;
     }
 
-    internal static bool HasUnresolvableNixStoreReference(string libraryPath, bool nixStoreExists)
+    internal static bool CanLoadMacLibrary(string libraryPath)
     {
-        if (nixStoreExists || string.IsNullOrWhiteSpace(libraryPath) || !File.Exists(libraryPath))
+        // Let dyld validate the process architecture and resolve the required dependencies,
+        // including dependencies of dependencies and paths relative to this library.
+        if (!NativeLibrary.TryLoad(libraryPath, out IntPtr library))
         {
             return false;
         }
 
-        try
-        {
-            using FileStream stream = new(libraryPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            int bytesToRead = (int)Math.Min(stream.Length, MachOHeaderProbeBytes);
-            if (bytesToRead < NixStorePathMarker.Length)
-            {
-                return false;
-            }
-
-            byte[] buffer = new byte[bytesToRead];
-            int totalRead = 0;
-            while (totalRead < bytesToRead)
-            {
-                int read = stream.Read(buffer, totalRead, bytesToRead - totalRead);
-                if (read <= 0)
-                {
-                    break;
-                }
-
-                totalRead += read;
-            }
-
-            return buffer.AsSpan(0, totalRead).IndexOf(NixStorePathMarker) >= 0;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
+        NativeLibrary.Free(library);
+        return true;
     }
 
     internal static IReadOnlyList<string> GetMacSystemLibraryDirectories(Architecture architecture) =>
