@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "selectedEngine": "qwen-instruct",
+      "qwenCallCount": 1,
+      "geminiCallCount": 0,
+      "segments": [
+        {
+          "index": 0,
+          "originalText": "hello world",
+          "refinedText": "qwen-instruct:hello world",
+          "displayedText": "qwen-instruct:hello world",
+          "accepted": true,
+          "guardStatus": "Accepted",
+          "appliedCorrections": [
+            "MODEL_POLISH_APPLIED"
+          ]
+        }
+      ]
+    },
+    {
+      "preferredModelAlias": "qwen-polisher",
+      "selectedEngine": "qwen-instruct",
+      "qwenCallCount": 2,
+      "geminiCallCount": 0,
+      "segments": [
+        {
+          "index": 0,
+          "originalText": "hello world",
+          "refinedText": "qwen-instruct:hello world",
+          "displayedText": "qwen-instruct:hello world",
+          "accepted": true,
+          "guardStatus": "Accepted",
+          "appliedCorrections": [
+            "MODEL_POLISH_APPLIED"
+          ]
+        }
+      ]
+    },
+    {
+      "preferredModelAlias": "gemini-cloud",
+      "selectedEngine": "gemini-cloud",
+      "qwenCallCount": 2,
+      "geminiCallCount": 1,
+      "segments": [
+        {
+          "index": 0,
+          "originalText": "hello world",
+          "refinedText": "gemini-cloud:hello world",
+          "displayedText": "gemini-cloud:hello world",
+          "accepted": true,
+          "guardStatus": "Accepted",
+          "appliedCorrections": [
+            "MODEL_POLISH_APPLIED"
+          ]
+        }
+      ]
+    },
+    {
+      "preferredModelAlias": "gemini-2.5",
+      "selectedEngine": "gemini-cloud",
+      "qwenCallCount": 2,
+      "geminiCallCount": 2,
+      "segments": [
+        {
+          "index": 0,
+          "originalText": "hello world",
+          "refinedText": "gemini-cloud:hello world",
+          "displayedText": "gemini-cloud:hello world",
+          "accepted": true,
+          "guardStatus": "Accepted",
+          "appliedCorrections": [
+            "MODEL_POLISH_APPLIED"
+          ]
+        }
+      ]
+    },
+    {
+      "preferredModelAlias": "unknown",
+      "selectedEngine": "qwen-instruct",
+      "qwenCallCount": 3,
+      "geminiCallCount": 2,
+      "segments": [
+        {
+          "index": 0,
+          "originalText": "hello world",
+          "refinedText": "qwen-instruct:hello world",
+          "displayedText": "qwen-instruct:hello world",
+          "accepted": true,
+          "guardStatus": "Accepted",
+          "appliedCorrections": [
+            "MODEL_POLISH_APPLIED"
+          ]
+        }
+      ]
+    }
+  ],
+  "emptyAdaptersError": "InvalidOperationException: No text refinement inference engines are registered."
+}

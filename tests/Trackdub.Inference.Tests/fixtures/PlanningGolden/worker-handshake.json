@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "protocolVersion": 5,
+  "buildStamp": "revision:b113c9c53e1865cf75d23576793ce7d96a3621e2",
+  "frameLength": 228,
+  "frameSha256": "2e781709c1281562e75358168831a1e596ecaa091a9af40c558f84558b926b40",
+  "roundTrip": {
+    "protocolVersion": 5,
+    "buildStamp": "revision:b113c9c53e1865cf75d23576793ce7d96a3621e2",
+    "onnxRuntimeVersion": "1.23.0",
+    "cudaAvailable": false,
+    "cudaDetail": "golden"
+  }
+}

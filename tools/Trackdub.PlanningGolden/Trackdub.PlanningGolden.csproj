@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Trackdub.Application\Trackdub.Application.csproj" />
+    <ProjectReference Include="..\..\src\Trackdub.Contracts\Trackdub.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Trackdub.Domain\Trackdub.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Trackdub.Inference\Trackdub.Inference.csproj" />
+    <ProjectReference Include="..\..\src\Trackdub.Inference.Onnx\Trackdub.Inference.Onnx.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\tests\Trackdub.Inference.Tests\PlanningGolden\PlanningGoldenHarness.cs" Link="PlanningGoldenHarness.cs" />
+    <Compile Include="..\..\tests\Trackdub.TestDoubles\FakeHardwareCapabilities.cs" Link="TestDoubles\FakeHardwareCapabilities.cs" />
+  </ItemGroup>
+
+</Project>
