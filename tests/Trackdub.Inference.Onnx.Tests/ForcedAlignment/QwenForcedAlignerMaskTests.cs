@@ -66,4 +66,15 @@ public sealed class QwenForcedAlignerMaskTests
         NamedOnnxValue floatInput = QwenForcedAligner.CreateFeatureAttentionMaskInput(mask, typeof(float), 4);
         Assert.Equal([1f, 1f, 0f, 0f], floatInput.AsTensor<float>().ToArray());
     }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(5)]
+    public void CreateFeatureAttentionMaskInput_ThrowsWhenNumFramesOutOfRange(int numFrames)
+    {
+        var mask = new DenseTensor<long>(new long[] { 1, 1, 0, 0 }, [1, 4]);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => QwenForcedAligner.CreateFeatureAttentionMaskInput(mask, typeof(int), numFrames));
+    }
 }

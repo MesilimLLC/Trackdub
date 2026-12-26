@@ -248,6 +248,14 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
         Type elementType,
         int numFrames)
     {
+        if (mask.Rank < 2 || numFrames < 0 || numFrames > mask.Dimensions[1])
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(numFrames),
+                numFrames,
+                $"numFrames must be between 0 and mask.Dimensions[1] ({(mask.Rank >= 2 ? mask.Dimensions[1] : 0)}).");
+        }
+
         if (elementType == typeof(int))
         {
             var data = new int[numFrames];
