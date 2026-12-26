@@ -168,7 +168,7 @@ internal static partial class OnnxExecutionSessionFactory
             AdditionalTrtOptions = request.AdditionalTrtOptions,
             SessionFactory = request.SessionFactory,
             AllowTrtInitFallback = request.AllowTrtInitFallback,
-            AllowCoreMlInitFallback = request.AllowTrtInitFallback && !request.RequirePreferredExecutionProvider,
+            AllowCoreMlInitFallback = !request.RequirePreferredExecutionProvider,
             DeviceIndex = request.DeviceIndex,
             AdapterLuid = request.AdapterLuid,
             PlannedDeviceKind = request.PlannedDeviceKind,

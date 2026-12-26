@@ -96,6 +96,32 @@ public sealed class CoreMlInitFallbackTests
     }
 
     [Fact]
+    public void ForPooledSingle_SoftRequest_AllowsCoreMlFallbackIndependentlyOfTrtFallback()
+    {
+        using var options = new SessionOptions();
+        var selection = new OnnxExecutionSessionFactory.SessionOptionsSelection(
+            options,
+            ExecutionProviderKind.CoreMl);
+        var request = new OnnxExecutionSessionFactory.PooledSessionRequest
+        {
+            EngineFamily = "test-engine",
+            Provider = ExecutionProviderKind.CoreMl,
+            CancellationToken = CancellationToken.None,
+            AllowTrtInitFallback = false,
+            RequirePreferredExecutionProvider = false,
+        };
+
+        OnnxExecutionSessionFactory.SessionCreateRequest createRequest =
+            OnnxExecutionSessionFactory.ForPooledSingle(
+                request,
+                selection,
+                WindowsMlExecutionDevicePolicy.Explicit);
+
+        Assert.False(createRequest.AllowTrtInitFallback);
+        Assert.True(createRequest.AllowCoreMlInitFallback);
+    }
+
+    [Fact]
     public void ForPooledSingle_HardPin_DisablesCoreMlInitFallback()
     {
         using var options = new SessionOptions();

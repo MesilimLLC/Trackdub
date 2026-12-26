@@ -335,28 +335,61 @@ internal static partial class OnnxExecutionSessionFactory
             tensorRtRtx: provider is ExecutionProviderKind.TensorRTRtx, logId: request.LogId,
             tuning: request.Tuning);
 
-        if (provider is ExecutionProviderKind.TensorRTRtx)
+        try
         {
-            Chatterbox.ChatterboxTrtProfiles.ApplySessionOptions(options, request.TrtModelPath);
-        }
+            if (provider is ExecutionProviderKind.TensorRTRtx)
+            {
+                Chatterbox.ChatterboxTrtProfiles.ApplySessionOptions(options, request.TrtModelPath);
+            }
 
-        if (provider is ExecutionProviderKind.Cpu)
+            if (provider is ExecutionProviderKind.Cpu)
+            {
+                return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
+                    ProviderNames.BuildIneligiblePolicyReason(request.DevicePolicy, provider));
+            }
+
+            if (useCatalogDevicePolicy && devicePolicyApplied)
+            {
+                return new SessionOptionsSelection(options, provider);
+            }
+
+            SessionOptionsSelection selection;
+            try
+            {
+                selection = AppendProviderSpecificSelection(options, request)
+                    ?? throw new ArgumentOutOfRangeException(nameof(request), provider, "Unsupported execution provider kind.");
+            }
+            catch (Exception ex) when (provider is ExecutionProviderKind.CoreMl
+                && request.AllowProviderInitFallback
+                && ex is not OutOfMemoryException
+                && ex is not OperationCanceledException)
+            {
+                // A failed append may have partially mutated options. Rebuild from clean CPU
+                // options so the fallback cannot accidentally execute on an unlabelled EP.
+                options.Dispose();
+                SessionOptionsSelection cpuSelection = CreateSessionOptionsCore(request with
+                {
+                    Provider = ExecutionProviderKind.Cpu,
+                    AllowProviderInitFallback = false,
+                });
+                return cpuSelection with
+                {
+                    FallbackReason = MergeFallbackReasons(
+                        $"Core ML provider append failed ({ex.Message}); CPU fallback activated.",
+                        cpuSelection.FallbackReason),
+                };
+            }
+
+            string? policyReason = useCatalogDevicePolicy
+                ? BuildDevicePolicyFallbackReason(request.DevicePolicy, devicePolicyApplied)
+                : ProviderNames.BuildIneligiblePolicyReason(request.DevicePolicy, provider);
+            return selection with { FallbackReason = MergeFallbackReasons(selection.FallbackReason, policyReason) };
+        }
+        catch
         {
-            return new SessionOptionsSelection(options, ExecutionProviderKind.Cpu,
-                ProviderNames.BuildIneligiblePolicyReason(request.DevicePolicy, provider));
+            options.Dispose();
+            throw;
         }
-
-        if (useCatalogDevicePolicy && devicePolicyApplied)
-        {
-            return new SessionOptionsSelection(options, provider);
-        }
-
-        SessionOptionsSelection selection = AppendProviderSpecificSelection(options, request)
-            ?? throw new ArgumentOutOfRangeException(nameof(request), provider, "Unsupported execution provider kind.");
-        string? policyReason = useCatalogDevicePolicy
-            ? BuildDevicePolicyFallbackReason(request.DevicePolicy, devicePolicyApplied)
-            : ProviderNames.BuildIneligiblePolicyReason(request.DevicePolicy, provider);
-        return selection with { FallbackReason = MergeFallbackReasons(selection.FallbackReason, policyReason) };
     }
 
     private static SessionOptionsSelection? AppendProviderSpecificSelection(
@@ -383,7 +416,7 @@ internal static partial class OnnxExecutionSessionFactory
         SessionOptionsRequest request) =>
         request.Provider switch
         {
-            ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options, request),
+            ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options),
             ExecutionProviderKind.OpenVinoCatalog => CreateOpenVinoCatalogSelection(options, request),
             ExecutionProviderKind.Qnn => CreateQnnSelection(options, request),
             ExecutionProviderKind.AmdGpu => CreateAmdGpuSelection(options, request),
@@ -555,37 +588,12 @@ internal static partial class OnnxExecutionSessionFactory
         return new SessionOptionsSelection(options, selectedProvider);
     }
 
-    private static SessionOptionsSelection CreateCoreMlSelection(
-        SessionOptions options,
-        SessionOptionsRequest request)
+    private static SessionOptionsSelection CreateCoreMlSelection(SessionOptions options)
     {
         if (!OperatingSystem.IsMacOS())
             throw new InvalidOperationException("CoreML EP is only available on macOS.");
-
-        try
-        {
-            options.AppendExecutionProvider_CoreML(GetCoreMlFlags());
-            return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl);
-        }
-        catch (Exception ex) when (request.AllowProviderInitFallback
-            && ex is not OutOfMemoryException
-            && ex is not OperationCanceledException)
-        {
-            // Rebuild from clean CPU options: a failed append may have partially mutated the
-            // original SessionOptions, which must not be allowed to run as an unlabelled EP.
-            options.Dispose();
-            SessionOptionsSelection cpuSelection = CreateSessionOptionsCore(request with
-            {
-                Provider = ExecutionProviderKind.Cpu,
-                AllowProviderInitFallback = false,
-            });
-            return cpuSelection with
-            {
-                FallbackReason = MergeFallbackReasons(
-                    $"Core ML provider append failed ({ex.Message}); CPU fallback activated.",
-                    cpuSelection.FallbackReason),
-            };
-        }
+        options.AppendExecutionProvider_CoreML(GetCoreMlFlags());
+        return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl);
     }
 
     // CUDA and classic TensorRT ignore the planned vendor/device pair: ORT lists no EP device for them
