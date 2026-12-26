@@ -1,0 +1,42 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQV9RSBB6BQ1DK9VPVV3TPJ",
+  "strategy": "manual-commit",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "resources/olive-recipes/Xenova-whisper-large-v3/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/Xenova-whisper-large-v3/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/Xenova-whisper-medium/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/Xenova-whisper-medium/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-base/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-base/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-small/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-small/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-tiny/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-tiny/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "tools/winml/Promote-WinmlArtifact.ps1"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "redaction": {
+    "replacements": 213,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 22,
+      "credentialed_uri": 0,
+      "entropy": 493,
+      "key_context": 12,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

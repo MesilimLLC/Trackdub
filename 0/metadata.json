@@ -1,0 +1,86 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQV9RSBB6BQ1DK9VPVV3TPJ",
+  "session_id": "3c33bedb-6ec9-4ebe-9fdb-fc513b63324a",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-26T00:16:39.3624586Z",
+  "checkpoints_count": 1,
+  "save_step_count": 6,
+  "files_touched": [
+    "resources/olive-recipes/Xenova-whisper-large-v3/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/Xenova-whisper-large-v3/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/Xenova-whisper-medium/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/Xenova-whisper-medium/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-base/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-base/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-small/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-small/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-tiny/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-tiny/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "tools/winml/Promote-WinmlArtifact.ps1"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "aa57cad688ba",
+  "checkpoint_transcript_start": 2650,
+  "transcript_lines_at_start": 2650,
+  "compact_transcript_start": 168,
+  "session_token_usage": {
+    "input_tokens": 268,
+    "cache_creation_tokens": 1122287,
+    "cache_read_tokens": 38151230,
+    "output_tokens": 132952,
+    "api_call_count": 123
+  },
+  "redaction": {
+    "replacements": 213,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 22,
+      "credentialed_uri": 0,
+      "entropy": 493,
+      "key_context": 12,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01Ui6ipHSHuBAexALZT8UBYk",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:systematic-debugging"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "67325fc66361",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1736,
+        "end": 1737,
+        "entry_ids": [
+          "477c291f-d43e-40c2-8c0d-9ec5cea863d3"
+        ],
+        "tool_use_id": "toolu_01Ui6ipHSHuBAexALZT8UBYk"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01Ui6ipHSHuBAexALZT8UBYk"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:systematic-debugging",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 12
+  }
+}
