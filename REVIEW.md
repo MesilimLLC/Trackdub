@@ -141,6 +141,13 @@ Treat these as request-changes items, not suggestions.
 - [ ] ADR or troubleshooting docs are linked when the change affects them.
 - [ ] Repository policy and AGENTS.md remain accurate if boundaries moved.
 
+### Container images
+
+- Pin every base image in `Dockerfile*` to a digest (`@sha256:...`) instead of a mutable tag (e.g. `nvidia/cuda:13.0.1-cudnn-runtime-ubuntu24.04`), consistent with the pinned .NET SDK/runtime images.
+- When a Dockerfile copies test fixtures, add a matching `<Dockerfile>.dockerignore` next to it that re-includes the required paths (`tests/`, `!tests/`, `!tests/Fixtures/`, `!tests/Fixtures/cloud-poc/`, `!tests/Fixtures/cloud-poc/source.wav`), because the repository root `.dockerignore` excludes `tests/` and `**/*.wav`. Mirror `Dockerfile.benchmark-cpu.dockerignore`.
+- Copy native libraries (e.g. ONNX Runtime `.so` files) with a hard-fail guard such as `test -f "${GPU_DIR}/${f}" || { echo "ERROR: Missing CUDA ORT native lib: ${GPU_DIR}/${f}" >&2; exit 1; }`, not `test -f ... && cp ...`, since `set -e` does not abort on a failed `&&` list and a missing provider would silently ship.
+- Keep a build-only CI job for each documented image build path (e.g. `docker-cuda` alongside `docker-cpu`) so `docker build -f Dockerfile.*` regressions are caught.
+
 ## Automatic review stops
 
 Request changes immediately if a PR does any of the following:
