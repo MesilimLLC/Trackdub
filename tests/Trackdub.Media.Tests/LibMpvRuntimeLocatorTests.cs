@@ -121,4 +121,57 @@ public sealed class LibMpvRuntimeLocatorTests
         Assert.Equal(["/opt/homebrew/lib", "/usr/local/lib"], armDirs);
         Assert.Equal(["/usr/local/lib", "/opt/homebrew/lib"], x64Dirs);
     }
+
+    [Fact]
+    public void GetLinuxSystemLibraryDirectories_includes_architecture_specific_and_common_paths()
+    {
+        IReadOnlyList<string> armDirs = LibMpvRuntimeLocator.GetLinuxSystemLibraryDirectories(Architecture.Arm64);
+        IReadOnlyList<string> x64Dirs = LibMpvRuntimeLocator.GetLinuxSystemLibraryDirectories(Architecture.X64);
+
+        Assert.Equal(
+            ["/usr/lib/aarch64-linux-gnu", "/usr/lib", "/usr/local/lib", "/usr/lib64", "/lib", "/lib/aarch64-linux-gnu"],
+            armDirs);
+        Assert.Equal(
+            ["/usr/lib/x86_64-linux-gnu", "/usr/lib", "/usr/local/lib", "/usr/lib64", "/lib", "/lib/x86_64-linux-gnu"],
+            x64Dirs);
+    }
+
+    [Fact]
+    public void EnumerateLinuxSystemCandidatePaths_includes_explicit_path_system_libraries_and_user_local_paths()
+    {
+        string explicitPath = Path.Join(Path.GetTempPath(), "custom-libmpv.so.2");
+
+        string[] candidates = LibMpvRuntimeLocator.EnumerateLinuxSystemCandidatePaths(
+            Architecture.Arm64,
+            explicitPath,
+            Path.Join(Path.GetTempPath(), "trackdub-home"))
+            .ToArray();
+
+        Assert.Equal(explicitPath, candidates[0]);
+        Assert.Equal(Path.Join("/usr/lib/aarch64-linux-gnu", "libmpv.so.2"), candidates[1]);
+        Assert.Contains(Path.Join("/usr/lib/aarch64-linux-gnu", "libmpv.so.1"), candidates);
+        Assert.Contains(Path.Join("/usr/lib", "libmpv.so"), candidates);
+        Assert.Contains(Path.Join(Path.GetTempPath(), "trackdub-home", ".local", "lib", "libmpv.so.2"), candidates);
+        Assert.Contains(Path.Join(Path.GetTempPath(), "trackdub-home", ".local", "lib64", "libmpv.so.2"), candidates);
+    }
+
+    [Fact]
+    public void ResolveFromCandidates_finds_explicit_linux_library_path()
+    {
+        string root = Directory.CreateTempSubdirectory("trackdub-mpv-locator-").FullName;
+        try
+        {
+            string explicitPath = Path.Join(root, "custom-libmpv.so.2");
+            File.WriteAllText(explicitPath, string.Empty);
+
+            string? resolved = LibMpvRuntimeLocator.ResolveFromCandidates(
+                LibMpvRuntimeLocator.EnumerateLinuxSystemCandidatePaths(Architecture.Arm64, explicitPath, null));
+
+            Assert.Equal(Path.GetFullPath(explicitPath), resolved);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

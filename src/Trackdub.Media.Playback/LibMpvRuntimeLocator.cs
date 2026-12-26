@@ -14,7 +14,7 @@ public interface ILibMpvRuntimeLocator
 }
 
 /// <summary>
-/// Probes for a bundled libmpv native library relative to a configurable base directory.
+/// Probes for bundled, user-specified, and system libmpv native libraries.
 /// </summary>
 public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpvRuntimeLocator
 {
@@ -38,6 +38,26 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
         "libmpv.so.2",
         "libmpv.so.1",
         "libmpv.so",
+    ];
+
+    private static readonly string[] LinuxArm64SystemLibraryDirectories =
+    [
+        "/usr/lib/aarch64-linux-gnu",
+        "/usr/lib",
+        "/usr/local/lib",
+        "/usr/lib64",
+        "/lib",
+        "/lib/aarch64-linux-gnu",
+    ];
+
+    private static readonly string[] LinuxX64SystemLibraryDirectories =
+    [
+        "/usr/lib/x86_64-linux-gnu",
+        "/usr/lib",
+        "/usr/local/lib",
+        "/usr/lib64",
+        "/lib",
+        "/lib/x86_64-linux-gnu",
     ];
 
     private static readonly string[] MacArm64SystemLibraryDirectories =
@@ -111,6 +131,39 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
             ? MacArm64SystemLibraryDirectories
             : MacX64SystemLibraryDirectories;
 
+    internal static IReadOnlyList<string> GetLinuxSystemLibraryDirectories(Architecture architecture) =>
+        architecture == Architecture.Arm64
+            ? LinuxArm64SystemLibraryDirectories
+            : LinuxX64SystemLibraryDirectories;
+
+    internal static IEnumerable<string> EnumerateLinuxSystemCandidatePaths(
+        Architecture architecture,
+        string? explicitLibraryPath,
+        string? homeDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitLibraryPath))
+        {
+            yield return explicitLibraryPath.Trim();
+        }
+
+        foreach (string systemDirectory in GetLinuxSystemLibraryDirectories(architecture))
+        {
+            foreach (string libraryName in LinuxLibraryNames)
+            {
+                yield return Path.Join(systemDirectory, libraryName);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(homeDirectory))
+        {
+            foreach (string libraryName in LinuxLibraryNames)
+            {
+                yield return Path.Join(homeDirectory, ".local", "lib", libraryName);
+                yield return Path.Join(homeDirectory, ".local", "lib64", libraryName);
+            }
+        }
+    }
+
     private IEnumerable<string> EnumerateWindowsCandidatePaths()
     {
         string rid = RuntimeInformation.ProcessArchitecture switch
@@ -156,9 +209,27 @@ public sealed class LibMpvRuntimeLocator(string? baseDirectory = null) : ILibMpv
             _ => "linux-x64",
         };
 
-        foreach (string path in EnumerateNativeRootPaths(rid, LinuxLibraryNames))
+        // Prefer a packaged runtime first, then an explicit override and system package installs.
+        foreach (string path in EnumerateBaseDirectoryNativePaths(rid, LinuxLibraryNames))
         {
             yield return path;
+        }
+
+        foreach (string path in EnumerateLinuxSystemCandidatePaths(
+                     RuntimeInformation.ProcessArchitecture,
+                     Environment.GetEnvironmentVariable("TRACKDUB_LIBMPV_PATH"),
+                     Environment.GetEnvironmentVariable("HOME")))
+        {
+            yield return path;
+        }
+
+        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            foreach (string libraryName in LinuxLibraryNames)
+            {
+                yield return Path.Join(localAppData, "Trackdub", "native", rid, libraryName);
+            }
         }
     }
 
