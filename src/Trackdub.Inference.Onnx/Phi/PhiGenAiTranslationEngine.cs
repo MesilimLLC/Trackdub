@@ -45,6 +45,10 @@ public sealed class PhiGenAiTranslationEngine(
     private const string HfConfigFileName = "config.json";
     private const int MaxNewTokens = 512;
     private const double RepetitionPenalty = 1.1;
+    // Phi-4-mini ships with 1.0. At 1.1 it dropped {0}-style placeholders copied from the source and
+    // one output ran on for about 1,800 characters. Other GenAI translation models are unmeasured.
+    private const string Phi4MiniModelId = "microsoft/Phi-4-mini-instruct-onnx";
+    private const double Phi4MiniRepetitionPenalty = 1.0;
     private const string PromptDefangingCharacter = "\u200B";
 
     private static readonly (string OpenTag, string CloseTag)[] ThinkingBlockTags =
@@ -178,6 +182,7 @@ public sealed class PhiGenAiTranslationEngine(
                 tokenizer,
                 segment.Text,
                 promptContext,
+                ResolveRepetitionPenalty(plan.ModelId),
                 cancellationToken);
             translatedSegments.Add(new TranslatedTextSegment(
                 segment.Index,
@@ -257,6 +262,7 @@ public sealed class PhiGenAiTranslationEngine(
                     tokenizer,
                     segment.Text,
                     promptContext,
+                    ResolveRepetitionPenalty(plan.ModelId),
                     cancellationToken);
                 translated = new TranslatedTextSegment(
                     segment.Index,
@@ -373,6 +379,7 @@ public sealed class PhiGenAiTranslationEngine(
         Tokenizer tokenizer,
         string sourceText,
         TranslationPromptContext promptContext,
+        double repetitionPenalty,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(sourceText))
@@ -390,7 +397,7 @@ public sealed class PhiGenAiTranslationEngine(
 
         using GeneratorParams generatorParams = new(model);
         generatorParams.SetSearchOption("max_length", (double)(inputTokens[0].Length + MaxNewTokens));
-        generatorParams.SetSearchOption("repetition_penalty", RepetitionPenalty);
+        generatorParams.SetSearchOption("repetition_penalty", repetitionPenalty);
 
         using Generator generator = new(model, generatorParams);
         generator.AppendTokenSequences(inputTokens);
@@ -414,6 +421,11 @@ public sealed class PhiGenAiTranslationEngine(
         string decoded = tokenizer.Decode(fullSequence[promptLength..]);
         return CleanDecodedTranslation(decoded);
     }
+
+    internal static double ResolveRepetitionPenalty(string? modelId) =>
+        string.Equals(modelId, Phi4MiniModelId, StringComparison.OrdinalIgnoreCase)
+            ? Phi4MiniRepetitionPenalty
+            : RepetitionPenalty;
 
     internal static string CleanDecodedTranslation(string decoded)
     {

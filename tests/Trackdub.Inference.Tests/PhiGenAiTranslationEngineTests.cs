@@ -59,6 +59,14 @@ public sealed class PhiGenAiTranslationEngineTests
         Assert.Contains("requires the inference worker", failure.Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Theory]
+    [InlineData("microsoft/Phi-4-mini-instruct-onnx", 1.0)]
+    [InlineData("microsoft/Phi-3.5-mini-instruct-onnx", 1.1)]
+    [InlineData("microsoft/phi-4-onnx", 1.1)]
+    [InlineData(null, 1.1)]
+    public void RepetitionPenaltyLeavesPhi4MiniFreeToCopyPlaceholders(string? modelId, double expected) =>
+        Assert.Equal(expected, PhiGenAiTranslationEngine.ResolveRepetitionPenalty(modelId));
+
     [Fact]
     public async Task PlanForAnotherEngineFailsNamingThePlannedAndRequestedModels()
     {
