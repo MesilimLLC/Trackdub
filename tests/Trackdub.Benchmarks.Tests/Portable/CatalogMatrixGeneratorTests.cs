@@ -180,6 +180,32 @@ public sealed class CatalogMatrixGeneratorTests
         Assert.Equal(CatalogQualificationStatuses.Preliminary, gpuWarmRow.QualificationStatus);
     }
 
+    [Fact]
+    public void Generate_DoesNotMergeOrCompareDifferentWorkloadsOnTheSameFixture()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        Assert.NotNull(registry);
+        BundledModelManifestEntry entry = registry.Entries.First(e => e.Task == "translation");
+
+        PortableBenchmarkReport Report(string provider, double medianMs, string workload)
+        {
+            PortableBenchmarkReport report = MakeReport(
+                entry, "full", provider, provider, PortableBenchmarkOutcomes.Pass, false, medianMs, "same-text", warmSampleCount: 10);
+            return report with { FixtureIdentity = report.FixtureIdentity with { WorkloadSha256 = workload } };
+        }
+
+        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(
+            registry,
+            [Report("cpu", 1000.0, "spanish"), Report("cpu", 4000.0, "german"), Report("cuda", 500.0, "spanish")]);
+
+        List<CatalogMatrixRow> cpuRows = matrix.Rows
+            .Where(r => r.ModelId == entry.ModelId && r.RequestedProvider == "cpu")
+            .ToList();
+        Assert.Equal(["german", "spanish"], cpuRows.Select(r => r.WorkloadSha256).Order());
+        CatalogMatrixRow gpuRow = Assert.Single(matrix.Rows, r => r.ModelId == entry.ModelId && r.RequestedProvider == "cuda");
+        Assert.Equal(2.0, gpuRow.SpeedupVsCpuBaseline);
+    }
+
     private static PortableBenchmarkReport MakeReport(
         BundledModelManifestEntry entry,
         string mode,

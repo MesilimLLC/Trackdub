@@ -99,6 +99,37 @@ public sealed class PortableAsrBenchmarkTests : IDisposable
         Assert.Equal("Cpu", report.HardwareRuntime.ExecutionDeviceKind);
     }
 
+    [Theory]
+    [InlineData("int8", "int8", "int8")]
+    [InlineData(null, "unreported", null)]
+    public async Task RunAsync_ReportsTheVariantThatRanWhenNoneWasRequested(
+        string? engineVariant,
+        string expectedVariant,
+        string? expectedPrecision)
+    {
+        var fakeEngine = new FakeAsrEngine("Cpu", "hello variant", variant: engineVariant);
+        var runner = new PortableAsrBenchmarkRunner(
+            new FakeMonitorFactory(),
+            (_, _) => (new NoopDisposable(), fakeEngine, new FakeSampler(), null, null));
+
+        var options = new PortableAsrBenchmarkOptions
+        {
+            FixturePath = _fixturePath,
+            OutputPath = Path.Join(_tempDir, "variant.json"),
+            ModelAlias = "whisper-tiny",
+            Provider = "cpu",
+            Profile = "smoke",
+        };
+
+        (PortableBenchmarkReport report, _, _) =
+            await runner.RunAsync(options, TextWriter.Null, CancellationToken.None);
+
+        Assert.Equal(expectedVariant, report.ModelIdentity.Variant);
+        Assert.Null(report.ModelIdentity.RequestedVariant);
+        Assert.Equal(expectedPrecision, report.ModelIdentity.Precision);
+        Assert.NotNull(report.FixtureIdentity.WorkloadSha256);
+    }
+
     [Fact]
     public async Task RunAsync_HonorsExplicitHostIdAndRunId()
     {
@@ -382,7 +413,7 @@ public sealed class PortableAsrBenchmarkTests : IDisposable
         }
     }
 
-    private sealed class FakeAsrEngine(string selectedProvider, string text, Exception? throwOnRun = null)
+    private sealed class FakeAsrEngine(string selectedProvider, string text, Exception? throwOnRun = null, string? variant = null)
         : IAudioTranscriptionEngine, IStageRuntimeExecutionReporter
     {
         public StageRuntimeExecutionSummary? LastExecutionSummary { get; private set; }
@@ -405,7 +436,8 @@ public sealed class PortableAsrBenchmarkTests : IDisposable
                 request.Options?.PreferredExecutionProvider ?? "cpu",
                 selectedProvider,
                 "onnx-community/whisper-tiny",
-                request.Options?.PreferredModelAlias ?? "whisper-tiny");
+                request.Options?.PreferredModelAlias ?? "whisper-tiny",
+                variant);
 
             IReadOnlyList<RecognizedTranscriptSegment> segs = string.IsNullOrWhiteSpace(text)
                 ? []

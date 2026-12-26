@@ -276,6 +276,7 @@ public static class CatalogMatrixGenerator
                     ActualProvider = best.HardwareRuntime.ActualProvider,
                     ExecutionVerificationLevel = best.HardwareRuntime.ExecutionVerificationLevel,
                     FixtureSha256 = best.FixtureIdentity.Sha256,
+                    WorkloadSha256 = best.FixtureIdentity.WorkloadSha256,
                     QualificationStatus = qual,
                     Outcome = best.Outcome,
                     Mode = best.Mode,
@@ -506,7 +507,7 @@ public static class CatalogMatrixGenerator
             !string.IsNullOrWhiteSpace(report.HardwareRuntime.HostId)
                 ? $"host:{report.HardwareRuntime.HostId}"
                 : $"{report.HardwareRuntime.OsPlatform}:{report.HardwareRuntime.CpuModel}",
-            report.FixtureIdentity.Sha256);
+            report.FixtureIdentity.WorkloadSha256 ?? report.FixtureIdentity.Sha256);
 
     private static string JoinKey(PortableBenchmarkReport report)
     {
@@ -523,7 +524,7 @@ public static class CatalogMatrixGenerator
             gpuDriverVersion ?? "none",
             report.HardwareRuntime.RequestedProvider,
             report.HardwareRuntime.ActualProvider ?? "none",
-            report.FixtureIdentity.Sha256);
+            report.FixtureIdentity.WorkloadSha256 ?? report.FixtureIdentity.Sha256);
     }
 
     private static string FormatDouble(double? value, string format) =>

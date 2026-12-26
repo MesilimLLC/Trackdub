@@ -1,0 +1,43 @@
+using Trackdub.Benchmarks.Portable;
+
+namespace Trackdub.Benchmarks.Tests.Portable;
+
+public sealed class PortableWorkloadFingerprintTests : IDisposable
+{
+    private readonly string _directory = Directory.CreateTempSubdirectory("trackdub-workload-").FullName;
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    private static PortableStageBenchmarkOptions Options(string stage) =>
+        new() { Stage = stage, ModelAlias = "model", OutputPath = "report.json" };
+
+    private static string Fingerprint(PortableStageBenchmarkOptions options) =>
+        PortableWorkloadFingerprint.ForStage(options, "fixture");
+
+    [Fact]
+    public void Translation_DependsOnTargetLanguageButNotOnProviderOrVariant()
+    {
+        PortableStageBenchmarkOptions options = Options("translation");
+
+        Assert.NotEqual(Fingerprint(options), Fingerprint(options with { TargetLanguage = "de" }));
+        Assert.Equal(Fingerprint(options), Fingerprint(options with { Provider = "cuda", Variant = "int8" }));
+        Assert.Equal(Fingerprint(options), Fingerprint(options with { Text = PortableStageBenchmarkOptions.DefaultText }));
+        Assert.Equal(Fingerprint(Options("vad")), Fingerprint(Options("vad") with { TargetLanguage = "de" }));
+    }
+
+    [Fact]
+    public void Tts_HashesTheEffectiveVoiceAndTheReferenceByContent()
+    {
+        PortableStageBenchmarkOptions options = Options("tts");
+        string first = Path.Join(_directory, "first.wav");
+        string copy = Path.Join(_directory, "copy.wav");
+        File.WriteAllText(first, "reference");
+        File.WriteAllText(copy, "reference");
+
+        Assert.Equal(Fingerprint(options), Fingerprint(options with { VoiceId = "af_heart" }));
+        Assert.NotEqual(Fingerprint(options), Fingerprint(options with { ReferenceAudioPath = first }));
+        Assert.Equal(
+            Fingerprint(options with { ReferenceAudioPath = first }),
+            Fingerprint(options with { ReferenceAudioPath = copy }));
+    }
+}
