@@ -317,8 +317,8 @@ public sealed partial class PortableAsrBenchmarkRunner
         PortableQualityEvidence quality = BuildQualityEvidence(lastSegments, referenceTranscript, evalSetId, passed);
 
         string cpuModel = probe?.ChipModel ?? BenchmarkHardwareInfo.GetCpuName();
-        long totalRamMb = mem?.SystemUmaTotalBytes.HasValue == true
-            ? (long)(mem.SystemUmaTotalBytes.Value / (1024 * 1024))
+        long totalRamMb = mem?.SystemUmaTotalBytes is ulong systemUmaTotalBytes
+            ? (long)(systemUmaTotalBytes / (1024 * 1024))
             : BenchmarkHardwareInfo.GetTotalMemoryMb();
         string osPlatform = PortableProbeRunner.ResolveOsPlatform();
         string arch = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
@@ -349,7 +349,7 @@ public sealed partial class PortableAsrBenchmarkRunner
                 RequestedVariant = options.Variant,
                 Precision = "apple-native",
                 Format = "apple-speech-asset",
-                ArtifactTotalBytes = asset?.AssetSizeBytes.HasValue == true ? (long)asset.AssetSizeBytes.Value : null,
+                ArtifactTotalBytes = asset?.AssetSizeBytes is ulong assetSizeBytes ? (long)assetSizeBytes : null,
                 ArtifactFileCount = null,
                 ProvenanceUrl = "https://developer.apple.com/documentation/speech/speechanalyzer",
                 License = "unknown",
@@ -396,15 +396,15 @@ public sealed partial class PortableAsrBenchmarkRunner
             },
             Memory = new PortableMemoryEvidence
             {
-                PeakWorkingSetBytes = mem?.ClientPhysicalFootprintBytes.HasValue == true
-                    ? (long)mem.ClientPhysicalFootprintBytes.Value
-                    : mem?.ClientRssBytes.HasValue == true ? (long)mem.ClientRssBytes.Value : null,
-                SharedUmaMemoryBytes = mem?.SystemUmaAvailableBytes.HasValue == true
-                    ? (long)mem.SystemUmaAvailableBytes.Value
+                PeakWorkingSetBytes = mem?.ClientPhysicalFootprintBytes is ulong clientPhysicalFootprintBytes
+                    ? (long)clientPhysicalFootprintBytes
+                    : mem?.ClientRssBytes is ulong clientRssBytes ? (long)clientRssBytes : null,
+                SharedUmaMemoryBytes = mem?.SystemUmaAvailableBytes is ulong sharedUmaAvailableBytes
+                    ? (long)sharedUmaAvailableBytes
                     : null,
                 AuxiliaryProcessMemoryBytes = null,
-                SystemUmaTotalBytes = mem?.SystemUmaTotalBytes.HasValue == true ? (long)mem.SystemUmaTotalBytes.Value : null,
-                SystemUmaAvailableBytes = mem?.SystemUmaAvailableBytes.HasValue == true ? (long)mem.SystemUmaAvailableBytes.Value : null,
+                SystemUmaTotalBytes = mem?.SystemUmaTotalBytes is ulong umaTotalBytes ? (long)umaTotalBytes : null,
+                SystemUmaAvailableBytes = mem?.SystemUmaAvailableBytes is ulong umaAvailableBytes ? (long)umaAvailableBytes : null,
                 MeasurementScope = mem?.MeasurementScope ?? "worker_process_and_system_uma_excluding_xpc",
                 SamplingIntervalMs = mem?.SamplingIntervalMs ?? 25,
                 UnavailableTelemetry = unavailable,
