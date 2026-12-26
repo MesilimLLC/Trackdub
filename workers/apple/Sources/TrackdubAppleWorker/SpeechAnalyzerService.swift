@@ -333,17 +333,17 @@ actor SpeechAnalyzerService {
         #if compiler(>=6.2) && canImport(Speech)
         if #available(macOS 26.0, *) {
             guard let audioPath = request.audioPath, !audioPath.isEmpty else {
-                return errorResponse(id: request.id, code: "invalid_input", message: "audioPath is required.", retryable: false)
+                return errorResponse(id: request.id, code: "invalid_input", message: "audioPath is required.", retryable: false, requestedAcceleration: request.requestedAcceleration)
             }
             guard FileManager.default.fileExists(atPath: audioPath) else {
-                return errorResponse(id: request.id, code: "invalid_input", message: "Audio file not found: \(audioPath)", retryable: false)
+                return errorResponse(id: request.id, code: "invalid_input", message: "Audio file not found: \(audioPath)", retryable: false, requestedAcceleration: request.requestedAcceleration)
             }
 
             let localeId = request.locale ?? "en_US"
             let locale = Locale(identifier: localeId)
             let supported = await SpeechTranscriber.supportedLocales
             guard supported.contains(where: { $0.identifier.caseInsensitiveCompare(localeId) == .orderedSame }) else {
-                return errorResponse(id: request.id, code: "unsupported_locale", message: "Locale '\(localeId)' is not supported.", retryable: false)
+                return errorResponse(id: request.id, code: "unsupported_locale", message: "Locale '\(localeId)' is not supported.", retryable: false, requestedAcceleration: request.requestedAcceleration)
             }
 
             let transcriber = SpeechTranscriber(locale: locale, preset: .timeIndexedTranscriptionWithAlternatives)
@@ -353,7 +353,8 @@ actor SpeechAnalyzerService {
                     id: request.id,
                     code: "missing_asset",
                     message: "SpeechAnalyzer asset for locale '\(localeId)' is not installed (status: \(describeAssetStatus(status))).",
-                    retryable: false
+                    retryable: false,
+                    requestedAcceleration: request.requestedAcceleration
                 )
             }
 
@@ -361,7 +362,7 @@ actor SpeechAnalyzerService {
             do {
                 audioFile = try AVAudioFile(forReading: URL(fileURLWithPath: audioPath))
             } catch {
-                return errorResponse(id: request.id, code: "invalid_input", message: "Failed to open audio file: \(error.localizedDescription)", retryable: false)
+                return errorResponse(id: request.id, code: "invalid_input", message: "Failed to open audio file: \(error.localizedDescription)", retryable: false, requestedAcceleration: request.requestedAcceleration)
             }
 
             let inputFormat = audioFile.processingFormat
@@ -374,7 +375,8 @@ actor SpeechAnalyzerService {
                     id: request.id,
                     code: "incompatible_audio_format",
                     message: "SpeechAnalyzer reported no compatible audio format for locale '\(localeId)'.",
-                    retryable: false
+                    retryable: false,
+                    requestedAcceleration: request.requestedAcceleration
                 )
             }
 
@@ -390,7 +392,8 @@ actor SpeechAnalyzerService {
                         id: request.id,
                         code: "incompatible_audio_format",
                         message: "Unable to create AVAudioConverter from (\(sampleRate)Hz, \(channels)ch) to SpeechAnalyzer required format (\(Int(compatibleFormat.sampleRate))Hz, \(Int(compatibleFormat.channelCount))ch).",
-                        retryable: false
+                        retryable: false,
+                        requestedAcceleration: request.requestedAcceleration
                     )
                 }
                 converter = createdConverter
@@ -406,7 +409,7 @@ actor SpeechAnalyzerService {
             do {
                 try await analyzer.prepareToAnalyze(in: compatibleFormat)
             } catch {
-                return errorResponse(id: request.id, code: "prepare_failed", message: "prepareToAnalyze failed: \(error.localizedDescription)", retryable: true)
+                return errorResponse(id: request.id, code: "prepare_failed", message: "prepareToAnalyze failed: \(error.localizedDescription)", retryable: true, requestedAcceleration: request.requestedAcceleration)
             }
             let prepareMs = Date().timeIntervalSince(prepareStart) * 1000.0
 
@@ -512,7 +515,7 @@ actor SpeechAnalyzerService {
                 _ = try await analyzer.analyzeSequence(stream)
             } catch {
                 collectorTask.cancel()
-                return errorResponse(id: request.id, code: "analyze_failed", message: "analyzeSequence failed: \(error.localizedDescription)", retryable: true)
+                return errorResponse(id: request.id, code: "analyze_failed", message: "analyzeSequence failed: \(error.localizedDescription)", retryable: true, requestedAcceleration: request.requestedAcceleration)
             }
             let analyzeMs = Date().timeIntervalSince(analyzeStart) * 1000.0
 
@@ -524,7 +527,7 @@ actor SpeechAnalyzerService {
                     try await analyzer.finalizeAndFinishThroughEndOfInput()
                 } catch {
                     collectorTask.cancel()
-                    return errorResponse(id: request.id, code: "finalize_failed", message: "finalizeAndFinishThroughEndOfInput failed: \(error.localizedDescription)", retryable: true)
+                    return errorResponse(id: request.id, code: "finalize_failed", message: "finalizeAndFinishThroughEndOfInput failed: \(error.localizedDescription)", retryable: true, requestedAcceleration: request.requestedAcceleration)
                 }
             }
             let finalizeMs = Date().timeIntervalSince(finalizeStart) * 1000.0
@@ -539,7 +542,8 @@ actor SpeechAnalyzerService {
                         id: request.id,
                         code: "results_stream_failed",
                         message: "SpeechTranscriber results stream failed: \(error.localizedDescription)",
-                        retryable: true
+                        retryable: true,
+                        requestedAcceleration: request.requestedAcceleration
                     )
                 }
                 finalSegments = []
@@ -551,7 +555,8 @@ actor SpeechAnalyzerService {
                     id: request.id,
                     code: "empty_final_transcript",
                     message: "SpeechAnalyzer completed with zero final segments (potential format or asset defect).",
-                    retryable: false
+                    retryable: false,
+                    requestedAcceleration: request.requestedAcceleration
                 )
             }
 
@@ -595,12 +600,15 @@ actor SpeechAnalyzerService {
             id: request.id,
             code: "unsupported_os",
             message: "SpeechAnalyzer transcription requires macOS 26.0+ and the macOS 26 Speech SDK.",
-            retryable: false
+            retryable: false,
+            requestedAcceleration: request.requestedAcceleration
         )
     }
 
-    private func errorResponse(id: String?, code: String, message: String, retryable: Bool, detail: String? = nil) -> WorkerResponse {
-        WorkerResponse(
+    private func errorResponse(id: String?, code: String, message: String, retryable: Bool, detail: String? = nil, requestedAcceleration: String? = nil) -> WorkerResponse {
+        let normalizedRequested = requestedAcceleration?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let effectiveRequested = (normalizedRequested?.isEmpty == false) ? normalizedRequested! : "automatic"
+        return WorkerResponse(
             id: id,
             protocolVersion: AppleWorkerConstants.protocolVersion,
             workerVersion: AppleWorkerConstants.workerVersion,
@@ -612,7 +620,7 @@ actor SpeechAnalyzerService {
             transcribe: nil,
             memory: SystemTelemetry.captureMemorySnapshot(includeXpcUnavailable: true),
             acceleration: WorkerAccelerationEvidence(
-                requested: "automatic",
+                requested: effectiveRequested,
                 planned: nil,
                 verified: nil,
                 verificationLevel: "Unverified",
