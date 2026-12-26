@@ -140,6 +140,14 @@ internal static class Program
 
         IReadOnlyList<TranslatedTextSegment> v1 = await phiEngine.TranslateAsync(translationRequest, CancellationToken.None)
             .ConfigureAwait(false);
+        // The requested alias is only a preference: another downloaded Phi model can run in its place.
+        string? ranAlias = phiEngine.LastExecutionSummary?.ModelAlias;
+        if (!string.Equals(ranAlias, translationRequest.PreferredModelAlias, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Requested '{translationRequest.PreferredModelAlias}' but the planner ran '{ranAlias}'. Download the requested model and rerun.");
+        }
+
         Console.WriteLine($"[{lang}] Phi-4-mini done. Engine summary: {phiEngine.LastExecutionSummary?.BootstrapDetail}");
 
         Console.WriteLine($"[{lang}] Qwen2.5 translation-polish cleanup...");
