@@ -478,6 +478,31 @@ actor SpeechAnalyzerService {
                                     continuation.yield(AnalyzerInput(buffer: buffer))
                                 }
                             }
+                            if !self.cancelled, let converter {
+                                let drainCapacity = AVAudioFrameCount(max(1024, Int(ceil(Double(frameCapacity) * ratio))))
+                                while !self.cancelled {
+                                    guard let drainBuffer = AVAudioPCMBuffer(pcmFormat: compatibleFormat, frameCapacity: drainCapacity) else {
+                                        break
+                                    }
+                                    var drainError: NSError?
+                                    let status = converter.convert(to: drainBuffer, error: &drainError) { _, outStatus in
+                                        outStatus.pointee = .endOfStream
+                                        return nil
+                                    }
+                                    if let drainError {
+                                        throw drainError
+                                    }
+                                    if status == .error {
+                                        throw NSError(domain: "TrackdubAppleWorker", code: 5, userInfo: [NSLocalizedDescriptionKey: "AVAudioConverter returned error status while draining end of stream."])
+                                    }
+                                    if drainBuffer.frameLength > 0 {
+                                        continuation.yield(AnalyzerInput(buffer: drainBuffer))
+                                    }
+                                    if status == .endOfStream || drainBuffer.frameLength == 0 {
+                                        break
+                                    }
+                                }
+                            }
                             continuation.finish()
                         } catch {
                             continuation.finish(throwing: error)
