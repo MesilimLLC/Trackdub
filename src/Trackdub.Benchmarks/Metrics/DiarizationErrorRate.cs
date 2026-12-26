@@ -57,15 +57,7 @@ public static class DiarizationErrorRate
 
         if (boundaries.Count < 2 || refs.Length == 0)
         {
-            return new DiarizationEvaluationResult(
-                DiarizationErrorRate: 0.0,
-                MissedSpeechRate: 0.0,
-                FalseAlarmRate: 0.0,
-                SpeakerConfusionRate: 0.0,
-                TotalReferenceSpeechSeconds: 0.0,
-                ReferenceSpeakerCount: refSpeakers.Length,
-                HypothesisSpeakerCount: hypSpeakers.Length,
-                QualityEvidenceScope: scope);
+            throw new ArgumentException("Reference diarization turns must contain non-zero scored speech.", nameof(referenceTurns));
         }
 
         double[] pts = boundaries.ToArray();
@@ -128,15 +120,7 @@ public static class DiarizationErrorRate
 
         if (totalRefSpeech <= 1e-9)
         {
-            return new DiarizationEvaluationResult(
-                DiarizationErrorRate: 0.0,
-                MissedSpeechRate: 0.0,
-                FalseAlarmRate: 0.0,
-                SpeakerConfusionRate: 0.0,
-                TotalReferenceSpeechSeconds: 0.0,
-                ReferenceSpeakerCount: refSpeakers.Length,
-                HypothesisSpeakerCount: hypSpeakers.Length,
-                QualityEvidenceScope: scope);
+            throw new ArgumentException("Reference diarization turns must contain non-zero scored speech.", nameof(referenceTurns));
         }
 
         int[] mapping = ComputeBestMapping(overlapMatrix, refSpeakers.Length, hypSpeakers.Length);

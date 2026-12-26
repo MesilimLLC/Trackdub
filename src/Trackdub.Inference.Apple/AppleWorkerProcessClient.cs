@@ -350,7 +350,7 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
                 TaskScheduler.Default).Unwrap();
 
             string? line = await stdoutTask.ConfigureAwait(false);
-            await drainStdoutTask.ConfigureAwait(false);
+            await drainStdoutTask.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
             await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
             string stderr = await SafeReadStderrAsync(stderrTask).ConfigureAwait(false);
 
@@ -652,7 +652,8 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
             string? line = await process.StandardOutput.ReadLineAsync(timeoutCts.Token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(line))
             {
-                string stderr = stderrTask is not null ? await stderrTask.ConfigureAwait(false) : string.Empty;
+                string stderr = stderrTask is not null ? await SafeReadSessionStderrAsync(stderrTask).ConfigureAwait(false) : string.Empty;
+                DiscardProcess();
                 return new AppleWorkerResponse(
                     request.Id,
                     AppleWorkerConstants.ProtocolVersion,
@@ -662,17 +663,44 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
                     new AppleWorkerError("worker_empty_output", "Apple native worker produced no JSON output.", Detail: string.IsNullOrWhiteSpace(stderr) ? null : stderr.Trim()));
             }
 
-            return JsonSerializer.Deserialize<AppleWorkerResponse>(line, SerializerOptions)
-                ?? new AppleWorkerResponse(
+            AppleWorkerResponse? parsed = JsonSerializer.Deserialize<AppleWorkerResponse>(line, SerializerOptions);
+            if (parsed is null)
+            {
+                DiscardProcess();
+                return new AppleWorkerResponse(
                     request.Id,
                     AppleWorkerConstants.ProtocolVersion,
                     AppleWorkerConstants.DefaultWorkerVersion,
                     RuntimeBackendIds.AppleNative,
                     false,
                     new AppleWorkerError("worker_invalid_json", "Apple native worker returned null JSON."));
+            }
+
+            if (!string.Equals(parsed.Id, request.Id, StringComparison.Ordinal))
+            {
+                DiscardProcess();
+                return new AppleWorkerResponse(
+                    request.Id,
+                    AppleWorkerConstants.ProtocolVersion,
+                    AppleWorkerConstants.DefaultWorkerVersion,
+                    RuntimeBackendIds.AppleNative,
+                    false,
+                    new AppleWorkerError(
+                        "worker_session_error",
+                        $"Apple native worker returned mismatched response id '{parsed.Id ?? "<null>"}' for request '{request.Id ?? "<null>"}'.",
+                        Retryable: true));
+            }
+
+            return parsed;
+        }
+        catch (OperationCanceledException)
+        {
+            DiscardProcess();
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            DiscardProcess();
             return new AppleWorkerResponse(
                 request.Id,
                 AppleWorkerConstants.ProtocolVersion,
@@ -684,6 +712,41 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
         finally
         {
             requestLock.Release();
+        }
+    }
+
+    private void DiscardProcess()
+    {
+        if (process is not null)
+        {
+            using Process stale = process;
+            process = null;
+            stderrTask = null;
+            AppleWorkerProcessClient.TryKill(stale);
+        }
+    }
+
+    private static async Task<string> SafeReadSessionStderrAsync(Task<string> task)
+    {
+        try
+        {
+            return await task.WaitAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            return string.Empty;
+        }
+        catch (OperationCanceledException)
+        {
+            return string.Empty;
+        }
+        catch (IOException)
+        {
+            return string.Empty;
+        }
+        catch (ObjectDisposedException)
+        {
+            return string.Empty;
         }
     }
 

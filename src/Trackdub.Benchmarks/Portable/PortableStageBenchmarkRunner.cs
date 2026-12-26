@@ -1466,7 +1466,9 @@ public sealed partial class PortableStageBenchmarkRunner
                 Revision = entry?.Revision ?? "unknown",
                 Variant = options.Variant ?? "default",
                 RequestedVariant = options.Variant,
-                Format = "onnx",
+                Format = string.Equals(options.BackendId, RuntimeBackendIds.AppleNative, StringComparison.OrdinalIgnoreCase)
+                    ? (string.Equals(options.Stage, "diarization", StringComparison.OrdinalIgnoreCase) ? "mlmodelc" : "apple-native")
+                    : "onnx",
                 ProvenanceUrl = entry?.SourceUrl ?? string.Empty,
                 License = entry?.License ?? "unknown",
                 CommercialAllowed = entry?.CommercialAllowed ?? false,
@@ -1484,6 +1486,7 @@ public sealed partial class PortableStageBenchmarkRunner
                 OsPlatform = PortableProbeRunner.ResolveOsPlatform(),
                 Architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant(),
                 DotNetVersion = Environment.Version.ToString(),
+                BackendId = options.BackendId,
                 RequestedProvider = options.Provider,
                 FallbackOccurred = false,
             },

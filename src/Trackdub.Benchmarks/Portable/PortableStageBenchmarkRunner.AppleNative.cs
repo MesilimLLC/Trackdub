@@ -147,12 +147,15 @@ public sealed partial class PortableStageBenchmarkRunner
                 string reason = probeResponse.Error?.Message
                     ?? probeResponse.Probe?.Reason
                     ?? "Apple native FluidAudio worker is unavailable on this host.";
-                PortableBenchmarkReport unavailable = BuildAppleNativeFluidAudioReport(
+        string outcome = PortableAsrBenchmarkRunner.IsProbeInfrastructureFailure(probeResponse.Error?.Code)
+            ? PortableBenchmarkOutcomes.Failed
+            : PortableBenchmarkOutcomes.Unsupported;
+        PortableBenchmarkReport unavailable = BuildAppleNativeFluidAudioReport(
                     reportId,
                     options,
                     fixtureSha,
                     wavMeta,
-                    PortableBenchmarkOutcomes.Unsupported,
+                    outcome,
                     reason,
                     probeResponse,
                     acquireResponse,
@@ -210,7 +213,8 @@ public sealed partial class PortableStageBenchmarkRunner
 
             var engine = new FluidAudioDiarizationEngine(
                 client,
-                modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory);
+                modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory,
+                commandTimeoutSeconds: options.TimeoutSeconds > 0 ? options.TimeoutSeconds : null);
             double dur = wavMeta?.DurationSeconds ?? 1.0;
             var request = new SpeakerDiarizationRequest(
                 NormalizedAudioPath: Path.GetFullPath(options.FixturePath),
@@ -245,7 +249,7 @@ public sealed partial class PortableStageBenchmarkRunner
                 lastResponse = engine.LastWorkerResponse ?? lastResponse;
             }
         }
-        catch (OperationCanceledException) when (timeoutCts?.IsCancellationRequested == true && !cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             PortableBenchmarkReport timeoutReport = BuildAppleNativeFluidAudioReport(
                 reportId,
@@ -381,39 +385,50 @@ public sealed partial class PortableStageBenchmarkRunner
             ? accel?.Verified
             : null;
 
-        double? medianMs = null;
-        double? p95Ms = null;
-        double? rtf = null;
-        if (warmSamples.Count > 0)
-        {
-            double[] sorted = warmSamples.OrderBy(static x => x).ToArray();
-            medianMs = sorted[sorted.Length / 2];
-            if (sorted.Length >= PortableBenchmarkJson.MinSamplesForPercentiles)
-            {
-                int p95Index = (int)Math.Ceiling(sorted.Length * 0.95) - 1;
-                p95Ms = sorted[Math.Clamp(p95Index, 0, sorted.Length - 1)];
-            }
-
-            if (wavMeta?.DurationSeconds > 0)
-            {
-                rtf = (medianMs.Value / 1000.0) / wavMeta.DurationSeconds;
-            }
-        }
-        else if (coldMs.HasValue && wavMeta?.DurationSeconds > 0)
-        {
-            rtf = (coldMs.Value / 1000.0) / wavMeta.DurationSeconds;
-        }
-
         bool passed = outcome == PortableBenchmarkOutcomes.Pass;
         int speakerCount = lastTurns.Select(static t => t.NormalizedSpeakerKey).Distinct(StringComparer.Ordinal).Count();
         DiarizationEvaluationResult? eval = null;
-        if (passed && referenceTurns.Count > 0)
+        if (passed && referenceTurns.Any(static t => t.EndSeconds > t.StartSeconds && !string.IsNullOrWhiteSpace(t.SpeakerId)))
         {
             DiarizationTurn[] hypTurns = lastTurns
                 .Select(static t => new DiarizationTurn(t.NormalizedSpeakerKey, t.StartSeconds, t.EndSeconds))
                 .ToArray();
             eval = DiarizationErrorRate.Evaluate(referenceTurns, hypTurns);
         }
+
+        PortableRunSample? coldRun = coldMs.HasValue
+            ? new PortableRunSample
+            {
+                RunIndex = 0,
+                IsCold = true,
+                WallMilliseconds = coldMs.Value,
+                AudioDurationSeconds = wavMeta?.DurationSeconds,
+                Rtf = wavMeta?.DurationSeconds > 0 ? (coldMs.Value / 1000.0) / wavMeta.DurationSeconds : null,
+                PhaseMilliseconds = (coldResponse ?? lastResponse)?.Diarize is { } dz
+                    ? new PortablePhaseTimings
+                    {
+                        SessionInitMs = dz.ModelLoadMs + dz.ModelCompilationMs,
+                        InferenceMs = dz.TotalInferenceMs,
+                    }
+                    : null,
+            }
+            : null;
+        List<PortableRunSample> warmRunSamples = warmSamples
+            .Select((ms, index) => new PortableRunSample
+            {
+                RunIndex = index + 1,
+                IsCold = false,
+                WallMilliseconds = ms,
+                AudioDurationSeconds = wavMeta?.DurationSeconds,
+                Rtf = wavMeta?.DurationSeconds > 0 ? (ms / 1000.0) / wavMeta.DurationSeconds : null,
+            })
+            .ToList();
+        PortableLatencySummary summary = BuildSummary(
+            coldRun,
+            warmRunSamples,
+            wavMeta?.DurationSeconds,
+            passed,
+            passed ? 0 : 1);
 
         string qualityScope = eval?.QualityEvidenceScope
             ?? (speakerCount >= 2 ? DiarizationErrorRate.SingleSpeakerLimitedScope : DiarizationErrorRate.SingleSpeakerLimitedScope);
@@ -494,6 +509,7 @@ public sealed partial class PortableStageBenchmarkRunner
                 FixtureId = options.FixtureId ?? Path.GetFileNameWithoutExtension(options.FixturePath!),
                 FileName = Path.GetFileName(options.FixturePath!),
                 Sha256 = fixtureSha,
+                WorkloadSha256 = PortableWorkloadFingerprint.ForDiarization(fixtureSha, referenceTurns),
                 DurationSeconds = wavMeta?.DurationSeconds,
                 SampleRateHz = wavMeta?.SampleRateHz,
                 Channels = wavMeta?.Channels,
@@ -515,34 +531,8 @@ public sealed partial class PortableStageBenchmarkRunner
             {
                 DownloadMilliseconds = downloadMs,
                 CacheMode = "reused",
-                ColdRun = coldMs.HasValue
-                    ? new PortableRunSample
-                    {
-                        RunIndex = 0,
-                        IsCold = true,
-                        WallMilliseconds = coldMs.Value,
-                        AudioDurationSeconds = wavMeta?.DurationSeconds,
-                        Rtf = wavMeta?.DurationSeconds > 0 ? (coldMs.Value / 1000.0) / wavMeta.DurationSeconds : null,
-                        PhaseMilliseconds = (coldResponse ?? lastResponse)?.Diarize is { } dz
-                            ? new PortablePhaseTimings
-                            {
-                                SessionInitMs = dz.ModelLoadMs + dz.ModelCompilationMs,
-                                InferenceMs = dz.TotalInferenceMs,
-                            }
-                            : null,
-                    }
-                    : null,
-                Summary = new PortableLatencySummary
-                {
-                    ColdMs = coldMs,
-                    MedianMs = medianMs,
-                    P50Ms = medianMs,
-                    P95Ms = p95Ms,
-                    Rtf = rtf,
-                    WarmSampleCount = warmSamples.Count,
-                    SuccessCount = passed ? 1 + warmSamples.Count : 0,
-                    ErrorCount = passed ? 0 : 1,
-                },
+                ColdRun = coldRun,
+                Summary = summary,
             },
             Quality = new PortableQualityEvidence
             {

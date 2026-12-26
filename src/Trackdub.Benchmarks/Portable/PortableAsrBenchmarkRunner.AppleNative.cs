@@ -489,8 +489,8 @@ public sealed partial class PortableAsrBenchmarkRunner
     private static bool IsSupportedSpeechAnalyzerAlias(string modelAlias) =>
         modelAlias.Trim().ToLowerInvariant() is "speech-analyzer" or "apple/speechanalyzer";
 
-    private static bool IsProbeInfrastructureFailure(string? errorCode) =>
-        errorCode is "worker_timeout" or "worker_start_failed" or "worker_broken_pipe" or "worker_empty_output" or "worker_invalid_json";
+    internal static bool IsProbeInfrastructureFailure(string? errorCode) =>
+        errorCode is "worker_timeout" or "worker_start_failed" or "worker_broken_pipe" or "worker_empty_output" or "worker_invalid_json" or "worker_session_error";
 
     private static AppleWorkerResponse CreateSyntheticTimeoutResponse(int timeoutSeconds, string? message = null) =>
         new(

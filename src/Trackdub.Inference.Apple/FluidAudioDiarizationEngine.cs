@@ -12,7 +12,8 @@ namespace Trackdub.Inference.Apple;
 /// </summary>
 public sealed class FluidAudioDiarizationEngine(
     IAppleWorkerClient workerClient,
-    string? modelDirectory = null)
+    string? modelDirectory = null,
+    int? commandTimeoutSeconds = null)
     : ISpeakerDiarizationEngineAdapter, IStageRuntimeExecutionReporter
 {
     private readonly IAppleWorkerClient workerClient = workerClient ?? throw new ArgumentNullException(nameof(workerClient));
@@ -81,6 +82,7 @@ public sealed class FluidAudioDiarizationEngine(
             audioPath: request.NormalizedAudioPath,
             modelDirectory: modelDirectory,
             requestedAcceleration: requestedAcceleration,
+            timeoutSeconds: commandTimeoutSeconds,
             cancellationToken: cancellationToken).ConfigureAwait(false);
 
         LastWorkerResponse = response;
