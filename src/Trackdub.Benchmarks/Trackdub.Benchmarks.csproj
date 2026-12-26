@@ -5,6 +5,7 @@
     <ProjectReference Include="..\Trackdub.Composition\Trackdub.Composition.csproj" />
     <ProjectReference Include="..\Trackdub.Domain\Trackdub.Domain.csproj" />
     <ProjectReference Include="..\Trackdub.Inference\Trackdub.Inference.csproj" />
+    <ProjectReference Include="..\Trackdub.Inference.Apple\Trackdub.Inference.Apple.csproj" />
     <ProjectReference Include="..\Trackdub.Inference.Onnx\Trackdub.Inference.Onnx.csproj" />
     <ProjectReference Include="..\Trackdub.Infrastructure\Trackdub.Infrastructure.csproj" />
   </ItemGroup>

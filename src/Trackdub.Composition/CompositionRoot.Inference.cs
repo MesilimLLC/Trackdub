@@ -56,6 +56,7 @@ using Trackdub.Infrastructure.Translation;
 using Trackdub.Infrastructure.Transcription;
 using Trackdub.Infrastructure.Tts;
 using Trackdub.Infrastructure.Dubbing;
+using Trackdub.Inference.Apple;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Onnx.Dnnl;
@@ -210,8 +211,11 @@ public static partial class CompositionRoot
 
     private static void AddRuntimePlanning(IServiceCollection services)
     {
+        services.TryAddSingleton<IAppleWorkerClient>(_ => new AppleWorkerProcessClient());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeProviderPolicyContributor>(OnnxRuntimeProviderPolicyContributor.Instance));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor>(OnnxRuntimeEngineFamilyPolicyContributor.Instance));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor>(AppleNativeEngineFamilyPolicyContributor.Instance));
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeModelArtifactContributor, AppleNativeModelArtifactContributor>());
         services.TryAddSingleton<RuntimePolicyRegistry>(sp =>
             new RuntimePolicyRegistry(
                 sp.GetServices<IRuntimeProviderPolicyContributor>(),
@@ -284,6 +288,7 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, Qwen3AsrOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, NemotronAsrOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, ParakeetTdtOnnxAudioTranscriptionEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, SpeechAnalyzerAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, SortFormerDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SpleeterStemSeparationEngine>());
         // The automatic choice on an NVIDIA GPU that can run it; otherwise planned only when a request names its alias.

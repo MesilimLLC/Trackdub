@@ -36,6 +36,14 @@ internal static class BenchmarkHardwareInfo
                 return GetWmiProperty("Win32_Processor", "Name");
             }
 
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            {
+                string? macCpu = ReadMacSysctl("machdep.cpu.brand_string")
+                    ?? ReadMacSysctl("hw.model");
+                if (!string.IsNullOrWhiteSpace(macCpu))
+                    return macCpu;
+            }
+
             if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux) &&
                 File.Exists("/proc/cpuinfo"))
             {
@@ -373,6 +381,48 @@ internal static class BenchmarkHardwareInfo
         catch (NotSupportedException)
         {
             // Entire-tree kill is unsupported on this platform.
+        }
+    }
+
+    private static string? ReadMacSysctl(string key)
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = "/usr/sbin/sysctl",
+                    ArgumentList = { "-n", key },
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                },
+            };
+            if (!process.Start())
+            {
+                return null;
+            }
+
+            string output = process.StandardOutput.ReadToEnd();
+            if (!process.WaitForExit(2000))
+            {
+                KillProcessTreeBestEffort(process);
+                return null;
+            }
+
+            string trimmed = output.Trim();
+            return string.IsNullOrWhiteSpace(trimmed) ? null : trimmed;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 

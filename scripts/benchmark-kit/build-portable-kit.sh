@@ -7,8 +7,8 @@ CONFIGURATION="${3:-Release}"
 VERSION="${4:-}"
 FLAVOR="${5:-cpu}"
 
-if [[ "$FLAVOR" != "cpu" && "$FLAVOR" != "cuda" ]]; then
-  echo "ERROR: Unsupported flavor '${FLAVOR}' (expected cpu or cuda)." >&2
+if [[ "$FLAVOR" != "cpu" && "$FLAVOR" != "cuda" && "$FLAVOR" != "apple" ]]; then
+  echo "ERROR: Unsupported flavor '${FLAVOR}' (expected cpu, cuda, or apple)." >&2
   exit 1
 fi
 
@@ -202,6 +202,33 @@ publish_kit() {
     else
       echo "Note: skipping host espeak-ng auto-discovery when cross-building ${rid} on $(uname -s)/$(uname -m); set ESPEAK_NG_BUNDLE_DIR to bundle a target-compatible macOS espeak-ng."
     fi
+
+    # Stage native Apple Swift worker (trackdub-apple-worker) alongside eSpeak-NG when building on matching Darwin host.
+    local apple_worker_src="$REPO_ROOT/workers/apple"
+    local apple_worker_dest="$out_dir/runtimes/${rid}/native/trackdub-apple-worker"
+    if [[ -n "${APPLE_WORKER_BIN:-}" && -f "${APPLE_WORKER_BIN}" ]]; then
+      mkdir -p "$(dirname "$apple_worker_dest")"
+      cp "${APPLE_WORKER_BIN}" "$apple_worker_dest"
+      chmod 755 "$apple_worker_dest"
+      if command -v codesign >/dev/null 2>&1; then
+        codesign --force --sign - "$apple_worker_dest"
+      fi
+    elif [[ -f "$apple_worker_src/Package.swift" ]] && [[ "$(uname -s)" == "Darwin" ]] && { { [[ "$rid" == "osx-arm64" && "$(uname -m)" == "arm64" ]]; } || { [[ "$rid" == "osx-x64" && "$(uname -m)" == "x86_64" ]]; }; } && command -v swift >/dev/null 2>&1; then
+      echo "Building native Apple worker (trackdub-apple-worker) for ${rid}..."
+      local swift_scratch="$REPO_ROOT/$OUTPUT_ROOT/.swift-build-${rid}"
+      swift build --package-path "$apple_worker_src" --scratch-path "$swift_scratch" -c release
+      local built_worker="$swift_scratch/release/trackdub-apple-worker"
+      [[ -f "$built_worker" ]] || { echo "ERROR: Expected built Apple worker at $built_worker" >&2; exit 1; }
+      mkdir -p "$(dirname "$apple_worker_dest")"
+      cp "$built_worker" "$apple_worker_dest"
+      chmod 755 "$apple_worker_dest"
+      if command -v codesign >/dev/null 2>&1; then
+        codesign --force --sign - "$apple_worker_dest"
+      fi
+    elif [[ "$FLAVOR" == "apple" ]]; then
+      echo "ERROR: Apple flavor requires a matching Darwin host with swift or APPLE_WORKER_BIN set." >&2
+      exit 1
+    fi
   elif [[ "$rid" == win-* ]]; then
     local genai_lib="$NUGET_ROOT/microsoft.ml.onnxruntimegenai/${GENAI_VERSION}/runtimes/${rid}/native/onnxruntime-genai.dll"
     local ort_lib="$NUGET_ROOT/microsoft.ml.onnxruntime/${ORT_VERSION}/runtimes/${rid}/native/onnxruntime.dll"
@@ -237,6 +264,10 @@ EOF
      "$out_dir/"
   chmod +x "$out_dir/run-cpu-asr-benchmark.sh" "$out_dir/upload-evidence-run.sh" "$out_dir/rebuild-matrix-from-storage.sh"
 
+  local apple_worker_bundled="false"
+  if [[ -x "$out_dir/runtimes/${rid}/native/trackdub-apple-worker" ]]; then
+    apple_worker_bundled="true"
+  fi
   cat > "$out_dir/build-metadata.json" <<EOF
 {
   "version": "${VERSION}",
@@ -247,6 +278,8 @@ EOF
   "dotnetSdkVersion": "${DOTNET_SDK}",
   "onnxRuntimeVersion": "${ORT_VERSION}",
   "onnxRuntimeGenAiVersion": "${GENAI_VERSION}",
+  "appleWorkerBundled": ${apple_worker_bundled},
+  "appleWorkerProtocolVersion": "1.0",
   "builtAtUtc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 }
 EOF

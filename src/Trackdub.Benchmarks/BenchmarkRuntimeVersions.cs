@@ -17,8 +17,14 @@ internal static class BenchmarkRuntimeVersions
         {
             string? name = assembly.GetName().Name;
             if (name is "Microsoft.ML.OnnxRuntime" or "Microsoft.ML.OnnxRuntimeGenAI" or
-                "Microsoft.ML.OnnxRuntimeGenAI.Managed")
+                "Microsoft.ML.OnnxRuntimeGenAI.Managed" or "Trackdub.Inference.Apple")
                 runtimeVersions[name] = assembly.GetName().Version?.ToString() ?? "unknown";
+        }
+        runtimeVersions["appleNativeWorkerProtocol"] = Trackdub.Inference.Apple.AppleWorkerConstants.ProtocolVersion;
+        string? appleWorkerPath = Trackdub.Inference.Apple.AppleWorkerLocator.ResolveWorkerExecutablePath();
+        if (!string.IsNullOrWhiteSpace(appleWorkerPath))
+        {
+            runtimeVersions["appleNativeWorker"] = Trackdub.Inference.Apple.AppleWorkerConstants.DefaultWorkerVersion;
         }
         return runtimeVersions;
     }

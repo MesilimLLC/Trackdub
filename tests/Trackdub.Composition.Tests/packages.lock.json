@@ -451,6 +451,7 @@
           "Microsoft.Windows.AI.MachineLearning": "[2.6.93, )",
           "Trackdub.Application": "[1.0.0, )",
           "Trackdub.Inference": "[1.0.0, )",
+          "Trackdub.Inference.Apple": "[1.0.0, )",
           "Trackdub.Inference.Onnx": "[1.0.0, )",
           "Trackdub.Infrastructure": "[1.0.0, )",
           "Trackdub.Licensing": "[1.0.0, )",
@@ -472,6 +473,14 @@
         "dependencies": {
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )"
+        }
+      },
+      "trackdub.inference.apple": {
+        "type": "Project",
+        "dependencies": {
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
         }
       },
       "trackdub.inference.onnx": {
@@ -1179,6 +1188,7 @@
           "Microsoft.ML.OnnxRuntimeGenAI.WinML": "[0.20.0, )",
           "Trackdub.Application": "[1.0.0, )",
           "Trackdub.Inference": "[1.0.0, )",
+          "Trackdub.Inference.Apple": "[1.0.0, )",
           "Trackdub.Inference.Onnx": "[1.0.0, )",
           "Trackdub.Infrastructure": "[1.0.0, )",
           "Trackdub.Licensing": "[1.0.0, )",
@@ -1200,6 +1210,14 @@
         "dependencies": {
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )"
+        }
+      },
+      "trackdub.inference.apple": {
+        "type": "Project",
+        "dependencies": {
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
         }
       },
       "trackdub.inference.onnx": {

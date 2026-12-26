@@ -37,10 +37,29 @@ done
 
 [[ -n "$RUN_DIR" && -d "$RUN_DIR" ]] || { echo "ERROR: --run-dir must point to an existing directory." >&2; exit 1; }
 
+sha256_hash() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$@"
+  else
+    shasum -a 256 "$@"
+  fi
+}
+
+sha256_check() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -c "$@"
+  else
+    shasum -a 256 -c "$@"
+  fi
+}
+
 if [[ -z "$RUN_ID" ]]; then
   TS="$(date -u +%Y%m%dT%H%M%SZ)"
-  HOST_HASH="$(printf '%s' "$(hostname)" | sha256sum | cut -c1-8)"
+  HOST_HASH="$(printf '%s' "$(hostname)" | sha256_hash | cut -c1-8)"
   OS_SLUG="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  if [[ "$OS_SLUG" == "darwin" ]]; then
+    OS_SLUG="macos"
+  fi
   ARCH_SLUG="$(uname -m | tr '[:upper:]' '[:lower:]')"
   SHORT_ID="$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')"
   GPU_CLEAN="$(printf '%s' "$GPU_SLUG" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-')"
@@ -67,7 +86,10 @@ if [[ -z "$SAS_TOKEN" ]]; then
   exit 1
 fi
 
-mapfile -t JSON_FILES < <(cd "$RUN_DIR" && find . -type f -name '*.json' | sort)
+JSON_FILES=()
+while IFS= read -r jf; do
+  [[ -n "$jf" ]] && JSON_FILES+=("$jf")
+done < <(cd "$RUN_DIR" && find . -type f -name '*.json' | sort)
 if [[ "${#JSON_FILES[@]}" -eq 0 ]]; then
   echo "ERROR: No .json evidence files found in $RUN_DIR" >&2
   exit 1
@@ -76,8 +98,8 @@ fi
 (
   cd "$RUN_DIR"
   rm -f SHA256SUMS.txt
-  sha256sum "${JSON_FILES[@]}" | sort -k2 > SHA256SUMS.txt
-  sha256sum -c SHA256SUMS.txt >/dev/null
+  sha256_hash "${JSON_FILES[@]}" | sort -k2 > SHA256SUMS.txt
+  sha256_check SHA256SUMS.txt >/dev/null
 )
 
 DEST_BASE="${STORAGE_URL}/runs/${RUN_ID}"
@@ -115,6 +137,6 @@ trap 'rm -rf "$VERIFY_DIR"' EXIT
 azcopy copy "${DEST_BASE}/*?${SAS_TOKEN}" "${VERIFY_DIR}/" --recursive --check-length=true </dev/null
 (
   cd "$VERIFY_DIR"
-  sha256sum -c SHA256SUMS.txt
+  sha256_check SHA256SUMS.txt
 )
 echo "Uploaded and remotely verified: ${DEST_BASE}/"
