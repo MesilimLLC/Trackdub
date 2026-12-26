@@ -18,6 +18,9 @@ public sealed class BenchmarkModelPathResolver(
         "speech_encoder.onnx"
     ];
 
+    internal BundledModelManifestEntry? FindManifestEntry(string? modelId) =>
+        manifestRegistry?.Entries.FirstOrDefault(entry => string.Equals(entry.ModelId, modelId, StringComparison.OrdinalIgnoreCase));
+
     public static BenchmarkModelPathResolver CreateDefault()
     {
         BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out _);

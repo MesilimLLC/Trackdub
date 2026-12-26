@@ -16,14 +16,40 @@ internal static class GenAiPivotProvenanceResolver
 {
     public static TranslationModelProvenance Resolve(GenAiPivotProvenanceRequest request)
     {
-        BundledModelManifestEntry entry = request.Entry;
-        BundledModelManifestVariant? variant = ResolveVariantForEntryPath(request);
+        return Resolve(request.Entry, ResolveVariantForEntryPath(request), request.TargetLanguage);
+    }
+
+    internal static TranslationModelProvenance? ResolvePlannedEntry(
+        BundledModelManifestEntry entry, string? modelEntryRelativePath, string targetLanguage)
+    {
+        if (string.IsNullOrWhiteSpace(modelEntryRelativePath))
+        {
+            return null;
+        }
+
+        string normalizedPath = NormalizeRelativePath(modelEntryRelativePath);
+        BundledModelManifestVariant? variant = entry.Variants.FirstOrDefault(candidate =>
+            string.Equals(NormalizeRelativePath(Path.GetRelativePath(entry.RootDirectory, candidate.EntryPath)),
+                normalizedPath, StringComparison.OrdinalIgnoreCase));
+        if (variant is null && !string.Equals(
+                NormalizeRelativePath(Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath)),
+                normalizedPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return Resolve(entry, variant, targetLanguage);
+    }
+
+    private static TranslationModelProvenance Resolve(
+        BundledModelManifestEntry entry, BundledModelManifestVariant? variant, string targetLanguage)
+    {
         if (variant is null)
         {
             return new TranslationModelProvenance(
                 TranslationLanguageRouter.ResolveProvenanceRepository(entry), entry.Revision, entry.Sha256,
                 new Dictionary<string, string>(entry.DownloadFileHashes),
-                entry.TargetPrefixes?.GetValueOrDefault(request.TargetLanguage), entry.CatalogPolicyVersion);
+                entry.TargetPrefixes?.GetValueOrDefault(targetLanguage), entry.CatalogPolicyVersion);
         }
 
         string variantEntryRelativePath = Path.GetRelativePath(entry.RootDirectory, variant.EntryPath)
@@ -46,8 +72,10 @@ internal static class GenAiPivotProvenanceResolver
         return new TranslationModelProvenance(
             TranslationLanguageRouter.ResolveProvenanceRepository(entry), entry.Revision, variantSha256,
             variantFileHashes,
-            entry.TargetPrefixes?.GetValueOrDefault(request.TargetLanguage), entry.CatalogPolicyVersion);
+            entry.TargetPrefixes?.GetValueOrDefault(targetLanguage), entry.CatalogPolicyVersion);
     }
+
+    private static string NormalizeRelativePath(string path) => path.Replace('\\', '/').Trim('/');
 
     private static BundledModelManifestVariant? ResolveVariantForEntryPath(GenAiPivotProvenanceRequest request)
     {

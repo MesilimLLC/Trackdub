@@ -188,7 +188,7 @@ internal static class StageRuntimeRequirementsCatalog
                 ModelTask.Translation,
                 ["opus-en-es", "helsinki-opus-en-es", "opus-en-fr", "opus-en-de", "opus-en-it", "opus-en-pt", "opus-es-en", "helsinki-opus-es-en", "madlad400-mt", "madlad400"],
                 DefaultOnnxStageAllowedProviders,
-                ["trt-fp16", "int4-kv", "merged-decoder", "fp16"],
+                ["trt-fp16", "int4-kv", "merged-decoder", "fp16", "gpu-int4"],
                 ["int4-kv", "merged-decoder", "quantized", "int8", "fp16"],
                 // OPUS-MT split by provider after the 2026-10-18 isolated retest: the
                 // merged-decoder export passed classic TensorRT smoke, but TensorRT-RTX

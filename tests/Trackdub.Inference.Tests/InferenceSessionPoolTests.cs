@@ -3354,7 +3354,7 @@ public sealed class InferenceSessionPoolTests
         using var pool = new InferenceSessionPool(
             maxSessions: 8, hostMemoryBudgetMb: 100);
 
-        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        InvalidOperationException ex = await Assert.ThrowsAsync<ExternalMemoryAdmissionException>(
             () => pool.ReserveExternalAsync(new(ExecutionProviderKind.Cpu, null, 101), CancellationToken.None));
         Assert.Contains("host RAM", ex.Message, StringComparison.Ordinal);
     }

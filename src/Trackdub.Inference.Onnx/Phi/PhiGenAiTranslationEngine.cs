@@ -6,10 +6,12 @@ using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Domain.Translation;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Onnx.Translation;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
@@ -148,11 +150,19 @@ public sealed class PhiGenAiTranslationEngine(
 
         if (UseCudaWorker(plan))
         {
-            WorkerTranslationResult result = await workerClient!.TranslateAsync(
-                request, plan, cancellationToken, nonEvictingWarmup: NonEvictingWarmup).ConfigureAwait(false);
-            LastExecutionSummary = result.ExecutionSummary;
+            (plan, WorkerTranslationResult? result) = await TranslateOnWorkerOrPlanCpuAsync(
+                request, plan, cancellationToken).ConfigureAwait(false);
+            if (result is null)
+            {
+                request = WithCpuFallbackProvenance(request, plan);
+            }
+
+            LastExecutionSummary = result?.ExecutionSummary;
             SetExecutionMetadata(request, plan);
-            return result.Segments;
+            if (result is not null)
+            {
+                return result.Segments;
+            }
         }
 
         string modelRootPath = PlannedRuntimeModelResolver.ResolveModelRootPath(plan, modelPathResolver);
@@ -225,11 +235,26 @@ public sealed class PhiGenAiTranslationEngine(
 
         if (UseCudaWorker(plan))
         {
-            var streamContext = new TranslationStreamContext(runId, snapshotId, sourceRevisionId);
-            await foreach (PipelineStreamItem<TranslatedTextSegment> item in TranslateOnWorkerAsync(
-                request, plan, streamContext, cancellationToken))
-                yield return item;
-            yield break;
+            (plan, WorkerTranslationResult? result) = await TranslateOnWorkerOrPlanCpuAsync(
+                request, plan, cancellationToken).ConfigureAwait(false);
+            if (result is null)
+            {
+                request = WithCpuFallbackProvenance(request, plan);
+            }
+
+            LastExecutionSummary = result?.ExecutionSummary;
+            SetExecutionMetadata(request, plan);
+            if (result is not null)
+            {
+                long workerSequence = 0;
+                foreach (TranslatedTextSegment translated in result.Segments)
+                {
+                    yield return PipelineStreamItemFactory.CreateTranslation(
+                        translated, runId, snapshotId, sourceRevisionId, workerSequence++);
+                }
+
+                yield break;
+            }
         }
 
         string modelRootPath = PlannedRuntimeModelResolver.ResolveModelRootPath(plan, modelPathResolver);
@@ -291,38 +316,53 @@ public sealed class PhiGenAiTranslationEngine(
                 "(GenAI pool at capacity or admission budget full). The stage will load it inline.");
     }
 
-    private async IAsyncEnumerable<PipelineStreamItem<TranslatedTextSegment>> TranslateOnWorkerAsync(
+    internal async Task<(StageRuntimePlan Plan, WorkerTranslationResult? Result)> TranslateOnWorkerOrPlanCpuAsync(
         TranslationRequest request,
         StageRuntimePlan plan,
-        TranslationStreamContext streamContext,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
-        // One worker call (chunked by the client) pays engine construction and model-key hashing once.
-        WorkerTranslationResult result = await workerClient!.TranslateAsync(
-            request, plan, cancellationToken, nonEvictingWarmup: NonEvictingWarmup).ConfigureAwait(false);
-        LastExecutionSummary = result.ExecutionSummary;
-        SetExecutionMetadata(request, plan);
-        long sequence = 0;
-        foreach (TranslatedTextSegment translated in result.Segments)
+        try
         {
-            yield return PipelineStreamItemFactory.CreateTranslation(
-                translated, streamContext.RunId, streamContext.SnapshotId,
-                streamContext.SourceRevisionId, sequence++);
+            // The worker client buffers the complete response, so a retry cannot duplicate streamed segments.
+            WorkerTranslationResult result = await workerClient!.TranslateAsync(
+                request, plan, cancellationToken, nonEvictingWarmup: NonEvictingWarmup).ConfigureAwait(false);
+            return (plan, result);
+        }
+        catch (InferenceWorkerException ex) when (
+            ex.IsExternalMemoryAdmissionFailure && engineFamily == EngineFamilyName &&
+            !request.RequirePreferredExecutionProvider && !plan.RequirePreferredExecutionProvider && !NonEvictingWarmup)
+        {
+            var cpuRequest = new StageRuntimePlanningRequest(
+                RuntimeStage.Translation,
+                PreferredModelAlias: plan.ModelAlias ?? plan.ModelId,
+                PreferredEngineFamily: engineFamily,
+                SourceLanguage: request.SourceLanguage,
+                TargetLanguage: request.TargetLanguage,
+                RequirePreferredModelAlias: true,
+                PreferredExecutionProvider: ExecutionProviderKind.Cpu,
+                RequirePreferredExecutionProvider: true);
+            StageRuntimePlan cpuPlan = await runtimePlanner.PlanAsync(cpuRequest, cancellationToken).ConfigureAwait(false);
+            if (cpuPlan.Status != StageRuntimePlanStatus.Ready || cpuPlan.ExecutionProvider != ExecutionProviderKind.Cpu)
+            {
+                throw;
+            }
+
+            applicationLogger?.LogInformation($"Phi GenAI fell back to CPU after CUDA memory admission failed: {ex.Message}");
+            return (cpuPlan, null);
         }
     }
 
-    private readonly record struct TranslationStreamContext(
-        Guid RunId,
-        string SnapshotId,
-        Guid SourceRevisionId);
+    internal static bool RunsCudaInWorker(string? engineFamily) =>
+        string.Equals(engineFamily, EngineFamilyName, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(engineFamily, QwenEngineFamilyName, StringComparison.OrdinalIgnoreCase);
 
     private bool UseCudaWorker(StageRuntimePlan plan)
     {
-        bool isWindowsCudaQwenHostPlan = OperatingSystem.IsWindows() &&
+        bool isWindowsCudaWorkerHostPlan = OperatingSystem.IsWindows() &&
             plan.ExecutionProvider == ExecutionProviderKind.Cuda &&
-            string.Equals(engineFamily, QwenEngineFamilyName, StringComparison.OrdinalIgnoreCase) &&
+            RunsCudaInWorker(engineFamily) &&
             !inferenceWorkerProcess;
-        if (!isWindowsCudaQwenHostPlan)
+        if (!isWindowsCudaWorkerHostPlan)
         {
             return false;
         }
@@ -334,6 +374,22 @@ public sealed class PhiGenAiTranslationEngine(
 
         throw new InvalidOperationException(
             "CUDA translation requires the inference worker, which is not installed.");
+    }
+
+    internal TranslationRequest WithCpuFallbackProvenance(TranslationRequest request, StageRuntimePlan plan)
+    {
+        TranslationModelProvenance? provenance = modelPathResolver.FindManifestEntry(plan.ModelId) is { } entry
+            ? GenAiPivotProvenanceResolver.ResolvePlannedEntry(entry, plan.ModelEntryRelativePath, request.TargetLanguage)
+            : null;
+
+        // An unknown export cannot inherit the rejected CUDA export's hashes. Carry a non-null
+        // provenance when the route provided one, since persistence otherwise uses the route's copy.
+        if (provenance is null && request.ModelProvenance is { } original)
+        {
+            provenance = original with { Sha256 = string.Empty, FileHashes = new Dictionary<string, string>() };
+        }
+
+        return request with { ModelProvenance = provenance };
     }
 
     private void SetExecutionMetadata(TranslationRequest request, StageRuntimePlan plan) =>
