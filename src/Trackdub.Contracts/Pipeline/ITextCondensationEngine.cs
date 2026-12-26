@@ -1,6 +1,13 @@
-using Trackdub.Contracts.Pipeline;
+namespace Trackdub.Contracts.Pipeline;
 
-namespace Trackdub.Inference.Onnx.QwenTextRefinement;
+public interface ITextCondensationEngine
+{
+    string EngineFamily { get; }
+
+    Task<IReadOnlyList<CondensedTextSegment>> CondenseAsync(
+        CondensationRequest request,
+        CancellationToken cancellationToken);
+}
 
 /// <summary>One segment that overruns its slot after Pass 1. <paramref name="SourceText"/> is the original-language line used as a drift check.</summary>
 public sealed record CondensationInputSegment(int Index, string DraftText, string SourceText, int HardMax, int TargetBudget);
