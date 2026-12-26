@@ -2,10 +2,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Domain.Translation;
 using Trackdub.Inference.Onnx.Phi;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Worker;
+using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.Tests.Worker;
@@ -148,6 +150,37 @@ public sealed class NonEvictingWarmupWorkerTests
             Assert.Equal(ExecutionProviderKind.Cpu, planner.LastRequest.PreferredExecutionProvider);
             Assert.True(planner.LastRequest.RequirePreferredExecutionProvider);
         }
+    }
+
+    [Fact]
+    public void Phi_fallback_replaces_cuda_export_hashes_with_the_selected_cpu_export()
+    {
+        const string modelId = "microsoft/Phi-4-mini-instruct-onnx";
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = Assert.Single(registry!.Entries, candidate => candidate.ModelId == modelId);
+        BundledModelManifestVariant cpu = Assert.Single(entry.Variants, variant => variant.Alias == "cpu-int4");
+        BundledModelManifestVariant gpu = Assert.Single(entry.Variants, variant => variant.Alias == "gpu-int4");
+        string cpuPath = Path.GetRelativePath(entry.RootDirectory, cpu.EntryPath).Replace('\\', '/');
+        string gpuPath = Path.GetRelativePath(entry.RootDirectory, gpu.EntryPath).Replace('\\', '/');
+        StageRuntimePlan plan = QwenCudaPlan() with
+        {
+            ModelId = modelId,
+            EngineFamily = PhiGenAiTranslationEngine.EngineFamilyName,
+            Variant = cpu.Alias,
+            ExecutionProvider = ExecutionProviderKind.Cpu,
+            ModelEntryRelativePath = cpuPath,
+        };
+        var original = new TranslationModelProvenance(modelId, entry.Revision, entry.DownloadFileHashes[gpuPath],
+            new Dictionary<string, string> { [gpuPath] = entry.DownloadFileHashes[gpuPath] }, null, null);
+        var engine = new PhiGenAiTranslationEngine(new RecordingPlanner(plan), new BenchmarkModelPathResolver(registry));
+
+        TranslationRequest resolved = engine.WithCpuFallbackProvenance(HelloRequest with { ModelProvenance = original }, plan);
+
+        Assert.NotNull(resolved.ModelProvenance);
+        Assert.Equal(entry.DownloadFileHashes[cpuPath], resolved.ModelProvenance.Sha256);
+        Assert.NotEqual(original.Sha256, resolved.ModelProvenance.Sha256);
+        Assert.Contains(cpuPath, resolved.ModelProvenance.FileHashes.Keys);
+        Assert.DoesNotContain(gpuPath, resolved.ModelProvenance.FileHashes.Keys);
     }
 
     private sealed class RecordingPlanner(StageRuntimePlan plan) : IRuntimePlanner

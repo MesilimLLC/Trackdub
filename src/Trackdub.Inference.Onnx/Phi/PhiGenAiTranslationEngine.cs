@@ -6,10 +6,12 @@ using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Diagnostics;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
+using Trackdub.Domain.Translation;
 using Trackdub.Inference.Onnx.Pool;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Onnx.Translation;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
 
@@ -150,6 +152,11 @@ public sealed class PhiGenAiTranslationEngine(
         {
             (plan, WorkerTranslationResult? result) = await TranslateOnWorkerOrPlanCpuAsync(
                 request, plan, cancellationToken).ConfigureAwait(false);
+            if (result is null)
+            {
+                request = WithCpuFallbackProvenance(request, plan);
+            }
+
             LastExecutionSummary = result?.ExecutionSummary;
             SetExecutionMetadata(request, plan);
             if (result is not null)
@@ -230,6 +237,11 @@ public sealed class PhiGenAiTranslationEngine(
         {
             (plan, WorkerTranslationResult? result) = await TranslateOnWorkerOrPlanCpuAsync(
                 request, plan, cancellationToken).ConfigureAwait(false);
+            if (result is null)
+            {
+                request = WithCpuFallbackProvenance(request, plan);
+            }
+
             LastExecutionSummary = result?.ExecutionSummary;
             SetExecutionMetadata(request, plan);
             if (result is not null)
@@ -362,6 +374,22 @@ public sealed class PhiGenAiTranslationEngine(
 
         throw new InvalidOperationException(
             "CUDA translation requires the inference worker, which is not installed.");
+    }
+
+    internal TranslationRequest WithCpuFallbackProvenance(TranslationRequest request, StageRuntimePlan plan)
+    {
+        TranslationModelProvenance? provenance = modelPathResolver.FindManifestEntry(plan.ModelId) is { } entry
+            ? GenAiPivotProvenanceResolver.ResolvePlannedEntry(entry, plan.ModelEntryRelativePath, request.TargetLanguage)
+            : null;
+
+        // An unknown export cannot inherit the rejected CUDA export's hashes. Carry a non-null
+        // provenance when the route provided one, since persistence otherwise uses the route's copy.
+        if (provenance is null && request.ModelProvenance is { } original)
+        {
+            provenance = original with { Sha256 = string.Empty, FileHashes = new Dictionary<string, string>() };
+        }
+
+        return request with { ModelProvenance = provenance };
     }
 
     private void SetExecutionMetadata(TranslationRequest request, StageRuntimePlan plan) =>
