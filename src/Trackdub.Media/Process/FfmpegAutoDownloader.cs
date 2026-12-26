@@ -70,6 +70,42 @@ internal sealed class FfmpegAutoDownloader : IFfmpegAutoDownloader
         "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linuxarm64-gpl-shared.tar.xz",
         null);
 
+    // macOS explicit install: evermeet.cx removed its getrelease endpoints (both return
+    // HTTP 410 today) and never shipped Apple Silicon binaries, so the in-app installer
+    // was broken on every Mac. martin-riedl.de publishes static, signed macOS builds for
+    // both architectures with vendor SHA-256 sidecars; its release channel is immutable
+    // per version and retains old releases (7.1.1 and later are still listed). Each hash
+    // below is the vendor-published sidecar value, re-verified by downloading the exact
+    // archive and running sha256sum; the arm64 zips were also confirmed to contain native
+    // ARM64 Mach-O binaries (cputype 0x0100000C), not Intel slices. Builds are GPL with
+    // libx264/libx265 present (versions.txt: --enable-gpl --enable-libx264 --enable-libx265),
+    // matching the GyanD/BtbN GPL choice on the other platforms. Note the vendor
+    // discontinues macOS Intel builds across 2026-2027; the amd64 pin below covers
+    // existing Intel Macs until then.
+    private static readonly FfmpegDownloadPackage ExplicitMacOsArm64FfmpegPackage = new(
+        "martin-riedl-9.1-macos-arm64-ffmpeg",
+        "ffmpeg.zip",
+        "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip",
+        "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1");
+
+    private static readonly FfmpegDownloadPackage ExplicitMacOsArm64FfprobePackage = new(
+        "martin-riedl-9.1-macos-arm64-ffprobe",
+        "ffprobe.zip",
+        "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip",
+        "6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd");
+
+    private static readonly FfmpegDownloadPackage ExplicitMacOsX64FfmpegPackage = new(
+        "martin-riedl-9.1-macos-amd64-ffmpeg",
+        "ffmpeg.zip",
+        "https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffmpeg.zip",
+        "35b3d82cccc2c1d644d49d15f5e57eb913a08ef68f798042c90eecec62c51f1e");
+
+    private static readonly FfmpegDownloadPackage ExplicitMacOsX64FfprobePackage = new(
+        "martin-riedl-9.1-macos-amd64-ffprobe",
+        "ffprobe.zip",
+        "https://ffmpeg.martin-riedl.de/download/macos/amd64/1795212433_9.1/ffprobe.zip",
+        "41ca7b7cba7992e33f1da3f1bf54db8ec103a4d387b1bfac3162062e8b1074ad");
+
     internal static FfmpegDownloadPackage DefaultPackage => GetDefaultPackage(RuntimeInformation.OSArchitecture);
 
     internal static readonly FfmpegAutoDownloader Shared = new();
@@ -308,18 +344,26 @@ internal sealed class FfmpegAutoDownloader : IFfmpegAutoDownloader
 
     private async Task<bool> InstallExplicitOnMacOSAsync(string installRoot, string payloadRoot, CancellationToken ct)
     {
+        (FfmpegDownloadPackage ffmpegPackage, FfmpegDownloadPackage ffprobePackage) =
+            GetExplicitMacOsPackages(RuntimeInformation.OSArchitecture);
+
         string tempDir = Path.Join(installRoot, $"extract-{Guid.NewGuid():N}");
-        string ffmpegZipPath = Path.Join(installRoot, $"ffmpeg-zip.{Guid.NewGuid():N}.tmp");
-        string ffprobeZipPath = Path.Join(installRoot, $"ffprobe-zip.{Guid.NewGuid():N}.tmp");
+        string ffmpegZipPath = Path.Join(installRoot, $"{ffmpegPackage.AssetFileName}.{Guid.NewGuid():N}.tmp");
+        string ffprobeZipPath = Path.Join(installRoot, $"{ffprobePackage.AssetFileName}.{Guid.NewGuid():N}.tmp");
 
         try
         {
             Directory.CreateDirectory(tempDir);
 
-            await DownloadToFileAsync("https://evermeet.cx/ffmpeg/getrelease/zip", ffmpegZipPath, ct).ConfigureAwait(false);
+            await DownloadToFileAsync(ffmpegPackage.DownloadUrl, ffmpegZipPath, ct).ConfigureAwait(false);
+            // Both macOS packages carry vendor-pinned SHA-256 values, so this verifies
+            // and returns null — no TOFU baseline to persist (the two archives would
+            // also collide on a single archive.sha256 in the shared install root).
+            _ = VerifyArchiveHash(ffmpegZipPath, ffmpegPackage.Sha256, ffmpegPackage.AssetFileName, installRoot);
             ZipFile.ExtractToDirectory(ffmpegZipPath, tempDir);
 
-            await DownloadToFileAsync("https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip", ffprobeZipPath, ct).ConfigureAwait(false);
+            await DownloadToFileAsync(ffprobePackage.DownloadUrl, ffprobeZipPath, ct).ConfigureAwait(false);
+            _ = VerifyArchiveHash(ffprobeZipPath, ffprobePackage.Sha256, ffprobePackage.AssetFileName, installRoot);
             ZipFile.ExtractToDirectory(ffprobeZipPath, tempDir);
 
             if (Directory.Exists(payloadRoot))
@@ -331,7 +375,10 @@ internal sealed class FfmpegAutoDownloader : IFfmpegAutoDownloader
 
             SetUnixExecutableBits(payloadRoot);
 
-            return FindExecutable(payloadRoot, GetPlatformExecutableNames("ffmpeg")) is not null;
+            // InstallExplicitAsync only skips a re-install when both tools are present,
+            // so success here must mean both actually landed in the payload.
+            return FindExecutable(payloadRoot, GetPlatformExecutableNames("ffmpeg")) is not null
+                && FindExecutable(payloadRoot, GetPlatformExecutableNames("ffprobe")) is not null;
         }
         catch (OperationCanceledException)
         {
@@ -546,6 +593,11 @@ internal sealed class FfmpegAutoDownloader : IFfmpegAutoDownloader
         architecture is Architecture.Arm64
             ? DefaultArm64Package
             : DefaultX64Package;
+
+    internal static (FfmpegDownloadPackage Ffmpeg, FfmpegDownloadPackage FFprobe) GetExplicitMacOsPackages(Architecture architecture) =>
+        architecture is Architecture.Arm64
+            ? (ExplicitMacOsArm64FfmpegPackage, ExplicitMacOsArm64FfprobePackage)
+            : (ExplicitMacOsX64FfmpegPackage, ExplicitMacOsX64FfprobePackage);
 
     private static string NormalizePath(string path) =>
         Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
