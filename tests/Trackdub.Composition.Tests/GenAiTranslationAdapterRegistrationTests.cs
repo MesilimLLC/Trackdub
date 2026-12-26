@@ -1,7 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Composition;
 using Trackdub.Contracts;
-using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Runtime.Routing;
 
 namespace Trackdub.Composition.Tests;
 

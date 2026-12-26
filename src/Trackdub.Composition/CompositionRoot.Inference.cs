@@ -1,4 +1,6 @@
 using Trackdub.Application.Cloud;
+using Trackdub.Inference.Pipelines.Translation;
+using Trackdub.Inference.Pipelines.TextRefinement;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Editing;
 using Trackdub.Contracts.Cloud;
@@ -69,7 +71,7 @@ using Trackdub.Inference.Onnx.Madlad;
 using Trackdub.Inference.Onnx.OpusMt;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Runtime.Planning;
-using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Onnx.WinMlCatalog;
 using Trackdub.Inference.Onnx.SileroVad;
 using Trackdub.Inference.Onnx.SortFormer;

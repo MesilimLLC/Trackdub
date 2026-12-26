@@ -66,7 +66,7 @@ using Trackdub.Inference.Onnx.Madlad;
 using Trackdub.Inference.Onnx.OpusMt;
 using Trackdub.Inference.Onnx.Runtime;
 using Trackdub.Inference.Onnx.Runtime.Planning;
-using Trackdub.Inference.Onnx.Runtime.Routing;
+using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Onnx.WinMlCatalog;
 using Trackdub.Inference.Onnx.SileroVad;
 using Trackdub.Inference.Onnx.SortFormer;
