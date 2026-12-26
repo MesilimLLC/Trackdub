@@ -209,7 +209,7 @@ public static class LibMpvWindowsBootstrap
     {
         using FileStream stream = File.OpenRead(filePath);
         byte[] hash = SHA256.HashData(stream);
-        return Convert.ToHexString(hash);
+        return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
     private static HttpClient CreateHttpClient()
