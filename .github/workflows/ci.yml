@@ -239,7 +239,7 @@ jobs:
   build-linux:
     name: Build & Test (Linux)
     timeout-minutes: 45
-    runs-on: linux-x64
+    runs-on: linux-runner
     steps:
       - name: Checkout Source
         uses: actions/checkout@v7.0.1
