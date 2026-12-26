@@ -715,6 +715,21 @@ internal sealed class RuntimePlanFactory
         string? normalizedPreferredVariantAlias = string.IsNullOrWhiteSpace(preferredModelVariantAlias)
             ? null
             : preferredModelVariantAlias.Trim();
+
+        // The CPU export is too large for the worker's CUDA budget on smaller cards and untried on larger ones.
+        if (provider == ExecutionProviderKind.Cuda &&
+            hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
+            entry.EngineFamily.Equals("phi-genai", StringComparison.OrdinalIgnoreCase))
+        {
+            if (normalizedPreferredVariantAlias is not null &&
+                !normalizedPreferredVariantAlias.Equals("gpu-int4", StringComparison.OrdinalIgnoreCase))
+            {
+                return [];
+            }
+
+            normalizedPreferredVariantAlias = "gpu-int4";
+        }
+
         IReadOnlyList<string> preferredAliases = provider switch
         {
             ExecutionProviderKind.DirectMl or ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.AmdGpu
