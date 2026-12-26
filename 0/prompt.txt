@@ -1,0 +1,27 @@
+do we use any of these and if not then should we
+
+[https://github.com/libass/libass](https://github.com/libass/libass)
+[https://github.com/fribidi/fribidi](https://github.com/fribidi/fribidi)
+[https://sourceforge.net/projects/freetype/](https://sourceforge.net/projects/freetype/)
+[https://github.com/xiph/ogg](https://github.com/xiph/ogg)
+[https://gitlab.freedesktop.org/gstreamer/meson-ports/libvpx](https://gitlab.freedesktop.org/gstreamer/meson-ports/libvpx)
+
+---
+
+Can you check the FFmpeg builds we use across platforms and test subtitle burn-in, multilingual text, Ogg, and VP9 support?
+
+---
+
+Please finish the cross-platform audit and test the actual FFmpeg builds Trackdub uses, including subtitle burn-in, multilingual text, Ogg, and VP9.
+
+---
+
+Please finish the cross-platform audit and test the actual FFmpeg builds Trackdub uses for subtitle burn-in, multilingual text, Ogg, and VP9.
+
+---
+
+Can you fix the missing subtitle glyphs and check whether Trackdub needs VP9 encoding on Windows ARM64? Test the changes end to end.
+
+---
+
+commit push
