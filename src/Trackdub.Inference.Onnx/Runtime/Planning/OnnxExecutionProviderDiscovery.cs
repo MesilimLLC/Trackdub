@@ -37,6 +37,16 @@ public sealed class OnnxExecutionProviderDiscovery : IExecutionProviderDiscovery
     internal static IReadOnlyList<string> WorkerCudaEngineFamilies { get; } =
         ["kokoro", "phi-genai", "qwen-genai", "sam-audio", .. CudaSpeechWorkerRoutes.EngineFamilies];
 
+    internal static bool SupportsWorkerCuda(RuntimeStage stage, string? engineFamily) =>
+        stage switch
+        {
+            _ when CudaSpeechWorkerRoutes.Supports(stage, engineFamily) => true,
+            RuntimeStage.Translation => Phi.PhiGenAiTranslationEngine.RunsCudaInWorker(engineFamily),
+            RuntimeStage.Separation => string.Equals(engineFamily, "sam-audio", StringComparison.OrdinalIgnoreCase),
+            RuntimeStage.Tts => string.Equals(engineFamily, "kokoro", StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
+
     public OnnxExecutionProviderDiscovery()
         : this(new NullOpenVinoAvailabilityProvider())
     {

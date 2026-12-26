@@ -249,6 +249,7 @@ public sealed class PhiGenAiTranslationEngine(
                 long workerSequence = 0;
                 foreach (TranslatedTextSegment translated in result.Segments)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     yield return PipelineStreamItemFactory.CreateTranslation(
                         translated, runId, snapshotId, sourceRevisionId, workerSequence++);
                 }
