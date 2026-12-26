@@ -6,6 +6,23 @@ namespace Trackdub.Inference.Onnx.Pool;
 /// </summary>
 internal sealed partial class InferenceSessionPool
 {
+    internal static bool IsUnifiedMemoryHost { get; } = DetectUnifiedMemoryHost();
+
+    private static bool DetectUnifiedMemoryHost()
+    {
+        if (!OperatingSystem.IsMacOS())
+            return false;
+
+        try
+        {
+            return AcceleratorVramProbe.QueryMacUnifiedMemoryInfo() is { IsUnifiedMemory: true, TotalPhysicalMemoryMb: > 0 };
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or System.Runtime.InteropServices.ExternalException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Default accelerator (VRAM) admission budget per device when <c>enableMemoryAdmission</c> is on.
     /// Scaled with detected accelerator memory (dedicated VRAM for discrete GPUs, or dedicated + shared system memory for integrated/UMA on Windows; three-quarters of the largest adapter up to 16GB,
@@ -42,6 +59,52 @@ internal sealed partial class InferenceSessionPool
         return Math.Clamp(scaled, AcceleratorBudgetFloorMb, AcceleratorBudgetCapMb);
     }
 
+    /// <summary>Floor for the scaled unified-memory budget on small UMA Macs (e.g., 8 GB).</summary>
+    public const long UnifiedMemoryBudgetFloorMb = 2048;
+
+    /// <summary>Minimum live OS/UI headroom preserved when tightening UMA admission under pressure.</summary>
+    public const long UnifiedMemoryLiveOsReserveMb = 2048;
+
+    /// <summary>
+    /// Computes the static admission budget for a unified-memory host (Apple Silicon),
+    /// reserving OS/UI headroom out of the shared physical pool. Missing telemetry
+    /// (<paramref name="totalPhysicalMb"/> &lt;= 0) falls back to <see cref="HostMemoryBudgetFloorMb"/>.
+    /// </summary>
+    internal static long ScaleUnifiedMemoryBudgetMb(long totalPhysicalMb)
+    {
+        if (totalPhysicalMb <= 0)
+            return HostMemoryBudgetFloorMb;
+
+        long osHeadroomMb = totalPhysicalMb <= 16384
+            ? Math.Max(5120L, totalPhysicalMb * 40 / 100)
+            : totalPhysicalMb <= 24576
+                ? Math.Max(6144L, totalPhysicalMb * 35 / 100)
+                : Math.Max(8192L, totalPhysicalMb * 30 / 100);
+
+        long usableMb = totalPhysicalMb - osHeadroomMb;
+        return Math.Clamp(usableMb, UnifiedMemoryBudgetFloorMb, AcceleratorBudgetCapMb);
+    }
+
+    /// <summary>
+    /// Tightens the unified-memory budget against live available OS memory while preserving
+    /// <see cref="UnifiedMemoryLiveOsReserveMb"/> for macOS/UI. Adding back
+    /// <paramref name="currentPoolResidentMb"/> avoids double-subtracting sessions already
+    /// accounted for in the pool. Explicit user overrides and missing telemetry leave
+    /// <paramref name="staticBudgetMb"/> unchanged.
+    /// </summary>
+    internal static long EffectiveUnifiedBudgetMb(
+        long staticBudgetMb,
+        long? availableMemoryMb,
+        long currentPoolResidentMb,
+        bool hasExplicitOverride)
+    {
+        if (hasExplicitOverride || availableMemoryMb is null or <= 0)
+            return staticBudgetMb;
+
+        long dynamicCapMb = Math.Max(0L, availableMemoryMb.Value - UnifiedMemoryLiveOsReserveMb) + Math.Max(0L, currentPoolResidentMb);
+        return Math.Min(staticBudgetMb, dynamicCapMb);
+    }
+
     internal static long DetectMaxAcceleratorVramMb()
     {
         if (OperatingSystem.IsWindows())
@@ -63,6 +126,18 @@ internal sealed partial class InferenceSessionPool
                 return AcceleratorVramProbe.QueryLinuxMaxDedicatedVramMb();
             }
             catch (Exception)
+            {
+                return 0;
+            }
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            try
+            {
+                return AcceleratorVramProbe.QueryMacUnifiedMemoryMb();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or PlatformNotSupportedException or System.Runtime.InteropServices.ExternalException or System.ComponentModel.Win32Exception)
             {
                 return 0;
             }
@@ -105,6 +180,9 @@ internal sealed partial class InferenceSessionPool
     {
         try
         {
+            if (IsUnifiedMemoryHost && AcceleratorVramProbe.QueryMacUnifiedMemoryInfo() is { TotalPhysicalMemoryMb: > 0 } mac)
+                return ScaleUnifiedMemoryBudgetMb(mac.TotalPhysicalMemoryMb);
+
             long totalRamMb = (long)(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / (1024 * 1024));
             return ScaleHostMemoryBudgetMb(totalRamMb);
         }

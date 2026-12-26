@@ -137,8 +137,20 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
 
             nuint workingSetBytes = TryGetMaxWorkingSetSize(device, selMaxWorkingSet);
             long vramMb = (long)(workingSetBytes / 1024 / 1024);
-            bool hasUnified = TryGetHasUnifiedMemory(device, selHasUnified);
             string vendor = InferVendorFromName(name);
+            bool hasUnified = TryGetHasUnifiedMemory(device, selHasUnified);
+            bool isAppleUma = hasUnified
+                && (string.Equals(vendor, "Apple", StringComparison.OrdinalIgnoreCase)
+                    || RuntimeInformation.OSArchitecture == Architecture.Arm64);
+            Pool.AcceleratorVramProbe.MacUnifiedMemoryInfo? macMemory = isAppleUma
+                ? Pool.AcceleratorVramProbe.QueryMacUnifiedMemoryInfo()
+                : null;
+            int dedicatedVramMb = isAppleUma ? 0 : (int)Math.Min(vramMb, int.MaxValue);
+            int sharedMemoryMb = isAppleUma && macMemory is { TotalPhysicalMemoryMb: > 0 } info
+                ? (int)Math.Min(info.TotalPhysicalMemoryMb, int.MaxValue)
+                : isAppleUma
+                    ? (int)Math.Min(vramMb, int.MaxValue)
+                    : 0;
             DeviceKind kind = hasUnified ? DeviceKind.IntegratedGpu : DeviceKind.DiscreteGpu;
 
             entries.Add(new DeviceEntry(
@@ -146,8 +158,8 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
                 DeviceIndex: (int)i,
                 AdapterDescription: name,
                 VendorName: vendor,
-                DedicatedVramMb: (int)Math.Min(vramMb, int.MaxValue),
-                SharedMemoryMb: 0,
+                DedicatedVramMb: dedicatedVramMb,
+                SharedMemoryMb: sharedMemoryMb,
                 SupportedProviders: [ExecutionProviderKind.CoreMl],
                 // CoreML currently does not accept a selected Metal device identity here.
                 // Keep physical placement explicitly uncertain until the runtime can prove
@@ -155,8 +167,8 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
                 HardwareBindingKey: null));
 
             _logger.LogDebug(
-                "Metal GPU [{Index}]: {Name}, unified={Unified}, workingSet={VramMb}MB",
-                i, name, hasUnified, vramMb);
+                "Metal GPU [{Index}]: {Name}, unified={Unified}, dedicated={DedicatedMb}MB, shared={SharedMb}MB",
+                i, name, hasUnified, dedicatedVramMb, sharedMemoryMb);
         }
 
         entries.Add(CpuEntry(entries.Count));
@@ -237,13 +249,21 @@ public sealed class MacDeviceEnumerator : IDeviceEnumerator
             }
 
             string vendor = InferVendorFromName(name);
+            bool isAppleSiliconUma = string.Equals(vendor, "Apple", StringComparison.OrdinalIgnoreCase)
+                || RuntimeInformation.OSArchitecture == Architecture.Arm64;
+            Pool.AcceleratorVramProbe.MacUnifiedMemoryInfo? macMemory = isAppleSiliconUma
+                ? Pool.AcceleratorVramProbe.QueryMacUnifiedMemoryInfo()
+                : null;
+            int sharedMemoryMb = macMemory is { TotalPhysicalMemoryMb: > 0 } info
+                ? (int)Math.Min(info.TotalPhysicalMemoryMb, int.MaxValue)
+                : 0;
             entries.Add(new DeviceEntry(
                 Kind: DeviceKind.IntegratedGpu,
                 DeviceIndex: index++,
                 AdapterDescription: name,
                 VendorName: vendor,
-                DedicatedVramMb: (int)Math.Min(vramMb, int.MaxValue),
-                SharedMemoryMb: 0,
+                DedicatedVramMb: isAppleSiliconUma ? 0 : (int)Math.Min(vramMb, int.MaxValue),
+                SharedMemoryMb: sharedMemoryMb,
                 SupportedProviders: [ExecutionProviderKind.CoreMl]));
         }
 

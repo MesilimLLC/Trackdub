@@ -239,15 +239,22 @@ internal sealed partial class InferenceSessionPool
         int? deviceId,
         string? hardwareBindingKey) =>
         new(false, provider, deviceId ?? (hardwareBindingKey is null ? 0 : UnknownBoundDeviceId), hardwareBindingKey);
+    private static bool IsUnifiedMemoryProvider(ExecutionProviderKind provider) =>
+        provider is ExecutionProviderKind.Cpu or ExecutionProviderKind.Dnnl or ExecutionProviderKind.CoreMl;
+
     private AdmissionBucket BucketFor(SessionPoolKey key) =>
-        OnSessionAdapter(key.SessionAdapter, OnCudaPrimaryDevice(key.Provider, BucketOf(key)));
+        useUnifiedMemoryPool && IsUnifiedMemoryProvider(key.Provider)
+            ? new AdmissionBucket(true, null, 0)
+            : OnSessionAdapter(key.SessionAdapter, OnCudaPrimaryDevice(key.Provider, BucketOf(key)));
 
     private AdmissionBucket BucketFor(
         ExecutionProviderKind provider,
         int? deviceId,
         bool useOpenVinoCpuProxy,
         string? hardwareBindingKey) =>
-        OnCudaPrimaryDevice(provider, BucketOf(provider, deviceId, useOpenVinoCpuProxy, hardwareBindingKey));
+        useUnifiedMemoryPool && IsUnifiedMemoryProvider(provider)
+            ? new AdmissionBucket(true, null, 0)
+            : OnCudaPrimaryDevice(provider, BucketOf(provider, deviceId, useOpenVinoCpuProxy, hardwareBindingKey));
 
     // A fallback can create the session on another adapter than the key names, so only the
     // address reported by that creation counts then.
@@ -327,8 +334,50 @@ internal sealed partial class InferenceSessionPool
         return device;
     }
 
-    private long BudgetFor(AdmissionBucket bucket) =>
-        bucket.IsHost ? hostMemoryBudgetMb : memoryBudgetMb;
+    private long BudgetFor(
+        AdmissionBucket bucket,
+        long pendingDisposalResidentMb = 0,
+        long? availableMbSnapshot = null)
+    {
+        if (useUnifiedMemoryPool && bucket.IsHost)
+        {
+            long? availableMb = availableMbSnapshot ?? ReadAvailableHostMemoryMb();
+            long residentMb = entries
+                .Where(pair => pair.Value.Bucket == bucket)
+                .Sum(pair => ResolveReservationMb(pair.Key));
+            foreach (KeyValuePair<Guid, ExternalReservationState> pair in externalReservations)
+            {
+                if (pair.Value.Bucket == bucket)
+                {
+                    residentMb += pair.Value.EstimatedMemoryMb;
+                }
+            }
+
+            residentMb += Math.Max(0L, pendingDisposalResidentMb);
+            return EffectiveUnifiedBudgetMb(
+                hostMemoryBudgetMb,
+                availableMb,
+                residentMb,
+                hasExplicitUnifiedBudgetOverride);
+        }
+
+        return bucket.IsHost ? hostMemoryBudgetMb : memoryBudgetMb;
+    }
+
+    private long? ReadAvailableHostMemoryMb()
+    {
+        if (availableHostMemoryMbReader is null)
+            return null;
+
+        try
+        {
+            return availableHostMemoryMbReader();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
     private static string DescribeBucket(AdmissionBucket bucket) =>
         bucket.IsHost
             ? "host RAM"
@@ -528,8 +577,10 @@ internal sealed partial class InferenceSessionPool
             return false;
         }
 
+        long pendingDisposalMb = 0;
+        long? availableMbSnapshot = useUnifiedMemoryPool && bucket.IsHost ? ReadAvailableHostMemoryMb() : null;
         // Other buckets have their own budgets (host RAM vs each accelerator).
-        while (CurrentReservedMb(bucket, allowShrunkReservations: observation is not null) + needMb > BudgetFor(bucket))
+        while (CurrentReservedMb(bucket, allowShrunkReservations: observation is not null) + needMb > BudgetFor(bucket, pendingDisposalMb, availableMbSnapshot))
         {
             if (observation is not null && TryShrinkLruIdle(onlyBucket: bucket) is not null)
             {
@@ -542,10 +593,11 @@ internal sealed partial class InferenceSessionPool
                 break;
             }
 
+            pendingDisposalMb += evictedForBudget.FullReservationMb;
             evictedForBudget.Dispose();
         }
 
-        if (AdmissionUsageMb(bucket, observation) + needMb <= BudgetFor(bucket))
+        if (AdmissionUsageMb(bucket, observation) + needMb <= BudgetFor(bucket, pendingDisposalMb, availableMbSnapshot))
         {
             AddPendingReservation(bucket, needMb);
             return true;
@@ -694,6 +746,8 @@ internal sealed partial class InferenceSessionPool
         /// current total; only a not-yet-reserved needMb is an additional charge.</summary>
         public long ChargeMb => AlreadyReserved ? 0 : NeedMb;
 
+        public long PendingDisposalMb;
+        public long? AvailableHostMemoryMbSnapshot;
         public void Reset()
         {
             Acquired = false;
@@ -703,6 +757,8 @@ internal sealed partial class InferenceSessionPool
             ObservedBlocked = false;
             ShrankIdle = false;
             ObservationStale = false;
+            PendingDisposalMb = 0;
+            AvailableHostMemoryMbSnapshot = null;
         }
     }
 
@@ -808,13 +864,17 @@ internal sealed partial class InferenceSessionPool
                 return;
             }
 
+            pass.AvailableHostMemoryMbSnapshot = useUnifiedMemoryPool && pass.Bucket.IsHost
+                ? ReadAvailableHostMemoryMb()
+                : null;
             EvictIdleTowardReservation(pass);
 
+            long budgetMb = BudgetFor(pass.Bucket, pass.PendingDisposalMb, pass.AvailableHostMemoryMbSnapshot);
             pass.ReservationBlocked = CurrentReservedMb(
                 pass.Bucket,
-                allowShrunkReservations: pass.Observation is not null) + pass.ChargeMb > BudgetFor(pass.Bucket);
+                allowShrunkReservations: pass.Observation is not null) + pass.ChargeMb > budgetMb;
             pass.ObservedBlocked = !pass.ReservationBlocked
-                && AdmissionUsageMb(pass.Bucket, pass.Observation) + pass.ChargeMb > BudgetFor(pass.Bucket);
+                && AdmissionUsageMb(pass.Bucket, pass.Observation) + pass.ChargeMb > budgetMb;
 
             CollectBlockedCandidates(pass);
             TakeReservationIfFits(pass);
@@ -836,7 +896,7 @@ internal sealed partial class InferenceSessionPool
     {
         while (CurrentReservedMb(
                    pass.Bucket,
-                   allowShrunkReservations: pass.Observation is not null) + pass.ChargeMb > BudgetFor(pass.Bucket))
+                   allowShrunkReservations: pass.Observation is not null) + pass.ChargeMb > BudgetFor(pass.Bucket, pass.PendingDisposalMb, pass.AvailableHostMemoryMbSnapshot))
         {
             PoolEntry? shrunk = pass.Observation is not null
                 ? TryShrinkLruIdle(pass.Bucket, pass.ShrunkEntriesDuringWait)
@@ -854,6 +914,7 @@ internal sealed partial class InferenceSessionPool
                 break;
             }
 
+            pass.PendingDisposalMb += evicted.FullReservationMb;
             pass.ToDispose ??= new List<PoolEntry>();
             pass.ToDispose.Add(evicted);
         }
