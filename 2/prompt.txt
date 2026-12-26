@@ -1,0 +1,69 @@
+<!-- attach -->
+> The system prompt has no placeholder guidance and sets repetition_penalty to 1.1, which could discourage copying {0}. I'm checking the model's search settings next, then testing each factor on its own.
+
+add placeholder guidance for future agents
+
+---
+
+<!-- attach -->
+> - On Windows, CUDA runs only in a separate worker process, and the worker takes qwen-genai but not phi-genai. The other GPU routes are excluded for Phi because those exports crashed on them.
+> - The planner therefore runs the downloaded GPU-format model on the CPU.
+> - Going by the code, the app does the same, so my earlier "the app looks unaffected" doesn't cover speed.
+> - The model list also has a CPU-optimized version of Phi-4-mini that you haven't downloaded. It would likely be faster, but I haven't measured it, and it's a download of several GB, so I'd ask first.
+
+troubleshoot
+
+---
+
+both
+
+---
+
+<task-notification>
+<task-id>bb0pn9ov3</task-id>
+<tool-use-id>toolu_01KWq61r3ZQtEAvW4BSW9Mx8</tool-use-id>
+<output-file>C:\ClaudeTemp\claude\7a368e2da31d86f0\a93c21de-b8aa-48f1-955a-fe382ceddc3c\tasks\bb0pn9ov3.output</output-file>
+<status>completed</status>
+<summary>Background command "Download the CPU Phi-4-mini model" completed (exit code 0)</summary>
+</task-notification>
+
+---
+
+/compute-sanitizer-diagnose-cuda-bugs
+
+---
+
+<!-- reply 1 -->
+> - The CUDA refusal came from Trackdub's own memory budget (about 9660 MB needed, 8957 MB allowed). The check stopped it, so it wasn't a crash or a bad memory access.
+> - The CUDA runs with the raised budget finished without errors.
+> - The broken placeholders are a text generation problem that shows up on the CPU too.
+
+fix
+
+---
+
+no i dont mean reverse cuda, i mean fix the implementation
+
+---
+
+<create-pr-command>
+## Overview
+
+Create a pull request for the changes in this session, as a draft.
+
+## Steps
+
+1. Check for uncommitted changes. If any exist, stage and commit them with a message that describes what changed and why.
+2. Push the branch to the remote.
+3. Open the PR as a draft with `gh pr create --draft`. The user chose “Create draft PR” for this request, so keep `--draft` even if you would otherwise open it ready for review. When the target below names a base branch and that branch exists on origin (`git ls-remote --heads origin <base>`), pass it with `--base`; otherwise leave `--base` off and let gh infer it. Write a title that summarizes the change and a body that covers what changed, why, and anything a reviewer should know. If the repo has a PR template, follow it.
+4. Report the PR URL when done. Wrap the URL in a `<pr-created>` tag on its own line so the UI can render a live status card, like this: `<pr-created>https://github.com/owner/repo/pull/123</pr-created>`
+
+If an open PR already exists for this branch, push any new commits and report the existing URL wrapped in the same `<pr-created>` tag instead of creating a duplicate, and leave that PR's draft or ready state as it is.
+
+## Target
+
+Repository: MesilimLLC/Trackdub
+Branch: fix/phi-translation-engine
+Base branch: main
+Working directory: D:\Dev\Trackdub_Workspace\Trackdub\.claude\worktrees\determined-albattani-ecda5a
+</create-pr-command>

@@ -1,0 +1,112 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAQZGC4XJDDVEFS00RDET661",
+  "session_id": "5b837cf4-3730-4708-9331-509d2b3e5b10",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-26T01:30:18.4998135Z",
+  "branch": "feat/phi-cuda-worker",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "docs/reference/windows-ml-stage-provider-matrix.md",
+    "src/Trackdub.Inference.Onnx/Phi/PhiGenAiTranslationEngine.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderDiscovery.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderSmokeTester.cs",
+    "src/Trackdub.Inference/Runtime/Planning/StageRuntimeRequirements.cs",
+    "src/Trackdub.InferenceWorker/Program.cs",
+    "tests/Trackdub.Inference.Tests/PhiGenAiCudaPlanningTests.cs",
+    "tools/localization/mt-eval/Program.cs"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "8b24d87e7c82",
+  "checkpoint_transcript_start": 3679,
+  "transcript_lines_at_start": 3679,
+  "compact_transcript_start": 213,
+  "token_usage": {
+    "input_tokens": 36,
+    "cache_creation_tokens": 32850,
+    "cache_read_tokens": 7413947,
+    "output_tokens": 13508,
+    "api_call_count": 18
+  },
+  "session_token_usage": {
+    "input_tokens": 364,
+    "cache_creation_tokens": 1253049,
+    "cache_read_tokens": 55908468,
+    "output_tokens": 174771,
+    "api_call_count": 171
+  },
+  "redaction": {
+    "replacements": 248,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 41,
+      "credentialed_uri": 0,
+      "entropy": 503,
+      "key_context": 18,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_01Ui6ipHSHuBAexALZT8UBYk",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:systematic-debugging"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "5db087e65161",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 1974,
+        "end": 1975,
+        "entry_ids": [
+          "477c291f-d43e-40c2-8c0d-9ec5cea863d3"
+        ],
+        "tool_use_id": "toolu_01Ui6ipHSHuBAexALZT8UBYk"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_01Ui6ipHSHuBAexALZT8UBYk"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:systematic-debugging",
+        "default_collapsed": true
+      }
+    },
+    {
+      "id": "prompt-skill-claude-code-compute-sanitizer-diagnose-cuda-bugs-2026-12-26T01:23:19.9974299Z",
+      "event_type": "prompt_invocation",
+      "skill": {
+        "name": "compute-sanitizer-diagnose-cuda-bugs"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "prompt_slash_command",
+        "confidence": "explicit"
+      },
+      "turn_id": "e5e55b646ae2",
+      "timestamp": "2026-12-26T01:23:19.9974299Z",
+      "native": {
+        "command": "/compute-sanitizer-diagnose-cuda-bugs"
+      },
+      "collapse": {
+        "target": "user_message",
+        "label": "/compute-sanitizer-diagnose-cuda-bugs",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 5
+  }
+}
