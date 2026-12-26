@@ -209,7 +209,12 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                 transcription.Words));
         }
 
-        LastExecutionSummary = CreateExecutionSummary(effectivePlan, sessionLease, repetitionGuarded);
+        LastExecutionSummary = CreateExecutionSummary(
+            effectivePlan,
+            sessionLease,
+            repetitionGuarded,
+            acquired.Lease.RequestedProviderOverride,
+            acquired.Lease.FallbackDetail);
         return segments;
     }
 
@@ -222,6 +227,8 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         string decoderModelPath = ResolveWhisperDecoderPath(encoderModelPath);
         string modelRootPath = ResolveModelRootPath(encoderModelPath);
         ExecutionProviderKind provider = plan.ExecutionProvider!.Value;
+        string? requestedProviderOverride = null;
+        string? fallbackDetail = null;
         if (provider is ExecutionProviderKind.CoreMl
             && ExecutionProviders.Mac.CoreMlExecutionProviderOptions.IsWhisperDefaultCoreMlUnsafe())
         {
@@ -231,6 +238,8 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
                     ExecutionProviders.Mac.CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage);
             }
 
+            requestedProviderOverride = ProviderNames.FormatProviderLabel(ExecutionProviderKind.CoreMl);
+            fallbackDetail = ExecutionProviders.Mac.CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage;
             provider = ExecutionProviderKind.Cpu;
         }
         IReadOnlyDictionary<string, string>? encoderOptions = null;
@@ -249,14 +258,22 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         OnnxExecutionSessionFactory.WhisperSessionLease lease = await OnnxExecutionSessionFactory
             .CreatePooledWhisperAsync(new OnnxExecutionSessionFactory.PooledSessionRequest { EngineFamily = "whisper-onnx", Provider = provider, DeviceIndex = plan.DeviceIndex, AdapterLuid = plan.AdapterLuid, PlannedDeviceKind = plan.PlannedDeviceKind, HardwareVendorId = plan.HardwareVendorId, HardwareDeviceId = plan.HardwareDeviceId, HardwareBindingKey = plan.HardwareBindingKey, RequirePreferredExecutionProvider = plan.RequirePreferredExecutionProvider, HasExplicitProviderPreference = plan.HasExplicitProviderPreference, CancellationToken = cancellationToken, AdditionalTrtEncoderOptions = encoderOptions, AdditionalTrtDecoderOptions = decoderOptions }, new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
             .ConfigureAwait(false);
-        return new WhisperSessionBundle(lease, encoderModelPath, decoderModelPath, modelRootPath);
+        return new WhisperSessionBundle(
+            lease,
+            encoderModelPath,
+            decoderModelPath,
+            modelRootPath,
+            requestedProviderOverride,
+            fallbackDetail);
     }
 
     private sealed record WhisperSessionBundle(
         OnnxExecutionSessionFactory.WhisperSessionLease Lease,
         string EncoderModelPath,
         string DecoderModelPath,
-        string ModelRootPath);
+        string ModelRootPath,
+        string? RequestedProviderOverride = null,
+        string? FallbackDetail = null);
 
     private static string? DetectTranscriptLanguage(
         OnnxExecutionSessionFactory.WhisperSessionLease sessionLease,
@@ -1050,26 +1067,51 @@ public sealed class WhisperOnnxAudioTranscriptionEngine : IAudioTranscriptionEng
         return modelRoot ?? throw new InvalidOperationException("Whisper model root path could not be resolved.");
     }
 
-    private static StageRuntimeExecutionSummary CreateExecutionSummary(
+    internal static StageRuntimeExecutionSummary CreateExecutionSummary(
         StageRuntimePlan plan,
         OnnxExecutionSessionFactory.WhisperSessionLease sessionLease,
+        bool repetitionGuarded,
+        string? requestedProviderOverride = null,
+        string? fallbackDetail = null) =>
+        BuildExecutionSummary(
+            plan,
+            requestedProviderOverride ?? sessionLease.RequestedProvider,
+            sessionLease.SelectedProvider,
+            sessionLease.BootstrapDetail,
+            fallbackDetail,
+            repetitionGuarded);
+
+    internal static StageRuntimeExecutionSummary BuildExecutionSummary(
+        StageRuntimePlan plan,
+        string requestedProvider,
+        string selectedProvider,
+        string? leaseBootstrapDetail,
+        string? fallbackDetail,
         bool repetitionGuarded)
     {
-        string bootstrapDetail = sessionLease.BootstrapDetail ?? string.Empty;
+        var details = new List<string>(3);
+        if (!string.IsNullOrWhiteSpace(fallbackDetail))
+        {
+            details.Add(fallbackDetail.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(leaseBootstrapDetail))
+        {
+            details.Add(leaseBootstrapDetail.Trim());
+        }
+
         if (repetitionGuarded)
         {
-            bootstrapDetail = string.IsNullOrWhiteSpace(bootstrapDetail)
-                ? RepetitionGuardBootstrapDetail
-                : $"{bootstrapDetail} {RepetitionGuardBootstrapDetail}";
+            details.Add(RepetitionGuardBootstrapDetail);
         }
 
         return new StageRuntimeExecutionSummary(
-            sessionLease.RequestedProvider,
-            sessionLease.SelectedProvider,
+            requestedProvider,
+            selectedProvider,
             plan.ModelId,
             plan.ModelAlias,
             plan.Variant,
-            bootstrapDetail);
+            string.Join(' ', details));
     }
 
     private static StageRuntimeExecutionSummary CreatePlannedOnlySummary(StageRuntimePlan plan, string bootstrapDetail) =>

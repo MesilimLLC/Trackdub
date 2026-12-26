@@ -1,5 +1,9 @@
 using Microsoft.ML.OnnxRuntime;
+using Trackdub.Contracts.Pipeline;
+using Trackdub.Domain;
 using Trackdub.Inference.Onnx.ExecutionProviders.Mac;
+using Trackdub.Inference.Onnx.Whisper;
+using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Onnx.Tests;
 
@@ -68,4 +72,32 @@ public sealed class CoreMlExecutionProviderOptionsTests
         CoreMLFlags flags) =>
         Assert.False(CoreMlExecutionProviderOptions.IsWhisperDefaultCoreMlUnsafe(
             engineFamily, isMacOs, isAppleSilicon, osMajorVersion, flags));
+
+    [Fact]
+    public void BuildExecutionSummary_PreservesCoreMlRequestAndFallbackReason()
+    {
+        var plan = new StageRuntimePlan
+        {
+            Stage = RuntimeStage.Asr,
+            Status = StageRuntimePlanStatus.Ready,
+            EngineFamily = "whisper-onnx",
+            ModelId = "whisper-tiny",
+            ModelAlias = "tiny",
+            Variant = "default",
+            ExecutionProvider = ExecutionProviderKind.CoreMl,
+            DeviceIndex = 0,
+        };
+
+        StageRuntimeExecutionSummary summary = WhisperOnnxAudioTranscriptionEngine.BuildExecutionSummary(
+            plan,
+            requestedProvider: "coreml",
+            selectedProvider: "cpu",
+            leaseBootstrapDetail: null,
+            fallbackDetail: CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage,
+            repetitionGuarded: false);
+
+        Assert.Equal("coreml", summary.RequestedProvider);
+        Assert.Equal("cpu", summary.SelectedProvider);
+        Assert.Contains(CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage, summary.BootstrapDetail, StringComparison.Ordinal);
+    }
 }

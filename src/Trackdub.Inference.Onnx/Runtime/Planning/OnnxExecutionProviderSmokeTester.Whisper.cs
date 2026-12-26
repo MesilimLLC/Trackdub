@@ -32,7 +32,7 @@ public sealed partial class OnnxExecutionProviderSmokeTester : IExecutionProvide
         if (provider is ExecutionProviderKind.CoreMl
             && ExecutionProviders.Mac.CoreMlExecutionProviderOptions.IsWhisperDefaultCoreMlUnsafe())
         {
-            if (request.RequirePreferredExecutionProvider || !request.AllowPolicyProviderSelection)
+            if (request.RequirePreferredExecutionProvider)
             {
                 throw new NotSupportedException(
                     ExecutionProviders.Mac.CoreMlExecutionProviderOptions.WhisperDefaultCoreMlUnsafeMessage);
