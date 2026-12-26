@@ -81,7 +81,9 @@ public sealed record PortableModelIdentity
     public required string ModelAlias { get; init; }
     public required string Revision { get; init; }
     public string? ArtifactSha256 { get; init; }
+    /// <summary>The variant that ran; the requested one when the run failed before measuring.</summary>
     public required string Variant { get; init; }
+    public string? RequestedVariant { get; init; }
     public string? Precision { get; init; }
     public required string Format { get; init; }
     public long? ParameterCount { get; init; }
@@ -141,6 +143,8 @@ public sealed record PortableFixtureIdentity
     public required string FixtureId { get; init; }
     public required string FileName { get; init; }
     public required string Sha256 { get; init; }
+    /// <summary>Identifies every input of the run; <see cref="Sha256"/> covers the fixture alone.</summary>
+    public string? WorkloadSha256 { get; init; }
     public double? DurationSeconds { get; init; }
     public int? SampleRateHz { get; init; }
     public int? Channels { get; init; }
@@ -282,6 +286,7 @@ public sealed record CatalogMatrixRow
     public string? ActualProvider { get; init; }
     public string? ExecutionVerificationLevel { get; init; }
     public string? FixtureSha256 { get; init; }
+    public string? WorkloadSha256 { get; init; }
     public required string QualificationStatus { get; init; }
     public string? Outcome { get; init; }
     public string? Mode { get; init; }

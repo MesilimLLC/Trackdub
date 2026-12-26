@@ -22,7 +22,8 @@ public sealed record ForcedAlignmentResult(
     AlignmentConfidence Confidence,
     string? SkipReason,
     string? ProviderId,
-    string? ModelId);
+    string? ModelId,
+    string? ModelVariant = null);
 
 public enum ForcedAlignmentStatus
 {

@@ -201,7 +201,8 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
                 Confidence: confidence,
                 SkipReason: null,
                 ProviderId: ProviderId,
-                ModelId: ModelId);
+                ModelId: ModelId,
+                ModelVariant: "default");
         }
         catch (OperationCanceledException)
         {

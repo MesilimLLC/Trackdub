@@ -55,6 +55,17 @@ public sealed record PortableStageBenchmarkOptions
     public bool EnableProcessWatchdog { get; init; }
     public bool ShowHelp { get; init; }
 
+    private bool IsQwenCustomVoice => ModelAlias.Contains("customvoice", StringComparison.OrdinalIgnoreCase);
+
+    internal string EffectiveVoiceId => VoiceId ?? (IsQwenCustomVoice ? "ryan" : "af_heart");
+
+    internal bool UsesVoiceCloneReference =>
+        !IsQwenCustomVoice && !string.IsNullOrWhiteSpace(ReferenceAudioPath) && File.Exists(ReferenceAudioPath);
+
+    internal string DubbedAudioPath => !string.IsNullOrWhiteSpace(ReferenceAudioPath)
+        ? Path.GetFullPath(ReferenceAudioPath)
+        : Path.Join(AppContext.BaseDirectory, "fixtures", "source.wav");
+
     public static readonly IReadOnlySet<string> SupportedStages =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -470,6 +481,7 @@ public sealed class PortableStageBenchmarkRunner
         string outcome = PortableBenchmarkOutcomes.Pass;
         string? failureReason = null;
         string? actualProvider = null;
+        string? actualVariant = null;
         string? bootstrapDetail = null;
         bool fallbackOccurred = false;
         string? executionVerificationLevel = null;
@@ -598,6 +610,7 @@ public sealed class PortableStageBenchmarkRunner
                 double coldMs = coldClock.Elapsed.TotalMilliseconds;
                 double? effectiveDur = refDuration ?? outDur;
                 actualProvider = summary?.SelectedProvider;
+                actualVariant = summary?.ModelVariant;
                 bootstrapDetail = summary?.BootstrapDetail;
 
                 coldRun = new PortableRunSample
@@ -768,7 +781,8 @@ public sealed class PortableStageBenchmarkRunner
                 ModelAlias = options.ModelAlias,
                 Revision = entry.Revision,
                 ArtifactSha256 = string.IsNullOrWhiteSpace(entry.Sha256) ? null : entry.Sha256,
-                Variant = options.Variant ?? "default",
+                Variant = coldRun is null ? options.Variant ?? "default" : actualVariant ?? "unreported",
+                RequestedVariant = options.Variant,
                 Precision = null,
                 Format = entry.EngineFamily.Contains("genai", StringComparison.OrdinalIgnoreCase) ? "onnx-genai" : "onnx",
                 ProvenanceUrl = entry.SourceUrl,
@@ -814,6 +828,7 @@ public sealed class PortableStageBenchmarkRunner
                 FixtureId = options.FixtureId ?? fixtureName,
                 FileName = fixtureName,
                 Sha256 = fixtureSha,
+                WorkloadSha256 = PortableWorkloadFingerprint.ForStage(options, fixtureSha),
                 DurationSeconds = refDuration,
                 SampleRateHz = wavMeta?.SampleRateHz,
                 Channels = wavMeta?.Channels,
@@ -918,24 +933,20 @@ public sealed class PortableStageBenchmarkRunner
 
                     var engine = sp.GetRequiredService<ITtsEngine>();
                     string text = options.Text ?? PortableStageBenchmarkOptions.DefaultText;
-                    bool isQwenCustomVoice = options.ModelAlias.Contains("customvoice", StringComparison.OrdinalIgnoreCase);
-                    string defaultVoiceId = isQwenCustomVoice ? "ryan" : "af_heart";
                     var voice = new VoiceCatalogEntry(
-                        options.VoiceId ?? defaultVoiceId,
+                        options.EffectiveVoiceId,
                         options.SourceLanguage,
                         "neutral",
-                        options.VoiceId ?? defaultVoiceId);
+                        options.EffectiveVoiceId);
                     VoiceCloneReference? cloneRef = null;
-                    if (!isQwenCustomVoice &&
-                        !string.IsNullOrWhiteSpace(options.ReferenceAudioPath) &&
-                        File.Exists(options.ReferenceAudioPath))
+                    if (options.UsesVoiceCloneReference)
                     {
-                        PortableWavHeaderReader.TryRead(options.ReferenceAudioPath, out WavFixtureMetadata? refWav);
+                        PortableWavHeaderReader.TryRead(options.ReferenceAudioPath!, out WavFixtureMetadata? refWav);
                         double refDur = refWav?.DurationSeconds ?? 3.0;
                         cloneRef = new VoiceCloneReference(
                             Guid.NewGuid(),
                             Guid.NewGuid(),
-                            Path.GetFullPath(options.ReferenceAudioPath),
+                            Path.GetFullPath(options.ReferenceAudioPath!),
                             refDur,
                             refDur,
                             ReferenceTranscript: options.ReferenceText);
@@ -1062,7 +1073,7 @@ public sealed class PortableStageBenchmarkRunner
                             res.SelectedExecutionProvider ?? options.Provider,
                             "Rikorose/DeepFilterNet3",
                             options.ModelAlias,
-                            options.Variant ?? "default",
+                            "default",
                             $"DeepFilterNet3 backend ({res.BackendProfile}).");
                         return (summary, null, res.DurationSeconds);
                     }, wavMeta?.DurationSeconds);
@@ -1123,7 +1134,7 @@ public sealed class PortableStageBenchmarkRunner
                             "cpu",
                             res.ModelId,
                             options.ModelAlias,
-                            options.Variant ?? "default",
+                            res.ModelVariant,
                             $"Aligned {res.Words.Count} word(s), {res.Phonemes.Count} phoneme(s).");
                         return (summary, null, wavMeta?.DurationSeconds);
                     }, wavMeta?.DurationSeconds);
@@ -1152,7 +1163,7 @@ public sealed class PortableStageBenchmarkRunner
                             "cpu",
                             options.ModelAlias,
                             options.ModelAlias,
-                            options.Variant ?? "default",
+                            "default",
                             $"FaceFound={res.FaceFound}, Confidence={res.Confidence:F3}.");
                         return (summary, null, 2.0);
                     }, 2.0);
@@ -1181,7 +1192,7 @@ public sealed class PortableStageBenchmarkRunner
                             "cpu",
                             options.ModelAlias,
                             options.ModelAlias,
-                            options.Variant ?? "default",
+                            "default",
                             $"LandmarksFound={res.LandmarksFound}, Count={res.LandmarkCount}, Stable={res.IsStable}.");
                         return (summary, null, 2.0);
                     }, 2.0);
@@ -1195,9 +1206,7 @@ public sealed class PortableStageBenchmarkRunner
                     }
 
                     string fullFixture = Path.GetFullPath(options.FixturePath!);
-                    string dubbedAudio = !string.IsNullOrWhiteSpace(options.ReferenceAudioPath)
-                        ? Path.GetFullPath(options.ReferenceAudioPath)
-                        : Path.Join(AppContext.BaseDirectory, "fixtures", "source.wav");
+                    string dubbedAudio = options.DubbedAudioPath;
                     var req = new LipSynthesisRequest(
                         fullFixture,
                         dubbedAudio,
@@ -1412,6 +1421,7 @@ public sealed class PortableStageBenchmarkRunner
                 ModelAlias = options.ModelAlias,
                 Revision = entry?.Revision ?? "unknown",
                 Variant = options.Variant ?? "default",
+                RequestedVariant = options.Variant,
                 Format = "onnx",
                 ProvenanceUrl = entry?.SourceUrl ?? string.Empty,
                 License = entry?.License ?? "unknown",
@@ -1438,6 +1448,7 @@ public sealed class PortableStageBenchmarkRunner
                 FixtureId = options.FixtureId ?? "unknown",
                 FileName = options.FixturePath is null ? "inline-text" : Path.GetFileName(options.FixturePath),
                 Sha256 = fixtureSha,
+                WorkloadSha256 = PortableWorkloadFingerprint.ForStage(options, fixtureSha),
                 DurationSeconds = wavMeta?.DurationSeconds,
             },
             Memory = new PortableMemoryEvidence

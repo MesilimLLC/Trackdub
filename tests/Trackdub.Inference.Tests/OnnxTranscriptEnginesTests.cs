@@ -436,6 +436,29 @@ public sealed class OnnxTranscriptEnginesTests
         Assert.Equal(expected, resolution.Text);
     }
 
+    [Theory]
+    [InlineData("na ", 60, "na na na na na", "Collapsed")]
+    [InlineData("no ", 6, "no no no no no no", "Kept")]
+    public void WhisperGenAiAudioTranscriptionEngine_ResolveRepetitionLoop_HandlesAFirstDecodeWithoutARetry(
+        string loopUnit,
+        int repeats,
+        string expected,
+        string outcome)
+    {
+        string text = string.Concat(Enumerable.Repeat(loopUnit, repeats)).Trim();
+
+        WhisperGenAiAudioTranscriptionEngine.RepetitionLoopResolution resolution =
+            WhisperGenAiAudioTranscriptionEngine.ResolveRepetitionLoop(text, string.Empty, 28d);
+
+        Assert.False(resolution.UsesRetry);
+        Assert.Equal(outcome, resolution.Outcome.ToString());
+        Assert.Equal(expected, resolution.Text);
+        Assert.Contains(
+            "Shortened a runaway",
+            WhisperGenAiAudioTranscriptionEngine.FormatChunkRecoveryNotes(0, 1, 0),
+            StringComparison.Ordinal);
+    }
+
     [Fact]
     public void WhisperGenAiAudioTranscriptionEngine_FormatChunkRecoveryNotes_ReportsShortenedChunks()
     {

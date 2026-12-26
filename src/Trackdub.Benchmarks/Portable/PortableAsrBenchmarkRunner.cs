@@ -464,6 +464,7 @@ public sealed class PortableAsrBenchmarkRunner
         string outcome = PortableBenchmarkOutcomes.Pass;
         string? failureReason = null;
         string? actualProvider = null;
+        string? actualVariant = null;
         string? bootstrapDetail = null;
         bool fallbackOccurred = false;
         string? executionVerificationLevel = null;
@@ -623,6 +624,7 @@ public sealed class PortableAsrBenchmarkRunner
 
                 StageRuntimeExecutionSummary? summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
                 actualProvider = summary?.SelectedProvider;
+                actualVariant = summary?.ModelVariant;
                 bootstrapDetail = summary?.BootstrapDetail;
 
                 // Strict actual-provider validation: never classify silent fallback as Pass.
@@ -810,6 +812,8 @@ public sealed class PortableAsrBenchmarkRunner
             caveats.Add("Multiple candidate accelerators matched the requested provider; actual execution device index was not reported by the engine.");
         }
 
+        string reportedVariant = coldRun is null ? options.Variant ?? "default" : actualVariant ?? "unreported";
+
         var report = new PortableBenchmarkReport
         {
             ReportId = reportId,
@@ -827,8 +831,14 @@ public sealed class PortableAsrBenchmarkRunner
                 ModelAlias = options.ModelAlias,
                 Revision = entry.Revision,
                 ArtifactSha256 = string.IsNullOrWhiteSpace(entry.Sha256) ? null : entry.Sha256,
-                Variant = options.Variant ?? "default",
-                Precision = InferPrecision(options.Variant, entry),
+                Variant = reportedVariant,
+                RequestedVariant = options.Variant,
+                Precision = reportedVariant switch
+                {
+                    "unreported" => null,
+                    "default" => InferPrecision(null, entry),
+                    _ => InferPrecision(reportedVariant, entry),
+                },
                 Format = entry.EngineFamily.Contains("genai", StringComparison.OrdinalIgnoreCase) ? "onnx-genai" : "onnx",
                 ParameterCount = null,
                 ArtifactTotalBytes = artifactTotalBytes,
@@ -889,6 +899,7 @@ public sealed class PortableAsrBenchmarkRunner
                 FixtureId = options.FixtureId ?? Path.GetFileNameWithoutExtension(options.FixturePath),
                 FileName = Path.GetFileName(options.FixturePath),
                 Sha256 = fixtureSha,
+                WorkloadSha256 = PortableWorkloadFingerprint.ForAsr(options, fixtureSha, referenceTranscript),
                 DurationSeconds = wavMeta?.DurationSeconds,
                 SampleRateHz = wavMeta?.SampleRateHz,
                 Channels = wavMeta?.Channels,
@@ -1105,6 +1116,7 @@ public sealed class PortableAsrBenchmarkRunner
                 Revision = entry?.Revision ?? "unknown",
                 ArtifactSha256 = entry is not null && !string.IsNullOrWhiteSpace(entry.Sha256) ? entry.Sha256 : null,
                 Variant = options.Variant ?? "default",
+                RequestedVariant = options.Variant,
                 Precision = entry is null ? null : InferPrecision(options.Variant, entry),
                 Format = entry?.EngineFamily.Contains("genai", StringComparison.OrdinalIgnoreCase) == true ? "onnx-genai" : "onnx",
                 ParameterCount = null,
@@ -1151,6 +1163,7 @@ public sealed class PortableAsrBenchmarkRunner
                 FixtureId = options.FixtureId ?? Path.GetFileNameWithoutExtension(options.FixturePath),
                 FileName = Path.GetFileName(options.FixturePath),
                 Sha256 = fixtureSha,
+                WorkloadSha256 = PortableWorkloadFingerprint.ForAsr(options, fixtureSha, options.ReferenceTranscript),
                 DurationSeconds = wavMeta?.DurationSeconds,
                 SampleRateHz = wavMeta?.SampleRateHz,
                 Channels = wavMeta?.Channels,

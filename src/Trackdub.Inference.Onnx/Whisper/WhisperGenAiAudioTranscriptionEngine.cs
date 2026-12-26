@@ -742,25 +742,32 @@ public sealed class WhisperGenAiAudioTranscriptionEngine : IAudioTranscriptionEn
             string decodedText = processor.Decode(transcriptionTokens);
             string cleanedText = CleanDecodedText(decodedText);
 
-            if (ShouldRetryRepetitionLoop(cleanedText, searchOverrides))
+            if (HasSevereRepetitionLoop(cleanedText))
             {
-                repetitionLoopRetries++;
-                int[] retriedTokens = GenerateClipTokens(
-                    model,
-                    processor,
-                    clipBytes,
-                    transcriptionPrompt,
-                    maxLength,
-                    searchOverrides,
-                    cancellationToken,
-                    repetitionPenaltyOverride: GenAiLoopRetryRepetitionPenalty);
-                string retriedDecoded = processor.Decode(retriedTokens);
-                string retriedCleaned = CleanDecodedText(retriedDecoded);
+                int[]? retriedTokens = null;
+                string retriedDecoded = string.Empty;
+                if (ShouldRetryRepetitionLoop(cleanedText, searchOverrides))
+                {
+                    repetitionLoopRetries++;
+                    retriedTokens = GenerateClipTokens(
+                        model,
+                        processor,
+                        clipBytes,
+                        transcriptionPrompt,
+                        maxLength,
+                        searchOverrides,
+                        cancellationToken,
+                        repetitionPenaltyOverride: GenAiLoopRetryRepetitionPenalty);
+                    retriedDecoded = processor.Decode(retriedTokens);
+                }
+
+                // A first decode that already used the retry penalty has no second candidate,
+                // but its runaway still has to be shortened.
                 RepetitionLoopResolution resolution = ResolveRepetitionLoop(
-                    cleanedText, retriedCleaned, chunkEndSeconds - chunkStartSeconds);
+                    cleanedText, CleanDecodedText(retriedDecoded), chunkEndSeconds - chunkStartSeconds);
                 if (resolution.UsesRetry)
                 {
-                    transcriptionTokens = retriedTokens;
+                    transcriptionTokens = retriedTokens!;
                     decodedText = retriedDecoded;
                 }
 

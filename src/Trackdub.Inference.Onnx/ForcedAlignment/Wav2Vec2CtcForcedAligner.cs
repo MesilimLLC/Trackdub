@@ -63,6 +63,7 @@ public sealed class Wav2Vec2CtcForcedAligner : IForcedAlignerAdapter, IDisposabl
 
     private Wav2Vec2PhonemeVocab? _vocab;
     private InferenceSession? _session;
+    private string? _loadedVariant;
     private bool _loadFailed;
     private int _disposed;
 
@@ -113,6 +114,12 @@ public sealed class Wav2Vec2CtcForcedAligner : IForcedAlignerAdapter, IDisposabl
         // Model Manager finishes downloading either variant (INT8 preferred once both exist).
         return int8;
     }
+
+    // The manifest's names for the two artifacts.
+    internal static string VariantForPath(string onnxPath) =>
+        Path.GetFileName(onnxPath).Equals(Int8OnnxFileName, StringComparison.OrdinalIgnoreCase)
+            ? "performance"
+            : "default";
 
     public async Task<ForcedAlignmentResult> AlignAsync(
         ForcedAlignmentRequest request,
@@ -261,7 +268,8 @@ public sealed class Wav2Vec2CtcForcedAligner : IForcedAlignerAdapter, IDisposabl
             Confidence: confidence,
             SkipReason: null,
             ProviderId: ProviderId,
-            ModelId: ModelId);
+            ModelId: ModelId,
+            ModelVariant: _loadedVariant);
     }
 
     // ONNX Run() is not cancellation-aware; callers must throw on the token before and after inference.
@@ -642,6 +650,7 @@ public sealed class Wav2Vec2CtcForcedAligner : IForcedAlignerAdapter, IDisposabl
 
                 _vocab = vocab;
                 _session = session;
+                _loadedVariant = VariantForPath(onnxPath);
                 return (vocab, session);
             }
             catch
