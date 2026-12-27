@@ -45,12 +45,18 @@ public sealed partial class CatalogTranslationModelProvisioner
     /// Determines the required execution provider for a variant selection. Returns null when
     /// the selection does not pin a specific provider (automatic mode), in which case any
     /// qualifying device should be considered.
+    /// If the preferred provider is not supported by any variant of the model, it is treated
+    /// as a soft preference and null is returned so the eligible export's providers are used.
     /// </summary>
     private static string? ResolveRequiredProvider(BundledModelManifestEntry selected, VariantSelection selection)
     {
         if (!string.IsNullOrWhiteSpace(selection.ExecutionProvider))
         {
-            return selection.ExecutionProvider.Trim();
+            string preferred = selection.ExecutionProvider.Trim();
+            // If no variant supports the preferred provider, treat it as a soft preference.
+            bool anyVariantSupports = selected.Variants.Any(v =>
+                v.SupportedProviders?.Any(p => p.Equals(preferred, StringComparison.OrdinalIgnoreCase)) == true);
+            return anyVariantSupports ? preferred : null;
         }
 
         if (!string.IsNullOrWhiteSpace(selection.VariantAlias))

@@ -71,7 +71,7 @@ public sealed partial class CatalogTranslationModelProvisioner
 
             if (automaticMode)
             {
-                // Automatic mode: discover available providers and find eligible variants.
+                // Discover available providers and find eligible variants.
                 HashSet<string>? available = await DiscoverAvailableProvidersAsync(cancellationToken).ConfigureAwait(false);
                 if (available is null)
                 {
