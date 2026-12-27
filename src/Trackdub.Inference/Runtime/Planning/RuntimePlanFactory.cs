@@ -326,9 +326,7 @@ internal sealed class RuntimePlanFactory
             return CreateBlockedPlan(
                 stage,
                 new RuntimePlanFallback(
-                    requiredProvider == ExecutionProviderKind.CoreMl
-                        ? RuntimePlanFallbackCode.ProviderUnavailable
-                        : RuntimePlanFallbackCode.NoCompatibleVariant,
+                    RuntimePlanFallbackCode.NoCompatibleVariant,
                     $"{requiredProvider} is not allowed for {candidate.Entry.EngineFamily} in stage {stage}."));
         }
         return null;

@@ -341,6 +341,40 @@ public sealed class SpeechAnalyzerEngineTests
         Assert.DoesNotContain(segments, static s => s.Text.Contains("Outside", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task TranscribeAsync_WithRegions_PrioritizesMidpointMatchesAndBestOverlapFallback()
+    {
+        using var audio = new TempWavFile();
+        var worker = new FakeAppleWorkerClient(
+            transcribeHandler: (_, _, _, _) => Task.FromResult(CreateSuccessTranscribeResponse(
+                finalSegments:
+                [
+                    // Midpoint 5.0 is inside [4.9, 5.1], which must win over larger overlap in [0.0, 4.9].
+                    new AppleTranscriptSegmentPayload(0.0, 10.0, "Midpoint wins.", IsFinal: true, AlternativeCount: 1),
+                    // Midpoint 25.0 is in neither [20.0, 21.0] nor [26.0, 30.0]; larger overlap [26.0, 30.0] must win.
+                    new AppleTranscriptSegmentPayload(20.0, 30.0, "Overlap wins.", IsFinal: true, AlternativeCount: 1),
+                ],
+                volatileSegments: [])));
+
+        var engine = new SpeechAnalyzerAudioTranscriptionEngine(worker);
+        IReadOnlyList<RecognizedTranscriptSegment> segments = await engine.TranscribeAsync(
+            new AudioTranscriptionRequest(
+                audio.Path,
+                [
+                    new SpeechRegion(0, 0.0, 4.9),
+                    new SpeechRegion(1, 4.9, 5.1),
+                    new SpeechRegion(2, 20.0, 21.0),
+                    new SpeechRegion(3, 26.0, 30.0),
+                ],
+                SourceLanguage: "en"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(string.Empty, segments[0].Text);
+        Assert.Equal("Midpoint wins.", segments[1].Text);
+        Assert.Equal(string.Empty, segments[2].Text);
+        Assert.Equal("Overlap wins.", segments[3].Text);
+    }
+
     [Theory]
     [InlineData("unsupported_locale", "Locale 'zz_ZZ' is not supported.")]
     [InlineData("missing_asset", "SpeechAnalyzer asset is not installed.")]

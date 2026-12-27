@@ -164,21 +164,26 @@ public sealed class SpeechAnalyzerAudioTranscriptionEngine(
             double start = Math.Max(0.0, item.StartSeconds);
             double end = Math.Max(start, item.EndSeconds);
             int best = -1;
-            double bestOverlap = 0.0;
+            bool bestContainsMidpoint = false;
+            double bestOverlap = -1.0;
             double midpoint = (start + end) / 2.0;
             for (int r = 0; r < regions.Length; r++)
             {
                 double overlap = Math.Min(end, regions[r].EndSeconds) - Math.Max(start, regions[r].StartSeconds);
                 bool containsMidpoint = midpoint >= regions[r].StartSeconds && midpoint <= regions[r].EndSeconds;
-                if (containsMidpoint && overlap >= bestOverlap)
+                if (containsMidpoint)
                 {
-                    best = r;
-                    bestOverlap = overlap;
+                    if (!bestContainsMidpoint || overlap > bestOverlap)
+                    {
+                        best = r;
+                        bestContainsMidpoint = true;
+                        bestOverlap = overlap;
+                    }
                 }
-                else if (best < 0 && overlap > bestOverlap)
+                else if (!bestContainsMidpoint && overlap > 0.0 && overlap > bestOverlap)
                 {
-                    bestOverlap = overlap;
                     best = r;
+                    bestOverlap = overlap;
                 }
             }
 
