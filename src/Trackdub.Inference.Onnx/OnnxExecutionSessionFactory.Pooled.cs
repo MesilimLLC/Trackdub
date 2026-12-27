@@ -665,23 +665,15 @@ internal static partial class OnnxExecutionSessionFactory
         if (provider == ExecutionProviderKind.CoreMl && pair.SelectedProvider == ExecutionProviderKind.Cpu &&
             !request.RequirePreferredExecutionProvider)
         {
+            // Provider routing belongs to IRuntimePlanner. The factory must not pick a CPU route for a
+            // Core ML plan: release the pair and fail so the planner's provider smoke / warmup
+            // coordinator replans an explicit CPU plan that is visible in the plan's fallback detail.
             string? fallbackDetail = pair.BootstrapDetail;
             pair.Bundle.Dispose();
-            pair = await AcquirePooledDualPairAsync(new PooledDualCreate
-            {
-                Request = request with { Provider = ExecutionProviderKind.Cpu },
-                Provider = ExecutionProviderKind.Cpu,
-                EncoderModelPath = paths.Encoder,
-                DecoderModelPath = paths.Decoder,
-                OptionsEncoderModelPath = paths.Encoder,
-                OptionsDecoderModelPath = paths.Decoder,
-            }).ConfigureAwait(false);
-            pair = pair with
-            {
-                RequestedProviderLabel = ProviderNames.FormatProviderLabel(ExecutionProviderKind.CoreMl),
-                BootstrapDetail = MergeFallbackReasons(
-                    fallbackDetail, "Using CPU for both OPUS graphs because Core ML placement was not reported for both."),
-            };
+            throw new OpusCoreMlPlacementException(MergeFallbackReasons(
+                fallbackDetail,
+                "Core ML placement was not reported for both OPUS graphs. The runtime planner must select an explicit CPU route.")
+                ?? "Core ML placement was not reported for both OPUS graphs.");
         }
 
         return new OpusSessionLease(

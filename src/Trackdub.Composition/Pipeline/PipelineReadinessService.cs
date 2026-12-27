@@ -204,7 +204,9 @@ public sealed class PipelineReadinessService(
         cancellationToken.ThrowIfCancellationRequested();
 
         string? modelAlias = GetModelAlias(stage, selections);
-        string? planningSourceLanguageCode = stage == RuntimeStage.Translation
+        // ASR runs receive the base language code (TranscriptRunOptions.ForDubbingStage strips the
+        // region), so readiness must plan with the same value or it would check an en_GB asset and run en_US.
+        string? planningSourceLanguageCode = stage is RuntimeStage.Translation or RuntimeStage.Asr
             ? TranscriptWorkflowUtilities.NormalizeTranscriptLanguageCode(sourceLanguageCode)
             : sourceLanguageCode;
         string? planningTargetLanguageCode = stage == RuntimeStage.Translation
@@ -533,7 +535,7 @@ public sealed class PipelineReadinessService(
         {
             RuntimePlanFallbackCode.CommercialSafeExcluded =>
                 new StageReadiness(stageName, ReadinessState.CommercialBlocked,
-                    plan.BackendId == RuntimeBackendIds.AppleNative && plan.Fallback?.Detail is { } nativeDetail
+                    plan.BackendId == RuntimeBackendIds.AppleNative && plan.Fallback.Detail is { } nativeDetail
                         ? nativeDetail
                         : "Model is non-commercial only; switch to a commercial-safe model",
                     plan.ModelId, plan.ModelAlias, null),
@@ -616,6 +618,8 @@ public sealed class PipelineReadinessService(
     private static bool IsSeparationSkipped(RuntimeModelSelections selections) =>
         // Treat null/empty separation alias with Auto override as user-opted-out.
         // The explicit skip is signaled by SeparationModelOverride.Auto with no alias.
+
+
         selections.SeparationModelOverride == SeparationModelOverride.Auto
         && string.IsNullOrWhiteSpace(selections.SeparationModelAlias);
 
@@ -652,6 +656,8 @@ public sealed class PipelineReadinessService(
 
     private static bool HasVoiceCloneRequest(TranscriptProjectState? state) =>
         // Voice-clone consent only required when at least one voice assignment has a reference clip.
+
+
         state?.VoiceAssignments.Any(v => v.ReferenceClipArtifactId is not null) == true;
 
     private static string StageNameFor(RuntimeStage stage) =>

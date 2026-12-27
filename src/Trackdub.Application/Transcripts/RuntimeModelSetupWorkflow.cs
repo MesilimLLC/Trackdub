@@ -21,18 +21,24 @@ public sealed record RuntimeModelSetupResult(
     bool IsReady,
     IReadOnlyList<RuntimeStage> SkippedStages)
 {
+    /// <summary>The model whose download or import was attempted and failed; set only for real failures.</summary>
     public RequiredRuntimeModelStatus? BlockedModel { get; init; }
+
+    /// <summary>The model the user declined to provision (no download or import failed).</summary>
+    public RequiredRuntimeModelStatus? CancelledModel { get; init; }
 
     internal string? DescribeBlockedModel()
     {
         if (BlockedModel is not { } model)
         {
-            return null;
+            return CancelledModel is { } cancelled
+                ? $"Provisioning of {cancelled.StageDisplayName} model '{cancelled.ModelId}' was cancelled."
+                : null;
         }
 
         return string.IsNullOrWhiteSpace(model.FailureReason)
             ? $"{model.StageDisplayName} model '{model.ModelId}' is unavailable. {model.HelpText}"
-            : $"{model.StageDisplayName} setup failed. {model.FailureReason}";
+            : $"{model.StageDisplayName} setup failed for model '{model.ModelId}'. {model.FailureReason}";
     }
 }
 
@@ -67,6 +73,7 @@ public static class RuntimeModelSetupWorkflow
 
             bool canSkip = allowOptionalStageSkip && IsOptionalRuntimeStage(request.Stage);
             bool isRetry = false;
+            bool attemptFailed = false;
             while (status is not null && !status.IsAvailable)
             {
                 RuntimeModelSetupDecision decision = await callbacks
@@ -80,7 +87,7 @@ public static class RuntimeModelSetupWorkflow
 
                 if (decision is RuntimeModelSetupDecision.Cancel)
                 {
-                    return new RuntimeModelSetupResult(IsReady: false, skippedStages) { BlockedModel = status };
+                    return CreateCancelledResult(skippedStages, status, attemptFailed);
                 }
 
                 RequiredRuntimeModelStatus? attemptedStatus = null;
@@ -88,10 +95,12 @@ public static class RuntimeModelSetupWorkflow
                 if (decision is RuntimeModelSetupDecision.Download && status.CanAutoDownload)
                 {
                     (resolved, attemptedStatus) = await DownloadRequiredModelAsync(runtimeModels, request, status, callbacks);
+                    attemptFailed |= !resolved;
                 }
                 else if (decision is RuntimeModelSetupDecision.Import && status.CanImportSingleFile)
                 {
                     (resolved, attemptedStatus) = await ImportRequiredModelAsync(runtimeModels, request, status, callbacks);
+                    attemptFailed |= !resolved && attemptedStatus is not null;
                 }
 
                 if (resolved)
@@ -132,6 +141,7 @@ public static class RuntimeModelSetupWorkflow
             }
 
             bool isRetry = false;
+            bool attemptFailed = false;
             while (status is not null && !status.IsAvailable)
             {
                 var syntheticRequest = new RuntimeModelRequest(owningStage, PreferredModelAlias: manifestAlias);
@@ -141,7 +151,7 @@ public static class RuntimeModelSetupWorkflow
 
                 if (decision is RuntimeModelSetupDecision.Cancel)
                 {
-                    return new RuntimeModelSetupResult(IsReady: false, skippedStages) { BlockedModel = status };
+                    return CreateCancelledResult(skippedStages, status, attemptFailed);
                 }
 
                 RequiredRuntimeModelStatus? attemptedStatus = null;
@@ -154,6 +164,7 @@ public static class RuntimeModelSetupWorkflow
                         owningStage,
                         status,
                         callbacks).ConfigureAwait(false);
+                    attemptFailed |= !resolved;
                 }
 
                 if (resolved)
@@ -171,6 +182,16 @@ public static class RuntimeModelSetupWorkflow
 
         return new RuntimeModelSetupResult(IsReady: true, skippedStages);
     }
+
+    // A plain decline carries no failure: only a download or import that was attempted and did
+    // not resolve the model may surface its FailureReason as a setup failure.
+    private static RuntimeModelSetupResult CreateCancelledResult(
+        IReadOnlyList<RuntimeStage> skippedStages,
+        RequiredRuntimeModelStatus status,
+        bool attemptFailed) =>
+        attemptFailed
+            ? new RuntimeModelSetupResult(IsReady: false, skippedStages) { BlockedModel = status }
+            : new RuntimeModelSetupResult(IsReady: false, skippedStages) { CancelledModel = status };
 
     private static async Task<(bool Resolved, RequiredRuntimeModelStatus? Status)> DownloadManifestCompanionModelAsync(
         RuntimeModelWorkflow runtimeModels,

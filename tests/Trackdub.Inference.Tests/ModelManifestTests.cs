@@ -1,9 +1,9 @@
-using Trackdub.Inference.Runtime.ModelManifest;
+using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Kokoro;
+using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Infrastructure.FileSystem;
 using Trackdub.Infrastructure.Persistence.Repositories;
 using Trackdub.Infrastructure.Settings;
-using Trackdub.Domain;
 
 namespace Trackdub.Inference.Tests;
 
@@ -1740,7 +1740,9 @@ public sealed partial class ModelManifestLoaderTests
         ModelManifestCatalog catalog = ModelManifestLoader.LoadCatalog(manifestPath);
 
         Assert.All(
-            catalog.Models.Where(manifest => manifest.Task is ModelTask.Asr),
+            // Apple-native entries are OS-provided assets run by the Swift worker, not ONNX graphs Olive can optimize.
+
+            catalog.Models.Where(manifest => manifest.Task is ModelTask.Asr && !manifest.Capabilities.Contains("apple-native")),
             manifest =>
             {
                 Assert.NotNull(manifest.Optimization);

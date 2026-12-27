@@ -9,8 +9,8 @@ using Trackdub.Domain.Media;
 using Trackdub.Domain.Projects;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Tts;
-using Trackdub.Inference.Runtime.Planning;
 using Trackdub.Inference.Runtime.ModelManifest;
+using Trackdub.Inference.Runtime.Planning;
 using Trackdub.TestDoubles;
 
 namespace Trackdub.Composition.Tests.Pipeline;
@@ -112,6 +112,33 @@ public sealed class PipelineReadinessServiceTests
         Assert.Equal(ReadinessState.Ready, report.Stages[0].Status);
         Assert.Equal("pt", capturedSourceLanguage);
         Assert.Equal("es", capturedTargetLanguage);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_plans_asr_with_the_same_base_language_the_run_transcribes_with()
+    {
+        // TranscriptRunOptions.ForDubbingStage strips the region before ASR, so readiness must not
+        // check a regional asset (en-GB) that the run will never use.
+        string? capturedSourceLanguage = null;
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = req =>
+            {
+                capturedSourceLanguage = req.SourceLanguage;
+                return new StageRuntimePlan { Stage = req.Stage, Status = StageRuntimePlanStatus.Ready };
+            }
+        };
+
+        var service = new PipelineReadinessService(planner, new NullCloudApiKeyProvider(), new FakeConsentService());
+        var selections = new RuntimeModelSelections(
+            AsrModelOverride.Auto,
+            IsDevBuild: false,
+            HardwareOverrides: new Dictionary<string, ExecutionProviderKind>());
+
+        await service.EvaluateAsync(
+            [RuntimeStage.Asr], selections, state: null, sourceLanguageCode: "en-GB", targetLanguageCode: "es");
+
+        Assert.Equal("en", capturedSourceLanguage);
     }
 
     [Fact]

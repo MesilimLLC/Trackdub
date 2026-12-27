@@ -1,12 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts;
+using Trackdub.Composition;
+using Trackdub.Composition.Pipeline;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
-using Trackdub.Composition;
-using Trackdub.Composition.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;
@@ -282,6 +282,44 @@ public class RuntimeStageWarmupCoordinatorTests
         Assert.Equal(
             new StageModelResidency("family-x", "model-x", "fp16", ExecutionProviderKind.Cpu),
             result.ModelResidency);
+    }
+
+    [Fact]
+    public async Task WarmAsync_CoreMlPlacementFailure_PlansAndWarmsExplicitCpuRouteAndSurfacesTheReason()
+    {
+        // The OPUS session factory no longer reroutes Core ML to CPU itself; it throws
+        // OpusCoreMlPlacementException, the smoke fails, and the coordinator asks the planner for CPU.
+        var requests = new List<StageRuntimePlanningRequest>();
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = req =>
+            {
+                requests.Add(req);
+                return RunnablePlan(req) with
+                {
+                    ExecutionProvider = req.PreferredExecutionProvider ?? ExecutionProviderKind.CoreMl,
+                };
+            },
+        };
+        var smokedProviders = new List<ExecutionProviderKind>();
+        var smoke = new FakeExecutionProviderSmokeTester(req =>
+        {
+            smokedProviders.Add(req.ExecutionProvider);
+            return req.ExecutionProvider == ExecutionProviderKind.CoreMl
+                ? new ExecutionProviderSmokeTestResult(false, "Core ML placement was not reported for both OPUS graphs.")
+                : new ExecutionProviderSmokeTestResult(true, "cpu ok");
+        });
+        var coordinator = new RuntimeStageWarmupCoordinator(planner, smoke);
+
+        StageWarmupResult result = await coordinator.WarmAsync(
+            new StageWarmupRequest(RuntimeStage.Translation, Selections(), "en", "es"),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal([ExecutionProviderKind.CoreMl, ExecutionProviderKind.Cpu], smokedProviders);
+        Assert.Equal(ExecutionProviderKind.Cpu, requests[^1].PreferredExecutionProvider);
+        Assert.Equal(ExecutionProviderKind.Cpu, result.ModelResidency?.ExecutionProvider);
+        Assert.Contains("Core ML placement was not reported", result.Detail);
     }
 
     [Fact]

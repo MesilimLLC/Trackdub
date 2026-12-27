@@ -224,7 +224,8 @@ public static partial class CompositionRoot
         services.TryAddSingleton<IRuntimePlanner>(sp =>
             new AppleNativeRuntimePlanner(
                 sp.GetRequiredService<RuntimePlanner>(),
-                sp.GetRequiredService<IAppleWorkerClient>()));
+                sp.GetRequiredService<IAppleWorkerClient>(),
+                sp.GetRequiredService<BundledModelManifestRegistry>()));
         services.TryAddScoped<IStageWarmupCoordinator>(sp =>
             new RuntimeStageWarmupCoordinator(
                 sp.GetRequiredService<IRuntimePlanner>(),

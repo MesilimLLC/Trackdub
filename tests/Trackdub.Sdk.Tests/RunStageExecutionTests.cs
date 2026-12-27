@@ -455,7 +455,7 @@ public sealed class RunStageExecutionTests : IDisposable
 
         DubbingRunResult result = await RunSeparationPreFlightAsync(readiness, interaction, modelsAvailable: false);
 
-        AssertPreFlightFailure(result, "Model provisioning was cancelled during pre-flight.");
+        AssertPreFlightFailure(result, "Provisioning of Separation model 'fake/model' was cancelled.");
         Assert.Equal((1, 0), (readiness.EvaluateCalls, readiness.InvalidatedStages.Count));
     }
 
@@ -488,7 +488,8 @@ public sealed class RunStageExecutionTests : IDisposable
 
         DubbingRunResult result = await RunSeparationPreFlightAsync(readiness, interaction, modelsAvailable: false);
 
-        AssertPreFlightFailure(result, $"{StageNames.Separation}: selected model is non-commercial only");
+        // The readiness Detail supplied by the fixture is surfaced verbatim; the generic text is only the null-detail fallback.
+        AssertPreFlightFailure(result, $"{StageNames.Separation}: fake");
         Assert.Equal((1, 0), (readiness.EvaluateCalls, interaction.CreateCallbacksCalls));
     }
 

@@ -697,6 +697,8 @@ public sealed class RuntimeModelBootstrapService(
             };
         }
 
+        // The install changed the asset state the planner cached from its last worker probe.
+        runtimePlanner.InvalidatePlanCache();
         StageRuntimePlan refreshed = await PlanAsync(request, cancellationToken).ConfigureAwait(false);
         return CreateAppleStatus(refreshed);
     }

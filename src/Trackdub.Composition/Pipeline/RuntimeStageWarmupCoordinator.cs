@@ -145,11 +145,14 @@ public sealed class RuntimeStageWarmupCoordinator(
 
                 StageRuntimePlan warmedPlan = plan;
                 ExecutionProviderKind warmedProvider = provider;
+                bool coreMlFellBackToCpu = false;
                 if (!smoke.Passed && !smoke.NotAttempted && provider == ExecutionProviderKind.CoreMl
                     && !planningRequest.RequirePreferredExecutionProvider)
                 {
-                    // The same Core ML request would reselect the failed graph. Prove the CPU
-                    // route explicitly. The stage's soft session factory can then fall back.
+                    // The same Core ML request would reselect the failed graph, and session
+                    // factories no longer reroute to CPU themselves (the OPUS pair throws
+                    // OpusCoreMlPlacementException). Ask the planner for an explicit CPU plan and
+                    // prove it, so the CPU route and the Core ML failure reason stay visible.
                     StageRuntimePlan cpuPlan = await runtimePlanner.PlanAsync(planningRequest with
                     {
                         PreferredExecutionProvider = ExecutionProviderKind.Cpu,
@@ -163,6 +166,7 @@ public sealed class RuntimeStageWarmupCoordinator(
                         smoke = cpuSmoke with { Detail = $"Core ML warmup failed ({smoke.Detail}). CPU warmup: {cpuSmoke.Detail}" };
                         warmedPlan = cpuPlan;
                         warmedProvider = ExecutionProviderKind.Cpu;
+                        coreMlFellBackToCpu = true;
                     }
                 }
                 else if (!smoke.Passed && !smoke.NotAttempted && !IsGenAiRouted(plan))
@@ -211,7 +215,7 @@ public sealed class RuntimeStageWarmupCoordinator(
                 return new StageWarmupResult(
                     Attempted: true,
                     Succeeded: smoke.Passed,
-                    Detail: smoke.Passed ? null : smoke.Detail)
+                    Detail: smoke.Passed && !coreMlFellBackToCpu ? null : smoke.Detail)
                 {
                     ModelResidency = CreateModelResidency(warmedPlan),
                 };

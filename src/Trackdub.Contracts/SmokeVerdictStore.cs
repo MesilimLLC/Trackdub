@@ -26,10 +26,19 @@ public sealed record SmokeVerdictKey(
         VerifiedAcceleration is null &&
         string.IsNullOrWhiteSpace(ExecutionVerificationLevel);
 
-    /// <summary>GPU arch + driver + TRT RTX EP version + ORT runtime version (plus backend version for non-legacy verdicts); shared by every verdict on one machine state.</summary>
+    /// <summary>GPU arch + driver + TRT RTX EP version + ORT runtime version: the machine state shared by every verdict regardless of backend or provider configuration.</summary>
+    public string MachineFingerprint =>
+        $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}";
+
+    /// <summary>The machine fingerprint (plus backend version for non-legacy verdicts); shared by every verdict on one machine state and backend configuration.</summary>
     public string EnvironmentFingerprint => UsesLegacyOnnxFormat
-        ? $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}"
-        : $"{GpuArchitecture}|{Normalize(DriverVersion)}|{Normalize(TrtRtxEpVersion)}|{Normalize(OrtRuntimeVersion)}|{Normalize(BackendVersion)}";
+        ? MachineFingerprint
+        : $"{MachineFingerprint}|{Normalize(BackendVersion)}";
+
+    /// <summary>True when <paramref name="stableString"/> (from <see cref="ToStableString"/>) was recorded on this machine state, whatever its backend configuration.</summary>
+    public bool IsRecordedOnSameMachine(string stableString) =>
+        stableString.EndsWith(MachineFingerprint, StringComparison.Ordinal) ||
+        stableString.Contains(MachineFingerprint + "|", StringComparison.Ordinal);
 
     /// <summary>Model identity + execution provider (plus orthogonal backend identity and per-verdict verification evidence for non-legacy verdicts).</summary>
     public string EntryId => UsesLegacyOnnxFormat

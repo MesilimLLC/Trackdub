@@ -1,6 +1,6 @@
+using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
-using Trackdub.Application.Transcripts;
 using Trackdub.Domain;
 
 namespace Trackdub.Application.Tests;
@@ -210,6 +210,11 @@ public sealed class RuntimeModelSetupWorkflowTests
 
         Assert.False(result.IsReady);
         Assert.Equal(failedDownloadStatus, result.BlockedModel);
+        Assert.Null(result.CancelledModel);
+        string failureMessage = result.DescribeBlockedModel()!;
+        Assert.Contains("setup failed", failureMessage, StringComparison.Ordinal);
+        Assert.Contains($"'{failedDownloadStatus.ModelId}'", failureMessage, StringComparison.Ordinal);
+        Assert.Contains(failedDownloadStatus.FailureReason!, failureMessage, StringComparison.Ordinal);
         Assert.Equal(1, bootstrap.DownloadCount);
         Assert.Collection(
             prompts,
@@ -219,6 +224,37 @@ public sealed class RuntimeModelSetupWorkflowTests
                 Assert.True(prompt.IsRetry);
                 Assert.Equal(failedDownloadStatus.FailureReason, prompt.Status.FailureReason);
             });
+    }
+
+    [Fact]
+    public async Task EnsureModelsAvailableAsync_plain_cancel_is_not_reported_as_a_setup_failure()
+    {
+        var request = new RuntimeModelRequest(RuntimeStage.Separation);
+        RequiredRuntimeModelStatus missing = CreateStatus(request.Stage, isAvailable: false) with
+        {
+            FailureReason = "Model bundle missing."
+        };
+        var bootstrap = new FakeRuntimeModelBootstrapService(missing);
+        var workflow = new RuntimeModelWorkflow(bootstrap);
+
+        RuntimeModelSetupResult result = await RuntimeModelSetupWorkflow.EnsureModelsAvailableAsync(
+            workflow,
+            [request],
+            new RuntimeModelSetupCallbacks(
+                ResolveDecisionAsync: _ => Task.FromResult(RuntimeModelSetupDecision.Cancel),
+                PickImportFileAsync: () => Task.FromResult<string?>(null),
+                CreateDownloadProgress: _ => new Progress<ModelDownloadProgress>(),
+                RunOperationAsync: (operation, _) => operation(TestContext.Current.CancellationToken)),
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(result.IsReady);
+        Assert.Null(result.BlockedModel);
+        Assert.Equal(missing, result.CancelledModel);
+        Assert.Equal(0, bootstrap.DownloadCount);
+        string message = result.DescribeBlockedModel()!;
+        Assert.Equal($"Provisioning of {missing.StageDisplayName} model '{missing.ModelId}' was cancelled.", message);
+        Assert.DoesNotContain("failed", message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Model bundle missing.", message, StringComparison.Ordinal);
     }
 
     [Fact]
