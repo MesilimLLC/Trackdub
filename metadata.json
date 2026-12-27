@@ -3,7 +3,7 @@
   "checkpoint_id": "01MATK58CABDZCQW2MBJFW1CYV",
   "strategy": "manual-commit",
   "branch": "codex/pr904-review-repair",
-  "checkpoints_count": 2,
+  "checkpoints_count": 5,
   "files_touched": [
     "src/Trackdub.Benchmarks/Portable/CatalogMatrixGenerator.cs",
     "tests/Trackdub.Benchmarks.Tests/Portable/CatalogMatrixGeneratorTests.cs"
@@ -22,6 +22,13 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": ""
     }
   ],
   "token_usage": {
@@ -32,15 +39,15 @@
     "api_call_count": 8
   },
   "redaction": {
-    "replacements": 198,
+    "replacements": 381,
     "layers": {
-      "betterleaks": 0,
+      "betterleaks": 26,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 8,
+      "credential_value": 25,
       "credentialed_uri": 0,
-      "entropy": 190,
-      "key_context": 0,
+      "entropy": 506,
+      "key_context": 16,
       "provider_token": 0,
       "shell_stdin": 0
     }
