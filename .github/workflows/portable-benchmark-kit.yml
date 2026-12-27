@@ -261,12 +261,14 @@ jobs:
           test -x "$ESPEAK_DIR/espeak-ng"
           codesign --verify --strict "$ESPEAK_DIR/espeak-ng"
           ESPEAK_DATA_PATH="$ESPEAK_DIR/espeak-ng-data" "$ESPEAK_DIR/espeak-ng" --version
-          # Verify bundled Apple native worker signature and probe (hosted packaging only; no real model downloads).
+          # Verify bundled Apple native worker signature and probe across all Apple-native families (hosted packaging only; no real model downloads).
           APPLE_WORKER="./kit-run/runtimes/osx-arm64/native/trackdub-apple-worker"
           test -x "$APPLE_WORKER"
           codesign --verify --strict "$APPLE_WORKER"
-          env -i PATH=/usr/bin:/bin HOME="$HOME" "$APPLE_WORKER" --command probe
-          env -i PATH=/usr/bin:/bin HOME="$HOME" TRACKDUB_APPLE_WORKER_FAKE_MODE=hosted-packaging "$APPLE_WORKER" --command acquire --locale en_US
+          for FAMILY in speech-analyzer fluid-audio fluid-audio-parakeet fluid-audio-kokoro whisperkit mlx-qwen3-translation mlx-qwen3-tts; do
+            env -i PATH=/usr/bin:/bin HOME="$HOME" "$APPLE_WORKER" --command probe --engine-family "$FAMILY"
+            env -i PATH=/usr/bin:/bin HOME="$HOME" TRACKDUB_APPLE_WORKER_FAKE_MODE=hosted-packaging "$APPLE_WORKER" --command acquire --engine-family "$FAMILY" --locale en_US
+          done
 
   docker-cpu:
     name: Build & verify CPU Docker image

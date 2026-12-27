@@ -1,5 +1,5 @@
 import Foundation
-import AVFoundation
+@preconcurrency import AVFoundation
 #if canImport(Speech)
 import Speech
 #endif

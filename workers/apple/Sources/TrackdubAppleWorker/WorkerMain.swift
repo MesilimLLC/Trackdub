@@ -4,8 +4,25 @@ import Darwin
 @main
 struct TrackdubAppleWorkerMain {
     static func main() async {
+        // Duplicate original stdout file descriptor for line-delimited JSON protocol responses
+        // and redirect fd 1 (STDOUT_FILENO) to stderr so third-party Swift library `print(...)`
+        // diagnostics (e.g. MLXAudioTTS, WhisperKit, FluidAudio) never corrupt protocol JSON.
+        let rawProtocolFd = dup(STDOUT_FILENO)
+        if rawProtocolFd >= 0 {
+            _ = dup2(STDERR_FILENO, STDOUT_FILENO)
+        }
+        let protocolHandle = FileHandle(
+            fileDescriptor: rawProtocolFd >= 0 ? rawProtocolFd : STDOUT_FILENO,
+            closeOnDealloc: rawProtocolFd >= 0
+        )
+
         let speechService = SpeechAnalyzerService()
         let fluidAudioService = FluidAudioService()
+        let parakeetService = FluidAudioParakeetService()
+        let kokoroService = FluidAudioKokoroService()
+        let whisperKitService = WhisperKitService()
+        let mlxService = MlxQwen3Service()
+
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let decoder = JSONDecoder()
@@ -17,8 +34,13 @@ struct TrackdubAppleWorkerMain {
                 raw,
                 speechService: speechService,
                 fluidAudioService: fluidAudioService,
+                parakeetService: parakeetService,
+                kokoroService: kokoroService,
+                whisperKitService: whisperKitService,
+                mlxService: mlxService,
                 decoder: decoder,
-                encoder: encoder
+                encoder: encoder,
+                protocolHandle: protocolHandle
             )
             return
         }
@@ -29,6 +51,10 @@ struct TrackdubAppleWorkerMain {
             let locale = valueAfter("--locale", in: args)
             let audioPath = valueAfter("--audio-path", in: args)
             let modelDirectory = valueAfter("--model-directory", in: args)
+            let modelVariant = valueAfter("--model-variant", in: args)
+            let text = valueAfter("--text", in: args)
+            let outputAudioPath = valueAfter("--output-audio-path", in: args)
+            let voiceId = valueAfter("--voice", in: args)
             let req = WorkerRequest(
                 id: "cli",
                 command: command,
@@ -36,14 +62,28 @@ struct TrackdubAppleWorkerMain {
                 locale: locale,
                 audioPath: audioPath,
                 modelDirectory: modelDirectory,
+                modelVariant: modelVariant,
+                sourceLanguage: valueAfter("--source-language", in: args),
+                targetLanguage: valueAfter("--target-language", in: args),
+                text: text,
+                voiceId: voiceId,
+                outputAudioPath: outputAudioPath,
                 timeoutSeconds: nil,
                 maxCacheGb: nil,
                 requestedAcceleration: valueAfter("--acceleration", in: args),
                 includeVolatileResults: true,
                 failOnEmptyFinal: true
             )
-            let resp = await dispatch(req, speechService: speechService, fluidAudioService: fluidAudioService)
-            emit(resp, encoder: encoder)
+            let resp = await dispatch(
+                req,
+                speechService: speechService,
+                fluidAudioService: fluidAudioService,
+                parakeetService: parakeetService,
+                kokoroService: kokoroService,
+                whisperKitService: whisperKitService,
+                mlxService: mlxService
+            )
+            emit(resp, encoder: encoder, protocolHandle: protocolHandle)
             exit(resp.ok ? 0 : 1)
         }
 
@@ -57,8 +97,13 @@ struct TrackdubAppleWorkerMain {
                 trimmed,
                 speechService: speechService,
                 fluidAudioService: fluidAudioService,
+                parakeetService: parakeetService,
+                kokoroService: kokoroService,
+                whisperKitService: whisperKitService,
+                mlxService: mlxService,
                 decoder: decoder,
-                encoder: encoder
+                encoder: encoder,
+                protocolHandle: protocolHandle
             )
             if !shouldContinue {
                 break
@@ -74,21 +119,42 @@ struct TrackdubAppleWorkerMain {
     private static func dispatch(
         _ request: WorkerRequest,
         speechService: SpeechAnalyzerService,
-        fluidAudioService: FluidAudioService
+        fluidAudioService: FluidAudioService,
+        parakeetService: FluidAudioParakeetService,
+        kokoroService: FluidAudioKokoroService,
+        whisperKitService: WhisperKitService,
+        mlxService: MlxQwen3Service
     ) async -> WorkerResponse {
         let family = (request.engineFamily ?? AppleWorkerConstants.speechAnalyzerEngineFamily).lowercased()
-        if family == AppleWorkerConstants.fluidAudioEngineFamily {
+        switch family {
+        case AppleWorkerConstants.fluidAudioEngineFamily:
             return await fluidAudioService.handle(request)
+        case AppleWorkerConstants.fluidAudioParakeetEngineFamily:
+            return await parakeetService.handle(request)
+        case AppleWorkerConstants.fluidAudioKokoroEngineFamily:
+            return await kokoroService.handle(request)
+        case AppleWorkerConstants.whisperKitEngineFamily:
+            return await whisperKitService.handle(request)
+        case AppleWorkerConstants.mlxQwen3TranslationEngineFamily:
+            return await mlxService.handle(request, isTranslation: true)
+        case AppleWorkerConstants.mlxQwen3TtsEngineFamily:
+            return await mlxService.handle(request, isTranslation: false)
+        default:
+            return await speechService.handle(request)
         }
-        return await speechService.handle(request)
     }
 
     private static func processSingleLine(
         _ raw: String,
         speechService: SpeechAnalyzerService,
         fluidAudioService: FluidAudioService,
+        parakeetService: FluidAudioParakeetService,
+        kokoroService: FluidAudioKokoroService,
+        whisperKitService: WhisperKitService,
+        mlxService: MlxQwen3Service,
         decoder: JSONDecoder,
-        encoder: JSONEncoder
+        encoder: JSONEncoder,
+        protocolHandle: FileHandle
     ) async -> Bool {
         guard let data = raw.data(using: .utf8),
               let request = try? decoder.decode(WorkerRequest.self, from: data) else {
@@ -106,7 +172,7 @@ struct TrackdubAppleWorkerMain {
                 memory: nil,
                 acceleration: nil
             )
-            emit(invalid, encoder: encoder)
+            emit(invalid, encoder: encoder, protocolHandle: protocolHandle)
             return true
         }
 
@@ -118,6 +184,10 @@ struct TrackdubAppleWorkerMain {
         if cmd == "cancel" {
             await speechService.requestCancel()
             await fluidAudioService.requestCancel()
+            await parakeetService.requestCancel()
+            await kokoroService.requestCancel()
+            await whisperKitService.requestCancel()
+            await mlxService.requestCancel()
             let ack = WorkerResponse(
                 id: request.id,
                 protocolVersion: AppleWorkerConstants.protocolVersion,
@@ -132,30 +202,36 @@ struct TrackdubAppleWorkerMain {
                 memory: nil,
                 acceleration: nil
             )
-            emit(ack, encoder: encoder)
+            emit(ack, encoder: encoder, protocolHandle: protocolHandle)
             return true
         }
 
-        let response = await dispatch(request, speechService: speechService, fluidAudioService: fluidAudioService)
-        emit(response, encoder: encoder)
+        let response = await dispatch(
+            request,
+            speechService: speechService,
+            fluidAudioService: fluidAudioService,
+            parakeetService: parakeetService,
+            kokoroService: kokoroService,
+            whisperKitService: whisperKitService,
+            mlxService: mlxService
+        )
+        emit(response, encoder: encoder, protocolHandle: protocolHandle)
         return true
     }
 
-    private static func emit(_ response: WorkerResponse, encoder: JSONEncoder) {
+    private static func emit(_ response: WorkerResponse, encoder: JSONEncoder, protocolHandle: FileHandle) {
         do {
-            let data = try encoder.encode(response)
-            guard let json = String(data: data, encoding: .utf8) else {
-                throw NSError(domain: "TrackdubAppleWorker", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to convert encoded response to UTF-8."])
-            }
-            print(json)
-            fflush(stdout)
+            var data = try encoder.encode(response)
+            data.append(0x0A)
+            try protocolHandle.write(contentsOf: data)
         } catch {
             let detail = error.localizedDescription.replacingOccurrences(of: "\"", with: "'")
             fputs("trackdub-apple-worker: failed to encode WorkerResponse: \(error)\n", stderr)
             fflush(stderr)
-            let fallback = "{\"backendId\":\"\(AppleWorkerConstants.backendId)\",\"error\":{\"code\":\"serialization_failed\",\"detail\":\"\(detail)\",\"message\":\"Failed to serialize WorkerResponse JSON.\",\"retryable\":false},\"ok\":false,\"protocolVersion\":\"\(AppleWorkerConstants.protocolVersion)\",\"workerVersion\":\"\(AppleWorkerConstants.workerVersion)\"}"
-            print(fallback)
-            fflush(stdout)
+            let fallback = "{\"backendId\":\"\(AppleWorkerConstants.backendId)\",\"error\":{\"code\":\"serialization_failed\",\"detail\":\"\(detail)\",\"message\":\"Failed to serialize WorkerResponse JSON.\",\"retryable\":false},\"ok\":false,\"protocolVersion\":\"\(AppleWorkerConstants.protocolVersion)\",\"workerVersion\":\"\(AppleWorkerConstants.workerVersion)\"}\n"
+            if let fallbackData = fallback.data(using: .utf8) {
+                try? protocolHandle.write(contentsOf: fallbackData)
+            }
         }
     }
 }

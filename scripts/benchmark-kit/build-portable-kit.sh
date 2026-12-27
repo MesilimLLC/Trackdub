@@ -216,12 +216,57 @@ publish_kit() {
     elif [[ -f "$apple_worker_src/Package.swift" ]] && [[ "$(uname -s)" == "Darwin" ]] && { { [[ "$rid" == "osx-arm64" && "$(uname -m)" == "arm64" ]]; } || { [[ "$rid" == "osx-x64" && "$(uname -m)" == "x86_64" ]]; }; } && command -v swift >/dev/null 2>&1; then
       echo "Building native Apple worker (trackdub-apple-worker) for ${rid}..."
       local swift_scratch="$REPO_ROOT/$OUTPUT_ROOT/.swift-build-${rid}"
-      swift build --package-path "$apple_worker_src" --scratch-path "$swift_scratch" -c release
-      local built_worker="$swift_scratch/release/trackdub-apple-worker"
+      local swift_pkg_stage="$swift_scratch/package"
+      rm -rf "$swift_pkg_stage"
+      mkdir -p "$swift_pkg_stage"
+      cp -R "$apple_worker_src/." "$swift_pkg_stage/"
+      local apple_native_dir
+      apple_native_dir="$(dirname "$apple_worker_dest")"
+      mkdir -p "$apple_native_dir"
+      local built_worker=""
+      local built_products_dir=""
+      if command -v xcodebuild >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then
+        echo "Building trackdub-apple-worker and MLX Metal shaders via xcodebuild..."
+        (
+          cd "$swift_pkg_stage"
+          xcodebuild build \
+            -scheme trackdub-apple-worker \
+            -destination 'platform=OS X' \
+            -configuration Release \
+            -derivedDataPath "$swift_scratch/derived" \
+            CODE_SIGNING_ALLOWED=NO >/dev/null
+        ) || true
+        if [[ -f "$swift_scratch/derived/Build/Products/Release/trackdub-apple-worker" ]]; then
+          built_worker="$swift_scratch/derived/Build/Products/Release/trackdub-apple-worker"
+          built_products_dir="$swift_scratch/derived/Build/Products/Release"
+        fi
+      fi
+      if [[ -z "$built_worker" ]]; then
+        swift build --package-path "$swift_pkg_stage" --scratch-path "$swift_scratch/build" -c release
+        built_worker="$swift_scratch/build/release/trackdub-apple-worker"
+        built_products_dir="$swift_scratch/build/release"
+      fi
       [[ -f "$built_worker" ]] || { echo "ERROR: Expected built Apple worker at $built_worker" >&2; exit 1; }
-      mkdir -p "$(dirname "$apple_worker_dest")"
       cp "$built_worker" "$apple_worker_dest"
       chmod 755 "$apple_worker_dest"
+      if [[ -n "$built_products_dir" ]]; then
+        for bundle_dir in "$built_products_dir"/*.bundle; do
+          [[ -d "$bundle_dir" ]] || continue
+          rm -rf "$apple_native_dir/$(basename "$bundle_dir")"
+          cp -R "$bundle_dir" "$apple_native_dir/"
+        done
+        local built_metallib=""
+        if [[ -f "$built_products_dir/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib" ]]; then
+          built_metallib="$built_products_dir/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib"
+        elif [[ -f "$built_products_dir/default.metallib" ]]; then
+          built_metallib="$built_products_dir/default.metallib"
+        elif [[ -n "${MLX_METALLIB:-}" && -f "${MLX_METALLIB}" ]]; then
+          built_metallib="${MLX_METALLIB}"
+        fi
+        if [[ -n "$built_metallib" ]]; then
+          cp "$built_metallib" "$apple_native_dir/mlx.metallib"
+        fi
+      fi
       if command -v codesign >/dev/null 2>&1; then
         codesign --force --sign - "$apple_worker_dest"
       fi
