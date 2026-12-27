@@ -8,20 +8,21 @@ using Xunit;
 namespace Trackdub.Composition.Tests.Runtime;
 
 /// <summary>
-/// Resolves the Apple-aware planner and its consumers from the real composition root, so a missing
+/// Resolves the composite planner, Apple contributor, and consumers from the real composition root, so a missing
 /// registration (concrete <see cref="RuntimePlanner"/>, optional <see cref="IAppleWorkerClient"/>) fails here.
 /// </summary>
 public sealed class AppleRuntimePlannerCompositionTests
 {
     [Fact]
-    public void CompositionRoot_ResolvesAppleNativePlannerWrappingTheConcreteRuntimePlanner()
+    public void CompositionRoot_ResolvesCompositePlannerAndAppleContributor()
     {
         var services = new ServiceCollection();
         services.AddTrackdub();
         using ServiceProvider provider = services.BuildServiceProvider(
             new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
-        Assert.IsType<AppleNativeRuntimePlanner>(provider.GetRequiredService<IRuntimePlanner>());
+        Assert.IsType<CompositeRuntimePlanner>(provider.GetRequiredService<IRuntimePlanner>());
+        Assert.Single(provider.GetServices<IRuntimeBackendPlanContributor>(), contributor => contributor is AppleNativeRuntimePlanContributor);
         Assert.NotNull(provider.GetRequiredService<RuntimePlanner>());
     }
 
