@@ -8621,6 +8621,59 @@
       ],
       "estimated_vram_mb": 24576,
       "strict_min_vram": true
+    },
+    {
+      "model_id": "sam-audio-base-f32-gguf",
+      "display_name": "SAM-Audio Base (FP32, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 24576,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "34b1fec64c1e07027e7b30feb744f59cd00bc10a02daa8f86140f0fe054242cc",
+      "aliases": [
+        "sam-audio-base-f32-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-base-f32-gguf",
+      "benchmark_entry": "sam-audio-base-f32.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-base-f32.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-base-f32.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-base-f32.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-base-f32.gguf": "34b1fec64c1e07027e7b30feb744f59cd00bc10a02daa8f86140f0fe054242cc"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-base-f32.gguf"
+        }
+      ],
+      "estimated_vram_mb": 18432,
+      "strict_min_vram": true
     }
   ]
 }

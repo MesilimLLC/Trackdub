@@ -248,7 +248,7 @@ Each entry should include:
 
 ### SAM-Audio Base and Large GGUF variants (Vulkan)
 
-- model IDs: `sam-audio-base-q8_0-gguf`, `sam-audio-base-bf16-gguf`, `sam-audio-large-q8_0-gguf`, `sam-audio-large-bf16-gguf`
+- model IDs: `sam-audio-base-q8_0-gguf`, `sam-audio-base-bf16-gguf`, `sam-audio-base-f32-gguf`, `sam-audio-large-q8_0-gguf`, `sam-audio-large-bf16-gguf`
 - source: <https://huggingface.co/audio-cpp/SAM-Audio-GGUF> revision `d429aa7d3a8a5a41ad05d83a57177a98e596ee7f`
 - license: same SAM License and Apache-2.0 notices as the Small conversion above; both license files are included with each exact pinned model and hash-verified.
 - no separate TV capability or automatic promotion is asserted.

@@ -231,6 +231,7 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     [Theory]
     [InlineData("sam-audio-base-bf16-gguf", 8192)]
     [InlineData("sam-audio-large-bf16-gguf", 24576)]
+    [InlineData("sam-audio-base-f32-gguf", 16384)]
     public async Task HighMemoryVariantRejectsExplicitSelectionOnInsufficientDevice(string highModel, int vram)
     {
         RadeonMachine machine = new([VulkanReady, CpuReady])
@@ -247,6 +248,7 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
     [Theory]
     [InlineData("sam-audio-base-bf16-gguf", 16384)]
     [InlineData("sam-audio-large-bf16-gguf", 32768)]
+    [InlineData("sam-audio-base-f32-gguf", 24576)]
     public async Task HighMemoryVariantBindsQualifyingDeviceInsteadOfFirstAdapter(string highModel, int vram)
     {
         RadeonMachine machine = new([VulkanReady, CpuReady])
