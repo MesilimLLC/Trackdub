@@ -60,17 +60,56 @@ public sealed partial class CatalogTranslationModelProvisioner
                 .Where(device => exclusions?.IsExcluded(device.DeviceIndex) != true)
                 .ToArray();
 
-            // Determine the required provider from the variant selection. Strict models like
-            // Qwen3 8B/14B are CUDA-only; an AMD GPU with sufficient VRAM must not qualify.
-            string? requiredProvider = selection is { } sel
-                ? ResolveRequiredProvider(selection.Entry, new VariantSelection(request.PreferredModelVariantAlias, request.PreferredExecutionProvider))
-                : null;
+            // Determine the required provider(s) from the variant selection. In automatic mode
+            // (no explicit VariantAlias or ExecutionProvider), discover available providers and
+            // determine which variants are eligible. If no variant matches any available provider,
+            // skip the download rather than falling back to the default variant.
+            VariantSelection variantSelection = new(request.PreferredModelVariantAlias, request.PreferredExecutionProvider);
+            HashSet<string>? requiredProviders = null;
+            bool automaticMode = string.IsNullOrWhiteSpace(variantSelection.VariantAlias) &&
+                                string.IsNullOrWhiteSpace(variantSelection.ExecutionProvider);
+
+            if (automaticMode)
+            {
+                // Automatic mode: discover available providers and find eligible variants.
+                HashSet<string>? available = await DiscoverAvailableProvidersAsync(cancellationToken).ConfigureAwait(false);
+                if (available is null)
+                {
+                    request.PreparationProgress?.Report(
+                        $"Model '{selection.Entry.ModelId}' requires strict VRAM admission, but provider discovery is unavailable. Skipping download.");
+                    return request.PreferredModelAlias;
+                }
+
+                var eligibleVariants = selection.Entry.Variants
+                    .Where(variant => variant.SupportedProviders?.Any(available.Contains) == true)
+                    .ToArray();
+                if (eligibleVariants.Length == 0)
+                {
+                    request.PreparationProgress?.Report(
+                        $"Model '{selection.Entry.ModelId}' has no variant compatible with the available providers. Skipping download.");
+                    return request.PreferredModelAlias;
+                }
+
+                // Collect all providers from eligible variants. A device qualifies if it supports
+                // at least one provider that an eligible variant requires.
+                requiredProviders = eligibleVariants
+                    .SelectMany(v => v.SupportedProviders ?? [])
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+            else
+            {
+                string? requiredProvider = ResolveRequiredProvider(selection.Entry, variantSelection);
+                if (requiredProvider is not null)
+                {
+                    requiredProviders = new HashSet<string>([requiredProvider], StringComparer.OrdinalIgnoreCase);
+                }
+            }
 
             bool hasQualifyingGpu = eligibleDevices.Any(device =>
                 device.Kind == DeviceKind.DiscreteGpu &&
                 device.DedicatedVramMb >= selection.Entry.MinVramMb &&
-                (requiredProvider is null || device.SupportedProviders.Any(p =>
-                    p.ToString().Equals(requiredProvider, StringComparison.OrdinalIgnoreCase))));
+                (requiredProviders is null || device.SupportedProviders.Any(p =>
+                    requiredProviders.Contains(p.ToString()))));
             if (!hasQualifyingGpu)
             {
                 request.PreparationProgress?.Report(
