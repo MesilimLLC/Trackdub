@@ -514,3 +514,8 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 ### Parakeet TDT 0.6B v3 INT8 (CPU)
 
 - Model: `parakeet-tdt-0.6b-v3-int8`, NVIDIA Parakeet TDT 0.6B v3, exported and quantized by istupakov; <https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx> revision `14bad591109f9512ad41f964d38c55b3c5d4a67e`. CC-BY-4.0; attribution to NVIDIA and the converter. The pinned source README is included with the model. The original model has not been fine-tuned; quantization is a format/precision change.
+
+### Qwen3 ASR decoder INT4 ONNX variants
+
+- Models: Qwen3-ASR 0.6B and 1.7B, Apache-2.0; original Qwen models and pinned ONNX exports at <https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx> and <https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx>.
+- Identical pinned original encoder and embeddings; quantized INT4 decoder init/step graphs share their original external weights filename. Source READMEs acquired with the runtime artifacts. The CPU-only opt-in variants do not claim full-model INT4 precision.

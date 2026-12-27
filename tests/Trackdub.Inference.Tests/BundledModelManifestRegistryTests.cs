@@ -63,4 +63,23 @@ public sealed class BundledModelManifestRegistryTests
         Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
     }
 
+    [Theory]
+    [InlineData("qwen3-asr-0.6b-decoder-int4")]
+    [InlineData("qwen3-asr-1.7b-decoder-int4")]
+    public void QwenInt4PreservesEncoderAndExternalDecoderWeights(string alias)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == alias);
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("/encoder.onnx", entry.DownloadFileSources["encoder.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("decoder_init.int4.onnx", entry.DownloadFileSources["decoder_init.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("decoder_step.int4.onnx", entry.DownloadFileSources["decoder_step.onnx"], StringComparison.Ordinal);
+        Assert.Contains("decoder_weights.int4.data", entry.DownloadFiles);
+        Assert.DoesNotContain("decoder_weights.data", entry.DownloadFiles);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
+    }
+
 }
