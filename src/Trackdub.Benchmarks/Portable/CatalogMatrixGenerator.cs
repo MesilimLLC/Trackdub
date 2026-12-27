@@ -197,8 +197,9 @@ public static class CatalogMatrixGenerator
             .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> modelIds = catalogModels.Keys.Concat(reportsByModel.Keys)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(id => catalogModels.ContainsKey(id)
-                ? catalogModels[id][0].Task : reportsByModel[id][0].ModelIdentity.Stage, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(id => catalogModels.TryGetValue(id, out BundledModelManifestEntry[]? modelEntries) &&
+                         modelEntries is { Length: > 0 }
+                ? modelEntries[0].Task : reportsByModel[id][0].ModelIdentity.Stage, StringComparer.OrdinalIgnoreCase)
             .ThenBy(id => id, StringComparer.OrdinalIgnoreCase);
 
         foreach (string modelId in modelIds)
