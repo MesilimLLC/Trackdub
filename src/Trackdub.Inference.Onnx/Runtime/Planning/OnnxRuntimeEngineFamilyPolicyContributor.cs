@@ -138,7 +138,8 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
                 ["default"],
                 ["performance", "default"],
                 AllowedEngineFamilies: ["onnx-ctc-phoneme-aligner"],
-                PreferTopRankedModelUntilReady: true),
+                PreferTopRankedModelUntilReady: true,
+                AllowExplicitEngineFamilyOverride: false),
             [RuntimeStage.TextRefinement] = new(
                 RuntimeStage.TextRefinement,
                 ModelTask.TextRefinement,

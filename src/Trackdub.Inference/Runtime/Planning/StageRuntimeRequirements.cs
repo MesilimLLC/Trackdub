@@ -15,7 +15,8 @@ public sealed record StageRuntimeRequirements(
     IReadOnlyList<string>? RequiredCapabilities = null,
     bool PreferTopRankedModelUntilReady = false,
     IReadOnlyList<string>? NvidiaOnlyAutomaticEngineFamilies = null,
-    IReadOnlyList<string>? AmdOnlyAutomaticEngineFamilies = null);
+    IReadOnlyList<string>? AmdOnlyAutomaticEngineFamilies = null,
+    bool AllowExplicitEngineFamilyOverride = true);
 
 internal static class Milestone5PlanningPolicy
 {
