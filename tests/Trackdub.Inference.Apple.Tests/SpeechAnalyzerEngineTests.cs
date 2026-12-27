@@ -7,6 +7,61 @@ namespace Trackdub.Inference.Apple.Tests;
 
 public sealed class SpeechAnalyzerEngineTests
 {
+    [Theory]
+    [InlineData("speech-analyzer", "installed", StageRuntimePlanStatus.Ready)]
+    [InlineData("apple/speech-analyzer", "supported", StageRuntimePlanStatus.DownloadRequired)]
+    [InlineData("apple/speech-analyzer", "unsupported", StageRuntimePlanStatus.Blocked)]
+    public async Task ExplicitSpeechAnalyzer_UsesWorkerReadiness(
+        string alias, string installStatus, StageRuntimePlanStatus expectedStatus)
+    {
+        var planner = new AppleNativeRuntimePlanner(new ManifestPlannerStub(), new FakeAppleWorkerClient(
+            probeHandler: (locale, _) =>
+            {
+                Assert.Equal("es_ES", locale);
+                return Task.FromResult(CreateProbeResponse(available: true, installStatus: installStatus, assetVersion: null));
+            }));
+
+        StageRuntimePlan plan = await planner.PlanAsync(
+            new StageRuntimePlanningRequest(RuntimeStage.Asr, alias, SourceLanguage: "es-ES", RequirePreferredModelAlias: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedStatus, plan.Status);
+        Assert.Equal(RuntimeBackendIds.AppleNative, plan.BackendId);
+        Assert.Equal(AppleWorkerConstants.SpeechAnalyzerModelId, plan.ModelId);
+        Assert.Null(plan.ExecutionProvider);
+        Assert.Null(plan.VerifiedAcceleration);
+    }
+
+    [Fact]
+    public async Task ExplicitFluidAudio_IdentifiesLicenseBlockAndLeavesAutomaticSelectionToManifestPlanner()
+    {
+        var fallback = new ManifestPlannerStub();
+        var planner = new AppleNativeRuntimePlanner(fallback, new FakeAppleWorkerClient(isWorkerAvailable: false));
+
+        StageRuntimePlan blocked = await planner.PlanAsync(
+            new StageRuntimePlanningRequest(RuntimeStage.Diarization, AppleWorkerConstants.FluidAudioModelRepo),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(AppleWorkerConstants.FluidAudioModelId, blocked.ModelId);
+        Assert.Equal(RuntimePlanFallbackCode.CommercialSafeExcluded, blocked.Fallback?.Code);
+        Assert.Null(fallback.LastRequest);
+
+        var automatic = new StageRuntimePlanningRequest(RuntimeStage.Diarization);
+        await planner.PlanAsync(automatic, TestContext.Current.CancellationToken);
+        Assert.Same(automatic, fallback.LastRequest);
+    }
+
+    private sealed class ManifestPlannerStub : IRuntimePlanner
+    {
+        public StageRuntimePlanningRequest? LastRequest { get; private set; }
+
+        public Task<StageRuntimePlan> PlanAsync(
+            StageRuntimePlanningRequest request, CancellationToken cancellationToken = default)
+        {
+            LastRequest = request;
+            return Task.FromResult(new StageRuntimePlan { Stage = request.Stage, Status = StageRuntimePlanStatus.Ready });
+        }
+    }
+
     [Fact]
     public async Task TranscribeAsync_SeparatesVolatileAndFinalAndReportsUnverifiedAcceleration()
     {

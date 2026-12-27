@@ -145,7 +145,27 @@ public sealed class RuntimeStageWarmupCoordinator(
 
                 StageRuntimePlan warmedPlan = plan;
                 ExecutionProviderKind warmedProvider = provider;
-                if (!smoke.Passed && !smoke.NotAttempted && !IsGenAiRouted(plan))
+                if (!smoke.Passed && !smoke.NotAttempted && provider == ExecutionProviderKind.CoreMl
+                    && !planningRequest.RequirePreferredExecutionProvider)
+                {
+                    // The same Core ML request would reselect the failed graph. Prove the CPU
+                    // route explicitly. The stage's soft session factory can then fall back.
+                    StageRuntimePlan cpuPlan = await runtimePlanner.PlanAsync(planningRequest with
+                    {
+                        PreferredExecutionProvider = ExecutionProviderKind.Cpu,
+                        PreferredModelAlias = plan.ModelId,
+                        RequirePreferredModelAlias = true,
+                    }, cancellationToken).ConfigureAwait(false);
+                    if (cpuPlan.IsRunnable() && cpuPlan.ExecutionProvider == ExecutionProviderKind.Cpu)
+                    {
+                        ExecutionProviderSmokeTestResult cpuSmoke = await SmokeAsync(
+                            cpuPlan, ExecutionProviderKind.Cpu, cancellationToken).ConfigureAwait(false);
+                        smoke = cpuSmoke with { Detail = $"Core ML warmup failed ({smoke.Detail}). CPU warmup: {cpuSmoke.Detail}" };
+                        warmedPlan = cpuPlan;
+                        warmedProvider = ExecutionProviderKind.Cpu;
+                    }
+                }
+                else if (!smoke.Passed && !smoke.NotAttempted && !IsGenAiRouted(plan))
                 {
                     // The file-only plan above never ran the planner's authoritative
                     // smoke, so its provider fallback (e.g. DirectML -> CPU) never had
@@ -295,7 +315,8 @@ public sealed class RuntimeStageWarmupCoordinator(
                 hardwareProfile.NvidiaGpuArchitecture,
                 hardwareProfile.GpuDriverVersion,
                 tensorRtRtxIdentity,
-                hardwareProfile.OrtRuntimeVersion));
+                hardwareProfile.OrtRuntimeVersion,
+                BackendVersion: SmokeVerdictPolicy.CoreMlRuntimeIdentity(provider, plan.RequirePreferredExecutionProvider)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

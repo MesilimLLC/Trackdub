@@ -84,7 +84,8 @@ public sealed class PipelineReadinessService(
         bool RequirePreferredProvider,
         string? PreferredVariantAlias,
         string? PreferredModelTier,
-        RuntimeModelSelectionIntent SelectionIntent);
+        RuntimeModelSelectionIntent SelectionIntent,
+        string? CoreMlRuntime);
 
     private readonly ConcurrentDictionary<ReadinessCacheKey, StageReadiness> _cache = new();
 
@@ -253,7 +254,10 @@ public sealed class PipelineReadinessService(
             planningRequest.PreferredExecutionProvider,
             planningRequest.RequirePreferredExecutionProvider,
             planningRequest.PreferredModelVariantAlias,
-            preferredModelTier, selections.GetSelectionIntent(stage));
+            preferredModelTier, selections.GetSelectionIntent(stage),
+            OperatingSystem.IsMacOS()
+                ? SmokeVerdictPolicy.CoreMlRuntimeIdentity(ExecutionProviderKind.CoreMl, planningRequest.RequirePreferredExecutionProvider)
+                : null);
 
         if (IsCloudAlias(stage, modelAlias))
         {
@@ -273,7 +277,8 @@ public sealed class PipelineReadinessService(
             _cache[cacheKey] = readiness;
         }
 
-        if (stage == RuntimeStage.Tts && !string.IsNullOrWhiteSpace(targetLanguageCode) && modelRegistry is not null)
+        if (stage == RuntimeStage.Tts && !readiness.Status.IsBlocking()
+            && !string.IsNullOrWhiteSpace(targetLanguageCode) && modelRegistry is not null)
         {
             string target = TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCode(targetLanguageCode);
             var model = modelRegistry.Entries.FirstOrDefault(entry =>
@@ -528,7 +533,9 @@ public sealed class PipelineReadinessService(
         {
             RuntimePlanFallbackCode.CommercialSafeExcluded =>
                 new StageReadiness(stageName, ReadinessState.CommercialBlocked,
-                    "Model is non-commercial only; switch to a commercial-safe model",
+                    plan.BackendId == RuntimeBackendIds.AppleNative && plan.Fallback?.Detail is { } nativeDetail
+                        ? nativeDetail
+                        : "Model is non-commercial only; switch to a commercial-safe model",
                     plan.ModelId, plan.ModelAlias, null),
 
             RuntimePlanFallbackCode.ModelIntegrityMismatch =>

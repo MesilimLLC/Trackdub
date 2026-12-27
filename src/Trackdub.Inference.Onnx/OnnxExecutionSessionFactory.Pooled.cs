@@ -102,6 +102,7 @@ internal static partial class OnnxExecutionSessionFactory
 
         string optionsFingerprint =
             $"{BuildSessionOptionsFingerprintForTuning(optionsSelection.SelectedProvider, devicePolicy, request.AdditionalTrtOptions, tuning: optionsSelection.Tuning)}|trt-init-fallback:{request.AllowTrtInitFallback}" +
+            (optionsSelection.SelectedProvider == ExecutionProviderKind.CoreMl ? $"|coreml-strict:{optionsSelection.CpuFallbackDisabled}" : "") +
             $"|hardware-device:{request.PlannedDeviceKind?.ToString() ?? "unknown"}:{request.HardwareVendorId?.ToString("X4", CultureInfo.InvariantCulture) ?? "unknown"}:{request.HardwareDeviceId?.ToString("X4", CultureInfo.InvariantCulture) ?? "unknown"}:{request.HardwareBindingKey ?? "unknown"}";
         SessionPoolKey key;
         try
@@ -660,6 +661,28 @@ internal static partial class OnnxExecutionSessionFactory
             OptionsEncoderModelPath = paths.Encoder,
             OptionsDecoderModelPath = paths.Decoder,
         }).ConfigureAwait(false);
+
+        if (provider == ExecutionProviderKind.CoreMl && pair.SelectedProvider == ExecutionProviderKind.Cpu &&
+            !request.RequirePreferredExecutionProvider)
+        {
+            string? fallbackDetail = pair.BootstrapDetail;
+            pair.Bundle.Dispose();
+            pair = await AcquirePooledDualPairAsync(new PooledDualCreate
+            {
+                Request = request with { Provider = ExecutionProviderKind.Cpu },
+                Provider = ExecutionProviderKind.Cpu,
+                EncoderModelPath = paths.Encoder,
+                DecoderModelPath = paths.Decoder,
+                OptionsEncoderModelPath = paths.Encoder,
+                OptionsDecoderModelPath = paths.Decoder,
+            }).ConfigureAwait(false);
+            pair = pair with
+            {
+                RequestedProviderLabel = ProviderNames.FormatProviderLabel(ExecutionProviderKind.CoreMl),
+                BootstrapDetail = MergeFallbackReasons(
+                    fallbackDetail, "Using CPU for both OPUS graphs because Core ML placement was not reported for both."),
+            };
+        }
 
         return new OpusSessionLease(
             pair.EncoderLease.Session, pair.DecoderLease.Session,

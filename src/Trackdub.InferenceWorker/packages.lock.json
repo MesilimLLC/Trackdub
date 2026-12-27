@@ -136,6 +136,54 @@
         "contentHash": "uPSmX+cg54OfWRVcMgadiGC7UaZ4GE06YraiR0AFKbwafCq95qCJq+apW7BU2cgN3CDp4jJhKNCStTukRSeX9Q=="
       }
     },
+    "net11.0-windows10.0.19041/osx-arm64": {
+      "Microsoft.ML.OnnxRuntime.Gpu.Windows": {
+        "type": "Direct",
+        "requested": "[1.32.0, )",
+        "resolved": "1.32.0",
+        "contentHash": "UBlnHKb6QebhsL6EqQ59OteK09Vfsnw2RuyGHtZt+bmtE05By/ZG26MsQFMOSwjSiNez9U+qO3TPn+Sz00JhAA==",
+        "dependencies": {
+          "Microsoft.ML.OnnxRuntime.Managed": "1.32.0"
+        }
+      },
+      "Microsoft.ML.OnnxRuntimeGenAI.Cuda": {
+        "type": "Direct",
+        "requested": "[0.20.0, )",
+        "resolved": "0.20.0",
+        "contentHash": "9547Fe5cJ5rRT93TdHgPRZ0D6VGDDx2kwQzuWqd4oLqF856PpvowWdBJnNrUxYbRvgWtI3Bt/Jy+goFA/0sWxw==",
+        "dependencies": {
+          "Microsoft.ML.OnnxRuntime.Gpu": "1.32.0",
+          "Microsoft.ML.OnnxRuntimeGenAI.Managed": "0.20.0"
+        }
+      },
+      "Microsoft.ML.OnnxRuntimeGenAI.WinML": {
+        "type": "Direct",
+        "requested": "[0.20.0, )",
+        "resolved": "0.20.0",
+        "contentHash": "SEfYY78ckIf5dDkYjeGwdm1tom34g6/XFoIVRcNevqVNUro42OEgyV/y8earMxcWdYJmgaQ6WKRAZUIYJYOr6g==",
+        "dependencies": {
+          "Microsoft.ML.OnnxRuntimeGenAI.Managed": "0.20.0",
+          "Microsoft.Windows.AI.MachineLearning": "2.1.1"
+        }
+      },
+      "Microsoft.Windows.AI.MachineLearning": {
+        "type": "Direct",
+        "requested": "[2.6.93, )",
+        "resolved": "2.6.93",
+        "contentHash": "XpDG/zboTM4eLA0qgbrSMD8oDrsmH61NncqyE7vLAyHv4LnBlkB9Hx1yZ/qPxU5WWzKfAgRa6dAE/fsg7GcP7w==",
+        "dependencies": {
+          "System.Numerics.Tensors": "9.0.0"
+        }
+      },
+      "Microsoft.ML.OnnxRuntime.Gpu.Linux": {
+        "type": "Transitive",
+        "resolved": "1.32.0",
+        "contentHash": "aaehsAak4GLDAZ8qhoHq7YYqYbk7Qd6o0H98ly3/e2eTak96tA+rfKXNyuxpmOWA7vXbrihmOKgWMv6FizdA9w==",
+        "dependencies": {
+          "Microsoft.ML.OnnxRuntime.Managed": "1.32.0"
+        }
+      }
+    },
     "net11.0-windows10.0.19041/win-arm64": {
       "Microsoft.ML.OnnxRuntime.Gpu.Windows": {
         "type": "Direct",

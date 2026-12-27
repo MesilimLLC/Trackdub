@@ -209,6 +209,7 @@ public sealed class RuntimeModelSetupWorkflowTests
             cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.False(result.IsReady);
+        Assert.Equal(failedDownloadStatus, result.BlockedModel);
         Assert.Equal(1, bootstrap.DownloadCount);
         Assert.Collection(
             prompts,

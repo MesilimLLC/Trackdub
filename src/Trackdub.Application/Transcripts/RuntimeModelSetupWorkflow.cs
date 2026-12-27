@@ -19,7 +19,22 @@ public sealed record RuntimeModelSetupPrompt(
 
 public sealed record RuntimeModelSetupResult(
     bool IsReady,
-    IReadOnlyList<RuntimeStage> SkippedStages);
+    IReadOnlyList<RuntimeStage> SkippedStages)
+{
+    public RequiredRuntimeModelStatus? BlockedModel { get; init; }
+
+    internal string? DescribeBlockedModel()
+    {
+        if (BlockedModel is not { } model)
+        {
+            return null;
+        }
+
+        return string.IsNullOrWhiteSpace(model.FailureReason)
+            ? $"{model.StageDisplayName} model '{model.ModelId}' is unavailable. {model.HelpText}"
+            : $"{model.StageDisplayName} setup failed. {model.FailureReason}";
+    }
+}
 
 public sealed record RuntimeModelSetupCallbacks(
     Func<RuntimeModelSetupPrompt, Task<RuntimeModelSetupDecision>> ResolveDecisionAsync,
@@ -65,7 +80,7 @@ public static class RuntimeModelSetupWorkflow
 
                 if (decision is RuntimeModelSetupDecision.Cancel)
                 {
-                    return new RuntimeModelSetupResult(IsReady: false, skippedStages);
+                    return new RuntimeModelSetupResult(IsReady: false, skippedStages) { BlockedModel = status };
                 }
 
                 RequiredRuntimeModelStatus? attemptedStatus = null;
@@ -126,7 +141,7 @@ public static class RuntimeModelSetupWorkflow
 
                 if (decision is RuntimeModelSetupDecision.Cancel)
                 {
-                    return new RuntimeModelSetupResult(IsReady: false, skippedStages);
+                    return new RuntimeModelSetupResult(IsReady: false, skippedStages) { BlockedModel = status };
                 }
 
                 RequiredRuntimeModelStatus? attemptedStatus = null;
