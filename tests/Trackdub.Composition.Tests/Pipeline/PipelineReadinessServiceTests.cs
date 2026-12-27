@@ -17,6 +17,32 @@ namespace Trackdub.Composition.Tests.Pipeline;
 
 public sealed class PipelineReadinessServiceTests
 {
+    [Fact]
+    public async Task RequiredProviderIncompatibleWithTts_PreservesPlannerFailure()
+    {
+        const string reason = "CoreMl is not allowed for kokoro in stage Tts.";
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = request => new StageRuntimePlan
+            {
+                Stage = request.Stage,
+                Status = StageRuntimePlanStatus.Blocked,
+                Fallback = new RuntimePlanFallback(RuntimePlanFallbackCode.ProviderUnavailable, reason),
+            },
+        };
+        var service = new PipelineReadinessService(planner, new NullCloudApiKeyProvider(), new FakeConsentService());
+        var selections = new RuntimeModelSelections(AsrModelOverride.Auto, false,
+            new Dictionary<string, ExecutionProviderKind> { [StageNames.Tts] = ExecutionProviderKind.CoreMl },
+            TtsModelAlias: "kokoro-onnx", RequirePreferredExecutionProviders: true);
+
+        var result = await service.EvaluateAsync([RuntimeStage.Tts], selections, state: null, targetLanguageCode: "es");
+
+        StageReadiness stage = Assert.Single(result.Stages);
+        Assert.Equal(ReadinessState.ProviderMissing, stage.Status);
+        Assert.Equal(reason, stage.Detail);
+        Assert.Null(stage.ResolveAction);
+    }
+
     [Theory]
     [InlineData("en", false)]
     [InlineData("uk", true)]

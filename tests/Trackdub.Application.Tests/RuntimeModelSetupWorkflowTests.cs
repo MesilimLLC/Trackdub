@@ -8,6 +8,28 @@ namespace Trackdub.Application.Tests;
 public sealed class RuntimeModelSetupWorkflowTests
 {
     [Fact]
+    public async Task HeadlessUnavailableModel_SurfacesProviderFailureWithoutCancelling()
+    {
+        const string reason = "CoreMl is not allowed for kokoro in stage Tts.";
+        var status = CreateStatus(RuntimeStage.Tts, isAvailable: false, canAutoDownload: false)
+            with { FailureReason = reason };
+        var bootstrap = new FakeRuntimeModelBootstrapService(status);
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        RuntimeModelSetupResult result = await RuntimeModelSetupWorkflow.EnsureModelsAvailableAsync(
+            new RuntimeModelWorkflow(bootstrap),
+            [new RuntimeModelRequest(RuntimeStage.Tts)],
+            HeadlessRuntimeModelSetup.CreateCallbacks(cancellationToken, statusWriter: TextWriter.Null),
+            cancellationToken: cancellationToken);
+
+        Assert.False(result.IsReady);
+        Assert.Equal(status, result.BlockedModel);
+        Assert.Null(result.CancelledModel);
+        Assert.Equal(reason, result.BlockedModel?.FailureReason);
+        Assert.Equal(0, bootstrap.DownloadCount);
+    }
+
+    [Fact]
     public async Task EnsureModelsAvailableAsync_downloads_missing_model_and_returns_ready()
     {
         var request = new RuntimeModelRequest(RuntimeStage.Asr);

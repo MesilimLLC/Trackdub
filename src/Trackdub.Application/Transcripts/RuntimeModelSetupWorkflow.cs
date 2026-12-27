@@ -8,7 +8,8 @@ public enum RuntimeModelSetupDecision
     Cancel,
     Download,
     Import,
-    SkipOptionalStage
+    SkipOptionalStage,
+    Unavailable
 }
 
 public sealed record RuntimeModelSetupPrompt(
@@ -21,7 +22,7 @@ public sealed record RuntimeModelSetupResult(
     bool IsReady,
     IReadOnlyList<RuntimeStage> SkippedStages)
 {
-    /// <summary>The model whose download or import was attempted and failed; set only for real failures.</summary>
+    /// <summary>The model whose setup failed or could not proceed without user interaction.</summary>
     public RequiredRuntimeModelStatus? BlockedModel { get; init; }
 
     /// <summary>The model the user declined to provision (no download or import failed).</summary>
@@ -90,6 +91,11 @@ public static class RuntimeModelSetupWorkflow
                     return CreateCancelledResult(skippedStages, status, attemptFailed);
                 }
 
+                if (decision is RuntimeModelSetupDecision.Unavailable)
+                {
+                    return new RuntimeModelSetupResult(IsReady: false, skippedStages) { BlockedModel = status };
+                }
+
                 RequiredRuntimeModelStatus? attemptedStatus = null;
                 bool resolved = false;
                 if (decision is RuntimeModelSetupDecision.Download && status.CanAutoDownload)
@@ -152,6 +158,11 @@ public static class RuntimeModelSetupWorkflow
                 if (decision is RuntimeModelSetupDecision.Cancel)
                 {
                     return CreateCancelledResult(skippedStages, status, attemptFailed);
+                }
+
+                if (decision is RuntimeModelSetupDecision.Unavailable)
+                {
+                    return new RuntimeModelSetupResult(IsReady: false, skippedStages) { BlockedModel = status };
                 }
 
                 RequiredRuntimeModelStatus? attemptedStatus = null;
