@@ -255,7 +255,7 @@ Each entry should include:
 
 ## Bundled inference models (ONNX)
 
-### Qwen3 8B CUDA INT4 translation
+### Qwen3 8B and 14B CUDA INT4 translation
 
 - model ID: `Qwen/Qwen3-8B`
 - source: <https://huggingface.co/onnx-community/Qwen3-8B-ONNX>, revision `eab7c5b1ac4637f6745e5e1d21ffa0bec4228186`
@@ -264,6 +264,8 @@ Each entry should include:
 
 
 Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`. Each `model_id` below is listed when `requires_attribution=true`.
+
+- The `Qwen/Qwen3-14B` CUDA INT4 export is sourced from <https://huggingface.co/onnx-community/Qwen3-14B-ONNX> revision `8a58d280ce227fe9bcbcff80704f957dd6cb70f0`, with the same Apache-2.0 license file pinned and all nine artifacts SHA-256 verified.
 
 ### cgus/diar_streaming_sortformer_4spk-v2.1-onnx (sortformer diarization)
 
