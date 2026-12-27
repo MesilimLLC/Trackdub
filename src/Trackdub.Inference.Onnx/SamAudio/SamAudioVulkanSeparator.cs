@@ -44,7 +44,7 @@ internal sealed class SamAudioVulkanSeparator(ISamAudioCppRuntime runtime) : ISa
         progress?.Report(new StemSeparationProgress(0, total, 0d, 1d));
 
         using ISamAudioCppSession session = await runtime
-            .OpenAsync(modelPath, request.Plan.DeviceIndex, cancellationToken)
+            .OpenAsync(modelPath, request.Plan.DeviceIndex, request.Plan.StrictAdmission, cancellationToken)
             .ConfigureAwait(false);
         SamAudioCrossfade[] speech = [.. channels.Select(_ => new SamAudioCrossfade(layout))];
         SamAudioCrossfade[] bed = [.. channels.Select(_ => new SamAudioCrossfade(layout))];

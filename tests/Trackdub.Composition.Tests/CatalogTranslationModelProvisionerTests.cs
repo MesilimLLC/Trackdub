@@ -4,6 +4,7 @@ using Trackdub.Contracts.Translation;
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Settings;
 using Trackdub.Inference.Runtime.ModelManifest;
+using Trackdub.Inference.Runtime.Planning;
 using Trackdub.TestDoubles;
 
 namespace Trackdub.Composition.Tests;
@@ -272,5 +273,74 @@ public sealed class CatalogTranslationModelProvisionerTests
         Assert.True(catalog.RefreshCalls >= 1);
         Assert.Equal("hf:onnx-community/opus-mt-aa-bb", alias);
         Assert.Equal("onnx-community/opus-mt-aa-bb", downloader.Selected);
+    }
+
+    [Fact]
+    public async Task StrictVramModel_downloads_when_deviceEnumerator_has_qualifying_gpu_and_profile_devices_unset()
+    {
+        // Regression test for Devin UO6q: MachineHardwareProfileProvider leaves Devices unset.
+        // The provisioner must use IDeviceEnumerator, not the profile device list.
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = false, AutoDownloadTranslationModels = true }, CancellationToken.None);
+        var downloader = new Downloader();
+        var hardwareProvider = new FakeHardwareProfileProviderUnsetDevices();
+        var deviceEnumerator = new FakeDeviceEnumerator(
+        [
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, "NVIDIA RTX 4090", "NVIDIA", 24_576, 0, [ExecutionProviderKind.Cuda]),
+        ]);
+        var service = new CatalogTranslationModelProvisioner(
+            new Catalog(), registry!, settings, downloader, new TrackdubStoragePaths(Path.GetTempPath()),
+            hardwareProfileProvider: hardwareProvider,
+            deviceEnumerator: deviceEnumerator);
+
+        string? alias = await service.EnsureAsync("en", "es", "Qwen/Qwen3-8B", CancellationToken.None,
+            preferredModelVariantAlias: "cuda-int4");
+
+        // Download should proceed because the enumerated GPU qualifies (24576 >= 15800).
+        Assert.Equal("Qwen/Qwen3-8B", downloader.Selected);
+    }
+
+    [Fact]
+    public async Task StrictVramModel_download_blocked_when_deviceEnumerator_has_undersized_gpu_and_profile_devices_unset()
+    {
+        // Regression test for Devin UO6q: an undersized enumerated GPU must block the download
+        // even when the profile device list is unset.
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = false, AutoDownloadTranslationModels = true }, CancellationToken.None);
+        var downloader = new Downloader();
+        var hardwareProvider = new FakeHardwareProfileProviderUnsetDevices();
+        var deviceEnumerator = new FakeDeviceEnumerator(
+        [
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, "NVIDIA RTX 3060", "NVIDIA", 12_288, 0, [ExecutionProviderKind.Cuda]),
+        ]);
+        var service = new CatalogTranslationModelProvisioner(
+            new Catalog(), registry!, settings, downloader, new TrackdubStoragePaths(Path.GetTempPath()),
+            hardwareProfileProvider: hardwareProvider,
+            deviceEnumerator: deviceEnumerator);
+
+        string? alias = await service.EnsureAsync("en", "es", "Qwen/Qwen3-8B", CancellationToken.None,
+            preferredModelVariantAlias: "cuda-int4");
+
+        // Download should be blocked because the enumerated GPU does not qualify (12288 < 15800).
+        Assert.Null(downloader.Selected);
+        Assert.Equal("Qwen/Qwen3-8B", alias);
+    }
+
+    private sealed class FakeHardwareProfileProviderUnsetDevices : IHardwareProfileProvider
+    {
+        public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "Test GPU",
+                Devices: null, TotalRamMb: 32_768, DedicatedVramMb: 24_576));
+    }
+
+    private sealed class FakeDeviceEnumerator(IReadOnlyList<DeviceEntry> devices) : IDeviceEnumerator
+    {
+        public Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(devices);
+
+        public Task<IReadOnlyList<DeviceEntry>> ReEnumerateAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(devices);
     }
 }

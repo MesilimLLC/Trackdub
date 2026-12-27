@@ -491,6 +491,7 @@ internal sealed class RuntimePlanFactory
             Stage = stage,
             Status = status,
             ModelId = candidate.Entry.ModelId,
+            StrictAdmission = candidate.Entry.StrictMinVram,
             ModelAlias = ResolvePrimaryAlias(candidate.Entry),
             EngineFamily = candidate.Entry.EngineFamily,
             ModelTier = candidate.Entry.Tier,

@@ -30,17 +30,32 @@ public sealed partial class CatalogTranslationModelProvisioner
 
         // Strict VRAM models must not be downloaded before the hardware is known to qualify.
         // Without this check, an undersized GPU leaves a multi-gigabyte bundle installed but unusable.
-        if (selection.Entry.StrictMinVram && hardwareProfileProvider is not null)
+        // Use IDeviceEnumerator when available (the planner's device source); fall back to the
+        // hardware profile's device list. An unset profile device list must not mean zero GPUs.
+        if (selection.Entry.StrictMinVram)
         {
-            HardwareProfile profile = await hardwareProfileProvider.GetCurrentAsync(cancellationToken).ConfigureAwait(false);
-            bool hasQualifyingGpu = profile.Devices?.Any(device =>
-                device.Kind == DeviceKind.DiscreteGpu &&
-                device.DedicatedVramMb >= selection.Entry.MinVramMb) == true;
-            if (!hasQualifyingGpu)
+            IReadOnlyList<DeviceEntry>? devices = null;
+            if (deviceEnumerator is not null)
             {
-                request.PreparationProgress?.Report(
-                    $"Model '{selection.Entry.ModelId}' requires at least {selection.Entry.MinVramMb} MiB of dedicated GPU VRAM, but no qualifying GPU was detected. Skipping download.");
-                return request.PreferredModelAlias;
+                devices = await deviceEnumerator.GetDevicesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            else if (hardwareProfileProvider is not null)
+            {
+                HardwareProfile profile = await hardwareProfileProvider.GetCurrentAsync(cancellationToken).ConfigureAwait(false);
+                devices = profile.Devices;
+            }
+
+            if (devices is not null)
+            {
+                bool hasQualifyingGpu = devices.Any(device =>
+                    device.Kind == DeviceKind.DiscreteGpu &&
+                    device.DedicatedVramMb >= selection.Entry.MinVramMb);
+                if (!hasQualifyingGpu)
+                {
+                    request.PreparationProgress?.Report(
+                        $"Model '{selection.Entry.ModelId}' requires at least {selection.Entry.MinVramMb} MiB of dedicated GPU VRAM, but no qualifying GPU was detected. Skipping download.");
+                    return request.PreferredModelAlias;
+                }
             }
         }
 

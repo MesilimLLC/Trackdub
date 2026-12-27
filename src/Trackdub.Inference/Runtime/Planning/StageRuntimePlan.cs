@@ -11,6 +11,9 @@ public sealed record StageRuntimePlan
 
     public string? ModelId { get; init; }
 
+    /// <summary>True when the model entry has a strict minimum VRAM requirement (strict_min_vram).</summary>
+    public bool StrictAdmission { get; init; }
+
     public string? ModelAlias { get; init; }
 
     public string? EngineFamily { get; init; }

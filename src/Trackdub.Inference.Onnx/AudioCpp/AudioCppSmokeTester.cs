@@ -37,7 +37,7 @@ public sealed class AudioCppSmokeTester : IExecutionProviderSmokeTester
         try
         {
             using ISamAudioCppSession session = await runtime
-                .OpenAsync(request.EntryPath, request.DeviceIndex, cancellationToken)
+                .OpenAsync(request.EntryPath, request.DeviceIndex, strictAdmission: false, cancellationToken)
                 .ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             float[] clip = ProbeClip();
