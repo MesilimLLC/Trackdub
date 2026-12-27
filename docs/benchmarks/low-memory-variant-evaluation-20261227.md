@@ -105,3 +105,47 @@ The exact 33-file pinned [CustomVoice source export](https://huggingface.co/tony
 Each private run used identical inline English text ("The train leaves at noon.") and preset voice `ryan`, explicit CPU, isolated cache and a 600-second limit with 15-second grace. All three timed out and the native execution watchdog killed the process. Actual provider is unverified and runtime, memory, synthesis quality, and duration metrics are null. The baseline also failed, so this is not evidence that the quantization itself is incompatible. The graph sizes are logical file sums; identical external weights may be deduplicated in a content-addressed store.
 
 The derived TTS bundles stay local (not in the production manifest or Azure) pending an actual successful synthesis on a supported provider, reproducible latency and memory measurements, and output intelligibility/voice-quality checks. The exact converted artifacts and failed raw reports are retained for that follow-up.
+
+
+## Internal OPUS English-to-Italian and English-to-Portuguese derivations
+
+The pinned existing FP32 OPUS exports had no upstream INT8 or Q4 artifacts to reuse.
+The exact pinned source files were hash-verified and independently copied; both
+encoder and merged decoder graphs were converted with the same ORT 1.30.0
+quantizer (ONNX 1.21.0), including recursive inspection of decoder branches.
+Each preserves its original full input/output contract and passes ONNX checker.
+INT4 uses signed constant-MatMul weights, 128-element blocks and accuracy 4
+(36 encoder and 108 decoder MatMulNBits). INT8 uses dynamic per-channel QInt8,
+constant B only, subgraphs enabled (36 encoder and 108 decoder MatMulInteger).
+Tokenizers and configuration are unchanged.
+
+- Italian: [immutable ONNX source](https://huggingface.co/onnx-community/opus-mt-en-it/tree/efcd4d12e64c03d18780e9dbd185965ab38933bc).
+- Portuguese: [immutable multilingual ONNX source](https://huggingface.co/onnx-community/opus-mt-en-ROMANCE/tree/90724f05814ec3708f3838f64b055cec4815690d).
+
+All six real CPU-to-CPU smoke runs report Pass for execution, not quality.
+The input was identical ("The train leaves at noon.") with a fixed reference
+for each language; no warm samples or p95 were collected.
+
+| Language | Precision | Encoder + decoder bytes | Cold ms | Peak RSS MiB | chrF |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Italian | FP32 | 507,494,252 | 7,591.7 | 1,410.2 | 100.00 |
+| Italian | INT8 | 375,880,204 | 24,416.2 | 1,394.9 | 0.00 |
+| Italian | INT4 | 354,754,247 | 5,227.3 | 1,167.4 | 100.00 |
+| Portuguese | FP32 | 445,854,852 | 6,169.4 | 1,220.8 | 53.91 |
+| Portuguese | INT8 | 314,240,804 | 5,239.6 | 1,017.6 | null |
+| Portuguese | INT4 | 293,114,847 | 5,374.3 | 984.4 | 53.91 |
+
+INT4 matches the FP32 reference score on both single-sentence probes and
+reduces graph bytes by 30% and 34%, respectively. INT8 is not qualified:
+Italian score fell to zero and Portuguese quality was not measured. This is
+not evidence of corpus-level parity or warm throughput. INT8 is retained
+locally as negative evidence. The two INT4 variants are internal evaluation
+candidates only, pending a secure distribution route, license reconciliation,
+and broader multilingual quality evidence.
+
+License metadata discrepancy: the existing Trackdub catalog identifies
+CC-BY-4.0 for these exports; the exact onnx-community revisions have no license
+field or model cards, while the corresponding original Helsinki-NLP cards
+explicitly list Apache-2.0. Preserve both license texts and the original
+attribution and do not assert a confirmed license for public redistribution
+of the derived ONNX binaries until reconciled.
