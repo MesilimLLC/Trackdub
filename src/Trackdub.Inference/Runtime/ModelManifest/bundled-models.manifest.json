@@ -5210,7 +5210,9 @@
       "requires_attribution": false,
       "requires_user_consent": false,
       "voice_cloning": false,
-      "aliases": [],
+      "aliases": [
+        "qwen3-forced-aligner-0.6b-fp32-onnx"
+      ],
       "expected_runtime": "onnxruntime-cpu",
       "source_url": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX",
       "revision": "261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c",
