@@ -618,8 +618,6 @@ public sealed class PipelineReadinessService(
     private static bool IsSeparationSkipped(RuntimeModelSelections selections) =>
         // Treat null/empty separation alias with Auto override as user-opted-out.
         // The explicit skip is signaled by SeparationModelOverride.Auto with no alias.
-
-
         selections.SeparationModelOverride == SeparationModelOverride.Auto
         && string.IsNullOrWhiteSpace(selections.SeparationModelAlias);
 
@@ -656,8 +654,6 @@ public sealed class PipelineReadinessService(
 
     private static bool HasVoiceCloneRequest(TranscriptProjectState? state) =>
         // Voice-clone consent only required when at least one voice assignment has a reference clip.
-
-
         state?.VoiceAssignments.Any(v => v.ReferenceClipArtifactId is not null) == true;
 
     private static string StageNameFor(RuntimeStage stage) =>

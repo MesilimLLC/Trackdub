@@ -1,12 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Transcripts;
-using Trackdub.Composition;
-using Trackdub.Composition.Pipeline;
 using Trackdub.Contracts;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
+using Trackdub.Composition;
+using Trackdub.Composition.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Runtime.Planning;

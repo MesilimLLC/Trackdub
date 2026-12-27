@@ -320,7 +320,7 @@
       "hasExplicitProviderPreference": true,
       "requirePreferredExecutionProvider": true,
       "modelIntegrityStatus": "Unknown",
-      "fallbackCode": "ProviderUnavailable",
+      "fallbackCode": "NoCompatibleVariant",
       "warningCodes": []
     },
     {

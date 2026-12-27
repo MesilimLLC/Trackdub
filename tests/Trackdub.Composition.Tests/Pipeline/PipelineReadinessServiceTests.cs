@@ -9,8 +9,8 @@ using Trackdub.Domain.Media;
 using Trackdub.Domain.Projects;
 using Trackdub.Domain.StageRuns;
 using Trackdub.Domain.Tts;
-using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.TestDoubles;
 
 namespace Trackdub.Composition.Tests.Pipeline;

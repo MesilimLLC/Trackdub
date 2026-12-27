@@ -1,6 +1,6 @@
-using Trackdub.Application.Transcripts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
+using Trackdub.Application.Transcripts;
 using Trackdub.Domain;
 
 namespace Trackdub.Application.Tests;
