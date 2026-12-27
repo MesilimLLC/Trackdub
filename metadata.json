@@ -1,0 +1,42 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAVMM6E9YGKTHNMACGPP6KFT",
+  "strategy": "manual-commit",
+  "branch": "feat/shared-backend-contributor",
+  "checkpoints_count": 6,
+  "files_touched": [
+    "src/Trackdub.Composition/CompositionRoot.Inference.cs",
+    "src/Trackdub.Inference.Apple/AppleNativeRuntimePlanner.cs",
+    "tests/Trackdub.Inference.Apple.Tests/SpeechAnalyzerEngineTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 994726,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 103577331,
+    "output_tokens": 138527,
+    "api_call_count": 533
+  },
+  "redaction": {
+    "replacements": 8465,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 108,
+      "credentialed_uri": 0,
+      "entropy": 8560,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
