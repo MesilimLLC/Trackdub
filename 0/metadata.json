@@ -1,0 +1,54 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MATKCH9FA7TD7VY5VK0PMCTS",
+  "session_id": "8cf337d4-47fd-47ed-b380-50d2e843406b",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-27T01:56:02.9311658Z",
+  "branch": "fix/trtrtx-layernorm-nemotron-cosyvoice",
+  "checkpoints_count": 3,
+  "save_step_count": 1,
+  "files_touched": [
+    "onnxruntime_profile__2026-12-25_16-14-16_413.json",
+    "onnxruntime_profile__2026-12-25_16-14-43_771.json",
+    "onnxruntime_profile__2026-12-25_16-14-43_909.json",
+    "onnxruntime_profile__2026-12-25_16-14-43_953.json",
+    "onnxruntime_profile__2026-12-25_16-15-47_258.json"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "14bcfd2352e5",
+  "checkpoint_transcript_start": 781,
+  "transcript_lines_at_start": 781,
+  "compact_transcript_start": 51,
+  "token_usage": {
+    "input_tokens": 14,
+    "cache_creation_tokens": 13493,
+    "cache_read_tokens": 2574132,
+    "output_tokens": 4718,
+    "api_call_count": 7
+  },
+  "session_token_usage": {
+    "input_tokens": 102,
+    "cache_creation_tokens": 378298,
+    "cache_read_tokens": 14784425,
+    "output_tokens": 50185,
+    "api_call_count": 48
+  },
+  "redaction": {
+    "replacements": 29,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 4,
+      "credentialed_uri": 0,
+      "entropy": 75,
+      "key_context": 4,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  }
+}
