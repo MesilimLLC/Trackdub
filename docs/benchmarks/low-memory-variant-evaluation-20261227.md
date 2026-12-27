@@ -82,7 +82,7 @@ Both real GenAI routes pass CPU-to-CPU with WER/CER zero and no fallback.
 
 | Precision | Graph + weights bytes | Cold ms | Warm median ms | Peak RSS MiB | WER/CER |
 | --- | ---: | ---: | ---: | ---: | --- |
-| FP32 | 3,268,584,284 | 43,809.0 | 7,017.9 | 3,697.0 | 0/0 |
+| FP32 | 3,268,584,436 | 43,809.0 | 7,017.9 | 3,697.0 | 0/0 |
 | INT4 | 901,951,279 | 20,534.3 | 8,188.6 | 1,662.7 | 0/0 |
 
 INT4 reduces the graph+weights footprint about 72% and peak process RSS about
@@ -90,3 +90,18 @@ INT4 reduces the graph+weights footprint about 72% and peak process RSS about
 candidate rather than a general speed upgrade. One short English clip is not
 a multilingual quality qualification. The quantized graphs remain private
 eval artifacts until authenticated distribution and broader testing.
+
+
+## Internal Qwen3-TTS 0.6B CustomVoice quantization (unqualified)
+
+The exact 33-file pinned [CustomVoice source export](https://huggingface.co/tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX/tree/747ac4c3f6c6a317e83f6303148f28585a8bcadf) was copied and SHA-256 verified. Only the talker prefill and decode constant MatMul weights were quantized, preserving the original code predictor, vocoder, embeddings and tokenizer files. Each quantized talker graph passes ONNX checker and preserves the complete serialized input/output contract. INT8 contains 197 MatMulInteger nodes per talker; INT4 contains 197 MatMulNBits nodes per talker (signed, block size 128, accuracy level 4). ONNX 1.21.0 and ORT quantizer 1.30.0.
+
+| Precision | Talker graphs and data, bytes | Whole logical bundle, bytes | CPU smoke outcome |
+| --- | ---: | ---: | --- |
+| FP32 | 3,558,241,370 | 5,883,187,802 | Failed: watchdog timeout |
+| INT8 | 899,918,522 | 3,224,864,954 | Failed: watchdog timeout |
+| INT4 | 480,459,378 | 2,805,405,810 | Failed: watchdog timeout |
+
+Each private run used identical inline English text ("The train leaves at noon.") and preset voice `ryan`, explicit CPU, isolated cache and a 600-second limit with 15-second grace. All three timed out and the native execution watchdog killed the process. Actual provider is unverified and runtime, memory, synthesis quality, and duration metrics are null. The baseline also failed, so this is not evidence that the quantization itself is incompatible. The graph sizes are logical file sums; identical external weights may be deduplicated in a content-addressed store.
+
+The derived TTS bundles stay local (not in the production manifest or Azure) pending an actual successful synthesis on a supported provider, reproducible latency and memory measurements, and output intelligibility/voice-quality checks. The exact converted artifacts and failed raw reports are retained for that follow-up.
