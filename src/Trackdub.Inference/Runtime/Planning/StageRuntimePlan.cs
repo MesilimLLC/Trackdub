@@ -171,6 +171,9 @@ public sealed record ExecutionProviderSmokeTestRequest(
     /// <summary>Mirrors <see cref="StageRuntimePlan.DeviceIndex"/>. Only the Vulkan smoke test binds to it.</summary>
     public int? DeviceIndex { get; init; }
 
+    /// <summary>Mirrors <see cref="StageRuntimePlan.StrictAdmission"/>. The Vulkan smoke test uses it to enforce the same admission policy as production.</summary>
+    public bool StrictAdmission { get; init; }
+
     /// <summary>Windows DXGI token used only to validate the selected inventory index.</summary>
     [JsonIgnore]
     public long? AdapterLuid { get; init; }

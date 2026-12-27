@@ -304,6 +304,13 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
         {
             supportedProviders.Insert(0, ExecutionProviderKind.Migraphx);
         }
+        else if (desc.VendorId == 0x10DE)
+        {
+            // NVIDIA adapters support CUDA via the ONNX Runtime CUDA execution provider.
+            // Worker-backed discovery reports CUDA availability separately; the device
+            // entry must advertise it so strict CUDA-only models can be admitted.
+            supportedProviders.Insert(0, ExecutionProviderKind.Cuda);
+        }
 
         if (_openVinoAvailability.IsAvailable)
         {

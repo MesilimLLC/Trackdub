@@ -116,6 +116,14 @@ internal static class VulkanDevices
             return null;
         }
 
+        // For strict VRAM admission models, fail closed when the planned GPU is missing
+        // from the runtime device list. Honoring an override or falling back to any usable
+        // GPU would bypass the strict VRAM floor.
+        if (routing.StrictAdmission && routing.Planned is null)
+        {
+            return null;
+        }
+
         if (int.TryParse(deviceOverride, NumberStyles.None, CultureInfo.InvariantCulture, out int index) && usable.Contains(index))
         {
             // For strict VRAM admission models, an override that selects a different GPU than the

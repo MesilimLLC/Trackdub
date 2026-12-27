@@ -31,7 +31,7 @@ public sealed partial class CatalogTranslationModelProvisioner
         // Strict VRAM models must not be downloaded before the hardware is known to qualify.
         // Without this check, an undersized GPU leaves a multi-gigabyte bundle installed but unusable.
         // Use IDeviceEnumerator when available (the planner's device source); fall back to the
-        // hardware profile's device list. An unset profile device list must not mean zero GPUs.
+        // hardware profile's device list. Fail closed when no inventory is available.
         if (selection.Entry.StrictMinVram)
         {
             IReadOnlyList<DeviceEntry>? devices = null;
@@ -45,17 +45,37 @@ public sealed partial class CatalogTranslationModelProvisioner
                 devices = profile.Devices;
             }
 
-            if (devices is not null)
+            // Fail closed: if no device inventory is available, we cannot verify qualification.
+            // The planner treats the same absent inventory as empty and blocks the strict model.
+            if (devices is null)
             {
-                bool hasQualifyingGpu = devices.Any(device =>
-                    device.Kind == DeviceKind.DiscreteGpu &&
-                    device.DedicatedVramMb >= selection.Entry.MinVramMb);
-                if (!hasQualifyingGpu)
-                {
-                    request.PreparationProgress?.Report(
-                        $"Model '{selection.Entry.ModelId}' requires at least {selection.Entry.MinVramMb} MiB of dedicated GPU VRAM, but no qualifying GPU was detected. Skipping download.");
-                    return request.PreferredModelAlias;
-                }
+                request.PreparationProgress?.Report(
+                    $"Model '{selection.Entry.ModelId}' requires strict VRAM admission, but no device inventory is available. Skipping download.");
+                return request.PreferredModelAlias;
+            }
+
+            // Apply current-run exclusions: an excluded GPU must not qualify the download.
+            DeviceExclusionSet? exclusions = exclusionProvider?.CurrentExclusions;
+            IReadOnlyList<DeviceEntry> eligibleDevices = devices
+                .Where(device => exclusions?.IsExcluded(device.DeviceIndex) != true)
+                .ToArray();
+
+            // Determine the required provider from the variant selection. Strict models like
+            // Qwen3 8B/14B are CUDA-only; an AMD GPU with sufficient VRAM must not qualify.
+            string? requiredProvider = selection is { } sel
+                ? ResolveRequiredProvider(selection.Entry, new VariantSelection(request.PreferredModelVariantAlias, request.PreferredExecutionProvider))
+                : null;
+
+            bool hasQualifyingGpu = eligibleDevices.Any(device =>
+                device.Kind == DeviceKind.DiscreteGpu &&
+                device.DedicatedVramMb >= selection.Entry.MinVramMb &&
+                (requiredProvider is null || device.SupportedProviders.Any(p =>
+                    p.ToString().Equals(requiredProvider, StringComparison.OrdinalIgnoreCase))));
+            if (!hasQualifyingGpu)
+            {
+                request.PreparationProgress?.Report(
+                    $"Model '{selection.Entry.ModelId}' requires at least {selection.Entry.MinVramMb} MiB of dedicated GPU VRAM with a compatible provider, but no qualifying non-excluded GPU was detected. Skipping download.");
+                return request.PreferredModelAlias;
             }
         }
 

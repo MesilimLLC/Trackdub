@@ -40,4 +40,29 @@ public sealed partial class CatalogTranslationModelProvisioner
         string.IsNullOrWhiteSpace(selection.ExecutionProvider) ? null
         : selected.Variants.FirstOrDefault(variant =>
             variant.SupportedProviders?.Contains(selection.ExecutionProvider.Trim(), StringComparer.OrdinalIgnoreCase) == true)?.Alias;
+
+    /// <summary>
+    /// Determines the required execution provider for a variant selection. Returns null when
+    /// the selection does not pin a specific provider (automatic mode), in which case any
+    /// qualifying device should be considered.
+    /// </summary>
+    private static string? ResolveRequiredProvider(BundledModelManifestEntry selected, VariantSelection selection)
+    {
+        if (!string.IsNullOrWhiteSpace(selection.ExecutionProvider))
+        {
+            return selection.ExecutionProvider.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(selection.VariantAlias))
+        {
+            BundledModelManifestVariant? variant = selected.Variants.FirstOrDefault(v =>
+                v.Alias.Equals(selection.VariantAlias, StringComparison.OrdinalIgnoreCase));
+            if (variant?.SupportedProviders is { Count: 1 } providers)
+            {
+                return providers[0];
+            }
+        }
+
+        return null;
+    }
 }
