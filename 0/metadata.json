@@ -1,0 +1,44 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAVPB7RS7QJ7C6DCVN0KKXBG",
+  "session_id": "01a2b4bf-5b6f-72b0-8328-282673e09532",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-27T12:07:04.9778027Z",
+  "branch": "feat/high-memory-verified-variants",
+  "checkpoints_count": 6,
+  "save_step_count": 3,
+  "files_touched": [
+    "src/Trackdub.Composition/CompositionRoot.Inference.cs",
+    "src/Trackdub.Inference/Runtime/Planning/RuntimePlanFactory.cs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "28be56830b0d",
+  "checkpoint_transcript_start": 4774,
+  "transcript_lines_at_start": 4774,
+  "compact_transcript_start": 966,
+  "session_token_usage": {
+    "input_tokens": 1125071,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 110135562,
+    "output_tokens": 154732,
+    "api_call_count": 605
+  },
+  "redaction": {
+    "replacements": 8465,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 108,
+      "credentialed_uri": 0,
+      "entropy": 8560,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 8
+  }
+}
