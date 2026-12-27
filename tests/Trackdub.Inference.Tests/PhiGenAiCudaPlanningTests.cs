@@ -28,34 +28,38 @@ public sealed class PhiGenAiCudaPlanningTests
         Assert.Equal("gpu-int4", plan.Variant);
     }
 
-    [Fact]
-    public void HighMemoryQwenPlansOnlyWhenExplicitlyNamed()
+    [Theory]
+    [InlineData("Qwen/Qwen3-8B", "qwen3-8b-translation")]
+    [InlineData("Qwen/Qwen3-14B", "qwen3-14b-translation")]
+    public void HighMemoryQwenPlansOnlyWhenExplicitlyNamed(string modelId, string alias)
     {
         BundledModelManifestRegistry registry = LoadManifest();
         var ranking = new RuntimePlannerRankingStrategy(registry);
         StageRuntimeRequirements requirements = StageRuntimeRequirementsCatalog.All[RuntimeStage.Translation];
         RankedManifestEntry[] automatic = ranking.RankEntries(new(RuntimeStage.Translation, SourceLanguage: "en", TargetLanguage: "es"), requirements);
-        Assert.DoesNotContain(automatic, candidate => candidate.Entry.ModelId == "Qwen/Qwen3-8B");
+        Assert.DoesNotContain(automatic, candidate => candidate.Entry.ModelId == modelId);
         RankedManifestEntry[] named = ranking.RankEntries(new(RuntimeStage.Translation,
-            PreferredModelAlias: "qwen3-8b-translation", RequirePreferredModelAlias: true, SourceLanguage: "en", TargetLanguage: "es"), requirements);
-        Assert.Contains(named, candidate => candidate.Entry.ModelId == "Qwen/Qwen3-8B");
+            PreferredModelAlias: alias, RequirePreferredModelAlias: true, SourceLanguage: "en", TargetLanguage: "es"), requirements);
+        Assert.Contains(named, candidate => candidate.Entry.ModelId == modelId);
     }
 
     [Theory]
-    [InlineData(12227, StageRuntimePlanStatus.Blocked)]
-    [InlineData(24576, StageRuntimePlanStatus.DownloadRequired)]
-    public async Task HighMemoryQwenRequiresQualifiedDiscreteCudaDevice(int vramMb, StageRuntimePlanStatus expected)
+    [InlineData("Qwen/Qwen3-8B", "qwen3-8b-translation", 12227, StageRuntimePlanStatus.Blocked)]
+    [InlineData("Qwen/Qwen3-8B", "qwen3-8b-translation", 24576, StageRuntimePlanStatus.DownloadRequired)]
+    [InlineData("Qwen/Qwen3-14B", "qwen3-14b-translation", 23500, StageRuntimePlanStatus.Blocked)]
+    [InlineData("Qwen/Qwen3-14B", "qwen3-14b-translation", 32768, StageRuntimePlanStatus.DownloadRequired)]
+    public async Task HighMemoryQwenRequiresQualifiedDiscreteCudaDevice(string modelId, string alias, int vramMb, StageRuntimePlanStatus expected)
     {
         var planner = new RuntimePlanner(LoadManifest(), new HighMemoryProfileProvider(vramMb),
             new WorkerCudaDiscovery(), new PassingSmokeTester(), new InMemoryModelCacheInventory([]));
         StageRuntimePlan plan = await planner.PlanAsync(new(RuntimeStage.Translation,
-            PreferredModelAlias: "qwen3-8b-translation", RequirePreferredModelAlias: true,
+            PreferredModelAlias: alias, RequirePreferredModelAlias: true,
             SourceLanguage: "en", TargetLanguage: "es", PreferredExecutionProvider: ExecutionProviderKind.Cuda,
             RequirePreferredExecutionProvider: true), TestContext.Current.CancellationToken);
         Assert.Equal(expected, plan.Status);
         if (expected == StageRuntimePlanStatus.DownloadRequired)
         {
-            Assert.Equal("Qwen/Qwen3-8B", plan.ModelId);
+            Assert.Equal(modelId, plan.ModelId);
             Assert.Equal(ExecutionProviderKind.Cuda, plan.ExecutionProvider);
             Assert.Equal("default", plan.Variant);
             Assert.Contains(Path.Join("onnxruntime", "cuda", "cuda-int4-kld-block-128", "model.onnx.data"), plan.RequiredModelRelativePaths);
@@ -67,13 +71,15 @@ public sealed class PhiGenAiCudaPlanningTests
         }
     }
 
-    [Fact]
-    public async Task HighMemoryQwenCudaExportCannotBePlannedOnCpu()
+    [Theory]
+    [InlineData("qwen3-8b-translation")]
+    [InlineData("qwen3-14b-translation")]
+    public async Task HighMemoryQwenCudaExportCannotBePlannedOnCpu(string alias)
     {
         var planner = new RuntimePlanner(LoadManifest(), new HighMemoryProfileProvider(24576),
             new WorkerCudaDiscovery(), new PassingSmokeTester(), new InMemoryModelCacheInventory([]));
         StageRuntimePlan plan = await planner.PlanAsync(new(RuntimeStage.Translation,
-            PreferredModelAlias: "qwen3-8b-translation", RequirePreferredModelAlias: true,
+            PreferredModelAlias: alias, RequirePreferredModelAlias: true,
             SourceLanguage: "en", TargetLanguage: "es", PreferredExecutionProvider: ExecutionProviderKind.Cpu,
             RequirePreferredExecutionProvider: true), TestContext.Current.CancellationToken);
         Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
