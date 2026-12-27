@@ -118,9 +118,19 @@ internal static class VulkanDevices
 
         if (int.TryParse(deviceOverride, NumberStyles.None, CultureInfo.InvariantCulture, out int index) && usable.Contains(index))
         {
-            // The variable is also the way out when this numbering is wrong, so the name is held against it only when a
-            // wrong number could mean an excluded GPU.
-            return new VulkanDeviceChoice(index, routing.Excluded.Count > 0 ? numbered[index].Name : null);
+            // When a plan names a specific GPU (strict VRAM admission), an override that selects a
+            // different GPU would bypass the memory floor. Only honor the override when it matches
+            // the planned GPU; unknown identity is treated as a mismatch for strict models.
+            if (routing.Planned is { } planned && IsSameGpu(numbered[index], planned) is not true)
+            {
+                // Fall through to planned-GPU selection below.
+            }
+            else
+            {
+                // The variable is also the way out when this numbering is wrong, so the name is held against it only when a
+                // wrong number could mean an excluded GPU.
+                return new VulkanDeviceChoice(index, routing.Excluded.Count > 0 ? numbered[index].Name : null);
+            }
         }
 
         int chosen = usable

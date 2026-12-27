@@ -46,7 +46,10 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
 
         // Explicit preferred alias may still target a model outside the auto-planning
         // allowlist (e.g. diagnostic Nemotron). Auto/quality ranking must not.
-        return !string.IsNullOrWhiteSpace(request.NormalizedPreferredModelAlias) &&
+        // Stages that set AllowExplicitEngineFamilyOverride to false (e.g. LipSync,
+        // which always requires phoneme timings) never honor this override.
+        return requirements.AllowExplicitEngineFamilyOverride &&
+            !string.IsNullOrWhiteSpace(request.NormalizedPreferredModelAlias) &&
             ManifestEntryMatchesPreferredAlias(entry, request.NormalizedPreferredModelAlias);
     }
 
