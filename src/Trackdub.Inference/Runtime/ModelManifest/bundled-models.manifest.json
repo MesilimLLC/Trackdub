@@ -5197,6 +5197,63 @@
       }
     },
     {
+      "model_id": "qwen3-forced-aligner-0.6b-fp32-onnx",
+      "display_name": "Qwen3 Forced Aligner 0.6B (FP32, word-level alignment; 16 GiB RAM recommended)",
+      "task": "forced-alignment",
+      "engine_family": "onnx-qwen-forced-aligner",
+      "provider_id": "onnx-qwen-forced-aligner",
+      "tier": "quality",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "redistribution_allowed": true,
+      "requires_attribution": false,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "aliases": [
+        "qwen3-forced-aligner-0.6b-fp32-onnx"
+      ],
+      "expected_runtime": "onnxruntime-cpu",
+      "source_url": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX",
+      "revision": "261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c",
+      "sha256": "7b2bff8b7a8df4120b450673d65915488e5fd43e107f87f3816d9e2c830a9e8b",
+      "root_path": "../../../../models/qwen3-forced-aligner-0.6b-fp32-onnx",
+      "benchmark_entry": "onnx/model.onnx",
+      "download_files": [
+        "onnx/model.onnx",
+        "onnx/model.onnx_data",
+        "config.json",
+        "vocab.json",
+        "merges.txt"
+      ],
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "onnx/model.onnx",
+          "supported_providers": [
+            "cpu"
+          ]
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/model.onnx": "7b2bff8b7a8df4120b450673d65915488e5fd43e107f87f3816d9e2c830a9e8b",
+        "onnx/model.onnx_data": "429a19b51f5f8a2504b5e573de87c8f74e2ad0be68e0ff7ba1e645663507bcdc",
+        "config.json": "91f38394bd8117ad2ccbdfc0942d9c100a7482d4c43688674ef2a40fe64eb061",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/model.onnx": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/onnx/model.onnx",
+        "onnx/model.onnx_data": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/onnx/model.onnx_data",
+        "config.json": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/config.json",
+        "vocab.json": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/vocab.json",
+        "merges.txt": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/merges.txt"
+      }
+    },
+    {
       "model_id": "MediaPipe/blaze-face-full-range",
       "display_name": "MediaPipe BlazeFace full-range (face detection)",
       "task": "face-detection",
@@ -8268,6 +8325,165 @@
           "entry_path": "sam-audio-small-q8_0.gguf"
         }
       ]
+    },
+    {
+      "model_id": "sam-audio-base-q8_0-gguf",
+      "display_name": "SAM-Audio Base (Q8_0, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 11500,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "e5529e940218981b67be2c58904ffca7b7eecba20b65e2e99e7d23eb5eb7bd9b",
+      "aliases": [
+        "sam-audio-base-q8_0-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-base-q8_0-gguf",
+      "benchmark_entry": "sam-audio-base-q8_0.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-base-q8_0.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-base-q8_0.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-base-q8_0.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-base-q8_0.gguf": "e5529e940218981b67be2c58904ffca7b7eecba20b65e2e99e7d23eb5eb7bd9b"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-base-q8_0.gguf"
+        }
+      ],
+      "estimated_vram_mb": 9216,
+      "strict_min_vram": true
+    },
+    {
+      "model_id": "sam-audio-base-bf16-gguf",
+      "display_name": "SAM-Audio Base (BF16, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 16384,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "90f658f0043859e195ef08a298dd61d1747bc65245c0768f2d0863f3e42849b2",
+      "aliases": [
+        "sam-audio-base-bf16-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-base-bf16-gguf",
+      "benchmark_entry": "sam-audio-base-bf16.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-base-bf16.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-base-bf16.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-base-bf16.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-base-bf16.gguf": "90f658f0043859e195ef08a298dd61d1747bc65245c0768f2d0863f3e42849b2"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-base-bf16.gguf"
+        }
+      ],
+      "estimated_vram_mb": 12288,
+      "strict_min_vram": true
+    },
+    {
+      "model_id": "sam-audio-large-q8_0-gguf",
+      "display_name": "SAM-Audio Large (Q8_0, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 23500,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "2ff2d4599da19353105156582f995aa433899450c27e0274f0e45cc51369abf3",
+      "aliases": [
+        "sam-audio-large-q8_0-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-large-q8_0-gguf",
+      "benchmark_entry": "sam-audio-large-q8_0.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-large-q8_0.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-large-q8_0.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-large-q8_0.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-large-q8_0.gguf": "2ff2d4599da19353105156582f995aa433899450c27e0274f0e45cc51369abf3"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-large-q8_0.gguf"
+        }
+      ],
+      "estimated_vram_mb": 18432,
+      "strict_min_vram": true
     }
   ]
 }

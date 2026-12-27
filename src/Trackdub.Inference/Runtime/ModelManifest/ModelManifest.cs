@@ -44,6 +44,8 @@ public sealed record ModelManifest(
 
     public ModelRiskAcceptance? RiskAcceptance { get; init; }
 
+    public bool StrictMinVram { get; init; }
+
     public IReadOnlyDictionary<string, string> DownloadFileHashes { get; init; } =
         DownloadFileHashes ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
