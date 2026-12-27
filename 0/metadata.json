@@ -1,0 +1,110 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MATKCHVQY3CVKEBJ983ZK64Y",
+  "session_id": "f682c130-fa1f-4096-a009-f5757c31207e",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-27T01:56:03.3239381Z",
+  "branch": "fix/trtrtx-layernorm-nemotron-cosyvoice",
+  "checkpoints_count": 3,
+  "save_step_count": 1,
+  "files_touched": [
+    ".github/workflows/portable-benchmark-kit.yml",
+    "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t1-source-en-whisper-medium-onnx.json",
+    "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t1-source-en-whisper-tiny-onnx.json",
+    "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t2-multispeaker-es-whisper-medium-onnx.json",
+    "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t2-multispeaker-es-whisper-tiny-onnx.json",
+    "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t3-cosmonaut-es-whisper-medium-onnx.json",
+    "docs/benchmarks/evidence/rtx5070-2026-12-24/raw/cuda-t3-cosmonaut-es-whisper-tiny-onnx.json",
+    "resources/olive-recipes/Xenova-whisper-large-v3/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/Xenova-whisper-large-v3/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/Xenova-whisper-medium/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/Xenova-whisper-medium/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/cgus-diar_streaming_sortformer_4spk-v2.1-onnx/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/nemotron-3.5-asr-streaming-0.6b-onnx/NvTensorRtRtx/decoder_joint_trtrtx_fp16.json",
+    "resources/olive-recipes/nemotron-3.5-asr-streaming-0.6b-onnx/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-base/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-base/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-small/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-small/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-tiny/NvTensorRtRtx/decoder_trtrtx_fp16.json",
+    "resources/olive-recipes/onnx-community-whisper-tiny/NvTensorRtRtx/encoder_trtrtx_fp16.json",
+    "scripts/benchmark-kit/build-portable-kit.ps1",
+    "scripts/benchmark-kit/build-portable-kit.sh",
+    "src/Trackdub.Benchmarks/Portable/PortableAsrBenchmarkRunner.cs",
+    "src/Trackdub.Benchmarks/Portable/PortableStageBenchmarkRunner.cs",
+    "src/Trackdub.Composition/CompositionRoot.HardwareRouting.cs",
+    "src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs",
+    "src/Trackdub.Inference.Onnx/EpContext/EpContextTrtProfiles.cs",
+    "src/Trackdub.Inference.Onnx/NemotronAsr/NemotronAsrEncoderTrtProfiles.cs",
+    "src/Trackdub.Inference.Onnx/NemotronAsr/NemotronAsrOnnxAudioTranscriptionEngine.cs",
+    "src/Trackdub.Inference.Onnx/Runtime/Planning/OnnxExecutionProviderSmokeTester.Asr.cs",
+    "tests/Trackdub.Benchmarks.Tests/Portable/PortableAsrBenchmarkTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/EpContextTrtProfilesTests.cs",
+    "tests/Trackdub.Inference.Onnx.Tests/NemotronAsrSessionOptionsTests.cs",
+    "tests/Trackdub.Inference.Tests/NemotronAsrTrtRtxValidationTests.cs",
+    "tools/olive/Repair-Fp16LayerNormPrecision.py",
+    "tools/winml/Promote-WinmlArtifact.ps1"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "b13ca103387a",
+  "compact_transcript_start": 0,
+  "session_token_usage": {
+    "input_tokens": 182,
+    "cache_creation_tokens": 881061,
+    "cache_read_tokens": 25871549,
+    "output_tokens": 65270,
+    "api_call_count": 84
+  },
+  "redaction": {
+    "replacements": 140,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 107,
+      "credentialed_uri": 0,
+      "entropy": 182,
+      "key_context": 5,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "skill_events_version": 1,
+  "skill_events": [
+    {
+      "id": "claude-skill-toolu_014Zc9SAbkTqaCerDq2aWknU",
+      "event_type": "tool_invocation",
+      "skill": {
+        "name": "superpowers:test-driven-development"
+      },
+      "source": {
+        "agent": "claude-code",
+        "signal": "skill_tool_use",
+        "confidence": "explicit"
+      },
+      "turn_id": "866060a660ce",
+      "transcript_anchor": {
+        "unit": "line",
+        "start": 80,
+        "end": 81,
+        "entry_ids": [
+          "f0ea7aeb-448a-488f-9e13-ac30a3408214"
+        ],
+        "tool_use_id": "toolu_014Zc9SAbkTqaCerDq2aWknU"
+      },
+      "native": {
+        "tool_name": "Skill",
+        "tool_use_id": "toolu_014Zc9SAbkTqaCerDq2aWknU"
+      },
+      "collapse": {
+        "target": "tool_pair",
+        "label": "Skill: superpowers:test-driven-development",
+        "default_collapsed": true
+      }
+    }
+  ],
+  "session_metrics": {
+    "turn_count": 6
+  }
+}
