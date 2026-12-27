@@ -301,6 +301,7 @@ public sealed class BundledModelManifestRegistry
             DeprecatedReason: model.DeprecatedReason)
         {
             RiskAcceptance = model.RiskAcceptance,
+            ExplicitSelectionOnly = model.ExplicitSelectionOnly,
             DownloadMirrors = model.DownloadMirrors,
             DownloadFileMirrors = model.DownloadFileMirrors,
         };
@@ -384,6 +385,7 @@ public sealed class BundledModelManifestRegistry
             ExpectedRuntime = !string.IsNullOrWhiteSpace(existing.ExpectedRuntime) ? existing.ExpectedRuntime : incoming.ExpectedRuntime,
             EstimatedVramMb = existing.EstimatedVramMb != 0 ? existing.EstimatedVramMb : incoming.EstimatedVramMb,
             MinVramMb = existing.MinVramMb != 0 ? existing.MinVramMb : incoming.MinVramMb,
+            ExplicitSelectionOnly = existing.ExplicitSelectionOnly || incoming.ExplicitSelectionOnly,
             SupportsPartialOffload = existing.SupportsPartialOffload || incoming.SupportsPartialOffload,
             DownloadMirrors = existing.DownloadMirrors.Concat(incoming.DownloadMirrors).Distinct().ToArray(),
             DownloadFileMirrors = MergeDownloadFileMirrors(existing.DownloadFileMirrors, incoming.DownloadFileMirrors),
@@ -766,6 +768,8 @@ public sealed record BundledModelManifestEntry(
     public bool CommercialSafeMode => ModelRiskAcceptanceReader.IsCommercialSafe(CommercialUseVerified, RiskAcceptance);
 
     public ModelRiskAcceptance? RiskAcceptance { get; init; }
+
+    public bool ExplicitSelectionOnly { get; init; }
 
     public IReadOnlyList<ModelDownloadMirror> DownloadMirrors { get; init; } = [];
 

@@ -21,7 +21,8 @@ public sealed partial class TranslationLanguageRouter
     /// downloaded (MODEL_LICENSE_POLICY.md: an accepted-risk model is opt-in and never selected automatically).
     /// </summary>
     private static bool IsAutomaticChoiceAllowed(BundledModelManifestEntry entry, RouteQuery query) =>
-        entry.RiskAcceptance is null || entry.CommercialUseVerified || (query.HasPreferredModel && !query.IsOpusMtAuto);
+        (!entry.ExplicitSelectionOnly || (query.HasPreferredModel && HasAlias(entry, query.PreferredModelAlias!))) &&
+        (entry.RiskAcceptance is null || entry.CommercialUseVerified || (query.HasPreferredModel && !query.IsOpusMtAuto));
 
     private static bool HasCapability(BundledModelManifestEntry entry, string capability) =>
         entry.Capabilities.Any(candidate => string.Equals(candidate, capability, StringComparison.OrdinalIgnoreCase));

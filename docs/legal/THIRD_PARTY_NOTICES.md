@@ -399,7 +399,7 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 - commercial use allowed? yes (per manifest `commercial_use_verified` for audited pairs)
 - redistribution allowed? yes
 - attribution required? yes
-- notes: Bundled `model_id` values: `onnx-community/opus-mt-en-es`, `onnx-community/opus-mt-es-en`, `onnx-community/opus-mt-en-fr`, `onnx-community/opus-mt-en-de`, `onnx-community/opus-mt-en-it`, `onnx-community/opus-mt-en-ROMANCE`, `Xenova/opus-mt-es-fr`, `Xenova/opus-mt-es-de`, `Xenova/opus-mt-es-it`. Derived from Helsinki-NLP OPUS-MT checkpoints; ONNX community / Xenova packaging.
+- notes: Bundled `model_id` values: `onnx-community/opus-mt-en-es`, `onnx-community/opus-mt-es-en`, `onnx-community/opus-mt-en-fr`, `onnx-community/opus-mt-en-de`, `onnx-community/opus-mt-en-it`, `onnx-community/opus-mt-en-ROMANCE`, `Xenova/opus-mt-es-fr`, `Xenova/opus-mt-es-de`, `Xenova/opus-mt-es-it`. Derived from Helsinki-NLP OPUS-MT checkpoints; ONNX community / Xenova packaging. The explicit CPU INT8 entries `opus-es-fr-int8`, `opus-es-de-int8`, and `opus-es-it-int8` use the same pinned Xenova revisions and attribution, with unmodified quantized ONNX graphs and verified original tokenizers.
 
 ### Microsoft Phi ONNX GenAI translation (engine_family: phi-genai)
 

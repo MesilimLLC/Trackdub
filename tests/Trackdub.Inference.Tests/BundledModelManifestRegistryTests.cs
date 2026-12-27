@@ -26,4 +26,22 @@ public sealed class BundledModelManifestRegistryTests
 
         Assert.Equal(original, message);
     }
+    [Theory]
+    [InlineData("opus-es-fr-int8")]
+    [InlineData("opus-es-de-int8")]
+    [InlineData("opus-es-it-int8")]
+    public void OpusInt8UsesCanonicalDistinctPathsAndQuantizedPinnedSources(string alias)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == alias);
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("_int8.onnx", entry.DownloadFileSources["onnx/encoder_model.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("_int8.onnx", entry.DownloadFileSources["onnx/decoder_model_merged.onnx"], StringComparison.Ordinal);
+        Assert.Equal(entry.Sha256, entry.DownloadFileHashes["onnx/encoder_model.onnx"]);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
+    }
+
 }

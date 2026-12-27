@@ -187,6 +187,7 @@ public static class ModelManifestLoader
             deprecated,
             deprecatedReason)
         {
+            ExplicitSelectionOnly = ReadOptionalNullableBoolean(element, "explicit_selection_only", path, sourceName) ?? false,
             DownloadMirrors = downloadMirrors,
             DownloadFileMirrors = downloadFileMirrors,
         };

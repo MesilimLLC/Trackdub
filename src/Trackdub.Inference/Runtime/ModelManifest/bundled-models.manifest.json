@@ -8268,6 +8268,213 @@
           "entry_path": "sam-audio-small-q8_0.gguf"
         }
       ]
+    },
+    {
+      "model_id": "opus-es-fr-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "fr"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-fr",
+      "revision": "3bef5f612825d503f6fb85e0527a1fe30f2578c2",
+      "sha256": "4a8ab0f9ae3d53b991e06f5d8246a6b086cbdd43105deb11c40ae5c239964342",
+      "aliases": [
+        "opus-es-fr-int8"
+      ],
+      "root_path": "../../../../models/opus/Xenova-opus-mt-es-fr-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "4a8ab0f9ae3d53b991e06f5d8246a6b086cbdd43105deb11c40ae5c239964342",
+        "source.spm": "0807c7b3dabe387a083700920a4b406c7656db09922bf934c25c2fab24706c4d",
+        "target.spm": "74ffc930c4af87e3bdec6dde479eb36f05152e1a657ec65dfb923baf4b5d27a9",
+        "vocab.json": "00298f6b835a284fc55779eb3af674807e71984169682d5156ed92184b3b0f0a",
+        "onnx/decoder_model_merged.onnx": "2ce4ec4569e942147b2429512c2798bef8da896af3158da1a90738d35088e06a"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/encoder_model_int8.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT ES-FR (INT8, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-de-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "de"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-de",
+      "revision": "7f493e4b81b684478396f37de4c1ebc28ecd5855",
+      "sha256": "2246312e769813e00c768b21037084eafb7b873bf2f0f94317a61dd7e8fc5966",
+      "aliases": [
+        "opus-es-de-int8"
+      ],
+      "root_path": "../../../../models/opus/Xenova-opus-mt-es-de-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "2246312e769813e00c768b21037084eafb7b873bf2f0f94317a61dd7e8fc5966",
+        "source.spm": "d15fb47311fe1d385213350041a25dcb2f2b0ceb7d7102b7853b1405b33fd794",
+        "target.spm": "4c6cf9cacbfbf82db361e3e07df76172cce7d1ef683d4e7d090349c84246caf0",
+        "vocab.json": "d5789816a8a925181ad70fd1c452cd48d6658040e74208512ce18eee55e8e1f9",
+        "onnx/decoder_model_merged.onnx": "6572af43949ea43dbd077df55213d52375a270cf8089e7754e8c71e0a930eb3b"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/encoder_model_int8.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT ES-DE (INT8, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-it-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "it"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-it",
+      "revision": "596c67cda7cb919f0d67221f3a31bd7df79f19d0",
+      "sha256": "8ce52ad2d78e124c74bb812c5db4eb1e06389affaac2dd1363e33f9ae71654b3",
+      "aliases": [
+        "opus-es-it-int8"
+      ],
+      "root_path": "../../../../models/opus/Xenova-opus-mt-es-it-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "8ce52ad2d78e124c74bb812c5db4eb1e06389affaac2dd1363e33f9ae71654b3",
+        "source.spm": "65513650404974598f0fb0a3156a243c12ad57c38fcc3367c2c6aef7ed4d3865",
+        "target.spm": "03264679b2a1831b20d3ef2cc946ac99e3acab74ad965d77c637e8253ea30cd3",
+        "vocab.json": "38a184f18ecef75da7e18105aeaeb0e3286cbfc66ab4c03a5238938c3fd1ee86",
+        "onnx/decoder_model_merged.onnx": "11a3bb388acdcd2f22ee652e07f5f2b28a135600a8fd30d3fd351ca94464da51"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/encoder_model_int8.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT ES-IT (INT8, CPU)",
+      "explicit_selection_only": true
     }
   ]
 }
