@@ -1,0 +1,41 @@
+Next Apple prototype
+
+---
+
+Next prototype
+
+---
+
+Do another apple prototype, the remaining ones
+
+---
+
+Ok
+
+---
+
+Go
+
+---
+
+Continue
+
+---
+
+After that can you do a full Apple pipeline end to end, checking logs and verifying output and fix whatever comes up
+
+---
+
+Please go through and fix the cli to not just reject models we put in the app. Also why spleeter instead of Sam audio
+
+---
+
+Check the logs and post results, is there anything else that’s fuck-y about the wiring for apple coreml
+
+---
+
+Go fix the Core ML wiring, starting with Sortformer’s CPU fallback. Then fix hard pins, provider reporting, the Kokoro error, and cache keys. Rerun on the M1, post the logs, and leave the host running.
+
+---
+
+proceed
