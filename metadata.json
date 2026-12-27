@@ -3,7 +3,7 @@
   "checkpoint_id": "01MATCS8MXGZ3SG4SW7CY79WR2",
   "strategy": "manual-commit",
   "branch": "fix/m1-evidence-matrix",
-  "checkpoints_count": 1,
+  "checkpoints_count": 2,
   "files_touched": [
     "docs/benchmarks/apple-m1-2026-12-26.md"
   ],
@@ -14,24 +14,31 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 10249,
+    "input_tokens": 125991,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 1642983,
-    "output_tokens": 1204,
-    "api_call_count": 10
+    "cache_read_tokens": 7252014,
+    "output_tokens": 15746,
+    "api_call_count": 74
   },
   "redaction": {
-    "replacements": 116,
+    "replacements": 191,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 2,
+      "credential_value": 8,
       "credentialed_uri": 0,
-      "entropy": 114,
+      "entropy": 183,
       "key_context": 0,
       "provider_token": 0,
       "shell_stdin": 0

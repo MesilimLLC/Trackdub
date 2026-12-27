@@ -1,0 +1,167 @@
+Ran upload 3 M1 v1.3.0 runs and rebuild canonical matrix · Exited with code 1\
+Timed 2m\
+\
+Pulled all 3 \`v1.3.0\` M1 evidence directories locally (\`107\` JSON files total, \`0\` user paths, scratch subdirectories stripped), and started the Azure Blob upload + round-trip \`SHA256SUMS.txt\` verification + canonical compatibility matrix rebuild (\`a2bc1e91\`). Waiting for completion.\
+\
+Analyzed transcript_full.jsonl:L2752-2756\
+Ran upload, round-trip verify, and rebuild canonical matrix\
+Ran tabulate all 101 M1 v1.3.0 benchmark reports\
+Timed 3m\
+\
+Uploading the 3 \`v1.3.0\` M1 evidence directories (\`107\` JSON files) to Azure Blob Storage (\`--if-none-match "\*"\`), performing round-trip remote download + SHA-256 verification, and rebuilding + uploading the canonical compatibility matrix (\`a2bc1e91\`). Waiting \~1–2 minutes for completion.\
+\
+Checked task Upload, round-trip verify, and rebuild canonical matrix\
+Analyzed output.txt:L1-122\
+Timed 20s\
+Ran inspect macos/apple-native matrix rows and failure reasons\
+Ran check apple-native rows in compatibility-matrix.md\
+Ran check how CatalogMatrixGenerator joins apple-native reports\
+\
+Error: API error (attempt 1): Error 429, Message: You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https\://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https\://aistudio.google.com/rate-limit. Prepay accounts can move to a higher tier by adding funds at https\://aistudio.google.com/billing. For billing questions, contact Cloud Billing support.\
+\* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_paid_tier_input_token_count, limit: 2000000, model: gemini-4-carbon, description: Generate content input tokens per minute limit exceeded on Tier 1. See https\://aistudio.google.com/docs/rate-limits.\
+Please retry in 16.210946524s., Status: RESOURCE_EXHAUSTED, Details: [map[@type:type.googleapis.com/google.rpc.Help links:[map[description:Learn more about Gemini API quotas url:https\://aistudio.google.com/docs/rate-limits]]] map[@type:type.googleapis.com/google.rpc.QuotaFailure violations:[map[description:Generate content input tokens per minute limit exceeded on Tier 1. See https\://aistudio.google.com/docs/rate-limits. quotaDimensions:map[location:global model:gemini-4-carbon] quotaId:GenerateContentPaidTierInputTokensPerModelPerMinute quotaMetric:generativelanguage.googleapis.com/generate_content_paid_tier_input_token_count quotaValue:2000000]]] map[@type:type.googleapis.com/google.rpc.RetryInfo retryDelay:16s]] (Error ID: 8a086a47-9af7-495e-b8b8-b3eab1733d0c-6630)\
+\
+Analyzed CatalogMatrixGenerator.cs:L180-315\
+\
+The \`benchmark-kit-v1.3.0\` (\`a2bc1e91\`) release, EC2 Apple M1 (\`i-0c7ec5a4a7b808221\`, \`mac2.metal\`, macOS 27.3 \`26C62\`, 16 GiB UMA) benchmark campaign, Azure Blob upload + round-trip SHA-256 verification, and canonical matrix rebuild are \*\*complete\*\* (\~4h 20m ahead of the \*\*7:53 PM PT\*\* Dedicated Host release window).\
+\
+\---\
+\
+\### 1. Release & Uploaded Evidence Artifacts (Remote Round-Trip SHA-256 Verified)\
+\- \*\*GitHub Release:\*\* [\`benchmark-kit-v1.3.0\`]\(https\://github.com/MesilimLLC/Trackdub/releases/tag/benchmark-kit-v1.3.0) (\`a2bc1e91\`, all 22 assets + merged \`SHA256SUMS.txt\` verified; \`osx-arm64\` bundles relocated \`espeak-ng 1.52.0\` + signed \`trackdub-apple-worker 0.2.0\`).\
+\- \*\*Azure Blob Evidence Runs (\`https\://sttd242dkfedvehtze.blob.core.windows.net/benchmark-evidence/runs/\`, \`--if-none-match "\*"\`):\*\*\
+&#x20; 1\. \`20261226T221505Z-ec2-m1-mac2-macos-arm64-apple-m1-1.3.0-a2bc1e91/\` — \*\*83 JSON files\*\* + \`SHA256SUMS.txt\` (ONNX CPU + default Core ML across all 13 catalog stages).\
+&#x20; 2\. \`20261226T221505Z-ec2-m1-mac2-macos-arm64-apple-m1-1.3.0-a2bc1e91-ane/\` — \*\*13 JSON files\*\* + \`SHA256SUMS.txt\` (ONNX Core ML \`TRACKDUB_COREML_COMPUTE_UNITS=ane\`).\
+&#x20; 3\. \`20261226T221505Z-ec2-m1-mac2-macos-arm64-apple-m1-1.3.0-a2bc1e91-apple-native/\` — \*\*11 JSON files\*\* + \`SHA256SUMS.txt\` (Apple-native \`SpeechAnalyzer\` + \`FluidAudio\` across compute policies & \`source.wav\` / 40s NASA clip).\
+\- \*\*Canonical Compatibility Matrix (\`17\` verified run dirs, \`299\` reports joined):\*\*\
+&#x20; \- Local: [compatibility-matrix.md]\(file:///D:/Trackdub/benchmark-evidence/campaign-2026-12-25/matrix-v1.3.0/compatibility-matrix.md) / [compatibility-matrix.json]\(file:///D:/Trackdub/benchmark-evidence/campaign-2026-12-25/matrix-v1.3.0/compatibility-matrix.json)\
+&#x20; \- Azure Blob: \`https\://sttd242dkfedvehtze.blob.core.windows.net/benchmark-evidence/matrices/20261226T233153Z-a2bc1e91/\`
+\
+
+\
+\---
+\
+
+\
+\### 2. Pre-Phase 2 Stabilization Verification on M1 (\`v1.2.1\` → \`v1.3.0\`)
+\
+\- \*\*UMA Detection & Admission (\`#885\`):\*\* \`probe.json\` now reports \`cpuModel: "Apple M1"\` and \`sharedMemoryMb: 16384\` (was \`"Unknown"\` / \`0\` in \`v1.2.1\`). Out-of-the-box UMA admission (with zero env overrides) now admits \`parakeet-tdt-0.6b-v3\` (\`2,795 MB\` peak RAM) while honestly blocking models exceeding safe 16 GiB UMA headroom (\`qwen3-asr-0.6b\` \`\~13,274 MB\`, \`whisper-large-v3\` \`\~12,034 MB\`, \`qwen2.5-1.5b-instruct\` \`\~12,086 MB\`, \`phi-4-mini\` \`\~9,660 MB\`, \`phi-4\` \`\~21,076 MB\`, \`qwen3-tts-1.7b\` \`\~23,834 MB\`).
+\
+\- \*\*Whisper Default Core ML Guard (\`#886\`):\*\* \`whisper-tiny\`/\`base\`/\`small\`/\`medium\` with default Core ML compute units cleanly report \`Unsupported\` on macOS 27+ instead of crashing with MPSGraph \`SIGABRT\`.
+\
+\- \*\*Qwen3 Forced Aligner & Kokoro TTS (\`#887\`):\*\* Both moved from \*\*Failed → Pass (\`full\`)\*\* checkout-free (\`qwen3-forced-aligner\` CPU \`1,764.8 ms\` warm median; \`kokoro-onnx\` CPU \`615.0 ms\` warm median via bundled \`espeak-ng 1.52.0\`).
+\
+\- \*\*OPUS-MT Core ML Placement:\*\* Both \`smoke\` and \`full\` now consistently detect \`0.0%\` Core ML node execution and report \`UnintendedFallback\` (\`PerOperatorPartitionVerified\`).
+\
+
+\
+\---
+\
+
+\
+\### 3. Apple M1 (\`16 GiB UMA\`, \`macOS 27.3\`) Key Results — \`apple-native\` vs \`onnx\`
+\
+
+\
+\#### A. Apple-Native (\`--backend apple-native\`) vs Same-Host ONNX Baselines
+\
+\| Stage | Model (\`Backend\`) | Fixture | Accel (\`Req → Plan / Verified\`) | Mode | Warm Median | P95 | RTF | Peak RSS | Quality / Scope |
+\
+\| --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+\
+\| \`asr\` | \*\*\`speech-analyzer\`\*\* (\`apple-native\`) | \`source\` (6.34s) | \`automatic → null / null\` (\`Unverified\`) | \`full\` | \*\*219.1 ms\*\* | 221.3 ms | \*\*0.035\*\* | 5.6 MB \*(excl. XPC)\* | \*\*WER 0.2500\*\* (\`> 0.20\` gate) |
+\
+\| \`asr\` | \*\*\`parakeet-tdt-0.6b-v3\`\*\* (\`onnx\` CPU) | \`source\` (6.34s) | \`cpu → cpu\` | \`full\` | \*\*381.2 ms\*\* | 437.8 ms | \*\*0.060\*\* | 2,795 MB | \*\*WER 0.0000\*\* |
+\
+\| \`asr\` | \`whisper-base\` (\`onnx\` CPU / CoreML ANE) | \`source\` (6.34s) | \`cpu\` / \`coreml (ane)\` | \`full\` | 1,500.2 / 2,152.2 ms | 1,549.1 / 2,185.7 ms | 0.237 / 0.340 | 2,047 / 2,935 MB | \*\*WER 0.0000\*\* |
+\
+\| \`asr\` | \*\*\`speech-analyzer\`\*\* (\`apple-native\`) | \`nasa-40s\` (40.15s) | \`automatic → null / null\` (\`Unverified\`) | \`full\` | \*\*810.5 ms\*\* | 813.8 ms | \*\*0.020\*\* | 7.0 MB \*(excl. XPC)\* | — |
+\
+\| \`asr\` | \`whisper-base\` (\`onnx\` CPU / CoreML ANE) | \`nasa-40s\` (40.15s) | \`cpu\` / \`coreml (ane)\` | \`quick\` | 7,010.1 / 9,675.0 ms | — | 0.175 / 0.241 | 1,200 / 3,196 MB | — |
+\
+\| \`diarization\` | \*\*\`fluid-audio\`\*\* (\`apple-native\`) | \`source\` (6.34s) | \`automatic → ane+gpu+cpu / null\` (\`CompilePlanOnly\`) | \`full\` | \*\*76.0 ms\*\* | 76.5 ms | \*\*0.012\*\* | 298.5 MB | 1 spk (\`single_speaker_limited\`) |
+\
+\| \`diarization\` | \*\*\`fluid-audio\`\*\* (\`apple-native\`) | \`source\` (6.34s) | \`gpu → gpu+cpu / null\` (\`CompilePlanOnly\`) | \`full\` | \*\*76.3 ms\*\* | 76.8 ms | \*\*0.012\*\* | \*\*154.6 MB\*\* | 1 spk (\`single_speaker_limited\`) |
+\
+\| \`diarization\` | \`fluid-audio\` (\`apple-native\`) | \`source\` (6.34s) | \`cpu\` / \`ane\` (\`ane+cpu\`) | \`full\` | 90.1 / 90.8 ms | 93.3 / 93.2 ms | 0.014 | 160.0 / 288.1 MB | 1 spk (\`single_speaker_limited\`) |
+\
+\| \`diarization\` | \`sortformer-4spk-v2.1\` (\`onnx\` CPU) | \`source\` (6.34s) | \`cpu → cpu\` \*(Core ML \`-14\`)\* | \`full\` | 467.7 ms | 671.4 ms | 0.074 | 1,861 MB | — |
+\
+\| \`diarization\` | \*\*\`fluid-audio\`\*\* (\`apple-native\`) | \`nasa-40s\` (40.15s) | \`automatic → ane+gpu+cpu / null\` (\`CompilePlanOnly\`) | \`full\` | \*\*308.4 ms\*\* | 309.6 ms | \*\*0.008\*\* | \*\*148.1 MB\*\* | 1 spk (\`single_speaker_limited\`) |
+\
+\| \`diarization\` | \`sortformer-4spk-v2.1\` (\`onnx\` CPU) | \`nasa-40s\` (40.15s) | \`cpu → cpu\` | \`quick\` | 1,422.8 ms | — | 0.035 | 1,281 MB | — |
+\
+
+\
+\#### B. Additional Catalog Highlights on 16 GiB M1 (\`v1.3.0\`)
+\
+\- \*\*Whisper ONNX vs GenAI CPU crossover on Apple Silicon:\*\*
+\
+&#x20; \- \`tiny\` / \`base\`: \*\*ONNX\*\* is faster (\`730.7 ms\` / \`1,500.2 ms\` vs GenAI \`1,657.5 ms\` / \`3,536.0 ms\`).
+\
+&#x20; \- \`small\` / \`medium\`: \*\*GenAI\*\* is \*\*\~2× faster\*\* (\`2,869.1 ms\` / \`8,959.3 ms\` vs ONNX \`5,516.9 ms\` / \`18,402.3 ms\`, both \`0.0000\` WER; \`whisper-medium\` Core ML ANE hit \`14,967.7 ms\`).
+\
+\- \*\*Passing non-ASR stages on 16 GiB M1 CPU:\*\*
+\
+&#x20; \- \`vad/silero-vad\`: \`37.1 ms\` (\`full\`, RTF \`0.006\`)
+\
+&#x20; \- \`speech-enhancement/deepfilternet3\`: \`209.6 ms\` CPU / \`209.6 ms\` Core ML ANE (\`full\`, RTF \`0.033\`, ANE tightens P95 to \`642.4 ms\` vs CPU \`803.2 ms\`)
+\
+&#x20; \- \`translation/opus-en-es\`: \`371.9 ms\` (\`full\`), \`translation/qwen3-4b-translation\`: \`2,068.1 ms\` (\`quick\`)
+\
+&#x20; \- \`forced-alignment/wav2vec2-lv60-espeak\`: \`479.7 ms\` (\`full\`), \`qwen3-forced-aligner\`: \`1,764.8 ms\` (\`full\`)
+\
+&#x20; \- \`tts/kokoro-onnx\`: \`615.0 ms\` (\`full\`), \`tts/chatterbox-turbo-onnx\`: \`5,849.7 ms\` (\`quick\`), \`tts/chatterbox-multilingual-onnx\`: \`44,441.6 ms\` (\`quick\`)
+\
+&#x20; \- \`face-detection/blaze-face-full-range\`: \`0.4 ms\` (\`full\`), \`face-landmarks/face-landmarks-detector\`: \`0.5 ms\` (\`full\`)
+\
+&#x20; \- \`separation/sam-audio\` & \`sam-audio-small-tv-onnx\`: \`Pass\` (\`smoke\` CPU); \`overlap-rescue/sepformer\`: \`7,438.0 ms\` (\`quick\` CPU).
+\
+
+\
+\---
+\
+
+\
+\### 4. One Code Gap Spotted & Next Steps Before Releasing the M1 Host
+\
+1\. \*\*\`CatalogMatrixGenerator\` non-manifest row emission:\*\* \`CatalogMatrixGenerator.cs\` loaded all 9 \`apple-native\` reports (\`RawReportsLoaded: 299\`), but its row-emission loop ([CatalogMatrixGenerator.cs]\(file:///d:/Dev/Trackdub_Workspace/Trackdub/src/Trackdub.Benchmarks/Portable/CatalogMatrixGenerator.cs#L195-L310)) only iterates \`registry.Entries\` (\`bundled-models.manifest.json\`, which intentionally excludes OS-managed/non-redistributable Apple assets), so \`apple/speechanalyzer\` and \`FluidInference/speaker-diarization-coreml\` are omitted from the rendered table. I can open a small focused PR so \`CatalogMatrixGenerator\` also emits rows for non-manifest \`reportsByModel\` groups using \`ModelIdentity\`.
+\
+2\. \*\*Host status (\`i-0c7ec5a4a7b808221\` / Dedicated Host \`h-06baa01ceb972d1e1\`):\*\* Left \*\*running, idle, and clean (53 GiB free)\*\* per your rule. Since the 24-hour minimum runs until \*\*7:53 PM PT\*\* today (\~4h 20m remaining), let me know if you want me to:
+\
+&#x20;  \- Fix \`CatalogMatrixGenerator\` + open the M1 evidence/docs PR now,
+\
+&#x20;  \- Run any next-wave Apple-native prototypes (\`FluidAudio Parakeet\`, \`WhisperKit\`, \`TranslationSession\`, or \`MLX Qwen3-TTS\`) on the M1 before 7:53 PM PT
+
+---
+
+Fix the matrix generator and open the M1 evidence and docs PR. Verify the upload and matrix results first, and leave the host running.
+
+
+
+then use the remaining host time for an Apple-native prototype
+
+
+
+For the existing AWS EC2 M1 Mac:
+
+
+
+**Windows PowerShell:**
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\trackdub-ec2-mac-20261225" ec2-user@54.210.113.34
+```
+
+**WSL:**
+```bash
+ssh -i /mnt/c/Users/tonyt/.ssh/trackdub-ec2-mac-20261225 ec2-user@54.210.113.34
+```
+
+Once connected, verify the environment:
+```bash
+sw_vers
+uname -m
+sysctl -n hw.memsize
+```
+
+Instance: `i-0c7ec5a4a7b808221` (`mac2.metal`, us-east-1c, 16 GB M1).
