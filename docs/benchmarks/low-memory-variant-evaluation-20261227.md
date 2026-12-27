@@ -55,3 +55,38 @@ automatically or make a production compatibility claim from this report.
 - Qwen3 TTS and Whisper GenAI require exact graph lineage. Public INT8 TTS
   sources with different component signatures and non-streaming Sortformer
   exports are not drop-in replacements; do not register them as equivalent.
+
+## Internal Whisper Medium GenAI INT4 evaluation
+
+The exact pinned Trackdub FP32 ONNX GenAI export was independently copied,
+SHA-256 verified, and quantized to INT4 constant-MatMul weights (signed,
+block size 128, accuracy level 4, same ONNX/ORT quantizer versions). Both
+encoder (120 MatMulNBits) and decoder (193 MatMulNBits) preserve their
+complete serialized input/output contracts and pass ONNX checker.
+The original GenAI/audio configuration and tokenizers are unchanged.
+
+Source: [pinned Whisper Medium GenAI export](https://huggingface.co/tonythethompson/whisper-medium-genai/tree/658e5ba3cfe32f464f6a0d7fda3f86739e3c33a7).
+Derived graph hashes:
+
+| File | SHA-256 |
+| --- | --- |
+| encoder.onnx | cc8158eff382c8ef2dcc17f4c9abd386dcbf72e646877732e32e1082f4d0b9ea |
+| encoder.onnx.data | 7a89e84e8486108bc32e87e5770738c2bb08f59877913b90a3a4d0c5f5a983db |
+| decoder.onnx | ca5b04ae462e11858b8263a8d7095577e50996be2bae51d102890d2023d1e068 |
+| decoder.onnx.data | bd7ebf415b8fc9504149c8b1fe058663fc5c06713838866e33b8fe8561b54922 |
+
+Same-host quick ASR test on the 6.337-second CC0 English fixture
+(SHA-256 `16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7`),
+one cold and three warm iterations, Ryzen 5700X3D / ORT 1.32.
+Both real GenAI routes pass CPU-to-CPU with WER/CER zero and no fallback.
+
+| Precision | Graph + weights bytes | Cold ms | Warm median ms | Peak RSS MiB | WER/CER |
+| --- | ---: | ---: | ---: | ---: | --- |
+| FP32 | 3,268,584,284 | 43,809.0 | 7,017.9 | 3,697.0 | 0/0 |
+| INT4 | 901,951,279 | 20,534.3 | 8,188.6 | 1,662.7 | 0/0 |
+
+INT4 reduces the graph+weights footprint about 72% and peak process RSS about
+55%, but warm latency is roughly 17% higher. This is a useful memory-sensitive
+candidate rather than a general speed upgrade. One short English clip is not
+a multilingual quality qualification. The quantized graphs remain private
+eval artifacts until authenticated distribution and broader testing.
