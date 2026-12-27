@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using Trackdub.Application.Pipeline;
+using Trackdub.Composition.Components;
 using Trackdub.Composition.Tts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
@@ -20,7 +21,8 @@ public sealed partial class ModelDownloadOrchestrator(
     IApplicationLogger? logger = null,
     IStudioSettingsService? settingsService = null,
     IEngineAutoWarmQueue? engineAutoWarmQueue = null,
-    KokoroVoiceCatalogHolder? voiceCatalogHolder = null)
+    KokoroVoiceCatalogHolder? voiceCatalogHolder = null,
+    IComponentPackageService? componentPackageService = null)
     : IModelDownloadOrchestrator, IModelCacheVerifier, IDisposable
 {
     private readonly BundledModelManifestRegistry manifestRegistry = manifestRegistry ?? throw new ArgumentNullException(nameof(manifestRegistry));
@@ -61,6 +63,10 @@ public sealed partial class ModelDownloadOrchestrator(
         // Normalize to the canonical model id so state-change events and cache records
         // are keyed consistently even when the caller passed an alias.
         modelId = entry.ModelId;
+        if (entry.ComponentPackage is not null)
+        {
+            return await DownloadComponentPackageAsync(entry, progress, cancellationToken).ConfigureAwait(false);
+        }
 
         string modelRootDirectory = ModelDownloadPathGuard.ResolveConfiguredModelRootDirectory(
             entry.ModelId,
@@ -334,7 +340,10 @@ public sealed partial class ModelDownloadOrchestrator(
         {
             return true;
         }
-
+        if (entry.ComponentPackage is not null)
+        {
+            return UninstallComponentPackage(entry);
+        }
         ModelCacheState previousState = await GetCurrentStateAsync(modelId, cancellationToken).ConfigureAwait(false);
         await DeleteModelFilesAsync(modelId, entry, cancellationToken).ConfigureAwait(false);
         await RemoveCacheRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
@@ -355,7 +364,10 @@ public sealed partial class ModelDownloadOrchestrator(
         {
             return new ModelVerificationResult(modelId, ModelCacheState.Missing, ModelCacheState.Missing, false, "Model not in manifest.");
         }
-
+        if (entry.ComponentPackage is not null)
+        {
+            return VerifyComponentPackage(entry);
+        }
         LocalModelCacheRecord? record = await GetCurrentRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
         ModelCacheState currentState = ModelInventoryService.DetermineState(entry, record);
         string modelRootDirectory = ResolveVerificationModelRootDirectory(entry, record);

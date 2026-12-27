@@ -18,18 +18,21 @@ public sealed record NvidiaMaxineLipSyncOptions(
     public static NvidiaMaxineLipSyncOptions FromEnvironment() => Resolve(null, null, null);
 
     /// <summary>
-    /// Settings values win; each unset value falls back to its environment variable.
+    /// Settings values win; each unset value falls back to its environment variable, then to the
+    /// catalog-installed component (<paramref name="fallbackArSdkRoot"/> / <paramref name="fallbackHostPath"/>).
     /// </summary>
     public static NvidiaMaxineLipSyncOptions Resolve(
         string? hostExecutablePath,
         string? arSdkRoot,
         string? language,
-        Func<string, string?>? getEnvironmentVariable = null)
+        Func<string, string?>? getEnvironmentVariable = null,
+        string? fallbackArSdkRoot = null,
+        string? fallbackHostPath = null)
     {
         getEnvironmentVariable ??= Environment.GetEnvironmentVariable;
         return new NvidiaMaxineLipSyncOptions(
-            FirstNonEmpty(hostExecutablePath, getEnvironmentVariable(HostExecutableEnvironmentVariable)),
-            FirstNonEmpty(arSdkRoot, getEnvironmentVariable(ArSdkRootEnvironmentVariable)),
+            FirstNonEmpty(hostExecutablePath, FirstNonEmpty(getEnvironmentVariable(HostExecutableEnvironmentVariable), fallbackHostPath)),
+            FirstNonEmpty(arSdkRoot, FirstNonEmpty(getEnvironmentVariable(ArSdkRootEnvironmentVariable), fallbackArSdkRoot)),
             NvidiaMaxineLipSyncLanguages.Parse(language)
                 ?? NvidiaMaxineLipSyncLanguages.Parse(getEnvironmentVariable(LanguageEnvironmentVariable))
                 ?? NvidiaMaxineLipSyncLanguage.Generic);

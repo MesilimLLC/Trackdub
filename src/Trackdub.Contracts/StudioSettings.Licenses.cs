@@ -23,6 +23,7 @@ public sealed partial record StudioSettings
         nameof(IntelOpenVinoLicenseAccepted),
         nameof(QualcommQnnLicenseAccepted),
         nameof(NvidiaRuntimeLicenseAccepted),
+        nameof(MaxineLipSyncLicenseAccepted),
     ];
 
     /// <summary>
@@ -40,6 +41,34 @@ public sealed partial record StudioSettings
             IntelOpenVinoLicenseAccepted = live.IntelOpenVinoLicenseAccepted,
             QualcommQnnLicenseAccepted = live.QualcommQnnLicenseAccepted,
             NvidiaRuntimeLicenseAccepted = live.NvidiaRuntimeLicenseAccepted,
+            MaxineLipSyncLicenseAccepted = live.MaxineLipSyncLicenseAccepted,
         };
+    }
+
+    /// <summary>Whether the named catalog license flag is set; false for an unknown flag name.</summary>
+    public bool IsLicenseAccepted(string flagName) => flagName switch
+    {
+        nameof(NvidiaAfxLicenseAccepted) => NvidiaAfxLicenseAccepted,
+        nameof(MaxineLipSyncLicenseAccepted) => MaxineLipSyncLicenseAccepted,
+        _ => false,
+    };
+
+    /// <summary>
+    /// Sets the named catalog license flag. Returns false for an unknown flag name.
+    /// </summary>
+    public bool TryAcceptLicense(string flagName, out StudioSettings accepted)
+    {
+        switch (flagName)
+        {
+            case nameof(NvidiaAfxLicenseAccepted):
+                accepted = this with { NvidiaAfxLicenseAccepted = true };
+                return true;
+            case nameof(MaxineLipSyncLicenseAccepted):
+                accepted = this with { MaxineLipSyncLicenseAccepted = true };
+                return true;
+            default:
+                accepted = this;
+                return false;
+        }
     }
 }

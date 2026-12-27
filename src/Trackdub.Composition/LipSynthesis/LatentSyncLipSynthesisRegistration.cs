@@ -1,3 +1,4 @@
+using Trackdub.Infrastructure.Components;
 using System.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -19,7 +20,9 @@ internal static class LatentSyncLipSynthesisRegistration
     /// Settings first, then environment variables. Settings that cannot be read fall back to the
     /// environment so a damaged settings file never stops a configured install from working.
     /// </summary>
-    internal static NvidiaMaxineLipSyncOptions ResolveMaxineOptions(IStudioSettingsService? settingsService)
+    internal static NvidiaMaxineLipSyncOptions ResolveMaxineOptions(
+        IStudioSettingsService? settingsService,
+        ComponentStore? componentStore = null)
     {
         StudioSettings? settings = null;
         if (settingsService is not null)
@@ -36,10 +39,30 @@ internal static class LatentSyncLipSynthesisRegistration
             }
         }
 
+        (string? fallbackRoot, string? fallbackHost) = ResolveInstalledComponent(componentStore);
         return NvidiaMaxineLipSyncOptions.Resolve(
             settings?.MaxineLipSyncHostPath,
             settings?.MaxineLipSyncArSdkRoot,
-            settings?.MaxineLipSyncLanguage);
+            settings?.MaxineLipSyncLanguage,
+            fallbackArSdkRoot: fallbackRoot,
+            fallbackHostPath: fallbackHost);
+    }
+
+    /// <summary>Component id the catalog installs the LipSync AR SDK bundle under.</summary>
+    internal const string MaxineComponentId = "maxine-arsdk-lipsync";
+
+    private static (string? Root, string? Host) ResolveInstalledComponent(ComponentStore? componentStore)
+    {
+        string? root = componentStore?.GetInstallPath(MaxineComponentId);
+        if (root is null || !Directory.Exists(Path.Join(root, "bin", "models")))
+        {
+            return (null, null);
+        }
+
+        string hostPath = Path.Join(
+            root,
+            OperatingSystem.IsWindows() ? "trackdub-maxine-lipsync-host.exe" : "trackdub-maxine-lipsync-host");
+        return (root, File.Exists(hostPath) ? hostPath : null);
     }
 
     /// <summary>
@@ -89,7 +112,8 @@ internal static class LatentSyncLipSynthesisRegistration
         services.TryAddSingleton(sp =>
         {
             IStudioSettingsService? settingsService = sp.GetService<IStudioSettingsService>();
-            return new NvidiaMaxineLipSynthesisEngine(CacheBriefly(() => ResolveMaxineOptions(settingsService)));
+            ComponentStore? componentStore = sp.GetService<ComponentStore>();
+            return new NvidiaMaxineLipSynthesisEngine(CacheBriefly(() => ResolveMaxineOptions(settingsService, componentStore)));
         });
 
         // Maxine first: it runs whenever a local AR SDK is configured; LatentSync stays the fallback.

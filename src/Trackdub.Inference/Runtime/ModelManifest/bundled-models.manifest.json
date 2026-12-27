@@ -8336,6 +8336,283 @@
         "fluid-audio",
         "FluidInference/speaker-diarization-coreml"
       ]
+    },
+    {
+      "model_id": "nvidia/maxine-afx-studio-voice-high-quality",
+      "display_name": "NVIDIA Maxine Studio Voice High Quality (AFX)",
+      "task": "speech-enhancement",
+      "engine_family": "nvidia-afx",
+      "capabilities": [
+        "speech-enhancement"
+      ],
+      "tier": "quality",
+      "license": "NVIDIA-Open-Model-License",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "audit_notes": "Studio Voice High Quality runtime is installed through the existing AFX redistributable pipeline (src/Trackdub.Composition/nvidiaafx-runtime.manifest.json holds the package URLs and hashes). Model license: https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/ ; software license: https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/ .",
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "lane": "commercial",
+      "notes": "Native catalog entry for the NVIDIA AFX Studio Voice High Quality runtime. Installed as a component package; runs offline once installed. Requires an NVIDIA GPU.",
+      "aliases": [
+        "nvidia-afx-studio-voice"
+      ],
+      "hash_verification": {
+        "mode": "none",
+        "algorithm": "SHA-256"
+      },
+      "component_package": {
+        "component_id": "nvidia-afx-runtime",
+        "installer": "nvidia-afx-runtime",
+        "license_setting": "NvidiaAfxLicenseAccepted"
+      }
+    },
+    {
+      "model_id": "nvidia/maxine-arsdk-lipsync",
+      "display_name": "NVIDIA Maxine AR SDK LipSync 1.2.1.0",
+      "task": "lip-synthesis",
+      "engine_family": "nvidia-maxine-arsdk",
+      "capabilities": [
+        "lip-synthesis"
+      ],
+      "tier": "quality",
+      "license": "custom",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "audit_notes": "Commercial clearance recorded by the project owner (enterprise-supported NVIDIA access; LipSync cleared as commercially safe long before this catalog entry). Governing terms: NVIDIA Open Model License https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/ ; product-specific terms for AI products https://www.nvidia.com/en-us/agreements/enterprise-software/product-specific-terms-for-ai-products/ ; NVIDIA Software License Agreement https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/ .",
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "lane": "commercial",
+      "notes": "Variant packages (libs per OS/arch, models per OS/arch/GPU SM) mirrored from NGC nvidia/maxine/nvarlipsync 1.2.1.0. Package URLs, SHA-256 and sizes are placeholders until the Trackdub-hosted archives are published, so download is refused until then. required_paths ('bin/models') is to be confirmed against the real NGC archives. Windows RTX 50 (sm120) has no published package.",
+      "aliases": [
+        "nvidia-maxine-lipsync",
+        "maxine-lipsync"
+      ],
+      "hash_verification": {
+        "mode": "none",
+        "algorithm": "SHA-256"
+      },
+      "component_package": {
+        "component_id": "maxine-arsdk-lipsync",
+        "installer": "variant-archives",
+        "license_setting": "MaxineLipSyncLicenseAccepted",
+        "required_paths": [
+          "bin/models"
+        ],
+        "packages": [
+          {
+            "package_id": "libs-windows-x64",
+            "role": "libs",
+            "os": "windows",
+            "arch": "x64",
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/libs-windows-x64.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_lib_windows"
+          },
+          {
+            "package_id": "libs-windows-arm64",
+            "role": "libs",
+            "os": "windows",
+            "arch": "arm64",
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/libs-windows-arm64.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_lib_woa"
+          },
+          {
+            "package_id": "libs-linux-x64",
+            "role": "libs",
+            "os": "linux",
+            "arch": "x64",
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/libs-linux-x64.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_lib_linux"
+          },
+          {
+            "package_id": "models-windows-x64-sm75",
+            "role": "models",
+            "os": "windows",
+            "arch": "x64",
+            "sm": 75,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-windows-x64-sm75.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_windows_sm75"
+          },
+          {
+            "package_id": "models-windows-x64-sm86",
+            "role": "models",
+            "os": "windows",
+            "arch": "x64",
+            "sm": 86,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-windows-x64-sm86.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_windows_sm86"
+          },
+          {
+            "package_id": "models-windows-x64-sm89",
+            "role": "models",
+            "os": "windows",
+            "arch": "x64",
+            "sm": 89,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-windows-x64-sm89.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_windows_sm89"
+          },
+          {
+            "package_id": "models-windows-x64-sm100",
+            "role": "models",
+            "os": "windows",
+            "arch": "x64",
+            "sm": 100,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-windows-x64-sm100.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_windows_sm100"
+          },
+          {
+            "package_id": "models-windows-arm64-sm121",
+            "role": "models",
+            "os": "windows",
+            "arch": "arm64",
+            "sm": 121,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-windows-arm64-sm121.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_woa_sm121"
+          },
+          {
+            "package_id": "models-linux-x64-sm75",
+            "role": "models",
+            "os": "linux",
+            "arch": "x64",
+            "sm": 75,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-linux-x64-sm75.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_linux_sm75"
+          },
+          {
+            "package_id": "models-linux-x64-sm80",
+            "role": "models",
+            "os": "linux",
+            "arch": "x64",
+            "sm": 80,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-linux-x64-sm80.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_linux_sm80"
+          },
+          {
+            "package_id": "models-linux-x64-sm86",
+            "role": "models",
+            "os": "linux",
+            "arch": "x64",
+            "sm": 86,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-linux-x64-sm86.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_linux_sm86"
+          },
+          {
+            "package_id": "models-linux-x64-sm89",
+            "role": "models",
+            "os": "linux",
+            "arch": "x64",
+            "sm": 89,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-linux-x64-sm89.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_linux_sm89"
+          },
+          {
+            "package_id": "models-linux-x64-sm90",
+            "role": "models",
+            "os": "linux",
+            "arch": "x64",
+            "sm": 90,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-linux-x64-sm90.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_linux_sm90"
+          },
+          {
+            "package_id": "models-linux-x64-sm100",
+            "role": "models",
+            "os": "linux",
+            "arch": "x64",
+            "sm": 100,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-linux-x64-sm100.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_linux_sm100"
+          },
+          {
+            "package_id": "models-linux-x64-sm120",
+            "role": "models",
+            "os": "linux",
+            "arch": "x64",
+            "sm": 120,
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-linux-x64-sm120.zip",
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "size_bytes": 0,
+            "part_count": 1,
+            "runtime_version": "1.2.1.0",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_linux_sm120"
+          }
+        ]
+      }
     }
   ]
 }

@@ -67,6 +67,7 @@ public sealed class InMemoryStudioSettingsService : IStudioSettingsService
             IntelOpenVinoLicenseAccepted = persisted.IntelOpenVinoLicenseAccepted,
             QualcommQnnLicenseAccepted = persisted.QualcommQnnLicenseAccepted,
             NvidiaRuntimeLicenseAccepted = persisted.NvidiaRuntimeLicenseAccepted,
+            MaxineLipSyncLicenseAccepted = persisted.MaxineLipSyncLicenseAccepted,
             TensorRtRtxPluginDirectory =
                 options.TensorRtRtxPluginDirectory ?? persisted.TensorRtRtxPluginDirectory,
             // Preserve host/user timing prefs so CLI/SDK runs honor settings.json.

@@ -78,6 +78,23 @@ public sealed class ComponentPackageDownloader(
             TryDeleteDirectory(tempDirectory);
         }
     }
+    /// <summary>Reads the sidecar of an installed component directory; null when absent or unreadable.</summary>
+    public static ComponentPackageSidecar? TryReadSidecar(string componentDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(componentDirectory);
+        string path = Path.Join(componentDirectory, SidecarFileName);
+        try
+        {
+            return File.Exists(path)
+                ? JsonSerializer.Deserialize(File.ReadAllText(path), InfrastructureSerializationContext.Default.ComponentPackageSidecar)
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private async Task DownloadArchiveAsync(
         ComponentPackageFile package,
         string destinationPath,
