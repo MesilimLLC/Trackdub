@@ -11,8 +11,7 @@ public sealed class RuntimeModelSetupWorkflowTests
     public async Task HeadlessUnavailableModel_SurfacesProviderFailureWithoutCancelling()
     {
         const string reason = "CoreMl is not allowed for kokoro in stage Tts.";
-        var status = CreateStatus(RuntimeStage.Tts, isAvailable: false, canAutoDownload: false)
-            with { FailureReason = reason };
+        var status = CreateStatus(RuntimeStage.Tts, isAvailable: false, canAutoDownload: false) with { FailureReason = reason };
         var bootstrap = new FakeRuntimeModelBootstrapService(status);
         var cancellationToken = TestContext.Current.CancellationToken;
 

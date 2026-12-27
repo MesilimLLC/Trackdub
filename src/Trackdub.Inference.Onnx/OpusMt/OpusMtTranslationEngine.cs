@@ -580,9 +580,16 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
     {
         bool fellBackFromCoreMl = requestedPlan.ExecutionProvider == ExecutionProviderKind.CoreMl &&
             plan.ExecutionProvider == ExecutionProviderKind.Cpu;
-        string? detail = fellBackFromCoreMl
-            ? $"Core ML placement check failed. OPUS-MT used CPU for both graphs. {plan.Fallback?.Detail}"
-            : sessionLease.BootstrapDetail;
+        string? detail = sessionLease.BootstrapDetail;
+        if (fellBackFromCoreMl)
+        {
+            detail = "Core ML placement check failed. OPUS-MT used CPU for both graphs.";
+            if (plan.Fallback?.Detail is { } fallbackDetail && !string.IsNullOrWhiteSpace(fallbackDetail))
+            {
+                detail += $" {fallbackDetail}";
+            }
+        }
+
         return new(
             fellBackFromCoreMl ? "coreml" : sessionLease.RequestedProvider,
             sessionLease.SelectedProvider,
