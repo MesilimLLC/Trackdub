@@ -8758,6 +8758,59 @@
       "estimated_vram_mb": 20480,
       "strict_min_vram": true,
       "explicit_selection_only": true
+    },
+    {
+      "model_id": "sam-audio-large-f32-gguf",
+      "display_name": "SAM-Audio Large (FP32, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 49152,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "bdfe2614aca0a85eebf2304959f9783125655ecb9475e56cd180f4551d32043a",
+      "aliases": [
+        "sam-audio-large-f32-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-large-f32-gguf",
+      "benchmark_entry": "sam-audio-large-f32.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-large-f32.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-large-f32.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-large-f32.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-large-f32.gguf": "bdfe2614aca0a85eebf2304959f9783125655ecb9475e56cd180f4551d32043a"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-large-f32.gguf"
+        }
+      ],
+      "estimated_vram_mb": 36864,
+      "strict_min_vram": true
     }
   ]
 }
