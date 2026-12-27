@@ -9,6 +9,41 @@ namespace Trackdub.Benchmarks.Tests.Portable;
 public sealed class BackendIdentityMatrixTests
 {
     [Fact]
+    public void CatalogMatrix_IncludesNonCatalogNativeReportsWithoutAddingThemToCatalogCounts()
+    {
+        using var tempDir = new TempDir();
+        BundledModelManifestRegistry manifest = CreateSingleModelManifest(tempDir.Path, "test/catalog", "asr", "catalog-family");
+        PortableBenchmarkReport native = CreateReport(
+            modelId: "apple/speechanalyzer", stage: "asr", family: "speech-analyzer",
+            backendId: RuntimeBackendIds.AppleNative, requestedProvider: "automatic", actualProvider: "automatic",
+            requestedAcceleration: "automatic", plannedAcceleration: null, verifiedAcceleration: null,
+            verificationLevel: ExecutionVerificationLevels.CompilePlanOnly, medianMs: 219);
+        PortableBenchmarkReport nativeGpu = native with
+        {
+            ReportId = Guid.NewGuid(),
+            HardwareRuntime = native.HardwareRuntime with { RequestedAcceleration = "gpu" },
+        };
+
+        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(manifest, [native, nativeGpu]);
+
+        Assert.Equal(1, matrix.TotalCatalogModels);
+        Assert.Equal(2, matrix.RawReportsLoaded);
+        Assert.Single(matrix.Rows, row => row.ModelId == "test/catalog" && row.QualificationStatus == CatalogQualificationStatuses.Untested);
+        CatalogMatrixRow[] nativeRows = matrix.Rows.Where(row => row.ModelId == "apple/speechanalyzer").ToArray();
+        Assert.Equal(2, nativeRows.Length);
+        Assert.All(nativeRows, row =>
+        {
+            Assert.Equal("asr", row.Stage);
+            Assert.Equal("speech-analyzer", row.Family);
+            Assert.Equal("MIT", row.License);
+            Assert.True(row.CommercialAllowed);
+            Assert.Equal(RuntimeBackendIds.AppleNative, row.BackendId);
+            Assert.Null(row.VerifiedAcceleration);
+        });
+        Assert.Contains("apple/speechanalyzer", CatalogMatrixGenerator.RenderMarkdown(matrix), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CatalogMatrix_DoesNotQualifyNativeAneOrGpuWithoutRuntimeEvidence()
     {
         using var tempDir = new TempDir();
