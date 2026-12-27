@@ -1,0 +1,47 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAVSKHPXWFPY6BH2F31TRPM4",
+  "strategy": "manual-commit",
+  "branch": "fix/m1-evidence-matrix",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Application/Transcripts/HeadlessRuntimeModelSetup.cs",
+    "src/Trackdub.Application/Transcripts/RuntimeModelSetupWorkflow.cs",
+    "src/Trackdub.Inference.Onnx/OpusMt/OpusMtTranslationEngine.cs",
+    "src/Trackdub.Inference/Runtime/Routing/RoutedTtsEngine.cs",
+    "tests/Trackdub.Application.Tests/RuntimeModelSetupWorkflowTests.cs",
+    "tests/Trackdub.Composition.Tests/Pipeline/PipelineReadinessServiceTests.cs",
+    "tests/Trackdub.Composition.Tests/Pipeline/RuntimeStageWarmupCoordinatorTests.cs",
+    "tests/Trackdub.Inference.Tests/InferenceRoutingEngineTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 72353,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3034092,
+    "output_tokens": 9043,
+    "api_call_count": 45
+  },
+  "redaction": {
+    "replacements": 8662,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 116,
+      "credentialed_uri": 0,
+      "entropy": 8749,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

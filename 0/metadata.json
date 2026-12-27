@@ -1,0 +1,57 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAVSKHPXWFPY6BH2F31TRPM4",
+  "session_id": "01a2b4bf-5b6f-72b0-8328-282673e09532",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-27T13:04:05.3711181Z",
+  "branch": "fix/m1-evidence-matrix",
+  "checkpoints_count": 1,
+  "save_step_count": 4,
+  "files_touched": [
+    "src/Trackdub.Application/Transcripts/HeadlessRuntimeModelSetup.cs",
+    "src/Trackdub.Application/Transcripts/RuntimeModelSetupWorkflow.cs",
+    "src/Trackdub.Inference.Onnx/OpusMt/OpusMtTranslationEngine.cs",
+    "src/Trackdub.Inference/Runtime/Routing/RoutedTtsEngine.cs",
+    "tests/Trackdub.Application.Tests/RuntimeModelSetupWorkflowTests.cs",
+    "tests/Trackdub.Composition.Tests/Pipeline/PipelineReadinessServiceTests.cs",
+    "tests/Trackdub.Composition.Tests/Pipeline/RuntimeStageWarmupCoordinatorTests.cs",
+    "tests/Trackdub.Inference.Tests/InferenceRoutingEngineTests.cs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "05c3ce2067c6",
+  "checkpoint_transcript_start": 5794,
+  "transcript_lines_at_start": 5794,
+  "compact_transcript_start": 1124,
+  "token_usage": {
+    "input_tokens": 72353,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3034092,
+    "output_tokens": 9043,
+    "api_call_count": 45
+  },
+  "session_token_usage": {
+    "input_tokens": 1645857,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 173255571,
+    "output_tokens": 188273,
+    "api_call_count": 793
+  },
+  "redaction": {
+    "replacements": 8662,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 116,
+      "credentialed_uri": 0,
+      "entropy": 8749,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 9
+  }
+}
