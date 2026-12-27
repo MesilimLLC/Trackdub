@@ -2,6 +2,8 @@
 
 NVIDIA AFX readiness is decided by probing the native runtime; `NvidiaAfxIntegration.IsStubbed()` remains a kill switch. Settings can install the Trackdub-hosted Windows Studio Voice High Quality runtime for Turing, Ampere, Ada, and Blackwell GPUs. Other AFX profiles still require their own local SDK feature files.
 
+## Catalog entry
+Studio Voice High Quality is also a native catalog entry, `nvidia/maxine-afx-studio-voice-high-quality` (alias `nvidia-afx-studio-voice`, installer `nvidia-afx-runtime`). Install it with `trackdub models download nvidia-afx-studio-voice --accept-license`; this sets `NvidiaAfxLicenseAccepted` and runs the same installer as Settings. Package URLs, split-object layout and SHA-256 pins are unchanged and still live only in `src/Trackdub.Composition/nvidiaafx-runtime.manifest.json`. The component id stays `nvidia-afx-runtime`, so existing installs show as installed. The entry is excluded from `models download --all-missing`.
 ## Verified
 
 On an RTX 5070 (Blackwell), Studio Voice High Quality creates, loads, and processes real audio at 16 kHz and 48 kHz with NVIDIA Audio Effects SDK **3.0.0.51** and its 3.0.0 Blackwell models. The other established selectable profiles (excluding Acoustic Echo Cancellation, which needs a far-end reference, and Early Access Speaker Focus) have also passed live tests with SDK **3.0.0.51** and **2.1.0.9**. Feature versions must match the core SDK version.

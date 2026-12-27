@@ -26,10 +26,12 @@ When it is configured, the stage prefers it and falls back to LatentSync
 otherwise. Pass `--model nvidia-maxine-lipsync` to pick it explicitly, or
 `--model latentsync-1.6` to pick LatentSync.
 
-Nothing NVIDIA ships is bundled with Trackdub. Configure it in the desktop
-Settings, in `settings.json`, or with environment variables. Each settings value
-wins over its variable, and settings changes apply on the next run without a
-restart.
+Nothing NVIDIA ships is bundled in the Trackdub binaries. Install the AR SDK
+from the model catalog (below), or configure a local install in the desktop
+Settings, in `settings.json`, or with environment variables. Precedence is
+settings, then environment variable, then the catalog-installed component
+(`maxine-arsdk-lipsync` in the component store). Settings changes apply on the
+next run without a restart.
 
 | Setting | Variable | Value |
 | --- | --- | --- |
@@ -66,6 +68,34 @@ arguments.
 On the EN→ES test clip (RTX 5070, 704×1280 at 30 fps), the persistent host ran
 the 81- and 147-frame turns in 48.7 s for the whole stage, against 55–107 s
 per turn with `LipSyncApp`.
+
+### Catalog install
+
+The catalog entry is `nvidia/maxine-arsdk-lipsync` (aliases `nvidia-maxine-lipsync`, `maxine-lipsync`). Run `trackdub models download nvidia-maxine-lipsync --accept-license`; this sets `MaxineLipSyncLicenseAccepted` and installs the matching libs package plus the matching models package for the host OS, CPU architecture and detected GPU compute capability (`nvidia-smi`, or `TRACKDUB_NVIDIA_SM=<sm>` to override) into one folder. After install it runs offline. The entry is excluded from `models download --all-missing`, and the NIM container is not used.
+
+Packages (NGC `nvidia/maxine/nvarlipsync` 1.2.1.0):
+
+| OS / arch | Libs | Model SMs |
+| --- | --- | --- |
+| Windows x64 | `lib_windows` | 75, 86, 89, 100 |
+| Windows ARM64 | `lib_woa` | 121 |
+| Linux x64 | `lib_linux` | 75, 80, 86, 89, 90, 100, 120 |
+
+Matching is exact. A GPU whose SM has no package (for example Windows RTX 50, sm120) is refused with a "no package for this GPU" reason; there is no fallback to an older SM. NVIDIA's own installer maps Windows sm120 to the sm100 models, but the catalog does not assume that. Use a manual install and the settings above for that case.
+
+Not yet published: the catalog ships placeholder URLs, SHA-256 and sizes, so the install is refused as "package not yet published" until the maintainer fills them in. The `bin/models` required path is unconfirmed against the real NGC archives.
+
+The host executable stays user-supplied through `MaxineLipSyncHostPath`, unless the maintainer bundles it at the libs package root with `--host-exe`.
+
+Maintainer packaging (needs the NGC downloads, stdlib Python only):
+
+```bash
+python scripts/build_maxine_lipsync_packages.py --ngc-dir <dir with NGC downloads> \
+  --output <out dir> [--version 1.2.1.0] [--base-url <url>] \
+  [--part-size 268435456] [--host-exe <host binary>]
+```
+
+Upload the `<id>.zip.partNNN` files to the base URL and paste `packages.snippet.json` over the `packages` array of the catalog entry.
 
 Known limits:
 
