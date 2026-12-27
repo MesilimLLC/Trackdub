@@ -193,6 +193,7 @@ public static class ModelManifestLoader
             deprecatedReason)
         {
             StrictMinVram = strictMinVram,
+            ExplicitSelectionOnly = ReadOptionalNullableBoolean(element, "explicit_selection_only", path, sourceName) ?? false,
             DownloadMirrors = downloadMirrors,
             DownloadFileMirrors = downloadFileMirrors,
         };

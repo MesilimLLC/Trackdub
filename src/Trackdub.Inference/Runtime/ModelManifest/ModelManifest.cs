@@ -46,6 +46,8 @@ public sealed record ModelManifest(
 
     public bool StrictMinVram { get; init; }
 
+    public bool ExplicitSelectionOnly { get; init; }
+
     public IReadOnlyDictionary<string, string> DownloadFileHashes { get; init; } =
         DownloadFileHashes ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 

@@ -28,6 +28,68 @@ public sealed class PhiGenAiCudaPlanningTests
         Assert.Equal("gpu-int4", plan.Variant);
     }
 
+    [Fact]
+    public void HighMemoryQwenPlansOnlyWhenExplicitlyNamed()
+    {
+        BundledModelManifestRegistry registry = LoadManifest();
+        var ranking = new RuntimePlannerRankingStrategy(registry);
+        StageRuntimeRequirements requirements = StageRuntimeRequirementsCatalog.All[RuntimeStage.Translation];
+        RankedManifestEntry[] automatic = ranking.RankEntries(new(RuntimeStage.Translation, SourceLanguage: "en", TargetLanguage: "es"), requirements);
+        Assert.DoesNotContain(automatic, candidate => candidate.Entry.ModelId == "Qwen/Qwen3-8B");
+        RankedManifestEntry[] named = ranking.RankEntries(new(RuntimeStage.Translation,
+            PreferredModelAlias: "qwen3-8b-translation", RequirePreferredModelAlias: true, SourceLanguage: "en", TargetLanguage: "es"), requirements);
+        Assert.Contains(named, candidate => candidate.Entry.ModelId == "Qwen/Qwen3-8B");
+    }
+
+    [Theory]
+    [InlineData(12227, StageRuntimePlanStatus.Blocked)]
+    [InlineData(24576, StageRuntimePlanStatus.DownloadRequired)]
+    public async Task HighMemoryQwenRequiresQualifiedDiscreteCudaDevice(int vramMb, StageRuntimePlanStatus expected)
+    {
+        var planner = new RuntimePlanner(LoadManifest(), new HighMemoryProfileProvider(vramMb),
+            new WorkerCudaDiscovery(), new PassingSmokeTester(), new InMemoryModelCacheInventory([]));
+        StageRuntimePlan plan = await planner.PlanAsync(new(RuntimeStage.Translation,
+            PreferredModelAlias: "qwen3-8b-translation", RequirePreferredModelAlias: true,
+            SourceLanguage: "en", TargetLanguage: "es", PreferredExecutionProvider: ExecutionProviderKind.Cuda,
+            RequirePreferredExecutionProvider: true), TestContext.Current.CancellationToken);
+        Assert.Equal(expected, plan.Status);
+        if (expected == StageRuntimePlanStatus.DownloadRequired)
+        {
+            Assert.Equal("Qwen/Qwen3-8B", plan.ModelId);
+            Assert.Equal(ExecutionProviderKind.Cuda, plan.ExecutionProvider);
+            Assert.Equal("default", plan.Variant);
+            Assert.Contains(Path.Join("onnxruntime", "cuda", "cuda-int4-kld-block-128", "model.onnx.data"), plan.RequiredModelRelativePaths);
+            Assert.Equal(0, plan.DeviceIndex);
+        }
+        else
+        {
+            Assert.Equal(RuntimePlanFallbackCode.NoDeviceAvailable, plan.Fallback?.Code);
+        }
+    }
+
+    [Fact]
+    public async Task HighMemoryQwenCudaExportCannotBePlannedOnCpu()
+    {
+        var planner = new RuntimePlanner(LoadManifest(), new HighMemoryProfileProvider(24576),
+            new WorkerCudaDiscovery(), new PassingSmokeTester(), new InMemoryModelCacheInventory([]));
+        StageRuntimePlan plan = await planner.PlanAsync(new(RuntimeStage.Translation,
+            PreferredModelAlias: "qwen3-8b-translation", RequirePreferredModelAlias: true,
+            SourceLanguage: "en", TargetLanguage: "es", PreferredExecutionProvider: ExecutionProviderKind.Cpu,
+            RequirePreferredExecutionProvider: true), TestContext.Current.CancellationToken);
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+    }
+
+    private static BundledModelManifestRegistry LoadManifest() => BundledModelManifestRegistry.Load(Path.Join(
+        FindRepoRoot(), "src", "Trackdub.Inference", "Runtime", "ModelManifest", "bundled-models.manifest.json"));
+
+    private sealed class HighMemoryProfileProvider(int vramMb) : IHardwareProfileProvider
+    {
+        public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new HardwareProfile("Windows", "x64", true,
+                Devices: [new DeviceEntry(DeviceKind.DiscreteGpu, 0, "NVIDIA GPU", "NVIDIA", vramMb, 0, [ExecutionProviderKind.Cuda])],
+                DedicatedVramMb: vramMb, NvidiaGpuArchitecture: NvidiaGpuArchitectureBucket.Blackwell));
+    }
+
     private static string FindRepoRoot()
     {
         DirectoryInfo? directory = new(AppContext.BaseDirectory);
@@ -52,7 +114,7 @@ public sealed class PhiGenAiCudaPlanningTests
             HardwareProfile hardwareProfile, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ExecutionProviderAvailability>>(
             [
-                new(ExecutionProviderKind.Cuda, true, "Worker CUDA.", ["phi-genai"]),
+                new(ExecutionProviderKind.Cuda, true, "Worker CUDA.", ["phi-genai", "qwen-genai"]),
                 new(ExecutionProviderKind.Cpu, true),
             ]);
     }

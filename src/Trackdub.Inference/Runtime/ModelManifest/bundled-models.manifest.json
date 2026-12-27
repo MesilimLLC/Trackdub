@@ -8107,6 +8107,90 @@
       }
     },
     {
+      "model_id": "Qwen/Qwen3-8B",
+      "task": "translation",
+      "engine_family": "qwen-genai",
+      "capabilities": [
+        "translation",
+        "pivot-translation"
+      ],
+      "language_coverage": {
+        "target_languages": [
+          "multi"
+        ],
+        "source_languages": [
+          "multi"
+        ]
+      },
+      "tier": "quality",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX",
+      "revision": "eab7c5b1ac4637f6745e5e1d21ffa0bec4228186",
+      "sha256": "49b70e1d9e957452a390e7a6c00ef100192f665be04ceb8b4e5f0201df38f165",
+      "aliases": [
+        "qwen3-8b-translation"
+      ],
+      "root_path": "../../../../models/qwen3-8b-translation",
+      "benchmark_entry": "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+      "variants": [
+        {
+          "alias": "cuda-int4",
+          "entry_path": "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+          "is_default": true,
+          "supported_providers": [
+            "cuda"
+          ],
+          "download_files": [
+            "LICENSE",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/config.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json"
+          ]
+        }
+      ],
+      "download_file_hashes": {
+        "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/config.json": "24c139e93c8511b48498e8367b7d6c71f79e94f12704138812a5f11ab699f73b",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json": "49b70e1d9e957452a390e7a6c00ef100192f665be04ceb8b4e5f0201df38f165",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json": "0410e54edc452249eb32ac631062567f659961744f4ba2ae903bf8eaf9cf3f8c",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx": "733ec0d373a36953554b800cd30dbc7a277c8a071736497dbee679f94e1d9bf4",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data": "c8b4fdf4952081b983732598fc3f553fd2435f833d924491d79216e0c2056f3f",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json": "979d160e081df25a1bf7f4e2e8f4c441b5dfdc9a8e84aec9f32e80445e1b59b8",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json": "bfd13b57b2e0c2cb582f311c0895f077d16a868c0dc61e4dbbba544a835341d6"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/LICENSE",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/config.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/config.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json"
+      },
+      "display_name": "Qwen3 8B (CUDA INT4, translation)",
+      "min_vram_mb": 15800,
+      "estimated_vram_mb": 11800,
+      "strict_min_vram": true,
+      "explicit_selection_only": true
+    },
+    {
       "model_id": "tonythethompson/sam-audio-small-onnx",
       "display_name": "SAM-Audio small (ONNX)",
       "task": "separation",
