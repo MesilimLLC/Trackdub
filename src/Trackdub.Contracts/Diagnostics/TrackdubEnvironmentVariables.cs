@@ -160,6 +160,7 @@ public static class TrackdubEnvironmentVariables
         new("TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT", EnvironmentVariableExposure.SettingsControl,
             nameof(StudioSettings.NvidiaAfxRuntimeDirectory)),
         new("TRACKDUB_NVIDIA_GPU_NAME", EnvironmentVariableExposure.EnvironmentOnly),
+        new("TRACKDUB_NVIDIA_SM", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_NVTX", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_OLIVE_RECIPES_ROOT", EnvironmentVariableExposure.EnvironmentOnly),
         new("TRACKDUB_OPENAI_API_KEY", EnvironmentVariableExposure.EnvironmentOnly),

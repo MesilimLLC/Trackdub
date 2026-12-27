@@ -1,0 +1,142 @@
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Trackdub.Contracts;
+using Trackdub.Domain;
+using Trackdub.Infrastructure.Components;
+namespace Trackdub.Infrastructure.Tests.Components;
+public sealed class ComponentPackageDownloaderTests : IDisposable
+{
+    private const string Id = "maxine-test";
+    private readonly string _root = Path.Join(Path.GetTempPath(), $"trackdub-cpd-{Guid.NewGuid():N}");
+    public ComponentPackageDownloaderTests() => Directory.CreateDirectory(_root);
+    public void Dispose()
+    {
+        if (Directory.Exists(_root))
+        {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+    [Fact]
+    public async Task InstallsMultiPartLibsAndModelsWithSidecar()
+    {
+        byte[] libs = Zip(("lib/a.dll", "lib"));
+        byte[] models = Zip(("models/m.bin", "model"));
+        int split = models.Length / 2;
+        var handler = new MapHandler(new()
+        {
+            ["https://cdn.test/libs.zip"] = libs,
+            ["https://cdn.test/models.zip.part001"] = models[..split],
+            ["https://cdn.test/models.zip.part002"] = models[split..],
+        });
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(handler);
+        ComponentPackageFile[] pkgs = [Pkg("libs", "libs", libs, 1), Pkg("models", "models", models, 2)];
+        string path = await dl.DownloadAndInstallAsync(Spec("lib/a.dll", "models/m.bin"), pkgs, null, CancellationToken.None);
+        Assert.True(store.IsInstalled(Id));
+        Assert.Equal("lib", await File.ReadAllTextAsync(Path.Join(path, "lib", "a.dll")));
+        Assert.Equal("model", await File.ReadAllTextAsync(Path.Join(path, "models", "m.bin")));
+        ComponentPackageSidecar sidecar = JsonSerializer.Deserialize<ComponentPackageSidecar>(
+            await File.ReadAllTextAsync(Path.Join(path, ComponentPackageDownloader.SidecarFileName)),
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        Assert.Equal(["libs", "models"], sidecar.Packages.Select(p => p.PackageId));
+        Assert.Equal(Hex(models), sidecar.Packages[1].Sha256);
+        Assert.Equal("1.2.1.0", sidecar.RuntimeVersion);
+        Assert.Equal(
+            ["https://cdn.test/libs.zip", "https://cdn.test/models.zip.part001", "https://cdn.test/models.zip.part002"],
+            handler.Requested);
+    }
+    [Fact]
+    public async Task HashMismatch_LeavesNoInstall()
+    {
+        byte[] libs = Zip(("a.txt", "x"));
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(new MapHandler(new() { ["https://cdn.test/libs.zip"] = libs }));
+        ComponentPackageFile bad = Pkg("libs", "libs", libs, 1) with { Sha256 = new string('a', 64) };
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => dl.DownloadAndInstallAsync(Spec("a.txt"), [bad], null, CancellationToken.None));
+        AssertNothingLeft(store);
+    }
+    [Fact]
+    public async Task SizeOverrun_LeavesNoInstall()
+    {
+        byte[] libs = Zip(("a.txt", "x"));
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(new MapHandler(new() { ["https://cdn.test/libs.zip"] = libs }));
+        ComponentPackageFile bad = Pkg("libs", "libs", libs, 1) with { SizeBytes = libs.Length - 1 };
+        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => dl.DownloadAndInstallAsync(Spec("a.txt"), [bad], null, CancellationToken.None));
+        Assert.Contains("exceeds the declared size", ex.Message, StringComparison.Ordinal);
+        AssertNothingLeft(store);
+    }
+    [Fact]
+    public async Task MissingRequiredPath_FailsAndKeepsExistingInstall()
+    {
+        var seed = new ComponentStore(_root, new NoopLogger());
+        string existing = seed.EnsureComponentDirectory(Id);
+        await File.WriteAllTextAsync(Path.Join(existing, "old.txt"), "old");
+        byte[] libs = Zip(("a.txt", "x"));
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(new MapHandler(new() { ["https://cdn.test/libs.zip"] = libs }));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => dl.DownloadAndInstallAsync(Spec("missing.bin"), [Pkg("libs", "libs", libs, 1)], null, CancellationToken.None));
+        Assert.True(File.Exists(Path.Join(store.GetComponentDirectory(Id), "old.txt")));
+        Assert.False(Directory.Exists(store.GetComponentDirectory(Id) + ".staging"));
+    }
+    [Fact]
+    public async Task PlaceholderPackage_IsRefusedBeforeAnyRequest()
+    {
+        var handler = new MapHandler([]);
+        (ComponentPackageDownloader dl, _) = Create(handler);
+        ComponentPackageFile placeholder = new("p", "libs", "linux", "x64", null, "https://cdn.test/p.zip", new string('0', 64), 0, 1, "1", "https://l");
+        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => dl.DownloadAndInstallAsync(Spec(), [placeholder], null, CancellationToken.None));
+        Assert.Contains("not yet published", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(handler.Requested);
+    }
+    private void AssertNothingLeft(ComponentStore store)
+    {
+        Assert.False(store.IsInstalled(Id));
+        Assert.False(Directory.Exists(store.GetComponentDirectory(Id)));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_root));
+    }
+    private (ComponentPackageDownloader, ComponentStore) Create(HttpMessageHandler handler)
+    {
+        var store = new ComponentStore(_root, new NoopLogger());
+        return (new ComponentPackageDownloader(store, new HttpClient(handler), new NoopLogger()), store);
+    }
+    private static ComponentPackageSpec Spec(params string[] required) =>
+        new(Id, ComponentPackageSpec.VariantArchivesInstaller, null, required, []);
+    private static ComponentPackageFile Pkg(string id, string role, byte[] archive, int parts) =>
+        new(id, role, "linux", "x64", role == "models" ? 86 : null, $"https://cdn.test/{id}.zip", Hex(archive), archive.Length, parts, "1.2.1.0", "https://l");
+    private static string Hex(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+    private static byte[] Zip(params (string Name, string Content)[] files)
+    {
+        using var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach ((string name, string content) in files)
+            {
+                using var w = new StreamWriter(zip.CreateEntry(name).Open());
+                w.Write(content);
+            }
+        }
+        return ms.ToArray();
+    }
+    private sealed class MapHandler(Dictionary<string, byte[]> map) : HttpMessageHandler
+    {
+        public List<string> Requested { get; } = [];
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            Requested.Add(url);
+            return Task.FromResult(map.TryGetValue(url, out byte[]? c)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(c) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+    private sealed class NoopLogger : IApplicationLogger
+    {
+        public void LogDebug(string message) { }
+        public void LogInformation(string message) { }
+        public void LogWarning(string message, Exception? exception = null) { }
+        public void LogError(string message, Exception? exception = null) { }
+    }
+}
