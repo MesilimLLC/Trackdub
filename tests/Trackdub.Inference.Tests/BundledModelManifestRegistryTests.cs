@@ -82,4 +82,26 @@ public sealed class BundledModelManifestRegistryTests
         Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
     }
 
+    [Theory]
+    [InlineData("opus-es-fr-q4")]
+    [InlineData("opus-es-de-q4")]
+    [InlineData("opus-es-it-q4")]
+    [InlineData("opus-en-es-q4")]
+    [InlineData("opus-es-en-q4")]
+    [InlineData("opus-en-fr-q4")]
+    [InlineData("opus-en-de-q4")]
+    public void OpusQ4UsesCanonicalDistinctPathsAndQuantizedPinnedSources(string alias)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == alias);
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("_q4.onnx", entry.DownloadFileSources["onnx/encoder_model.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("_q4.onnx", entry.DownloadFileSources["onnx/decoder_model_merged.onnx"], StringComparison.Ordinal);
+        Assert.Equal(entry.Sha256, entry.DownloadFileHashes["onnx/encoder_model.onnx"]);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
+    }
+
 }

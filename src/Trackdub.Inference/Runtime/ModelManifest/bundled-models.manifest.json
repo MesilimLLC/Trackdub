@@ -9397,6 +9397,489 @@
         "decoder_step.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/decoder_step.int4.onnx"
       },
       "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-fr-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "fr"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-fr",
+      "revision": "3bef5f612825d503f6fb85e0527a1fe30f2578c2",
+      "sha256": "38fc412f5dc343a35b89cb09c6b4a24f6bcb290e0ed90c718c3f0b59dc580201",
+      "aliases": [
+        "opus-es-fr-q4"
+      ],
+      "root_path": "../../../../models/opus-es-fr-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "38fc412f5dc343a35b89cb09c6b4a24f6bcb290e0ed90c718c3f0b59dc580201",
+        "source.spm": "0807c7b3dabe387a083700920a4b406c7656db09922bf934c25c2fab24706c4d",
+        "target.spm": "74ffc930c4af87e3bdec6dde479eb36f05152e1a657ec65dfb923baf4b5d27a9",
+        "vocab.json": "00298f6b835a284fc55779eb3af674807e71984169682d5156ed92184b3b0f0a",
+        "onnx/decoder_model_merged.onnx": "7265e6e9738dbdb84a84691d9e907d88bac1e15e03b953f20206eb53c4af5631"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT ES-FR (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-de-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "de"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-de",
+      "revision": "7f493e4b81b684478396f37de4c1ebc28ecd5855",
+      "sha256": "c4288ca5b45ebe24a605e3e34b6f6a62d2236da8e5bda12ebfadbb06bb7ccd57",
+      "aliases": [
+        "opus-es-de-q4"
+      ],
+      "root_path": "../../../../models/opus-es-de-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "c4288ca5b45ebe24a605e3e34b6f6a62d2236da8e5bda12ebfadbb06bb7ccd57",
+        "source.spm": "d15fb47311fe1d385213350041a25dcb2f2b0ceb7d7102b7853b1405b33fd794",
+        "target.spm": "4c6cf9cacbfbf82db361e3e07df76172cce7d1ef683d4e7d090349c84246caf0",
+        "vocab.json": "d5789816a8a925181ad70fd1c452cd48d6658040e74208512ce18eee55e8e1f9",
+        "onnx/decoder_model_merged.onnx": "c298e11ae93e8c0a7903327017ca0d0d7daa0a0c0789bc9939ba1f31adcb97c8"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT ES-DE (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-it-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "it"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-it",
+      "revision": "596c67cda7cb919f0d67221f3a31bd7df79f19d0",
+      "sha256": "8c21f39f09a07f8e28ad3f0985a814a7759c14e21c12fc43a541e2ec15f8974a",
+      "aliases": [
+        "opus-es-it-q4"
+      ],
+      "root_path": "../../../../models/opus-es-it-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "8c21f39f09a07f8e28ad3f0985a814a7759c14e21c12fc43a541e2ec15f8974a",
+        "source.spm": "65513650404974598f0fb0a3156a243c12ad57c38fcc3367c2c6aef7ed4d3865",
+        "target.spm": "03264679b2a1831b20d3ef2cc946ac99e3acab74ad965d77c637e8253ea30cd3",
+        "vocab.json": "38a184f18ecef75da7e18105aeaeb0e3286cbfc66ab4c03a5238938c3fd1ee86",
+        "onnx/decoder_model_merged.onnx": "342cf7ee96f3e7fde97f95c2426d04e3940bf1d466282f6e89dbef451480108f"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT ES-IT (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-en-es-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "en",
+            "target": "es"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-en-es",
+      "revision": "b5eba94a023a1954c90401b43537f479f962981d",
+      "sha256": "ff36047ba68e08026bf6d7924e35fdee4c4cbc706d8aa20661c1211fc284fe8b",
+      "aliases": [
+        "opus-en-es-q4"
+      ],
+      "root_path": "../../../../models/opus-en-es-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "ff36047ba68e08026bf6d7924e35fdee4c4cbc706d8aa20661c1211fc284fe8b",
+        "source.spm": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791",
+        "target.spm": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3",
+        "vocab.json": "b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163",
+        "onnx/decoder_model_merged.onnx": "64ca6ef91efe93d8de7d6d1ab869320208db32b63e734911337574b0d85e5882"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT EN-ES (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-en-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "en"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-es-en",
+      "revision": "0ca6ea53b39356aece8a15bd92eaf7bb40035ea6",
+      "sha256": "b8282d912d64acd498dbc366e8409304024558534dbf386e0223f9aa5aefce36",
+      "aliases": [
+        "opus-es-en-q4"
+      ],
+      "root_path": "../../../../models/opus-es-en-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/encoder_model.onnx",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "source.spm": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3",
+        "target.spm": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791",
+        "vocab.json": "b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163",
+        "onnx/encoder_model.onnx": "b8282d912d64acd498dbc366e8409304024558534dbf386e0223f9aa5aefce36",
+        "onnx/decoder_model_merged.onnx": "1b24924f3cb2cd7c4102cded9858bf64cfcfaf052f636baa4bf3d44cc37e4403"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/vocab.json",
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/onnx/encoder_model_q4.onnx",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT ES-EN (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-en-fr-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "en",
+            "target": "fr"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-en-fr",
+      "revision": "060ab253b6aae185f277c1e048fb0cf61a02c6c0",
+      "sha256": "01f3b41a1c9cdcb2e3fb002cb7f10d6dd00ddd94a867be097a39caa16b6d51b3",
+      "aliases": [
+        "opus-en-fr-q4"
+      ],
+      "root_path": "../../../../models/opus-en-fr-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "01f3b41a1c9cdcb2e3fb002cb7f10d6dd00ddd94a867be097a39caa16b6d51b3",
+        "source.spm": "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838",
+        "target.spm": "78d0e717c77053f1c4b856d8661d9cb87c64f083a35418c087b9146300e4f585",
+        "vocab.json": "f2ba9c69ae20f96b8bd821239a9152be422394f980350b77907cffc183db5f2d",
+        "onnx/decoder_model_merged.onnx": "ec027d7bbdc9dd556aab376ebb337a43fe434ec764691cb97e355aa19ae7f76c"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT EN-FR (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-en-de-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "en",
+            "target": "de"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-en-de",
+      "revision": "b4306231768977e5956c21c26c3ae14d6b2713c4",
+      "sha256": "bc64c92e62e6123eb9a31710514b4e9c13d36512511c1cad371e5804442518c1",
+      "aliases": [
+        "opus-en-de-q4"
+      ],
+      "root_path": "../../../../models/opus-en-de-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "bc64c92e62e6123eb9a31710514b4e9c13d36512511c1cad371e5804442518c1",
+        "source.spm": "678f2a1177d8389f67b66299762dcc4fc567e89b07e212ba91b0c56daecf47ce",
+        "target.spm": "bbd1f495eea99c8e21ae086d9146e0fa7b096c3dfdd9ba07ab8b631889df5c9b",
+        "vocab.json": "d5acea957b265a78554999144459c5e391e0df525864edc8287bc090290baa44",
+        "onnx/decoder_model_merged.onnx": "f7ba067289c271ce9e30a0cc3521d7a7b105ecd8dee86985909050e5f79d6d09"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT EN-DE (Q4, CPU)",
+      "explicit_selection_only": true
     }
   ]
 }
