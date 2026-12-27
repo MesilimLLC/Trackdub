@@ -1,0 +1,34 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MATK58CABDZCQW2MBJFW1CYV",
+  "strategy": "manual-commit",
+  "branch": "codex/pr904-review-repair",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Benchmarks/Portable/CatalogMatrixGenerator.cs",
+    "tests/Trackdub.Benchmarks.Tests/Portable/CatalogMatrixGeneratorTests.cs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "redaction": {
+    "replacements": 116,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 2,
+      "credentialed_uri": 0,
+      "entropy": 114,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
