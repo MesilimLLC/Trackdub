@@ -228,13 +228,14 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task HighMemoryVariantRejectsExplicitSelectionOnInsufficientDevice()
+    [Theory]
+    [InlineData("sam-audio-base-bf16-gguf", 8192)]
+    [InlineData("sam-audio-large-bf16-gguf", 24576)]
+    public async Task HighMemoryVariantRejectsExplicitSelectionOnInsufficientDevice(string highModel, int vram)
     {
-        const string highModel = "sam-audio-base-bf16-gguf";
         RadeonMachine machine = new([VulkanReady, CpuReady])
         {
-            Devices = [Device(DeviceKind.DiscreteGpu, 0, "small", "AMD", 8192)],
+            Devices = [Device(DeviceKind.DiscreteGpu, 0, "small", "AMD", vram)],
         };
         RuntimePlanner planner = await CreatePlannerAsync(machine, modelId: highModel);
         StageRuntimePlan plan = await planner.PlanAsync(new(RuntimeStage.Separation,
@@ -243,16 +244,17 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         Assert.Equal(RuntimePlanFallbackCode.NoDeviceAvailable, plan.Fallback?.Code);
     }
 
-    [Fact]
-    public async Task HighMemoryVariantBindsQualifyingDeviceInsteadOfFirstAdapter()
+    [Theory]
+    [InlineData("sam-audio-base-bf16-gguf", 16384)]
+    [InlineData("sam-audio-large-bf16-gguf", 32768)]
+    public async Task HighMemoryVariantBindsQualifyingDeviceInsteadOfFirstAdapter(string highModel, int vram)
     {
-        const string highModel = "sam-audio-base-bf16-gguf";
         RadeonMachine machine = new([VulkanReady, CpuReady])
         {
             Devices =
             [
                 Device(DeviceKind.DiscreteGpu, 0, "small", "AMD", 8192),
-                Device(DeviceKind.DiscreteGpu, 1, "large", "AMD", 16384),
+                Device(DeviceKind.DiscreteGpu, 1, "large", "AMD", vram),
             ],
         };
         RuntimePlanner planner = await CreatePlannerAsync(machine, modelId: highModel);
