@@ -149,3 +149,5 @@ field or model cards, while the corresponding original Helsinki-NLP cards
 explicitly list Apache-2.0. Preserve both license texts and the original
 attribution and do not assert a confirmed license for public redistribution
 of the derived ONNX binaries until reconciled.
+
+Both INT4 bundles, provenance, source metadata, attribution notices and license texts were mirrored privately, and all 30 logical files (27 unique SHA-256 objects) were verified by reading them back. No public distribution or automatic recommendation was enabled.
