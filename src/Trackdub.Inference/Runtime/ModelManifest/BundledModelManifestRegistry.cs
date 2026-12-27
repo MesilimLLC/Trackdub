@@ -240,18 +240,9 @@ public sealed class BundledModelManifestRegistry
         string manifestDirectory = Path.GetDirectoryName(manifestPath)
             ?? throw new InvalidOperationException($"Manifest path '{manifestPath}' did not have a parent directory.");
 
-        if (string.IsNullOrWhiteSpace(model.RootPath))
-        {
-            throw new InvalidOperationException($"Model '{model.ModelId}' in '{manifestPath}' did not define root_path.");
-        }
-
-        if (string.IsNullOrWhiteSpace(model.BenchmarkEntry))
-        {
-            throw new InvalidOperationException($"Model '{model.ModelId}' in '{manifestPath}' did not define benchmark_entry.");
-        }
-
-        string rootDirectory = ResolveRootDirectory(manifestDirectory, model);
-        string defaultBenchmarkEntryPath = Path.GetFullPath(Path.Join(rootDirectory, model.BenchmarkEntry));
+        (string rootDirectory, string defaultBenchmarkEntryPath) = model.ComponentPackage is null
+            ? ResolveFileBackedPaths(manifestDirectory, model, manifestPath)
+            : ResolveComponentPackageSentinelPaths(manifestDirectory, model);
         BundledModelManifestVariant[] variants = model.Variants
             .Select(variant => new BundledModelManifestVariant(
                 variant.Alias,
@@ -303,7 +294,39 @@ public sealed class BundledModelManifestRegistry
             RiskAcceptance = model.RiskAcceptance,
             DownloadMirrors = model.DownloadMirrors,
             DownloadFileMirrors = model.DownloadFileMirrors,
+            ComponentPackage = model.ComponentPackage,
         };
+    }
+
+    private static (string RootDirectory, string DefaultBenchmarkEntryPath) ResolveFileBackedPaths(
+        string manifestDirectory,
+        ModelManifest model,
+        string manifestPath)
+    {
+        if (string.IsNullOrWhiteSpace(model.RootPath))
+        {
+            throw new InvalidOperationException($"Model '{model.ModelId}' in '{manifestPath}' did not define root_path.");
+        }
+
+        if (string.IsNullOrWhiteSpace(model.BenchmarkEntry))
+        {
+            throw new InvalidOperationException($"Model '{model.ModelId}' in '{manifestPath}' did not define benchmark_entry.");
+        }
+
+        string rootDirectory = ResolveRootDirectory(manifestDirectory, model);
+        return (rootDirectory, Path.GetFullPath(Path.Join(rootDirectory, model.BenchmarkEntry)));
+    }
+
+    // Component packages are native runtime bundles, not file-backed models. Their root is a sentinel
+    // path that is never created, so Directory.Exists(entry.RootDirectory) consumers read "not present".
+    private static (string RootDirectory, string DefaultBenchmarkEntryPath) ResolveComponentPackageSentinelPaths(
+        string manifestDirectory,
+        ModelManifest model)
+    {
+        string safeModelId = new([.. model.ModelId.Select(static c =>
+            char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '_')]);
+        string rootDirectory = Path.GetFullPath(Path.Join(manifestDirectory, ".component-package", safeModelId));
+        return (rootDirectory, rootDirectory);
     }
 
     private static bool HasMatchingGovernance(BundledModelManifestEntry existing, BundledModelManifestEntry incoming) =>
@@ -771,6 +794,10 @@ public sealed record BundledModelManifestEntry(
 
     public IReadOnlyDictionary<string, IReadOnlyList<string>> DownloadFileMirrors { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+
+    public Trackdub.Domain.ComponentPackageSpec? ComponentPackage { get; init; }
+
+    public bool IsComponentPackage => ComponentPackage is not null;
 }
 
 public sealed record BundledModelManifestVariant(

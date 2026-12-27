@@ -191,7 +191,48 @@
         "voice_cloning_requirements": {
           "type": "object",
           "additionalProperties": true
+        },
+        "component_package": {
+          "$ref": "#/$defs/componentPackage"
         }
+      },
+      "additionalProperties": false
+    },
+    "componentPackage": {
+      "description": "Installable native component package. Entries with this object carry no download_files, root_path or benchmark_entry; hashes live per package (variant-archives) or in the installer's own manifest (nvidia-afx-runtime).",
+      "type": "object",
+      "required": [ "component_id", "installer" ],
+      "properties": {
+        "component_id": { "type": "string", "minLength": 1 },
+        "installer": { "type": "string", "enum": [ "nvidia-afx-runtime", "variant-archives" ] },
+        "license_setting": { "type": [ "string", "null" ] },
+        "required_paths": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "packages": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/componentPackageFile" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "componentPackageFile": {
+      "type": "object",
+      "required": [ "package_id", "role", "os", "arch", "download_url", "sha256", "size_bytes", "runtime_version", "license_url" ],
+      "properties": {
+        "package_id": { "type": "string", "minLength": 1 },
+        "role": { "type": "string", "enum": [ "libs", "models" ] },
+        "os": { "type": "string", "enum": [ "windows", "linux" ] },
+        "arch": { "type": "string", "enum": [ "x64", "arm64" ] },
+        "sm": { "type": [ "integer", "null" ], "minimum": 1 },
+        "download_url": { "type": "string", "pattern": "^https://" },
+        "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "size_bytes": { "type": "integer", "minimum": 0 },
+        "part_count": { "type": "integer", "minimum": 1 },
+        "runtime_version": { "type": "string", "minLength": 1 },
+        "license_url": { "type": "string", "minLength": 1 },
+        "ngc_ref": { "type": [ "string", "null" ] }
       },
       "additionalProperties": false
     },
