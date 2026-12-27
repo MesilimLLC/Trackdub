@@ -399,7 +399,7 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 - commercial use allowed? yes (per manifest `commercial_use_verified` for audited pairs)
 - redistribution allowed? yes
 - attribution required? yes
-- notes: Bundled `model_id` values: `onnx-community/opus-mt-en-es`, `onnx-community/opus-mt-es-en`, `onnx-community/opus-mt-en-fr`, `onnx-community/opus-mt-en-de`, `onnx-community/opus-mt-en-it`, `onnx-community/opus-mt-en-ROMANCE`, `Xenova/opus-mt-es-fr`, `Xenova/opus-mt-es-de`, `Xenova/opus-mt-es-it`. Derived from Helsinki-NLP OPUS-MT checkpoints; ONNX community / Xenova packaging. The explicit CPU INT8 entries `opus-es-fr-int8`, `opus-es-de-int8`, and `opus-es-it-int8` use the same pinned Xenova revisions and attribution, with unmodified quantized ONNX graphs and verified original tokenizers.
+- notes: Bundled `model_id` values: `onnx-community/opus-mt-en-es`, `onnx-community/opus-mt-es-en`, `onnx-community/opus-mt-en-fr`, `onnx-community/opus-mt-en-de`, `onnx-community/opus-mt-en-it`, `onnx-community/opus-mt-en-ROMANCE`, `Xenova/opus-mt-es-fr`, `Xenova/opus-mt-es-de`, `Xenova/opus-mt-es-it`. Derived from Helsinki-NLP OPUS-MT checkpoints; ONNX community / Xenova packaging. The explicit CPU INT8 entries `opus-es-fr-int8`, `opus-es-de-int8`, `opus-es-it-int8`, `opus-en-es-int8`, `opus-es-en-int8`, `opus-en-fr-int8`, and `opus-en-de-int8` use the same pinned Xenova/ONNX Community revisions and attribution, with unmodified quantized ONNX graphs and verified original tokenizers.
 
 ### Microsoft Phi ONNX GenAI translation (engine_family: phi-genai)
 
@@ -510,3 +510,7 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - redistribution allowed? yes (per odc-by terms)
 - attribution required? yes
 - notes: Training data for the MADLAD-400 3B MT model (`google/madlad400-3b-mt`). Curated and audited by Google Research. The odc-by license requires attribution when the dataset or its derived works (including models trained on it) are used. This entry covers the dataset only; the model weights have their own Apache-2.0 license entry above.
+
+### Parakeet TDT 0.6B v3 INT8 (CPU)
+
+- Model: `parakeet-tdt-0.6b-v3-int8`, NVIDIA Parakeet TDT 0.6B v3, exported and quantized by istupakov; <https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx> revision `14bad591109f9512ad41f964d38c55b3c5d4a67e`. CC-BY-4.0; attribution to NVIDIA and the converter. The pinned source README is included with the model. The original model has not been fine-tuned; quantization is a format/precision change.

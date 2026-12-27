@@ -30,6 +30,10 @@ public sealed class BundledModelManifestRegistryTests
     [InlineData("opus-es-fr-int8")]
     [InlineData("opus-es-de-int8")]
     [InlineData("opus-es-it-int8")]
+    [InlineData("opus-en-es-int8")]
+    [InlineData("opus-es-en-int8")]
+    [InlineData("opus-en-fr-int8")]
+    [InlineData("opus-en-de-int8")]
     public void OpusInt8UsesCanonicalDistinctPathsAndQuantizedPinnedSources(string alias)
     {
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
@@ -38,6 +42,21 @@ public sealed class BundledModelManifestRegistryTests
         Assert.EndsWith("_int8.onnx", entry.DownloadFileSources["onnx/encoder_model.onnx"], StringComparison.Ordinal);
         Assert.EndsWith("_int8.onnx", entry.DownloadFileSources["onnx/decoder_model_merged.onnx"], StringComparison.Ordinal);
         Assert.Equal(entry.Sha256, entry.DownloadFileHashes["onnx/encoder_model.onnx"]);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
+    }
+
+    [Fact]
+    public void ParakeetInt8MapsBothQuantizedGraphsToDistinctCanonicalCache()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == "parakeet-tdt-0.6b-v3-int8");
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("encoder-model.int8.onnx", entry.DownloadFileSources["encoder-model.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("decoder_joint-model.int8.onnx", entry.DownloadFileSources["decoder_joint-model.onnx"], StringComparison.Ordinal);
+        Assert.DoesNotContain("encoder-model.onnx.data", entry.DownloadFiles);
         Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
         Assert.Single(entry.Variants);
         Assert.NotNull(entry.Variants[0].SupportedProviders);
