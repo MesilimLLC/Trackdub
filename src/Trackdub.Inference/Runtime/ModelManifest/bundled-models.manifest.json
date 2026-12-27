@@ -9880,6 +9880,102 @@
       },
       "display_name": "OPUS-MT EN-DE (Q4, CPU)",
       "explicit_selection_only": true
+    },
+    {
+      "model_id": "parakeet-tdt-0.6b-v3-mixed-fp16",
+      "display_name": "Parakeet TDT 0.6B v3 (Mixed FP16, CUDA)",
+      "task": "asr",
+      "engine_family": "parakeet-tdt",
+      "capabilities": [
+        "asr",
+        "language-detection",
+        "punctuation-restoration",
+        "word-timestamps"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "bg",
+          "cs",
+          "da",
+          "de",
+          "el",
+          "en",
+          "es",
+          "et",
+          "fi",
+          "fr",
+          "hr",
+          "hu",
+          "it",
+          "lt",
+          "lv",
+          "mt",
+          "nl",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sk",
+          "sl",
+          "sv",
+          "uk"
+        ]
+      },
+      "tier": "balanced",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx",
+      "revision": "14bad591109f9512ad41f964d38c55b3c5d4a67e",
+      "sha256": "ad144c3745d9f87b6832e8e6cff0dc39f38d6f46e75989cc4c1229e8df235bd9",
+      "download_file_hashes": {
+        "README.md": "a3ed68d5fb108721adc3bf59bf9a0d99c17d017372e97fe5701630197760a209",
+        "config.json": "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c",
+        "vocab.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+        "nemo128.onnx": "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07",
+        "encoder-model.onnx": "ad144c3745d9f87b6832e8e6cff0dc39f38d6f46e75989cc4c1229e8df235bd9",
+        "decoder_joint-model.onnx": "71908bef686a06e9be1c75479cc9137bd577709ad1384bd197e432c1dc1da583"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "aliases": [
+        "parakeet-tdt-0.6b-v3-mixed-fp16"
+      ],
+      "root_path": "../../../../models/parakeet-tdt-0.6b-v3-mixed-fp16",
+      "benchmark_entry": "encoder-model.onnx",
+      "download_files": [
+        "README.md",
+        "config.json",
+        "vocab.txt",
+        "nemo128.onnx",
+        "encoder-model.onnx",
+        "decoder_joint-model.onnx"
+      ],
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/README.md",
+        "config.json": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/config.json",
+        "vocab.txt": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/vocab.txt",
+        "nemo128.onnx": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/nemo128.onnx",
+        "encoder-model.onnx": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/encoder-model.fp16.onnx",
+        "decoder_joint-model.onnx": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/decoder_joint-model.fp16.onnx"
+      },
+      "expected_runtime": "onnxruntime-cuda",
+      "variants": [
+        {
+          "alias": "cuda-mixed-fp16",
+          "entry_path": "encoder-model.onnx",
+          "supported_providers": [
+            "cuda"
+          ],
+          "is_default": true
+        }
+      ],
+      "explicit_selection_only": true
     }
   ]
 }

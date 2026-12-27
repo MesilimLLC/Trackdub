@@ -280,7 +280,7 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 - version / revision: `107353b64181b47e250dfa846cf3de6a0b084c73` (Trackdub download pin)
 - source URL: <https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx>
 - upstream model URL: <https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3>
-- ONNX artifact source used for this packaging pass: <https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx> (revision `8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce`, redistributed unmodified)
+- ONNX artifact source used for this packaging pass: <https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx> (revision `8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce`, redistributed unmodified) The mixed FP16 CUDA-only variant uses the same pinned upstream exports and attribution.
 - license: CC-BY-4.0
 - commercial use allowed? yes (per manifest `commercial_allowed` and `commercial_use_verified`)
 - redistribution allowed? yes (per manifest)

@@ -104,4 +104,18 @@ public sealed class BundledModelManifestRegistryTests
         Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
     }
 
+    [Fact]
+    public void ParakeetMixedFp16PinsBothGraphsAndUsesCudaOnly()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == "parakeet-tdt-0.6b-v3-mixed-fp16");
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("encoder-model.fp16.onnx", entry.DownloadFileSources["encoder-model.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("decoder_joint-model.fp16.onnx", entry.DownloadFileSources["decoder_joint-model.onnx"], StringComparison.Ordinal);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Equal(new[] { "cuda" }, entry.Variants[0].SupportedProviders!);
+    }
+
 }
