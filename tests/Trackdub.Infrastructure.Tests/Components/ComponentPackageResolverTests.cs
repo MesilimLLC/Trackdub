@@ -55,6 +55,30 @@ public sealed class ComponentPackageResolverTests
         Assert.Equal([75, 86, 89, 100], result.AvailableSms);
     }
     [Fact]
+    public void Resolve_WindowsSm120_UsesTheSm100PackageThatListsItAsCompatible()
+    {
+        List<ComponentPackageFile> catalog = [.. Catalog().Select(p =>
+            p.PackageId == "models_windows_x64_sm100" ? p with { CompatibleSms = [120] } : p)];
+
+        ComponentPackageResolution result = ComponentPackageResolver.Resolve(catalog, new HostPlatform("windows", "x64"), [120]);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("models_windows_x64_sm100", result.Models!.PackageId);
+        Assert.Equal([75, 86, 89, 100, 120], result.AvailableSms);
+    }
+
+    [Fact]
+    public void Resolve_PrefersThePackageBuiltForTheSmOverOneListingItAsCompatible()
+    {
+        List<ComponentPackageFile> catalog = [.. Catalog().Select(p =>
+            p.PackageId == "models_linux_x64_sm100" ? p with { CompatibleSms = [120] } : p)];
+
+        ComponentPackageResolution result = ComponentPackageResolver.Resolve(catalog, new HostPlatform("linux", "x64"), [120]);
+
+        Assert.Equal("models_linux_x64_sm120", result.Models!.PackageId);
+    }
+
+    [Fact]
     public void Resolve_DoesNotFallBackToAnotherSm()
     {
         List<ComponentPackageFile> catalog = [.. Catalog().Where(p => p.Sm is null or 75 or 89 || p.Os != "windows" || p.Arch != "x64")];

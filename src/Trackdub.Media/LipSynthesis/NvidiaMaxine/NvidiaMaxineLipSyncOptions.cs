@@ -41,8 +41,9 @@ public sealed record NvidiaMaxineLipSyncOptions(
     private static string? FirstNonEmpty(string? preferred, string? fallback) =>
         string.IsNullOrWhiteSpace(preferred) ? (string.IsNullOrWhiteSpace(fallback) ? null : fallback.Trim()) : preferred.Trim();
 
+    /// <summary><c>bin/models</c> on Windows, <c>lib/models</c> on Linux; see <see cref="NvidiaMaxineArSdkLayout"/>.</summary>
     public string? ModelDirectory =>
-        string.IsNullOrWhiteSpace(ArSdkRoot) ? null : Path.Join(ArSdkRoot, "bin", "models");
+        string.IsNullOrWhiteSpace(ArSdkRoot) ? null : NvidiaMaxineArSdkLayout.ModelDirectory(ArSdkRoot, OperatingSystem.IsWindows());
 }
 
 /// <summary>LipSync model selection; values match the AR SDK sample host's <c>--language</c> flag.</summary>

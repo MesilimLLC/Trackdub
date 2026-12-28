@@ -161,7 +161,7 @@ public sealed class ComponentPackageInventoryTests
         try
         {
             string installed = Path.Join(root, "installed");
-            Directory.CreateDirectory(Path.Join(installed, "bin", "models"));
+            Directory.CreateDirectory(Trackdub.Media.LipSynthesis.NvidiaMaxine.NvidiaMaxineArSdkLayout.ModelDirectory(installed, OperatingSystem.IsWindows()));
             string host = Path.Join(installed, OperatingSystem.IsWindows() ? "trackdub-maxine-lipsync-host.exe" : "trackdub-maxine-lipsync-host");
             File.WriteAllText(host, "exe");
 
@@ -203,7 +203,7 @@ public sealed class ComponentPackageInventoryTests
         {
             var store = new ComponentStore(root, new QuietLogger());
             string installed = store.EnsureComponentDirectory("maxine-arsdk-lipsync");
-            Directory.CreateDirectory(Path.Join(installed, "bin", "models"));
+            Directory.CreateDirectory(Trackdub.Media.LipSynthesis.NvidiaMaxine.NvidiaMaxineArSdkLayout.ModelDirectory(installed, OperatingSystem.IsWindows()));
             store.MarkInstalled("maxine-arsdk-lipsync");
 
             NvidiaMaxineLipSyncOptions options = LatentSyncLipSynthesisRegistration.ResolveMaxineOptions(

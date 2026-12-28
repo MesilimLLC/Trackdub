@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
@@ -79,6 +80,40 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
     }
 
     [Fact]
+    public async Task TarGzipPackage_ExtractsFilesAndKeepsSymlinksOnLinux()
+    {
+        bool withLink = OperatingSystem.IsLinux();
+        byte[] libs = TarGz(("lib/libnvARPose.so.1.2.1", "core"), withLink ? ("lib/libnvARPose.so", "->libnvARPose.so.1.2.1") : default);
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(new MapHandler(new() { ["https://cdn.test/libs.tar.gz"] = libs }));
+        ComponentPackageFile package = Pkg("libs", "libs", libs, 1) with { DownloadUrl = "https://cdn.test/libs.tar.gz" };
+
+        string installed = await dl.DownloadAndInstallAsync(Spec("lib/libnvARPose.so.1.2.1"), [package], null, CancellationToken.None);
+
+        Assert.Equal("core", await File.ReadAllTextAsync(Path.Join(installed, "lib", "libnvARPose.so.1.2.1")));
+        if (withLink)
+        {
+            var link = new FileInfo(Path.Join(installed, "lib", "libnvARPose.so"));
+            Assert.Equal("libnvARPose.so.1.2.1", link.LinkTarget);
+            Assert.Equal("core", await File.ReadAllTextAsync(link.FullName));
+        }
+
+        Assert.True(store.IsInstalled(Id));
+    }
+
+    [Fact]
+    public async Task TarGzipSymlinkOutsideTheComponent_IsRejectedAndLeavesNoInstall()
+    {
+        byte[] libs = TarGz(("lib/a.so", "x"), ("lib/escape.so", "->../../../outside.so"));
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(new MapHandler(new() { ["https://cdn.test/libs.tar.gz"] = libs }));
+        ComponentPackageFile package = Pkg("libs", "libs", libs, 1) with { DownloadUrl = "https://cdn.test/libs.tar.gz" };
+
+        await Assert.ThrowsAnyAsync<IOException>(
+            () => dl.DownloadAndInstallAsync(Spec(), [package], null, CancellationToken.None));
+
+        AssertNothingLeft(store);
+    }
+
+    [Fact]
     public async Task SizeOverrun_LeavesNoInstall()
     {
         byte[] libs = Zip(("a.txt", "x"));
@@ -131,6 +166,32 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
     private static ComponentPackageFile Pkg(string id, string role, byte[] archive, int parts) =>
         new(id, role, "linux", "x64", role == "models" ? 86 : null, $"https://cdn.test/{id}.zip", Hex(archive), archive.Length, parts, "1.2.1.0", "https://l");
     private static string Hex(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+    /// <summary>A gzip tar; an entry whose content starts with "->" is a symlink to the rest.</summary>
+    private static byte[] TarGz(params (string Name, string Content)[] entries)
+    {
+        using var ms = new MemoryStream();
+        using (var gzip = new GZipStream(ms, CompressionLevel.Fastest, leaveOpen: true))
+        using (var tar = new TarWriter(gzip, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            foreach ((string name, string content) in entries.Where(static e => e.Name is not null))
+            {
+                if (content.StartsWith("->", StringComparison.Ordinal))
+                {
+                    tar.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, name) { LinkName = content[2..] });
+                    continue;
+                }
+
+                var entry = new PaxTarEntry(TarEntryType.RegularFile, name)
+                {
+                    DataStream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(content)),
+                };
+                tar.WriteEntry(entry);
+            }
+        }
+
+        return ms.ToArray();
+    }
+
     private static byte[] Zip(params (string Name, string Content)[] files)
     {
         using var ms = new MemoryStream();

@@ -162,13 +162,14 @@ public sealed class NvidiaMaxineLipSynthesisEngine : ILipSynthesisEngine, IDispo
             return $"Maxine AR SDK was not found; set {NvidiaMaxineLipSyncOptions.ArSdkRootEnvironmentVariable}.";
         }
 
-        if (!File.Exists(Path.Join(options.ArSdkRoot, "bin", "nvARPose.dll")) &&
-            !File.Exists(Path.Join(options.ArSdkRoot, "bin", "libnvARPose.so")))
+        bool isWindows = OperatingSystem.IsWindows();
+        if (!File.Exists(NvidiaMaxineArSdkLayout.CoreLibraryPath(options.ArSdkRoot, isWindows)))
         {
-            return "Maxine AR SDK runtime (nvARPose) is missing from <ArSdkRoot>/bin.";
+            return $"Maxine AR SDK runtime ({NvidiaMaxineArSdkLayout.CoreLibraryFileName(isWindows)}) is missing from " +
+                $"<ArSdkRoot>/{NvidiaMaxineArSdkLayout.LibraryFolderName(isWindows)}.";
         }
 
-        if (!Directory.Exists(Path.Join(options.ArSdkRoot, "features", "nvarlipsync")))
+        if (!Directory.Exists(NvidiaMaxineArSdkLayout.FeatureDirectory(options.ArSdkRoot, "nvarlipsync")))
         {
             return "Maxine LipSync feature is not installed under <ArSdkRoot>/features/nvarlipsync.";
         }
@@ -177,7 +178,7 @@ public sealed class NvidiaMaxineLipSynthesisEngine : ILipSynthesisEngine, IDispo
         if (modelDirectory is null || !Directory.Exists(modelDirectory) ||
             !Directory.EnumerateFiles(modelDirectory, "lipsync_fp16_*.trtpkg").Any())
         {
-            return "Maxine LipSync models are missing from <ArSdkRoot>/bin/models.";
+            return $"Maxine LipSync models are missing from <ArSdkRoot>/{NvidiaMaxineArSdkLayout.LibraryFolderName(isWindows)}/models.";
         }
 
         return null;
@@ -675,30 +676,37 @@ public sealed class NvidiaMaxineLipSynthesisEngine : ILipSynthesisEngine, IDispo
     ];
 
     internal static IReadOnlyDictionary<string, string> BuildHostEnvironment(NvidiaMaxineLipSyncOptions options)
+        => BuildHostEnvironment(options, OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable);
+
+    /// <summary>
+    /// PATH always leads with the host folder and the SDK's native library folders. On Linux the
+    /// dynamic loader reads LD_LIBRARY_PATH instead of PATH, so the same folders lead it too.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, string> BuildHostEnvironment(
+        NvidiaMaxineLipSyncOptions options,
+        bool isWindows,
+        Func<string, string?> getEnvironmentVariable)
     {
         string sdkRoot = Path.GetFullPath(options.ArSdkRoot!);
-        var searchPath = new List<string>
+        IReadOnlyList<string> libraryDirectories = NvidiaMaxineArSdkLayout.NativeLibraryDirectories(sdkRoot, isWindows);
+        var searchPath = new List<string> { Path.GetDirectoryName(Path.GetFullPath(options.HostExecutablePath!))! };
+        searchPath.AddRange(libraryDirectories);
+        var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            Path.GetDirectoryName(Path.GetFullPath(options.HostExecutablePath!))!,
-            Path.Join(sdkRoot, "bin"),
-        };
-        string featuresRoot = Path.Join(sdkRoot, "features");
-        if (Directory.Exists(featuresRoot))
-        {
-            searchPath.AddRange(Directory.EnumerateDirectories(featuresRoot)
-                .Select(feature => Path.Join(feature, "bin"))
-                .Where(Directory.Exists)
-                .Order(StringComparer.OrdinalIgnoreCase));
-        }
-
-        string existingPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
-        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["PATH"] = string.Join(Path.PathSeparator, searchPath.Append(existingPath)),
+            ["PATH"] = JoinSearchPath(searchPath, getEnvironmentVariable("PATH")),
             // Load the SDK from the directories above instead of Program Files.
             ["NV_AR_SDK_PATH"] = "USE_APP_PATH",
         };
+        if (!isWindows)
+        {
+            environment["LD_LIBRARY_PATH"] = JoinSearchPath(libraryDirectories, getEnvironmentVariable("LD_LIBRARY_PATH"));
+        }
+
+        return environment;
     }
+
+    private static string JoinSearchPath(IEnumerable<string> leading, string? existing) =>
+        string.Join(Path.PathSeparator, string.IsNullOrEmpty(existing) ? leading : leading.Append(existing));
 
     private async Task<double> ProbeFrameRateAsync(string videoPath, CancellationToken cancellationToken)
     {

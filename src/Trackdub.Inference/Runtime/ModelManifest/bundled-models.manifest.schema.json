@@ -190,6 +190,7 @@
         "os": { "type": "string", "enum": ["windows", "linux"] },
         "arch": { "type": "string", "enum": ["x64", "arm64"] },
         "sm": { "type": ["integer", "null"], "minimum": 1 },
+        "compatible_sms": { "type": ["array", "null"], "items": { "type": "integer", "minimum": 1 } },
         "download_url": { "type": "string", "format": "uri", "pattern": "^https://" },
         "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
         "size_bytes": { "type": "integer", "minimum": 0 },

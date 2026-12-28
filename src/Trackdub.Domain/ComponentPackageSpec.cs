@@ -29,8 +29,24 @@ public sealed record ComponentPackageFile(
     int PartCount,
     string RuntimeVersion,
     string LicenseUrl,
-    string? NgcRef = null)
+    string? NgcRef = null,
+    IReadOnlyList<int>? CompatibleSms = null)
 {
     public const string LibsRole = "libs";
     public const string ModelsRole = "models";
+
+    /// <summary>
+    /// True when this models package serves a GPU with compute capability <paramref name="sm"/>:
+    /// its own <see cref="Sm"/>, or an SM the vendor documents it for (for example NVIDIA's
+    /// installer uses the Windows sm100 models for sm120 GPUs).
+    /// </summary>
+    public bool Serves(int sm) => Sm == sm || (CompatibleSms?.Contains(sm) ?? false);
+
+    /// <summary>
+    /// True when the archive is a gzip-compressed tar (<c>.tar.gz</c> / <c>.tgz</c>), which keeps the
+    /// symbolic links Linux shared libraries rely on; otherwise it is a zip.
+    /// </summary>
+    public bool IsTarGzip =>
+        DownloadUrl.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ||
+        DownloadUrl.EndsWith(".tgz", StringComparison.OrdinalIgnoreCase);
 }

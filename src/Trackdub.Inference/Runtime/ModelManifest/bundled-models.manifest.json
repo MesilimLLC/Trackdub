@@ -8389,7 +8389,7 @@
       "requires_user_consent": false,
       "voice_cloning": false,
       "lane": "commercial",
-      "notes": "Variant packages (libs per OS/arch, models per OS/arch/GPU SM) mirrored from NGC nvidia/maxine/nvarlipsync 1.2.1.0. Package URLs, SHA-256 and sizes are placeholders until the Trackdub-hosted archives are published, so download is refused until then. required_paths ('bin/models') is to be confirmed against the real NGC archives. Windows RTX 50 (sm120) has no published package.",
+      "notes": "Variant packages mirrored from NGC: each libs package (per OS/CPU) holds the AR SDK core (nvidia/maxine/ar_sdk_core 1.2.1.0) plus the nvarlipsync 1.2.1.0, nvarfaceboxdetection 1.2.0.1 and nvarlandmarkdetection 1.2.0.1 features in NVIDIA's install layout; each models package (per OS/CPU/GPU SM) holds those three features' models. Windows uses bin/, bin/models/ and features/<name>/bin; Linux uses lib/, lib/models/ and features/<name>/lib, and its libs package is a .tar.gz so the shared-library symlinks survive. The Windows sm100 models also serve sm120 (RTX 50), as NVIDIA's install_feature.ps1 does. Build with scripts/build_maxine_lipsync_packages.py. Package URLs, SHA-256 and sizes are placeholders until the Trackdub-hosted archives are published, so download is refused until then.",
       "aliases": [
         "nvidia-maxine-lipsync",
         "maxine-lipsync"
@@ -8403,7 +8403,7 @@
         "installer": "variant-archives",
         "license_setting": "MaxineLipSyncLicenseAccepted",
         "required_paths": [
-          "bin/models"
+          "features/nvarlipsync"
         ],
         "packages": [
           {
@@ -8416,7 +8416,7 @@
             "size_bytes": 0,
             "part_count": 1,
             "runtime_version": "1.2.1.0",
-            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/",
             "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_lib_windows"
           },
           {
@@ -8429,7 +8429,7 @@
             "size_bytes": 0,
             "part_count": 1,
             "runtime_version": "1.2.1.0",
-            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/",
             "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_lib_woa"
           },
           {
@@ -8437,12 +8437,12 @@
             "role": "libs",
             "os": "linux",
             "arch": "x64",
-            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/libs-linux-x64.zip",
+            "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/libs-linux-x64.tar.gz",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
             "size_bytes": 0,
             "part_count": 1,
             "runtime_version": "1.2.1.0",
-            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+            "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/",
             "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_lib_linux"
           },
           {
@@ -8493,6 +8493,9 @@
             "os": "windows",
             "arch": "x64",
             "sm": 100,
+            "compatible_sms": [
+              120
+            ],
             "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-windows-x64-sm100.zip",
             "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
             "size_bytes": 0,

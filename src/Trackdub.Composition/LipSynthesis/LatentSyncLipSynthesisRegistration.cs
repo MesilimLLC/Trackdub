@@ -54,7 +54,7 @@ internal static class LatentSyncLipSynthesisRegistration
     private static (string? Root, string? Host) ResolveInstalledComponent(ComponentStore? componentStore)
     {
         string? root = componentStore?.GetInstallPath(MaxineComponentId);
-        if (root is null || !Directory.Exists(Path.Join(root, "bin", "models")))
+        if (root is null || !Directory.Exists(NvidiaMaxineArSdkLayout.ModelDirectory(root, OperatingSystem.IsWindows())))
         {
             return (null, null);
         }

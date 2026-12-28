@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -49,10 +50,10 @@ public sealed class ComponentPackageDownloader(
             long completedBytes = 0;
             foreach (ComponentPackageFile package in packages)
             {
-                string archivePath = Path.Join(tempDirectory, $"{package.PackageId}.zip");
+                string archivePath = Path.Join(tempDirectory, $"{package.PackageId}{(package.IsTarGzip ? ".tar.gz" : ".zip")}");
                 await DownloadArchiveAsync(package, archivePath, completedBytes, totalBytes, progress, cancellationToken).ConfigureAwait(false);
                 await VerifyArchiveAsync(package, archivePath, cancellationToken).ConfigureAwait(false);
-                await Task.Run(() => ZipFile.ExtractToDirectory(archivePath, staging, overwriteFiles: true), cancellationToken).ConfigureAwait(false);
+                await ExtractAsync(package, archivePath, staging, cancellationToken).ConfigureAwait(false);
                 File.Delete(archivePath);
                 completedBytes += package.SizeBytes;
             }
@@ -78,6 +79,29 @@ public sealed class ComponentPackageDownloader(
             TryDeleteDirectory(tempDirectory);
         }
     }
+    /// <summary>
+    /// Extracts into <paramref name="destination"/>. Both extractors refuse entries that resolve outside
+    /// it (zip throws <see cref="IOException"/>; tar also refuses links whose target leaves it), and tar
+    /// keeps the symbolic links Linux shared libraries use for their version names.
+    /// </summary>
+    private static async Task ExtractAsync(
+        ComponentPackageFile package,
+        string archivePath,
+        string destination,
+        CancellationToken cancellationToken)
+    {
+        if (!package.IsTarGzip)
+        {
+            await Task.Run(() => ZipFile.ExtractToDirectory(archivePath, destination, overwriteFiles: true), cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        await using FileStream file = File.OpenRead(archivePath);
+        await using var gzip = new GZipStream(file, CompressionMode.Decompress);
+        await TarFile.ExtractToDirectoryAsync(gzip, destination, overwriteFiles: true, cancellationToken).ConfigureAwait(false);
+    }
+
     /// <summary>Reads the sidecar of an installed component directory; null when absent or unreadable.</summary>
     public static ComponentPackageSidecar? TryReadSidecar(string componentDirectory)
     {

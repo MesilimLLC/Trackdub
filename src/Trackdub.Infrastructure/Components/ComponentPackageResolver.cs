@@ -29,7 +29,10 @@ public sealed record ComponentPackageResolution(
             $"available SM for this platform: [{string.Join(", ", AvailableSms)}].",
     };
 }
-/// <summary>Pure variant resolution. Models require an exact SM match; there is no fallback to another SM.</summary>
+/// <summary>
+/// Pure variant resolution. A models package serves only its own SM and the SMs the catalog lists
+/// in <c>compatible_sms</c>; there is no guessed fallback to another SM.
+/// </summary>
 public static class ComponentPackageResolver
 {
     public static ComponentPackageResolution Resolve(
@@ -50,7 +53,7 @@ public static class ComponentPackageResolver
         }
         List<int> available = [.. platform
             .Where(p => p.Role == ComponentPackageFile.ModelsRole && p.Sm.HasValue)
-            .Select(p => p.Sm!.Value)
+            .SelectMany(p => (p.CompatibleSms ?? []).Prepend(p.Sm!.Value))
             .Distinct()
             .Order()];
         if (sms.Count == 0)
@@ -59,7 +62,10 @@ public static class ComponentPackageResolver
         }
         foreach (int sm in sms)
         {
-            ComponentPackageFile? models = platform.FirstOrDefault(p => p.Role == ComponentPackageFile.ModelsRole && p.Sm == sm);
+            // Prefer the package built for this SM over one that lists it as compatible.
+            ComponentPackageFile? models =
+                platform.FirstOrDefault(p => p.Role == ComponentPackageFile.ModelsRole && p.Sm == sm)
+                ?? platform.FirstOrDefault(p => p.Role == ComponentPackageFile.ModelsRole && p.Serves(sm));
             if (models is not null)
             {
                 return new ComponentPackageResolution(libs, models, ComponentPackageResolutionFailure.None, sms, available);

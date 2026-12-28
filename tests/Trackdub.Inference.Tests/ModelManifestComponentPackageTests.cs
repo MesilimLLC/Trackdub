@@ -275,6 +275,34 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
         """;
 
     [Fact]
+    public void LoadCatalog_ParsesCompatibleSms()
+    {
+        string packages = BothPackages().Replace("\"sm\": 86,", "\"sm\": 86,\n  \"compatible_sms\": [ 120 ],", StringComparison.Ordinal);
+
+        ModelManifest manifest = Assert.Single(LoadEntries(VariantArchivesEntry(packages)).Models);
+
+        ComponentPackageFile models = manifest.ComponentPackage!.Packages.Single(p => p.Role == ComponentPackageFile.ModelsRole);
+        Assert.Equal([120], models.CompatibleSms);
+        Assert.True(models.Serves(120));
+        Assert.True(models.Serves(86));
+        Assert.False(models.Serves(89));
+    }
+
+    [Theory]
+    [InlineData("[ 0 ]")]
+    [InlineData("[ \"120\" ]")]
+    [InlineData("120")]
+    public void LoadCatalog_RejectsInvalidCompatibleSms(string value)
+    {
+        string packages = BothPackages().Replace("\"sm\": 86,", $"\"sm\": 86,\n  \"compatible_sms\": {value},", StringComparison.Ordinal);
+
+        ModelManifestValidationException ex = Assert.Throws<ModelManifestValidationException>(
+            () => LoadEntries(VariantArchivesEntry(packages)));
+
+        Assert.Contains("compatible_sms", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void LoadCatalog_AcceptsPackagingScriptSnippetEntries()
     {
         ModelManifest manifest = Assert.Single(LoadEntries(VariantArchivesEntry(ScriptSnippetPackages)).Models);

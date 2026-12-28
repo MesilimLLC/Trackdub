@@ -133,7 +133,8 @@ internal static class ModelManifestComponentPackageReader
             PartCount: ReadOptionalPositiveInt(packageElement, "part_count", packagePath, sourceName) ?? 1,
             RuntimeVersion: ReadRequiredString(packageElement, "runtime_version", packagePath, sourceName),
             LicenseUrl: ReadRequiredString(packageElement, "license_url", packagePath, sourceName),
-            NgcRef: ReadOptionalString(packageElement, "ngc_ref", packagePath, sourceName));
+            NgcRef: ReadOptionalString(packageElement, "ngc_ref", packagePath, sourceName),
+            CompatibleSms: ReadOptionalPositiveIntArray(packageElement, "compatible_sms", packagePath, sourceName));
     }
 
     private static IReadOnlyList<string> ReadRequiredPaths(JsonElement specElement, string specPath, string sourceName)
@@ -221,6 +222,25 @@ internal static class ModelManifestComponentPackageReader
             ? property.GetString()?.Trim()
             : throw Invalid(sourceName, $"{path}.{propertyName}", "must be a string or null");
         return string.IsNullOrWhiteSpace(value) ? null : value;
+    }
+
+    private static IReadOnlyList<int>? ReadOptionalPositiveIntArray(JsonElement element, string propertyName, string path, string sourceName)
+    {
+        if (!element.TryGetProperty(propertyName, out JsonElement property) ||
+            property.ValueKind is JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (property.ValueKind is not JsonValueKind.Array)
+        {
+            throw Invalid(sourceName, $"{path}.{propertyName}", "must be an array of positive integers");
+        }
+
+        return [.. property.EnumerateArray().Select(item =>
+            item.ValueKind is JsonValueKind.Number && item.TryGetInt32(out int value) && value > 0
+                ? value
+                : throw Invalid(sourceName, $"{path}.{propertyName}", "must be an array of positive integers"))];
     }
 
     private static int? ReadOptionalPositiveInt(JsonElement element, string propertyName, string path, string sourceName)
