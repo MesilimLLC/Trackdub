@@ -35,6 +35,7 @@ public static class Program
             ["asr-bench"] = Portable.PortableAsrBenchmarkRunner.RunCliAsync,
             ["stage-bench"] = Portable.PortableStageBenchmarkRunner.RunCliAsync,
             ["catalog-matrix"] = Portable.CatalogMatrixGenerator.RunCliAsync,
+            ["quality-corpus"] = Portable.Quality.QualityCorpusCli.RunCliAsync,
         };
 
     public static async Task<int> Main(string[] args)
