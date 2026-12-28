@@ -48,7 +48,9 @@ public sealed class StageReadinessOrchestrator(RuntimeModelSetupCoordinator coor
                     request.Selections,
                     request.RequiresVoiceClone,
                     request.Callbacks,
-                    cancellationToken),
+                    cancellationToken,
+                    sourceLanguageCode: request.SourceLanguageCode,
+                    targetLanguageCode: request.TargetLanguageCode),
             StageNames.Separation =>
                 _coordinator.EnsureStemRerunModelsAvailableAsync(
                     request.Workspace,

@@ -646,9 +646,15 @@ public sealed class PipelineReadinessService(
             {
                 RuntimeStage.Asr => sourceLanguageCode,
                 RuntimeStage.Translation => sourceLanguageCode,
+                RuntimeStage.Tts => sourceLanguageCode,
                 _ => null,
             },
-            TargetLanguage: stage == RuntimeStage.Translation ? targetLanguageCode : null,
+            TargetLanguage: stage switch
+            {
+                RuntimeStage.Translation => targetLanguageCode,
+                RuntimeStage.Tts => targetLanguageCode,
+                _ => null,
+            },
             SkipProviderSmokeTest: skipProviderSmokeTest);
     }
 
