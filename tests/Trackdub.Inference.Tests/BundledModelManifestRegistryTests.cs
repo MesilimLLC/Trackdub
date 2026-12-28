@@ -26,6 +26,37 @@ public sealed class BundledModelManifestRegistryTests
 
         Assert.Equal(original, message);
     }
+
+    [Theory]
+    [InlineData("openvino-whisper-base-int8-ov")]
+    [InlineData("openvino-whisper-small-fp16-ov")]
+    [InlineData("openvino-whisper-small-int8-ov")]
+    [InlineData("openvino-whisper-medium-fp16-ov")]
+    [InlineData("openvino-whisper-medium-int8-ov")]
+    [InlineData("openvino-whisper-large-v3-turbo-int4-ov")]
+    [InlineData("openvino-qwen3-asr-0.6b-int8-ov")]
+    [InlineData("openvino-qwen3-asr-1.7b-int8-ov")]
+    [InlineData("openvino-qwen3-4b-int4-ov")]
+    [InlineData("openvino-kokoro-82m-int8-ov")]
+    public void OpenVinoCandidatesAreCommercialVerifiedAndExplicitlySelected(string alias)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.Aliases.Contains(alias, StringComparer.OrdinalIgnoreCase));
+
+        Assert.Equal("openvino-native-worker", entry.EngineFamily);
+        Assert.Equal(ModelLane.Experimental, entry.Lane);
+        Assert.True(entry.CommercialAllowed);
+        Assert.True(entry.CommercialUseVerified);
+        Assert.True(entry.CommercialSafeMode);
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.Equal(entry.DownloadFiles.Count, entry.DownloadFileHashes.Count);
+        Assert.All(entry.DownloadFiles, file =>
+        {
+            Assert.True(entry.DownloadFileHashes.ContainsKey(file), $"Missing SHA-256 for {file}.");
+            Assert.Contains($"/resolve/{entry.Revision}/", entry.DownloadFileSources[file], StringComparison.Ordinal);
+        });
+    }
+
     [Theory]
     [InlineData("opus-es-fr-int8")]
     [InlineData("opus-es-de-int8")]

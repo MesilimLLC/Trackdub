@@ -1,0 +1,57 @@
+name: OpenVINO worker tools
+
+on:
+  pull_request:
+    paths:
+      - "tools/native/openvino-worker/**"
+      - ".github/workflows/openvino-worker-tools.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run SDK-free regression tests
+        run: python3 tools/native/openvino-worker/test_tools.py
+      - name: Run scorer unit tests
+        working-directory: tools/native/openvino-worker
+        run: python3 -m unittest -v test_qwen_timing_score
+
+  cpp-helpers:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build SDK-free C++ helper tests (Linux)
+        if: runner.os == 'Linux'
+        run: g++ -std=c++17 -Wall -Wextra -Wpedantic tools/native/openvino-worker/test_worker_helpers.cpp -o "$RUNNER_TEMP/openvino-worker-helper-tests"
+      - name: Build SDK-free C++ helper tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          if (!$vs) { throw "Visual Studio was not found on the runner" }
+          $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvars64.bat"
+          $testExe = Join-Path $env:RUNNER_TEMP "openvino-worker-helper-tests.exe"
+          $command = "call `"$vcvars`" && cl /nologo /std:c++17 /EHsc /W4 /permissive- tools\native\openvino-worker\test_worker_helpers.cpp /Fe:`"$testExe`""
+          cmd.exe /d /c $command
+          if ($LASTEXITCODE -ne 0) { throw "MSVC helper test build failed" }
+      - name: Run C++ helper tests (Linux)
+        if: runner.os == 'Linux'
+        run: "$RUNNER_TEMP/openvino-worker-helper-tests"
+      - name: Run C++ helper tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '& (Join-Path $env:RUNNER_TEMP "openvino-worker-helper-tests.exe")'

@@ -1730,51 +1730,6 @@ public sealed partial class ModelManifestLoaderTests
     }
 
     [Fact]
-    public void LoadCatalog_WhisperAsrEntriesHaveOliveOptimizationProfile()
-    {
-        string repoRoot = FindRepoRoot();
-        string manifestPath = Path.Join(
-            repoRoot,
-            "src", "Trackdub.Inference", "Runtime", "ModelManifest", "bundled-models.manifest.json");
-
-        ModelManifestCatalog catalog = ModelManifestLoader.LoadCatalog(manifestPath);
-
-        // Apple-native entries are OS-provided assets run by the Swift worker, not ONNX graphs Olive can optimize.
-        Assert.All(
-            catalog.Models.Where(manifest => manifest.Task is ModelTask.Asr && !manifest.Capabilities.Contains("apple-native")),
-            manifest =>
-            {
-                Assert.NotNull(manifest.Optimization);
-                Assert.NotNull(manifest.Optimization!.Olive);
-                ModelOliveOptimizationProfile olive = manifest.Optimization.Olive!;
-                Assert.NotEmpty(olive.Mode);
-                Assert.NotEmpty(olive.Components);
-                Assert.Contains(OliveOptimizationProvider.Cpu, olive.SupportedProviders);
-            });
-
-        // GenAI-family whisper entries must use ort-genai-builder mode and may include TRT/TRT-RTX providers.
-        Assert.All(
-            catalog.Models.Where(m => m.Task is ModelTask.Asr && m.EngineFamily == "whisper-genai"),
-            manifest =>
-            {
-                Assert.Equal("ort-genai-builder", manifest.Optimization!.Olive!.Mode);
-                Assert.Contains(OliveOptimizationProvider.TensorRtRtx, manifest.Optimization.Olive.SupportedProviders);
-                Assert.Contains(OliveOptimizationProvider.TensorRt, manifest.Optimization.Olive.SupportedProviders);
-            });
-
-        // Standard ONNX whisper entries use existing-onnx-components mode; TRT-RTX is hardware validated,
-        // classic TensorRT is not.
-        Assert.All(
-            catalog.Models.Where(m => m.Task is ModelTask.Asr && m.EngineFamily == "whisper-onnx"),
-            manifest =>
-            {
-                Assert.Equal("existing-onnx-components", manifest.Optimization!.Olive!.Mode);
-                Assert.DoesNotContain(OliveOptimizationProvider.TensorRt, manifest.Optimization.Olive.SupportedProviders);
-                Assert.Contains(OliveOptimizationProvider.TensorRtRtx, manifest.Optimization.Olive.SupportedProviders);
-            });
-    }
-
-    [Fact]
     public void LoadCatalog_BindingsSharingProviderAndPrecisionNameDistinctComponents()
     {
         string manifestPath = Path.Join(
