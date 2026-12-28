@@ -1,3 +1,5 @@
+using Trackdub.Domain;
+
 namespace Trackdub.Inference.Runtime.ModelManifest;
 
 public sealed record ModelManifestCatalog(
@@ -58,6 +60,7 @@ public sealed record ModelManifest(
         DownloadFileHashes ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<ModelDownloadMirror> DownloadMirrors { get; init; } = [];
+    public ComponentPackageSpec? ComponentPackage { get; init; }
 
     public IReadOnlyDictionary<string, IReadOnlyList<string>> DownloadFileMirrors { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);

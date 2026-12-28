@@ -13,4 +13,8 @@
     <ProjectReference Include="..\Trackdub.Domain\Trackdub.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Trackdub.Inference.Apple.Tests" />
+  </ItemGroup>
+
 </Project>

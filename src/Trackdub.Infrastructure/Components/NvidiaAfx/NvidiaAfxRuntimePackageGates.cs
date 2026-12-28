@@ -68,7 +68,8 @@ public static class NvidiaAfxRuntimePackageGates
     public static bool IsDownloadable(NvidiaAfxRuntimePackage package)
     {
         ArgumentNullException.ThrowIfNull(package);
-        return !IsPlaceholderDownloadUrl(package.DownloadUrl)
+        return package.IsDistributionEnabled
+            && !IsPlaceholderDownloadUrl(package.DownloadUrl)
             && !IsPlaceholderSha256(package.Sha256)
             && package.SizeBytes > 0
             && package.PartCount is >= 1 and <= 1000
@@ -79,6 +80,11 @@ public static class NvidiaAfxRuntimePackageGates
     public static string DescribeBlocker(NvidiaAfxRuntimePackage package)
     {
         ArgumentNullException.ThrowIfNull(package);
+
+        if (!package.IsDistributionEnabled)
+        {
+            return $"AFX package '{package.Architecture}' distribution is disabled: redistribution rights not confirmed.";
+        }
 
         if (IsPlaceholderDownloadUrl(package.DownloadUrl))
         {

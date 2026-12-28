@@ -108,6 +108,7 @@ public static class ModelManifestLoader
         IReadOnlyList<ModelVariantManifest> variants = ReadVariants(element, path, sourceName);
         ValidateVariants(variants, path, sourceName);
         HashVerificationPolicy hashVerificationPolicy = ReadHashVerificationPolicy(element, path, sourceName);
+        Trackdub.Domain.ComponentPackageSpec? componentPackage = ModelManifestComponentPackageReader.Read(element, path, sourceName);
         ValidateDownloadFileHashes(downloadFileHashes, downloadFiles, variants, benchmarkEntry, hashVerificationPolicy, path, sourceName);
 
         if (voiceCloning && !requiresUserConsent)
@@ -178,10 +179,9 @@ public static class ModelManifestLoader
                 $"Manifest '{sourceName}' entry '{path}' declares a worker-managed asset but does not meet its explicit-selection, no-mirror or commercial evidence requirements.");
         }
 
-        if (commercialUseVerified && !osManagedAsset && !workerManagedAsset && !HasCommercialUseHashEvidence(sha256, downloadFileHashes, benchmarkEntry))
+        if (commercialUseVerified && componentPackage is null && !osManagedAsset && !workerManagedAsset)
         {
-            throw new ModelManifestValidationException(
-                $"Manifest '{sourceName}' entry '{path}' sets 'commercial_use_verified' to true but does not define sha256 or download_file_hashes covering 'benchmark_entry'.");
+            ValidateCommercialUseHashEvidence(sha256, downloadFileHashes, benchmarkEntry, path, sourceName);
         }
 
         return new ModelManifest(
@@ -228,6 +228,7 @@ public static class ModelManifestLoader
             CommercialLicenseEvidenceUrl = commercialLicenseEvidenceUrl,
             DownloadMirrors = downloadMirrors,
             DownloadFileMirrors = downloadFileMirrors,
+            ComponentPackage = componentPackage,
         };
     }
 
@@ -452,6 +453,22 @@ public static class ModelManifestLoader
     private static bool IsValidSha256(string hash) =>
         hash.Length == 64 && hash.All(static c =>
             c is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F');
+
+    // Component packages are exempt at the call site: their hash evidence lives per package
+    // (or in their installer's own manifest), not in sha256/download_file_hashes.
+    private static void ValidateCommercialUseHashEvidence(
+        string sha256,
+        IReadOnlyDictionary<string, string> downloadFileHashes,
+        string? benchmarkEntry,
+        string path,
+        string sourceName)
+    {
+        if (!HasCommercialUseHashEvidence(sha256, downloadFileHashes, benchmarkEntry))
+        {
+            throw new ModelManifestValidationException(
+                $"Manifest '{sourceName}' entry '{path}' sets 'commercial_use_verified' to true but does not define sha256 or download_file_hashes covering 'benchmark_entry'.");
+        }
+    }
 
     private static bool HasCommercialUseHashEvidence(
         string sha256,

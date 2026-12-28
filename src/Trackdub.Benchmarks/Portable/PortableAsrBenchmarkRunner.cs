@@ -613,136 +613,144 @@ public sealed partial class PortableAsrBenchmarkRunner
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));
             watchdog ??= StartWatchdog();
 
-            if (outcome == PortableBenchmarkOutcomes.Pass)
+            async Task RunAsrSamplesAsync()
             {
-                (artifactTotalBytes, artifactFileCount) = MeasureArtifactFootprint(options, entry);
-
-                preRunWs = TrySampleWorkingSet(sampler);
-                if (!preRunWs.HasValue) unavailableTelemetry.Add("processWorkingSet");
-                preRunGpu = TryReadGpuBytes(gpuReader);
-                if (!preRunGpu.HasValue) unavailableTelemetry.Add("processGpuDedicatedBytes");
-                unavailableTelemetry.Add("sharedUmaMemoryBytes");
-                unavailableTelemetry.Add("npuMemoryBytes");
-
-                runPeakMonitor = _monitorFactory.Create(sampler, preRunWs);
-                if (gpuReader is not null)
+                if (outcome == PortableBenchmarkOutcomes.Pass)
                 {
-                    gpuPeakMonitor = new GpuPeakMonitor(gpuReader, preRunGpu);
-                }
+                    (artifactTotalBytes, artifactFileCount) = MeasureArtifactFootprint(options, entry);
 
-                // Supply the full clip as one explicit region so competing ASR engines receive
-                // identical deterministic input without VAD (and clips >= 30s are never skipped).
-                IReadOnlyList<SpeechRegion> regions = wavMeta is { DurationSeconds: > 0 }
-                    ? [new SpeechRegion(0, 0.0, wavMeta.DurationSeconds)]
-                    : [];
+                    preRunWs = TrySampleWorkingSet(sampler);
+                    if (!preRunWs.HasValue) unavailableTelemetry.Add("processWorkingSet");
+                    preRunGpu = TryReadGpuBytes(gpuReader);
+                    if (!preRunGpu.HasValue) unavailableTelemetry.Add("processGpuDedicatedBytes");
+                    unavailableTelemetry.Add("sharedUmaMemoryBytes");
+                    unavailableTelemetry.Add("npuMemoryBytes");
 
-                var request = new AudioTranscriptionRequest(
-                    Path.GetFullPath(options.FixturePath),
-                    Regions: regions,
-                    Options: new InferenceRequestOptions(
-                        PreferredModelAlias: options.ModelAlias,
-                        RequirePreferredModelAlias: true,
-                        PreferredModelVariantAlias: options.Variant,
-                        PreferredExecutionProvider: options.Provider,
-                        RequirePreferredExecutionProvider: true),
-                    SourceLanguage: options.SourceLanguage);
-
-                // Cold run
-                long? coldBefore = TrySampleWorkingSet(sampler);
-                IWorkingSetPeakMonitor coldMonitor = _monitorFactory.Create(sampler, coldBefore);
-                var phases = new BenchmarkPhaseCapture();
-                var coldClock = Stopwatch.StartNew();
-                using (BenchmarkPhaseCapture.Activate(phases))
-                {
-                    lastSegments = await engine.TranscribeAsync(request, runToken).ConfigureAwait(false);
-                }
-                coldClock.Stop();
-                long? coldPeak = coldMonitor.Stop();
-                double coldMs = coldClock.Elapsed.TotalMilliseconds;
-                double? audioDuration = wavMeta?.DurationSeconds;
-                coldRun = new PortableRunSample
-                {
-                    RunIndex = 0,
-                    IsCold = true,
-                    WallMilliseconds = coldMs,
-                    AudioDurationSeconds = audioDuration,
-                    Rtf = audioDuration is > 0 ? coldMs / 1000.0 / audioDuration.Value : null,
-                    WorkingSetBeforeBytes = coldBefore,
-                    PeakWorkingSetBytes = coldPeak,
-                    PhaseMilliseconds = ExtractPhaseTimings(phases),
-                };
-
-                StageRuntimeExecutionSummary? summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
-                actualProvider = summary?.SelectedProvider;
-                actualVariant = summary?.ModelVariant;
-                bootstrapDetail = summary?.BootstrapDetail;
-
-                // Strict actual-provider validation: never classify silent fallback as Pass.
-                if (string.IsNullOrWhiteSpace(actualProvider) ||
-                    !BenchmarkComparison.ProviderMatches(options.Provider, actualProvider))
-                {
-                    outcome = PortableBenchmarkOutcomes.UnintendedFallback;
-                    fallbackOccurred = true;
-                    failureReason = string.IsNullOrWhiteSpace(actualProvider)
-                        ? $"Actual execution provider was not reported for requested provider '{options.Provider}'."
-                        : $"Requested provider '{options.Provider}', but actual provider was '{actualProvider}'.";
-                }
-                else
-                {
-                    // Warm runs
-                    for (int runIndex = 1; runIndex <= warmTarget; runIndex++)
+                    runPeakMonitor = _monitorFactory.Create(sampler, preRunWs);
+                    if (gpuReader is not null)
                     {
-                        runToken.ThrowIfCancellationRequested();
-                        long? before = TrySampleWorkingSet(sampler);
-                        IWorkingSetPeakMonitor iterMonitor = _monitorFactory.Create(sampler, before);
-                        var iterPhases = new BenchmarkPhaseCapture();
-                        var clock = Stopwatch.StartNew();
-                        using (BenchmarkPhaseCapture.Activate(iterPhases))
-                        {
-                            lastSegments = await engine.TranscribeAsync(request, runToken).ConfigureAwait(false);
-                        }
-                        clock.Stop();
-                        long? iterPeak = iterMonitor.Stop();
-                        double ms = clock.Elapsed.TotalMilliseconds;
-                        warmRuns.Add(new PortableRunSample
-                        {
-                            RunIndex = runIndex,
-                            IsCold = false,
-                            WallMilliseconds = ms,
-                            AudioDurationSeconds = audioDuration,
-                            Rtf = audioDuration is > 0 ? ms / 1000.0 / audioDuration.Value : null,
-                            WorkingSetBeforeBytes = before,
-                            PeakWorkingSetBytes = iterPeak,
-                            PhaseMilliseconds = ExtractPhaseTimings(iterPhases),
-                        });
+                        gpuPeakMonitor = new GpuPeakMonitor(gpuReader, preRunGpu);
                     }
-                }
 
-                if (outcome == PortableBenchmarkOutcomes.Pass &&
-                    !string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
-                {
-                    if (partitionProfiler is not null)
+                    // Supply the full clip as one explicit region so competing ASR engines receive
+                    // identical deterministic input without VAD (and clips >= 30s are never skipped).
+                    IReadOnlyList<SpeechRegion> regions = wavMeta is { DurationSeconds: > 0 }
+                        ? [new SpeechRegion(0, 0.0, wavMeta.DurationSeconds)]
+                        : [];
+
+                    var request = new AudioTranscriptionRequest(
+                        Path.GetFullPath(options.FixturePath),
+                        Regions: regions,
+                        Options: new InferenceRequestOptions(
+                            PreferredModelAlias: options.ModelAlias,
+                            RequirePreferredModelAlias: true,
+                            PreferredModelVariantAlias: options.Variant,
+                            PreferredExecutionProvider: options.Provider,
+                            RequirePreferredExecutionProvider: true),
+                        SourceLanguage: options.SourceLanguage);
+
+                    // Cold run
+                    long? coldBefore = TrySampleWorkingSet(sampler);
+                    IWorkingSetPeakMonitor coldMonitor = _monitorFactory.Create(sampler, coldBefore);
+                    var phases = new BenchmarkPhaseCapture();
+                    var coldClock = Stopwatch.StartNew();
+                    using (BenchmarkPhaseCapture.Activate(phases))
                     {
-                        Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileSummary profileSummary =
-                            partitionProfiler.CompleteAndAnalyze(requestedEp);
-                        if (profileSummary.TotalNodeCount > 0)
+                        lastSegments = await engine.TranscribeAsync(request, runToken).ConfigureAwait(false);
+                    }
+                    coldClock.Stop();
+                    long? coldPeak = coldMonitor.Stop();
+                    double coldMs = coldClock.Elapsed.TotalMilliseconds;
+                    double? audioDuration = wavMeta?.DurationSeconds;
+                    coldRun = new PortableRunSample
+                    {
+                        RunIndex = 0,
+                        IsCold = true,
+                        WallMilliseconds = coldMs,
+                        AudioDurationSeconds = audioDuration,
+                        Rtf = audioDuration is > 0 ? coldMs / 1000.0 / audioDuration.Value : null,
+                        WorkingSetBeforeBytes = coldBefore,
+                        PeakWorkingSetBytes = coldPeak,
+                        PhaseMilliseconds = ExtractPhaseTimings(phases),
+                    };
+
+                    StageRuntimeExecutionSummary? summary = (engine as IStageRuntimeExecutionReporter)?.LastExecutionSummary;
+                    actualProvider = summary?.SelectedProvider;
+                    actualVariant = summary?.ModelVariant;
+                    bootstrapDetail = summary?.BootstrapDetail;
+
+                    // Strict actual-provider validation: never classify silent fallback as Pass.
+                    if (string.IsNullOrWhiteSpace(actualProvider) ||
+                        !BenchmarkComparison.ProviderMatches(options.Provider, actualProvider))
+                    {
+                        outcome = PortableBenchmarkOutcomes.UnintendedFallback;
+                        fallbackOccurred = true;
+                        failureReason = string.IsNullOrWhiteSpace(actualProvider)
+                            ? $"Actual execution provider was not reported for requested provider '{options.Provider}'."
+                            : $"Requested provider '{options.Provider}', but actual provider was '{actualProvider}'.";
+                    }
+                    else
+                    {
+                        // Warm runs
+                        for (int runIndex = 1; runIndex <= warmTarget; runIndex++)
                         {
-                            partitionCoverageJson = System.Text.Json.JsonSerializer.Serialize(
-                                profileSummary.ToPartitionCoverageMap(),
-                                PortableBenchmarkJson.Options);
-                            if (profileSummary.IsPathologicalFallback)
+                            runToken.ThrowIfCancellationRequested();
+                            long? before = TrySampleWorkingSet(sampler);
+                            IWorkingSetPeakMonitor iterMonitor = _monitorFactory.Create(sampler, before);
+                            var iterPhases = new BenchmarkPhaseCapture();
+                            var clock = Stopwatch.StartNew();
+                            using (BenchmarkPhaseCapture.Activate(iterPhases))
                             {
-                                outcome = PortableBenchmarkOutcomes.UnintendedFallback;
-                                fallbackOccurred = true;
-                                executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
-                                failureReason =
-                                    $"Pathological EP fallback detected: target={profileSummary.TargetProviderNodeCount}, " +
-                                    $"cpu={profileSummary.CpuNodeCount}, memcpy={profileSummary.MemcpyNodeCount} " +
-                                    $"({profileSummary.TargetProviderDurationPercent:F1}% duration on {profileSummary.TargetExecutionProviderName}).";
+                                lastSegments = await engine.TranscribeAsync(request, runToken).ConfigureAwait(false);
+                            }
+                            clock.Stop();
+                            long? iterPeak = iterMonitor.Stop();
+                            double ms = clock.Elapsed.TotalMilliseconds;
+                            warmRuns.Add(new PortableRunSample
+                            {
+                                RunIndex = runIndex,
+                                IsCold = false,
+                                WallMilliseconds = ms,
+                                AudioDurationSeconds = audioDuration,
+                                Rtf = audioDuration is > 0 ? ms / 1000.0 / audioDuration.Value : null,
+                                WorkingSetBeforeBytes = before,
+                                PeakWorkingSetBytes = iterPeak,
+                                PhaseMilliseconds = ExtractPhaseTimings(iterPhases),
+                            });
+                        }
+                    }
+
+                    if (outcome == PortableBenchmarkOutcomes.Pass &&
+                        !string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (partitionProfiler is not null)
+                        {
+                            Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileSummary profileSummary =
+                                partitionProfiler.CompleteAndAnalyze(requestedEp);
+                            if (profileSummary.TotalNodeCount > 0)
+                            {
+                                partitionCoverageJson = System.Text.Json.JsonSerializer.Serialize(
+                                    profileSummary.ToPartitionCoverageMap(),
+                                    PortableBenchmarkJson.Options);
+                                if (profileSummary.IsPathologicalFallback)
+                                {
+                                    outcome = PortableBenchmarkOutcomes.UnintendedFallback;
+                                    fallbackOccurred = true;
+                                    executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                                    failureReason =
+                                        $"Pathological EP fallback detected: target={profileSummary.TargetProviderNodeCount}, " +
+                                        $"cpu={profileSummary.CpuNodeCount}, memcpy={profileSummary.MemcpyNodeCount} " +
+                                        $"({profileSummary.TargetProviderDurationPercent:F1}% duration on {profileSummary.TargetExecutionProviderName}).";
+                                }
+                                else
+                                {
+                                    executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                                }
                             }
                             else
                             {
-                                executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                                executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
+                                caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
                             }
                         }
                         else
@@ -751,23 +759,19 @@ public sealed partial class PortableAsrBenchmarkRunner
                             caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
                         }
                     }
-                    else
+                    else if (outcome == PortableBenchmarkOutcomes.Pass && !string.IsNullOrWhiteSpace(actualProvider))
                     {
                         executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
-                        caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
                     }
-                }
-                else if (outcome == PortableBenchmarkOutcomes.Pass && !string.IsNullOrWhiteSpace(actualProvider))
-                {
-                    executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
-                }
 
-                endGpu = TryReadGpuBytes(gpuReader);
-                long? sampledGpuPeak = gpuPeakMonitor?.Stop();
-                gpuPeakMonitor = null;
-                peakGpu = sampledGpuPeak ?? (preRunGpu.HasValue && endGpu.HasValue ? Math.Max(preRunGpu.Value, endGpu.Value) : endGpu ?? preRunGpu);
-                peakWs = runPeakMonitor.Stop();
+                    endGpu = TryReadGpuBytes(gpuReader);
+                    long? sampledGpuPeak = gpuPeakMonitor?.Stop();
+                    gpuPeakMonitor = null;
+                    peakGpu = sampledGpuPeak ?? (preRunGpu.HasValue && endGpu.HasValue ? Math.Max(preRunGpu.Value, endGpu.Value) : endGpu ?? preRunGpu);
+                    peakWs = runPeakMonitor.Stop();
+                }
             }
+            await RunAsrSamplesAsync().ConfigureAwait(false);
         }
         catch (OutOfMemoryException ex)
         {

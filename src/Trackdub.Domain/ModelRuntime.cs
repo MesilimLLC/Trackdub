@@ -80,7 +80,9 @@ public enum ModelCacheState
     Installed = 2,
     Corrupt = 3,
     Blocked = 4,
-    Ready = 5
+    Ready = 5,
+    // Managed by the native Apple worker cache; the generic downloader cannot attest to its state.
+    WorkerManaged = 6
 }
 
 public sealed record ModelOptimizationAvailability(
@@ -207,7 +209,9 @@ public sealed record ModelInventoryEntry(
     IReadOnlyList<string>? Aliases = null,
     IReadOnlyList<ModelLanguagePair>? LanguagePairs = null,
     bool RiskAccepted = false,
-    ModelEvidence? Evidence = null)
+    ModelEvidence? Evidence = null,
+    bool IsComponentPackage = false,
+    string? LicenseAcceptanceSetting = null)
 {
     // RiskAccepted is only set from a manifest that passed the loader's eligibility checks (ModelRiskAcceptanceReader).
     public bool CommercialClearance => CommercialUseVerified || RiskAccepted;

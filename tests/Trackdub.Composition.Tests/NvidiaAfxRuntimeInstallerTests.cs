@@ -122,7 +122,8 @@ public sealed class NvidiaAfxRuntimeInstallerTests
                           "sizeBytes": 1024,
                           "runtimeVersion": "1.0.0",
                           "licenseUrl": "https://example.com/license",
-                          "modelRelativePaths": [ "models/denoiser_48k.nvam" ]
+                          "modelRelativePaths": [ "models/denoiser_48k.nvam" ],
+                          "distribution": "enabled"
                         }
                       ]
                     }
@@ -138,7 +139,8 @@ public sealed class NvidiaAfxRuntimeInstallerTests
                           "sizeBytes": 0,
                           "runtimeVersion": "0.0.0",
                           "licenseUrl": "https://example.com/license",
-                          "modelRelativePaths": [ "models/denoiser_48k.nvam" ]
+                          "modelRelativePaths": [ "models/denoiser_48k.nvam" ],
+                          "distribution": "enabled"
                         }
                       ]
                     }

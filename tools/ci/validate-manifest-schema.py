@@ -97,7 +97,9 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
         or (is_worker_managed_asset(model) and worker_managed_problem is None)
     )
 
-    if model.get("commercial_use_verified") is True and not valid_managed_asset:
+    # Component-package entries pin integrity per package (audited in
+    # audit-bundled-model-manifest.py) or in the installer's own runtime manifest.
+    if model.get("commercial_use_verified") is True and model.get("component_package") is None and not valid_managed_asset:
         if not has_commercial_use_hash_evidence(model):
             errors.append(f"{prefix} commercial_use_verified=true requires sha256 or benchmark hash evidence.")
 
@@ -148,12 +150,16 @@ def validate_download_mirrors(model: dict, prefix: str) -> list[str]:
     if "download_file_mirrors" in model and file_mirrors is None:
         errors.append(f"{prefix} download_file_mirrors must be an object; omit the field instead of setting null.")
 
-    if is_managed_asset(model):
-        errors.append(f"{prefix} download mirrors are not allowed for an OS- or worker-managed asset.")
-    if not model.get("commercial_allowed") or not model.get("redistribution_allowed"):
-        errors.append(
-            f"{prefix} download mirrors are forbidden unless commercial_allowed=true and redistribution_allowed=true."
-        )
+    def has_populated_mirror_collection(value: object) -> bool:
+        return isinstance(value, (list, dict)) and len(value) > 0
+
+    if has_populated_mirror_collection(mirrors) or has_populated_mirror_collection(file_mirrors):
+        if is_managed_asset(model):
+            errors.append(f"{prefix} download mirrors are not allowed for an OS- or worker-managed asset.")
+        elif not model.get("commercial_allowed") or not model.get("redistribution_allowed"):
+            errors.append(
+                f"{prefix} download mirrors are forbidden unless commercial_allowed=true and redistribution_allowed=true."
+            )
 
     if mirrors is not None:
         if not isinstance(mirrors, list):

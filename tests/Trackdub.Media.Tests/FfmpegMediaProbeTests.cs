@@ -276,11 +276,12 @@ public sealed class FfmpegMediaProbeTests
         string root = Directory.CreateTempSubdirectory("trackdub-probe-sparse-").FullName;
         try
         {
-            // One frame every 6 s, stored in the order 0, 18, 6, 12, 30, 24.
+            // One frame every 6 s, stored out of presentation order. Keep a later frame after 30 s
+            // so the 30 s probe is not also testing the platform-specific end-of-file boundary.
             string source = Path.Join(root, "source.ts");
             ProcessResult run = await new ProcessRunner().RunAsync(
                 new FfmpegToolResolver().ResolveFfmpegPath(),
-                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=5:d=31", "-vf", "select='not(mod(n,30))'", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "2", "-b_strategy", "0", "-sc_threshold", "0", "-threads", "1", source],
+                ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc=s=160x90:r=5:d=37", "-vf", "select='not(mod(n,30))'", "-fps_mode", "passthrough", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "2", "-b_strategy", "0", "-sc_threshold", "0", "-threads", "1", source],
                 TestContext.Current.CancellationToken);
             Assert.True(run.ExitCode == 0, run.StandardError);
             var probe = new FfmpegMediaProbe();

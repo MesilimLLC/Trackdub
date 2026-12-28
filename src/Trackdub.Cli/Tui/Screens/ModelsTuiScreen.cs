@@ -197,10 +197,9 @@ internal sealed class ModelsTuiScreen : ITuiScreen, ITuiOverlayScreen
             .GetInventoryAsync(context.Factory, context.CancellationToken)
             .ConfigureAwait(false);
 
-        return entries
-            .Where(entry => entry.CommercialAllowed)
-            .Where(entry => entry.CanAutoDownload)
-            .Where(entry => entry.State is not ModelCacheState.Ready and not ModelCacheState.Installed)
+        // Same eligibility as 'models download --all-missing': component packages need explicit
+        // license consent and are only installed by id.
+        return ModelsHandler.SelectAllMissingTargets(entries)
             .OrderBy(entry => entry.ModelId, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
@@ -690,6 +689,8 @@ internal sealed class ModelsTuiScreen : ITuiScreen, ITuiOverlayScreen
                 $"[yellow]{state}[/]",
             ModelCacheState.Corrupt or ModelCacheState.Blocked =>
                 $"[red]{state}[/]",
+            ModelCacheState.WorkerManaged =>
+                $"[blue]worker-managed[/]",
             _ => state.ToString(),
         };
 

@@ -63,8 +63,7 @@ internal sealed class PreferredLipSynthesisEngine : ILipSynthesisEngine, IStageR
     {
         if (!string.IsNullOrWhiteSpace(preferredModelAlias))
         {
-            bool wantsMaxine = preferredModelAlias.StartsWith(
-                NvidiaMaxineLipSynthesisEngine.ModelAliasPrefix, StringComparison.OrdinalIgnoreCase);
+            bool wantsMaxine = NvidiaMaxineLipSynthesisEngine.IsMaxineAlias(preferredModelAlias);
             ILipSynthesisEngine? named = enginesInPreferenceOrder.FirstOrDefault(engine =>
                 string.Equals(engine.ProviderId, NvidiaMaxineLipSynthesisEngine.ProviderIdValue, StringComparison.Ordinal) == wantsMaxine);
             if (named is not null)

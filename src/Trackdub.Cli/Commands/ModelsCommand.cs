@@ -55,6 +55,11 @@ internal static class ModelsCommand
             Description = "Download a specific manifest variant (for example gpu-int4 or fp16)",
         };
 
+        var acceptLicenseOption = new Option<bool>("--accept-license")
+        {
+            Description = "Accept the vendor license of a component package (for example Maxine LipSync) before downloading",
+            DefaultValueFactory = _ => false,
+        };
         var command = new Command("download", """
             Download a model into the local cache.
 
@@ -63,11 +68,13 @@ internal static class ModelsCommand
               trackdub models download microsoft/Phi-4-mini-instruct-onnx --variant gpu-int4
               trackdub models download ResembleAI/chatterbox-turbo-ONNX --variant fp16
               trackdub models download --all-missing
+              trackdub models download <component-package-alias> --accept-license
             """)
         {
             modelIdArgument,
             allMissingOption,
             variantOption,
+            acceptLicenseOption,
         };
 
         command.SetAction(async (ParseResult parseResult, CancellationToken cancellationToken) =>
@@ -77,6 +84,7 @@ internal static class ModelsCommand
             bool allMissing = parseResult.GetValue(allMissingOption);
             string? modelId = parseResult.GetValue(modelIdArgument);
             string? variantAlias = parseResult.GetValue(variantOption);
+            bool acceptLicense = parseResult.GetValue(acceptLicenseOption);
 
             TrackdubSessionFactory? factory = CliParseHelpers.TryBuildFactory(parseResult, out int buildExitCode);
             if (factory is null)
@@ -126,7 +134,7 @@ internal static class ModelsCommand
                 });
 
                 ModelDownloadResult result = await ModelsHandler
-                    .DownloadModelAsync(factory, modelId, variantAlias, progress, cancellationToken)
+                    .DownloadModelAsync(factory, modelId, variantAlias, progress, cancellationToken, acceptLicense)
                     .ConfigureAwait(false);
 
                 if (!result.Success)

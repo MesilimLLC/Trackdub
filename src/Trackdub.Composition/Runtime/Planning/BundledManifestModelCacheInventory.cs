@@ -12,7 +12,7 @@ public sealed class BundledManifestModelCacheInventory(BundledModelManifestRegis
     public Task<IReadOnlyList<LocalModelCacheRecord>> LoadAsync(CancellationToken cancellationToken = default)
     {
         IReadOnlyList<LocalModelCacheRecord> records = manifestRegistry.Entries
-            .Where(entry => Directory.Exists(entry.RootDirectory))
+            .Where(entry => entry.ComponentPackage is null && Directory.Exists(entry.RootDirectory))
             .Select(entry => new LocalModelCacheRecord(
                 entry.ModelId,
                 entry.RootDirectory,

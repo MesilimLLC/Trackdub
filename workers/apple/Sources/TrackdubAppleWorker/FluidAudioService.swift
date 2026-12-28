@@ -259,18 +259,30 @@ actor FluidAudioService {
         }
 
         let preExistingBundles = findModelBundlePaths(in: modelsDir)
-        let cacheHit = !preExistingBundles.isEmpty
+        // A fully verified cache (pinned or legacy) is reusable as-is; re-downloading the pinned
+        // set would fail offline even though a valid cache is already present.
+        let preExistingSetValid = !preExistingBundles.isEmpty
+            && validateModelSet(
+                bundles: preExistingBundles.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) },
+                modelsDir: modelsDir) == nil
+        let cacheHit = preExistingSetValid
         do {
             try FileManager.default.createDirectory(at: modelsDir, withIntermediateDirectories: true)
             let diarizerDir = pinnedDirectory(in: modelsDir)
             let start = Date()
-            try await acquirePinnedFiles(in: diarizerDir, cacheRoot: modelsDir, maxCacheBytes: maxCacheBytes)
+            if !preExistingSetValid {
+                try await acquirePinnedFiles(in: diarizerDir, cacheRoot: modelsDir, maxCacheBytes: maxCacheBytes)
+            }
             let downloadMs = Date().timeIntervalSince(start) * 1000.0
             let bundlePaths = findModelBundlePaths(in: modelsDir)
             let bundles = bundlePaths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
             if let reason = validateModelSet(bundles: bundles, modelsDir: modelsDir) {
                 throw NSError(domain: "TrackdubFluidAudio", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
             }
+            // A verified cache (pinned or legacy) may lack the license notice; ensure it is
+            // present beside the bundles we are about to use, even when nothing was downloaded.
+            let noticeDirectory = URL(fileURLWithPath: bundlePaths[0]).deletingLastPathComponent()
+            try await ensurePinnedNotice(in: noticeDirectory, cacheRoot: modelsDir, maxCacheBytes: maxCacheBytes)
             guard let segPath = bundlePaths.first(where: { URL(fileURLWithPath: $0).lastPathComponent == Self.pinnedBundleNames[0] }),
                   let embPath = bundlePaths.first(where: { URL(fileURLWithPath: $0).lastPathComponent == Self.pinnedBundleNames[1] }) else {
                 throw NSError(domain: "TrackdubFluidAudio", code: 9, userInfo: [NSLocalizedDescriptionKey: "Validated FluidAudio bundles are missing the pinned segmentation or embedding bundle."])
@@ -634,27 +646,33 @@ actor FluidAudioService {
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: destination, options: .atomic)
         }
-        // Preserve the exact clarifying upstream notice (including the segmentation MIT
-        // permission notice and embedding attribution) beside the licensed assets.
+        try await ensurePinnedNotice(in: directory, cacheRoot: cacheRoot, maxCacheBytes: maxCacheBytes)
+    }
+
+    /// Preserve the exact clarifying upstream notice (including the segmentation MIT
+    /// permission notice and embedding attribution) beside the licensed assets. Downloads and
+    /// verifies it on first install and re-validates any existing copy on every call.
+    private func ensurePinnedNotice(in directory: URL, cacheRoot: URL, maxCacheBytes: UInt64) async throws {
+        let manager = FileManager.default
         let noticeHash = "d8e53d399c5345cabc4763732ba096e7e18ff42c861d57b73edb73b0c9ce9356"
         let notice = directory.appendingPathComponent("NOTICE.md")
         if manager.fileExists(atPath: notice.path) {
             guard sha256Hex(ofFileAt: notice) == noticeHash else {
                 throw NSError(domain: "TrackdubFluidAudio", code: 6, userInfo: [NSLocalizedDescriptionKey: "Existing FluidAudio NOTICE.md is not the pinned license notice."])
             }
-        } else {
-            guard let url = URL(string: "https://huggingface.co/\(AppleWorkerConstants.fluidAudioModelRepo)/resolve/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md") else {
-                throw NSError(domain: "TrackdubFluidAudio", code: 7, userInfo: [NSLocalizedDescriptionKey: "Invalid FluidAudio notice URL."])
-            }
-            let (data, response) = try await URLSession.shared.data(from: url)
-            let usedBytes = directorySizeBytes(cacheRoot)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  usedBytes <= maxCacheBytes, UInt64(data.count) <= maxCacheBytes - usedBytes,
-                  SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == noticeHash else {
-                throw NSError(domain: "TrackdubFluidAudio", code: 8, userInfo: [NSLocalizedDescriptionKey: "FluidAudio license notice verification failed."])
-            }
-            try data.write(to: notice, options: .atomic)
+            return
         }
+        guard let url = URL(string: "https://huggingface.co/\(AppleWorkerConstants.fluidAudioModelRepo)/resolve/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md") else {
+            throw NSError(domain: "TrackdubFluidAudio", code: 7, userInfo: [NSLocalizedDescriptionKey: "Invalid FluidAudio notice URL."])
+        }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        let usedBytes = directorySizeBytes(cacheRoot)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              usedBytes <= maxCacheBytes, UInt64(data.count) <= maxCacheBytes - usedBytes,
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == noticeHash else {
+            throw NSError(domain: "TrackdubFluidAudio", code: 8, userInfo: [NSLocalizedDescriptionKey: "FluidAudio license notice verification failed."])
+        }
+        try data.write(to: notice, options: .atomic)
     }
 
     private func inspectCompilePlanCached(

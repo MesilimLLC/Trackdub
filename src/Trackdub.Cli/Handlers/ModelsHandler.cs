@@ -34,8 +34,14 @@ internal static class ModelsHandler
         string modelId,
         string? variantAlias,
         IProgress<ModelDownloadProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool acceptLicense = false)
     {
+        if (acceptLicense)
+        {
+            await AcceptCatalogLicenseAsync(factory, modelId, cancellationToken).ConfigureAwait(false);
+        }
+
         IModelDownloadOrchestrator orchestrator = factory.GetRequiredService<IModelDownloadOrchestrator>();
         try
         {
@@ -51,6 +57,33 @@ internal static class ModelsHandler
                 NewState: ModelCacheState.Missing,
                 FailureReason: "Download cancelled.",
                 Cancelled: true);
+        }
+    }
+
+    /// <summary>
+    /// Persists the license flag named by a component-package entry before its download. Entries
+    /// without a license flag, and unknown model ids, are left to the orchestrator to report.
+    /// </summary>
+    private static async Task AcceptCatalogLicenseAsync(
+        TrackdubSessionFactory factory,
+        string modelId,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ModelInventoryEntry> entries = await GetInventoryAsync(factory, cancellationToken).ConfigureAwait(false);
+        ModelInventoryEntry? entry = entries.FirstOrDefault(candidate =>
+            candidate.ModelId.Equals(modelId, StringComparison.OrdinalIgnoreCase)
+            || candidate.Aliases.Contains(modelId, StringComparer.OrdinalIgnoreCase));
+        string? flag = entry?.LicenseAcceptanceSetting;
+        if (!string.IsNullOrWhiteSpace(flag))
+        {
+            IStudioSettingsService settingsService = factory.GetRequiredService<IStudioSettingsService>();
+            StudioSettings settings = await settingsService.LoadAsync(cancellationToken).ConfigureAwait(false);
+            if (settings.TryAcceptLicense(flag, out StudioSettings accepted))
+            {
+                await settingsService.SaveAsync(accepted, cancellationToken).ConfigureAwait(false);
+                await factory.PersistCatalogLicenseAsync(flag, cancellationToken).ConfigureAwait(false);
+                Console.Error.WriteLine($"Accepted license flag {flag} for {entry!.ModelId}.");
+            }
         }
     }
 
@@ -185,6 +218,21 @@ internal static class ModelsHandler
         return query.ToList();
     }
 
+    /// <summary>
+    /// Entries <c>--all-missing</c> downloads. Component packages are excluded: they are multi-GB native
+    /// bundles that need explicit license consent, so they are only installed by id.
+    /// </summary>
+    internal static IReadOnlyList<ModelInventoryEntry> SelectAllMissingTargets(IReadOnlyList<ModelInventoryEntry> entries) =>
+        [.. entries
+            .Where(entry => entry.CommercialAllowed)
+            .Where(entry => !entry.IsComponentPackage)
+            .Where(entry => entry.CanAutoDownload)
+            .Where(entry => entry.State is not ModelCacheState.Ready and not ModelCacheState.Installed)];
+
+    internal static IReadOnlyList<ModelInventoryEntry> SelectSkippedComponentPackages(IReadOnlyList<ModelInventoryEntry> entries) =>
+        [.. entries.Where(static entry =>
+            entry.IsComponentPackage && entry.State is not ModelCacheState.Ready and not ModelCacheState.Installed)];
+
     public static async Task<int> DownloadAllMissingAsync(
         TrackdubSessionFactory factory,
         CancellationToken cancellationToken)
@@ -195,11 +243,14 @@ internal static class ModelsHandler
             .ConfigureAwait(false);
 
         IModelDownloadOrchestrator orchestrator = factory.GetRequiredService<IModelDownloadOrchestrator>();
-        var missing = entries
-            .Where(entry => entry.CommercialAllowed)
-            .Where(entry => entry.CanAutoDownload)
-            .Where(entry => entry.State is not ModelCacheState.Ready and not ModelCacheState.Installed)
-            .ToList();
+        IReadOnlyList<ModelInventoryEntry> missing = SelectAllMissingTargets(entries);
+
+        foreach (ModelInventoryEntry component in SelectSkippedComponentPackages(entries))
+        {
+            string alias = component.Aliases.Count > 0 ? component.Aliases[0] : component.ModelId;
+            Console.WriteLine(
+                $"Skipped component package {component.ModelId}; install it explicitly with 'trackdub models download {alias} --accept-license'.");
+        }
 
         if (missing.Count == 0)
         {

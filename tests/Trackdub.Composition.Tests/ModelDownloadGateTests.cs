@@ -1,6 +1,7 @@
 using System.Reflection;
 using Trackdub.Infrastructure.Settings;
 using Trackdub.Composition.Runtime;
+using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Persistence.Repositories;
@@ -74,7 +75,7 @@ public sealed class ModelDownloadGateTests : IDisposable
         ModelInventoryEntry inventory = Assert.Single(await new ModelInventoryService(registry, cacheStore, storagePaths)
             .GetAllAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(ModelCacheState.Missing, inventory.State);
+        Assert.Equal(ModelCacheState.WorkerManaged, inventory.State);
         Assert.True(inventory.CommercialClearance);
         Assert.False(inventory.CanAutoDownload);
         Assert.Contains("native worker", inventory.FailureReason, StringComparison.OrdinalIgnoreCase);
@@ -85,6 +86,25 @@ public sealed class ModelDownloadGateTests : IDisposable
 
         Assert.Contains("native worker", result.FailureReason, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(0, ((CountingDownloader)downloader).Calls);
+    }
+
+    [Fact]
+    public async Task VerifyAllAsync_skips_worker_managed_entries()
+    {
+        (BundledModelManifestRegistry registry, TrackdubStoragePaths storagePaths) = CreateRegistry(
+            Standing.Verified,
+            workerManaged: true);
+        IModelDownloaderContract downloader = DispatchProxy.Create<IModelDownloaderContract, CountingDownloader>();
+        using ModelDownloadOrchestrator orchestrator = new(
+            registry,
+            new LocalModelCacheRecordStore(storagePaths),
+            downloader,
+            storagePaths);
+
+        IReadOnlyList<ModelVerificationResult> results = await orchestrator.VerifyAllAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Empty(results);
     }
 
     [Theory]

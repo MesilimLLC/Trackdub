@@ -1115,9 +1115,10 @@ public sealed partial class ModelDownloadOrchestratorTests : IDisposable
         Assert.False(verification.HashMatch);
         Assert.Contains("no checksum", verification.FailureReason, StringComparison.OrdinalIgnoreCase);
 
+        // Bulk verification omits worker-managed entries entirely (they never enter the aggregate).
         IReadOnlyList<ModelVerificationResult> all = await orchestrator.VerifyAllAsync(
             cancellationToken: TestContext.Current.CancellationToken);
-        Assert.All(all, row => Assert.True(row.Skipped));
+        Assert.DoesNotContain(all, row => row.ModelId == "example/managed");
     }
 
     private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistryWithWorkerManagedAsset()

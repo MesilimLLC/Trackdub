@@ -74,6 +74,17 @@ public sealed class TrackdubSessionFactory : IDubbingSessionFactory, IDisposable
             cancellationToken);
     }
 
+    /// <summary>
+    /// Writes acceptance of a catalog license flag (named by a model inventory entry's
+    /// <c>LicenseAcceptanceSetting</c>) to the disk settings file. Returns false for an unknown flag.
+    /// </summary>
+    public Task<bool> PersistCatalogLicenseAsync(string flagName, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        IAppStoragePaths storagePaths = _serviceProvider.GetRequiredService<IAppStoragePaths>();
+        return HeadlessPersistedEpLicenses.PersistCatalogLicenseAcceptanceAsync(storagePaths, flagName, cancellationToken);
+    }
+
     /// <inheritdoc />
     public void Dispose()
     {

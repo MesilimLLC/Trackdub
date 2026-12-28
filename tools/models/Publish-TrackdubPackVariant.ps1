@@ -68,7 +68,7 @@ if (-not $hf) {
 }
 
 $resolvedLocal = (Resolve-Path -LiteralPath $LocalPath).Path
-$args = @(
+$commandArguments = @(
     'upload',
     $RepoId,
     $resolvedLocal,
@@ -77,10 +77,10 @@ $args = @(
 )
 
 if ($Private) {
-    $args += '--private'
+    $commandArguments += '--private'
 }
 
-$display = "hf $($args -join ' ')"
+$display = "hf $($commandArguments -join ' ')"
 Write-Host $display
 
 if ($DryRun) {
@@ -88,7 +88,7 @@ if ($DryRun) {
 }
 
 if ($PSCmdlet.ShouldProcess($RepoId, 'hf upload')) {
-    & hf @args
+    & hf @commandArguments
     if ($LASTEXITCODE -ne 0) {
         throw "hf upload failed with exit code $LASTEXITCODE"
     }

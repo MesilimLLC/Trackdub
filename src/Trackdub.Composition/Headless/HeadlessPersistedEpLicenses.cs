@@ -105,6 +105,28 @@ public static class HeadlessPersistedEpLicenses
             .ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Records acceptance of a catalog license flag (for example <c>MaxineLipSyncLicenseAccepted</c>) on disk.
+    /// Returns false when <paramref name="flagName"/> is not a known catalog license flag.
+    /// </summary>
+    public static async Task<bool> PersistCatalogLicenseAcceptanceAsync(
+        IAppStoragePaths storagePaths,
+        string flagName,
+        CancellationToken cancellationToken)
+    {
+        if (!StudioSettings.Default.TryAcceptLicense(flagName, out _))
+        {
+            return false;
+        }
+
+        await PersistAcceptanceAsync(
+            storagePaths,
+            settings => settings.IsLicenseAccepted(flagName),
+            settings => settings.TryAcceptLicense(flagName, out StudioSettings accepted) ? accepted : settings,
+            cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     private static async Task PersistAcceptanceAsync(
         IAppStoragePaths storagePaths,
         Func<StudioSettings, bool> isAccepted,

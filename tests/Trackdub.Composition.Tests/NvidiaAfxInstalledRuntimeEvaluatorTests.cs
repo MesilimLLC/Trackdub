@@ -16,34 +16,16 @@ public sealed class NvidiaAfxInstalledRuntimeEvaluatorTests
             string runtimeRoot = Path.Join(tempRoot, "runtime");
             Directory.CreateDirectory(runtimeRoot);
             File.WriteAllBytes(Path.Join(runtimeRoot, "NvAudioEffects.dll"), [0x00]);
-            Directory.CreateDirectory(Path.Join(runtimeRoot, "models"));
-            File.WriteAllText(Path.Join(runtimeRoot, "models", "dereverb_denoiser_16k.nvam"), "stub");
-            File.WriteAllText(Path.Join(runtimeRoot, "models", "dereverb_denoiser_48k.nvam"), "stub");
-
-            string manifestPath = Path.Join(tempRoot, "manifest.json");
-            File.WriteAllText(manifestPath, """
-            {
-              "manifestVersion": "1.0.0",
-              "packages": [
-                {
-                  "architecture": "ada",
-                  "downloadUrl": "https://cdn.example.com/afx.zip",
-                  "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                  "sizeBytes": 1024,
-                  "runtimeVersion": "1.0.0",
-                  "licenseUrl": "https://example.com/license",
-                  "modelRelativePaths": [
-                    "models/dereverb_denoiser_16k.nvam",
-                    "models/dereverb_denoiser_48k.nvam"
-                  ]
-                }
-              ]
-            }
-            """);
+            string featureRoot = Path.Join(runtimeRoot, "features", "nvafxdereverbdenoiser");
+            Directory.CreateDirectory(Path.Join(featureRoot, "bin"));
+            File.WriteAllBytes(Path.Join(featureRoot, "bin", "nvafxdereverbdenoiser.dll"), [0x00]);
+            string modelDirectory = Path.Join(featureRoot, "models", "ada");
+            Directory.CreateDirectory(modelDirectory);
+            File.WriteAllText(Path.Join(modelDirectory, "dereverb_denoiser_16k.trtpkg"), "stub");
+            File.WriteAllText(Path.Join(modelDirectory, "dereverb_denoiser_48k.trtpkg"), "stub");
 
             var evaluator = new NvidiaAfxInstalledRuntimeEvaluator(
                 new FixedArchitectureDetector("ada"),
-                manifestPath,
                 new FailingProbe("synthetic probe failure"));
 
             NvidiaAfxRuntimeReadiness readiness = evaluator.Evaluate(
@@ -81,30 +63,8 @@ public sealed class NvidiaAfxInstalledRuntimeEvaluatorTests
             File.WriteAllText(Path.Join(modelDir, "dereverb_denoiser_48k.trtpkg"), "stub");
             // features/ exists but bin/ DLL is intentionally absent
 
-            string manifestPath = Path.Join(tempRoot, "manifest.json");
-            File.WriteAllText(manifestPath, """
-            {
-              "manifestVersion": "1.0.0",
-              "packages": [
-                {
-                  "architecture": "ada",
-                  "downloadUrl": "https://cdn.example.com/afx.zip",
-                  "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                  "sizeBytes": 1024,
-                  "runtimeVersion": "1.0.0",
-                  "licenseUrl": "https://example.com/license",
-                  "modelRelativePaths": [
-                    "features/nvafxdereverbdenoiser/models/ada/dereverb_denoiser_16k.trtpkg",
-                    "features/nvafxdereverbdenoiser/models/ada/dereverb_denoiser_48k.trtpkg"
-                  ]
-                }
-              ]
-            }
-            """);
-
             var evaluator = new NvidiaAfxInstalledRuntimeEvaluator(
                 new FixedArchitectureDetector("ada"),
-                manifestPath,
                 new SucceedingProbe(48000));
 
             NvidiaAfxRuntimeReadiness readiness = evaluator.Evaluate(
@@ -124,7 +84,7 @@ public sealed class NvidiaAfxInstalledRuntimeEvaluatorTests
     }
 
     [Fact]
-    public void Evaluate_ReportsReady_OnlyAfterSuccessfulProbe()
+    public void Evaluate_ReportsReadyForAnInstalledSdkWithoutDownloadManifest()
     {
         string tempRoot = Path.Join(Path.GetTempPath(), $"trackdub-afx-eval-ok-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempRoot);
@@ -133,34 +93,16 @@ public sealed class NvidiaAfxInstalledRuntimeEvaluatorTests
             string runtimeRoot = Path.Join(tempRoot, "runtime");
             Directory.CreateDirectory(runtimeRoot);
             File.WriteAllBytes(Path.Join(runtimeRoot, "NvAudioEffects.dll"), [0x00]);
-            Directory.CreateDirectory(Path.Join(runtimeRoot, "models"));
-            File.WriteAllText(Path.Join(runtimeRoot, "models", "dereverb_denoiser_16k.nvam"), "stub");
-            File.WriteAllText(Path.Join(runtimeRoot, "models", "dereverb_denoiser_48k.nvam"), "stub");
-
-            string manifestPath = Path.Join(tempRoot, "manifest.json");
-            File.WriteAllText(manifestPath, """
-            {
-              "manifestVersion": "1.0.0",
-              "packages": [
-                {
-                  "architecture": "ada",
-                  "downloadUrl": "https://cdn.example.com/afx.zip",
-                  "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                  "sizeBytes": 1024,
-                  "runtimeVersion": "1.0.0",
-                  "licenseUrl": "https://example.com/license",
-                  "modelRelativePaths": [
-                    "models/dereverb_denoiser_16k.nvam",
-                    "models/dereverb_denoiser_48k.nvam"
-                  ]
-                }
-              ]
-            }
-            """);
+            string featureRoot = Path.Join(runtimeRoot, "features", "nvafxdereverbdenoiser");
+            Directory.CreateDirectory(Path.Join(featureRoot, "bin"));
+            File.WriteAllBytes(Path.Join(featureRoot, "bin", "nvafxdereverbdenoiser.dll"), [0x00]);
+            string modelDirectory = Path.Join(featureRoot, "models", "ada");
+            Directory.CreateDirectory(modelDirectory);
+            File.WriteAllText(Path.Join(modelDirectory, "dereverb_denoiser_16k.trtpkg"), "stub");
+            File.WriteAllText(Path.Join(modelDirectory, "dereverb_denoiser_48k.trtpkg"), "stub");
 
             var evaluator = new NvidiaAfxInstalledRuntimeEvaluator(
                 new FixedArchitectureDetector("ada"),
-                manifestPath,
                 new SucceedingProbe(48000));
 
             NvidiaAfxRuntimeReadiness readiness = evaluator.Evaluate(
@@ -170,6 +112,7 @@ public sealed class NvidiaAfxInstalledRuntimeEvaluatorTests
             Assert.True(readiness.IsReady);
             Assert.Equal("Ready", readiness.StatusLabel);
             Assert.Equal(runtimeRoot, readiness.RuntimeRoot);
+            Assert.False(File.Exists(Path.Join(tempRoot, "manifest.json")));
         }
         finally
         {
