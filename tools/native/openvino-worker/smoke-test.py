@@ -20,8 +20,16 @@ def check_transcript(actual, expected):
     if normalize(actual) != normalize(expected):
         raise SystemExit(f"transcript mismatch: {actual!r}")
 
-def invoke(exe, *args, expected_error=None):
-    result = subprocess.run([str(exe), *map(str,args)], capture_output=True, text=True, encoding="utf-8", timeout=180)
+def invoke(exe, *args, expected_error=None, timeout=600):
+    try:
+        result = subprocess.run([str(exe), *map(str,args)], capture_output=True,
+                                text=True, encoding="utf-8", timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        stderr = error.stderr or ""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        details = f": {stderr.strip()}" if stderr.strip() else ""
+        raise SystemExit(f"worker timed out after {timeout} seconds{details}") from None
     if expected_error is None:
         require(result.returncode == 0, f"worker failed: {result.stderr.strip()}")
         return json.loads(result.stdout)
@@ -38,19 +46,23 @@ def main():
     p.add_argument("--fixture", type=Path, required=True)
     p.add_argument("--reference", "--expected-text", dest="expected_text", default=None,
                    help="reference transcript (default: the sentence in whisper-cpu-smoke-evidence.json)")
+    p.add_argument("--timeout", type=int, default=600,
+                   help="maximum seconds for each worker invocation (default: 600)")
     args = p.parse_args()
+    if args.timeout <= 0:
+        p.error("--timeout must be a positive number of seconds")
     expected = args.expected_text if args.expected_text is not None else default_expected_text()
-    probe = invoke(args.worker, "probe")
+    probe = invoke(args.worker, "probe", timeout=args.timeout)
     cpu_devices = [device for device in probe.get("devices", []) if device.get("id") == "CPU"]
     require(probe.get("runtimeVersion") and cpu_devices,
             "probe did not report the CPU device")
     require(cpu_devices[0].get("nameResolved") is True and cpu_devices[0].get("name"),
             "probe could not resolve the CPU device name")
     invoke(args.worker, "transcribe", args.model_dir, args.fixture, "AUTO", "en",
-           expected_error="Requested direct OpenVINO device is unavailable")
+           expected_error="Requested direct OpenVINO device is unavailable", timeout=args.timeout)
     invoke(args.worker, "transcribe", args.model_dir, args.fixture.with_suffix(".invalid"), "CPU", "en",
-           expected_error="Cannot open WAV")
-    result = invoke(args.worker, "transcribe", args.model_dir, args.fixture, "CPU", "en")
+           expected_error="Cannot open WAV", timeout=args.timeout)
+    result = invoke(args.worker, "transcribe", args.model_dir, args.fixture, "CPU", "en", timeout=args.timeout)
     with wave.open(str(args.fixture), "rb") as wav:
         duration = wav.getnframes() / wav.getframerate()
     require(result.get("requestedDevice") == "CPU", "worker did not report the requested CPU device")

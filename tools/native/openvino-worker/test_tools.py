@@ -125,12 +125,14 @@ class AcquireTests(unittest.TestCase):
             self.assertFalse(acquire.verify_file(path, {"bytes": 2, "sha256": SHA_A}))
             self.assertFalse(acquire.verify_file(Path(d) / "missing", {"bytes": 1, "sha256": SHA_A}))
 
-    def test_verify_only_failure_exits_cleanly(self):
+    def test_verify_only_failure_is_read_only_and_reports_all_invalid_files(self):
         with tempfile.TemporaryDirectory() as d:
             inv = {"models": [{"modelId": "x/one", "revision": REV, "artifactStatus": "RoundTripVerified",
-                               "requiredFiles": ["a.bin"],
+                               "requiredFiles": ["a.bin", "nested/b.bin"],
                                "verifiedFiles": [{"path": "a.bin", "bytes": 1, "sha256": SHA_A,
-                                                 "upstreamSha256": SHA_A}]}]}
+                                                 "upstreamSha256": SHA_A},
+                                                {"path": "nested/b.bin", "bytes": 2, "sha256": SHA_B,
+                                                 "upstreamSha256": SHA_B}]}]}
             inv_path = Path(d) / "inv.json"
             inv_path.write_text(json.dumps(inv))
             dest = Path(d) / "dest"
@@ -141,8 +143,9 @@ class AcquireTests(unittest.TestCase):
             with unittest.mock.patch.object(sys, "argv", argv):
                 with self.assertRaises(SystemExit) as ctx:
                     acquire.main()
-            self.assertIn("mismatched", str(ctx.exception.code))
-            self.assertFalse((dest / "a.bin").exists())
+            self.assertIn("a.bin, nested/b.bin", str(ctx.exception.code))
+            self.assertEqual((dest / "a.bin").read_bytes(), b"zz")
+            self.assertFalse((dest / "nested" / "b.bin").exists())
 
     def test_traversal_inventory_path_is_rejected(self):
         with tempfile.TemporaryDirectory() as d:
@@ -229,6 +232,12 @@ class SmokeTests(unittest.TestCase):
             smoke.invoke("worker", "bad.wav", expected_error="Cannot open WAV")
             with self.assertRaisesRegex(SystemExit, "expected stderr"):
                 smoke.invoke("worker", "bad.wav", expected_error="Requested device unavailable")
+
+    def test_worker_timeout_exits_cleanly_with_partial_stderr(self):
+        error = smoke.subprocess.TimeoutExpired(["worker"], 12, stderr=b"model still loading")
+        with unittest.mock.patch.object(smoke.subprocess, "run", side_effect=error):
+            with self.assertRaisesRegex(SystemExit, "timed out after 12 seconds: model still loading"):
+                smoke.invoke("worker", "probe", timeout=12)
 
 if __name__ == "__main__":
     unittest.main()

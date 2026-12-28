@@ -41,6 +41,7 @@ def main():
     if any(needs_upstream_hash(f) and f.get("upstreamSha256") != f["sha256"] for f in files):
         p.error("Candidate has an LFS or large file without a matching upstream SHA-256")
     root = args.destination.resolve()
+    invalid = []
     for f in files:
         rel = PurePosixPath(f["path"])
         if rel.is_absolute() or ".." in rel.parts or "\\" in f["path"] or not re.fullmatch(r"[0-9a-f]{64}", f["sha256"]):
@@ -51,8 +52,8 @@ def main():
         if verify_file(target, f):
             continue
         if args.verify_only:
-            target.unlink(missing_ok=True)
-            raise SystemExit(f"Missing or mismatched artifact; invalid file removed: {rel}")
+            invalid.append(str(rel))
+            continue
         target.unlink(missing_ok=True)
         root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".openvino-candidate-", dir=root) as temporary_dir:
@@ -72,6 +73,8 @@ def main():
                 os.replace(staged_target, target)
             except OSError as error:
                 raise SystemExit(f"Could not install verified artifact {rel}: {error}") from None
+    if invalid:
+        raise SystemExit("Missing or mismatched artifacts: " + ", ".join(invalid))
     print(f"Verified {len(files)} files for {model['modelId']} at {model['revision']}")
 
 
