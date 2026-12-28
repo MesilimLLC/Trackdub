@@ -24,8 +24,10 @@ def refresh(inventory, state):
         required = model["requiredFiles"]
         if len(set(required)) != len(required):
             raise ValueError("Duplicate candidate path")
-        files = [verified[(model["modelId"], model["revision"], p)]
-                 for p in required if (model["modelId"], model["revision"], p) in verified]
+        keys = [(model["modelId"], model["revision"], p) for p in required]
+        if not any(k in verified for k in keys):
+            continue
+        files = [verified[k] for k in keys if k in verified]
         model["verifiedFiles"] = files
         model["artifactStatus"] = "RoundTripVerified" if len(files) == len(required) else "Pending"
         model["shippingStatus"] = "CandidateOnly"
