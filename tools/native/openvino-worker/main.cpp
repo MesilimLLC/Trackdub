@@ -7,9 +7,11 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <locale>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -25,9 +27,25 @@ using trackdub::openvino_worker::json_number;
 using trackdub::openvino_worker::json_string;
 using trackdub::openvino_worker::normalize_segments;
 using trackdub::openvino_worker::TimestampedSegment;
+using trackdub::openvino_worker::parse_qwen_cpu_threads;
 using trackdub::openvino_worker::read_pcm;
+using trackdub::openvino_worker::require_aligner_transcript;
+using trackdub::openvino_worker::require_utf8;
 using trackdub::openvino_worker::word_span;
 using trackdub::openvino_worker::verify_model_directory;
+
+static ov::AnyMap qwen_properties(const std::optional<int>& threads) {
+    if (!threads) return {};
+    return {ov::inference_num_threads(*threads)};
+}
+
+static std::string requested_threads(const std::optional<int>& threads) {
+    return threads ? std::to_string(*threads) : "null";
+}
+
+static double elapsed_ms(Clock::time_point start, Clock::time_point end) {
+    return std::chrono::duration<double, std::milli>(end - start).count();
+}
 
 static bool try_device_name(ov::Core& core, const std::string& device, std::string& name) {
     try {
@@ -39,59 +57,20 @@ static bool try_device_name(ov::Core& core, const std::string& device, std::stri
         return false;
     }
 }
-// transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE ASR_PINS ALIGNER_PINS
-// runs the direct native ASR pipeline followed by the official Qwen forced
-// aligner, with each model directory verified immediately before its pipeline
-// is constructed using the supplied size/SHA-256 pins. Invalid, non-finite or
-// non-monotonic spans fail with a nonzero exit. An end
-// past the audio duration is clamped and reported via timestampsAdjusted.
-// Timings are never estimated.
-static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
-                           const std::vector<std::string>& devices) {
-    if (args.size() != 9) throw std::runtime_error("Usage: transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE ASR_PINS ALIGNER_PINS");
-    const std::string device = ascii_arg(args[5]);
-    if (!direct_device(device) || std::find(devices.begin(), devices.end(), device) == devices.end())
-        throw std::runtime_error("Requested direct OpenVINO device is unavailable");
-    const std::string code = ascii_arg(args[6]);
-    const std::string language = alignment_language(code);
-    // Fail fast on a missing aligner export before the slow ASR model load.
-    if (!fs::is_directory(args[3])) throw std::runtime_error("Forced aligner directory not found");
-    const auto audio = read_pcm(args[4], 300u * 32000u);
-    const double duration = static_cast<double>(audio.size()) / 16000.0;
-    std::string device_name;
-    const bool device_name_resolved = try_device_name(core, device, device_name);
-    double init_ms = 0;
-    std::string transcript;
-    double asr_ms = 0;
-    verify_model_directory(args[2], args[7]);
-    {
-        const auto initialized = Clock::now();
-        ov::genai::ASRPipeline pipeline(args[2], device);
-        const auto started = Clock::now();
-        init_ms += std::chrono::duration<double,std::milli>(started-initialized).count();
-        auto config = pipeline.get_generation_config();
-        config.language = language;
-        auto result = pipeline.generate(audio, config);
-        asr_ms = std::chrono::duration<double,std::milli>(Clock::now()-started).count();
-        if (result.texts.size() != 1 || result.texts.front().find_first_not_of(" \t\r\n") == std::string::npos)
-            throw std::runtime_error("No final Qwen transcription");
-        transcript = result.texts.front();
-    }
-    // The ASR pipeline is out of scope here, so only one model is resident at a time.
-    verify_model_directory(args[3], args[8]);
-    const auto aligner_init_started = Clock::now();
-    ov::genai::ASRForcedAligner aligner(args[3], device);
-    const auto align_started = Clock::now();
-    init_ms += std::chrono::duration<double,std::milli>(align_started-aligner_init_started).count();
-    auto words = aligner.align(audio, transcript, ov::genai::language(language));
-    const auto ended = Clock::now();
+
+static int emit_aligned_words(ov::Core& core, const std::string& device, const std::string& code,
+                              const std::string& text, const std::vector<ov::genai::ASRDecodedResultChunk>& words,
+                              double duration, double init_ms, const std::string& asr_ms,
+                              double align_ms, const std::string& mode, const std::string& threads) {
     if (words.empty()) throw std::runtime_error("Forced aligner returned no timestamps");
-    const std::string normalized_transcript = coverage_normalize(transcript);
-    if (normalized_transcript.empty()) throw std::runtime_error("Transcript has no alignable content");
+    const std::string normalized_text = coverage_normalize(text);
     std::string aligned_text;
     for (const auto& word : words) aligned_text += word.text;
-    if (coverage_normalize(aligned_text) != normalized_transcript)
+    if (coverage_normalize(aligned_text) != normalized_text)
         throw std::runtime_error("Forced aligner words do not cover the transcript");
+
+    std::string device_name;
+    const bool device_name_resolved = try_device_name(core, device, device_name);
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << "{\"runtimeVersion\":" << json_string(ov::get_openvino_version().buildNumber)
@@ -99,10 +78,11 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
         << ",\"deviceName\":" << json_string(device_name)
         << ",\"deviceNameResolved\":" << (device_name_resolved ? "true" : "false")
         << ",\"executionVerificationLevel\":\"SelectedDeviceOnly\",\"language\":" << json_string(code)
-        << ",\"timingSource\":\"qwen3-forced-aligner\",\"initMs\":" << json_number(init_ms)
-        << ",\"asrMs\":" << json_number(asr_ms)
-        << ",\"alignmentMs\":" << json_number(std::chrono::duration<double,std::milli>(ended-align_started).count())
-        << ",\"text\":" << json_string(transcript) << ",\"words\":[";
+        << ",\"timingSource\":\"qwen3-forced-aligner\",\"mode\":" << json_string(mode)
+        << ",\"cpuThreadsRequested\":" << threads
+        << ",\"initMs\":" << json_number(init_ms) << ",\"asrMs\":" << asr_ms
+        << ",\"alignmentMs\":" << json_number(align_ms)
+        << ",\"text\":" << json_string(text) << ",\"words\":[";
     bool first = true;
     bool timestamps_adjusted = false;
     double previous_end = 0;
@@ -122,8 +102,94 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
     return 0;
 }
 
+static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
+                           const std::vector<std::string>& devices) {
+    if (args.size() != 9 && args.size() != 10)
+        throw std::runtime_error("Usage: transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE ASR_PINS ALIGNER_PINS [CPU_THREADS]");
+    const std::string device = ascii_arg(args[5]);
+    if (!direct_device(device) || std::find(devices.begin(), devices.end(), device) == devices.end())
+        throw std::runtime_error("Requested direct OpenVINO device is unavailable");
+    const std::string code = ascii_arg(args[6]);
+    const std::string language = alignment_language(code);
+    const auto threads = parse_qwen_cpu_threads(args.size(), 9, device,
+        args.size() == 10 ? ascii_arg(args[9]) : std::string());
+    const auto props = qwen_properties(threads);
+    // Fail fast on a missing aligner export before the slow ASR model load.
+    if (!fs::is_directory(args[3])) throw std::runtime_error("Forced aligner directory not found");
+    const auto audio = read_pcm(args[4], 300u * 32000u);
+    const double duration = static_cast<double>(audio.size()) / 16000.0;
+    double init_ms = 0;
+    std::string transcript;
+    double asr_ms = 0;
+    verify_model_directory(args[2], args[7]);
+    {
+        const auto initialized = Clock::now();
+        ov::genai::ASRPipeline pipeline(args[2], device, props);
+        const auto started = Clock::now();
+        init_ms += elapsed_ms(initialized, started);
+        auto config = pipeline.get_generation_config();
+        config.language = language;
+        auto result = pipeline.generate(audio, config);
+        asr_ms = elapsed_ms(started, Clock::now());
+        if (result.texts.size() != 1 || result.texts.front().find_first_not_of(" \t\r\n") == std::string::npos)
+            throw std::runtime_error("No final Qwen transcription");
+        transcript = result.texts.front();
+    }
+    require_aligner_transcript(transcript, 65536);
+    // The ASR pipeline is out of scope here, so only one model is resident at a time.
+    verify_model_directory(args[3], args[8]);
+    const auto aligner_init_started = Clock::now();
+    ov::genai::ASRForcedAligner aligner(args[3], device, props);
+    const auto align_started = Clock::now();
+    init_ms += elapsed_ms(aligner_init_started, align_started);
+    auto words = aligner.align(audio, transcript, ov::genai::language(language));
+    const auto alignment_ms = elapsed_ms(align_started, Clock::now());
+    return emit_aligned_words(core, device, code, transcript, words, duration, init_ms,
+                              json_number(asr_ms), alignment_ms, "transcribe-and-align",
+                              requested_threads(threads));
+}
+
+static int align_qwen(const std::vector<fs::path>& args, ov::Core& core,
+                      const std::vector<std::string>& devices) {
+    if (args.size() != 8 && args.size() != 9)
+        throw std::runtime_error("Usage: align-qwen ALIGNER_DIR WAV DEVICE LANGUAGE TRANSCRIPT_FILE ALIGNER_PINS [CPU_THREADS]");
+    const std::string device = ascii_arg(args[4]);
+    if (!direct_device(device) || std::find(devices.begin(), devices.end(), device) == devices.end())
+        throw std::runtime_error("Requested direct OpenVINO device is unavailable");
+    const std::string code = ascii_arg(args[5]);
+    const auto language = alignment_language(code);
+    const auto threads = parse_qwen_cpu_threads(args.size(), 8, device,
+        args.size() == 9 ? ascii_arg(args[8]) : std::string());
+    const auto props = qwen_properties(threads);
+    std::error_code ec;
+    if (!fs::is_regular_file(args[6], ec) || ec) throw std::runtime_error("Transcript file is not a regular file");
+    std::ifstream input(args[6], std::ios::binary);
+    if (!input) throw std::runtime_error("Cannot read transcript");
+    // Read at most 64 KiB + 1 byte so an oversized file is rejected without a
+    // separate size query, and so filesystem errors never leak the
+    // machine-local path to stderr.
+    std::string transcript(65537, '\0');
+    input.read(transcript.data(), 65537);
+    if (input.bad()) throw std::runtime_error("Cannot read transcript");
+    transcript.resize(static_cast<std::size_t>(input.gcount()));
+    if (transcript.rfind("\xef\xbb\xbf", 0) == 0) transcript.erase(0, 3);
+    require_aligner_transcript(transcript, 65536);
+    if (!fs::is_directory(args[2])) throw std::runtime_error("Forced aligner directory not found");
+    const auto audio = read_pcm(args[3], 300u * 32000u);
+    const double duration = static_cast<double>(audio.size()) / 16000.0;
+    const auto initialized = Clock::now();
+    verify_model_directory(args[2], args[7]);
+    ov::genai::ASRForcedAligner aligner(args[2], device, props);
+    const auto started = Clock::now();
+    auto words = aligner.align(audio, transcript, ov::genai::language(language));
+    const auto alignment_ms = elapsed_ms(started, Clock::now());
+    return emit_aligned_words(core, device, code, transcript, words, duration,
+                              elapsed_ms(initialized, started), "null", alignment_ms, "align-only",
+                              requested_threads(threads));
+}
+
 static int run(const std::vector<fs::path>& args) {
-    if (args.size() < 2) throw std::runtime_error("Usage: probe | transcribe MODEL_DIR WAV DEVICE LANGUAGE | transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE ASR_PINS ALIGNER_PINS");
+    if (args.size() < 2) throw std::runtime_error("Usage: probe | transcribe MODEL_DIR WAV DEVICE LANGUAGE | transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE ASR_PINS ALIGNER_PINS [CPU_THREADS] | align-qwen ALIGNER_DIR WAV DEVICE LANGUAGE TRANSCRIPT_FILE ALIGNER_PINS [CPU_THREADS]");
     const auto version = ov::get_openvino_version();
     ov::Core core;
     const auto devices = core.get_available_devices();
@@ -143,6 +209,7 @@ static int run(const std::vector<fs::path>& args) {
         return 0;
     }
     if (args[1] == "transcribe-qwen") return transcribe_qwen(args, core, devices);
+    if (args[1] == "align-qwen") return align_qwen(args, core, devices);
     if (args[1] != "transcribe" || args.size() != 6) throw std::runtime_error("Invalid command");
     const std::string device = args[4].string();
     const std::string language = args[5].string();

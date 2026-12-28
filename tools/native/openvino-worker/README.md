@@ -308,3 +308,104 @@ and forced alignment are costly even for the short fixtures. No other
 language or GPU/NPU route is proven, no managed Trackdub adapter or automatic
 catalog selection is enabled, and no public download is authorized by this PR.
 The aligner's local-only experimental manifest entry has no download sources.
+
+## Qwen CPU tuning and known-transcript alignment
+
+For an existing (e.g. edited or cached) transcript, use:
+
+```text
+trackdub-openvino-worker align-qwen ALIGNER_DIR WAV CPU en TRANSCRIPT_FILE ALIGNER_PINS 4
+trackdub-openvino-worker transcribe-qwen ASR_DIR ALIGNER_DIR WAV CPU en ASR_PINS ALIGNER_PINS 4
+```
+
+The optional final CPU thread count is an explicit per-request compile property;
+omitting it preserves the SDK default. It is rejected for accelerator devices.
+Each model directory is verified against its pin file (size and SHA-256) immediately
+before its pipeline or aligner is constructed.
+Known-transcript alignment does not load or invoke ASR and reports `asrMs: null`.
+Both commands report `mode`, `cpuThreadsRequested` and independent stage durations. The full path releases the ASR pipeline before loading the aligner; `initMs` sums the two constructor timings and does not double-count ASR inference.
+The caller remains responsible for transcript validity, language, cache identity,
+memory admission, model hash verification and absolute timeline offset. Never
+replace an initial transcription with alignment-only unless the correct
+transcript is already available.
+
+On the tested Ryzen 7 5700X3D, timings varied drastically even on identical
+inputs and repeated runs. Four threads was initially faster than default,
+but the reversed-order repeat and instrumented runs disproved a reliable
+speedup. The instrumented host was approximately 95–99% CPU busy; sampled
+worker CPU time was similar even when wall time differed by tens of seconds.
+Keep the runtime default unless matched measurements on a representative
+idle host establish an improvement. The thread knob is an opt-in diagnostic,
+not a global default.
+
+One matched full CC0 transcription/alignment run was 144.1 s at default and
+31.4 s with four requested threads (init included); transcripts and word
+spans were identical. This is an observation, not a reproducible speedup.
+Known-transcript alignment avoids the ASR pass entirely and returned the
+same spans with `asrMs: null`. Align-only skips the ASR pass by design; no
+matched speed benchmark of align-only against the full route was run.
+
+### Independent timing control
+
+Run `make-controlled-timing-fixture.py --output <new-dir>` with eSpeak NG and
+FFmpeg. Synthetic individual words are independently placed at exact sample
+offsets after deterministic -40 dB peak-relative trimming. The fixture receipt
+is [controlled-timing-reference.json](controlled-timing-reference.json).
+It is not an adjudicated natural-speech corpus. The combined WAV and reference
+were verified on readback from the private benchmark-fixtures container.
+The public reference omits the machine-specific eSpeak data directory from the version string; the private canonical reference SHA-256 is recorded in the evidence. All timings, words and fixture hashes are identical. No audio is in this code change.
+
+Score a candidate using:
+
+```text
+python qwen_timing_score.py --fixture <wav> --reference <reference.json> --prediction <worker.json>
+python -m unittest -v test_qwen_timing_score
+python qwen-align-only-smoke.py --worker <exe> --aligner-dir <dir> --fixture <wav> --transcript <txt> --aligner-pins <pins> --reference <reference.json> --cpu-threads 4
+```
+
+The scorer checks fixture identity, explicit reference kind, bounded and
+monotonic spans, exact normalized text matching in order (not optimized by
+timestamp proximity), coverage, unmatched words and boundary errors. Missing
+matches are not rewarded with zero error; the within-80-ms fraction uses all
+reference boundaries. For references marked `human-adjudicated` it only
+checks that review fields (`reviewStatus` of `gold`, reviewer, revision,
+attestation, and a well-formed `reviewedTsvSha256`) are present. This is a
+format-only check: the scorer does not verify the hash against a reviewed TSV or
+validate the attestation, so the private corpus curator must own that gate. The current pipeline's
+word accuracy on real footage remains unqualified until that review occurs.
+
+### INT8 candidate (-49% artifact size)
+
+An offline weight-only INT8 export of the same official aligner source
+completed using the same pinned Optimum Intel toolchain. It is a local
+experimental candidate only. The FP16 export contains 1,865,942,849 bytes;
+INT8 contains 954,838,902 bytes. In the four-run ABBA screening at four
+threads, FP16 alignment took 95.139 and 21.544 seconds; INT8 took 35.070 and
+37.446 seconds. All four returned the same 41.54 ms boundary MAE, 100% word
+coverage and 90% of reference boundaries within 80 ms on the controlled
+6.62-second fixture. Runtime variability precludes claiming a durable
+speedup. Retain the FP16 default; INT8 is a memory/storage candidate, not
+qualified for distribution. Natural speech quality remains unscored against
+human-adjudicated timings.
+
+Prior screening used the pre-review worker (both ASR/aligner resident during
+the full transcribe-and-align pass). It is preserved as exploratory evidence,
+not as a benchmark of the latest worker that releases ASR first. See
+[qwen-cpu-quality-evidence.json](qwen-cpu-quality-evidence.json).
+
+### Final rebased native worker regression
+
+The native regression record in qwen-cpu-quality-evidence.json
+(finalRegression) was captured at source commit edb1097f: the Release build
+passed all four native cases (including 8 negative checks) and the 8 scorer
+unit tests that existed at that commit. The scorer suite has grown since and
+now has 16 tests, which the openvino-worker-tools CI workflow runs. Native
+build and smoke evidence has not been regenerated for later commits. The independent
+control again returned 41.54 ms MAE, 100% word coverage and 90% within 80 ms.
+On the CC0 English clip, alignment-only (4 requested CPU threads) took
+7.381 s init + 15.958 s alignment. The full default-thread route took
+21.684 s combined session initialization + 55.239 s ASR + 16.868 s alignment.
+Both returned identical 16 word spans and the full route had WER/CER 0.
+These one-run values are not matched-thread, idle-host performance claims;
+alignment-only eliminates the ASR pass by design. Native Whisper Base
+transcription also remained exact. No natural timestamp gold is implied.

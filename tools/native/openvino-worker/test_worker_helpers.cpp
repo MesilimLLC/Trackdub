@@ -249,6 +249,96 @@ static void test_word_span_validation() {
     check(!word_span(1.0, 2.0, 0.0, 10.0, "  "), "Blank word text was accepted");
 }
 
+static void test_qwen_input_validation() {
+    // UTF-8 validation accepts ASCII and well-formed sequences and rejects
+    // truncated, overlong, surrogate, out-of-range and stray-continuation input.
+    require_utf8("plain ASCII", "invalid");
+    require_utf8(std::string("\xe4\xb8\xad", 3), "invalid");
+    require_utf8(std::string("\xf4\x8f\xbf\xbf", 4), "invalid");
+    require_utf8("", "invalid");
+    require_utf8("ascii \xc3\xa9 \xe2\x82\xac \xf0\x9f\x98\x80", "invalid");
+    const auto utf8_rejected = [](const std::string& value) {
+        try {
+            require_utf8(value, "invalid UTF-8");
+        } catch (const std::runtime_error& error) {
+            return std::string(error.what()) == "invalid UTF-8";
+        }
+        return false;
+    };
+    check(utf8_rejected(std::string(1, static_cast<char>(0xc3))), "Truncated UTF-8 was accepted");
+    check(utf8_rejected(std::string("\xc0\x80", 2)), "Overlong UTF-8 was accepted");
+    check(utf8_rejected(std::string("\xed\xa0\x80", 3)), "Surrogate UTF-8 was accepted");
+    check(utf8_rejected(std::string("\xf4\x90\x80\x80", 4)), "Out-of-range UTF-8 was accepted");
+    check(utf8_rejected(std::string(1, static_cast<char>(0x80))), "Stray continuation byte was accepted");
+    check(utf8_rejected(std::string("ok\xe2\x82")), "Truncated sequence after valid text was accepted");
+
+    // Optional CPU thread count: absent, valid, and each rejection path. Both
+    // route arities are covered (base_count 8 for align-qwen, 9 for transcribe).
+    check(!parse_qwen_cpu_threads(8, 8, "CPU", "").has_value() &&
+          !parse_qwen_cpu_threads(9, 9, "CPU", "").has_value(),
+          "Missing thread count was not reported as absent");
+    const auto four = parse_qwen_cpu_threads(9, 8, "CPU", "4");
+    check(four && *four == 4, "Valid thread count was rejected");
+    const auto one = parse_qwen_cpu_threads(9, 8, "CPU", "1");
+    check(one && *one == 1, "Lower thread bound was rejected");
+    const auto max_threads = parse_qwen_cpu_threads(9, 8, "CPU", "256");
+    check(max_threads && *max_threads == 256, "Upper thread bound was rejected");
+    const auto leading_zero = parse_qwen_cpu_threads(9, 8, "CPU", "008");
+    check(leading_zero && *leading_zero == 8, "Leading-zero thread count was rejected");
+    const auto threads_error = [](std::size_t count, std::size_t base_count, const std::string& device,
+                                  const std::string& raw) {
+        try {
+            (void)parse_qwen_cpu_threads(count, base_count, device, raw);
+        } catch (const std::runtime_error& error) {
+            return std::string(error.what());
+        }
+        return std::string("accepted");
+    };
+    check(threads_error(10, 8, "CPU", "4") == "Unexpected extra Qwen arguments" &&
+          threads_error(11, 9, "CPU", "4") == "Unexpected extra Qwen arguments",
+          "Extra arguments were not rejected");
+    check(threads_error(9, 8, "GPU", "4") == "Optional thread count is CPU-only",
+          "Non-CPU thread count was not rejected");
+    check(threads_error(9, 8, "CPU", "abc") == "Invalid CPU thread count",
+          "Non-numeric thread count was not rejected");
+    check(threads_error(9, 8, "CPU", "") == "Invalid CPU thread count",
+          "Empty thread count was not rejected");
+    check(threads_error(9, 8, "CPU", "1000") == "Invalid CPU thread count",
+          "Overlong thread count was not rejected");
+    check(threads_error(9, 8, "CPU", "-1") == "Invalid CPU thread count",
+          "Negative thread count was not rejected");
+    check(threads_error(9, 8, "CPU", "1 ") == "Invalid CPU thread count",
+          "Whitespace-padded thread count was not rejected");
+    check(threads_error(9, 8, "CPU", "0") == "CPU threads must be 1-256",
+          "Zero thread count was not rejected");
+    check(threads_error(9, 8, "CPU", "257") == "CPU threads must be 1-256",
+          "Oversized thread count was not rejected");
+
+    // Transcript validation is shared by both Qwen routes and rejects every
+    // malformed shape before any model is constructed.
+    require_aligner_transcript("The train leaves at noon", 65536);
+    require_aligner_transcript(std::string("\xc3\xa9"), 65536);
+    const auto transcript_error = [](const std::string& text, std::size_t max_bytes) {
+        try {
+            require_aligner_transcript(text, max_bytes);
+        } catch (const std::runtime_error& error) {
+            return std::string(error.what());
+        }
+        return std::string("accepted");
+    };
+    check(transcript_error("", 65536).find("1-65536 bytes") != std::string::npos,
+          "Empty transcript was accepted");
+    check(transcript_error(std::string(65537, 'a'), 65536).find("1-65536 bytes") != std::string::npos,
+          "Oversized transcript was accepted");
+    check(transcript_error(std::string("ok\0no", 5), 65536).find("embedded NUL") != std::string::npos,
+          "NUL transcript was accepted");
+    check(transcript_error("   ", 65536).find("blank") != std::string::npos,
+          "Blank transcript was accepted");
+    check(transcript_error("...", 65536).find("no alignable content") != std::string::npos,
+          "Punctuation-only transcript was accepted");
+    check(transcript_error(std::string(1, static_cast<char>(0xc3)), 65536).find("Invalid UTF-8") != std::string::npos,
+          "Invalid UTF-8 transcript was accepted");
+}
 struct TempModelDirectory {
     std::filesystem::path root = std::filesystem::temp_directory_path() /
         ("trackdub-openvino-model-" + std::to_string(
@@ -342,6 +432,7 @@ int main() {
         test_json_number_precision();
         test_qwen_helpers();
         test_word_span_validation();
+        test_qwen_input_validation();
         std::cout << "OpenVINO worker helper tests passed\n";
         return 0;
     } catch (const std::exception& error) {
