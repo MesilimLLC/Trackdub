@@ -1,0 +1,44 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAX25B3FYZS8WGJJ04BBAF4B",
+  "strategy": "manual-commit",
+  "branch": "feat/native-openvino-models",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "tools/native/openvino-worker/README.md",
+    "tools/native/openvino-worker/api-smoke.py",
+    "tools/native/openvino-worker/model-candidates.json",
+    "tools/native/openvino-worker/refresh-candidate-inventory.py",
+    "tools/native/openvino-worker/whisper-cpu-smoke-evidence.json"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 12,
+    "cache_creation_tokens": 13860,
+    "cache_read_tokens": 2301059,
+    "output_tokens": 8789,
+    "api_call_count": 6
+  },
+  "redaction": {
+    "replacements": 40,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 16,
+      "credentialed_uri": 0,
+      "entropy": 106,
+      "key_context": 4,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
