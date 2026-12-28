@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "modelId": "qwen3-forced-aligner-0.6b-fp16-openvino",
+  "shippingStatus": "CandidateOnly",
+  "source": {
+    "repo": "Qwen/Qwen3-ForcedAligner-0.6B",
+    "revision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "README.md",
+        "bytes": 57456,
+        "sha256": "5058416891bc47a2051557765997e8c42f8eb78a0e33c3e775bd17d4b0ba4d50"
+      },
+      {
+        "path": "chat_template.json",
+        "bytes": 1161,
+        "sha256": "75a8cfca24f00de72d796fbfed6858fc9614ef3dabd8696684cc3bc03a9c58ff"
+      },
+      {
+        "path": "config.json",
+        "bytes": 5982,
+        "sha256": "d616c65d46c4b90bdc651b0a0963ea932732241140f337f9bb6b0335a9c8ef09"
+      },
+      {
+        "path": "generation_config.json",
+        "bytes": 115,
+        "sha256": "948d089b23bca1d214e768d59c4438365665f52ec6d33678f4062206b3fbbb8c"
+      },
+      {
+        "path": "merges.txt",
+        "bytes": 1671853,
+        "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+      },
+      {
+        "path": "model.safetensors",
+        "bytes": 1835544544,
+        "sha256": "47831d0e82f96b20e9034dba01a075ee06436654719f6a68289e49f1b65ce0e7"
+      },
+      {
+        "path": "preprocessor_config.json",
+        "bytes": 330,
+        "sha256": "45e120a4eda2c20c5d7f2ea9354e63536bf35e27aa573fb7cdf78017b378770d"
+      },
+      {
+        "path": "tokenizer_config.json",
+        "bytes": 12666,
+        "sha256": "3ab80063f8511deb9566e6ad438d17b7a6277fcffd52d92854112f19d36bd81c"
+      },
+      {
+        "path": "vocab.json",
+        "bytes": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ]
+  },
+  "export": {
+    "command": [
+      "optimum-cli",
+      "export",
+      "openvino",
+      "--model",
+      "<verified-source-dir>",
+      "--task",
+      "automatic-speech-recognition-with-past",
+      "--library",
+      "transformers",
+      "--weight-format",
+      "fp16",
+      "<output-dir>"
+    ],
+    "versions": {
+      "openvino": "2026.5.1",
+      "openvino-genai": "2026.5.1.0",
+      "openvino-tokenizers": "2026.5.1.0",
+      "optimum": "2.3.1",
+      "optimum-intel": "2.4.1",
+      "qwen-asr": "0.0.6",
+      "nncf": "3.5.0",
+      "torch": "2.15.0+cpu",
+      "transformers": "4.57.6",
+      "huggingface-hub": "0.36.2"
+    },
+    "remoteCode": false,
+    "framework": "PyTorch",
+    "requestedPrecision": "FP16"
+  },
+  "artifacts": [
+    {
+      "path": "added_tokens.json",
+      "bytes": 1656,
+      "sha256": "ddea249c824705494f1a8bbb9a650b71d895a07ab0b50aed26149d7383def829"
+    },
+    {
+      "path": "chat_template.jinja",
+      "bytes": 1129,
+      "sha256": "d1c3edc83b7911c57069d39f6bc4759345a3441b1b221b3174e5da8350bee1de"
+    },
+    {
+      "path": "config.json",
+      "bytes": 5833,
+      "sha256": "b3c877ea55dc3d830869e4789d9f1f7054c8b12f8e52fc2f97d6a954ffcd4a2e"
+    },
+    {
+      "path": "generation_config.json",
+      "bytes": 176,
+      "sha256": "ed3d5605a1331450c1abb2bea4ee187a7c19a47a05d4be4efbccb656ae14d802"
+    },
+    {
+      "path": "LICENSE-APACHE-2.0.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "merges.txt",
+      "bytes": 1671853,
+      "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+    },
+    {
+      "path": "NOTICE.txt",
+      "bytes": 375,
+      "sha256": "7b9d573b4a352a3ff8114c992a974a88f3d8ff0849a08cc5ff5da711f9ab4fcf"
+    },
+    {
+      "path": "openvino_audio_encoder_model.bin",
+      "bytes": 635928104,
+      "sha256": "3caab49491dfd66e43732baa27ee1f8ac33b7a42e3d70075b56d31086297958d"
+    },
+    {
+      "path": "openvino_audio_encoder_model.xml",
+      "bytes": 1016080,
+      "sha256": "7996c83d51e1ee8596488984b3ad781f97949fd9ff4ec37e3cbc10bcac8c96ab"
+    },
+    {
+      "path": "openvino_detokenizer.bin",
+      "bytes": 2190516,
+      "sha256": "4b8897882b85dee29ebff7cfae108f8b4ebae60b3b62a104ff3d0b8fd183efe8"
+    },
+    {
+      "path": "openvino_detokenizer.xml",
+      "bytes": 7139,
+      "sha256": "8cf9715843fc4485597c1e3a484353433389372eb68cf410cb6f8b9a576b8df4"
+    },
+    {
+      "path": "openvino_language_model.bin",
+      "bytes": 891175360,
+      "sha256": "b1f0166e8b25263428fc8c000128c93c19c04bed33953ecaf63dd6f792a56a4b"
+    },
+    {
+      "path": "openvino_language_model.xml",
+      "bytes": 2605840,
+      "sha256": "92a2018aedffc2451acf1a785edb0399d0a2101d7f763c2d9e76203056b63ba1"
+    },
+    {
+      "path": "openvino_text_embeddings_model.bin",
+      "bytes": 311427076,
+      "sha256": "c725ef95e021edc4668f6030282bfe50c2480d89349bf5c2538992d7d81f4362"
+    },
+    {
+      "path": "openvino_text_embeddings_model.xml",
+      "bytes": 3410,
+      "sha256": "c3e8ccb8a4234a41817bc4c43e900e8b6f5bc2881d5bd9c663b24257cf754faa"
+    },
+    {
+      "path": "openvino_tokenizer.bin",
+      "bytes": 5590812,
+      "sha256": "5bdaee14585e2d517e4a3a13558e39fe07abb0f941dabf73ee5810b31d9687b2"
+    },
+    {
+      "path": "openvino_tokenizer.xml",
+      "bytes": 27629,
+      "sha256": "f8e093c8a7bcb6742fab374b624fed178affcca8863a394a80ffe3fbac4b858d"
+    },
+    {
+      "path": "preprocessor_config.json",
+      "bytes": 372,
+      "sha256": "fa96f53f512c31da06c84cb93c5314b395e22b721fd18ae67dc59cb0aa1ad342"
+    },
+    {
+      "path": "special_tokens_map.json",
+      "bytes": 1052,
+      "sha256": "93dabd1cc62f5c4442c243aca7cf9e9a252f4fa051c0eb1429089cbbcefd0a43"
+    },
+    {
+      "path": "tokenizer.json",
+      "bytes": 11429566,
+      "sha256": "0e5d2d161dcaf12ceb4e486901303c93d0a55033b1d0f68f80bb24d927760b94"
+    },
+    {
+      "path": "tokenizer_config.json",
+      "bytes": 13224,
+      "sha256": "ecbde5206538b1f7c3c6fa4f9652acfd984569457ae5dc13011d1f15d2c14307"
+    },
+    {
+      "path": "UPSTREAM-MODEL-CARD.md",
+      "bytes": 57456,
+      "sha256": "5058416891bc47a2051557765997e8c42f8eb78a0e33c3e775bd17d4b0ba4d50"
+    },
+    {
+      "path": "vocab.json",
+      "bytes": 2776833,
+      "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+    }
+  ]
+}
