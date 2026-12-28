@@ -120,3 +120,36 @@ python tools/native/openvino-worker/acquire-candidate.py --model OpenVINO/whispe
 The helper refuses incomplete candidate sets, checks file lengths and every
 SHA-256, and downloads only using the exact public upstream revision. It
 does not use private Azure credentials or change the shipping catalog.
+
+## Completed inventory and other API feasibility
+
+All ten candidates are now pinned with complete file identities: 246 logical
+files, 187 distinct SHA-256 objects, 9,446,608,084 bytes (8.798 GiB), verified
+by private Azure readback. No public mirror publishing was performed. The
+candidate status remains separate from production readiness.
+
+Other stages were exercised through the developer-only OpenVINO GenAI
+2026.5.1 Python bindings, not the managed Trackdub adapter or C++ worker:
+
+| Candidate | Init ms | Inference ms | Result |
+| --- | ---: | ---: | --- |
+| Qwen3-ASR 0.6B INT8 | 14700 | 32619 | Exact reference, WER/CER 0; no timestamps |
+| Qwen3-ASR 1.7B INT8 | 16784 | 95784 | Exact reference, WER/CER 0; no timestamps |
+| Qwen3 4B INT4 | 13651 | 200538 | Initial failure: reasoning output truncated |
+| Qwen3 4B INT4 retry | 38135 | 135747 | Correct Spanish translation, not exact reference spelling |
+| Kokoro 82M INT8 | 13807 | 8200 | Finite nonempty audio, 46,800 samples at 24 kHz (1.95 s) |
+
+The Qwen translation retry explicitly rendered the pinned non-thinking
+template and disabled the second automatic chat-template application. The
+output is semantically correct for this one sentence; it is not an automatic
+quality recommendation. Qwen ASR needs a timestamp/forced-alignment strategy.
+Kokoro needs its phonemizer/voice contract and waveform validation; nonempty
+audio alone does not establish perceptual quality. No Intel GPU/NPU execution
+or managed stage readiness is claimed. See
+[api-cpu-smoke-evidence.json](api-cpu-smoke-evidence.json).
+
+The companion [architecture PR #914](https://github.com/MesilimLLC/Trackdub/pull/914)
+implements the optional managed CPU Whisper Base route. Before promoting other
+candidates or removing the local Base INT8 set, run the actual packaged
+managed route with the real C++ executable and the same pinned model hashes;
+the separate architecture PR's protocol-stub result is not that test.

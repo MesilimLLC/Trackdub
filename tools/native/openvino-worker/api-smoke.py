@@ -52,11 +52,15 @@ def main():
         formatted = pipe.get_tokenizer().apply_chat_template(
             [{"role": "user", "content": prompt}], True, extra_context={"enable_thinking": False}
         )
-        decoded = pipe.generate(formatted, max_new_tokens=96, do_sample=False)
+        if not formatted.endswith("<think>\n\n</think>\n\n"):
+            raise ValueError("Pinned tokenizer did not render the non-thinking prompt")
+        decoded = pipe.generate(formatted, max_new_tokens=32, do_sample=False, apply_chat_template=False)
         text = decoded.texts[0].strip() if hasattr(decoded, "texts") else str(decoded).strip()
         if not text:
             raise ValueError("Empty translation")
-        result.update(text=text, input=prompt, reference="El tren sale al mediodía.")
+        result.update(text=text, input=prompt, reference="El tren sale al mediodía.",
+                      translationExact=text.casefold().rstrip(".") == "el tren sale al mediodía",
+                      nonThinkingTemplate=True, applyChatTemplate=False)
     else:
         pipe = genai.Text2SpeechPipeline(args.model_dir, "CPU")
         shape = tuple(pipe.get_speaker_embedding_shape())
