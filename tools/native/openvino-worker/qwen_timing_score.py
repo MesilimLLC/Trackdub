@@ -54,6 +54,8 @@ def score(reference, predicted, fixture_sha):
     g,p = checked(gold,True),checked(predicted,False)
     # Longest common subsequence of normalized exact tokens; ties use only
     # text order, never timestamps (which would bias the measured error).
+    # Matching equal tokens immediately can pair a surviving repeated word
+    # with an earlier occurrence when another occurrence was omitted.
     n,m=len(g),len(p)
     dp=[[0]*(m+1) for _ in range(n+1)]
     for i in range(n-1,-1,-1):

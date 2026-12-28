@@ -19,6 +19,31 @@
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
+// Return the width of a valid non-ASCII UTF-8 sequence, or zero.
+static size_t utf8_sequence_width(const std::string& value, size_t i) {
+    const auto lead = static_cast<unsigned char>(value[i]);
+    if (lead < 0xC2 || lead > 0xF4) return 0;
+    const size_t width = lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+    if (width > value.size() - i) return 0;
+    const auto second = static_cast<unsigned char>(value[i + 1]);
+    if ((lead == 0xE0 && second < 0xA0) || (lead == 0xED && second >= 0xA0) ||
+        (lead == 0xF0 && second < 0x90) || (lead == 0xF4 && second >= 0x90))
+        return 0;
+    for (size_t j = 1; j < width; ++j) {
+        if ((static_cast<unsigned char>(value[i + j]) & 0xC0) != 0x80) return 0;
+    }
+    return width;
+}
+
+static void require_utf8(const std::string& value, const char* error) {
+    for (size_t i = 0; i < value.size();) {
+        const size_t width = static_cast<unsigned char>(value[i]) < 0x80
+            ? 1 : utf8_sequence_width(value, i);
+        if (width == 0) throw std::runtime_error(error);
+        i += width;
+    }
+}
+
 static std::string json_string(const std::string& value) {
     std::ostringstream out;
     out << '"';
@@ -28,13 +53,8 @@ static std::string json_string(const std::string& value) {
         else if (c < 32) { out << "\\u00" << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(c) << std::dec; ++i; }
         else if (c < 0x80) { out << static_cast<char>(c); ++i; }
         else {
-            size_t len = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 0;
-            if (len == 0 || i + len > value.size())
-                throw std::runtime_error("Invalid UTF-8 in model output");
-            for (size_t j = 1; j < len; ++j) {
-                if ((static_cast<unsigned char>(value[i+j]) & 0xC0) != 0x80)
-                    throw std::runtime_error("Invalid UTF-8 in model output");
-            }
+            const auto len = utf8_sequence_width(value, i);
+            if (len == 0) throw std::runtime_error("Invalid UTF-8 in model output");
             out.write(value.data()+i, len);
             i += len;
         }
@@ -193,6 +213,7 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
             throw std::runtime_error("No final Qwen transcription");
         transcript = result.texts.front();
     }
+    require_utf8(transcript, "Invalid UTF-8 in Qwen ASR output");
     const auto aligner_initializing = Clock::now();
     ov::genai::ASRForcedAligner aligner(args[3], device, props);
     const auto align_started = Clock::now();
@@ -226,6 +247,7 @@ static int align_qwen(const std::vector<fs::path>& args, ov::Core& core,
     if (text.rfind("\xef\xbb\xbf",0)==0) text.erase(0,3);
     if (text.find_first_not_of(" \t\r\n")==std::string::npos || text.find('\0')!=std::string::npos)
         throw std::runtime_error("Invalid transcript");
+    require_utf8(text, "Invalid UTF-8 in transcript file");
     const auto audio = read_pcm(args[3], 300u * 32000u);
     const double duration = static_cast<double>(audio.size()) / 16000.0;
     const auto initialized = Clock::now();

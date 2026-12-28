@@ -36,5 +36,7 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(result["coverage"],.5)
         # Tie resolution is text/order only, never timestamp proximity.
         self.assertEqual(result["matchedWords"],1)
+        self.assertAlmostEqual(result["startMaeMs"],300)
+        self.assertAlmostEqual(result["endMaeMs"],300)
 
 if __name__=="__main__": unittest.main()
