@@ -6,6 +6,42 @@ namespace Trackdub.Inference.Onnx.Tests.ForcedAlignment;
 
 public sealed class QwenForcedAlignerMaskTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FullPrecisionModelChecksEveryPinnedFileBeforeInference(bool tamper)
+    {
+        var root = Directory.CreateTempSubdirectory("trackdub-aligner-");
+        try
+        {
+            string[] files = ["onnx/model.onnx", "onnx/model.onnx_data", "config.json", "vocab.json", "merges.txt"];
+            var hashes = new Dictionary<string, string>();
+            foreach (string file in files)
+            {
+                string path = Path.Join(root.FullName, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                byte[] payload = System.Text.Encoding.UTF8.GetBytes(file);
+                await File.WriteAllBytesAsync(path, payload, TestContext.Current.CancellationToken);
+                hashes[file] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload));
+            }
+
+            using var aligner = new QwenForcedAligner(root.FullName, fullPrecision: true, fullPrecisionHashes: hashes);
+            if (tamper)
+            {
+                await File.WriteAllTextAsync(Path.Join(root.FullName, "onnx/model.onnx_data"), "tampered", TestContext.Current.CancellationToken);
+                await Assert.ThrowsAsync<InvalidDataException>(() => aligner.VerifyFullPrecisionFilesAsync(TestContext.Current.CancellationToken));
+            }
+            else
+            {
+                await aligner.VerifyFullPrecisionFilesAsync(TestContext.Current.CancellationToken);
+            }
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void ExtractWithMask_ShortSequence_SetsValidPrefixAndZeroTail()
     {

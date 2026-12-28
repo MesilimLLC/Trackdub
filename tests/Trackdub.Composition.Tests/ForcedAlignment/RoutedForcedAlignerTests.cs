@@ -145,11 +145,39 @@ public sealed class RoutedForcedAlignerTests
         Assert.Equal("boom-model", result.ModelId);
     }
 
+    [Fact]
+    public async Task ExplicitOnlyAdapter_IsNeverSelectedAutomaticallyOrByProviderAlias()
+    {
+        var optIn = new StubAlignerAdapter("qwen", "full") { Available = true, Automatic = false };
+        var quantized = new StubAlignerAdapter("qwen", "quantized") { Available = true };
+        var router = new RoutedForcedAligner([optIn, quantized]);
+
+        Assert.Equal("quantized", (await router.AlignAsync(MakeRequest(), TestContext.Current.CancellationToken)).ModelId);
+        Assert.Equal("quantized", (await router.AlignAsync(MakeRequest(new(PreferredModelAlias: "qwen")), TestContext.Current.CancellationToken)).ModelId);
+        Assert.Equal("full", (await router.AlignAsync(MakeRequest(new(PreferredModelAlias: "full")), TestContext.Current.CancellationToken)).ModelId);
+        Assert.Equal(1, optIn.CallCount);
+    }
+
+    [Fact]
+    public async Task ExplicitOnlyAdapter_Unavailable_DoesNotFallBack()
+    {
+        var optIn = new StubAlignerAdapter("qwen", "full") { Available = false, Automatic = false };
+        var quantized = new StubAlignerAdapter("qwen", "quantized") { Available = true };
+        var router = new RoutedForcedAligner([optIn, quantized]);
+
+        ForcedAlignmentResult result = await router.AlignAsync(MakeRequest(new(PreferredModelAlias: "full")), TestContext.Current.CancellationToken);
+        Assert.Equal(ForcedAlignmentStatus.Skipped, result.Status);
+        Assert.Contains("full", result.SkipReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, quantized.CallCount);
+    }
+
     private sealed class StubAlignerAdapter(string providerId, string modelId) : IForcedAlignerAdapter
     {
         public string ProviderId => providerId;
         public string ModelId => modelId;
         public bool Available { get; init; }
+        public bool Automatic { get; init; } = true;
+        public bool SupportsAutomaticSelection => Automatic;
         public bool SupportsPhonemes { get; init; }
         public bool ThrowOnAlign { get; init; }
         public int CallCount { get; private set; }

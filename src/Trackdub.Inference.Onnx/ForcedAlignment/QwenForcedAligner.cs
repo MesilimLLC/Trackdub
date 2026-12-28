@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
@@ -20,7 +21,11 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
 
     private const long TimestampTokenId = 151705L;
     private const int ClassCount = 5_000;
-    private const string OnnxRelativePath = "onnx/model_q4.onnx";
+    private const string QuantizedOnnxRelativePath = "onnx/model_q4.onnx";
+    private const string FullPrecisionOnnxRelativePath = "onnx/model.onnx";
+    public const string FullPrecisionModelId = "qwen3-forced-aligner-0.6b-fp32-onnx";
+    private const long FullPrecisionMinimumRamBytes = 15L * 1024 * 1024 * 1024;
+    private static readonly string[] FullPrecisionFiles = [FullPrecisionOnnxRelativePath, FullPrecisionOnnxRelativePath + "_data", "config.json", "vocab.json", "merges.txt"];
 
     private static readonly IReadOnlyDictionary<string, string> SupportedLanguages =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -45,6 +50,9 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
 
     private readonly string modelRootPath;
     private readonly ILogger? logger;
+    private readonly bool fullPrecision;
+    private readonly IReadOnlyDictionary<string, string> fullPrecisionHashes;
+    private string OnnxRelativePath => fullPrecision ? FullPrecisionOnnxRelativePath : QuantizedOnnxRelativePath;
     private readonly QwenAudioFeatureExtractor featureExtractor = new();
     private readonly SemaphoreSlim sessionLock = new(1, 1);
     private InferenceSession? session;
@@ -54,20 +62,28 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
 
     // ── Construction ───────────────────────────────────────────────────────────
 
-    public QwenForcedAligner(string modelRootPath, ILogger? logger = null)
+    public QwenForcedAligner(
+        string modelRootPath,
+        ILogger? logger = null,
+        bool fullPrecision = false,
+        IReadOnlyDictionary<string, string>? fullPrecisionHashes = null)
     {
         ArgumentNullException.ThrowIfNull(modelRootPath);
         this.modelRootPath = string.IsNullOrWhiteSpace(modelRootPath)
             ? string.Empty
             : Path.GetFullPath(modelRootPath);
         this.logger = logger;
+        this.fullPrecision = fullPrecision;
+        this.fullPrecisionHashes = fullPrecisionHashes ?? new Dictionary<string, string>();
     }
 
     // ── IForcedAlignerAdapter ──────────────────────────────────────────────────
 
     public string ProviderId => "onnx-qwen-forced-aligner";
 
-    public string ModelId => "qwen3-forced-aligner-0.6b-q4-onnx";
+    public string ModelId => fullPrecision ? FullPrecisionModelId : "qwen3-forced-aligner-0.6b-q4-onnx";
+
+    public bool SupportsAutomaticSelection => !fullPrecision;
 
     /// <summary>
     /// Word-level alignment only (80 ms timestamp classes); phoneme output is never produced.
@@ -82,7 +98,9 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
     public bool IsAvailable =>
         modelRootPath.Length > 0 &&
         File.Exists(Path.Join(modelRootPath, OnnxRelativePath)) &&
-        File.Exists(Path.Join(modelRootPath, "config.json"));
+        File.Exists(Path.Join(modelRootPath, "config.json")) &&
+        (!fullPrecision || (GC.GetGCMemoryInfo().TotalAvailableMemoryBytes >= FullPrecisionMinimumRamBytes &&
+            FullPrecisionFiles.All(file => fullPrecisionHashes.ContainsKey(file) && File.Exists(Path.Join(modelRootPath, file)))));
 
     // ── IForcedAligner ─────────────────────────────────────────────────────────
 
@@ -106,6 +124,12 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
         if (string.IsNullOrWhiteSpace(request.NormalizedTranscript))
         {
             return SkippedResult(request.SegmentId, "Empty transcript — nothing to align.");
+        }
+
+        if (fullPrecision && !IsAvailable)
+        {
+            return SkippedResult(request.SegmentId,
+                "Full-precision Qwen forced alignment needs all model files and approximately 16 GiB of system RAM.");
         }
 
         try
@@ -297,6 +321,11 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
         {
             if (session is null)
             {
+                if (fullPrecision)
+                {
+                    await VerifyFullPrecisionFilesAsync(cancellationToken).ConfigureAwait(false);
+                }
+
                 string onnxPath = Path.Join(modelRootPath, OnnxRelativePath);
                 using var options = new SessionOptions();
                 Diagnostics.OrtPartitionProfileCollector? profiler = Diagnostics.OrtPartitionProfileCollector.Current;
@@ -315,6 +344,25 @@ public sealed class QwenForcedAligner : IForcedAlignerAdapter, IDisposable
         finally
         {
             sessionLock.Release();
+        }
+    }
+
+    internal async Task VerifyFullPrecisionFilesAsync(CancellationToken cancellationToken)
+    {
+        foreach (string relativePath in FullPrecisionFiles)
+        {
+            if (!fullPrecisionHashes.TryGetValue(relativePath, out string? expected) || string.IsNullOrWhiteSpace(expected))
+            {
+                throw new InvalidDataException($"No pinned SHA-256 for full-precision aligner file '{relativePath}'.");
+            }
+
+            await using var stream = new FileStream(Path.Join(modelRootPath, relativePath), FileMode.Open, FileAccess.Read,
+                FileShare.Read, bufferSize: 128 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
+            string actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false));
+            if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"SHA-256 mismatch for full-precision aligner file '{relativePath}'.");
+            }
         }
     }
 

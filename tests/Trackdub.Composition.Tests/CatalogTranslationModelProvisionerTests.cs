@@ -4,6 +4,7 @@ using Trackdub.Contracts.Translation;
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Settings;
 using Trackdub.Inference.Runtime.ModelManifest;
+using Trackdub.Inference.Runtime.Planning;
 using Trackdub.TestDoubles;
 
 namespace Trackdub.Composition.Tests;
@@ -272,5 +273,190 @@ public sealed class CatalogTranslationModelProvisionerTests
         Assert.True(catalog.RefreshCalls >= 1);
         Assert.Equal("hf:onnx-community/opus-mt-aa-bb", alias);
         Assert.Equal("onnx-community/opus-mt-aa-bb", downloader.Selected);
+    }
+
+    [Fact]
+    public async Task StrictVramModel_downloads_when_deviceEnumerator_has_qualifying_gpu_and_profile_devices_unset()
+    {
+        // Regression test for Devin UO6q: MachineHardwareProfileProvider leaves Devices unset.
+        // The provisioner must use IDeviceEnumerator, not the profile device list.
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = false, AutoDownloadTranslationModels = true }, CancellationToken.None);
+        var downloader = new Downloader();
+        var hardwareProvider = new FakeHardwareProfileProviderUnsetDevices();
+        var deviceEnumerator = new FakeDeviceEnumerator(
+        [
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, "NVIDIA RTX 4090", "NVIDIA", 24_576, 0, [ExecutionProviderKind.Cuda]),
+        ]);
+        var service = new CatalogTranslationModelProvisioner(
+            new Catalog(), registry!, settings, downloader, new TrackdubStoragePaths(Path.GetTempPath()),
+            hardwareProfileProvider: hardwareProvider,
+            deviceEnumerator: deviceEnumerator);
+
+        string? alias = await service.EnsureAsync("en", "es", "Qwen/Qwen3-8B", CancellationToken.None,
+            preferredModelVariantAlias: "cuda-int4");
+
+        // Download should proceed because the enumerated GPU qualifies (24576 >= 15800).
+        Assert.Equal("Qwen/Qwen3-8B", downloader.Selected);
+    }
+
+    [Fact]
+    public async Task StrictVramModel_download_blocked_when_deviceEnumerator_has_undersized_gpu_and_profile_devices_unset()
+    {
+        // Regression test for Devin UO6q: an undersized enumerated GPU must block the download
+        // even when the profile device list is unset.
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = false, AutoDownloadTranslationModels = true }, CancellationToken.None);
+        var downloader = new Downloader();
+        var hardwareProvider = new FakeHardwareProfileProviderUnsetDevices();
+        var deviceEnumerator = new FakeDeviceEnumerator(
+        [
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, "NVIDIA RTX 3060", "NVIDIA", 12_288, 0, [ExecutionProviderKind.Cuda]),
+        ]);
+        var service = new CatalogTranslationModelProvisioner(
+            new Catalog(), registry!, settings, downloader, new TrackdubStoragePaths(Path.GetTempPath()),
+            hardwareProfileProvider: hardwareProvider,
+            deviceEnumerator: deviceEnumerator);
+
+        string? alias = await service.EnsureAsync("en", "es", "Qwen/Qwen3-8B", CancellationToken.None,
+            preferredModelVariantAlias: "cuda-int4");
+
+        // Download should be blocked because the enumerated GPU does not qualify (12288 < 15800).
+        Assert.Null(downloader.Selected);
+        Assert.Equal("Qwen/Qwen3-8B", alias);
+    }
+
+    [Theory]
+    [InlineData("NVIDIA", ExecutionProviderKind.Cuda, true)]
+    [InlineData("AMD", ExecutionProviderKind.DirectMl, false)]
+    public async Task StrictVramModel_unsupported_provider_preference_admits_only_gpus_that_run_the_default_variant(
+        string vendor, ExecutionProviderKind gpuProvider, bool expectDownload)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = false, AutoDownloadTranslationModels = true }, CancellationToken.None);
+        var downloader = new Downloader();
+        var deviceEnumerator = new FakeDeviceEnumerator(
+        [
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, $"{vendor} GPU", vendor, 24_576, 0,
+                [gpuProvider, ExecutionProviderKind.Vulkan]),
+        ]);
+        var service = new CatalogTranslationModelProvisioner(
+            new Catalog(), registry!, settings, downloader, new TrackdubStoragePaths(Path.GetTempPath()),
+            hardwareProfileProvider: new FakeHardwareProfileProviderUnsetDevices(),
+            providerDiscovery: new FakeExecutionProviderDiscovery(
+            [
+                new ExecutionProviderAvailability(ExecutionProviderKind.Cpu, true),
+                new ExecutionProviderAvailability(gpuProvider, true),
+                new ExecutionProviderAvailability(ExecutionProviderKind.Vulkan, true),
+            ]),
+            deviceEnumerator: deviceEnumerator);
+
+        await service.EnsureAsync("en", "es", "Qwen/Qwen3-8B", CancellationToken.None,
+            preferredExecutionProvider: "Vulkan");
+
+        Assert.Equal(expectDownload ? "Qwen/Qwen3-8B" : null, downloader.Selected);
+    }
+
+    private sealed class FakeHardwareProfileProviderUnsetDevices : IHardwareProfileProvider
+    {
+        public Task<HardwareProfile> GetCurrentAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(new HardwareProfile("windows", "x64", HasGpu: true, GpuDescription: "Test GPU",
+                Devices: null, TotalRamMb: 32_768, DedicatedVramMb: 24_576));
+    }
+
+    private sealed class FakeDeviceEnumerator(IReadOnlyList<DeviceEntry> devices) : IDeviceEnumerator
+    {
+        public Task<IReadOnlyList<DeviceEntry>> GetDevicesAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(devices);
+
+        public Task<IReadOnlyList<DeviceEntry>> ReEnumerateAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(devices);
+    }
+
+    [Fact]
+    public async Task StrictVramModel_automatic_mode_blocked_on_amd_gpu_without_cuda_provider()
+    {
+        // Regression test: automatic mode (no explicit variant/provider) on an AMD host with
+        // sufficient VRAM but no CUDA provider available must NOT download the CUDA-only model.
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = false, AutoDownloadTranslationModels = true }, CancellationToken.None);
+        var downloader = new Downloader();
+        var hardwareProvider = new FakeHardwareProfileProviderUnsetDevices();
+        var deviceEnumerator = new FakeDeviceEnumerator(
+        [
+            // AMD GPU with sufficient VRAM but only DirectMl/Migraphx providers, no Cuda.
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, "AMD Radeon RX 7900 XT", "AMD", 20_480, 0,
+                [ExecutionProviderKind.DirectMl, ExecutionProviderKind.Migraphx, ExecutionProviderKind.Vulkan]),
+        ]);
+        var discovery = new FakeExecutionProviderDiscovery(
+        [
+            new ExecutionProviderAvailability(ExecutionProviderKind.Cpu, true),
+            new ExecutionProviderAvailability(ExecutionProviderKind.DirectMl, true),
+            new ExecutionProviderAvailability(ExecutionProviderKind.Migraphx, true),
+            new ExecutionProviderAvailability(ExecutionProviderKind.Vulkan, true),
+            // Cuda is NOT available.
+        ]);
+        var service = new CatalogTranslationModelProvisioner(
+            new Catalog(), registry!, settings, downloader, new TrackdubStoragePaths(Path.GetTempPath()),
+            hardwareProfileProvider: hardwareProvider,
+            providerDiscovery: discovery,
+            deviceEnumerator: deviceEnumerator);
+
+        // Automatic mode: no explicit variant or provider.
+        string? alias = await service.EnsureAsync("en", "es", "Qwen/Qwen3-8B", CancellationToken.None);
+
+        // Download should be blocked: no variant supports an available provider on this AMD host.
+        Assert.Null(downloader.Selected);
+        Assert.Equal("Qwen/Qwen3-8B", alias);
+    }
+
+    [Fact]
+    public async Task StrictVramModel_automatic_mode_allows_on_cuda_gpu_with_cuda_provider()
+    {
+        // Control test: automatic mode on a CUDA host with sufficient VRAM and CUDA available
+        // must allow the download.
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = false, AutoDownloadTranslationModels = true }, CancellationToken.None);
+        var downloader = new Downloader();
+        var hardwareProvider = new FakeHardwareProfileProviderUnsetDevices();
+        var deviceEnumerator = new FakeDeviceEnumerator(
+        [
+            // NVIDIA GPU with sufficient VRAM and Cuda provider.
+            new DeviceEntry(DeviceKind.DiscreteGpu, 0, "NVIDIA RTX 4090", "NVIDIA", 24_576, 0,
+                [ExecutionProviderKind.Cuda, ExecutionProviderKind.DirectMl, ExecutionProviderKind.Vulkan]),
+        ]);
+        var discovery = new FakeExecutionProviderDiscovery(
+        [
+            new ExecutionProviderAvailability(ExecutionProviderKind.Cpu, true),
+            new ExecutionProviderAvailability(ExecutionProviderKind.Cuda, true),
+            new ExecutionProviderAvailability(ExecutionProviderKind.DirectMl, true),
+            new ExecutionProviderAvailability(ExecutionProviderKind.Vulkan, true),
+        ]);
+        var service = new CatalogTranslationModelProvisioner(
+            new Catalog(), registry!, settings, downloader, new TrackdubStoragePaths(Path.GetTempPath()),
+            hardwareProfileProvider: hardwareProvider,
+            providerDiscovery: discovery,
+            deviceEnumerator: deviceEnumerator);
+
+        // Automatic mode: no explicit variant or provider.
+        string? alias = await service.EnsureAsync("en", "es", "Qwen/Qwen3-8B", CancellationToken.None);
+
+        // Download should proceed: the CUDA variant is eligible and the NVIDIA GPU qualifies.
+        Assert.Equal("Qwen/Qwen3-8B", downloader.Selected);
+        Assert.Equal("cuda-int4", downloader.Variant);
+    }
+
+    private sealed class FakeExecutionProviderDiscovery(
+        IReadOnlyList<ExecutionProviderAvailability> availabilities) : IExecutionProviderDiscovery
+    {
+        public Task<IReadOnlyList<ExecutionProviderAvailability>> DiscoverAsync(
+            HardwareProfile hardwareProfile,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(availabilities);
     }
 }
