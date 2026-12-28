@@ -264,6 +264,22 @@ EOF
      "$out_dir/"
   chmod +x "$out_dir/run-cpu-asr-benchmark.sh" "$out_dir/upload-evidence-run.sh" "$out_dir/rebuild-matrix-from-storage.sh"
 
+  local openvino_worker_bundled="false"
+  if [[ -n "${TRACKDUB_OPENVINO_PACK_ROOT:-}" && ( "$rid" == "linux-x64" || "$rid" == "win-x64" ) ]]; then
+    local openvino_pack="$TRACKDUB_OPENVINO_PACK_ROOT/$rid"
+    local openvino_name="trackdub-openvino-worker"
+    if [[ "$rid" == "win-x64" ]]; then openvino_name+=".exe"; fi
+    [[ -f "$openvino_pack/$openvino_name" ]] || {
+      echo "ERROR: Missing OpenVINO worker at $openvino_pack/$openvino_name" >&2
+      return 1
+    }
+    local openvino_dest="$out_dir/runtimes/$rid/native/openvino"
+    mkdir -p "$openvino_dest"
+    cp -a "$openvino_pack/." "$openvino_dest/"
+    chmod 755 "$openvino_dest/$openvino_name"
+    openvino_worker_bundled="true"
+  fi
+
   local apple_worker_bundled="false"
   if [[ -x "$out_dir/runtimes/${rid}/native/trackdub-apple-worker" ]]; then
     apple_worker_bundled="true"
@@ -278,6 +294,7 @@ EOF
   "dotnetSdkVersion": "${DOTNET_SDK}",
   "onnxRuntimeVersion": "${ORT_VERSION}",
   "onnxRuntimeGenAiVersion": "${GENAI_VERSION}",
+  "openVinoWorkerBundled": ${openvino_worker_bundled},
   "appleWorkerBundled": ${apple_worker_bundled},
   "appleWorkerProtocolVersion": "1.0",
   "builtAtUtc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"

@@ -57,6 +57,7 @@ using Trackdub.Infrastructure.Transcription;
 using Trackdub.Infrastructure.Tts;
 using Trackdub.Infrastructure.Dubbing;
 using Trackdub.Inference.Apple;
+using Trackdub.Inference.OpenVino;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Onnx.Dnnl;
@@ -211,6 +212,14 @@ public static partial class CompositionRoot
 
     private static void AddRuntimePlanning(IServiceCollection services)
     {
+        services.TryAddSingleton<IOpenVinoWorker>(_ => new OpenVinoWorker());
+        services.TryAddSingleton(sp => new OpenVinoRuntimePlanContributor(
+            sp.GetRequiredService<IOpenVinoWorker>(),
+            sp.GetRequiredService<TrackdubStoragePaths>().ModelCacheDirectory,
+            Environment.GetEnvironmentVariable("TRACKDUB_OPENVINO_DEVICE")));
+        services.AddSingleton<IRuntimeBackendPlanContributor>(sp => sp.GetRequiredService<OpenVinoRuntimePlanContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor, OpenVinoEngineFamilyPolicyContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeModelArtifactContributor, OpenVinoModelArtifactContributor>());
         services.TryAddSingleton<IAppleWorkerClient>(_ => new AppleWorkerProcessClient());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeProviderPolicyContributor>(OnnxRuntimeProviderPolicyContributor.Instance));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor>(OnnxRuntimeEngineFamilyPolicyContributor.Instance));
@@ -294,6 +303,8 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, NemotronAsrOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, ParakeetTdtOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, SpeechAnalyzerAudioTranscriptionEngine>());
+        services.TryAddSingleton<IAudioSegmentExtractor, Trackdub.Media.Extraction.FfmpegAudioSegmentExtractor>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, OpenVinoWhisperEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, SortFormerDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, FluidAudioDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SpleeterStemSeparationEngine>());

@@ -24,6 +24,5 @@ of ONNX execution providers and accelerator verification. Do not claim automatic
 selection for a new backend until routing and benchmark evidence justify it.
 
 Apple's contributor preserves the existing explicit model selection, license gate,
-worker readiness and per-locale probe cache. Native OpenVINO can be implemented as
-a separate contributor and stage adapters later. This change does not add a new
-runtime, model, native dependency, or automatic preference.
+worker readiness and per-locale probe cache. [Native OpenVINO](native-openvino.md) uses the same contributor seams and owns
+its worker, device admission, and pinned artifact rules in its backend assembly.

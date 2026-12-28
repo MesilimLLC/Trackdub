@@ -56,6 +56,11 @@ public sealed class RuntimeModelBootstrapService(
             return plan.IsRunnable() ? null : CreateAppleStatus(plan);
         }
 
+        if (!RuntimeBackendIds.IsOnnx(plan.BackendId))
+        {
+            return plan.IsRunnable() ? null : CreateContributorStatus(request, plan);
+        }
+
         if (!TryResolveEntry(plan, out BundledModelManifestEntry? entry))
         {
             return CreateUnresolvedStatus(request, plan);
@@ -102,6 +107,11 @@ public sealed class RuntimeModelBootstrapService(
         if (plan.BackendId == RuntimeBackendIds.AppleNative)
         {
             return await AcquireAppleAssetAsync(request, plan, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (!RuntimeBackendIds.IsOnnx(plan.BackendId))
+        {
+            return CreateContributorStatus(request, plan);
         }
 
         if (!TryResolveEntry(plan, out BundledModelManifestEntry? entry))
@@ -277,6 +287,11 @@ public sealed class RuntimeModelBootstrapService(
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceModelPath);
 
         StageRuntimePlan plan = await PlanAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!RuntimeBackendIds.IsOnnx(plan.BackendId) && !RuntimeBackendIds.IsAppleNative(plan.BackendId))
+        {
+            return CreateContributorStatus(request, plan);
+        }
+
         if (!TryResolveEntry(plan, out BundledModelManifestEntry? entry))
         {
             return CreateUnresolvedStatus(request, plan);
@@ -721,6 +736,25 @@ public sealed class RuntimeModelBootstrapService(
             RequiresUserConsent: false,
             HelpText: "Apple assets are managed by the Trackdub Apple worker.",
             FailureReason: plan.Fallback?.Detail);
+
+    private static RequiredRuntimeModelStatus CreateContributorStatus(RuntimeModelRequest request, StageRuntimePlan plan) =>
+        new(
+            request.Stage,
+            ResolveStageDisplayName(request.Stage),
+            plan.ModelId ?? request.PreferredModelAlias ?? request.Stage.ToString(),
+            plan.ModelAlias,
+            plan.Variant,
+            string.Empty,
+            plan.ModelRootPath ?? string.Empty,
+            string.Empty,
+            "unknown",
+            IsAvailable: plan.IsRunnable(),
+            CanAutoDownload: false,
+            CanImportSingleFile: false,
+            RequiresAttribution: false,
+            RequiresUserConsent: false,
+            $"Model provisioning is managed by the '{plan.BackendId}' backend.",
+            plan.Fallback?.Detail);
 
     private RequiredRuntimeModelStatus CreateUnresolvedStatus(
         RuntimeModelRequest request,
