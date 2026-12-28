@@ -201,6 +201,70 @@ public sealed partial class ModelManifestLoaderTests
         }
     }
 
+    [Theory]
+    [InlineData("redistribution_allowed")]
+    [InlineData("download_files")]
+    [InlineData("download_file_sources")]
+    [InlineData("variants")]
+    [InlineData("olive_optimizable")]
+    [InlineData("optimization")]
+    public void HashlessWorkerManagedRejectsProhibitedDeclarations(string prohibitedField)
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["model_id"] = "example/worker-managed",
+            ["task"] = "asr",
+            ["engine_family"] = "managed-worker",
+            ["capabilities"] = new[] { "asr" },
+            ["license"] = "MIT",
+            ["commercial_allowed"] = true,
+            ["redistribution_allowed"] = false,
+            ["requires_attribution"] = true,
+            ["requires_user_consent"] = false,
+            ["voice_cloning"] = false,
+            ["commercial_use_verified"] = true,
+            ["worker_managed_asset"] = true,
+            ["explicit_selection_only"] = true,
+            ["commercial_license_evidence_url"] = "https://example.invalid/license",
+            ["source_url"] = "https://example.invalid/model",
+            ["revision"] = "main",
+            ["root_path"] = "../../models/worker-managed",
+            ["benchmark_entry"] = "apple-managed-asset",
+        };
+        input[prohibitedField] = prohibitedField switch
+        {
+            "redistribution_allowed" => true,
+            "download_files" => new[] { "model.bin" },
+            "download_file_sources" => new Dictionary<string, string> { ["model.bin"] = "https://example.invalid/model.bin" },
+            "variants" => new[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["alias"] = "default",
+                    ["entry_path"] = "model.bin",
+                    ["supported_providers"] = new[] { "cpu" },
+                },
+            },
+            "olive_optimizable" => true,
+            "optimization" => new
+            {
+                olive = new
+                {
+                    mode = "ort-genai-builder",
+                    components = new[] { "model.bin" },
+                    supported_providers = new[] { "cpu" },
+                    supported_precisions = new[] { "fp16" },
+                },
+            },
+            _ => throw new ArgumentOutOfRangeException(nameof(prohibitedField)),
+        };
+
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
+        ModelManifestValidationException exception = Assert.Throws<ModelManifestValidationException>(
+            () => ModelManifestLoader.LoadCatalog(json, "worker-managed-test"));
+        Assert.Contains("declares a worker-managed asset", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void LoadCatalog_OsManagedCommercialVerificationRejectsOptimizationProfileWhenOliveOptimizableIsFalse()
     {

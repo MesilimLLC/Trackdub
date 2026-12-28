@@ -97,6 +97,7 @@
         },
         "os_managed_asset": { "type": "boolean" },
         "worker_managed_asset": { "type": "boolean" },
+        "runtime_managed_asset": { "type": "boolean" },
         "commercial_license_evidence_url": { "type": "string", "format": "uri" },
         "risk_acceptance": {
           "type": "object",

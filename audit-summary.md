@@ -1,0 +1,84 @@
+## Model Manifest Audit
+
+**96** models audited.
+
+### Warnings (77)
+
+- THIRD_PARTY_NOTICES.md not found — cannot verify attribution.
+- [cgus/diar_streaming_sortformer_4spk-v2.1-onnx] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [csukuangfj/sherpa-onnx-spleeter-2stems] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/nemotron-3.5-asr-streaming-0.6b-onnx] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/parakeet-tdt-0.6b-v3-onnx] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [onnx-community/Kokoro-82M-v1.0-ONNX] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [ResembleAI/chatterbox-turbo-ONNX] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/CosyVoice-300M-ONNX] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [onnx-community/chatterbox-ONNX] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [onnx-community/chatterbox-multilingual-ONNX] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [onnx-community/opus-mt-en-es] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [onnx-community/opus-mt-es-en] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [onnx-community/opus-mt-en-fr] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [onnx-community/opus-mt-en-de] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [onnx-community/opus-mt-en-it] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [onnx-community/opus-mt-en-ROMANCE] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [Xenova/opus-mt-es-fr] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [Xenova/opus-mt-es-de] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [Xenova/opus-mt-es-it] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [microsoft/Phi-3.5-mini-instruct-onnx] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [microsoft/Phi-4-mini-instruct-onnx] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [microsoft/phi-4-onnx] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [google/madlad400-3b-mt] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/Qwen3-TTS-12Hz-0.6B-CustomVoice-ONNX] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/Qwen3-TTS-12Hz-1.7B-CustomVoice-ONNX] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/Qwen3-TTS-12Hz-0.6B-Base-ONNX] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/Qwen3-TTS-12Hz-1.7B-Base-ONNX] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [Rikorose/DeepFilterNet3] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/sepformer-whamr16k-onnx] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [MediaPipe/blaze-face-full-range] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [MediaPipe/face-landmarks-detector] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [ByteDance/LatentSync-1.6] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [Qwen/Qwen3-4B] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [Qwen/Qwen3-8B] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/sam-audio-small-onnx] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [tonythethompson/sam-audio-small-tv-onnx] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [audio-cpp/SAM-Audio-GGUF] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [sam-audio-base-q8_0-gguf] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [sam-audio-base-bf16-gguf] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [sam-audio-large-q8_0-gguf] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [sam-audio-large-bf16-gguf] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [sam-audio-base-f32-gguf] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [Qwen/Qwen3-14B] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [sam-audio-large-f32-gguf] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-es-fr-int8] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-es-de-int8] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-es-it-int8] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-en-es-int8] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-es-en-int8] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-en-fr-int8] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-en-de-int8] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [parakeet-tdt-0.6b-v3-int8] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-es-fr-q4] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-es-de-q4] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-es-it-q4] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-en-es-q4] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-es-en-q4] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-en-fr-q4] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [opus-en-de-q4] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [parakeet-tdt-0.6b-v3-mixed-fp16] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [fluid-inference/speaker-diarization-coreml] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/whisper-base-int8-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/whisper-small-fp16-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/whisper-small-int8-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/whisper-medium-fp16-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/whisper-medium-int8-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/whisper-large-v3-turbo-int4-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/Qwen3-ASR-0.6B-int8-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/Qwen3-ASR-1.7B-int8-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/Qwen3-4B-int4-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [OpenVINO/Kokoro-82M-int8-ov] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [mlx-community/Qwen3-4B-Instruct-2507-4bit] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [qwen3-forced-aligner-0.6b-fp16-openvino] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [fluid-inference/parakeet-tdt-0.6b-v3-coreml] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [fluid-inference/kokoro-82m-coreml-v3] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+- [argmaxinc/whisperkit-coreml] requires_attribution=true but not found in THIRD_PARTY_NOTICES.md.
+

@@ -151,6 +151,33 @@ class WorkerManagedAssetProblemTests(unittest.TestCase):
         del model["worker_managed_asset"]
         self.assertIsNone(common.worker_managed_asset_problem(model))
 
+    def test_rejects_non_commercial_license_with_commercial_allowed_true(self) -> None:
+        for verified in (True, False):
+            with self.subTest(commercial_use_verified=verified):
+                model = valid_worker_managed()
+                model["license"] = "CC-BY-NC-4.0"
+                model["commercial_allowed"] = True
+                model["commercial_use_verified"] = verified
+                problem = common.worker_managed_asset_problem(model)
+                self.assertIsNotNone(problem)
+                self.assertIn("non-commercial", problem or "")
+
+    def test_rejects_prohibited_declarations_for_hashless_runtime_managed(self) -> None:
+        cases = {
+            "redistribution_allowed": True,
+            "download_files": ["model.bin"],
+            "download_file_sources": {"model.bin": "https://example.invalid/model.bin"},
+            "variants": [{"variant_id": "default"}],
+            "olive_optimizable": True,
+            "optimization": {"pipeline": "default"},
+        }
+        for field, value in cases.items():
+            with self.subTest(field=field):
+                model = worker_managed_hashless_alias_only()
+                model[field] = value
+                problem = common.worker_managed_asset_problem(model)
+                self.assertIsNotNone(problem)
+
 
 class LegacyAliasTests(unittest.TestCase):
     def test_runtime_managed_asset_alias_is_recognized(self) -> None:

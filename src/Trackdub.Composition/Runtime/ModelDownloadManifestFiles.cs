@@ -108,9 +108,11 @@ internal static class ModelDownloadManifestFiles
         entry.OsManagedAsset || entry.WorkerManagedAsset;
 
     public static string DescribeGateRefusal(BundledModelManifestEntry entry) =>
-        entry.WorkerManagedAsset
-            ? $"Model '{entry.ModelId}' is acquired by its native worker and cannot be installed by the generic model downloader."
-            : $"Model '{entry.ModelId}' is not cleared for commercial use (it needs commercial_allowed with commercial_use_verified or a recorded risk_acceptance); it cannot be downloaded.";
+        entry.OsManagedAsset
+            ? $"Model '{entry.ModelId}' is managed and installed by the operating system and cannot be installed by the generic model downloader."
+            : entry.WorkerManagedAsset
+                ? $"Model '{entry.ModelId}' is acquired by its native worker and cannot be installed by the generic model downloader."
+                : $"Model '{entry.ModelId}' is not cleared for commercial use (it needs commercial_allowed with commercial_use_verified or a recorded risk_acceptance); it cannot be downloaded.";
 
     public static bool CanAutoDownloadAll(BundledModelManifestEntry entry) =>
         !IsManagedAsset(entry) &&

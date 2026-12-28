@@ -147,19 +147,43 @@ public sealed class ModelDownloadGateTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Download_refuses_os_managed_assets_with_os_managed_message()
+    {
+        (BundledModelManifestRegistry registry, TrackdubStoragePaths storagePaths) = CreateRegistry(
+            Standing.Verified,
+            osManaged: true);
+        IModelDownloaderContract downloader = DispatchProxy.Create<IModelDownloaderContract, CountingDownloader>();
+        using ModelDownloadOrchestrator orchestrator = new(
+            registry,
+            new LocalModelCacheRecordStore(storagePaths),
+            downloader,
+            storagePaths);
+
+        ModelDownloadResult result = await orchestrator.DownloadAsync(
+            "example/model",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("operating system", result.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(RefusalText, result.FailureReason ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, ((CountingDownloader)downloader).Calls);
+    }
+
     private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistry(
         Standing standing,
-        bool workerManaged = false)
+        bool workerManaged = false,
+        bool osManaged = false)
     {
         TrackdubStoragePaths storagePaths = new(tempRoot);
         string manifestPath = Path.Join(tempRoot, "manifest", "bundled-models.manifest.json");
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
         Directory.CreateDirectory(Path.Join(storagePaths.ModelCacheDirectory, "example-model"));
-        File.WriteAllText(manifestPath, ManifestJson(standing, workerManaged));
+        File.WriteAllText(manifestPath, ManifestJson(standing, workerManaged, osManaged));
         return (BundledModelManifestRegistry.Load(manifestPath), storagePaths);
     }
 
-    private static string ManifestJson(Standing standing, bool workerManaged)
+    private static string ManifestJson(Standing standing, bool workerManaged, bool osManaged)
     {
         string risk = standing is Standing.RiskAccepted
             ? """
@@ -174,6 +198,20 @@ public sealed class ModelDownloadGateTests : IDisposable
             : string.Empty;
         bool verified = standing is Standing.Verified or Standing.VerifiedButNotCommercial;
         bool commercial = standing is not Standing.VerifiedButNotCommercial;
+        string assetFields = osManaged
+            ? """
+                  "redistribution_allowed": false,
+                  "os_managed_asset": true,
+                  "explicit_selection_only": true,
+                  "download_files": [],
+              """
+            : $$"""
+                  "redistribution_allowed": true,
+                  "worker_managed_asset": {{(workerManaged ? "true" : "false")}},
+                  "explicit_selection_only": {{(workerManaged ? "true" : "false")}},
+                  "sha256": "{{Sha256}}",
+                  "download_files": [ "model.onnx" ],
+              """;
         return $$"""
             {
               "models": [
@@ -183,21 +221,17 @@ public sealed class ModelDownloadGateTests : IDisposable
                   "engine_family": "example",
                   "license": "custom",
                   "commercial_allowed": {{(commercial ? "true" : "false")}},
-                  "redistribution_allowed": true,
                   "requires_attribution": false,
                   "requires_user_consent": false,
                   "voice_cloning": false,
                   "commercial_use_verified": {{(verified ? "true" : "false")}},
-                  "worker_managed_asset": {{(workerManaged ? "true" : "false")}},
-                  "explicit_selection_only": {{(workerManaged ? "true" : "false")}},
                   "commercial_license_evidence_url": "https://example.invalid/license",
                   "source_url": "https://huggingface.co/example/model",
                   "revision": "main",
-                  "sha256": "{{Sha256}}",
                   "aliases": [ "example" ],
                   "root_path": "../example-model",
                   "benchmark_entry": "model.onnx",
-                  "download_files": [ "model.onnx" ],
+            {{assetFields}}
                   "variants": []{{risk}}
                 }
               ]

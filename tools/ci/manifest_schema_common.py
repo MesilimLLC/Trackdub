@@ -326,6 +326,21 @@ def worker_managed_asset_problem(model: dict) -> str | None:
         return "worker_managed_asset cannot be combined with os_managed_asset"
     if model.get("explicit_selection_only") is not True:
         return "explicit_selection_only must be true"
+    if model.get("commercial_allowed") is True and license_text(model).lower() in NON_COMMERCIAL_LICENSES:
+        return "commercial_allowed must not be true for a non-commercial license"
+
+    has_hash_evidence = bool(str(model.get("sha256") or "").strip()) or bool(model.get("download_file_hashes"))
+    if not has_hash_evidence:
+        if model.get("redistribution_allowed") is True:
+            return "redistribution_allowed must be false for a hashless runtime-managed asset"
+        if model.get("download_files"):
+            return "download_files must be empty for a hashless runtime-managed asset"
+        if model.get("download_file_sources"):
+            return "download_file_sources must be empty for a hashless runtime-managed asset"
+        if model.get("variants"):
+            return "variants must be empty for a hashless runtime-managed asset"
+        if model.get("olive_optimizable") is True or model.get("optimization") is not None:
+            return "optimization must not be declared for a hashless runtime-managed asset"
 
     if model.get("commercial_use_verified") is True:
         if model.get("commercial_allowed") is not True:

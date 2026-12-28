@@ -83,18 +83,16 @@ managed assets retain unverified model integrity in the plan.
 | --- | --- | --- | --- | --- |
 | `mlx-qwen3-translation` | `mlx-community/Qwen3-4B-Instruct-2507-4bit` @ `50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b` | `apache-2.0` | HF LFS sha256 of `model.safetensors` at the pinned revision equals `AppleWorkerConstants.MlxQwen3TranslationWeightsSha256` | verified; manifest entry added |
 | `mlx-qwen3-tts` | `mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit` @ `049ef77fe8816b536193c0c25f9a214d17921282` | `apache-2.0` | HF LFS sha256 of `model.safetensors` at the pinned revision equals `AppleWorkerConstants.MlxQwen3TtsWeightsSha256` | verified; manifest entry added |
-| `fluid-audio-parakeet` | SDK `Repo.revision` returns `main` for `.parakeetV3` (only `.diarizer`/`.phonon25` are SHA-pinned) | `cc-by-4.0` (repo card) | none — no pinned revision exists upstream | blocked: artifacts track mutable `main`; pinning would be invented metadata |
-| `fluid-audio-kokoro` | SDK pins v3 assets at `FluidInference/kokoro-82m-coreml` @ `8707eee7982d47e7d8010b20af482dff78ef3ca4` (revision exists), plus base `006395f6...` and vocoder `89102029...` revisions | `apache-2.0` | per-file hashes live in the SDK's v3 manifest | blocked in this PR: the asset set spans three pinned revisions the single-revision manifest schema cannot represent, and the worker metadata constant names the inaccessible `FluidInference/kokoro-82m-coreml-v3` (HTTP 401) instead of the real repo |
-| `whisperkit` | `argmaxinc/whisperkit-coreml` @ variant folder names; the download passes no revision to `WhisperKitConfig` (`WhisperKitPackageRevision` is reported metadata only) | `mit` | none — variant contents track mutable `main` | blocked: no pinned revision exists upstream |
+| `fluid-audio-parakeet` | SDK `Repo.revision` returns `main` for `.parakeetV3` (only `.diarizer`/`.phonon25` are SHA-pinned) | `cc-by-4.0` (repo card) | none — SDK manages acquisition under the owner-approved runtime-managed exception | enabled: manifest entry and explicit route present (`ModelIntegrityStatus.Skipped`) |
+| `fluid-audio-kokoro` | SDK pins v3 assets at `FluidInference/kokoro-82m-coreml` @ `8707eee7982d47e7d8010b20af482dff78ef3ca4` (plus base `006395f6...` and vocoder `89102029...` revisions) | `apache-2.0` | per-file hashes live in the SDK's v3 manifest | enabled: manifest entry and explicit route present under the runtime-managed exception (`ModelIntegrityStatus.Skipped`) |
+| `whisperkit` | `argmaxinc/whisperkit-coreml` @ variant folder names; the download passes no revision to `WhisperKitConfig` (`WhisperKitPackageRevision` is reported metadata only) | `mit` | none — SDK manages acquisition under the owner-approved runtime-managed exception | enabled: manifest entry and explicit route present (`ModelIntegrityStatus.Skipped`) |
 
-### Remaining work for the blocked families
+### Follow-up work for the runtime-managed families
 
-1. `fluid-audio-parakeet` / `whisperkit`: upstream must pin model revisions (SDK change or
-   worker-side pinned download); only then can exact artifacts be verified and manifest
-   entries added. Do not invent model metadata in the meantime.
-2. `fluid-audio-kokoro`: correct the worker metadata constant to
-   `FluidInference/kokoro-82m-coreml`, decide how the manifest represents a three-revision
-   asset set (schema extension or per-file `download_files` with the SDK v3 manifest
-   hashes), verify the files, then add the entry and extend the Tts plan gate.
-3. All Swift changes are compile- and behavior-verified by CI on macOS runners only; this
-   host is Windows with no Swift toolchain.
+1. `fluid-audio-parakeet` / `whisperkit`: if upstream later publishes pinned model revisions
+   in the SDK or worker download path, consider migrating from the runtime-managed
+   exception to SHA-256-pinned artifacts.
+2. `fluid-audio-kokoro`: if full Trackdub-verified hash pinning is desired across all three
+   upstream revisions (`8707eee7...`, `006395f6...`, `89102029...`), extend the manifest
+   schema to represent multi-revision asset sets and verify each file digest.
+3. All Swift changes are compile- and behavior-verified by CI on macOS runners only.

@@ -166,6 +166,7 @@ actor FluidAudioService {
         let bundlePaths = findModelBundlePaths(in: modelsDir)
         let bundles = bundlePaths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
         let validationError = validateModelSet(bundles: bundles, modelsDir: modelsDir)
+            ?? validatePinnedNotice(bundlePaths: bundlePaths)
         let isInstalled = validationError == nil
         let installStatus = bundles.isEmpty ? "not_installed" : (isInstalled ? "installed" : "incomplete")
         let accel = await inspectCompilePlanCached(
@@ -395,7 +396,8 @@ actor FluidAudioService {
                 memory: memoryBefore
             )
         }
-        if let incompleteReason = validateModelSet(bundles: inspectedBundles, modelsDir: modelsDir) {
+        if let incompleteReason = validateModelSet(bundles: inspectedBundles, modelsDir: modelsDir)
+            ?? validatePinnedNotice(bundlePaths: bundlePaths) {
             return errorResponse(
                 id: request.id,
                 code: "incomplete_models",
@@ -649,15 +651,31 @@ actor FluidAudioService {
         try await ensurePinnedNotice(in: directory, cacheRoot: cacheRoot, maxCacheBytes: maxCacheBytes)
     }
 
+    private static let pinnedNoticeSha256 = "d8e53d399c5345cabc4763732ba096e7e18ff42c861d57b73edb73b0c9ce9356"
+
+    private func validatePinnedNotice(bundlePaths: [String]) -> String? {
+        guard let firstBundle = bundlePaths.first else {
+            return "Missing FluidAudio bundles for license notice validation."
+        }
+        let noticeDirectory = URL(fileURLWithPath: firstBundle).deletingLastPathComponent()
+        let notice = noticeDirectory.appendingPathComponent("NOTICE.md")
+        guard FileManager.default.fileExists(atPath: notice.path) else {
+            return "Missing FluidAudio license notice (NOTICE.md)."
+        }
+        guard sha256Hex(ofFileAt: notice) == Self.pinnedNoticeSha256 else {
+            return "Existing FluidAudio NOTICE.md is not the pinned license notice."
+        }
+        return nil
+    }
+
     /// Preserve the exact clarifying upstream notice (including the segmentation MIT
     /// permission notice and embedding attribution) beside the licensed assets. Downloads and
     /// verifies it on first install and re-validates any existing copy on every call.
     private func ensurePinnedNotice(in directory: URL, cacheRoot: URL, maxCacheBytes: UInt64) async throws {
         let manager = FileManager.default
-        let noticeHash = "d8e53d399c5345cabc4763732ba096e7e18ff42c861d57b73edb73b0c9ce9356"
         let notice = directory.appendingPathComponent("NOTICE.md")
         if manager.fileExists(atPath: notice.path) {
-            guard sha256Hex(ofFileAt: notice) == noticeHash else {
+            guard sha256Hex(ofFileAt: notice) == Self.pinnedNoticeSha256 else {
                 throw NSError(domain: "TrackdubFluidAudio", code: 6, userInfo: [NSLocalizedDescriptionKey: "Existing FluidAudio NOTICE.md is not the pinned license notice."])
             }
             return
@@ -669,7 +687,7 @@ actor FluidAudioService {
         let usedBytes = directorySizeBytes(cacheRoot)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               usedBytes <= maxCacheBytes, UInt64(data.count) <= maxCacheBytes - usedBytes,
-              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == noticeHash else {
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == Self.pinnedNoticeSha256 else {
             throw NSError(domain: "TrackdubFluidAudio", code: 8, userInfo: [NSLocalizedDescriptionKey: "FluidAudio license notice verification failed."])
         }
         try data.write(to: notice, options: .atomic)
