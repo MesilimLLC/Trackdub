@@ -68,19 +68,20 @@ public sealed class ResumablePartTransfer(
     }
 
     /// <summary>
-    /// Fetches every part into <paramref name="cacheDirectory"/> and moves the assembled archive to
-    /// <paramref name="destinationPath"/>. <paramref name="onBytes"/> receives the archive bytes held so far.
+    /// Fetches every part into <paramref name="cacheDirectory"/> and verifies the assembled archive
+    /// there. Returns the verified archive's path (<c>&lt;cacheDirectory&gt;/archive.partial</c>); the
+    /// caller owns its lifetime and decides when to delete it via <see cref="DeleteCache"/>. Use this
+    /// to extract from the cache directly when a second copy would double the archive's disk footprint.
+    /// <paramref name="onBytes"/> receives the archive bytes held so far.
     /// </summary>
-    public async Task DownloadAsync(
+    public async Task<string> DownloadToCacheAsync(
         PartTransferRequest request,
         string cacheDirectory,
-        string destinationPath,
         Action<long>? onBytes,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheDirectory);
-        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
         Directory.CreateDirectory(cacheDirectory);
         string archivePath = Path.Join(cacheDirectory, ArchiveFileName);
 
@@ -234,6 +235,27 @@ public sealed class ResumablePartTransfer(
         // Verified while the archive is still in the cache, so a failure other than a terminal
         // mismatch leaves the resume state intact.
         await request.VerifyArchiveAsync(archivePath, cancellationToken).ConfigureAwait(false);
+
+        return archivePath;
+    }
+
+    /// <summary>
+    /// Fetches every part into <paramref name="cacheDirectory"/>, verifies the assembled archive, and
+    /// copies it to <paramref name="destinationPath"/>. The cache copy remains for the caller to
+    /// dispose of via <see cref="DeleteCache"/>. <paramref name="onBytes"/> receives the archive bytes held so far.
+    /// </summary>
+    public async Task DownloadAsync(
+        PartTransferRequest request,
+        string cacheDirectory,
+        string destinationPath,
+        Action<long>? onBytes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cacheDirectory);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+        string archivePath = await DownloadToCacheAsync(request, cacheDirectory, onBytes, cancellationToken)
+            .ConfigureAwait(false);
 
         string? destinationDirectory = Path.GetDirectoryName(destinationPath);
         if (!string.IsNullOrEmpty(destinationDirectory))

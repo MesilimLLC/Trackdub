@@ -27,7 +27,6 @@ public sealed class ComponentPackageDownloader(
         delay);
 
     public const string SidecarFileName = "component-package.json";
-    private const string TempSuffix = ".downloading";
     private const string StagingSuffix = ".staging";
     public async Task<string> DownloadAndInstallAsync(
         ComponentPackageSpec spec,
@@ -51,20 +50,18 @@ public sealed class ComponentPackageDownloader(
         string componentDirectory = componentStore.GetComponentDirectory(spec.ComponentId);
         string parent = Path.GetDirectoryName(componentDirectory) ?? componentDirectory;
         string staging = Path.Join(parent, $"{Path.GetFileName(componentDirectory)}{StagingSuffix}");
-        string tempDirectory = Path.Join(parent, $"{Path.GetFileName(componentDirectory)}{TempSuffix}");
         bool keepResumeCache = false;
         try
         {
             ResetDirectory(staging);
-            ResetDirectory(tempDirectory);
             long totalBytes = packages.Sum(static p => p.SizeBytes);
             long completedBytes = 0;
             foreach (ComponentPackageFile package in packages)
             {
-                string archivePath = Path.Join(tempDirectory, $"{package.PackageId}{(package.IsTarGzip ? ".tar.gz" : ".zip")}");
+                string archivePath;
                 try
                 {
-                    await DownloadArchiveAsync(spec, package, archivePath, completedBytes, totalBytes, progress, cancellationToken)
+                    archivePath = await DownloadToCacheAsync(spec, package, completedBytes, totalBytes, progress, cancellationToken)
                         .ConfigureAwait(false);
                 }
                 catch
@@ -73,8 +70,9 @@ public sealed class ComponentPackageDownloader(
                     throw;
                 }
 
+                // Extract straight from the verified cache archive: a second copy would double
+                // the archive's disk footprint for the duration of the install.
                 await ExtractAsync(package, archivePath, staging, cancellationToken).ConfigureAwait(false);
-                File.Delete(archivePath);
                 completedBytes += package.SizeBytes;
             }
             VerifyRequiredPaths(spec, staging);
@@ -100,10 +98,6 @@ public sealed class ComponentPackageDownloader(
             }
 
             throw;
-        }
-        finally
-        {
-            TryDeleteDirectory(tempDirectory);
         }
     }
     /// <summary>
@@ -147,13 +141,14 @@ public sealed class ComponentPackageDownloader(
     }
 
     /// <summary>
-    /// Fetches the package through the resumable cache. A size overrun or checksum mismatch discards
-    /// the cache; network and authorization failures keep it so the next attempt resumes.
+    /// Fetches the package through the resumable cache and pulls the verified archive path from the
+    /// cache. A size overrun or checksum mismatch discards the cache; network and authorization
+    /// failures keep it so the next attempt resumes. The caller reads (extracts) the archive directly
+    /// from the cache and the install-wide cleanup deletes the cache once staging completes.
     /// </summary>
-    private async Task DownloadArchiveAsync(
+    private async Task<string> DownloadToCacheAsync(
         ComponentPackageSpec spec,
         ComponentPackageFile package,
-        string destinationPath,
         long completedBytes,
         long totalBytes,
         IProgress<double>? progress,
@@ -163,10 +158,9 @@ public sealed class ComponentPackageDownloader(
         string cacheDirectory = ResumablePartTransfer.GetCacheDirectory(componentStore.RootDirectory, request);
         try
         {
-            await transfer.DownloadAsync(
+            return await transfer.DownloadToCacheAsync(
                 request,
                 cacheDirectory,
-                destinationPath,
                 written =>
                 {
                     if (totalBytes > 0)
