@@ -6,8 +6,10 @@ internal interface ISamAudioCppRuntime
     /// <summary>
     /// Loads the GGUF at <paramref name="modelPath"/> onto the GPU with <paramref name="plannedDeviceIndex"/>, or onto the
     /// first usable discrete GPU when that one is not visible to Vulkan. Never opens a GPU excluded for the current run.
+    /// When <paramref name="strictAdmission"/> is true, device overrides that select a different GPU than the planned one
+    /// are rejected to preserve the strict VRAM admission floor.
     /// </summary>
-    Task<ISamAudioCppSession> OpenAsync(string modelPath, int? plannedDeviceIndex, CancellationToken cancellationToken);
+    Task<ISamAudioCppSession> OpenAsync(string modelPath, int? plannedDeviceIndex, bool strictAdmission, CancellationToken cancellationToken);
 }
 
 /// <summary>The native side: the Vulkan loader and the audio.cpp library. The seam that lets tests run without either.</summary>

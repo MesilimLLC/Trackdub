@@ -310,6 +310,11 @@ internal static partial class OnnxExecutionSessionFactory
         string decoderFingerprint = BuildSessionOptionsFingerprintForTuning(
             request.Selections.Decoder.SelectedProvider, request.DevicePolicy, request.AdditionalTrtDecoderOptions,
             tuning: request.Selections.Decoder.Tuning);
+        if (request.Selections.Encoder.SelectedProvider == ExecutionProviderKind.CoreMl)
+            encoderFingerprint += $"|coreml-strict:{request.Selections.Encoder.CpuFallbackDisabled}";
+
+        if (request.Selections.Decoder.SelectedProvider == ExecutionProviderKind.CoreMl)
+            decoderFingerprint += $"|coreml-strict:{request.Selections.Decoder.CpuFallbackDisabled}";
         SessionPoolKey[] keys = await SessionPoolKey.CreateManyAsync(
             [
                 new SessionPoolKey.PooledKeyRequest(

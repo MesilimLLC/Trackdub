@@ -1,5 +1,5 @@
 import Foundation
-import AVFoundation
+@preconcurrency import AVFoundation
 #if canImport(Speech)
 import Speech
 #endif
@@ -137,14 +137,15 @@ actor SpeechAnalyzerService {
         #if compiler(>=6.2) && canImport(Speech)
         if #available(macOS 26.0, *) {
             let requestedLocale = Locale(identifier: request.locale ?? "en_US")
+            let locale = await SpeechTranscriber.supportedLocale(equivalentTo: requestedLocale) ?? requestedLocale
             let isAvailable = SpeechTranscriber.isAvailable
             let supported = await SpeechTranscriber.supportedLocales.map { $0.identifier }.sorted()
             let installed = await SpeechTranscriber.installedLocales.map { $0.identifier }.sorted()
-            let transcriber = SpeechTranscriber(locale: requestedLocale, preset: .timeIndexedTranscriptionWithAlternatives)
+            let transcriber = SpeechTranscriber(locale: locale, preset: .timeIndexedTranscriptionWithAlternatives)
             let status = await AssetInventory.status(forModules: [transcriber])
             let bestFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
             let formats: [String] = bestFormat.map { formatDescription($0) }.map { [$0] } ?? []
-            let assetDiskInfo = inspectSpeechAssetOnDisk(localeIdentifier: requestedLocale.identifier)
+            let assetDiskInfo = inspectSpeechAssetOnDisk(localeIdentifier: locale.identifier)
             let asset = SpeechAssetMetadata(
                 bundleId: assetDiskInfo.bundleId,
                 assetVersion: assetDiskInfo.version,
@@ -222,9 +223,7 @@ actor SpeechAnalyzerService {
         #if compiler(>=6.2) && canImport(Speech)
         if #available(macOS 26.0, *) {
             let localeId = request.locale ?? "en_US"
-            let locale = Locale(identifier: localeId)
-            let supported = await SpeechTranscriber.supportedLocales
-            guard supported.contains(where: { $0.identifier.caseInsensitiveCompare(localeId) == .orderedSame }) else {
+            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeId)) else {
                 return errorResponse(
                     id: request.id,
                     code: "unsupported_locale",
@@ -233,8 +232,9 @@ actor SpeechAnalyzerService {
                 )
             }
 
+            let supported = await SpeechTranscriber.supportedLocales
             let installed = await SpeechTranscriber.installedLocales
-            let alreadyInstalled = installed.contains(where: { $0.identifier.caseInsensitiveCompare(localeId) == .orderedSame })
+            let alreadyInstalled = installed.contains(where: { $0.identifier.caseInsensitiveCompare(locale.identifier) == .orderedSame })
             if !alreadyInstalled && installed.count >= AppleWorkerConstants.maxReservedSpeechLocales {
                 return errorResponse(
                     id: request.id,
@@ -277,7 +277,7 @@ actor SpeechAnalyzerService {
             let elapsedMs = Date().timeIntervalSince(start) * 1000.0
             let statusAfter = await AssetInventory.status(forModules: [transcriber])
             let installedAfter = await SpeechTranscriber.installedLocales.map { $0.identifier }.sorted()
-            let assetDiskInfo = inspectSpeechAssetOnDisk(localeIdentifier: localeId)
+            let assetDiskInfo = inspectSpeechAssetOnDisk(localeIdentifier: locale.identifier)
             let asset = SpeechAssetMetadata(
                 bundleId: assetDiskInfo.bundleId,
                 assetVersion: assetDiskInfo.version,
@@ -340,9 +340,7 @@ actor SpeechAnalyzerService {
             }
 
             let localeId = request.locale ?? "en_US"
-            let locale = Locale(identifier: localeId)
-            let supported = await SpeechTranscriber.supportedLocales
-            guard supported.contains(where: { $0.identifier.caseInsensitiveCompare(localeId) == .orderedSame }) else {
+            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: localeId)) else {
                 return errorResponse(id: request.id, code: "unsupported_locale", message: "Locale '\(localeId)' is not supported.", retryable: false, requestedAcceleration: request.requestedAcceleration)
             }
 
@@ -561,7 +559,7 @@ actor SpeechAnalyzerService {
             }
 
             let fullText = finalSegments.map { $0.text }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
-            let assetDiskInfo = inspectSpeechAssetOnDisk(localeIdentifier: localeId)
+            let assetDiskInfo = inspectSpeechAssetOnDisk(localeIdentifier: locale.identifier)
             return WorkerResponse(
                 id: request.id,
                 protocolVersion: AppleWorkerConstants.protocolVersion,

@@ -187,8 +187,16 @@ internal static partial class OnnxExecutionSessionFactory
             {
                 EnsureRequiredProviderSelection(
                     create.Request.Provider, create.Request.RequirePreferredExecutionProvider, selection);
-                return new QwenAsrGraphOptions(selection, BuildSessionOptionsFingerprintForTuning(
-                    selection.SelectedProvider, devicePolicy, profile, tuning: selection.Tuning));
+                string fingerprint = BuildSessionOptionsFingerprintForTuning(
+                    selection.SelectedProvider, devicePolicy, profile, tuning: selection.Tuning);
+                // A required Core ML request is verified placement-without-CPU-fallback; it must not
+                // reuse (or be reused by) a pooled session created with CPU fallback allowed.
+                if (selection.SelectedProvider == ExecutionProviderKind.CoreMl)
+                {
+                    fingerprint += $"|coreml-strict:{selection.CpuFallbackDisabled}";
+                }
+
+                return new QwenAsrGraphOptions(selection, fingerprint);
             }
             catch
             {

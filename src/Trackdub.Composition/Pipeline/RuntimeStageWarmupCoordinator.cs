@@ -145,7 +145,31 @@ public sealed class RuntimeStageWarmupCoordinator(
 
                 StageRuntimePlan warmedPlan = plan;
                 ExecutionProviderKind warmedProvider = provider;
-                if (!smoke.Passed && !smoke.NotAttempted && !IsGenAiRouted(plan))
+                bool coreMlFellBackToCpu = false;
+                if (!smoke.Passed && !smoke.NotAttempted && provider == ExecutionProviderKind.CoreMl
+                    && !planningRequest.RequirePreferredExecutionProvider)
+                {
+                    // The same Core ML request would reselect the failed graph, and session
+                    // factories no longer reroute to CPU themselves (the OPUS pair throws
+                    // OpusCoreMlPlacementException). Ask the planner for an explicit CPU plan and
+                    // prove it, so the CPU route and the Core ML failure reason stay visible.
+                    StageRuntimePlan cpuPlan = await runtimePlanner.PlanAsync(planningRequest with
+                    {
+                        PreferredExecutionProvider = ExecutionProviderKind.Cpu,
+                        PreferredModelAlias = plan.ModelId,
+                        RequirePreferredModelAlias = true,
+                    }, cancellationToken).ConfigureAwait(false);
+                    if (cpuPlan.IsRunnable() && cpuPlan.ExecutionProvider == ExecutionProviderKind.Cpu)
+                    {
+                        ExecutionProviderSmokeTestResult cpuSmoke = await SmokeAsync(
+                            cpuPlan, ExecutionProviderKind.Cpu, cancellationToken).ConfigureAwait(false);
+                        smoke = cpuSmoke with { Detail = $"Core ML warmup failed ({smoke.Detail}). CPU warmup: {cpuSmoke.Detail}" };
+                        warmedPlan = cpuPlan;
+                        warmedProvider = ExecutionProviderKind.Cpu;
+                        coreMlFellBackToCpu = true;
+                    }
+                }
+                else if (!smoke.Passed && !smoke.NotAttempted && !IsGenAiRouted(plan))
                 {
                     // The file-only plan above never ran the planner's authoritative
                     // smoke, so its provider fallback (e.g. DirectML -> CPU) never had
@@ -191,7 +215,7 @@ public sealed class RuntimeStageWarmupCoordinator(
                 return new StageWarmupResult(
                     Attempted: true,
                     Succeeded: smoke.Passed,
-                    Detail: smoke.Passed ? null : smoke.Detail)
+                    Detail: smoke.Passed && !coreMlFellBackToCpu ? null : smoke.Detail)
                 {
                     ModelResidency = CreateModelResidency(warmedPlan),
                 };
@@ -295,7 +319,8 @@ public sealed class RuntimeStageWarmupCoordinator(
                 hardwareProfile.NvidiaGpuArchitecture,
                 hardwareProfile.GpuDriverVersion,
                 tensorRtRtxIdentity,
-                hardwareProfile.OrtRuntimeVersion));
+                hardwareProfile.OrtRuntimeVersion,
+                BackendVersion: SmokeVerdictPolicy.CoreMlRuntimeIdentity(provider, plan.RequirePreferredExecutionProvider)));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -337,6 +362,7 @@ public sealed class RuntimeStageWarmupCoordinator(
             {
                 NonEvictingWarmup = true,
                 DeviceIndex = plan.DeviceIndex,
+                StrictAdmission = plan.StrictAdmission,
                 HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
                 RequirePreferredExecutionProvider = plan.RequirePreferredExecutionProvider,
                 AdapterLuid = plan.AdapterLuid,

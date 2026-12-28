@@ -244,7 +244,8 @@ public sealed class MadladTranslationEngine(IRuntimePlanner runtimePlanner,
     // surfaces there as an ONNX Runtime error rather than as an admission-budget refusal.
     private static bool IsAcceleratorSessionFailure(Exception ex, StageRuntimePlan plan) =>
         IsAdmissionBudgetFailure(ex) ||
-        (plan.ExecutionProvider is ExecutionProviderKind.TensorRTRtx && ex is OnnxRuntimeException);
+        (plan.ExecutionProvider is ExecutionProviderKind.TensorRTRtx && ex is OnnxRuntimeException) ||
+        (plan.ExecutionProvider is ExecutionProviderKind.CoreMl && ex is OpusCoreMlPlacementException);
 
     private static bool CanFallBackToCpu(TranslationRequest request, StageRuntimePlan plan) =>
         !request.RequirePreferredExecutionProvider &&

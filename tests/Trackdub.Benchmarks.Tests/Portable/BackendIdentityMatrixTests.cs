@@ -9,6 +9,47 @@ namespace Trackdub.Benchmarks.Tests.Portable;
 public sealed class BackendIdentityMatrixTests
 {
     [Fact]
+    public void CatalogMatrix_IncludesNonCatalogNativeReportsWithoutAddingThemToCatalogCounts()
+    {
+        using var tempDir = new TempDir();
+        BundledModelManifestRegistry manifest = CreateSingleModelManifest(tempDir.Path, "test/catalog", "asr", "catalog-family");
+        PortableBenchmarkReport native = CreateReport(
+            modelId: "apple/speechanalyzer", stage: "asr", family: "speech-analyzer",
+            backendId: RuntimeBackendIds.AppleNative, requestedProvider: "automatic", actualProvider: "automatic",
+            requestedAcceleration: "automatic", plannedAcceleration: null, verifiedAcceleration: null,
+            verificationLevel: ExecutionVerificationLevels.CompilePlanOnly, medianMs: 219);
+        PortableBenchmarkReport nativeGpu = native with
+        {
+            ReportId = Guid.NewGuid(),
+            HardwareRuntime = native.HardwareRuntime with { RequestedAcceleration = "gpu" },
+        };
+
+        CatalogCompatibilityMatrix matrix = CatalogMatrixGenerator.Generate(manifest, [native, nativeGpu]);
+
+        Assert.Equal(1, matrix.TotalCatalogModels);
+        Assert.Equal(2, matrix.RawReportsLoaded);
+        Assert.Single(matrix.Rows, row => row.ModelId == "test/catalog" && row.QualificationStatus == CatalogQualificationStatuses.Untested);
+        Assert.All(matrix.Rows.Where(row => row.ModelId == "test/catalog"), row => Assert.False(row.ReportOnly));
+        CatalogMatrixRow[] nativeRows = matrix.Rows.Where(row => row.ModelId == "apple/speechanalyzer").ToArray();
+        Assert.Equal(2, nativeRows.Length);
+        Assert.All(nativeRows, row =>
+        {
+            Assert.Equal("asr", row.Stage);
+            Assert.Equal("speech-analyzer", row.Family);
+            // The report claims MIT / commercial / redistributable, but with no manifest entry
+            // those claims are unverified and must not reach the matrix.
+            Assert.Equal("unknown", row.License);
+            Assert.False(row.CommercialAllowed);
+            Assert.False(row.RedistributionAllowed);
+            Assert.True(row.ReportOnly);
+            Assert.Contains("Report-only", row.Notes, StringComparison.Ordinal);
+            Assert.Equal(RuntimeBackendIds.AppleNative, row.BackendId);
+            Assert.Null(row.VerifiedAcceleration);
+        });
+        Assert.Contains("apple/speechanalyzer", CatalogMatrixGenerator.RenderMarkdown(matrix), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CatalogMatrix_DoesNotQualifyNativeAneOrGpuWithoutRuntimeEvidence()
     {
         using var tempDir = new TempDir();

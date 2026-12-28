@@ -153,9 +153,10 @@ public static class QualityCorpusValidator
 
         foreach ((string groupId, HashSet<string> splits) in splitsBySourceGroup)
         {
-            if (splits.Contains(QualityCorpusSplits.Dev) && splits.Contains(QualityCorpusSplits.Holdout))
+            if (splits.Count > 1)
             {
-                errors.Add($"Split leakage detected: sourceGroupId '{groupId}' straddles both 'dev' and 'holdout'.");
+                string joined = string.Join(", ", splits.OrderBy(static s => s, StringComparer.OrdinalIgnoreCase));
+                errors.Add($"Split leakage detected: sourceGroupId '{groupId}' appears in multiple splits ({joined}).");
             }
         }
 

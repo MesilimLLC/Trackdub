@@ -80,13 +80,16 @@ public sealed class RoutedTtsEngine(IRuntimePlanner runtimePlanner,
         string selectedProvider = string.IsNullOrWhiteSpace(result.Provider)
             ? "unknown"
             : result.Provider;
+        string? providerDetail = plan.Warnings.FirstOrDefault(static warning =>
+            warning.Code == RuntimePlanWarningCode.PreferredExecutionProviderNotAllowedForEngine)?.Detail
+            ?? plan.Fallback?.Detail;
         return new StageRuntimeExecutionSummary(
             RequestedProvider: requestedProvider,
             SelectedProvider: selectedProvider,
             ModelId: plan.ModelId,
             ModelAlias: plan.ModelAlias,
             ModelVariant: plan.Variant,
-            BootstrapDetail: plan.Fallback?.Detail);
+            BootstrapDetail: providerDetail);
     }
 
     public async Task<TtsAcceleratorPlacement?> ResolvePlacementAsync(

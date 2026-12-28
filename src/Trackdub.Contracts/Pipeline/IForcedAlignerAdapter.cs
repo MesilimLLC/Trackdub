@@ -11,6 +11,9 @@ public interface IForcedAlignerAdapter : IForcedAligner
     /// </summary>
     bool IsAvailable { get; }
 
+    /// <summary>Whether this adapter is eligible for automatic selection rather than explicit opt-in only.</summary>
+    bool SupportsAutomaticSelection => true;
+
     /// <summary>
     /// True when the adapter emits phoneme-level timings in
     /// <c>ForcedAlignmentResult.Phonemes</c>. Word-level-only aligners must return false

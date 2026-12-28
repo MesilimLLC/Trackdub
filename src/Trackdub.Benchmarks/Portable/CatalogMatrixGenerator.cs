@@ -193,29 +193,42 @@ public static class CatalogMatrixGenerator
 
         var rows = new List<CatalogMatrixRow>();
 
-        foreach (BundledModelManifestEntry entry in registry.Entries
-                     .OrderBy(e => e.Task, StringComparer.OrdinalIgnoreCase)
-                     .ThenBy(e => e.ModelId, StringComparer.OrdinalIgnoreCase))
+        var catalogModels = registry.Entries
+            .GroupBy(e => e.ModelId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
+        IEnumerable<string> modelIds = catalogModels.Keys.Concat(reportsByModel.Keys)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(id => catalogModels.TryGetValue(id, out BundledModelManifestEntry[]? modelEntries) &&
+                         modelEntries is { Length: > 0 }
+                ? modelEntries[0].Task : reportsByModel[id][0].ModelIdentity.Stage, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(id => id, StringComparer.OrdinalIgnoreCase);
+
+        foreach (string modelId in modelIds)
         {
-            string defaultAlias = entry.Aliases.FirstOrDefault() ?? entry.ModelId;
-            if (!reportsByModel.TryGetValue(entry.ModelId, out PortableBenchmarkReport[]? modelReports) ||
+            catalogModels.TryGetValue(modelId, out BundledModelManifestEntry[]? entries);
+            entries ??= [];
+            if (!reportsByModel.TryGetValue(modelId, out PortableBenchmarkReport[]? modelReports) ||
                 modelReports.Length == 0)
             {
-                rows.Add(new CatalogMatrixRow
+                foreach (BundledModelManifestEntry entry in entries)
                 {
-                    Stage = entry.Task,
-                    Family = entry.EngineFamily,
-                    ModelId = entry.ModelId,
-                    ModelAlias = defaultAlias,
-                    Revision = entry.Revision,
-                    Variant = "default",
-                    Precision = null,
-                    License = entry.License,
-                    CommercialAllowed = entry.CommercialAllowed,
-                    RedistributionAllowed = entry.RedistributionAllowed,
-                    QualificationStatus = CatalogQualificationStatuses.Untested,
-                    Notes = "Untested",
-                });
+                    string defaultAlias = entry.Aliases.FirstOrDefault() ?? entry.ModelId;
+                    rows.Add(new CatalogMatrixRow
+                    {
+                        Stage = entry.Task,
+                        Family = entry.EngineFamily,
+                        ModelId = entry.ModelId,
+                        ModelAlias = defaultAlias,
+                        Revision = entry.Revision,
+                        Variant = "default",
+                        Precision = null,
+                        License = entry.License,
+                        CommercialAllowed = entry.CommercialAllowed,
+                        RedistributionAllowed = entry.RedistributionAllowed,
+                        QualificationStatus = CatalogQualificationStatuses.Untested,
+                        Notes = "Untested",
+                    });
+                }
                 continue;
             }
 
@@ -247,6 +260,10 @@ public static class CatalogMatrixGenerator
                 {
                     notesList.AddRange(best.Caveats);
                 }
+                if (entries.Length == 0)
+                {
+                    notesList.Add("Report-only: no bundled-manifest entry; license and commercial/redistribution status are unverified.");
+                }
                 string? notes = notesList.Count > 0 ? string.Join(" ", notesList) : null;
 
                 string hostSegment = !string.IsNullOrWhiteSpace(best.HardwareRuntime.HostId)
@@ -256,59 +273,67 @@ public static class CatalogMatrixGenerator
                     ? $"{best.HardwareRuntime.OsPlatform}:{hostSegment}{best.HardwareRuntime.CpuModel}"
                     : $"{best.HardwareRuntime.OsPlatform}:{hostSegment}{best.HardwareRuntime.CpuModel}:{gpuModel}:{gpuDriverVersion}";
 
-                rows.Add(new CatalogMatrixRow
+                IEnumerable<BundledModelManifestEntry?> catalogEntries = entries.Length == 0
+                    ? [null]
+                    : entries.Select(catalogEntry => (BundledModelManifestEntry?)catalogEntry);
+                foreach (BundledModelManifestEntry? entry in catalogEntries)
                 {
-                    Stage = entry.Task,
-                    Family = entry.EngineFamily,
-                    ModelId = entry.ModelId,
-                    ModelAlias = best.ModelIdentity.ModelAlias,
-                    Revision = best.ModelIdentity.Revision,
-                    Variant = best.ModelIdentity.Variant,
-                    Precision = best.ModelIdentity.Precision,
-                    License = entry.License,
-                    CommercialAllowed = entry.CommercialAllowed,
-                    RedistributionAllowed = entry.RedistributionAllowed,
-                    HardwareKey = hardwareKey,
-                    HostId = best.HardwareRuntime.HostId,
-                    CpuModel = best.HardwareRuntime.CpuModel,
-                    GpuModel = gpuModel,
-                    GpuDriverVersion = gpuDriverVersion,
-                    ExecutionDeviceKind = execDeviceKind,
-                    ExecutionDeviceIndex = execDeviceIndex,
-                    OsPlatform = best.HardwareRuntime.OsPlatform,
-                    BackendId = RuntimeBackendIds.Normalize(best.HardwareRuntime.BackendId),
-                    BackendVersion = best.HardwareRuntime.BackendVersion,
-                    RequestedProvider = best.HardwareRuntime.RequestedProvider,
-                    ActualProvider = best.HardwareRuntime.ActualProvider,
-                    RequestedAcceleration = best.HardwareRuntime.RequestedAcceleration,
-                    PlannedAcceleration = best.HardwareRuntime.PlannedAcceleration,
-                    VerifiedAcceleration = best.HardwareRuntime.VerifiedAcceleration,
-                    ExecutionVerificationLevel = best.HardwareRuntime.ExecutionVerificationLevel,
-                    EvidenceClass = best.HardwareRuntime.EvidenceClass,
-                    HostEligibility = best.HardwareRuntime.HostEligibility,
-                    FixtureSha256 = best.FixtureIdentity.Sha256,
-                    WorkloadSha256 = best.FixtureIdentity.WorkloadSha256,
-                    QualificationStatus = qual,
-                    QualityStatus = qualityStatus,
-                    EvalSetSha256 = best.Quality.EvalSetSha256,
-                    RubricSha256 = best.Quality.RubricSha256,
-                    BaselineId = best.Quality.BaselineId,
-                    Outcome = best.Outcome,
-                    Mode = best.Mode,
-                    WarmSampleCount = best.Performance.Summary.WarmSampleCount,
-                    ColdMs = best.Performance.Summary.ColdMs,
-                    MedianMs = best.Performance.Summary.MedianMs,
-                    P95Ms = best.Performance.Summary.P95Ms,
-                    Rtf = best.Performance.Summary.Rtf,
-                    SpeedupVsCpuBaseline = speedup,
-                    PeakWorkingSetBytes = best.Memory.PeakWorkingSetBytes,
-                    PeakGpuDedicatedBytes = best.Memory.PeakGpuDedicatedBytes,
-                    SharedUmaMemoryBytes = best.Memory.SharedUmaMemoryBytes,
-                    WordErrorRate = best.Quality.WordErrorRate,
-                    CharacterErrorRate = best.Quality.CharacterErrorRate,
-                    ReportId = best.ReportId.ToString("N"),
-                    Notes = notes,
-                });
+                    rows.Add(new CatalogMatrixRow
+                    {
+                        Stage = entry?.Task ?? best.ModelIdentity.Stage,
+                        Family = entry?.EngineFamily ?? best.ModelIdentity.Family,
+                        ModelId = entry?.ModelId ?? best.ModelIdentity.ModelId,
+                        ModelAlias = best.ModelIdentity.ModelAlias,
+                        Revision = best.ModelIdentity.Revision,
+                        Variant = best.ModelIdentity.Variant,
+                        Precision = best.ModelIdentity.Precision,
+                        // Report JSON is unverified input: license facts come only from the manifest.
+                        License = entry?.License ?? "unknown",
+                        CommercialAllowed = entry?.CommercialAllowed ?? false,
+                        RedistributionAllowed = entry?.RedistributionAllowed ?? false,
+                        ReportOnly = entry is null,
+                        HardwareKey = hardwareKey,
+                        HostId = best.HardwareRuntime.HostId,
+                        CpuModel = best.HardwareRuntime.CpuModel,
+                        GpuModel = gpuModel,
+                        GpuDriverVersion = gpuDriverVersion,
+                        ExecutionDeviceKind = execDeviceKind,
+                        ExecutionDeviceIndex = execDeviceIndex,
+                        OsPlatform = best.HardwareRuntime.OsPlatform,
+                        BackendId = RuntimeBackendIds.Normalize(best.HardwareRuntime.BackendId),
+                        BackendVersion = best.HardwareRuntime.BackendVersion,
+                        RequestedProvider = best.HardwareRuntime.RequestedProvider,
+                        ActualProvider = best.HardwareRuntime.ActualProvider,
+                        RequestedAcceleration = best.HardwareRuntime.RequestedAcceleration,
+                        PlannedAcceleration = best.HardwareRuntime.PlannedAcceleration,
+                        VerifiedAcceleration = best.HardwareRuntime.VerifiedAcceleration,
+                        ExecutionVerificationLevel = best.HardwareRuntime.ExecutionVerificationLevel,
+                        EvidenceClass = best.HardwareRuntime.EvidenceClass,
+                        HostEligibility = best.HardwareRuntime.HostEligibility,
+                        FixtureSha256 = best.FixtureIdentity.Sha256,
+                        WorkloadSha256 = best.FixtureIdentity.WorkloadSha256,
+                        QualificationStatus = qual,
+                        QualityStatus = qualityStatus,
+                        EvalSetSha256 = best.Quality.EvalSetSha256,
+                        RubricSha256 = best.Quality.RubricSha256,
+                        BaselineId = best.Quality.BaselineId,
+                        Outcome = best.Outcome,
+                        Mode = best.Mode,
+                        WarmSampleCount = best.Performance.Summary.WarmSampleCount,
+                        ColdMs = best.Performance.Summary.ColdMs,
+                        MedianMs = best.Performance.Summary.MedianMs,
+                        P95Ms = best.Performance.Summary.P95Ms,
+                        Rtf = best.Performance.Summary.Rtf,
+                        SpeedupVsCpuBaseline = speedup,
+                        PeakWorkingSetBytes = best.Memory.PeakWorkingSetBytes,
+                        PeakGpuDedicatedBytes = best.Memory.PeakGpuDedicatedBytes,
+                        SharedUmaMemoryBytes = best.Memory.SharedUmaMemoryBytes,
+                        WordErrorRate = best.Quality.WordErrorRate,
+                        CharacterErrorRate = best.Quality.CharacterErrorRate,
+                        ReportId = best.ReportId.ToString("N"),
+                        Notes = notes,
+                    });
+                }
             }
         }
 
@@ -341,22 +366,22 @@ public static class CatalogMatrixGenerator
         {
             string ep = row.RequestedProvider is null
                 ? "—"
-                : $"{row.RequestedProvider} → {row.ActualProvider ?? "none"}";
+                : $"{EscapeMarkdownCell(row.RequestedProvider)} → {EscapeMarkdownCell(row.ActualProvider ?? "none")}";
             string peakRamMb = row.PeakWorkingSetBytes.HasValue
                 ? (row.PeakWorkingSetBytes.Value / (1024.0 * 1024.0)).ToString("F1")
                 : "null";
-            sb.Append("| ").Append(row.Stage)
-                .Append(" | `").Append(row.ModelId).Append('`')
-                .Append(" | ").Append(row.Variant)
-                .Append(" | ").Append(row.BackendId ?? "—")
-                .Append(" | ").Append(row.OsPlatform ?? "—")
-                .Append(" | ").Append(row.CpuModel ?? "—")
-                .Append(" | ").Append(row.GpuModel ?? "—")
-                .Append(" | ").Append(row.GpuDriverVersion ?? "—")
+            sb.Append("| ").Append(EscapeMarkdownCell(row.Stage))
+                .Append(" | `").Append(EscapeMarkdownCell(row.ModelId)).Append('`')
+                .Append(" | ").Append(EscapeMarkdownCell(row.Variant))
+                .Append(" | ").Append(EscapeMarkdownCell(row.BackendId))
+                .Append(" | ").Append(EscapeMarkdownCell(row.OsPlatform))
+                .Append(" | ").Append(EscapeMarkdownCell(row.CpuModel))
+                .Append(" | ").Append(EscapeMarkdownCell(row.GpuModel))
+                .Append(" | ").Append(EscapeMarkdownCell(row.GpuDriverVersion))
                 .Append(" | ").Append(ep)
-                .Append(" | ").Append(row.QualificationStatus)
-                .Append(" | ").Append(row.QualityStatus ?? "—")
-                .Append(" | ").Append(row.Mode ?? "—")
+                .Append(" | ").Append(EscapeMarkdownCell(row.QualificationStatus))
+                .Append(" | ").Append(EscapeMarkdownCell(row.QualityStatus ?? "—"))
+                .Append(" | ").Append(EscapeMarkdownCell(row.Mode))
                 .Append(" | ").Append(FormatDouble(row.ColdMs, "F1"))
                 .Append(" | ").Append(FormatDouble(row.MedianMs, "F1"))
                 .Append(" | ").Append(FormatDouble(row.P95Ms, "F1"))
@@ -648,6 +673,9 @@ public static class CatalogMatrixGenerator
             accelerationRoute,
             report.FixtureIdentity.WorkloadSha256 ?? report.FixtureIdentity.Sha256);
     }
+
+    private static string EscapeMarkdownCell(string? value) =>
+        value?.Replace("|", "\\|", StringComparison.Ordinal) ?? "—";
 
     private static string FormatDouble(double? value, string format) =>
         value.HasValue ? value.Value.ToString(format) : "null";

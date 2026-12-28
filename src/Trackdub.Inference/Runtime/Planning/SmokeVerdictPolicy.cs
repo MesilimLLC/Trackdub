@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using Trackdub.Contracts.Diagnostics;
 using Trackdub.Domain;
 
 namespace Trackdub.Inference.Runtime.Planning;
@@ -5,6 +7,21 @@ namespace Trackdub.Inference.Runtime.Planning;
 /// <summary>Provider classification used when persisted smoke verdicts lack Windows ML policy context.</summary>
 public static class SmokeVerdictPolicy
 {
+    public static string? CoreMlRuntimeIdentity(ExecutionProviderKind? provider, bool strict = false)
+    {
+        if (provider != ExecutionProviderKind.CoreMl)
+        {
+            return null;
+        }
+
+        string? units = Environment.GetEnvironmentVariable(TrackdubEnvironmentVariables.CoreMlComputeUnits);
+        bool neuralEngineRequested = string.Equals(units, "ane", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(units, "ane-only", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(units, "cpu_and_neural_engine", StringComparison.OrdinalIgnoreCase);
+        return $"coreml-v1:{RuntimeInformation.ProcessArchitecture}:{RuntimeInformation.OSDescription}:" +
+            $"{(neuralEngineRequested ? "cpu-and-ane" : "default")}:strict={strict}";
+    }
+
     public static bool IsWindowsMlPolicyDependent(ExecutionProviderKind provider) =>
         IsWindowsMlPolicyDependent(provider, RuntimePolicyRegistry.Default);
 

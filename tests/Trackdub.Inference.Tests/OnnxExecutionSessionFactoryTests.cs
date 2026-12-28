@@ -66,6 +66,34 @@ public sealed class OnnxExecutionSessionFactoryTests
     }
 
     [Fact]
+    public async Task CreatePooledOpusAsync_fails_instead_of_rerouting_to_cpu_when_core_ml_placement_is_not_reported()
+    {
+        // Core ML cannot register off macOS, so both OPUS graphs resolve to CPU for a Core ML plan.
+        Assert.SkipWhen(OperatingSystem.IsMacOS(), "Core ML registers on macOS; this covers the not-placed path.");
+        using var pool = new InferenceSessionPool(maxSessions: 4);
+        var cpuRequestedPaths = new List<string>();
+
+        await Assert.ThrowsAsync<OpusCoreMlPlacementException>(async () =>
+            (await OnnxExecutionSessionFactory.CreatePooledOpusAsync(
+                new OnnxExecutionSessionFactory.PooledSessionRequest
+                {
+                    EngineFamily = "test-engine",
+                    Provider = ExecutionProviderKind.CoreMl,
+                    CancellationToken = CancellationToken.None,
+                    Pool = pool,
+                    SessionFactory = (modelPath, _) =>
+                    {
+                        cpuRequestedPaths.Add(modelPath);
+                        return CreateMinimalSession();
+                    },
+                },
+                new OnnxExecutionSessionFactory.DualModelPaths { Encoder = "encoder-model.onnx", Decoder = "decoder-model.onnx" })).Dispose());
+
+        // One CPU session per graph at most: the factory no longer re-acquires a second CPU pair.
+        Assert.True(cpuRequestedPaths.Count <= 2, $"Unexpected re-acquire: {string.Join(", ", cpuRequestedPaths)}");
+    }
+
+    [Fact]
     public async Task CreatePooledOpusAsync_reuses_pair_pool_hits_without_invoking_session_factory_again()
     {
         using var pool = new InferenceSessionPool(maxSessions: 4);

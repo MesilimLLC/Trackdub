@@ -36,7 +36,7 @@ public static class QualityTextNormalizer
             sanitized.Append(rune);
         }
 
-        string canonical = sanitized.ToString().ToLowerInvariant().Normalize(NormalizationForm.FormC);
+        string canonical = sanitized.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
         var normalized = new StringBuilder(canonical.Length);
         foreach (Rune rune in canonical.EnumerateRunes())
         {

@@ -220,7 +220,13 @@ public static partial class CompositionRoot
             new RuntimePolicyRegistry(
                 sp.GetServices<IRuntimeProviderPolicyContributor>(),
                 sp.GetServices<IRuntimeEngineFamilyPolicyContributor>()));
-        services.TryAddSingleton<IRuntimePlanner, RuntimePlanner>();
+        services.TryAddSingleton<RuntimePlanner>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeBackendPlanContributor, AppleNativeRuntimePlanContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ITranslationRouteContributor, AppleNativeTranslationRouteContributor>());
+        services.TryAddSingleton<IRuntimePlanner>(sp =>
+            new CompositeRuntimePlanner(
+                sp.GetRequiredService<RuntimePlanner>(),
+                sp.GetServices<IRuntimeBackendPlanContributor>()));
         services.TryAddScoped<IStageWarmupCoordinator>(sp =>
             new RuntimeStageWarmupCoordinator(
                 sp.GetRequiredService<IRuntimePlanner>(),
@@ -289,6 +295,8 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, NemotronAsrOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, ParakeetTdtOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, SpeechAnalyzerAudioTranscriptionEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, FluidAudioParakeetTranscriptionEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperKitTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, SortFormerDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeakerDiarizationEngineAdapter, FluidAudioDiarizationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IStemSeparationEngineAdapter, SpleeterStemSeparationEngine>());
@@ -303,12 +311,15 @@ public static partial class CompositionRoot
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, OpusMtTranslationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, MadladTranslationEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, PhiGenAiTranslationEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ITranslationEngineAdapter, MlxQwen3TranslationEngine>());
         TryAddTranslationEngineAdapterFactory(services, CreateQwenGenAiAdapter);
         TryAddTranslationEngineAdapterFactory(services, CreateGemmaGenAiAdapter);
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, KokoroTtsEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, ChatterboxVoiceCloneTtsEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, Qwen3TtsEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, CosyVoiceTtsEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, FluidAudioKokoroTtsEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ITtsEngineAdapter, MlxQwen3TtsEngine>());
         services.TryAddScoped<QwenTextRefinementEngine>();
     }
 
@@ -385,6 +396,13 @@ public static partial class CompositionRoot
             new QwenForcedAligner(
                 ResolveForcedAlignerModelRoot(sp, "qwen3-forced-aligner-0.6b-q4-onnx"),
                 sp.GetService<ILogger<QwenForcedAligner>>()));
+        services.AddSingleton<IForcedAlignerAdapter>(sp =>
+            new QwenForcedAligner(
+                ResolveForcedAlignerModelRoot(sp, QwenForcedAligner.FullPrecisionModelId),
+                sp.GetService<ILogger<QwenForcedAligner>>(),
+                fullPrecision: true,
+                fullPrecisionHashes: sp.GetRequiredService<BundledModelManifestRegistry>().Entries
+                    .FirstOrDefault(entry => entry.ModelId == QwenForcedAligner.FullPrecisionModelId)?.DownloadFileHashes));
         services.TryAddSingleton<IForcedAligner>(sp =>
             new RoutedForcedAligner(
                 sp.GetServices<IForcedAlignerAdapter>(),

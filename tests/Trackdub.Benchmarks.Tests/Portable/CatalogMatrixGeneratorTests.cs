@@ -44,6 +44,159 @@ public sealed class CatalogMatrixGeneratorTests
     }
 
     [Fact]
+    public void Generate_PreservesCatalogEntriesWithSameModelIdAndDifferentRoots()
+    {
+        string tempRoot = Path.Join(Path.GetTempPath(), "trackdub-catalog-roots", Guid.NewGuid().ToString("N"));
+        string firstModelRoot = Path.Join(tempRoot, "models", "whisper-tiny");
+        string secondModelRoot = Path.Join(tempRoot, "models", "whisper-tiny-onnx");
+        string manifestPath = Path.Join(tempRoot, "bundled-models.manifest.json");
+
+        Directory.CreateDirectory(firstModelRoot);
+        Directory.CreateDirectory(secondModelRoot);
+        File.WriteAllText(
+            manifestPath,
+            """
+            {
+              "models": [
+                {
+                  "model_id": "onnx-community/whisper-tiny",
+                  "task": "asr",
+                  "engine_family": "whisper-onnx",
+                  "capabilities": [ "asr" ],
+                  "language_coverage": { "source_languages": [ "auto" ] },
+                  "tier": "fast",
+                  "license": "Apache-2.0",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": true,
+                  "requires_attribution": false,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "source_url": "https://huggingface.co/onnx-community/whisper-tiny",
+                  "revision": "base",
+                  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "aliases": [ "whisper-tiny-root-one" ],
+                  "root_path": "models/whisper-tiny",
+                  "benchmark_entry": "onnx/encoder_model.onnx",
+                  "variants": [
+                    { "alias": "default", "entry_path": "onnx/encoder_model.onnx" }
+                  ]
+                },
+                {
+                  "model_id": "onnx-community/whisper-tiny",
+                  "task": "asr",
+                  "engine_family": "whisper-onnx",
+                  "capabilities": [ "asr" ],
+                  "language_coverage": { "source_languages": [ "auto" ] },
+                  "tier": "fast",
+                  "license": "Apache-2.0",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": true,
+                  "requires_attribution": false,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "source_url": "https://huggingface.co/onnx-community/whisper-tiny",
+                  "revision": "base",
+                  "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                  "aliases": [ "whisper-tiny-root-two" ],
+                  "root_path": "models/whisper-tiny-onnx",
+                  "benchmark_entry": "onnx/encoder_model.onnx",
+                  "variants": [
+                    { "alias": "default", "entry_path": "onnx/encoder_model.onnx" }
+                  ]
+                }
+              ]
+            }
+            """);
+
+        try
+        {
+            BundledModelManifestRegistry registry = BundledModelManifestRegistry.Load(manifestPath);
+            Assert.Equal(2, registry.Entries.Count);
+
+            CatalogCompatibilityMatrix withoutReports = CatalogMatrixGenerator.Generate(registry, []);
+            List<CatalogMatrixRow> catalogRows = withoutReports.Rows
+                .Where(row => row.ModelId == "onnx-community/whisper-tiny")
+                .ToList();
+            Assert.Equal(2, catalogRows.Count);
+            Assert.Contains(catalogRows, row => row.ModelAlias == "whisper-tiny-root-one");
+            Assert.Contains(catalogRows, row => row.ModelAlias == "whisper-tiny-root-two");
+
+            PortableBenchmarkReport catalogReport = MakeReport(
+                registry.Entries[0], "full", "cpu", "cpu", PortableBenchmarkOutcomes.Pass, false, 1000.0, "fixture");
+            PortableBenchmarkReport reportOnly = catalogReport with
+            {
+                ReportId = Guid.NewGuid(),
+                ModelIdentity = catalogReport.ModelIdentity with
+                {
+                    ModelId = "apple/speechanalyzer",
+                    ModelAlias = "apple-speechanalyzer",
+                    Family = "apple-native",
+                },
+            };
+
+            CatalogCompatibilityMatrix withReports = CatalogMatrixGenerator.Generate(registry, [catalogReport, reportOnly]);
+            Assert.Equal(
+                2,
+                withReports.Rows.Count(row =>
+                    row.ModelId == "onnx-community/whisper-tiny" && row.RequestedProvider == "cpu"));
+            Assert.Contains(withReports.Rows, row => row.ModelId == "apple/speechanalyzer");
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void RenderMarkdown_EscapesPipesInFreeTextCells()
+    {
+        var matrix = new CatalogCompatibilityMatrix
+        {
+            GeneratedAtUtc = DateTimeOffset.UnixEpoch,
+            TotalCatalogModels = 0,
+            TotalCatalogStages = 0,
+            RawReportsLoaded = 1,
+            SkippedMalformedFiles = 0,
+            ModelsByStage = new Dictionary<string, int>(),
+            Rows =
+            [
+                new CatalogMatrixRow
+                {
+                    Stage = "asr|stage",
+                    Family = "apple-native",
+                    ModelId = "report|only",
+                    ModelAlias = "report-only",
+                    Revision = "main",
+                    Variant = "fp16|optimized",
+                    CommercialAllowed = true,
+                    RedistributionAllowed = true,
+                    BackendId = "coreml|native",
+                    OsPlatform = "macOS|Apple",
+                    CpuModel = "Apple M1|Pro",
+                    GpuModel = "Apple GPU|Metal",
+                    GpuDriverVersion = "unknown|driver",
+                    RequestedProvider = "apple|coreml",
+                    ActualProvider = "coreml|native",
+                    QualificationStatus = "Preliminary|review",
+                    QualityStatus = "Pass|gold",
+                    Mode = "full|native",
+                },
+            ],
+        };
+
+        string markdown = CatalogMatrixGenerator.RenderMarkdown(matrix);
+        Assert.Contains(
+            "| asr\\|stage | `report\\|only` | fp16\\|optimized | coreml\\|native | macOS\\|Apple | Apple M1\\|Pro | Apple GPU\\|Metal | unknown\\|driver | apple\\|coreml → coreml\\|native | Preliminary\\|review | Pass\\|gold | full\\|native | null | null | null | null | null | null | null | null |",
+            markdown,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Generate_SeparatesRowsByGpuModelAndDriverVersion()
     {
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);

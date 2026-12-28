@@ -47,6 +47,9 @@ internal sealed class RuntimePlanFactory
         IReadOnlyList<DeviceEntry>? devices = null,
         DeviceExclusionSet? exclusions = null)
     {
+        StageRuntimePlan? memoryBlock = ApplyStrictVramAdmission(stage, candidate.Entry, hardwareProfile, exclusions, ref devices);
+        if (memoryBlock is not null) return memoryBlock;
+
         cacheIndex.TryGetValue(candidate.Entry.ModelId, out IReadOnlyList<LocalModelCacheRecord>? cacheRecords);
 
         IReadOnlyList<ExecutionProviderKind> orderedProviders = GetOrderedProviders(
@@ -70,6 +73,11 @@ internal sealed class RuntimePlanFactory
         cancellationToken.ThrowIfCancellationRequested();
         foreach (ExecutionProviderKind provider in orderedProviders)
         {
+            if (candidate.Entry.StrictMinVram && !devices!.Any(device => device.SupportedProviders.Contains(provider)))
+            {
+                continue;
+            }
+
             StageRuntimePlan? guardResult = EvaluateProviderGuard(provider, candidate, providerAvailabilities,
                 preferredExecutionProvider, requirePreferredExecutionProvider && !preferredForbiddenForEngine, stage,
                 out ProviderGuardOutcome outcome, out RuntimePlanFallback? fallbackUpdate);
@@ -138,7 +146,7 @@ internal sealed class RuntimePlanFactory
                     (hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
                      SmokeVerdictPolicy.UsesLocalGraphForWindowsRtx(candidate.Entry.ModelId, provider, policyRegistry))
                     ? null
-                    : TryBuildVerdictKey(modelSha256, provider, hardwareProfile);
+                    : TryBuildVerdictKey(modelSha256, provider, hardwareProfile, requirePreferredExecutionProvider);
                 if (verdictKey is not null && smokeVerdictStore.IsVerified(verdictKey))
                 {
                     // Proven on a previous launch under the same model/EP/environment identity.
@@ -223,6 +231,9 @@ internal sealed class RuntimePlanFactory
         IReadOnlyList<DeviceEntry>? devices = null,
         DeviceExclusionSet? exclusions = null)
     {
+        StageRuntimePlan? memoryBlock = ApplyStrictVramAdmission(stage, candidate.Entry, hardwareProfile, exclusions, ref devices);
+        if (memoryBlock is not null) return memoryBlock;
+
         cacheIndex.TryGetValue(candidate.Entry.ModelId, out IReadOnlyList<LocalModelCacheRecord>? cacheRecords);
 
         IReadOnlyList<ExecutionProviderKind> orderedProviders = GetOrderedProviders(
@@ -244,6 +255,11 @@ internal sealed class RuntimePlanFactory
 
         foreach (ExecutionProviderKind provider in orderedProviders)
         {
+            if (candidate.Entry.StrictMinVram && !devices!.Any(device => device.SupportedProviders.Contains(provider)))
+            {
+                continue;
+            }
+
             StageRuntimePlan? guardResult = EvaluateProviderGuard(provider, candidate, providerAvailabilities,
                 preferredExecutionProvider, requirePreferredExecutionProvider && !preferredForbiddenForEngine, stage,
                 out ProviderGuardOutcome outcome, out _);
@@ -297,6 +313,29 @@ internal sealed class RuntimePlanFactory
         }
 
         return null;
+    }
+
+    private StageRuntimePlan? ApplyStrictVramAdmission(
+        RuntimeStage stage,
+        BundledModelManifestEntry entry,
+        HardwareProfile hardwareProfile,
+        DeviceExclusionSet? exclusions,
+        ref IReadOnlyList<DeviceEntry>? devices)
+    {
+        if (!entry.StrictMinVram)
+        {
+            return null;
+        }
+
+        devices = (devices ?? hardwareProfile.Devices ?? [])
+            .Where(device => device.Kind == DeviceKind.DiscreteGpu &&
+                device.DedicatedVramMb >= entry.MinVramMb &&
+                exclusions?.IsExcluded(device.DeviceIndex) != true)
+            .ToArray();
+        return devices.Count == 0
+            ? CreateBlockedPlan(stage, new RuntimePlanFallback(RuntimePlanFallbackCode.NoDeviceAvailable,
+                $"Model '{entry.ModelId}' requires a detected GPU with at least {entry.MinVramMb} MiB of dedicated VRAM."))
+            : null;
     }
 
     public StageRuntimePlan CreateBlockedPlan(
@@ -452,6 +491,7 @@ internal sealed class RuntimePlanFactory
             Stage = stage,
             Status = status,
             ModelId = candidate.Entry.ModelId,
+            StrictAdmission = candidate.Entry.StrictMinVram,
             ModelAlias = ResolvePrimaryAlias(candidate.Entry),
             EngineFamily = candidate.Entry.EngineFamily,
             ModelTier = candidate.Entry.Tier,
@@ -1130,7 +1170,8 @@ internal sealed class RuntimePlanFactory
     private SmokeVerdictKey? TryBuildVerdictKey(
         string? modelSha256,
         ExecutionProviderKind provider,
-        HardwareProfile hardwareProfile) =>
+        HardwareProfile hardwareProfile,
+        bool requirePreferredExecutionProvider) =>
         // The persisted key does not yet include the Windows ML device policy. A verdict
         // from a different policy cannot establish this session's actual placement.
         string.IsNullOrWhiteSpace(modelSha256) ||
@@ -1143,7 +1184,8 @@ internal sealed class RuntimePlanFactory
                 hardwareProfile.NvidiaGpuArchitecture,
                 hardwareProfile.GpuDriverVersion,
                 tensorRtRtxIdentity,
-                hardwareProfile.OrtRuntimeVersion);
+                hardwareProfile.OrtRuntimeVersion,
+                BackendVersion: SmokeVerdictPolicy.CoreMlRuntimeIdentity(provider, requirePreferredExecutionProvider));
 
     private static bool HasManifestHashMismatch(
         BundledModelManifestEntry entry,

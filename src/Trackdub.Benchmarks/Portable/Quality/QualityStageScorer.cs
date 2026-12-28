@@ -57,19 +57,35 @@ public static class QualityStageScorer
         ArgumentNullException.ThrowIfNull(candidate);
 
         string normalizedStage = stage.Trim().ToLowerInvariant();
-        long excludedMs = annotation.ExcludedRegions.Sum(static r => Math.Max(0, r.EndMs - r.StartMs));
+        IReadOnlyList<QualityExcludedRegion> excludedRegions = annotation.ExcludedRegions ?? [];
+        IReadOnlyList<QualityTimeRegion> scoredRegions = annotation.ScoredRegions ?? [];
+        IReadOnlyList<string> applicableStages = entry.ApplicableStages ?? [];
+        long excludedMs = excludedRegions.Sum(static r => Math.Max(0, r.EndMs - r.StartMs));
         QualityEvaluatorIdentity evaluator = BuildEvaluatorIdentity(normalizedStage, rubric);
 
-        // 1. Validate evalset/rubric/annotation/baseline alignment.
+        // 1. Validate evalset, rubric, annotation, and baseline alignment before scoring.
         var missingReasons = new List<string>();
+        QualityValidationResult evalValidation = QualityCorpusValidator.ValidateEvalSet(evalSet);
+        if (!evalValidation.IsValid)
+        {
+            missingReasons.AddRange(evalValidation.Errors);
+        }
+        QualityValidationResult rubricValidation = QualityCorpusValidator.ValidateRubric(rubric);
+        if (!rubricValidation.IsValid)
+        {
+            missingReasons.AddRange(rubricValidation.Errors);
+        }
         QualityValidationResult refValidation = QualityCorpusValidator.ValidateAnnotationAgainstEntry(
             entry, annotation, annotationSha256, normalizedStage);
         if (!refValidation.IsValid)
         {
             missingReasons.AddRange(refValidation.Errors);
+        }
+        if (missingReasons.Count > 0)
+        {
             return BuildReport(
                 normalizedStage, evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
-                rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
+                rubric.NormalizerVersion, evaluator, null, candidate,
                 new QualityStageMetrics { ExcludedDurationMs = excludedMs },
                 QualityGateStatuses.Unscored, [], missingReasons);
         }
@@ -92,7 +108,7 @@ public static class QualityStageScorer
             {
                 return BuildReport(
                     normalizedStage, evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
-                    rubric.NormalizerVersion, evaluator, baseline.BaselineId, candidate,
+                    rubric.NormalizerVersion, evaluator, null, candidate,
                     new QualityStageMetrics { ExcludedDurationMs = excludedMs },
                     QualityGateStatuses.Unscored, [], missingReasons);
             }
@@ -100,7 +116,7 @@ public static class QualityStageScorer
 
         // 2. Check fixture/stage applicability and reject non-gold annotations.
         if (string.Equals(annotation.AnnotationStatus, QualityAnnotationStatuses.NotApplicable, StringComparison.OrdinalIgnoreCase) ||
-            (entry.ApplicableStages.Count > 0 && !entry.ApplicableStages.Contains(normalizedStage, StringComparer.OrdinalIgnoreCase)))
+            (applicableStages.Count > 0 && !applicableStages.Contains(normalizedStage, StringComparer.OrdinalIgnoreCase)))
         {
             missingReasons.Add($"Stage '{normalizedStage}' is not applicable to fixture '{entry.FixtureId}'.");
             return BuildReport(
@@ -131,10 +147,42 @@ public static class QualityStageScorer
                 QualityGateStatuses.Unscored, [], missingReasons);
         }
 
-        QualityBaselineFixtureMetrics? baselineFixture = baseline?.Fixtures.FirstOrDefault(f =>
+        if (excludedRegions.Count > 0 && scoredRegions.Count == 0 && !annotation.DurationMs.HasValue)
+        {
+            missingReasons.Add("ExcludedRegions present without ScoredRegions or DurationMs; cannot construct bounded scored mask.");
+            return BuildReport(
+                normalizedStage, evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
+                rubric.NormalizerVersion, evaluator, null, candidate,
+                new QualityStageMetrics { ExcludedDurationMs = excludedMs },
+                QualityGateStatuses.Unscored, [], missingReasons);
+        }
+
+        QualityBaselineFixtureMetrics? baselineFixture = (baseline?.Fixtures ?? []).FirstOrDefault(f =>
             string.Equals(f.FixtureId, entry.FixtureId, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(f.StageInputSha256, entry.StageInputSha256, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(f.AnnotationSha256, annotationSha256, StringComparison.OrdinalIgnoreCase));
+
+        if (baseline is not null)
+        {
+            bool hasRequiredBaselineMetric = baselineFixture?.Metrics is { } bm && normalizedStage switch
+            {
+                "asr" => bm.WordErrorRate.HasValue,
+                "vad" => bm.VadF1.HasValue,
+                "diarization" => bm.DiarizationErrorRate.HasValue,
+                "forced-alignment" => bm.TimestampMedianErrorMs.HasValue,
+                "translation" => bm.ChrF.HasValue,
+                _ => false,
+            };
+            if (baselineFixture is null || !hasRequiredBaselineMetric)
+            {
+                missingReasons.Add($"Supplied baseline '{baseline.BaselineId}' does not contain matching fixture '{entry.FixtureId}' with required '{normalizedStage}' metric.");
+                return BuildReport(
+                    normalizedStage, evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
+                    rubric.NormalizerVersion, evaluator, null, candidate,
+                    new QualityStageMetrics { ExcludedDurationMs = excludedMs },
+                    QualityGateStatuses.Unscored, [], missingReasons);
+            }
+        }
 
         return normalizedStage switch
         {
@@ -159,6 +207,7 @@ public static class QualityStageScorer
             .Where(r => string.Equals(r.Stage, normalizedStage, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
+        // Deliberately includes Fail reports in metric aggregation so high-WER failures remain visible in denominators.
         QualityScoreReport[] scored = matching
             .Where(r => r.QualityStatus is QualityGateStatuses.Pass or QualityGateStatuses.Fail or QualityGateStatuses.Provisional)
             .ToArray();
@@ -413,11 +462,17 @@ public static class QualityStageScorer
             failedGate = true;
         }
 
-        string status = ResolveFinalStatus(failedGate, evalSet.IsProvisionalPilot, rubric.CalibratedOnDev);
+        var vadReasons = new List<string>();
+        bool vadMissingBaseline = baselineFixture?.Metrics.VadF1 is not double;
+        if (vadMissingBaseline)
+        {
+            vadReasons.Add("No baseline VadF1 supplied; relative VAD regression gate could not be evaluated.");
+        }
+        string status = ResolveFinalStatus(failedGate, evalSet.IsProvisionalPilot, rubric.CalibratedOnDev, missingRelativeBaseline: vadMissingBaseline);
         return BuildReport(
             "vad", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
             rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
-            metrics, status, [], []);
+            metrics, status, [], vadReasons);
     }
 
     private static QualityScoreReport ScoreDiarization(
@@ -460,26 +515,6 @@ public static class QualityStageScorer
                 QualityGateStatuses.Unscored, [], ["No reference speaker speech remains inside scored regions."]);
         }
 
-        DiarizationEvaluationResult zeroCollar = DiarizationErrorRate.Evaluate(maskedRefs, maskedHyps);
-
-        // Primary DER: apply collar around reference turn boundaries (default 250 ms).
-        DiarizationEvaluationResult primary = zeroCollar;
-        if (rubric.DiarizationCollarSeconds > 1e-9)
-        {
-            List<(double Start, double End)> collarExclusions = MergeIntervals(
-                maskedRefs.SelectMany(t => new[]
-                {
-                    (Math.Max(0.0, t.StartSeconds - rubric.DiarizationCollarSeconds), t.StartSeconds + rubric.DiarizationCollarSeconds),
-                    (Math.Max(0.0, t.EndSeconds - rubric.DiarizationCollarSeconds), t.EndSeconds + rubric.DiarizationCollarSeconds),
-                }));
-            IReadOnlyList<DiarizationTurn> collarRefs = SubtractMaskFromTurns(maskedRefs, collarExclusions);
-            IReadOnlyList<DiarizationTurn> collarHyps = SubtractMaskFromTurns(maskedHyps, collarExclusions);
-            if (collarRefs.Count > 0)
-            {
-                primary = DiarizationErrorRate.Evaluate(collarRefs, collarHyps);
-            }
-        }
-
         // Overlap-only diagnostic DER: restrict strictly to intervals where >= 2 reference speakers overlap.
         double? overlapOnlyDer = null;
         List<(double Start, double End)> overlapMask = FindOverlapIntervals(maskedRefs);
@@ -490,6 +525,43 @@ public static class QualityStageScorer
             if (ovRefs.Count > 0)
             {
                 overlapOnlyDer = DiarizationErrorRate.Evaluate(ovRefs, ovHyps).DiarizationErrorRate;
+            }
+        }
+
+        // Honor rubric.DiarizationIncludeOverlap for primary and zero-collar evaluations.
+        IReadOnlyList<DiarizationTurn> scoredRefs = maskedRefs;
+        IReadOnlyList<DiarizationTurn> scoredHyps = maskedHyps;
+        if (!rubric.DiarizationIncludeOverlap && overlapMask.Count > 0)
+        {
+            scoredRefs = SubtractMaskFromTurns(maskedRefs, overlapMask);
+            scoredHyps = SubtractMaskFromTurns(maskedHyps, overlapMask);
+            if (scoredRefs.Count == 0)
+            {
+                return BuildReport(
+                    "diarization", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
+                    rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
+                    new QualityStageMetrics { ExcludedDurationMs = excludedMs, DiarizationErrorRateOverlapOnly = overlapOnlyDer },
+                    QualityGateStatuses.Unscored, [], ["No non-overlapping reference speaker speech remains after excluding overlap."]);
+            }
+        }
+
+        DiarizationEvaluationResult zeroCollar = DiarizationErrorRate.Evaluate(scoredRefs, scoredHyps);
+
+        // Primary DER: apply collar around reference turn boundaries (default 250 ms).
+        DiarizationEvaluationResult primary = zeroCollar;
+        if (rubric.DiarizationCollarSeconds > 1e-9)
+        {
+            List<(double Start, double End)> collarExclusions = MergeIntervals(
+                scoredRefs.SelectMany(t => new[]
+                {
+                    (Math.Max(0.0, t.StartSeconds - rubric.DiarizationCollarSeconds), t.StartSeconds + rubric.DiarizationCollarSeconds),
+                    (Math.Max(0.0, t.EndSeconds - rubric.DiarizationCollarSeconds), t.EndSeconds + rubric.DiarizationCollarSeconds),
+                }));
+            IReadOnlyList<DiarizationTurn> collarRefs = SubtractMaskFromTurns(scoredRefs, collarExclusions);
+            IReadOnlyList<DiarizationTurn> collarHyps = SubtractMaskFromTurns(scoredHyps, collarExclusions);
+            if (collarRefs.Count > 0)
+            {
+                primary = DiarizationErrorRate.Evaluate(collarRefs, collarHyps);
             }
         }
 
@@ -514,11 +586,17 @@ public static class QualityStageScorer
             failedGate = true;
         }
 
-        string status = ResolveFinalStatus(failedGate, evalSet.IsProvisionalPilot, rubric.CalibratedOnDev);
+        var diarReasons = new List<string>();
+        bool diarMissingBaseline = baselineFixture?.Metrics.DiarizationErrorRate is not double;
+        if (diarMissingBaseline)
+        {
+            diarReasons.Add("No baseline DiarizationErrorRate supplied; relative diarization regression gate could not be evaluated.");
+        }
+        string status = ResolveFinalStatus(failedGate, evalSet.IsProvisionalPilot, rubric.CalibratedOnDev, missingRelativeBaseline: diarMissingBaseline);
         return BuildReport(
             "diarization", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
             rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
-            metrics, status, [], []);
+            metrics, status, [], diarReasons);
     }
 
     private static QualityScoreReport ScoreForcedAlignment(
@@ -649,20 +727,30 @@ public static class QualityStageScorer
             failedGate = true;
         }
 
-        string status = ResolveFinalStatus(failedGate, evalSet.IsProvisionalPilot, rubric.CalibratedOnDev);
+        var trReasons = new List<string> { "COMET local checkpoint not configured; comet reported as null." };
+        bool trMissingBaseline = baselineFixture?.Metrics.ChrF is not double;
+        if (trMissingBaseline)
+        {
+            trReasons.Add("No baseline ChrF supplied; relative translation regression gate could not be evaluated.");
+        }
+        string status = ResolveFinalStatus(failedGate, evalSet.IsProvisionalPilot, rubric.CalibratedOnDev, missingRelativeBaseline: trMissingBaseline);
         return BuildReport(
             "translation", evalSetSha256, rubricSha256, entry, annotation, annotationSha256,
             rubric.NormalizerVersion, evaluator, baseline?.BaselineId, candidate,
-            metrics, status, [], ["COMET local checkpoint not configured; comet reported as null."]);
+            metrics, status, [], trReasons);
     }
 
-    private static string ResolveFinalStatus(bool failedGate, bool isProvisionalPilot, bool calibratedOnDev)
+    private static string ResolveFinalStatus(
+        bool failedGate,
+        bool isProvisionalPilot,
+        bool calibratedOnDev,
+        bool missingRelativeBaseline = false)
     {
         if (failedGate)
         {
             return QualityGateStatuses.Fail;
         }
-        return (isProvisionalPilot || !calibratedOnDev)
+        return (isProvisionalPilot || !calibratedOnDev || missingRelativeBaseline)
             ? QualityGateStatuses.Provisional
             : QualityGateStatuses.Pass;
     }
@@ -746,7 +834,7 @@ public static class QualityStageScorer
         for (int i = 0; i < words.Count; i++)
         {
             QualityWordTiming w = words[i];
-            if (w.StartMs < 0 || w.EndMs < w.StartMs)
+            if (w.StartMs < 0 || w.EndMs <= w.StartMs)
             {
                 criticalErrors.Add($"Invalid word timestamp range [{w.StartMs}, {w.EndMs}) at index {i} ('{w.Text}').");
                 break;
@@ -815,16 +903,18 @@ public static class QualityStageScorer
 
     private static List<(double Start, double End)>? BuildScoredMask(QualityAnnotationReference annotation)
     {
-        bool hasScored = annotation.ScoredRegions.Count > 0;
-        bool hasExcluded = annotation.ExcludedRegions.Count > 0;
+        IReadOnlyList<QualityTimeRegion> scoredRegions = annotation.ScoredRegions ?? [];
+        IReadOnlyList<QualityExcludedRegion> excludedRegions = annotation.ExcludedRegions ?? [];
+        bool hasScored = scoredRegions.Count > 0;
+        bool hasExcluded = excludedRegions.Count > 0;
         if (!hasScored && !hasExcluded)
         {
             return null;
         }
 
         List<(double Start, double End)> baseMask = hasScored
-            ? MergeIntervals(annotation.ScoredRegions.Select(static r => (r.StartMs / 1000.0, r.EndMs / 1000.0)))
-            : [(0.0, (annotation.DurationMs ?? 3600_000L) / 1000.0)];
+            ? MergeIntervals(scoredRegions.Select(static r => (r.StartMs / 1000.0, r.EndMs / 1000.0)))
+            : [(0.0, annotation.DurationMs!.Value / 1000.0)];
 
         if (!hasExcluded)
         {
@@ -832,7 +922,7 @@ public static class QualityStageScorer
         }
 
         List<(double Start, double End)> excluded = MergeIntervals(
-            annotation.ExcludedRegions.Select(static r => (r.StartMs / 1000.0, r.EndMs / 1000.0)));
+            excludedRegions.Select(static r => (r.StartMs / 1000.0, r.EndMs / 1000.0)));
         return SubtractIntervals(baseMask, excluded);
     }
 

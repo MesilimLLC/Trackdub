@@ -264,7 +264,11 @@ public sealed partial class RuntimePlanner : IRuntimePlanner
             DeviceInventorySnapshot: deviceInventorySnapshot,
             NvidiaGpuArchitecture: hardwareProfile.NvidiaGpuArchitecture,
             SkipProviderSmokeTest: request.SkipProviderSmokeTest,
-            PolicyRevision: policyRegistry.Revision);
+            PolicyRevision: policyRegistry.Revision,
+            CoreMlRuntime: policyRegistry.SupportedProviders.Contains(ExecutionProviderKind.CoreMl)
+                && OperatingSystem.IsMacOS()
+                ? SmokeVerdictPolicy.CoreMlRuntimeIdentity(ExecutionProviderKind.CoreMl, request.RequirePreferredExecutionProvider)
+                : null);
         return new PlanningSnapshot(
             hardwareProfile, baseProviderAvailabilities, providerAvailabilities, devices, effectiveExclusions, cacheKey);
     }
@@ -806,4 +810,5 @@ internal sealed record PlanCacheKey(
     string DeviceInventorySnapshot,
     NvidiaGpuArchitectureBucket NvidiaGpuArchitecture,
     bool SkipProviderSmokeTest,
-    long PolicyRevision);
+    long PolicyRevision,
+    string? CoreMlRuntime);

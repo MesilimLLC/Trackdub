@@ -284,18 +284,16 @@ public static class QualityCorpusCli
             return 1;
         }
 
-        QualityEvalSetManifest? evalSet = JsonSerializer.Deserialize<QualityEvalSetManifest>(
-            await File.ReadAllTextAsync(evalSetPath, cancellationToken).ConfigureAwait(false),
-            QualityCorpusJson.Options);
-        QualityRubric? rubric = JsonSerializer.Deserialize<QualityRubric>(
-            await File.ReadAllTextAsync(rubricPath, cancellationToken).ConfigureAwait(false),
-            QualityCorpusJson.Options);
-        QualityAnnotationReference? annotation = JsonSerializer.Deserialize<QualityAnnotationReference>(
-            await File.ReadAllTextAsync(annotationPath, cancellationToken).ConfigureAwait(false),
-            QualityCorpusJson.Options);
-        QualityCandidateOutput? candidate = JsonSerializer.Deserialize<QualityCandidateOutput>(
-            await File.ReadAllTextAsync(candidatePath, cancellationToken).ConfigureAwait(false),
-            QualityCorpusJson.Options);
+        // Read each input file once, hash the exact bytes read, and deserialize from those same bytes (avoids TOCTOU).
+        byte[] evalBytes = await File.ReadAllBytesAsync(evalSetPath, cancellationToken).ConfigureAwait(false);
+        byte[] rubricBytes = await File.ReadAllBytesAsync(rubricPath, cancellationToken).ConfigureAwait(false);
+        byte[] annotationBytes = await File.ReadAllBytesAsync(annotationPath, cancellationToken).ConfigureAwait(false);
+        byte[] candidateBytes = await File.ReadAllBytesAsync(candidatePath, cancellationToken).ConfigureAwait(false);
+
+        QualityEvalSetManifest? evalSet = JsonSerializer.Deserialize<QualityEvalSetManifest>(evalBytes, QualityCorpusJson.Options);
+        QualityRubric? rubric = JsonSerializer.Deserialize<QualityRubric>(rubricBytes, QualityCorpusJson.Options);
+        QualityAnnotationReference? annotation = JsonSerializer.Deserialize<QualityAnnotationReference>(annotationBytes, QualityCorpusJson.Options);
+        QualityCandidateOutput? candidate = JsonSerializer.Deserialize<QualityCandidateOutput>(candidateBytes, QualityCorpusJson.Options);
 
         if (evalSet is null || rubric is null || annotation is null || candidate is null)
         {
@@ -314,14 +312,13 @@ public static class QualityCorpusCli
         QualityBaselineManifest? baseline = null;
         if (!string.IsNullOrWhiteSpace(baselinePath))
         {
-            baseline = JsonSerializer.Deserialize<QualityBaselineManifest>(
-                await File.ReadAllTextAsync(baselinePath, cancellationToken).ConfigureAwait(false),
-                QualityCorpusJson.Options);
+            byte[] baselineBytes = await File.ReadAllBytesAsync(baselinePath, cancellationToken).ConfigureAwait(false);
+            baseline = JsonSerializer.Deserialize<QualityBaselineManifest>(baselineBytes, QualityCorpusJson.Options);
         }
 
-        string evalSha = await QualityCorpusValidator.ComputeFileSha256Async(evalSetPath, cancellationToken).ConfigureAwait(false);
-        string rubricSha = await QualityCorpusValidator.ComputeFileSha256Async(rubricPath, cancellationToken).ConfigureAwait(false);
-        string annotationSha = await QualityCorpusValidator.ComputeFileSha256Async(annotationPath, cancellationToken).ConfigureAwait(false);
+        string evalSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(evalBytes)).ToLowerInvariant();
+        string rubricSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(rubricBytes)).ToLowerInvariant();
+        string annotationSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(annotationBytes)).ToLowerInvariant();
 
         QualityScoreReport report = QualityStageScorer.Score(
             stage, evalSet, evalSha, entry, rubric, rubricSha, annotation, annotationSha, candidate, baseline);

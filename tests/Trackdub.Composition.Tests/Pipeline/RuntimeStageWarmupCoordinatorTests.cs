@@ -112,6 +112,47 @@ public class RuntimeStageWarmupCoordinatorTests
     }
 
     [Fact]
+    public async Task WarmAsync_SoftCoreMlFailure_VerifiesSameModelOnCpu()
+    {
+        var planned = new List<StageRuntimePlanningRequest>();
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = request =>
+            {
+                planned.Add(request);
+                return RunnablePlan(request) with
+                {
+                    ExecutionProvider = request.PreferredExecutionProvider,
+                };
+            },
+        };
+        var smoked = new List<ExecutionProviderKind>();
+        var smoke = new FakeExecutionProviderSmokeTester(request =>
+        {
+            smoked.Add(request.ExecutionProvider);
+            return new ExecutionProviderSmokeTestResult(
+                request.ExecutionProvider == ExecutionProviderKind.Cpu);
+        });
+        var coordinator = new RuntimeStageWarmupCoordinator(planner, smoke);
+
+        StageWarmupResult result = await coordinator.WarmAsync(
+            new StageWarmupRequest(RuntimeStage.Diarization, Selections(
+                new Dictionary<string, ExecutionProviderKind>
+                {
+                    ["Diarization"] = ExecutionProviderKind.CoreMl,
+                })),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal([ExecutionProviderKind.CoreMl, ExecutionProviderKind.Cpu], smoked);
+        Assert.Equal("model-x", planned[1].PreferredModelAlias);
+        Assert.True(planned[1].RequirePreferredModelAlias);
+        Assert.Equal(
+            new StageModelResidency("family-x", "model-x", "fp16", ExecutionProviderKind.Cpu),
+            result.ModelResidency);
+    }
+
+    [Fact]
     public async Task ResolveModelResidencyAsync_ReturnsRunnableIdentityWithoutRunningSmoke()
     {
         StageRuntimePlanningRequest? capturedPlan = null;
@@ -282,6 +323,44 @@ public class RuntimeStageWarmupCoordinatorTests
         Assert.Equal(
             new StageModelResidency("family-x", "model-x", "fp16", ExecutionProviderKind.Cpu),
             result.ModelResidency);
+    }
+
+    [Fact]
+    public async Task WarmAsync_CoreMlPlacementFailure_PlansAndWarmsExplicitCpuRouteAndSurfacesTheReason()
+    {
+        // The OPUS session factory no longer reroutes Core ML to CPU itself; it throws
+        // OpusCoreMlPlacementException, the smoke fails, and the coordinator asks the planner for CPU.
+        var requests = new List<StageRuntimePlanningRequest>();
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = req =>
+            {
+                requests.Add(req);
+                return RunnablePlan(req) with
+                {
+                    ExecutionProvider = req.PreferredExecutionProvider ?? ExecutionProviderKind.CoreMl,
+                };
+            },
+        };
+        var smokedProviders = new List<ExecutionProviderKind>();
+        var smoke = new FakeExecutionProviderSmokeTester(req =>
+        {
+            smokedProviders.Add(req.ExecutionProvider);
+            return req.ExecutionProvider == ExecutionProviderKind.CoreMl
+                ? new ExecutionProviderSmokeTestResult(false, "Core ML placement was not reported for both OPUS graphs.")
+                : new ExecutionProviderSmokeTestResult(true, "cpu ok");
+        });
+        var coordinator = new RuntimeStageWarmupCoordinator(planner, smoke);
+
+        StageWarmupResult result = await coordinator.WarmAsync(
+            new StageWarmupRequest(RuntimeStage.Translation, Selections(), "en", "es"),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal([ExecutionProviderKind.CoreMl, ExecutionProviderKind.Cpu], smokedProviders);
+        Assert.Equal(ExecutionProviderKind.Cpu, requests[^1].PreferredExecutionProvider);
+        Assert.Equal(ExecutionProviderKind.Cpu, result.ModelResidency?.ExecutionProvider);
+        Assert.Contains("Core ML placement was not reported", result.Detail);
     }
 
     [Fact]

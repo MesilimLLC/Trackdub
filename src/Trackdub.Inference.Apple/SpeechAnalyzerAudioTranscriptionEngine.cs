@@ -125,6 +125,17 @@ public sealed class SpeechAnalyzerAudioTranscriptionEngine(
 
         LastExecutionSummary = BuildExecutionSummary(plan, response, bootstrapDetail: null);
 
+        SpeechRegion[] usableRegions = (request.Regions ?? [])
+            .Where(static region => region.EndSeconds > region.StartSeconds)
+            .OrderBy(static region => region.Index)
+            .ToArray();
+        if (usableRegions.Length > 0)
+        {
+            // The worker transcribes the whole file. Callers (VAD first pass, selective retranscription)
+            // match results to regions by Index, so map the spans back onto the requested regions.
+            return MapToRegions(finalPayloads, usableRegions, payload.Locale);
+        }
+
         var segments = new List<RecognizedTranscriptSegment>(finalPayloads.Count);
         for (int i = 0; i < finalPayloads.Count; i++)
         {
@@ -140,6 +151,61 @@ public sealed class SpeechAnalyzerAudioTranscriptionEngine(
         }
 
         return segments;
+    }
+
+    private static List<RecognizedTranscriptSegment> MapToRegions(
+        IReadOnlyList<AppleTranscriptSegmentPayload> finalPayloads,
+        SpeechRegion[] regions,
+        string? detectedLanguage)
+    {
+        var textByRegion = new List<string>[regions.Length];
+        foreach (AppleTranscriptSegmentPayload item in finalPayloads)
+        {
+            double start = Math.Max(0.0, item.StartSeconds);
+            double end = Math.Max(start, item.EndSeconds);
+            int best = -1;
+            bool bestContainsMidpoint = false;
+            double bestOverlap = -1.0;
+            double midpoint = (start + end) / 2.0;
+            for (int r = 0; r < regions.Length; r++)
+            {
+                double overlap = Math.Min(end, regions[r].EndSeconds) - Math.Max(start, regions[r].StartSeconds);
+                bool containsMidpoint = midpoint >= regions[r].StartSeconds && midpoint <= regions[r].EndSeconds;
+                if (containsMidpoint)
+                {
+                    if (!bestContainsMidpoint || overlap > bestOverlap)
+                    {
+                        best = r;
+                        bestContainsMidpoint = true;
+                        bestOverlap = overlap;
+                    }
+                }
+                else if (!bestContainsMidpoint && overlap > 0.0 && overlap > bestOverlap)
+                {
+                    best = r;
+                    bestOverlap = overlap;
+                }
+            }
+
+            if (best >= 0)
+            {
+                (textByRegion[best] ??= []).Add(item.Text.Trim());
+            }
+        }
+
+        // Blank regions are kept so Index stays aligned for callers that map results by index.
+        var mapped = new List<RecognizedTranscriptSegment>(regions.Length);
+        for (int r = 0; r < regions.Length; r++)
+        {
+            mapped.Add(new RecognizedTranscriptSegment(
+                Index: regions[r].Index,
+                StartSeconds: regions[r].StartSeconds,
+                EndSeconds: regions[r].EndSeconds,
+                Text: textByRegion[r] is { } texts ? string.Join(' ', texts) : string.Empty,
+                DetectedLanguage: detectedLanguage));
+        }
+
+        return mapped;
     }
 
     public static string NormalizeLocale(string? sourceLanguage)

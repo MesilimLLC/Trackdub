@@ -297,6 +297,21 @@ public sealed class QualityCorpusTests
         Assert.True(collapsed.Metrics.DiarizationErrorRate > 0.30);
         Assert.Equal(2, collapsed.Metrics.ReferenceSpeakerCount);
         Assert.Equal(1, collapsed.Metrics.HypothesisSpeakerCount);
+
+        // DiarizationIncludeOverlap = false excludes overlapping reference intervals from primary DER
+        QualityRubric noOverlapRubric = rubric with { DiarizationIncludeOverlap = false };
+        string noOverlapSha = QualityCorpusValidator.ComputeCanonicalJsonSha256(noOverlapRubric);
+        QualityScoreReport noOverlap = QualityStageScorer.Score(
+            "diarization", evalSet, evalSha, entry, noOverlapRubric, noOverlapSha, annotation, FakeShaC,
+            new QualityCandidateOutput
+            {
+                SpeakerTurns =
+                [
+                    new DiarizationTurn("A", 0.0, 8.0),
+                ],
+            });
+        Assert.NotEqual(collapsed.Metrics.DiarizationErrorRate, noOverlap.Metrics.DiarizationErrorRate);
+        Assert.NotNull(noOverlap.Metrics.DiarizationErrorRateOverlapOnly);
     }
 
     [Fact]
@@ -397,16 +412,50 @@ public sealed class QualityCorpusTests
                 VadRegions = [new QualityTimeRegion(1000, 4000), new QualityTimeRegion(6000, 8000)],
             });
 
-        Assert.Equal(QualityGateStatuses.Pass, vadExact.QualityStatus);
+        // Without a baseline, relative-only gates report Provisional (never silently Pass).
+        Assert.Equal(QualityGateStatuses.Provisional, vadExact.QualityStatus);
         Assert.Equal(1.0, vadExact.Metrics.VadF1);
         Assert.Equal(0.0, vadExact.Metrics.VadFalseAlarmSeconds);
         Assert.Equal(0.0, vadExact.Metrics.VadMissSeconds);
+
+        var vadBaseline = new QualityBaselineManifest
+        {
+            BaselineId = "vad-base",
+            Stage = "vad",
+            ModelId = "silero-vad",
+            ModelRevision = "r1",
+            Variant = "default",
+            Provider = "cpu",
+            EvalSetSha256 = evalSha,
+            RubricSha256 = rubricSha,
+            NormalizerVersion = rubric.NormalizerVersion,
+            Evaluator = vadExact.Evaluator,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            Fixtures =
+            [
+                new QualityBaselineFixtureMetrics
+                {
+                    FixtureId = entry.FixtureId,
+                    StageInputSha256 = entry.StageInputSha256,
+                    AnnotationSha256 = FakeShaC,
+                    Metrics = new QualityStageMetrics { VadF1 = 0.98 },
+                },
+            ],
+        };
+        QualityScoreReport vadWithBaseline = QualityStageScorer.Score(
+            "vad", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput
+            {
+                VadRegions = [new QualityTimeRegion(1000, 4000), new QualityTimeRegion(6000, 8000)],
+            },
+            vadBaseline);
+        Assert.Equal(QualityGateStatuses.Pass, vadWithBaseline.QualityStatus);
 
         QualityScoreReport trExact = QualityStageScorer.Score(
             "translation", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
             new QualityCandidateOutput { TargetLanguage = "es", Translation = "El tren sale al mediodía." });
 
-        Assert.Equal(QualityGateStatuses.Pass, trExact.QualityStatus);
+        Assert.Equal(QualityGateStatuses.Provisional, trExact.QualityStatus);
         Assert.Equal(100.0, trExact.Metrics.ChrF);
         Assert.Null(trExact.Metrics.Comet);
 
