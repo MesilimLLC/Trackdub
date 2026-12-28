@@ -74,3 +74,37 @@ The smoke script also rejected AUTO and a missing WAV. Original fixture SHA-256
 16 kHz WAV SHA-256 95811cfb917dde41398bc0e89116b711f68a2b5b54bd72ee0ba74501cc2e3ed6.
 No Intel GPU/NPU was available. This is a developer smoke, not a qualified
 Trackdub stage benchmark.
+
+## Whisper CPU smoke results (six pinned candidates)
+
+Same normalized 16 kHz fixture and process-per-call C++ worker. Each model
+returned the exact reference (WER/CER 0); there are no warm repetitions, memory
+measurements or Intel accelerator traces. Disk transfers were concurrent, so
+these numbers are screening evidence, not comparative qualification.
+
+| Candidate | Init ms | Inference ms | WER |
+| --- | ---: | ---: | ---: |
+| Base INT8 | 2349 | 8105 | 0 |
+| Small FP16 | 6909 | 53572 | 0 |
+| Small INT8 | 5672 | 30739 | 0 |
+| Medium FP16 | 10520 | 73452 | 0 |
+| Medium INT8 | 15163 | 54875 | 0 |
+| Large-v3 Turbo INT4 | 6699 | 30047 | 0 |
+
+Raw path-free evidence: [whisper-cpu-smoke-evidence.json](whisper-cpu-smoke-evidence.json).
+Keep automatic recommendations disabled until matched production adapters and
+controlled benchmarks exist.
+
+Candidate license metadata was cross-checked against the original model cards.
+Each entry records the observed original-card revision separately from the
+pinned OpenVINO export, so it is not mistaken for the checkpoint used in the
+conversion. Maintain the applicable MIT/Apache-2.0 license and attribution
+notices before redistribution. No bundled weights or license credentials are
+committed.
+
+The inventory refresh helper consumes a verified transfer status JSON and
+matches exact repository, revision, relative path, byte length and SHA-256;
+partial entries remain Pending. `api-smoke.py` is a **developer-only** native
+Python-binding feasibility script for the remaining pipeline types, not a
+shipping dependency. Use the pinned OpenVINO GenAI 2026.5.1 SDK, numpy and local
+verified models.
