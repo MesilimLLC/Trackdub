@@ -36,11 +36,15 @@ public sealed class CliModelsVerifyTests : IDisposable
                 Directory.Delete(_emptyModelDirectory, recursive: true);
             }
         }
-        catch (IOException)
+        catch (IOException exception)
         {
+            Console.Error.WriteLine(
+                $"Could not delete test model directory '{_emptyModelDirectory}': {exception.Message}");
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException exception)
         {
+            Console.Error.WriteLine(
+                $"Could not delete test model directory '{_emptyModelDirectory}': {exception.Message}");
         }
     }
 
