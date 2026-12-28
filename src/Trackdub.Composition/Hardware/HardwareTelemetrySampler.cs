@@ -197,10 +197,12 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
     /// <summary>
     /// Returns the container's remaining memory headroom in megabytes when running
     /// under a cgroup memory limit (v2 or v1), or null when no limit applies.
+    /// Reclaimable file cache (inactive_file) is excluded from charged usage since
+    /// the kernel can discard clean pages to satisfy new allocations.
     /// </summary>
     private static long? ReadLinuxContainerAvailableRamMb()
     {
-        // cgroup v2: memory.max ("max" = unlimited) and memory.current
+        // cgroup v2: memory.max ("max" = unlimited), memory.current, memory.stat
         string? limit = TryReadAllText("/sys/fs/cgroup/memory.max");
         string? usage = TryReadAllText("/sys/fs/cgroup/memory.current");
         if (limit is not null && usage is not null && limit != "max"
@@ -208,10 +210,13 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
             && long.TryParse(usage, NumberStyles.None, CultureInfo.InvariantCulture, out long usageBytes)
             && limitBytes > 0)
         {
-            return Math.Max(0, limitBytes - usageBytes) / BytesPerMegabyte;
+            long? inactiveFile = ParseLinuxMemoryStatValue(
+                TryReadAllText("/sys/fs/cgroup/memory.stat"), "inactive_file");
+            long effectiveUsage = usageBytes - Math.Min(usageBytes, inactiveFile ?? 0);
+            return Math.Max(0, limitBytes - effectiveUsage) / BytesPerMegabyte;
         }
 
-        // cgroup v1: memory.limit_in_bytes (huge value = unlimited) and memory.usage_in_bytes
+        // cgroup v1: memory.limit_in_bytes (huge value = unlimited), memory.usage_in_bytes, memory.stat
         limit = TryReadAllText("/sys/fs/cgroup/memory/memory.limit_in_bytes");
         usage = TryReadAllText("/sys/fs/cgroup/memory/memory.usage_in_bytes");
         if (limit is not null && usage is not null
@@ -219,7 +224,32 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
             && long.TryParse(usage, NumberStyles.None, CultureInfo.InvariantCulture, out usageBytes)
             && limitBytes > 0 && limitBytes < long.MaxValue / 2)
         {
-            return Math.Max(0, limitBytes - usageBytes) / BytesPerMegabyte;
+            long? inactiveFile = ParseLinuxMemoryStatValue(
+                TryReadAllText("/sys/fs/cgroup/memory/memory.stat"), "total_inactive_file");
+            long effectiveUsage = usageBytes - Math.Min(usageBytes, inactiveFile ?? 0);
+            return Math.Max(0, limitBytes - effectiveUsage) / BytesPerMegabyte;
+        }
+
+        return null;
+    }
+
+    /// <summary>Parses a single byte-value field from a cgroup memory.stat file.</summary>
+    private static long? ParseLinuxMemoryStatValue(string? statContent, string key)
+    {
+        if (statContent is null)
+        {
+            return null;
+        }
+
+        foreach (string line in statContent.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (fields.Length >= 2 && fields[0] == key
+                && long.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out long value)
+                && value >= 0)
+            {
+                return value;
+            }
         }
 
         return null;
