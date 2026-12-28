@@ -217,3 +217,81 @@ feasibility spike, not a speed recommendation: initialization, transcription
 and forced alignment are costly even for the short fixtures. No other
 language or GPU/NPU route is proven, no managed Trackdub adapter or catalog
 entry is enabled, and no public download is authorized by this PR.
+
+## Qwen CPU tuning and known-transcript alignment
+
+For an existing (e.g. edited or cached) transcript, use:
+
+```text
+trackdub-openvino-worker align-qwen ALIGNER_DIR WAV CPU en TRANSCRIPT_FILE 4
+trackdub-openvino-worker transcribe-qwen ASR_DIR ALIGNER_DIR WAV CPU en 4
+```
+
+The optional final CPU thread count is an explicit per-request compile property;
+omitting it preserves the SDK default. It is rejected for accelerator devices.
+Known-transcript alignment does not load or invoke ASR and reports `asrMs: null`.
+Both commands report `mode`, `cpuThreadsRequested` and independent stage durations.
+The caller remains responsible for transcript validity, language, cache identity,
+memory admission, model hash verification and absolute timeline offset. Never
+replace an initial transcription with alignment-only unless the correct
+transcript is already available.
+
+On the tested Ryzen 7 5700X3D, timings varied drastically even on identical
+inputs and repeated runs. Four threads was initially faster than default,
+but the reversed-order repeat and instrumented runs disproved a reliable
+speedup. The instrumented host was approximately 95–99% CPU busy; sampled
+worker CPU time was similar even when wall time differed by tens of seconds.
+Keep the runtime default unless matched measurements on a representative
+idle host establish an improvement. The thread knob is an opt-in diagnostic,
+not a global default.
+
+One matched full CC0 transcription/alignment run was 144.1 s at default and
+31.4 s with four requested threads (init included); transcripts and word
+spans were identical. This is an observation, not a reproducible speedup.
+Known-transcript alignment avoids the ASR pass entirely and returned the
+same spans with `asrMs: null`. That option is the validated workflow
+improvement regardless of host contention.
+
+### Independent timing control
+
+Run `make-controlled-timing-fixture.py --output <new-dir>` with eSpeak NG and
+FFmpeg. Synthetic individual words are independently placed at exact sample
+offsets after deterministic -40 dB peak-relative trimming. The fixture receipt
+is [controlled-timing-reference.json](controlled-timing-reference.json).
+It is not an adjudicated natural-speech corpus. The combined WAV and reference
+were verified on readback from the private benchmark-fixtures container.
+Only the generated control reference and hashes are in this code change.
+
+Score a candidate using:
+
+```text
+python qwen_timing_score.py --fixture <wav> --reference <reference.json> --prediction <worker.json>
+python -m unittest -v test_qwen_timing_score
+```
+
+The scorer checks fixture identity, explicit reference kind, bounded and
+monotonic spans, exact normalized text matching in order (not optimized by
+timestamp proximity), coverage, unmatched words and boundary errors. Missing
+matches are not rewarded with zero error; the within-80-ms fraction uses all
+reference boundaries. It rejects drafts; an independent human-reviewed
+reference must have an explicit adjudication receipt. The current pipeline's
+word accuracy on real footage remains unqualified until that review occurs.
+
+### INT8 candidate (-49% artifact size)
+
+An offline weight-only INT8 export of the same official aligner source
+completed using the same pinned Optimum Intel toolchain. It is a local
+experimental candidate only. The FP16 export contains 1,865,942,849 bytes;
+INT8 contains 954,838,902 bytes. In the four-run ABBA screening at four
+threads, FP16 alignment took 95.139 and 21.544 seconds; INT8 took 35.070 and
+37.446 seconds. All four returned the same 41.54 ms boundary MAE, 100% word
+coverage and 90% of reference boundaries within 80 ms on the controlled
+6.62-second fixture. Runtime variability precludes claiming a durable
+speedup. Retain the FP16 default; INT8 is a memory/storage candidate, not
+qualified for distribution. Natural speech quality remains unscored against
+human-adjudicated timings.
+
+Prior screening used the pre-review worker (both ASR/aligner resident during
+the full transcribe-and-align pass). It is preserved as exploratory evidence,
+not as a benchmark of the latest worker that releases ASR first. See
+[qwen-cpu-quality-evidence.json](qwen-cpu-quality-evidence.json).
