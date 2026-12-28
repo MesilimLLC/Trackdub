@@ -357,9 +357,10 @@ public sealed partial class ModelDownloadOrchestrator(
         }
 
         // OS-managed and worker-managed assets are installed and verified by their owning
-        // worker (Apple worker for fluid-audio-*), not by the generic downloader/verifier.
-        // Report them as verified (HashMatch=true) so VerifyAllAsync does not fail on entries
-        // that have no on-disk benchmark file for the generic verifier to check.
+        // worker (Apple worker for fluid-audio-*). The generic verifier cannot prove anything
+        // about them, so report the check as skipped (never HashMatch) rather than claiming a
+        // checksum passed. Callers ignore skipped entries for bulk exit status, and a targeted
+        // verify reports that no check was performed.
         if (entry.OsManagedAsset || entry.WorkerManagedAsset)
         {
             LocalModelCacheRecord? managedRecord = await GetCurrentRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
@@ -369,8 +370,9 @@ public sealed partial class ModelDownloadOrchestrator(
                 modelId,
                 managedState,
                 managedState,
-                true,
-                $"{modelId} is {managedBy} and is verified by its owning worker, not the generic verifier.");
+                false,
+                $"{modelId} is {managedBy} and is verified by its owning worker; no checksum was verified by the generic verifier.",
+                Skipped: true);
         }
 
         LocalModelCacheRecord? record = await GetCurrentRecordAsync(modelId, cancellationToken).ConfigureAwait(false);

@@ -29,6 +29,36 @@ def _load_module(name: str, filename: str):
 
 
 common = _load_module("manifest_schema_common_worker_test", "manifest_schema_common.py")
+validator = _load_module("validate_manifest_schema_worker_test", "validate-manifest-schema.py")
+
+PROFILES = {"capabilities": {}, "language_coverage": {}}
+
+
+def worker_managed_hashless_alias_only() -> dict:
+    """Hashless worker-managed entry using only the legacy runtime_managed_asset alias."""
+    return {
+        "model_id": "fluid-inference/example-coreml",
+        "task": "asr",
+        "engine_family": "fluid-audio",
+        "capabilities": ["asr"],
+        "license": "MIT",
+        "tier": "balanced",
+        "commercial_allowed": True,
+        "redistribution_allowed": False,
+        "requires_attribution": False,
+        "requires_user_consent": False,
+        "voice_cloning": False,
+        "commercial_use_verified": True,
+        "runtime_managed_asset": True,
+        "explicit_selection_only": True,
+        "commercial_license_evidence_url": "https://huggingface.co/example/repo/blob/main/NOTICE.md",
+        "source_url": "https://huggingface.co/example/repo",
+        "revision": "abc123",
+        "root_path": "../../../models/example-coreml",
+        "benchmark_entry": "apple-managed-asset",
+        "download_files": [],
+        "download_file_hashes": {},
+    }
 
 
 def valid_worker_managed() -> dict:
@@ -120,6 +150,62 @@ class WorkerManagedAssetProblemTests(unittest.TestCase):
         model = valid_worker_managed()
         del model["worker_managed_asset"]
         self.assertIsNone(common.worker_managed_asset_problem(model))
+
+
+class LegacyAliasTests(unittest.TestCase):
+    def test_runtime_managed_asset_alias_is_recognized(self) -> None:
+        self.assertTrue(common.is_worker_managed_asset(worker_managed_hashless_alias_only()))
+        self.assertTrue(common.is_managed_asset(worker_managed_hashless_alias_only()))
+        self.assertIsNone(common.worker_managed_asset_problem(worker_managed_hashless_alias_only()))
+
+    def test_explicit_worker_managed_false_wins_over_legacy_alias(self) -> None:
+        model = worker_managed_hashless_alias_only()
+        model["worker_managed_asset"] = False
+        self.assertFalse(common.is_worker_managed_asset(model))
+        self.assertIsNone(common.worker_managed_asset_problem(model))
+
+    def test_validate_model_accepts_hashless_alias_entry(self) -> None:
+        errors = validator.validate_model(worker_managed_hashless_alias_only(), PROFILES, index=0)
+        self.assertEqual([], [e for e in errors if "hash" in e.lower()])
+
+    def test_validate_model_rejects_alias_entry_without_evidence(self) -> None:
+        model = worker_managed_hashless_alias_only()
+        del model["commercial_license_evidence_url"]
+        errors = validator.validate_model(model, PROFILES, index=0)
+        self.assertTrue(any("commercial_license_evidence_url" in e for e in errors))
+
+    def test_is_managed_asset_still_covers_os_managed(self) -> None:
+        model = worker_managed_hashless_alias_only()
+        del model["runtime_managed_asset"]
+        model["os_managed_asset"] = True
+        self.assertTrue(common.is_managed_asset(model))
+
+
+class ManagedMirrorExclusionTests(unittest.TestCase):
+    def worker_managed_with_mirrors(self) -> dict:
+        model = valid_worker_managed()
+        model["download_mirrors"] = [
+            {
+                "provider": "r2",
+                "base_url": "https://models.trackdub.com/blobs/sha256",
+                "layout": "content-addressed-sha256",
+                "priority": 10,
+                "enabled": True,
+            }
+        ]
+        return model
+
+    def test_validate_download_mirrors_rejects_managed_asset(self) -> None:
+        errors = validator.validate_download_mirrors(self.worker_managed_with_mirrors(), "[worker/managed]")
+        self.assertTrue(any("not allowed" in error for error in errors))
+
+    def test_validate_download_mirrors_accepts_unmanaged_redistributable(self) -> None:
+        model = self.worker_managed_with_mirrors()
+        del model["worker_managed_asset"]
+        model["redistribution_allowed"] = True
+        model["sha256"] = "a" * 64
+        errors = validator.validate_download_mirrors(model, "[example/model]")
+        self.assertEqual([], errors)
 
 
 if __name__ == "__main__":

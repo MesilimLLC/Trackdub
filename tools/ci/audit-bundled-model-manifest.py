@@ -11,6 +11,8 @@ from manifest_schema_common import (
     has_commercial_use_hash_evidence,
     is_commercially_cleared_model,
     os_managed_asset_problem,
+    is_worker_managed_asset,
+    is_managed_asset,
     worker_managed_asset_problem,
     validate_mirror_url,
 )
@@ -53,7 +55,7 @@ def main() -> int:
             errors.append(f"{prefix} worker_managed_asset is invalid: {worker_managed_problem}.")
         valid_managed_asset = (
             (model.get("os_managed_asset") is True and os_managed_problem is None)
-            or (model.get("worker_managed_asset") is True and worker_managed_problem is None)
+            or (is_worker_managed_asset(model) and worker_managed_problem is None)
         )
 
         if model.get("commercial_use_verified") is True and not valid_managed_asset:
@@ -89,7 +91,11 @@ def main() -> int:
         mirrors = model.get("download_mirrors")
         file_mirrors = model.get("download_file_mirrors")
         if mirrors or file_mirrors:
-            if not is_commercially_cleared_model(model) or model.get("redistribution_allowed") is not True:
+            if is_managed_asset(model):
+                errors.append(
+                    f"{prefix} download mirrors are not allowed for an OS- or worker-managed asset."
+                )
+            elif not is_commercially_cleared_model(model) or model.get("redistribution_allowed") is not True:
                 errors.append(
                     f"{prefix} mirrors configured but model is not commercially cleared and redistributable."
                 )

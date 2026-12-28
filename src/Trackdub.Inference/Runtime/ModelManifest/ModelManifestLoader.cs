@@ -170,12 +170,12 @@ public static class ModelManifestLoader
                 $"Manifest '{sourceName}' entry '{path}' declares an OS-managed asset but does not meet its non-redistribution, explicit-selection, no-file-download or commercial evidence requirements.");
         }
 
-        if (workerManagedAsset && (osManagedAsset || !explicitSelectionOnly ||
+        if (workerManagedAsset && (osManagedAsset || !explicitSelectionOnly || downloadMirrors.Count != 0 || downloadFileMirrors.Count != 0 ||
             (commercialUseVerified && (!commercialAllowed || license is ModelLicenseKind.Unknown ||
                 !Uri.TryCreate(commercialLicenseEvidenceUrl, UriKind.Absolute, out Uri? workerEvidenceUri) || workerEvidenceUri.Scheme != Uri.UriSchemeHttps))))
         {
             throw new ModelManifestValidationException(
-                $"Manifest '{sourceName}' entry '{path}' declares a worker-managed asset but does not meet its explicit-selection or commercial evidence requirements.");
+                $"Manifest '{sourceName}' entry '{path}' declares a worker-managed asset but does not meet its explicit-selection, no-mirror or commercial evidence requirements.");
         }
 
         if (commercialUseVerified && !osManagedAsset && !workerManagedAsset && !HasCommercialUseHashEvidence(sha256, downloadFileHashes, benchmarkEntry))

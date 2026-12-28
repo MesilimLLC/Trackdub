@@ -1099,11 +1099,11 @@ public sealed partial class ModelDownloadOrchestratorTests : IDisposable
     }
 
     [Fact]
-    public async Task VerifyAsync_WorkerManagedAsset_SkipsGenericVerifierAndDoesNotFail()
+    public async Task VerifyAsync_WorkerManagedAsset_ReportsSkippedWithoutClaimingHashMatch()
     {
         // Worker- and OS-managed assets (e.g. Apple fluid-audio-*) are installed and verified by
-        // their owning worker; the generic verifier has no on-disk benchmark file to check and
-        // must not report them as corrupt/missing or fail `models verify`.
+        // their owning worker; the generic verifier has no on-disk benchmark file to check. The
+        // result must be reported as skipped, never as a passing checksum.
         (BundledModelManifestRegistry registry, TrackdubStoragePaths storagePaths) =
             CreateRegistryWithWorkerManagedAsset();
         var store = new LocalModelCacheRecordStore(storagePaths);
@@ -1111,12 +1111,13 @@ public sealed partial class ModelDownloadOrchestratorTests : IDisposable
 
         ModelVerificationResult verification = await orchestrator.VerifyAsync("example/managed", TestContext.Current.CancellationToken);
 
-        Assert.True(verification.HashMatch, verification.FailureReason);
-        Assert.Contains("worker-managed", verification.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.True(verification.Skipped);
+        Assert.False(verification.HashMatch);
+        Assert.Contains("no checksum", verification.FailureReason, StringComparison.OrdinalIgnoreCase);
 
         IReadOnlyList<ModelVerificationResult> all = await orchestrator.VerifyAllAsync(
             cancellationToken: TestContext.Current.CancellationToken);
-        Assert.All(all, row => Assert.True(row.HashMatch, row.FailureReason));
+        Assert.All(all, row => Assert.True(row.Skipped));
     }
 
     private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistryWithWorkerManagedAsset()

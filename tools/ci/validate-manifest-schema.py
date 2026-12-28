@@ -18,7 +18,9 @@ from manifest_schema_common import (
     is_valid_sha256,
     normalized_provider_token,
     normalize_relative_path,
+    is_managed_asset,
     os_managed_asset_problem,
+    is_worker_managed_asset,
     worker_managed_asset_problem,
     risk_acceptance_problem,
     validate_mirror_url,
@@ -92,7 +94,7 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
         errors.append(f"{prefix} worker_managed_asset is invalid: {worker_managed_problem}.")
     valid_managed_asset = (
         (model.get("os_managed_asset") is True and os_managed_problem is None)
-        or (model.get("worker_managed_asset") is True and worker_managed_problem is None)
+        or (is_worker_managed_asset(model) and worker_managed_problem is None)
     )
 
     if model.get("commercial_use_verified") is True and not valid_managed_asset:
@@ -146,6 +148,8 @@ def validate_download_mirrors(model: dict, prefix: str) -> list[str]:
     if "download_file_mirrors" in model and file_mirrors is None:
         errors.append(f"{prefix} download_file_mirrors must be an object; omit the field instead of setting null.")
 
+    if is_managed_asset(model):
+        errors.append(f"{prefix} download mirrors are not allowed for an OS- or worker-managed asset.")
     if not model.get("commercial_allowed") or not model.get("redistribution_allowed"):
         errors.append(
             f"{prefix} download mirrors are forbidden unless commercial_allowed=true and redistribution_allowed=true."

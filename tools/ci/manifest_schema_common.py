@@ -109,8 +109,20 @@ def normalized_provider_token(token: str) -> str:
     return _PROVIDER_ALIASES.get(normalized, normalized)
 
 
+def is_worker_managed_asset(model: dict) -> bool:
+    """Return whether the entry is a worker-managed asset.
+
+    Mirrors the runtime loader's precedence: the preferred `worker_managed_asset`
+    key wins when present (even false), otherwise the legacy `runtime_managed_asset`
+    alias is honored.
+    """
+    if "worker_managed_asset" in model:
+        return model.get("worker_managed_asset") is True
+    return model.get("runtime_managed_asset") is True
+
+
 def is_managed_asset(model: dict) -> bool:
-    return model.get("os_managed_asset") is True or model.get("worker_managed_asset") is True
+    return model.get("os_managed_asset") is True or is_worker_managed_asset(model)
 
 
 NON_COMMERCIAL_LICENSES = frozenset(
@@ -293,7 +305,7 @@ def worker_managed_asset_problem(model: dict) -> str | None:
     they must require explicit selection and carry valid commercial evidence when used
     for commercially-verified models.
     """
-    if model.get("worker_managed_asset") is not True:
+    if not is_worker_managed_asset(model):
         return None
 
     if model.get("os_managed_asset") is True:
