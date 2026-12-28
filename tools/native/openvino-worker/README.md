@@ -175,7 +175,8 @@ Other stages were exercised through the developer-only OpenVINO GenAI
 The Qwen translation retry explicitly rendered the pinned non-thinking
 template and disabled the second automatic chat-template application. The
 output is semantically correct for this one sentence; it is not an automatic
-quality recommendation. Qwen ASR needs a timestamp/forced-alignment strategy.
+quality recommendation. Qwen ASR word timestamps are provided by the
+experimental `transcribe-qwen` native command described below.
 Kokoro needs its phonemizer/voice contract and waveform validation; nonempty
 audio alone does not establish perceptual quality. No Intel GPU/NPU execution
 or managed stage readiness is claimed. See
@@ -249,20 +250,22 @@ Qwen ASR candidates using the derived FP16 aligner:
 | 1.7B | English CC0 6.34 s | 16 | n/a | 130288 | 72674.2 | 0 |
 | 0.6B | Private Spanish 24.49 s | 76 | n/a | 69195.2 | 88053.6 | unknown |
 
-The Init ms column is omitted: those values were recorded before `initMs`
-was corrected to exclude inference and have not been re-measured. Re-run the
-smoke with the current worker to populate it; see the `initMsNote` in
+The Init ms values are unavailable (null in the evidence file, shown as n/a
+above): those runs were recorded before `initMs` was corrected to exclude
+inference and have not been re-measured. Re-run the smoke with the current
+worker to populate them; see the `initMsNote` in
 [qwen-timestamps-evidence.json](qwen-timestamps-evidence.json).
 
 Every returned span passed boundedness and monotonicity checks; the smoke
 harness checked normalized word text against the ASR transcript. The English
 transcript also matched the independent CC0 reference. The Spanish fixture
 has no independently scored transcript in this experiment. No word-boundary
-accuracy metric is claimed for either language. Negative checks rejected
-unsupported Arabic alignment, AUTO selection, a non-ASCII language argument,
-a missing aligner directory, an invalid input fixture and a WAV over the
-five-minute limit. The existing native Whisper protocol passed its regression
-on the same host.
+accuracy metric is claimed for either language. The recorded negative checks
+rejected unsupported Arabic alignment, AUTO selection and an invalid input
+fixture; qwen-timestamps-smoke.py additionally asserts the non-ASCII language
+argument, missing aligner directory and over-five-minute WAV rejections when
+run with the real worker. The existing native Whisper protocol passed its
+regression on the same host.
 
 See [qwen-timestamps-evidence.json](qwen-timestamps-evidence.json). Spanish
 words and private transcript are deliberately omitted. All 24 private

@@ -119,7 +119,10 @@ inline bool is_unicode_whitespace(std::uint32_t cp) {
 // per-word text (CJK and fullwidth punctuation, General Punctuation, currency
 // symbols, emoji and pictographs, and similar).
 inline bool is_unicode_punctuation_or_symbol(std::uint32_t cp) {
-    if (cp == 0xA1 || cp == 0xAB || cp == 0xBB || cp == 0xBF || cp == 0xD7 || cp == 0xF7) return true;
+    if (cp >= 0x80 && cp <= 0xA0) return true;  // C1 controls and no-break space
+    // Latin-1 punctuation and symbols; the letter-like AA, B5 and BA stay.
+    if (cp >= 0xA1 && cp <= 0xBF && cp != 0xAA && cp != 0xB5 && cp != 0xBA) return true;
+    if (cp == 0xD7 || cp == 0xF7) return true;
     if (cp >= 0x2000 && cp <= 0x206F) return true;  // General Punctuation
     if (cp >= 0x20A0 && cp <= 0x20CF) return true;  // Currency Symbols
     // CJK Symbols and Punctuation. Dropped on both sides of the coverage
@@ -159,6 +162,16 @@ inline std::string coverage_normalize(const std::string& text) {
         i += length;
     }
     return result;
+}
+
+// Validates one forced-aligned word span: finite, ordered, bounded, monotonic
+// within a 1 ms backwards tolerance, and non-blank text. Timestamps are never
+// clamped or inferred.
+inline bool word_span_valid(double start, double end, double previous_end,
+                            double duration, const std::string& text) {
+    if (!std::isfinite(start) || !std::isfinite(end) || start < 0 || end < start) return false;
+    if (end > duration + .08 || start + .001 < previous_end) return false;
+    return text.find_first_not_of(" \t\r\n") != std::string::npos;
 }
 
 inline std::uint32_t read_le(const unsigned char* bytes, std::size_t count) {

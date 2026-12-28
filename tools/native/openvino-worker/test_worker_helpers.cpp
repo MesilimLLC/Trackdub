@@ -169,6 +169,12 @@ static void test_qwen_helpers() {
           "ASCII case and punctuation were not normalized");
     check(coverage_normalize("El ni\xc3\xb1o") != coverage_normalize("El nio"),
           "Accented letters were dropped from the coverage comparison");
+    check(coverage_normalize("20\xc2\xb0" "C") == coverage_normalize("20C"),
+          "Degree sign was not dropped from the coverage comparison");
+    check(coverage_normalize("\xc2\xa3" "5") == coverage_normalize("5"),
+          "Pound sign was not dropped from the coverage comparison");
+    check(coverage_normalize("...").empty(),
+          "Punctuation-only text did not normalize to empty");
     check(coverage_normalize("The train at noon.") != coverage_normalize("The train leaves at noon."),
           "A dropped word was not detected by the coverage comparison");
 
@@ -210,6 +216,21 @@ static void test_qwen_helpers() {
     check(read_pcm(wave.path).size() == 2, "Valid WAV was rejected by the default bound");
 }
 
+static void test_word_span_validation() {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    check(word_span_valid(1.0, 2.0, 0.0, 10.0, "word"), "Valid word span was rejected");
+    check(word_span_valid(1.0, 10.08, 0.0, 10.0, "w"), "Span at the duration plus slack bound was rejected");
+    check(!word_span_valid(1.0, 10.09, 0.0, 10.0, "w"), "Span beyond duration plus slack was accepted");
+    check(!word_span_valid(nan, 2.0, 0.0, 10.0, "w"), "NaN start was accepted");
+    check(!word_span_valid(1.0, std::numeric_limits<double>::infinity(), 0.0, 10.0, "w"),
+          "Infinite end was accepted");
+    check(!word_span_valid(-0.5, 2.0, 0.0, 10.0, "w"), "Negative start was accepted");
+    check(!word_span_valid(3.0, 2.0, 0.0, 10.0, "w"), "End before start was accepted");
+    check(!word_span_valid(1.0, 2.0, 1.5, 10.0, "w"), "Overlap beyond 1 ms tolerance was accepted");
+    check(word_span_valid(1.499, 2.0, 1.5, 10.0, "w"), "Overlap within 1 ms tolerance was rejected");
+    check(!word_span_valid(1.0, 2.0, 0.0, 10.0, "  "), "Blank word text was accepted");
+}
+
 int main() {
     try {
         test_wav_chunks();
@@ -217,6 +238,7 @@ int main() {
         test_json_utf8();
         test_json_number_precision();
         test_qwen_helpers();
+        test_word_span_validation();
         std::cout << "OpenVINO worker helper tests passed\n";
         return 0;
     } catch (const std::exception& error) {

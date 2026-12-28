@@ -24,6 +24,7 @@ using trackdub::openvino_worker::json_number;
 using trackdub::openvino_worker::json_string;
 using trackdub::openvino_worker::normalize_timestamp;
 using trackdub::openvino_worker::read_pcm;
+using trackdub::openvino_worker::word_span_valid;
 
 static bool try_device_name(ov::Core& core, const std::string& device, std::string& name) {
     try {
@@ -77,9 +78,11 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
     auto words = aligner.align(audio, transcript, ov::genai::language(language));
     const auto ended = Clock::now();
     if (words.empty()) throw std::runtime_error("Forced aligner returned no timestamps");
+    const std::string normalized_transcript = coverage_normalize(transcript);
+    if (normalized_transcript.empty()) throw std::runtime_error("Transcript has no alignable content");
     std::string aligned_text;
     for (const auto& word : words) aligned_text += word.text;
-    if (coverage_normalize(aligned_text) != coverage_normalize(transcript))
+    if (coverage_normalize(aligned_text) != normalized_transcript)
         throw std::runtime_error("Forced aligner words do not cover the transcript");
     std::ostringstream out;
     out.imbue(std::locale::classic());
@@ -98,9 +101,7 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
         const double start = word.start_ts;
         const double end = word.end_ts;
         // Do not invent, clamp or infer missing timestamps from transcript length.
-        if (!std::isfinite(start) || !std::isfinite(end) || start < 0 || end < start ||
-            end > duration + .08 || start + .001 < previous_end ||
-            word.text.find_first_not_of(" \t\r\n") == std::string::npos)
+        if (!word_span_valid(start, end, previous_end, duration, word.text))
             throw std::runtime_error("Forced aligner returned invalid or non-monotonic word timestamps");
         if (!first) out << ',';
         first = false;
