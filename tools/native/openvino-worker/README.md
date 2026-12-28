@@ -361,9 +361,9 @@ not as a benchmark of the latest worker that releases ASR first. See
 ### Final rebased native worker regression
 
 The Release build against the current #915 worker passed all four native
-cases (including 8 negative checks) and 10 scorer unit tests. The native
-negative-check count comes from the Windows build at source commit `edb1097f`;
-the scorer unit tests are also run in CI. The independent
+cases (including 8 negative checks) and 8 scorer unit tests. The native
+negative-check count and the 8 scorer unit tests come from the Windows build at
+source commit `edb1097f`; the scorer suite now has 14 tests, which CI runs. The independent
 control again returned 41.54 ms MAE, 100% word coverage and 90% within 80 ms.
 On the CC0 English clip, alignment-only (4 requested CPU threads) took
 7.381 s init + 15.958 s alignment. The full default-thread route took
