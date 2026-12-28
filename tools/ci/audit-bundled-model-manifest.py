@@ -39,10 +39,13 @@ def main() -> int:
         mid = model.get("model_id", f"<index {i}>")
         prefix = f"[{mid}]"
 
-        if model.get("commercial_use_verified") is True:
+        if model.get("commercial_use_verified") is True and model.get("os_managed_asset") is not True:
             sha = model.get("sha256", "")
-            if not sha or not str(sha).strip():
-                errors.append(f"{prefix} commercial_use_verified=true but sha256 is empty.")
+            file_hashes = model.get("download_file_hashes", {})
+            if (not sha or not str(sha).strip()) and not file_hashes:
+                errors.append(
+                    f"{prefix} commercial_use_verified=true but sha256 is empty and no download_file_hashes provided."
+                )
 
         if model.get("commercial_allowed") is True:
             if str(model.get("license", "")).lower() in ("unknown", ""):
