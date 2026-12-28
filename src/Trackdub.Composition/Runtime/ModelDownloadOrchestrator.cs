@@ -356,6 +356,23 @@ public sealed partial class ModelDownloadOrchestrator(
             return new ModelVerificationResult(modelId, ModelCacheState.Missing, ModelCacheState.Missing, false, "Model not in manifest.");
         }
 
+        // OS-managed and worker-managed assets are installed and verified by their owning
+        // worker (Apple worker for fluid-audio-*), not by the generic downloader/verifier.
+        // Report them as verified (HashMatch=true) so VerifyAllAsync does not fail on entries
+        // that have no on-disk benchmark file for the generic verifier to check.
+        if (entry.OsManagedAsset || entry.WorkerManagedAsset)
+        {
+            LocalModelCacheRecord? managedRecord = await GetCurrentRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
+            ModelCacheState managedState = ModelInventoryService.DetermineState(entry, managedRecord);
+            string managedBy = entry.OsManagedAsset ? "OS-managed" : "worker-managed";
+            return new ModelVerificationResult(
+                modelId,
+                managedState,
+                managedState,
+                true,
+                $"{modelId} is {managedBy} and is verified by its owning worker, not the generic verifier.");
+        }
+
         LocalModelCacheRecord? record = await GetCurrentRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
         ModelCacheState currentState = ModelInventoryService.DetermineState(entry, record);
         string modelRootDirectory = ResolveVerificationModelRootDirectory(entry, record);
@@ -460,8 +477,10 @@ public sealed partial class ModelDownloadOrchestrator(
         entry = FindEntry(modelId);
         if (entry is not null && (entry.OsManagedAsset || entry.WorkerManagedAsset))
         {
-            string managedBy = entry.OsManagedAsset ? "OS-managed" : "worker-managed";
-            string managedReason = $"Model '{entry.ModelId}' is {managedBy} and must be installed by the Apple worker, not the CLI downloader. Use the Apple worker setup instead.";
+            // Worker-/OS-managed assets are installed by their owning worker, never by the
+            // generic downloader. Reuse the shared refusal text so inventory and download
+            // paths report the same reason.
+            string managedReason = ModelDownloadManifestFiles.DescribeGateRefusal(entry);
             logger?.LogError($"Model download failed for '{modelId}': {managedReason}");
             return new ModelDownloadResult(entry.ModelId, false, ModelCacheState.Missing, managedReason);
         }

@@ -19,6 +19,7 @@ from manifest_schema_common import (
     normalized_provider_token,
     normalize_relative_path,
     os_managed_asset_problem,
+    worker_managed_asset_problem,
     risk_acceptance_problem,
     validate_mirror_url,
 )
@@ -86,9 +87,15 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
     os_managed_problem = os_managed_asset_problem(model)
     if os_managed_problem:
         errors.append(f"{prefix} os_managed_asset is invalid: {os_managed_problem}.")
-    valid_os_managed_asset = model.get("os_managed_asset") is True and os_managed_problem is None
+    worker_managed_problem = worker_managed_asset_problem(model)
+    if worker_managed_problem:
+        errors.append(f"{prefix} worker_managed_asset is invalid: {worker_managed_problem}.")
+    valid_managed_asset = (
+        (model.get("os_managed_asset") is True and os_managed_problem is None)
+        or (model.get("worker_managed_asset") is True and worker_managed_problem is None)
+    )
 
-    if model.get("commercial_use_verified") is True and not valid_os_managed_asset and model.get("worker_managed_asset") is not True:
+    if model.get("commercial_use_verified") is True and not valid_managed_asset:
         if not has_commercial_use_hash_evidence(model):
             errors.append(f"{prefix} commercial_use_verified=true requires sha256 or benchmark hash evidence.")
 

@@ -169,6 +169,8 @@ public sealed class ModelDownloadGateTests : IDisposable
                   "voice_cloning": false,
                   "commercial_use_verified": {{(verified ? "true" : "false")}},
                   "worker_managed_asset": {{(workerManaged ? "true" : "false")}},
+                  "explicit_selection_only": {{(workerManaged ? "true" : "false")}},
+                  "commercial_license_evidence_url": "https://example.invalid/license",
                   "source_url": "https://huggingface.co/example/model",
                   "revision": "main",
                   "sha256": "{{Sha256}}",

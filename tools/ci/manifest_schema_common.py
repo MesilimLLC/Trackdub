@@ -282,3 +282,41 @@ def os_managed_asset_problem(model: dict) -> str | None:
             return "commercial_license_evidence_url must be a non-empty HTTPS URL"
 
     return None
+
+
+def worker_managed_asset_problem(model: dict) -> str | None:
+    """Return why a worker-managed manifest entry violates the runtime loader policy.
+
+    Worker-managed assets are installed and verified by the owning worker (the Apple
+    worker) rather than the generic downloader, so a pinned ``download_file_hashes`` set
+    is allowed and is what covers the generic hash exemption. Like OS-managed assets
+    they must require explicit selection and carry valid commercial evidence when used
+    for commercially-verified models.
+    """
+    if model.get("worker_managed_asset") is not True:
+        return None
+
+    if model.get("os_managed_asset") is True:
+        return "worker_managed_asset cannot be combined with os_managed_asset"
+    if model.get("explicit_selection_only") is not True:
+        return "explicit_selection_only must be true"
+
+    if model.get("commercial_use_verified") is True:
+        if model.get("commercial_allowed") is not True:
+            return "commercial_allowed must be true when commercial use is verified"
+        if is_missing_license(license_text(model)):
+            return "license must be known when commercial use is verified"
+        evidence_url = model.get("commercial_license_evidence_url")
+        if not isinstance(evidence_url, str) or not evidence_url.strip():
+            return "commercial_license_evidence_url must be a non-empty HTTPS URL"
+        try:
+            parsed = urlparse(evidence_url.strip())
+            valid_url = parsed.scheme.lower() == "https" and bool(parsed.hostname)
+            if valid_url:
+                _ = parsed.port
+        except ValueError:
+            valid_url = False
+        if not valid_url:
+            return "commercial_license_evidence_url must be a non-empty HTTPS URL"
+
+    return None
