@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAXZ6H87RX7QDXXMBSZN9WVQ",
   "strategy": "manual-commit",
   "branch": "pr-927-work",
-  "checkpoints_count": 2,
+  "checkpoints_count": 32,
   "files_touched": [
     "src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs",
     "src/Trackdub.Inference/Runtime/ModelManifest/ModelManifestLoader.cs",
@@ -16,18 +16,25 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
   "redaction": {
-    "replacements": 464,
+    "replacements": 4456,
     "layers": {
-      "betterleaks": 2,
+      "betterleaks": 10,
       "connection_string": 0,
       "credential_key": 0,
-      "credential_value": 85,
+      "credential_value": 252,
       "credentialed_uri": 0,
-      "entropy": 557,
-      "key_context": 53,
+      "entropy": 4419,
+      "key_context": 125,
       "provider_token": 0,
       "shell_stdin": 0
     }
