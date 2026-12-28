@@ -157,3 +157,67 @@ implements the optional managed CPU Whisper Base route. Before promoting other
 candidates or removing the local Base INT8 set, run the actual packaged
 managed route with the real C++ executable and the same pinned model hashes;
 the separate architecture PR's protocol-stub result is not that test.
+
+## Qwen native word timestamps (experimental separate command)
+
+`transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE` runs the direct
+native ASR pipeline followed by the official Qwen forced aligner. The
+language is an explicit supported ISO code (zh, en, yue, fr, de, it, ja,
+ko, pt, ru, es), not automatic. This is stricter than Qwen ASR's much
+broader transcription language coverage. Inputs must be verified 16 kHz
+mono PCM16, up to five minutes. No AUTO/HETERO device selection.
+
+The successful output includes the transcript, `words` with individual
+start/end seconds, `timingSource`, ASR and alignment durations, initialization
+duration, and requested device evidence. Empty, non-finite, out-of-bounds or
+non-monotonic timings fail with nonzero exit instead of estimating timing.
+The existing Whisper protocol is unchanged. The managed backend must map
+these relative word spans to its requested region offsets and validate
+artifact hashes, memory admission, and selected model before launching.
+
+### Reproduce the forced aligner
+
+The export used only the official Apache-2.0 [Qwen3-ForcedAligner-0.6B](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/tree/c7cbfc2048c462b0d63a45797104fc9db3ad62b7)
+revision, not an unlicensed community conversion. See
+[qwen-forced-aligner-fp16-provenance.json](qwen-forced-aligner-fp16-provenance.json)
+for all source/output digests, exact export command and package versions.
+Recreate the export environment separately from deployed Trackdub: Python 3.12,
+OpenVINO 2026.5.1, Optimum Intel 2.4.1, Transformers 4.57.6, and qwen-asr 0.0.6.
+Verify the pinned original source snapshot first, then execute the recorded
+local-path export. Remote custom code was not enabled. This is an offline
+developer conversion; Python is not required by the native worker.
+
+Use `qwen-timestamps-smoke.py` with the real worker, pinned ASR candidate,
+verified aligner export and normalized fixture. The worker supports only direct
+device IDs and explicit supported alignment languages. The exported weights
+remain a private derived candidate until authenticated distribution and
+managed-route integration are ready.
+
+### Native CPU smoke results
+
+On Windows x64 / Ryzen 7 5700X3D with the pinned OpenVINO GenAI
+2026.5.1 SDK, the real C++ worker returned word spans for both INT8
+Qwen ASR candidates using the derived FP16 aligner:
+
+| ASR | Fixture | Word spans | Init ms | ASR ms | Alignment ms | WER |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 0.6B | English CC0 6.34 s | 16 | 27511 | 60061.7 | 53419.2 | 0 |
+| 1.7B | English CC0 6.34 s | 16 | 23779.7 | 130288 | 72674.2 | 0 |
+| 0.6B | Private Spanish 24.49 s | 76 | 33370.5 | 69195.2 | 88053.6 | unknown |
+
+Every returned span passed boundedness and monotonicity checks; the smoke
+harness checked normalized word text against the ASR transcript. The English
+transcript also matched the independent CC0 reference. The Spanish fixture
+has no independently scored transcript in this experiment. No word-boundary
+accuracy metric is claimed for either language. Negative checks rejected
+unsupported Arabic alignment, AUTO selection and an invalid input fixture.
+The existing native Whisper protocol passed its regression on the same host.
+
+See [qwen-timestamps-evidence.json](qwen-timestamps-evidence.json). Spanish
+words and private transcript are deliberately omitted. All 24 private
+content-addressed Azure objects (23 export files and the provenance receipt;
+1,865,949,207 bytes) were SHA-256 verified after readback. This is a CPU
+feasibility spike, not a speed recommendation: initialization, transcription
+and forced alignment are costly even for the short fixtures. No other
+language or GPU/NPU route is proven, no managed Trackdub adapter or catalog
+entry is enabled, and no public download is authorized by this PR.
