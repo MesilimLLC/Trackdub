@@ -460,11 +460,11 @@ public sealed partial class ModelDownloadOrchestrator(
             cancellationToken.ThrowIfCancellationRequested();
             ModelVerificationResult result = await VerifyAsync(manifestRegistry.Entries[i].ModelId, cancellationToken).ConfigureAwait(false);
             progress?.Report((i + 1) * 100 / Math.Max(total, 1));
-            if (result.PreviousState is ModelCacheState.WorkerManaged)
+            if (result.Skipped)
             {
-                // Native worker owns these assets; the generic verifier cannot attest to them,
-                // so they are omitted from aggregate verification entirely. A targeted verify
-                // still reports them as skipped via the Skipped flag.
+                // The generic verifier cannot attest to intentionally skipped assets, including
+                // OS-managed assets whose cache state is not WorkerManaged. Keep skipped checks
+                // out of the aggregate so they cannot cause a false verification failure.
                 continue;
             }
             results.Add(result);

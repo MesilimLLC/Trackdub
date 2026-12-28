@@ -1121,6 +1121,28 @@ public sealed partial class ModelDownloadOrchestratorTests : IDisposable
         Assert.DoesNotContain(all, row => row.ModelId == "example/managed");
     }
 
+    [Fact]
+    public async Task VerifyAllAsync_OsManagedAsset_ExcludesSkippedEntryFromAggregate()
+    {
+        BundledModelManifestRegistry registry = LoadBundledRegistry();
+        BundledModelManifestEntry osManagedEntry = Assert.Single(registry.Entries, entry => entry.OsManagedAsset);
+        Assert.Equal("apple/speech-analyzer", osManagedEntry.ModelId);
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        using var orchestrator = new ModelDownloadOrchestrator(registry, store, new StubDownloader(), storagePaths);
+
+        ModelVerificationResult targeted = await orchestrator.VerifyAsync(
+            osManagedEntry.ModelId,
+            TestContext.Current.CancellationToken);
+        Assert.True(targeted.Skipped);
+        Assert.False(targeted.HashMatch);
+
+        IReadOnlyList<ModelVerificationResult> all = await orchestrator.VerifyAllAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(all, row => row.ModelId == osManagedEntry.ModelId);
+    }
+
     private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistryWithWorkerManagedAsset()
     {
         TrackdubStoragePaths storagePaths = new(tempRoot);
