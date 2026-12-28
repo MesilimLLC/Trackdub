@@ -8,6 +8,8 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <iterator>
+#include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -56,8 +58,8 @@ static std::vector<float> read_pcm(const fs::path& path) {
         read_exact(in, ch, sizeof(ch));
         const uint32_t n = le(ch + 4, 4);
         const uint64_t start = static_cast<uint64_t>(in.tellg());
-        const uint64_t next = start + n + (n & 1u);
-        if (next > end) throw std::runtime_error("Invalid WAV chunk size");
+        if (start + n > end) throw std::runtime_error("Invalid WAV chunk size");
+        const uint64_t next = start + n + ((n & 1u) && start + n < end ? 1u : 0u);
         if (fourcc(ch) == "fmt ") {
             if (n < 16) throw std::runtime_error("Invalid WAV format");
             unsigned char fmt[16];
@@ -98,7 +100,13 @@ static int run(const std::vector<fs::path>& args) {
         for (const auto& device : devices) {
             if (!first) out << ',';
             first = false;
-            out << "{\"id\":" << json_string(device) << ",\"name\":" << json_string(core.get_property(device,ov::device::full_name)) << '}';
+            std::string name;
+            try {
+                name = core.get_property(device,ov::device::full_name).as<std::string>();
+            } catch (const std::exception&) {
+                name = device;
+            }
+            out << "{\"id\":" << json_string(device) << ",\"name\":" << json_string(name) << '}';
         }
         std::cout << out.str() << "]}\n";
         return 0;
@@ -115,24 +123,9 @@ static int run(const std::vector<fs::path>& args) {
     const double duration = static_cast<double>(audio.size()) / 16000.0;
     const auto initialized = Clock::now();
     ov::genai::WhisperPipeline pipeline(args[2], device);
-    const auto started = Clock::now();
-    bool is_multilingual = true;
-    {
-        std::ifstream config_in(args[2] / "config.json");
-        if (config_in) {
-            std::string content((std::istreambuf_iterator<char>(config_in)), std::istreambuf_iterator<char>());
-            const size_t key_pos = content.find("\"is_multilingual\"");
-            if (key_pos != std::string::npos) {
-                const size_t colon_pos = content.find(':', key_pos);
-                if (colon_pos != std::string::npos) {
-                    const size_t val_pos = content.find_first_not_of(" \t\r\n", colon_pos + 1);
-                    if (val_pos != std::string::npos && content.compare(val_pos, 5, "false") == 0)
-                        is_multilingual = false;
-                }
-            }
-        }
-    }
     ov::genai::WhisperGenerationConfig config(args[2] / "generation_config.json");
+    const bool is_multilingual = config.is_multilingual;
+    const auto started = Clock::now();
     if (is_multilingual) {
         if (language != "auto") config.language = "<|" + language + "|>";
         config.task = "transcribe";
@@ -142,24 +135,29 @@ static int run(const std::vector<fs::path>& args) {
     config.return_timestamps = true;
     auto result = pipeline.generate(audio, config);
     const auto ended = Clock::now();
-    if (result.texts.empty() || result.texts.front().empty() || !result.chunks || result.chunks->empty())
-        throw std::runtime_error("No final transcription");
+    const std::string text = result.texts.empty() ? std::string() : result.texts.front();
+    std::string device_name;
+    try {
+        device_name = core.get_property(device,ov::device::full_name).as<std::string>();
+    } catch (const std::exception&) {
+        device_name = device;
+    }
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << "{\"runtimeVersion\":" << json_string(version.buildNumber)
         << ",\"requestedDevice\":" << json_string(device)
-        << ",\"deviceName\":" << json_string(core.get_property(device,ov::device::full_name))
+        << ",\"deviceName\":" << json_string(device_name)
         << ",\"executionVerificationLevel\":\"SelectedDeviceOnly\",\"language\":" << json_string(result.language)
         << ",\"initMs\":" << std::chrono::duration<double,std::milli>(started-initialized).count()
         << ",\"inferenceMs\":" << std::chrono::duration<double,std::milli>(ended-started).count()
-        << ",\"text\":" << json_string(result.texts.front()) << ",\"segments\":[";
+        << ",\"text\":" << json_string(text) << ",\"segments\":[";
     bool first = true;
-    for (const auto& chunk : *result.chunks) {
-        if (!std::isfinite(chunk.start_ts) || !std::isfinite(chunk.end_ts) || chunk.start_ts < 0 ||
-            chunk.start_ts > duration + .08 || (chunk.end_ts != -1 && chunk.end_ts < chunk.start_ts))
-            throw std::runtime_error("Invalid timestamp");
-        const double start = std::min(duration,static_cast<double>(chunk.start_ts));
-        const double end = chunk.end_ts == -1 ? duration : std::min(duration,static_cast<double>(chunk.end_ts));
+    const size_t chunk_count = result.chunks ? result.chunks->size() : 0;
+    for (size_t i = 0; i < chunk_count; ++i) {
+        const auto& chunk = (*result.chunks)[i];
+        if (!std::isfinite(chunk.start_ts) || !std::isfinite(chunk.end_ts)) continue;
+        const double start = std::clamp(static_cast<double>(chunk.start_ts), 0.0, duration);
+        const double end = chunk.end_ts == -1 ? duration : std::clamp(static_cast<double>(chunk.end_ts), start, duration);
         if (!first) out << ',';
         first = false;
         out << "{\"startSeconds\":" << start << ",\"endSeconds\":" << end << ",\"text\":" << json_string(chunk.text) << '}';
