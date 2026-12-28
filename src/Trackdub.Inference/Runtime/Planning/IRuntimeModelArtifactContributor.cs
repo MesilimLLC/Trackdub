@@ -58,6 +58,14 @@ public sealed class ManifestFileModelArtifactContributor(
         var artifacts = new List<RuntimeModelArtifactDescriptor>(manifestRegistry.Entries.Count);
         foreach (BundledModelManifestEntry entry in manifestRegistry.Entries)
         {
+            // Apple-native entries are OS-managed assets reported by AppleNativeModelArtifactContributor,
+            // not file-backed ONNX artifacts. Keep them in the manifest for governance and Apple planning.
+            if (entry.Capabilities.Any(static capability =>
+                string.Equals(capability, "apple-native", StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
             if (!TryMapTaskToStage(entry.Task, out RuntimeStage stage))
             {
                 continue;

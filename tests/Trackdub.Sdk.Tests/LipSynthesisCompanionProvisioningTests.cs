@@ -63,7 +63,11 @@ public sealed class LipSynthesisCompanionProvisioningTests : IDisposable
         DubbingRunResult result = await RunLipSynthesisAsync(interaction);
 
         Assert.Equal(DubbingRunStatus.PreFlightFailed, result.OverallStatus);
-        Assert.Equal(["Model provisioning was cancelled during pre-flight."], result.PreFlightFailures);
+        string failure = Assert.Single(result.PreFlightFailures!);
+        Assert.StartsWith("Provisioning of ", failure, StringComparison.Ordinal);
+        Assert.EndsWith("was cancelled.", failure, StringComparison.Ordinal);
+        Assert.Contains(LipSynthesisModelRequirements.FaceDetectorManifestAlias, failure, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("failed", failure, StringComparison.OrdinalIgnoreCase);
         Assert.Equal([LipSynthesisModelRequirements.FaceDetectorManifestAlias], interaction.PromptedModelIds);
         Assert.Equal(0, downloader.FaceModelAttempts);
     }

@@ -181,6 +181,8 @@ internal static class DubCommand
               trackdub dub --media ./video.mp4 --target-language es
               trackdub dub --media ./video.mp4 --target-language fr --export-format mkv
               trackdub dub --media ./video.mp4 --target-language de --model asr:whisper-small --model tts:kokoro-onnx
+              trackdub dub --media ./video.mp4 --source-language en --target-language es --model asr:speech-analyzer
+              trackdub dub --media ./video.mp4 --target-language es --model separation:sam-audio-small-onnx
               trackdub dub --media ./video.mp4 --target-language en --voice-clone
               trackdub dub --media ./video.mp4 --target-language en --voice-clone --tts-rubberband-stretch --tts-rubberband-threshold 0.2
               trackdub dub --preset my-preset --input-dir ./videos
