@@ -45,7 +45,9 @@ custom-rules:
       must go through IRuntimePlanner. Flag engines that hardcode provider
       routing, and translation routing that infers behavior from model-name
       strings instead of manifest metadata (engine_family, capabilities,
-      language_coverage).
+      language_coverage). The planner and router implementations under
+      Trackdub.Inference/Runtime/Planning and Runtime/Routing are the allowed
+      location for this logic and are exempt.
     blocking: true
     file-patterns:
       [
@@ -74,7 +76,9 @@ custom-rules:
 
   - id: model-manifest-and-license
     rule: >-
-      Any new or changed model usage must update
+      Applies only when a change introduces or alters a model id, asset, or
+      download source; refactors, bug fixes, and test-only changes need no
+      manifest update. Such a change must update
       src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json
       with license and commercial-safe handling in the same PR. Unknown or
       unverified license is unsafe. Models with requires_attribution true need a
@@ -152,8 +156,9 @@ custom-rules:
     file-patterns: ["Dockerfile*"]
   - id: dockerfile-ci-build-job
     rule: >-
-      Each documented image build path (a new or renamed Dockerfile) needs a
-      build-only job in this CI workflow so docker build regressions are caught.
+      Applies to Dockerfiles only, not *.dockerignore files. Each documented
+      image build path (a new or renamed Dockerfile) needs a build-only job in
+      .github/workflows/ci.yml so docker build regressions are caught.
     file-patterns: ["Dockerfile*", ".github/workflows/ci.yml"]
 
   - id: tests-match-change
