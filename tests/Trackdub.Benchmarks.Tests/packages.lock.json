@@ -586,6 +586,7 @@
           "Trackdub.Inference": "[1.0.0, )",
           "Trackdub.Inference.Apple": "[1.0.0, )",
           "Trackdub.Inference.Onnx": "[1.0.0, )",
+          "Trackdub.Inference.OpenVino": "[1.0.0, )",
           "Trackdub.Infrastructure": "[1.0.0, )"
         }
       },
@@ -602,6 +603,7 @@
           "Trackdub.Inference": "[1.0.0, )",
           "Trackdub.Inference.Apple": "[1.0.0, )",
           "Trackdub.Inference.Onnx": "[1.0.0, )",
+          "Trackdub.Inference.OpenVino": "[1.0.0, )",
           "Trackdub.Infrastructure": "[1.0.0, )",
           "Trackdub.Licensing": "[1.0.0, )",
           "Trackdub.Media": "[1.0.0, )",
@@ -643,6 +645,14 @@
           "Microsoft.ML.OnnxRuntimeGenAI.Cuda": "[0.20.0, )",
           "Microsoft.ML.Tokenizers": "[3.0.0-preview.26561.3, )",
           "System.Numerics.Tensors": "[11.0.1, )",
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
+        }
+      },
+      "trackdub.inference.openvino": {
+        "type": "Project",
+        "dependencies": {
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )",
           "Trackdub.Inference": "[1.0.0, )"
@@ -1515,6 +1525,7 @@
           "Trackdub.Inference": "[1.0.0, )",
           "Trackdub.Inference.Apple": "[1.0.0, )",
           "Trackdub.Inference.Onnx": "[1.0.0, )",
+          "Trackdub.Inference.OpenVino": "[1.0.0, )",
           "Trackdub.Infrastructure": "[1.0.0, )"
         }
       },
@@ -1529,6 +1540,7 @@
           "Trackdub.Inference": "[1.0.0, )",
           "Trackdub.Inference.Apple": "[1.0.0, )",
           "Trackdub.Inference.Onnx": "[1.0.0, )",
+          "Trackdub.Inference.OpenVino": "[1.0.0, )",
           "Trackdub.Infrastructure": "[1.0.0, )",
           "Trackdub.Licensing": "[1.0.0, )",
           "Trackdub.Media": "[1.0.0, )",
@@ -1567,6 +1579,14 @@
           "Microsoft.ML.Tokenizers": "[3.0.0-preview.26561.3, )",
           "Microsoft.Windows.AI.MachineLearning": "[2.6.93, )",
           "System.Numerics.Tensors": "[11.0.1, )",
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
+        }
+      },
+      "trackdub.inference.openvino": {
+        "type": "Project",
+        "dependencies": {
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )",
           "Trackdub.Inference": "[1.0.0, )"

@@ -12,6 +12,7 @@ using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Apple;
+using Trackdub.Inference.OpenVino;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -58,7 +59,7 @@ public sealed record PortableAsrBenchmarkOptions
 
     public const string Usage =
         "asr-bench <fixture.wav> --output <report.json|dir> --model <alias> " +
-        "[--variant <alias>] [--provider <cpu|cuda|directml|...>] [--backend <onnx|apple-native>] " +
+        "[--variant <alias>] [--provider <cpu|cuda|directml|...>] [--backend <onnx|apple-native|openvino-native>] " +
         "[--acceleration <automatic|cpu|gpu|ane>] [--max-cache-gb <n>] " +
         "[--evidence-class <HostedPackaging|HardwareQualification>] [--host-eligibility <Eligible|DeviceNotEligible|Unverified>] " +
         "[--profile smoke|quick|full] [--warm-runs <n>] " +
@@ -402,6 +403,11 @@ public sealed partial class PortableAsrBenchmarkRunner
                 fixtureSha,
                 wavMeta,
                 runToken).ConfigureAwait(false);
+        }
+
+        if (string.Equals(options.BackendId, OpenVinoRuntimePlanContributor.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            return await RunOpenVinoAsync(reportId, reportPath, options, fixtureSha, wavMeta, runToken).ConfigureAwait(false);
         }
 
         if (!BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? manifestError) ||
@@ -1199,6 +1205,7 @@ public sealed partial class PortableAsrBenchmarkRunner
                 OnnxRuntimeVersion = null,
                 OnnxRuntimeGenAiVersion = null,
                 Devices = [],
+                BackendId = options.BackendId,
                 RequestedProvider = options.Provider,
                 ActualProvider = null,
                 BootstrapDetail = null,

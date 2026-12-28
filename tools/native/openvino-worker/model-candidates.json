@@ -1,0 +1,1883 @@
+{
+  "schemaVersion": 1,
+  "backendId": "openvino-native",
+  "description": "Developer candidate inventory only. Not the bundled production manifest or proof of device compatibility.",
+  "models": [
+    {
+      "modelId": "OpenVINO/whisper-base-int8-ov",
+      "revision": "0606293f0511136ada21755a265492f623a934b8",
+      "upstreamLicense": "apache-2.0",
+      "stage": "asr",
+      "pipeline": "WhisperPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/whisper-base-int8-ov/tree/0606293f0511136ada21755a265492f623a934b8",
+      "totalBytes": 84712283.0,
+      "requiredFiles": [
+        "added_tokens.json",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "normalizer.json",
+        "openvino_config.json",
+        "openvino_decoder_model.bin",
+        "openvino_decoder_model.xml",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_encoder_model.bin",
+        "openvino_encoder_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "preprocessor_config.json",
+        "README.md",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "vocab.json"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 34604,
+          "sha256": "9715fd2243b6f06a5858b5e32950d2853f73dd5bc201aafcf76f5082a2d8acd1"
+        },
+        {
+          "path": "config.json",
+          "bytes": 1320,
+          "sha256": "7580357cd33e60d3c453b90b6ab4d78606cbc5de32cc2da8df873468dcfac237"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 3802,
+          "sha256": "a24ccb25a8638fb23d3acfa0b234982497dd30bb3c577d145619525629f38e97"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 493869,
+          "sha256": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6"
+        },
+        {
+          "path": "normalizer.json",
+          "bytes": 52666,
+          "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd"
+        },
+        {
+          "path": "openvino_config.json",
+          "bytes": 443,
+          "sha256": "62a8f3b61e52493b7b60ca1b2f42bd1aa34e2c95df4230945507d45537cafd5e"
+        },
+        {
+          "path": "openvino_decoder_model.bin",
+          "bytes": 52439987,
+          "sha256": "1e373d629c4a1a5c7a1964188f77c2b52b0bb488f27015fd9dc35bcb1e7eef42",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "1e373d629c4a1a5c7a1964188f77c2b52b0bb488f27015fd9dc35bcb1e7eef42"
+        },
+        {
+          "path": "openvino_decoder_model.xml",
+          "bytes": 564428,
+          "sha256": "901c8584bd9c7721b879d617d2941fb9c318150cfec5d04056bc8faaa9745285"
+        },
+        {
+          "path": "openvino_detokenizer.bin",
+          "bytes": 736181,
+          "sha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0"
+        },
+        {
+          "path": "openvino_detokenizer.xml",
+          "bytes": 9699,
+          "sha256": "2ef46e0d325a858753784b4f96172bd0e627cd9ff1fd0c9db5ac8bc1785b8c7f"
+        },
+        {
+          "path": "openvino_encoder_model.bin",
+          "bytes": 23097456,
+          "sha256": "a0aa4518850411dfadc7799b426d7c08e966a85367be96588432fbadf40789d8",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "a0aa4518850411dfadc7799b426d7c08e966a85367be96588432fbadf40789d8"
+        },
+        {
+          "path": "openvino_encoder_model.xml",
+          "bytes": 295834,
+          "sha256": "79dc09241718475ca14277bb16766cfb688b279f412cae8972b1c1857863ae3a"
+        },
+        {
+          "path": "openvino_tokenizer.bin",
+          "bytes": 1898933,
+          "sha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda"
+        },
+        {
+          "path": "openvino_tokenizer.xml",
+          "bytes": 27011,
+          "sha256": "3e4ddd6e2031c307d5db367630298ae77d6f9f5675b689cb536e0da617a0e38d"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 356,
+          "sha256": "994838f1fa6462c8b9b3c90edada831f11f3dd8b4664634e18f4694d005c9dbf"
+        },
+        {
+          "path": "README.md",
+          "bytes": 4743,
+          "sha256": "7b207bb69911235a5265c99f009748587c793b26203bfbb27102f3a1b1bbfae8"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 2194,
+          "sha256": "e67ae3a0aaa99abcd9f187138e12db1f65c16a14761c50ef10eef2c174a7a691"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 282713,
+          "sha256": "21a4fc0483c14b87f4e0bbc177a9a357479bfa7c95aaf21ad53d71e9c5afafb9"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 3930494,
+          "sha256": "7b469ff15eb7816315aa45eec391f5943d639b9d73d110f5c003df5192fd54e3"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 835550,
+          "sha256": "8f680bba319e01a653d2e8a5dbc17a9157179e0576e6ce74ce0c06356c6e24f9"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "openai/whisper-base",
+        "observedRevision": "e37978b90ca9030d5170a5c07aadb050351a65bb",
+        "license": "apache-2.0",
+        "url": "https://huggingface.co/openai/whisper-base/tree/e37978b90ca9030d5170a5c07aadb050351a65bb"
+      }
+    },
+    {
+      "modelId": "OpenVINO/whisper-small-fp16-ov",
+      "revision": "2410d022171ca8a97343182f88eec8807a324db9",
+      "upstreamLicense": "apache-2.0",
+      "stage": "asr",
+      "pipeline": "WhisperPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/whisper-small-fp16-ov/tree/2410d022171ca8a97343182f88eec8807a324db9",
+      "totalBytes": 493212725.0,
+      "requiredFiles": [
+        "added_tokens.json",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "normalizer.json",
+        "openvino_decoder_model.bin",
+        "openvino_decoder_model.xml",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_encoder_model.bin",
+        "openvino_encoder_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "preprocessor_config.json",
+        "README.md",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "vocab.json"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 34604,
+          "sha256": "9715fd2243b6f06a5858b5e32950d2853f73dd5bc201aafcf76f5082a2d8acd1"
+        },
+        {
+          "path": "config.json",
+          "bytes": 1325,
+          "sha256": "2d1cf9f56daeb3c1afabb7fbd9df05e9d9e00d4aca728be033097cd9ab8ebf1f"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 3841,
+          "sha256": "bf619a40ae65e028b089124d04b294b0e8aabfbc0f9f8c5b93b584652d15ec5e"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 493869,
+          "sha256": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6"
+        },
+        {
+          "path": "normalizer.json",
+          "bytes": 52666,
+          "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd"
+        },
+        {
+          "path": "openvino_decoder_model.bin",
+          "bytes": 307161756,
+          "sha256": "31ce50290e94bf7d59e9011514cc62fc8d24621026a1aba9982c02a8ba217e29",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "31ce50290e94bf7d59e9011514cc62fc8d24621026a1aba9982c02a8ba217e29"
+        },
+        {
+          "path": "openvino_decoder_model.xml",
+          "bytes": 960207,
+          "sha256": "703dd97dbb9a175990b0498099c2fa15a686f2442d66057266006f8e5fd02c27"
+        },
+        {
+          "path": "openvino_detokenizer.bin",
+          "bytes": 736181,
+          "sha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0"
+        },
+        {
+          "path": "openvino_detokenizer.xml",
+          "bytes": 9699,
+          "sha256": "abce72395c3a9d54fba270bae4464e79b13721b051158b04010c0dc187764484"
+        },
+        {
+          "path": "openvino_encoder_model.bin",
+          "bytes": 176308330,
+          "sha256": "771c2f08bc68f51d19d0c1e5ce13111ed9828a7e475df98eddb4043dd756f3f2",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "771c2f08bc68f51d19d0c1e5ce13111ed9828a7e475df98eddb4043dd756f3f2"
+        },
+        {
+          "path": "openvino_encoder_model.xml",
+          "bytes": 469182,
+          "sha256": "6be017fe6d700dbcac71dbc888068afa9dcfaf0aaac17382314f96d87f965a02"
+        },
+        {
+          "path": "openvino_tokenizer.bin",
+          "bytes": 1898933,
+          "sha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda"
+        },
+        {
+          "path": "openvino_tokenizer.xml",
+          "bytes": 27011,
+          "sha256": "7bc0e5c42c380282f065b53d6597860df3ac51c5becc145d48bcef9b6dd4238b"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 356,
+          "sha256": "994838f1fa6462c8b9b3c90edada831f11f3dd8b4664634e18f4694d005c9dbf"
+        },
+        {
+          "path": "README.md",
+          "bytes": 3814,
+          "sha256": "46d5185c7dd50f55efa3c47fd20d063aafdcea520088e5de755820f312eba943"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 2194,
+          "sha256": "e67ae3a0aaa99abcd9f187138e12db1f65c16a14761c50ef10eef2c174a7a691"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 282713,
+          "sha256": "21a4fc0483c14b87f4e0bbc177a9a357479bfa7c95aaf21ad53d71e9c5afafb9"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 3930494,
+          "sha256": "7b469ff15eb7816315aa45eec391f5943d639b9d73d110f5c003df5192fd54e3"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 835550,
+          "sha256": "8f680bba319e01a653d2e8a5dbc17a9157179e0576e6ce74ce0c06356c6e24f9"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "openai/whisper-small",
+        "observedRevision": "973afd24965f72e36ca33b3055d56a652f456b4d",
+        "license": "apache-2.0",
+        "url": "https://huggingface.co/openai/whisper-small/tree/973afd24965f72e36ca33b3055d56a652f456b4d"
+      }
+    },
+    {
+      "modelId": "OpenVINO/whisper-small-int8-ov",
+      "revision": "5b831719e093f86e1970be663e524fe001489f9b",
+      "upstreamLicense": "apache-2.0",
+      "stage": "asr",
+      "pipeline": "WhisperPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/whisper-small-int8-ov/tree/5b831719e093f86e1970be663e524fe001489f9b",
+      "totalBytes": 256760297.0,
+      "requiredFiles": [
+        "added_tokens.json",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "normalizer.json",
+        "openvino_config.json",
+        "openvino_decoder_model.bin",
+        "openvino_decoder_model.xml",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_encoder_model.bin",
+        "openvino_encoder_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "preprocessor_config.json",
+        "README.md",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "vocab.json"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 34604,
+          "sha256": "9715fd2243b6f06a5858b5e32950d2853f73dd5bc201aafcf76f5082a2d8acd1"
+        },
+        {
+          "path": "config.json",
+          "bytes": 1325,
+          "sha256": "2d1cf9f56daeb3c1afabb7fbd9df05e9d9e00d4aca728be033097cd9ab8ebf1f"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 3841,
+          "sha256": "bf619a40ae65e028b089124d04b294b0e8aabfbc0f9f8c5b93b584652d15ec5e"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 493869,
+          "sha256": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6"
+        },
+        {
+          "path": "normalizer.json",
+          "bytes": 52666,
+          "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd"
+        },
+        {
+          "path": "openvino_config.json",
+          "bytes": 445,
+          "sha256": "dce6b43e54dab3eb21d6995fd113dc49f337fd2e650e3c63ed849bcf7bfbd54d"
+        },
+        {
+          "path": "openvino_decoder_model.bin",
+          "bytes": 154571955,
+          "sha256": "836642928d3354f0f239a45a4166bdd42647cc0e085b7e9d85b303d050e55a3b",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "836642928d3354f0f239a45a4166bdd42647cc0e085b7e9d85b303d050e55a3b"
+        },
+        {
+          "path": "openvino_decoder_model.xml",
+          "bytes": 1092851,
+          "sha256": "d44d10b6ff3ce686f1d24cc932c3a178dde693fc1a4107474ce79aaafe6d33bd"
+        },
+        {
+          "path": "openvino_detokenizer.bin",
+          "bytes": 736181,
+          "sha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0"
+        },
+        {
+          "path": "openvino_detokenizer.xml",
+          "bytes": 9699,
+          "sha256": "2a3166e38653bb5531a44bab187ffabefdb49f70069ab3d7a05f2b7dd816dfa0"
+        },
+        {
+          "path": "openvino_encoder_model.bin",
+          "bytes": 92204656,
+          "sha256": "cb4ce5067a24d0edf1f29ce4ed7162958be9c5efa7f4cc357b23aaac224d736e",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "cb4ce5067a24d0edf1f29ce4ed7162958be9c5efa7f4cc357b23aaac224d736e"
+        },
+        {
+          "path": "openvino_encoder_model.xml",
+          "bytes": 574964,
+          "sha256": "778225a033690a0661cfdfd79352c569e34943754ef394234df8ffb507049430"
+        },
+        {
+          "path": "openvino_tokenizer.bin",
+          "bytes": 1898933,
+          "sha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda"
+        },
+        {
+          "path": "openvino_tokenizer.xml",
+          "bytes": 27011,
+          "sha256": "9b362d31bae5855e5c4f5e2e1a2196337264b84f546161333027e34ed92a44dd"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 356,
+          "sha256": "994838f1fa6462c8b9b3c90edada831f11f3dd8b4664634e18f4694d005c9dbf"
+        },
+        {
+          "path": "README.md",
+          "bytes": 5990,
+          "sha256": "b8e784e9f4a3df1f9ca28b0d8769e2f89d0e1441437f41a4ceb6134db2f68ad7"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 2194,
+          "sha256": "e67ae3a0aaa99abcd9f187138e12db1f65c16a14761c50ef10eef2c174a7a691"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 282713,
+          "sha256": "21a4fc0483c14b87f4e0bbc177a9a357479bfa7c95aaf21ad53d71e9c5afafb9"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 3930494,
+          "sha256": "7b469ff15eb7816315aa45eec391f5943d639b9d73d110f5c003df5192fd54e3"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 835550,
+          "sha256": "8f680bba319e01a653d2e8a5dbc17a9157179e0576e6ce74ce0c06356c6e24f9"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "openai/whisper-small",
+        "observedRevision": "973afd24965f72e36ca33b3055d56a652f456b4d",
+        "license": "apache-2.0",
+        "url": "https://huggingface.co/openai/whisper-small/tree/973afd24965f72e36ca33b3055d56a652f456b4d"
+      }
+    },
+    {
+      "modelId": "OpenVINO/whisper-medium-fp16-ov",
+      "revision": "eddc8397f55af66a5c4e411893e1b21caf187f0b",
+      "upstreamLicense": "apache-2.0",
+      "stage": "asr",
+      "pipeline": "WhisperPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/whisper-medium-fp16-ov/tree/eddc8397f55af66a5c4e411893e1b21caf187f0b",
+      "totalBytes": 1538857213.0,
+      "requiredFiles": [
+        "added_tokens.json",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "normalizer.json",
+        "openvino_decoder_model.bin",
+        "openvino_decoder_model.xml",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_encoder_model.bin",
+        "openvino_encoder_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "preprocessor_config.json",
+        "README.md",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "vocab.json"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 34604,
+          "sha256": "9715fd2243b6f06a5858b5e32950d2853f73dd5bc201aafcf76f5082a2d8acd1"
+        },
+        {
+          "path": "config.json",
+          "bytes": 1326,
+          "sha256": "468a4c8675c49b8ab27717fe02223b6ae2565dc2b6411d017e7e04aec8497dec"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 3750,
+          "sha256": "d5dd0ffb1125f44ecae80a93f04c06c8127c2a2aff4ea2feec171d2fda919612"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 493869,
+          "sha256": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6"
+        },
+        {
+          "path": "normalizer.json",
+          "bytes": 52666,
+          "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd"
+        },
+        {
+          "path": "openvino_decoder_model.bin",
+          "bytes": 913283228,
+          "sha256": "d89a0b3d8a77cb4b619a3555db9fdee5bf82b2254ff0a50ae8dc9edc1d0aec25",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "d89a0b3d8a77cb4b619a3555db9fdee5bf82b2254ff0a50ae8dc9edc1d0aec25"
+        },
+        {
+          "path": "openvino_decoder_model.xml",
+          "bytes": 1893862,
+          "sha256": "8fb57e209b791338b46e3f5b63e572ab216c7e10ad3141071d984b3ce470ab8f"
+        },
+        {
+          "path": "openvino_detokenizer.bin",
+          "bytes": 736181,
+          "sha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0"
+        },
+        {
+          "path": "openvino_detokenizer.xml",
+          "bytes": 9699,
+          "sha256": "3789bfaca5c267e67967bd7429b370f0ee9c65c03395aa091b0b59fc14f475ba"
+        },
+        {
+          "path": "openvino_encoder_model.bin",
+          "bytes": 614432874,
+          "sha256": "8784a18663a2794dfe89624e6f775de29fe24546acffc4da4fd8bb2b0173cf33",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "8784a18663a2794dfe89624e6f775de29fe24546acffc4da4fd8bb2b0173cf33"
+        },
+        {
+          "path": "openvino_encoder_model.xml",
+          "bytes": 931771,
+          "sha256": "9a539021be2a7e39aa7a0a0fb58f74356200220bc0d78580ed0d7eaf8c85ffc8"
+        },
+        {
+          "path": "openvino_tokenizer.bin",
+          "bytes": 1898933,
+          "sha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda"
+        },
+        {
+          "path": "openvino_tokenizer.xml",
+          "bytes": 27011,
+          "sha256": "fe367cf66aa051a81dffa6e0b2865a201a5e603df6c527f14457b99a30981459"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 356,
+          "sha256": "994838f1fa6462c8b9b3c90edada831f11f3dd8b4664634e18f4694d005c9dbf"
+        },
+        {
+          "path": "README.md",
+          "bytes": 6132,
+          "sha256": "a43ad6c4cc7d45ebad8b560db0f4aaed28c00f1e4fe20b3527560222557dca52"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 2194,
+          "sha256": "e67ae3a0aaa99abcd9f187138e12db1f65c16a14761c50ef10eef2c174a7a691"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 282713,
+          "sha256": "21a4fc0483c14b87f4e0bbc177a9a357479bfa7c95aaf21ad53d71e9c5afafb9"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 3930494,
+          "sha256": "7b469ff15eb7816315aa45eec391f5943d639b9d73d110f5c003df5192fd54e3"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 835550,
+          "sha256": "8f680bba319e01a653d2e8a5dbc17a9157179e0576e6ce74ce0c06356c6e24f9"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "openai/whisper-medium",
+        "observedRevision": "abdf7c39ab9d0397620ccaea8974cc764cd0953e",
+        "license": "apache-2.0",
+        "url": "https://huggingface.co/openai/whisper-medium/tree/abdf7c39ab9d0397620ccaea8974cc764cd0953e"
+      }
+    },
+    {
+      "modelId": "OpenVINO/whisper-medium-int8-ov",
+      "revision": "8d43cce846729381f56bd45a1c70925cee2222ff",
+      "upstreamLicense": "apache-2.0",
+      "stage": "asr",
+      "pipeline": "WhisperPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/whisper-medium-int8-ov/tree/8d43cce846729381f56bd45a1c70925cee2222ff",
+      "totalBytes": 784025543.0,
+      "requiredFiles": [
+        "added_tokens.json",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "normalizer.json",
+        "openvino_config.json",
+        "openvino_decoder_model.bin",
+        "openvino_decoder_model.xml",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_encoder_model.bin",
+        "openvino_encoder_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "preprocessor_config.json",
+        "README.md",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "vocab.json"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 34604,
+          "sha256": "9715fd2243b6f06a5858b5e32950d2853f73dd5bc201aafcf76f5082a2d8acd1"
+        },
+        {
+          "path": "config.json",
+          "bytes": 1326,
+          "sha256": "468a4c8675c49b8ab27717fe02223b6ae2565dc2b6411d017e7e04aec8497dec"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 3750,
+          "sha256": "d5dd0ffb1125f44ecae80a93f04c06c8127c2a2aff4ea2feec171d2fda919612"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 493869,
+          "sha256": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6"
+        },
+        {
+          "path": "normalizer.json",
+          "bytes": 52666,
+          "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd"
+        },
+        {
+          "path": "openvino_config.json",
+          "bytes": 447,
+          "sha256": "fab0fd49ebf95e151c28007a44c0ca1dad31576e02b2e054e1c5767994bae19f"
+        },
+        {
+          "path": "openvino_decoder_model.bin",
+          "bytes": 459016627,
+          "sha256": "4ff8ba47640c78e30fdfd6b1c91f69ead9f67047877ee38baf83349927b429eb",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "4ff8ba47640c78e30fdfd6b1c91f69ead9f67047877ee38baf83349927b429eb"
+        },
+        {
+          "path": "openvino_decoder_model.xml",
+          "bytes": 2160825,
+          "sha256": "ddc857598959ed2b6f290172da1478cfa29249f1b5b8080ed91e8048e266f7fa"
+        },
+        {
+          "path": "openvino_detokenizer.bin",
+          "bytes": 736181,
+          "sha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "2542d1fe6c4c5d838e7b7c61b24996b94ae0cb54e64ff6dbaab2b9dd5ddd7ca0"
+        },
+        {
+          "path": "openvino_detokenizer.xml",
+          "bytes": 9699,
+          "sha256": "9adb820ef4576d3c317bf897afa04255f1fe1f87f63650e60143894e6ff6f2ba"
+        },
+        {
+          "path": "openvino_encoder_model.bin",
+          "bytes": 313391216,
+          "sha256": "e74ff119334068b54a6da0b039d9f8a7a8caa5a2b0a5e940f11eb4a20b2251e1",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "e74ff119334068b54a6da0b039d9f8a7a8caa5a2b0a5e940f11eb4a20b2251e1"
+        },
+        {
+          "path": "openvino_encoder_model.xml",
+          "bytes": 1142319,
+          "sha256": "fbd9387fee6a1da4ebb779227aeb77f4520370f388c0af8e215f0ad1a7cb2a44"
+        },
+        {
+          "path": "openvino_tokenizer.bin",
+          "bytes": 1898933,
+          "sha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "846f3c65f7a71f120fce7aaaf41b342f0767eb13e3c4e7c2a54f1d49b5c38fda"
+        },
+        {
+          "path": "openvino_tokenizer.xml",
+          "bytes": 27011,
+          "sha256": "f15e4c9573899623a9dee76f43ec204901d7bb2721f1e21531b3e82c63fc6362"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 356,
+          "sha256": "994838f1fa6462c8b9b3c90edada831f11f3dd8b4664634e18f4694d005c9dbf"
+        },
+        {
+          "path": "README.md",
+          "bytes": 4763,
+          "sha256": "ccbd41012f7cf1e9200227104bdd09511e7370802db2bd2801f74ad821e94ddc"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 2194,
+          "sha256": "e67ae3a0aaa99abcd9f187138e12db1f65c16a14761c50ef10eef2c174a7a691"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 282713,
+          "sha256": "21a4fc0483c14b87f4e0bbc177a9a357479bfa7c95aaf21ad53d71e9c5afafb9"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 3930494,
+          "sha256": "7b469ff15eb7816315aa45eec391f5943d639b9d73d110f5c003df5192fd54e3"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 835550,
+          "sha256": "8f680bba319e01a653d2e8a5dbc17a9157179e0576e6ce74ce0c06356c6e24f9"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "openai/whisper-medium",
+        "observedRevision": "abdf7c39ab9d0397620ccaea8974cc764cd0953e",
+        "license": "apache-2.0",
+        "url": "https://huggingface.co/openai/whisper-medium/tree/abdf7c39ab9d0397620ccaea8974cc764cd0953e"
+      }
+    },
+    {
+      "modelId": "OpenVINO/whisper-large-v3-turbo-int4-ov",
+      "revision": "ae50b4d9a9dbaf16f2df59c23f3984e42f864dfc",
+      "upstreamLicense": "mit",
+      "stage": "asr",
+      "pipeline": "WhisperPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/whisper-large-v3-turbo-int4-ov/tree/ae50b4d9a9dbaf16f2df59c23f3984e42f864dfc",
+      "totalBytes": 477519483.0,
+      "requiredFiles": [
+        "added_tokens.json",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "normalizer.json",
+        "openvino_config.json",
+        "openvino_decoder_model.bin",
+        "openvino_decoder_model.xml",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_encoder_model.bin",
+        "openvino_encoder_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "preprocessor_config.json",
+        "README.md",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "vocab.json"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 34648,
+          "sha256": "3c51f66c4c21f9e126970078f11ae77a78c74aee8df606ee9daba86e467108e0"
+        },
+        {
+          "path": "config.json",
+          "bytes": 1192,
+          "sha256": "bfd92c097547ab12cb42abae8008be5a59a91fdc5ab39acce24489eb8a3e8a86"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 3767,
+          "sha256": "4617fcca458af3b91a103143aaac919c1ab6680b552d7abd10811b7248bd77b4"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 493869,
+          "sha256": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6"
+        },
+        {
+          "path": "normalizer.json",
+          "bytes": 52666,
+          "sha256": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd"
+        },
+        {
+          "path": "openvino_config.json",
+          "bytes": 622,
+          "sha256": "9da38e88cec069ad54699d627f1c59d36c36a3dfb54b5e1bb5cfdf5832efaf03"
+        },
+        {
+          "path": "openvino_decoder_model.bin",
+          "bytes": 121954278,
+          "sha256": "70a34bd26aa8b802535420239d61b8d6cc0876ef777046d395c788435bc5572e",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "70a34bd26aa8b802535420239d61b8d6cc0876ef777046d395c788435bc5572e"
+        },
+        {
+          "path": "openvino_decoder_model.xml",
+          "bytes": 433734,
+          "sha256": "8306639b2f235c3a2b9a8a7821c21fbdd096e0b1c107868b1dd29e57f2e2588c"
+        },
+        {
+          "path": "openvino_detokenizer.bin",
+          "bytes": 736198,
+          "sha256": "f2b3c47825a1089525ff65c0c8e49271e1dee69a401a04fc827ac2de5b7766e4",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "f2b3c47825a1089525ff65c0c8e49271e1dee69a401a04fc827ac2de5b7766e4"
+        },
+        {
+          "path": "openvino_detokenizer.xml",
+          "bytes": 9779,
+          "sha256": "6e106a14f14b0771b46b7948a99b1d819ff93b2455b7da8f47761ab9dba9dc56"
+        },
+        {
+          "path": "openvino_encoder_model.bin",
+          "bytes": 345094560,
+          "sha256": "86edfce9765b229a6a47b0036ef2eb96ff898675d424c51fc2b165e088d3bbc4",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "86edfce9765b229a6a47b0036ef2eb96ff898675d424c51fc2b165e088d3bbc4"
+        },
+        {
+          "path": "openvino_encoder_model.xml",
+          "bytes": 1721370,
+          "sha256": "ac2adae65fcc6f6ea958e3a180570e7eca3a453f448387cc703080db6ab88880"
+        },
+        {
+          "path": "openvino_tokenizer.bin",
+          "bytes": 1898973,
+          "sha256": "adfa3d9a2920d0f314121270a960ab331ec0f05838544bb8ecaaa422282a6fd4",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "adfa3d9a2920d0f314121270a960ab331ec0f05838544bb8ecaaa422282a6fd4"
+        },
+        {
+          "path": "openvino_tokenizer.xml",
+          "bytes": 27091,
+          "sha256": "cba304e7bad54773b9d2cbccfbc8501117ecf2e3c0f4f5331742a0a3c9feed93"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 357,
+          "sha256": "654cf18d3e163b948ceaf9766da56ce0b52de265d58673cf61c9376f126bd499"
+        },
+        {
+          "path": "README.md",
+          "bytes": 5147,
+          "sha256": "d7299ea117966c66b81e0ed49e84b3f2985411acb1527758a43c5911dd7e8132"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 2186,
+          "sha256": "baea4ea09372eb4fca86b4e4346139fd73cb807d5087e9de0948e971739c3e74"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 282873,
+          "sha256": "3c75940dfce3a294fca7041a5faff011677f1b68fa85e47511bb8cf6dccaded6"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 3930645,
+          "sha256": "5c1bf30c9e716e1477bedef846b01be0013daecb89e9e3ef7ab89b23c178df1b"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 835528,
+          "sha256": "6788c80b082e9b0d1393147d3a3e62ba19285ac0c82ace8e5ef00f37ead58971"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "openai/whisper-large-v3-turbo",
+        "observedRevision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+        "license": "mit",
+        "url": "https://huggingface.co/openai/whisper-large-v3-turbo/tree/41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
+      }
+    },
+    {
+      "modelId": "OpenVINO/Qwen3-ASR-0.6B-int8-ov",
+      "revision": "680bef9238f7840b5fab2300d1168d8bc0832812",
+      "upstreamLicense": "apache-2.0",
+      "stage": "asr",
+      "pipeline": "ASRPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/Qwen3-ASR-0.6B-int8-ov/tree/680bef9238f7840b5fab2300d1168d8bc0832812",
+      "totalBytes": 973865888.0,
+      "requiredFiles": [
+        "added_tokens.json",
+        "chat_template.jinja",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "openvino_audio_encoder_model.bin",
+        "openvino_audio_encoder_model.xml",
+        "openvino_config.json",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_language_model.bin",
+        "openvino_language_model.xml",
+        "openvino_text_embeddings_model.bin",
+        "openvino_text_embeddings_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "preprocessor_config.json",
+        "README.md",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "vocab.json"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 1566,
+          "sha256": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a"
+        },
+        {
+          "path": "chat_template.jinja",
+          "bytes": 1099,
+          "sha256": "a103579066642f0e035873f12de6046a1bbc909a7a2833732fda9fd6bc7c528d"
+        },
+        {
+          "path": "config.json",
+          "bytes": 5818,
+          "sha256": "0ae9e1df4afb969a8861326ae111a59061cad420071850d0d51c42c55c1bfa4a"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 166,
+          "sha256": "6c08a40147f01064958907e6d37bfa6cbd10676632f28f2f078e7954db1914df"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671853,
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "path": "openvino_audio_encoder_model.bin",
+          "bytes": 192551008,
+          "sha256": "fe551597867ee5cd578375df8b63e4866cabd4f18a731522dcd5ef7cda306d62",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "fe551597867ee5cd578375df8b63e4866cabd4f18a731522dcd5ef7cda306d62"
+        },
+        {
+          "path": "openvino_audio_encoder_model.xml",
+          "bytes": 994014,
+          "sha256": "806d6c248aecaacc827d9a0bcf80b5a4938a34eb35d165e4325d7cc08564b25c"
+        },
+        {
+          "path": "openvino_config.json",
+          "bytes": 470,
+          "sha256": "f3b75f80fdaeddfc1a05c966bc2838356d9a8237f65b4065401cec30227c808f"
+        },
+        {
+          "path": "openvino_detokenizer.bin",
+          "bytes": 2190496,
+          "sha256": "5d61185747c1da506c668eb78d79b2a4f3431b38a62c4ba53a5817cb7357bdb8",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "5d61185747c1da506c668eb78d79b2a4f3431b38a62c4ba53a5817cb7357bdb8"
+        },
+        {
+          "path": "openvino_detokenizer.xml",
+          "bytes": 6876,
+          "sha256": "5514e7192fd9874f53c3e81e45ee36843d3d0d067c07300b8b58a71434ce86d2"
+        },
+        {
+          "path": "openvino_language_model.bin",
+          "bytes": 597735096,
+          "sha256": "3857785cefc0968c061c2cd0a20af8998b273134afd01105da5f61895266f61a",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "3857785cefc0968c061c2cd0a20af8998b273134afd01105da5f61895266f61a"
+        },
+        {
+          "path": "openvino_language_model.xml",
+          "bytes": 2819021,
+          "sha256": "7d8cffa277e7044b09e55bd72693bdcf9b328f167c8e6bd2e3a3ca08484181e9"
+        },
+        {
+          "path": "openvino_text_embeddings_model.bin",
+          "bytes": 156038276,
+          "sha256": "755b58100ab84125409842320826a9e937870c186c104fcdc0ad1b4cff928b4b",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "755b58100ab84125409842320826a9e937870c186c104fcdc0ad1b4cff928b4b"
+        },
+        {
+          "path": "openvino_text_embeddings_model.xml",
+          "bytes": 7278,
+          "sha256": "268e2cccc3192ebafa5771194c35b6c8a0a8126fffc351ad5488f938797c8657"
+        },
+        {
+          "path": "openvino_tokenizer.bin",
+          "bytes": 5590756,
+          "sha256": "5936405b99cd945152177ef598e1dd9c0220ec25b832c9da15cb771643249be3",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "5936405b99cd945152177ef598e1dd9c0220ec25b832c9da15cb771643249be3"
+        },
+        {
+          "path": "openvino_tokenizer.xml",
+          "bytes": 26768,
+          "sha256": "8736b3192743c9a1b3faa78da62670ec06a38c97c0aceee666f0b89a626c2ce7"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 357,
+          "sha256": "0443a40d411d3caad769e7b59971fa6eae75926ed4b7e337e60da909eb38c1f7"
+        },
+        {
+          "path": "README.md",
+          "bytes": 5264,
+          "sha256": "c423901c7e912cec1c4d09e56c99fc9817f411659fe28ecbc8c276884331d2d4"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 1008,
+          "sha256": "7b376c510ccf9d88bb9bbee41dfc5052122e16e0dec1124a8d8983c59259a9f3"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 12488,
+          "sha256": "784c92a0a81fbbc440afb89842f8c16c8da28dfb9ff381fcea585b84f4eed7d1"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 11429377,
+          "sha256": "bd2a97b55c8f7f9c328c73ee9b9178771037e9f566dfca8e238a063d41cbac92",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "bd2a97b55c8f7f9c328c73ee9b9178771037e9f566dfca8e238a063d41cbac92"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "Qwen/Qwen3-ASR-0.6B",
+        "observedRevision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0",
+        "license": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-ASR-0.6B/tree/5eb144179a02acc5e5ba31e748d22b0cf3e303b0"
+      }
+    },
+    {
+      "modelId": "OpenVINO/Qwen3-ASR-1.7B-int8-ov",
+      "revision": "3a1f61c2e3e06ed67acf1b2ef611e5331ebea068",
+      "upstreamLicense": "apache-2.0",
+      "stage": "asr",
+      "pipeline": "ASRPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/Qwen3-ASR-1.7B-int8-ov/tree/3a1f61c2e3e06ed67acf1b2ef611e5331ebea068",
+      "totalBytes": 2387429576.0,
+      "requiredFiles": [
+        "added_tokens.json",
+        "chat_template.jinja",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "openvino_audio_encoder_model.bin",
+        "openvino_audio_encoder_model.xml",
+        "openvino_config.json",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_language_model.bin",
+        "openvino_language_model.xml",
+        "openvino_text_embeddings_model.bin",
+        "openvino_text_embeddings_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "preprocessor_config.json",
+        "README.md",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "vocab.json"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 1566,
+          "sha256": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a"
+        },
+        {
+          "path": "chat_template.jinja",
+          "bytes": 1099,
+          "sha256": "a103579066642f0e035873f12de6046a1bbc909a7a2833732fda9fd6bc7c528d"
+        },
+        {
+          "path": "config.json",
+          "bytes": 5819,
+          "sha256": "5d31df8f5f37358ac7333e3e791f5906bbb58e105828fb9e078d75d48bb006e3"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 166,
+          "sha256": "6c08a40147f01064958907e6d37bfa6cbd10676632f28f2f078e7954db1914df"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671853,
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "path": "openvino_audio_encoder_model.bin",
+          "bytes": 324831584,
+          "sha256": "9443cc41bf995205bfa42fd4da0092abd2ff402c51720878d16cc3a0e02c3aec",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "9443cc41bf995205bfa42fd4da0092abd2ff402c51720878d16cc3a0e02c3aec"
+        },
+        {
+          "path": "openvino_audio_encoder_model.xml",
+          "bytes": 1305376,
+          "sha256": "d914f7bca3fce613fe1024c105fc7f5c8e4035350970110e67a3db320419bfda"
+        },
+        {
+          "path": "openvino_config.json",
+          "bytes": 470,
+          "sha256": "21c49074c6317a9f7312586cfb1a96a6b9a84367fedddc1327326abadc3d0fe6"
+        },
+        {
+          "path": "openvino_detokenizer.bin",
+          "bytes": 2190496,
+          "sha256": "5d61185747c1da506c668eb78d79b2a4f3431b38a62c4ba53a5817cb7357bdb8",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "5d61185747c1da506c668eb78d79b2a4f3431b38a62c4ba53a5817cb7357bdb8"
+        },
+        {
+          "path": "openvino_detokenizer.xml",
+          "bytes": 6876,
+          "sha256": "19d79111eda168871912a2161557b2ebb519ac6f6d289e1456586936706bd4cd"
+        },
+        {
+          "path": "openvino_language_model.bin",
+          "bytes": 1723123384,
+          "sha256": "51ea453bac4304cdc82d6fe716f210af34898b5182e40a2267a63e11bdb96389",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "51ea453bac4304cdc82d6fe716f210af34898b5182e40a2267a63e11bdb96389"
+        },
+        {
+          "path": "openvino_language_model.xml",
+          "bytes": 2820016,
+          "sha256": "90830fd48fcc8880e5acaddcd6a483f728e108389b7247cd9ff0a3ff2a0d1894"
+        },
+        {
+          "path": "openvino_text_embeddings_model.bin",
+          "bytes": 311620740,
+          "sha256": "264bb6da93c79106de54ee8873e89a0ad7c474fd621e7a05369e8cc3847b3be0",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "264bb6da93c79106de54ee8873e89a0ad7c474fd621e7a05369e8cc3847b3be0"
+        },
+        {
+          "path": "openvino_text_embeddings_model.xml",
+          "bytes": 7280,
+          "sha256": "9a0d11008253e3e3b0f93ba4627eff790f5eccd683febb49c7c0da81734f188b"
+        },
+        {
+          "path": "openvino_tokenizer.bin",
+          "bytes": 5590756,
+          "sha256": "5936405b99cd945152177ef598e1dd9c0220ec25b832c9da15cb771643249be3",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "5936405b99cd945152177ef598e1dd9c0220ec25b832c9da15cb771643249be3"
+        },
+        {
+          "path": "openvino_tokenizer.xml",
+          "bytes": 26768,
+          "sha256": "ee9e96b2c1672da746e87c9caa6f142c5ed689105c6715477a266f677318da2d"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 357,
+          "sha256": "0443a40d411d3caad769e7b59971fa6eae75926ed4b7e337e60da909eb38c1f7"
+        },
+        {
+          "path": "README.md",
+          "bytes": 5264,
+          "sha256": "7cd3c2957c33ef4d64dfdbb08c2337d6171e9d997681aa1829051ec11f2c24a8"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 1008,
+          "sha256": "7b376c510ccf9d88bb9bbee41dfc5052122e16e0dec1124a8d8983c59259a9f3"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 12488,
+          "sha256": "784c92a0a81fbbc440afb89842f8c16c8da28dfb9ff381fcea585b84f4eed7d1"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 11429377,
+          "sha256": "bd2a97b55c8f7f9c328c73ee9b9178771037e9f566dfca8e238a063d41cbac92",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "bd2a97b55c8f7f9c328c73ee9b9178771037e9f566dfca8e238a063d41cbac92"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "Qwen/Qwen3-ASR-1.7B",
+        "observedRevision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+        "license": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/tree/7278e1e70fe206f11671096ffdd38061171dd6e5"
+      }
+    },
+    {
+      "modelId": "OpenVINO/Qwen3-4B-int4-ov",
+      "revision": "b467368d16b75df14055562fe927ae8e1f15f7ef",
+      "upstreamLicense": "apache-2.0",
+      "stage": "translation",
+      "pipeline": "LLMPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/Qwen3-4B-int4-ov/tree/b467368d16b75df14055562fe927ae8e1f15f7ef",
+      "totalBytes": 2290766611.0,
+      "requiredFiles": [
+        "added_tokens.json",
+        "chat_template.jinja",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "openvino_config.json",
+        "openvino_detokenizer.bin",
+        "openvino_detokenizer.xml",
+        "openvino_model.bin",
+        "openvino_model.xml",
+        "openvino_tokenizer.bin",
+        "openvino_tokenizer.xml",
+        "README.md",
+        "special_tokens_map.json",
+        "tokenizer_config.json",
+        "tokenizer.json",
+        "vocab.json"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "added_tokens.json",
+          "bytes": 707,
+          "sha256": "c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680"
+        },
+        {
+          "path": "chat_template.jinja",
+          "bytes": 4168,
+          "sha256": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8"
+        },
+        {
+          "path": "config.json",
+          "bytes": 1535,
+          "sha256": "8de935ea1cdb814c2795b8ca82764009cc2f0cfbe28af8e46559d371ece31cfe"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 214,
+          "sha256": "64d86df2173901c58389974bde21f7d2ab9eb7d79f35a337753329d39cf265c0"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671853,
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "path": "openvino_config.json",
+          "bytes": 516,
+          "sha256": "35d87aee2f0eee5380820b4ab47d091a81fa6046f1eb3bd8cf7c9e952e2d7cf7"
+        },
+        {
+          "path": "openvino_detokenizer.bin",
+          "bytes": 2189717,
+          "sha256": "d73093f72c80ebcaffb76a192727170ecd3c6a06c4df52df0e76b3f70ad9d7f7",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "d73093f72c80ebcaffb76a192727170ecd3c6a06c4df52df0e76b3f70ad9d7f7"
+        },
+        {
+          "path": "openvino_detokenizer.xml",
+          "bytes": 11650,
+          "sha256": "f8acc3984a6c6afc7174051d41c4a369c2fe7dabc6d7aae2ceef53c7fa20496a"
+        },
+        {
+          "path": "openvino_model.bin",
+          "bytes": 2263625445,
+          "sha256": "074214fa29ab1b479536fc7184ef3036e7b355a5835e8590b61b70a8de1df2f9",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "074214fa29ab1b479536fc7184ef3036e7b355a5835e8590b61b70a8de1df2f9"
+        },
+        {
+          "path": "openvino_model.xml",
+          "bytes": 3433696,
+          "sha256": "b0b632ea0e6b1c934b514a1cb48b03faac2868b2cdefc3e9c46de53bde5dab44"
+        },
+        {
+          "path": "openvino_tokenizer.bin",
+          "bytes": 5588835,
+          "sha256": "63c613e041e2d7f84f7376d6b628b72c8af29259b4d1b27540035f0d9ef034b3",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "63c613e041e2d7f84f7376d6b628b72c8af29259b4d1b27540035f0d9ef034b3"
+        },
+        {
+          "path": "openvino_tokenizer.xml",
+          "bytes": 28644,
+          "sha256": "26cfc9aab74ab653816a313af90ac04d0ec125a8042b6517f5939b7a0eb40f10"
+        },
+        {
+          "path": "README.md",
+          "bytes": 4127,
+          "sha256": "55de4801d4b9bbf4feb1a8e0441a801dbaa482f44312bdb7cb0af610ad6ff4e9"
+        },
+        {
+          "path": "special_tokens_map.json",
+          "bytes": 613,
+          "sha256": "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 5404,
+          "sha256": "443bfa629eb16387a12edbf92a76f6a6f10b2af3b53d87ba1550adfcf45f7fa0"
+        },
+        {
+          "path": "tokenizer.json",
+          "bytes": 11422654,
+          "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "Qwen/Qwen3-4B",
+        "observedRevision": "1cfa9a7208912126459214e8b04321603b3df60c",
+        "license": "apache-2.0",
+        "url": "https://huggingface.co/Qwen/Qwen3-4B/tree/1cfa9a7208912126459214e8b04321603b3df60c"
+      }
+    },
+    {
+      "modelId": "OpenVINO/Kokoro-82M-int8-ov",
+      "revision": "9c035d0bfab136f0c1c525a5841d3411d7220c66",
+      "upstreamLicense": "apache-2.0",
+      "stage": "tts",
+      "pipeline": "Text2SpeechPipeline",
+      "sourceUrl": "https://huggingface.co/OpenVINO/Kokoro-82M-int8-ov/tree/9c035d0bfab136f0c1c525a5841d3411d7220c66",
+      "totalBytes": 159458465.0,
+      "requiredFiles": [
+        "config.json",
+        "data/gb_gold.json",
+        "data/gb_silver.json",
+        "data/ja_words.txt",
+        "data/us_gold.json",
+        "data/us_silver.json",
+        "data/vi_acronyms.json",
+        "data/vi_symbols.json",
+        "data/vi_teencode.json",
+        "openvino_config.json",
+        "openvino_model.bin",
+        "openvino_model.xml",
+        "README.md",
+        "voices/af_alloy.bin",
+        "voices/af_aoede.bin",
+        "voices/af_bella.bin",
+        "voices/af_heart.bin",
+        "voices/af_jessica.bin",
+        "voices/af_kore.bin",
+        "voices/af_nicole.bin",
+        "voices/af_nova.bin",
+        "voices/af_river.bin",
+        "voices/af_sarah.bin",
+        "voices/af_sky.bin",
+        "voices/am_adam.bin",
+        "voices/am_echo.bin",
+        "voices/am_eric.bin",
+        "voices/am_fenrir.bin",
+        "voices/am_liam.bin",
+        "voices/am_michael.bin",
+        "voices/am_onyx.bin",
+        "voices/am_puck.bin",
+        "voices/am_santa.bin",
+        "voices/bf_alice.bin",
+        "voices/bf_emma.bin",
+        "voices/bf_isabella.bin",
+        "voices/bf_lily.bin",
+        "voices/bm_daniel.bin",
+        "voices/bm_fable.bin",
+        "voices/bm_george.bin",
+        "voices/bm_lewis.bin",
+        "voices/ef_dora.bin",
+        "voices/em_alex.bin",
+        "voices/em_santa.bin",
+        "voices/ff_siwis.bin",
+        "voices/hf_alpha.bin",
+        "voices/hf_beta.bin",
+        "voices/hm_omega.bin",
+        "voices/hm_psi.bin",
+        "voices/if_sara.bin",
+        "voices/im_nicola.bin",
+        "voices/jf_alpha.bin",
+        "voices/jf_gongitsune.bin",
+        "voices/jf_nezumi.bin",
+        "voices/jf_tebukuro.bin",
+        "voices/jm_kumo.bin",
+        "voices/pf_dora.bin",
+        "voices/pm_alex.bin",
+        "voices/pm_santa.bin",
+        "voices/zf_xiaobei.bin",
+        "voices/zf_xiaoni.bin",
+        "voices/zf_xiaoxiao.bin",
+        "voices/zf_xiaoyi.bin",
+        "voices/zm_yunjian.bin",
+        "voices/zm_yunxi.bin",
+        "voices/zm_yunxia.bin",
+        "voices/zm_yunyang.bin"
+      ],
+      "artifactStatus": "RoundTripVerified",
+      "verifiedFiles": [
+        {
+          "path": "config.json",
+          "bytes": 3170,
+          "sha256": "95ecf2f3c6f8dce3d3894fcf06b2640d8867e33d6a69fe68c6be457d4a5ec09c"
+        },
+        {
+          "path": "data/gb_gold.json",
+          "bytes": 2838552,
+          "sha256": "29e62f4b60261c88f7f3c2c7811ca3825978948090b72d2b27d565b729282f71"
+        },
+        {
+          "path": "data/gb_silver.json",
+          "bytes": 3663898,
+          "sha256": "48131e2d92ccc41655f4543e87e0f938e71463eb5a54be7f0693bb712ebb6bce"
+        },
+        {
+          "path": "data/ja_words.txt",
+          "bytes": 1921140,
+          "sha256": "a93a8e8aee24db307a32becb8bf01c4c2908ecf37e6c91f7a705fafdfeba67ff"
+        },
+        {
+          "path": "data/us_gold.json",
+          "bytes": 3000469,
+          "sha256": "dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f"
+        },
+        {
+          "path": "data/us_silver.json",
+          "bytes": 3099517,
+          "sha256": "de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475"
+        },
+        {
+          "path": "data/vi_acronyms.json",
+          "bytes": 136822,
+          "sha256": "5da337cdde5231e72680fa4bf29f5dfe906f769492e9ee950ac2d73a28eba529"
+        },
+        {
+          "path": "data/vi_symbols.json",
+          "bytes": 1298,
+          "sha256": "d963c9261f6ae0211c5941a357dff58f3599b5db98ed38e4cc722bc67ffcb728"
+        },
+        {
+          "path": "data/vi_teencode.json",
+          "bytes": 10889,
+          "sha256": "e35baf886a44a92e08c5d900abbcf921eb69efa198821e2a9de85ca8f5dfa7f3"
+        },
+        {
+          "path": "openvino_config.json",
+          "bytes": 440,
+          "sha256": "93ae65d623c5448b13621720d342e046d6e32d727a1040df47c8ef9f11b65945"
+        },
+        {
+          "path": "openvino_model.bin",
+          "bytes": 114025461,
+          "sha256": "c879cdd88275b9bfa25e51204d969013d701ea8699e15f99fd1957caf75a29ab",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "c879cdd88275b9bfa25e51204d969013d701ea8699e15f99fd1957caf75a29ab"
+        },
+        {
+          "path": "openvino_model.xml",
+          "bytes": 2551038,
+          "sha256": "a04d5d91e8d6f8d8c1ade28ad331b65827aa148e65515acb4c6725f876257fa5"
+        },
+        {
+          "path": "README.md",
+          "bytes": 4811,
+          "sha256": "78a30d9a905aa2b18ac32ca232b259323e06020632239c169f3d026e256686b3"
+        },
+        {
+          "path": "voices/af_alloy.bin",
+          "bytes": 522240,
+          "sha256": "c4a6b876047fd7fb472edf4ebd63cfac7c3b958a7cae7c106e8f038ca6308c45",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "c4a6b876047fd7fb472edf4ebd63cfac7c3b958a7cae7c106e8f038ca6308c45"
+        },
+        {
+          "path": "voices/af_aoede.bin",
+          "bytes": 522240,
+          "sha256": "4a004c33430762e2461eedb2013fad808ef4ab3121f5300f554476caf58d8361",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "4a004c33430762e2461eedb2013fad808ef4ab3121f5300f554476caf58d8361"
+        },
+        {
+          "path": "voices/af_bella.bin",
+          "bytes": 522240,
+          "sha256": "f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "f69d836209b78eb8c66e75e3cda491e26ea838a3674257e9d4e5703cbaf55c8b"
+        },
+        {
+          "path": "voices/af_heart.bin",
+          "bytes": 522240,
+          "sha256": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "d583ccff3cdca2f7fae535cb998ac07e9fcb90f09737b9a41fa2734ec44a8f0b"
+        },
+        {
+          "path": "voices/af_jessica.bin",
+          "bytes": 522240,
+          "sha256": "a240a5e3c15b43563d6e923bdca8ef5613a23471d9b77653694012435df23bd8",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "a240a5e3c15b43563d6e923bdca8ef5613a23471d9b77653694012435df23bd8"
+        },
+        {
+          "path": "voices/af_kore.bin",
+          "bytes": 522240,
+          "sha256": "9be5221b6a941c04b561959b8ff0b06e809444dcc4ab7e75a7b23606f691819e",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "9be5221b6a941c04b561959b8ff0b06e809444dcc4ab7e75a7b23606f691819e"
+        },
+        {
+          "path": "voices/af_nicole.bin",
+          "bytes": 522240,
+          "sha256": "cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "cd2191ab31b914ed7b318416b0e4440fdf392ddad9106a060819aa600a64f59a"
+        },
+        {
+          "path": "voices/af_nova.bin",
+          "bytes": 522240,
+          "sha256": "18778272caa0d0eebaea251c35fd635f038434f9eee5e691d02a174bd328414f",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "18778272caa0d0eebaea251c35fd635f038434f9eee5e691d02a174bd328414f"
+        },
+        {
+          "path": "voices/af_river.bin",
+          "bytes": 522240,
+          "sha256": "00a2bcf82b1d86e8f19902ede58c65ccf6c0e43b44b7d74fad54e5d8933c9c30",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "00a2bcf82b1d86e8f19902ede58c65ccf6c0e43b44b7d74fad54e5d8933c9c30"
+        },
+        {
+          "path": "voices/af_sarah.bin",
+          "bytes": 522240,
+          "sha256": "4409fbc125afabacc615d94db5398d847006a737b0247d6892b7a9a0007a2f0a",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "4409fbc125afabacc615d94db5398d847006a737b0247d6892b7a9a0007a2f0a"
+        },
+        {
+          "path": "voices/af_sky.bin",
+          "bytes": 522240,
+          "sha256": "4435255c9744f3f31659e0d714ab7689bf65d9e77ec1cce060f083912614f0b9",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "4435255c9744f3f31659e0d714ab7689bf65d9e77ec1cce060f083912614f0b9"
+        },
+        {
+          "path": "voices/am_adam.bin",
+          "bytes": 522240,
+          "sha256": "162b035ed91cfc48b6046982184c645f72edcdd1b82843347f605d7bf7b15716",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "162b035ed91cfc48b6046982184c645f72edcdd1b82843347f605d7bf7b15716"
+        },
+        {
+          "path": "voices/am_echo.bin",
+          "bytes": 522240,
+          "sha256": "3968b92c3c4cd1c4416dbded36c13eaa388a90d5788d02a13e4d781f5f8cf3c3",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "3968b92c3c4cd1c4416dbded36c13eaa388a90d5788d02a13e4d781f5f8cf3c3"
+        },
+        {
+          "path": "voices/am_eric.bin",
+          "bytes": 522240,
+          "sha256": "e8b5be17edd1e3636901ce7598baafe2dc8dd8ff707a0c23bf9e461add7e2832",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "e8b5be17edd1e3636901ce7598baafe2dc8dd8ff707a0c23bf9e461add7e2832"
+        },
+        {
+          "path": "voices/am_fenrir.bin",
+          "bytes": 522240,
+          "sha256": "c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "c27989f741f7ee34d273a39d8a595cc0837d35f5ced9a29b7cc162614616df43"
+        },
+        {
+          "path": "voices/am_liam.bin",
+          "bytes": 522240,
+          "sha256": "52403be32fd047c6a44517cb0bcd6b134f2a18baa73e70ef41651e0eab921ade",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "52403be32fd047c6a44517cb0bcd6b134f2a18baa73e70ef41651e0eab921ade"
+        },
+        {
+          "path": "voices/am_michael.bin",
+          "bytes": 522240,
+          "sha256": "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "1d1f21dd8da39c30705cd4c75d039d265e9bc4a2a93ed09bc9e1b1225eb95ba1"
+        },
+        {
+          "path": "voices/am_onyx.bin",
+          "bytes": 522240,
+          "sha256": "da5d135b424164916d75a68ffb4c2abce3d7d5ccc82dd1ee6cf447ce286145e6",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "da5d135b424164916d75a68ffb4c2abce3d7d5ccc82dd1ee6cf447ce286145e6"
+        },
+        {
+          "path": "voices/am_puck.bin",
+          "bytes": 522240,
+          "sha256": "fcf73c989033e9233e0b98713eca600c8c74dcc1614b37009d5450ff4a2274a0",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "fcf73c989033e9233e0b98713eca600c8c74dcc1614b37009d5450ff4a2274a0"
+        },
+        {
+          "path": "voices/am_santa.bin",
+          "bytes": 522240,
+          "sha256": "61150cf726ab6c5ed7a99f90a304f91f5a72c00c592e89ec94e5df11c319227a",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "61150cf726ab6c5ed7a99f90a304f91f5a72c00c592e89ec94e5df11c319227a"
+        },
+        {
+          "path": "voices/bf_alice.bin",
+          "bytes": 522240,
+          "sha256": "08afa6ba24da61ea5e8efa139e5aadc938d83f0a6da5a900adaf763ac1da5573",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "08afa6ba24da61ea5e8efa139e5aadc938d83f0a6da5a900adaf763ac1da5573"
+        },
+        {
+          "path": "voices/bf_emma.bin",
+          "bytes": 522240,
+          "sha256": "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "669fe0647f9dd04fcab92f1439a40eeb4c8b4ab1f82e4996fe3d918ce4a63b73"
+        },
+        {
+          "path": "voices/bf_isabella.bin",
+          "bytes": 522240,
+          "sha256": "3754352c4aaa46d17f27654ab7518d65b62ad6163a0f55a5f4330c2da2c4e94f",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "3754352c4aaa46d17f27654ab7518d65b62ad6163a0f55a5f4330c2da2c4e94f"
+        },
+        {
+          "path": "voices/bf_lily.bin",
+          "bytes": 522240,
+          "sha256": "5e0ee32ebe64a467124976b14e69590746f1c4ce41a12b587a50c862edfea335",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "5e0ee32ebe64a467124976b14e69590746f1c4ce41a12b587a50c862edfea335"
+        },
+        {
+          "path": "voices/bm_daniel.bin",
+          "bytes": 522240,
+          "sha256": "6b3194bbceffb746733cbc22c8f593dd44e401a71d53895a2dca891bc595a1e8",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "6b3194bbceffb746733cbc22c8f593dd44e401a71d53895a2dca891bc595a1e8"
+        },
+        {
+          "path": "voices/bm_fable.bin",
+          "bytes": 522240,
+          "sha256": "f889083196807b4adb15e9204252165f503b8d33d3982e681c52443c49d798f1",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "f889083196807b4adb15e9204252165f503b8d33d3982e681c52443c49d798f1"
+        },
+        {
+          "path": "voices/bm_george.bin",
+          "bytes": 522240,
+          "sha256": "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "c4b235a4c1f2cd3b939fed08b899ce9385638b763f7b73a59616c4fc9bd6c9bc"
+        },
+        {
+          "path": "voices/bm_lewis.bin",
+          "bytes": 522240,
+          "sha256": "b8f671cef828c30e66fdf0b0756a76bba58f6bb3398cbbf27058642acbcedb97",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "b8f671cef828c30e66fdf0b0756a76bba58f6bb3398cbbf27058642acbcedb97"
+        },
+        {
+          "path": "voices/ef_dora.bin",
+          "bytes": 522240,
+          "sha256": "f66ec66bd295acb18372e37008533a9a3228483ccd294e7538d5d9294ac9a532",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "f66ec66bd295acb18372e37008533a9a3228483ccd294e7538d5d9294ac9a532"
+        },
+        {
+          "path": "voices/em_alex.bin",
+          "bytes": 522240,
+          "sha256": "27809e9eafdcbcfff90a3016c697568676531de2a2c39cee29c96c7bd6b83e95",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "27809e9eafdcbcfff90a3016c697568676531de2a2c39cee29c96c7bd6b83e95"
+        },
+        {
+          "path": "voices/em_santa.bin",
+          "bytes": 522240,
+          "sha256": "ad43b774e1ca24d05c6161297d8aeb770ac3d29bb95daf516727af5f7d543683",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "ad43b774e1ca24d05c6161297d8aeb770ac3d29bb95daf516727af5f7d543683"
+        },
+        {
+          "path": "voices/ff_siwis.bin",
+          "bytes": 522240,
+          "sha256": "a35f5675ad08948e326ae75fd0ea16ba5d0042e4f76b5f3d1df77d0a48c54861",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "a35f5675ad08948e326ae75fd0ea16ba5d0042e4f76b5f3d1df77d0a48c54861"
+        },
+        {
+          "path": "voices/hf_alpha.bin",
+          "bytes": 522240,
+          "sha256": "040be6a4425411cc01fda5fd06693c76bfa78572632852bc8cda9c99232ffb56",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "040be6a4425411cc01fda5fd06693c76bfa78572632852bc8cda9c99232ffb56"
+        },
+        {
+          "path": "voices/hf_beta.bin",
+          "bytes": 522240,
+          "sha256": "cd83ae0bb9b2e4e4fb92b4973bd8d1822ca0036d3c498bf4fc89aa8e33917cc7",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "cd83ae0bb9b2e4e4fb92b4973bd8d1822ca0036d3c498bf4fc89aa8e33917cc7"
+        },
+        {
+          "path": "voices/hm_omega.bin",
+          "bytes": 522240,
+          "sha256": "b02d9222d9ed00ce26b302173a862c2c93f96cc40b5c422b8d14910b9ff34137",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "b02d9222d9ed00ce26b302173a862c2c93f96cc40b5c422b8d14910b9ff34137"
+        },
+        {
+          "path": "voices/hm_psi.bin",
+          "bytes": 522240,
+          "sha256": "644daf88ba8aeb7bd08950bbdcd4453bb280864e49dc4df93fabc6be32e03f37",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "644daf88ba8aeb7bd08950bbdcd4453bb280864e49dc4df93fabc6be32e03f37"
+        },
+        {
+          "path": "voices/if_sara.bin",
+          "bytes": 522240,
+          "sha256": "409b69248798fcdc2542330c76953d230710f19b057e59cb82fdc3c4cf71265c",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "409b69248798fcdc2542330c76953d230710f19b057e59cb82fdc3c4cf71265c"
+        },
+        {
+          "path": "voices/im_nicola.bin",
+          "bytes": 522240,
+          "sha256": "bc578e510d52a96d6940d46f12e96d7b3df00905dbea075113226d100e6e1ab0",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "bc578e510d52a96d6940d46f12e96d7b3df00905dbea075113226d100e6e1ab0"
+        },
+        {
+          "path": "voices/jf_alpha.bin",
+          "bytes": 522240,
+          "sha256": "56b479360aad9f367aeb8cef908f9201cf48b4555e488c5f4590c9dfcd978bb6",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "56b479360aad9f367aeb8cef908f9201cf48b4555e488c5f4590c9dfcd978bb6"
+        },
+        {
+          "path": "voices/jf_gongitsune.bin",
+          "bytes": 522240,
+          "sha256": "0f1181f3772d27b7c12aaf4bcd71e31b186c4146e330d074a3dc64ee392af396",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "0f1181f3772d27b7c12aaf4bcd71e31b186c4146e330d074a3dc64ee392af396"
+        },
+        {
+          "path": "voices/jf_nezumi.bin",
+          "bytes": 522240,
+          "sha256": "13cb71eebb0b48739d444558322aa35a8c9a489b80e1e631f14d2e6aea93026b",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "13cb71eebb0b48739d444558322aa35a8c9a489b80e1e631f14d2e6aea93026b"
+        },
+        {
+          "path": "voices/jf_tebukuro.bin",
+          "bytes": 522240,
+          "sha256": "29c6c0561b4288d59639677bebe7533c919743d5ea68d0d2ae992644beea6696",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "29c6c0561b4288d59639677bebe7533c919743d5ea68d0d2ae992644beea6696"
+        },
+        {
+          "path": "voices/jm_kumo.bin",
+          "bytes": 522240,
+          "sha256": "09e959d239724c734d65661f06f14cdabcddfd476bfaaad905a937099ae9e64f",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "09e959d239724c734d65661f06f14cdabcddfd476bfaaad905a937099ae9e64f"
+        },
+        {
+          "path": "voices/pf_dora.bin",
+          "bytes": 522240,
+          "sha256": "3da7b5b2d91847ebf5646f57631af6ececae3c29a89cd300f06edf9aa6cfe9ee",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "3da7b5b2d91847ebf5646f57631af6ececae3c29a89cd300f06edf9aa6cfe9ee"
+        },
+        {
+          "path": "voices/pm_alex.bin",
+          "bytes": 522240,
+          "sha256": "0175c753f59c54e7fd5a995bedef0c5ff2fb67e0043dd3dcb2ae74ec2acbeb2a",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "0175c753f59c54e7fd5a995bedef0c5ff2fb67e0043dd3dcb2ae74ec2acbeb2a"
+        },
+        {
+          "path": "voices/pm_santa.bin",
+          "bytes": 522240,
+          "sha256": "8b012db3185778afe2e45a62cbad69db73021774fe68dda634bcc748a982eede",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "8b012db3185778afe2e45a62cbad69db73021774fe68dda634bcc748a982eede"
+        },
+        {
+          "path": "voices/zf_xiaobei.bin",
+          "bytes": 522240,
+          "sha256": "5dde6e1c9c4f12c8b327bc29c0cee361a23b52b952c04636858ba637ec66e640",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "5dde6e1c9c4f12c8b327bc29c0cee361a23b52b952c04636858ba637ec66e640"
+        },
+        {
+          "path": "voices/zf_xiaoni.bin",
+          "bytes": 522240,
+          "sha256": "08892b62a39af0a615cd0581238db7e19e44c578e8fa0bfd0e586e93327d9cba",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "08892b62a39af0a615cd0581238db7e19e44c578e8fa0bfd0e586e93327d9cba"
+        },
+        {
+          "path": "voices/zf_xiaoxiao.bin",
+          "bytes": 522240,
+          "sha256": "03adb5d5e3ddd88b047954e974e651cb0a4b524c985057e5d872e962c7be1169",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "03adb5d5e3ddd88b047954e974e651cb0a4b524c985057e5d872e962c7be1169"
+        },
+        {
+          "path": "voices/zf_xiaoyi.bin",
+          "bytes": 522240,
+          "sha256": "bc1555c5c486099196ac254bae5e0bb543c121952a3092f50b7d8724f1bc36b3",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "bc1555c5c486099196ac254bae5e0bb543c121952a3092f50b7d8724f1bc36b3"
+        },
+        {
+          "path": "voices/zm_yunjian.bin",
+          "bytes": 522240,
+          "sha256": "de48a00bdbf3649f07162269a2b6e0513604389bfac8a2e6c75cb34b323ad6fa",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "de48a00bdbf3649f07162269a2b6e0513604389bfac8a2e6c75cb34b323ad6fa"
+        },
+        {
+          "path": "voices/zm_yunxi.bin",
+          "bytes": 522240,
+          "sha256": "7243892fb4e560d47014090ddf010f8b8b790f3c6b029ff82b2ac06aa4e27c8b",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "7243892fb4e560d47014090ddf010f8b8b790f3c6b029ff82b2ac06aa4e27c8b"
+        },
+        {
+          "path": "voices/zm_yunxia.bin",
+          "bytes": 522240,
+          "sha256": "6b2b8fc15b3df19a368daebe5c581c7fabf433ee5b8a17ffd6b3d723cff8936d",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "6b2b8fc15b3df19a368daebe5c581c7fabf433ee5b8a17ffd6b3d723cff8936d"
+        },
+        {
+          "path": "voices/zm_yunyang.bin",
+          "bytes": 522240,
+          "sha256": "261e2c89470534dbbcb8fd98b8fdc495ec94063d9bb6c8277f7be43cccba3f42",
+          "hashProvenance": "upstream-lfs-sha256+private-round-trip",
+          "upstreamSha256": "261e2c89470534dbbcb8fd98b8fdc495ec94063d9bb6c8277f7be43cccba3f42"
+        }
+      ],
+      "shippingStatus": "CandidateOnly",
+      "baseLicenseEvidence": {
+        "modelId": "hexgrad/Kokoro-82M",
+        "observedRevision": "f3ff3571791e39611d31c381e3a41a3af07b4987",
+        "license": "apache-2.0",
+        "url": "https://huggingface.co/hexgrad/Kokoro-82M/tree/f3ff3571791e39611d31c381e3a41a3af07b4987"
+      }
+    }
+  ]
+}

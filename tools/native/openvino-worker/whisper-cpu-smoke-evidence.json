@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 1,
+  "scope": "Developer native C++ CPU smoke, single fixture, no warm samples; concurrent model transfers, timings not qualification",
+  "runtimeVersion": "2026.5.1-23908-ab249a03430-releases/2026/5.1",
+  "fixture": {
+    "sourceSha256": "16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7",
+    "normalizedSha256": "95811cfb917dde41398bc0e89116b711f68a2b5b54bd72ee0ba74501cc2e3ed6",
+    "reference": "The train leaves at noon. Please bring the blue bag. We will meet near the station."
+  },
+  "results": [
+    {
+      "modelId": "OpenVINO/whisper-base-int8-ov",
+      "revision": "0606293f0511136ada21755a265492f623a934b8",
+      "outcome": "Pass",
+      "requestedDevice": "CPU",
+      "deviceName": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "executionVerificationLevel": "SelectedDeviceOnly",
+      "verifiedAcceleration": null,
+      "initMs": 2349.03,
+      "inferenceMs": 8104.76,
+      "wer": 0,
+      "cer": 0,
+      "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+      "segments": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 2,
+          "text": " The train leaves at noon."
+        },
+        {
+          "startSeconds": 2,
+          "endSeconds": 4,
+          "text": " Please bring the blue bag."
+        },
+        {
+          "startSeconds": 4,
+          "endSeconds": 6,
+          "text": " We will meet near the station."
+        }
+      ]
+    },
+    {
+      "modelId": "OpenVINO/whisper-small-fp16-ov",
+      "revision": "2410d022171ca8a97343182f88eec8807a324db9",
+      "outcome": "Pass",
+      "requestedDevice": "CPU",
+      "deviceName": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "executionVerificationLevel": "SelectedDeviceOnly",
+      "verifiedAcceleration": null,
+      "initMs": 6908.81,
+      "inferenceMs": 53572.4,
+      "wer": 0,
+      "cer": 0,
+      "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+      "segments": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 2,
+          "text": " The train leaves at noon."
+        },
+        {
+          "startSeconds": 2,
+          "endSeconds": 4,
+          "text": " Please bring the blue bag."
+        },
+        {
+          "startSeconds": 4,
+          "endSeconds": 6,
+          "text": " We will meet near the station."
+        }
+      ]
+    },
+    {
+      "modelId": "OpenVINO/whisper-small-int8-ov",
+      "revision": "5b831719e093f86e1970be663e524fe001489f9b",
+      "outcome": "Pass",
+      "requestedDevice": "CPU",
+      "deviceName": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "executionVerificationLevel": "SelectedDeviceOnly",
+      "verifiedAcceleration": null,
+      "initMs": 5671.54,
+      "inferenceMs": 30739.2,
+      "wer": 0,
+      "cer": 0,
+      "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+      "segments": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 2,
+          "text": " The train leaves at noon."
+        },
+        {
+          "startSeconds": 2,
+          "endSeconds": 4,
+          "text": " Please bring the blue bag."
+        },
+        {
+          "startSeconds": 4,
+          "endSeconds": 6,
+          "text": " We will meet near the station."
+        }
+      ]
+    },
+    {
+      "modelId": "OpenVINO/whisper-medium-fp16-ov",
+      "revision": "eddc8397f55af66a5c4e411893e1b21caf187f0b",
+      "outcome": "Pass",
+      "requestedDevice": "CPU",
+      "deviceName": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "executionVerificationLevel": "SelectedDeviceOnly",
+      "verifiedAcceleration": null,
+      "initMs": 10520.3,
+      "inferenceMs": 73451.8,
+      "wer": 0,
+      "cer": 0,
+      "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+      "segments": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 2,
+          "text": " The train leaves at noon."
+        },
+        {
+          "startSeconds": 2,
+          "endSeconds": 4,
+          "text": " Please bring the blue bag."
+        },
+        {
+          "startSeconds": 4,
+          "endSeconds": 6,
+          "text": " We will meet near the station."
+        }
+      ]
+    },
+    {
+      "modelId": "OpenVINO/whisper-medium-int8-ov",
+      "revision": "8d43cce846729381f56bd45a1c70925cee2222ff",
+      "outcome": "Pass",
+      "requestedDevice": "CPU",
+      "deviceName": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "executionVerificationLevel": "SelectedDeviceOnly",
+      "verifiedAcceleration": null,
+      "initMs": 15163.4,
+      "inferenceMs": 54874.6,
+      "wer": 0,
+      "cer": 0,
+      "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+      "segments": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 2,
+          "text": " The train leaves at noon."
+        },
+        {
+          "startSeconds": 2,
+          "endSeconds": 4,
+          "text": " Please bring the blue bag."
+        },
+        {
+          "startSeconds": 4,
+          "endSeconds": 6,
+          "text": " We will meet near the station."
+        }
+      ]
+    },
+    {
+      "modelId": "OpenVINO/whisper-large-v3-turbo-int4-ov",
+      "revision": "ae50b4d9a9dbaf16f2df59c23f3984e42f864dfc",
+      "outcome": "Pass",
+      "requestedDevice": "CPU",
+      "deviceName": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "executionVerificationLevel": "SelectedDeviceOnly",
+      "verifiedAcceleration": null,
+      "initMs": 6699.29,
+      "inferenceMs": 30047.4,
+      "wer": 0,
+      "cer": 0,
+      "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+      "segments": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 1.56,
+          "text": " The train leaves at noon."
+        },
+        {
+          "startSeconds": 2.12,
+          "endSeconds": 3.72,
+          "text": " Please bring the blue bag."
+        },
+        {
+          "startSeconds": 4.2,
+          "endSeconds": 5.74,
+          "text": " We will meet near the station."
+        }
+      ]
+    }
+  ]
+}
