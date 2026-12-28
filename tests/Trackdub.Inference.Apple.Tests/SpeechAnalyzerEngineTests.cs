@@ -1,12 +1,285 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Apple;
+using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Inference.Runtime.Planning;
 
 namespace Trackdub.Inference.Apple.Tests;
 
 public sealed class SpeechAnalyzerEngineTests
 {
+    [Theory]
+    [InlineData("speech-analyzer", "installed", StageRuntimePlanStatus.Ready)]
+    [InlineData("apple/speech-analyzer", "supported", StageRuntimePlanStatus.DownloadRequired)]
+    [InlineData("apple/speech-analyzer", "unsupported", StageRuntimePlanStatus.Blocked)]
+    public async Task ExplicitSpeechAnalyzer_UsesWorkerReadiness(
+        string alias, string installStatus, StageRuntimePlanStatus expectedStatus)
+    {
+        var planner = CreatePlanner(new ManifestPlannerStub(), new FakeAppleWorkerClient(
+            probeHandler: (locale, _) =>
+            {
+                Assert.Equal("es_ES", locale);
+                return Task.FromResult(CreateProbeResponse(available: true, installStatus: installStatus, assetVersion: null));
+            }), LoadSpeechAnalyzerRegistry("custom", commercialAllowed: true));
+
+        StageRuntimePlan plan = await planner.PlanAsync(
+            new StageRuntimePlanningRequest(RuntimeStage.Asr, alias, SourceLanguage: "es-ES", RequirePreferredModelAlias: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(expectedStatus, plan.Status);
+        Assert.Equal(RuntimeBackendIds.AppleNative, plan.BackendId);
+        Assert.Equal(AppleWorkerConstants.SpeechAnalyzerModelId, plan.ModelId);
+        Assert.Null(plan.ExecutionProvider);
+        Assert.Null(plan.VerifiedAcceleration);
+    }
+
+    [Fact]
+    public async Task ExplicitFluidAudio_IdentifiesLicenseBlockAndLeavesAutomaticSelectionToManifestPlanner()
+    {
+        var fallback = new ManifestPlannerStub();
+        var planner = CreatePlanner(fallback, new FakeAppleWorkerClient(isWorkerAvailable: false), LoadRegistry());
+
+        StageRuntimePlan blocked = await planner.PlanAsync(
+            new StageRuntimePlanningRequest(RuntimeStage.Diarization, AppleWorkerConstants.FluidAudioModelRepo),
+            TestContext.Current.CancellationToken);
+        Assert.Equal(AppleWorkerConstants.FluidAudioModelId, blocked.ModelId);
+        Assert.Equal(RuntimePlanFallbackCode.CommercialSafeExcluded, blocked.Fallback?.Code);
+        Assert.Null(fallback.LastRequest);
+
+        var automatic = new StageRuntimePlanningRequest(RuntimeStage.Diarization);
+        await planner.PlanAsync(automatic, TestContext.Current.CancellationToken);
+        Assert.Same(automatic, fallback.LastRequest);
+    }
+
+    [Fact]
+    public void BundledManifest_DeclaresAppleNativeEntriesWithGovernanceMetadata()
+    {
+        BundledModelManifestRegistry registry = LoadRegistry();
+
+        Assert.True(registry.TryResolve("speech-analyzer", out BundledModelManifestResolution? speech));
+        Assert.Equal(AppleWorkerConstants.SpeechAnalyzerModelId, speech!.Entry.ModelId);
+        Assert.Equal("asr", speech.Entry.Task);
+        Assert.Equal(AppleWorkerConstants.SpeechAnalyzerEngineFamily, speech.Entry.EngineFamily);
+        Assert.NotEmpty(speech.Entry.Capabilities);
+        Assert.NotEmpty(speech.Entry.LanguageCoverage.SourceLanguages);
+        // The asset license is unknown (docs/benchmarks/apple-m1-2026-12-26.md); unknown is unsafe.
+        Assert.Equal("unknown", speech.Entry.License);
+        Assert.False(speech.Entry.CommercialAllowed);
+        Assert.False(speech.Entry.CommercialUseVerified);
+
+        Assert.True(registry.TryResolve(AppleWorkerConstants.FluidAudioModelRepo, out BundledModelManifestResolution? fluid));
+        Assert.Equal(AppleWorkerConstants.FluidAudioModelId, fluid!.Entry.ModelId);
+        Assert.Equal("diarization", fluid.Entry.Task);
+        Assert.Equal(AppleWorkerConstants.FluidAudioEngineFamily, fluid.Entry.EngineFamily);
+        Assert.Equal("unknown", fluid.Entry.License);
+        Assert.False(fluid.Entry.CommercialAllowed);
+    }
+
+    [Theory]
+    [InlineData("speech-analyzer")]
+    [InlineData("apple/speech-analyzer")]
+    public async Task SpeechAnalyzer_ResolvesFromManifestEntry(string alias)
+    {
+        var planner = CreatePlanner(
+            new ManifestPlannerStub(), new FakeAppleWorkerClient(), LoadSpeechAnalyzerRegistry("custom", commercialAllowed: true));
+
+        StageRuntimePlan plan = await planner.PlanAsync(
+            new StageRuntimePlanningRequest(RuntimeStage.Asr, alias, SourceLanguage: "en", RequirePreferredModelAlias: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRuntimePlanStatus.Ready, plan.Status);
+        Assert.Equal(AppleWorkerConstants.SpeechAnalyzerEngineFamily, plan.EngineFamily);
+    }
+
+    [Fact]
+    public async Task SpeechAnalyzer_WithBundledManifest_IsBlockedBecauseItsLicenseIsUnknown()
+    {
+        var probes = 0;
+        var planner = CreatePlanner(
+            new ManifestPlannerStub(),
+            new FakeAppleWorkerClient(probeHandler: (_, _) =>
+            {
+                probes++;
+                return Task.FromResult(CreateProbeResponse(available: true, installStatus: "installed", assetVersion: null));
+            }),
+            LoadRegistry());
+
+        StageRuntimePlan plan = await planner.PlanAsync(
+            new StageRuntimePlanningRequest(RuntimeStage.Asr, "speech-analyzer", SourceLanguage: "en", RequirePreferredModelAlias: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+        Assert.Equal(RuntimePlanFallbackCode.CommercialSafeExcluded, plan.Fallback?.Code);
+        Assert.Contains("license is unknown", plan.Fallback?.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, probes);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("auto")]
+    public async Task SpeechAnalyzer_WithoutExplicitSourceLanguage_IsBlockedInsteadOfDefaultingToEnglish(string? language)
+    {
+        var probes = 0;
+        var planner = CreatePlanner(
+            new ManifestPlannerStub(),
+            new FakeAppleWorkerClient(probeHandler: (_, _) =>
+            {
+                probes++;
+                return Task.FromResult(CreateProbeResponse(available: true, installStatus: "installed", assetVersion: null));
+            }),
+            LoadSpeechAnalyzerRegistry("custom", commercialAllowed: true));
+
+        StageRuntimePlan plan = await planner.PlanAsync(
+            new StageRuntimePlanningRequest(RuntimeStage.Asr, "speech-analyzer", SourceLanguage: language, RequirePreferredModelAlias: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+        Assert.Equal(RuntimePlanFallbackCode.UnsupportedLanguagePair, plan.Fallback?.Code);
+        Assert.Contains("explicit source language", plan.Fallback?.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, probes);
+    }
+
+    [Fact]
+    public async Task SpeechAnalyzer_WithUnknownLicenseManifestEntry_IsBlockedWithoutProbingWorker()
+    {
+        string manifestPath = WriteManifestWithSpeechAnalyzerLicense("unknown", commercialAllowed: true);
+        var probes = 0;
+        var planner = CreatePlanner(
+            new ManifestPlannerStub(),
+            new FakeAppleWorkerClient(probeHandler: (_, _) =>
+            {
+                probes++;
+                return Task.FromResult(CreateProbeResponse(available: true, installStatus: "installed", assetVersion: null));
+            }),
+            BundledModelManifestRegistry.Load(manifestPath));
+
+        StageRuntimePlan plan = await planner.PlanAsync(
+            new StageRuntimePlanningRequest(RuntimeStage.Asr, "speech-analyzer", RequirePreferredModelAlias: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+        Assert.Equal(RuntimePlanFallbackCode.CommercialSafeExcluded, plan.Fallback?.Code);
+        Assert.Contains("license is unknown", plan.Fallback?.Detail, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, probes);
+    }
+
+    [Fact]
+    public async Task SpeechAnalyzer_WithCommercialUseDisallowedManifestEntry_IsBlocked()
+    {
+        string manifestPath = WriteManifestWithSpeechAnalyzerLicense("custom", commercialAllowed: false);
+        var planner = CreatePlanner(
+            new ManifestPlannerStub(), new FakeAppleWorkerClient(), BundledModelManifestRegistry.Load(manifestPath));
+
+        StageRuntimePlan plan = await planner.PlanAsync(
+            new StageRuntimePlanningRequest(RuntimeStage.Asr, "speech-analyzer", SourceLanguage: "en", RequirePreferredModelAlias: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+        Assert.Equal(RuntimePlanFallbackCode.CommercialSafeExcluded, plan.Fallback?.Code);
+    }
+
+    [Fact]
+    public async Task AppleAliasOnWrongStage_FallsThroughToManifestPlanner()
+    {
+        var fallback = new ManifestPlannerStub();
+        var planner = CreatePlanner(fallback, new FakeAppleWorkerClient(), LoadRegistry());
+        var request = new StageRuntimePlanningRequest(RuntimeStage.Diarization, "speech-analyzer");
+
+        await planner.PlanAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Same(request, fallback.LastRequest);
+    }
+
+    [Fact]
+    public async Task ProbeResult_IsCachedPerEngineAndLocale_UntilInvalidatedOrExpired()
+    {
+        var time = new FakeTimeProvider();
+        var probes = new List<string?>();
+        var planner = CreatePlanner(
+            new ManifestPlannerStub(),
+            new FakeAppleWorkerClient(probeHandler: (locale, _) =>
+            {
+                probes.Add(locale);
+                return Task.FromResult(CreateProbeResponse(available: true, installStatus: "installed", assetVersion: null));
+            }),
+            LoadSpeechAnalyzerRegistry("custom", commercialAllowed: true),
+            time,
+            TimeSpan.FromSeconds(30));
+        StageRuntimePlanningRequest Request(string language) =>
+            new(RuntimeStage.Asr, "speech-analyzer", SourceLanguage: language, RequirePreferredModelAlias: true);
+
+        await planner.PlanAsync(Request("es-ES"), TestContext.Current.CancellationToken);
+        await planner.PlanAsync(Request("es-ES"), TestContext.Current.CancellationToken);
+        Assert.Single(probes);
+
+        await planner.PlanAsync(Request("en-US"), TestContext.Current.CancellationToken);
+        Assert.Equal(2, probes.Count);
+
+        planner.InvalidatePlanCache();
+        await planner.PlanAsync(Request("es-ES"), TestContext.Current.CancellationToken);
+        Assert.Equal(3, probes.Count);
+
+        time.Advance(TimeSpan.FromSeconds(31));
+        await planner.PlanAsync(Request("es-ES"), TestContext.Current.CancellationToken);
+        Assert.Equal(4, probes.Count);
+    }
+
+    private static BundledModelManifestRegistry LoadRegistry()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error),
+            error);
+        return registry!;
+    }
+
+    private static BundledModelManifestRegistry LoadSpeechAnalyzerRegistry(string license, bool commercialAllowed) =>
+        BundledModelManifestRegistry.Load(WriteManifestWithSpeechAnalyzerLicense(license, commercialAllowed));
+
+    private static string WriteManifestWithSpeechAnalyzerLicense(string license, bool commercialAllowed)
+    {
+        string dir = Path.Join(Path.GetTempPath(), $"trackdub-apple-manifest-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string path = Path.Join(dir, "test.manifest.json");
+        File.WriteAllText(path, $$"""
+            {"models":[{"model_id":"apple/speech-analyzer","task":"asr","engine_family":"speech-analyzer",
+            "capabilities":["asr"],"license":"{{license}}","commercial_allowed":{{(commercialAllowed ? "true" : "false")}},
+            "redistribution_allowed":false,"requires_attribution":false,"requires_user_consent":false,
+            "voice_cloning":false,"commercial_use_verified":false,"root_path":"models/x","benchmark_entry":"x",
+            "aliases":["speech-analyzer"]}]}
+            """);
+        return path;
+    }
+
+    private sealed class FakeTimeProvider : TimeProvider
+    {
+        private DateTimeOffset now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public void Advance(TimeSpan delta) => now += delta;
+    }
+
+    private static CompositeRuntimePlanner CreatePlanner(
+        IRuntimePlanner fallback,
+        IAppleWorkerClient worker,
+        BundledModelManifestRegistry registry,
+        TimeProvider? timeProvider = null,
+        TimeSpan? probeCacheTtl = null) =>
+        new(fallback, [new AppleNativeRuntimePlanContributor(worker, registry, timeProvider, probeCacheTtl)]);
+
+    private sealed class ManifestPlannerStub : IRuntimePlanner
+    {
+        public StageRuntimePlanningRequest? LastRequest { get; private set; }
+
+        public Task<StageRuntimePlan> PlanAsync(
+            StageRuntimePlanningRequest request, CancellationToken cancellationToken = default)
+        {
+            LastRequest = request;
+            return Task.FromResult(new StageRuntimePlan { Stage = request.Stage, Status = StageRuntimePlanStatus.Ready });
+        }
+    }
+
     [Fact]
     public async Task TranscribeAsync_SeparatesVolatileAndFinalAndReportsUnverifiedAcceleration()
     {
@@ -25,7 +298,7 @@ public sealed class SpeechAnalyzerEngineTests
 
         var engine = new SpeechAnalyzerAudioTranscriptionEngine(worker);
         IReadOnlyList<RecognizedTranscriptSegment> segments = await engine.TranscribeAsync(
-            new AudioTranscriptionRequest(audio.Path, [new SpeechRegion(0, 0, 6.3)], SourceLanguage: "en"),
+            new AudioTranscriptionRequest(audio.Path, [new SpeechRegion(0, 0, 1.25), new SpeechRegion(1, 1.25, 6.3)], SourceLanguage: "en"),
             TestContext.Current.CancellationToken);
 
         Assert.Equal(2, segments.Count);
@@ -45,6 +318,69 @@ public sealed class SpeechAnalyzerEngineTests
         Assert.NotNull(engine.LastWorkerResponse);
         Assert.True(engine.LastWorkerResponse!.HasXpcMemoryGap);
         Assert.Contains(AppleWorkerConstants.XpcServiceName, engine.LastMemorySnapshot!.UnavailableTelemetry);
+    }
+
+    [Fact]
+    public async Task TranscribeAsync_WithRegions_MapsWholeFileResultsOntoRequestedRegionIndices()
+    {
+        using var audio = new TempWavFile();
+        var worker = new FakeAppleWorkerClient(
+            transcribeHandler: (_, _, _, _) => Task.FromResult(CreateSuccessTranscribeResponse(
+                finalSegments:
+                [
+                    new AppleTranscriptSegmentPayload(0.0, 4.0, "First passage.", IsFinal: true, AlternativeCount: 1),
+                    new AppleTranscriptSegmentPayload(10.2, 11.0, "Retranscribed one.", IsFinal: true, AlternativeCount: 1),
+                    new AppleTranscriptSegmentPayload(11.1, 12.0, "and two.", IsFinal: true, AlternativeCount: 1),
+                    new AppleTranscriptSegmentPayload(30.0, 31.0, "Outside any region.", IsFinal: true, AlternativeCount: 1),
+                ],
+                volatileSegments: [])));
+
+        var engine = new SpeechAnalyzerAudioTranscriptionEngine(worker);
+        // A selective rerun asks for segment indices 3 and 7 only; the worker still transcribes the whole file.
+        IReadOnlyList<RecognizedTranscriptSegment> segments = await engine.TranscribeAsync(
+            new AudioTranscriptionRequest(audio.Path, [new SpeechRegion(3, 0.0, 5.0), new SpeechRegion(7, 10.0, 12.5), new SpeechRegion(9, 20.0, 21.0)], SourceLanguage: "en"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal([3, 7, 9], segments.Select(static s => s.Index));
+        Assert.Equal("First passage.", segments[0].Text);
+        Assert.Equal("Retranscribed one. and two.", segments[1].Text);
+        Assert.Equal(10.0, segments[1].StartSeconds);
+        Assert.Equal(string.Empty, segments[2].Text);
+        Assert.DoesNotContain(segments, static s => s.Text.Contains("Outside", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task TranscribeAsync_WithRegions_PrioritizesMidpointMatchesAndBestOverlapFallback()
+    {
+        using var audio = new TempWavFile();
+        var worker = new FakeAppleWorkerClient(
+            transcribeHandler: (_, _, _, _) => Task.FromResult(CreateSuccessTranscribeResponse(
+                finalSegments:
+                [
+                    // Midpoint 5.0 is inside [4.9, 5.1], which must win over larger overlap in [0.0, 4.9].
+                    new AppleTranscriptSegmentPayload(0.0, 10.0, "Midpoint wins.", IsFinal: true, AlternativeCount: 1),
+                    // Midpoint 25.0 is in neither [20.0, 21.0] nor [26.0, 30.0]; larger overlap [26.0, 30.0] must win.
+                    new AppleTranscriptSegmentPayload(20.0, 30.0, "Overlap wins.", IsFinal: true, AlternativeCount: 1),
+                ],
+                volatileSegments: [])));
+
+        var engine = new SpeechAnalyzerAudioTranscriptionEngine(worker);
+        IReadOnlyList<RecognizedTranscriptSegment> segments = await engine.TranscribeAsync(
+            new AudioTranscriptionRequest(
+                audio.Path,
+                [
+                    new SpeechRegion(0, 0.0, 4.9),
+                    new SpeechRegion(1, 4.9, 5.1),
+                    new SpeechRegion(2, 20.0, 21.0),
+                    new SpeechRegion(3, 26.0, 30.0),
+                ],
+                SourceLanguage: "en"),
+            TestContext.Current.CancellationToken);
+
+        Assert.Equal(string.Empty, segments[0].Text);
+        Assert.Equal("Midpoint wins.", segments[1].Text);
+        Assert.Equal(string.Empty, segments[2].Text);
+        Assert.Equal("Overlap wins.", segments[3].Text);
     }
 
     [Theory]

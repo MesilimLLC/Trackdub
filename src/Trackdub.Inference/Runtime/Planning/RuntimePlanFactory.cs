@@ -146,7 +146,7 @@ internal sealed class RuntimePlanFactory
                     (hardwareProfile.OperatingSystem.Equals("windows", StringComparison.OrdinalIgnoreCase) &&
                      SmokeVerdictPolicy.UsesLocalGraphForWindowsRtx(candidate.Entry.ModelId, provider, policyRegistry))
                     ? null
-                    : TryBuildVerdictKey(modelSha256, provider, hardwareProfile);
+                    : TryBuildVerdictKey(modelSha256, provider, hardwareProfile, requirePreferredExecutionProvider);
                 if (verdictKey is not null && smokeVerdictStore.IsVerified(verdictKey))
                 {
                     // Proven on a previous launch under the same model/EP/environment identity.
@@ -1170,7 +1170,8 @@ internal sealed class RuntimePlanFactory
     private SmokeVerdictKey? TryBuildVerdictKey(
         string? modelSha256,
         ExecutionProviderKind provider,
-        HardwareProfile hardwareProfile) =>
+        HardwareProfile hardwareProfile,
+        bool requirePreferredExecutionProvider) =>
         // The persisted key does not yet include the Windows ML device policy. A verdict
         // from a different policy cannot establish this session's actual placement.
         string.IsNullOrWhiteSpace(modelSha256) ||
@@ -1183,7 +1184,8 @@ internal sealed class RuntimePlanFactory
                 hardwareProfile.NvidiaGpuArchitecture,
                 hardwareProfile.GpuDriverVersion,
                 tensorRtRtxIdentity,
-                hardwareProfile.OrtRuntimeVersion);
+                hardwareProfile.OrtRuntimeVersion,
+                BackendVersion: SmokeVerdictPolicy.CoreMlRuntimeIdentity(provider, requirePreferredExecutionProvider));
 
     private static bool HasManifestHashMismatch(
         BundledModelManifestEntry entry,

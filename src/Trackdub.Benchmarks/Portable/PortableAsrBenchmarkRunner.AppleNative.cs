@@ -184,7 +184,9 @@ public sealed partial class PortableAsrBenchmarkRunner
                 commandTimeoutSeconds: options.TimeoutSeconds > 0 ? options.TimeoutSeconds : null);
             var request = new AudioTranscriptionRequest(
                 NormalizedAudioPath: options.FixturePath,
-                Regions: [new SpeechRegion(0, 0.0, wavMeta?.DurationSeconds ?? 1.0)],
+                Regions: wavMeta is { DurationSeconds: > 0 }
+                    ? [new SpeechRegion(0, 0.0, wavMeta.DurationSeconds)]
+                    : [],
                 SourceLanguage: locale);
             var plan = new StageRuntimePlan
             {
@@ -207,6 +209,11 @@ public sealed partial class PortableAsrBenchmarkRunner
                     request,
                     plan,
                     runToken).ConfigureAwait(false);
+                if (lastSegments.All(static segment => string.IsNullOrWhiteSpace(segment.Text)))
+                {
+                    throw new InvalidOperationException("SpeechAnalyzer returned an empty transcript for the benchmark fixture.");
+                }
+
                 sw.Stop();
 
                 lastResponse = engine.LastWorkerResponse ?? lastResponse;

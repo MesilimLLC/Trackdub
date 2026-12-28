@@ -77,8 +77,8 @@ public sealed partial class DubbingPipelineEngine
                 DubbingRunStatus.PreFlightFailed,
                 failures);
 
-        public DubbingRunResult ProvisioningCancelled() =>
-            PreFlightFailed(["Model provisioning was cancelled during pre-flight."]);
+        public DubbingRunResult ProvisioningCancelled(RuntimeModelSetupResult result) =>
+            PreFlightFailed([result.DescribeBlockedModel() ?? "Model provisioning was cancelled during pre-flight."]);
     }
 
     private readonly record struct ProvisioningOutcome(
@@ -197,7 +197,7 @@ public sealed partial class DubbingPipelineEngine
         }
 
         if (!provisionResult.IsReady)
-            return new ProvisioningOutcome(context.ProvisioningCancelled(), selections, report, EmptyDeclinedStages);
+            return new ProvisioningOutcome(context.ProvisioningCancelled(provisionResult), selections, report, EmptyDeclinedStages);
 
         IReadOnlySet<string> declinedStages = RemoveDeclinedOptionalStages(
             context.StageNames, provisionResult, enabledStages);
@@ -267,7 +267,7 @@ public sealed partial class DubbingPipelineEngine
                 setupCallbacks,
                 context.CancellationToken)
             .ConfigureAwait(false);
-        return companion.IsReady ? null : context.ProvisioningCancelled();
+        return companion.IsReady ? null : context.ProvisioningCancelled(companion);
     }
 
     /// <summary>
@@ -281,7 +281,6 @@ public sealed partial class DubbingPipelineEngine
     private static readonly IReadOnlyDictionary<ReadinessState, string> FixedPreFlightFailureMessages =
         new Dictionary<ReadinessState, string>
         {
-            [ReadinessState.CommercialBlocked] = "selected model is non-commercial only",
             [ReadinessState.IntegrityFailed] = "model checksum verification failed — re-download the model",
             [ReadinessState.ConsentRequired] = "voice-clone consent required",
         };
@@ -295,6 +294,8 @@ public sealed partial class DubbingPipelineEngine
 
         return s.Status switch
         {
+            ReadinessState.CommercialBlocked =>
+                $"{s.StageName}: {s.Detail ?? "selected model is non-commercial only"}",
             ReadinessState.CloudKeyMissing =>
                 $"{s.StageName}: API key not configured for cloud provider{FormatModelAliasSuffix(s.ModelAlias)}",
             ReadinessState.ImportRequired =>

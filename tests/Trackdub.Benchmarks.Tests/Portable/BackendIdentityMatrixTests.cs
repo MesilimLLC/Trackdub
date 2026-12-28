@@ -29,14 +29,20 @@ public sealed class BackendIdentityMatrixTests
         Assert.Equal(1, matrix.TotalCatalogModels);
         Assert.Equal(2, matrix.RawReportsLoaded);
         Assert.Single(matrix.Rows, row => row.ModelId == "test/catalog" && row.QualificationStatus == CatalogQualificationStatuses.Untested);
+        Assert.All(matrix.Rows.Where(row => row.ModelId == "test/catalog"), row => Assert.False(row.ReportOnly));
         CatalogMatrixRow[] nativeRows = matrix.Rows.Where(row => row.ModelId == "apple/speechanalyzer").ToArray();
         Assert.Equal(2, nativeRows.Length);
         Assert.All(nativeRows, row =>
         {
             Assert.Equal("asr", row.Stage);
             Assert.Equal("speech-analyzer", row.Family);
-            Assert.Equal("MIT", row.License);
-            Assert.True(row.CommercialAllowed);
+            // The report claims MIT / commercial / redistributable, but with no manifest entry
+            // those claims are unverified and must not reach the matrix.
+            Assert.Equal("unknown", row.License);
+            Assert.False(row.CommercialAllowed);
+            Assert.False(row.RedistributionAllowed);
+            Assert.True(row.ReportOnly);
+            Assert.Contains("Report-only", row.Notes, StringComparison.Ordinal);
             Assert.Equal(RuntimeBackendIds.AppleNative, row.BackendId);
             Assert.Null(row.VerifiedAcceleration);
         });

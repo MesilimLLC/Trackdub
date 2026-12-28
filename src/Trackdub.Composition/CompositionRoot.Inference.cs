@@ -220,7 +220,12 @@ public static partial class CompositionRoot
             new RuntimePolicyRegistry(
                 sp.GetServices<IRuntimeProviderPolicyContributor>(),
                 sp.GetServices<IRuntimeEngineFamilyPolicyContributor>()));
-        services.TryAddSingleton<IRuntimePlanner, RuntimePlanner>();
+        services.TryAddSingleton<RuntimePlanner>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeBackendPlanContributor, AppleNativeRuntimePlanContributor>());
+        services.TryAddSingleton<IRuntimePlanner>(sp =>
+            new CompositeRuntimePlanner(
+                sp.GetRequiredService<RuntimePlanner>(),
+                sp.GetServices<IRuntimeBackendPlanContributor>()));
         services.TryAddScoped<IStageWarmupCoordinator>(sp =>
             new RuntimeStageWarmupCoordinator(
                 sp.GetRequiredService<IRuntimePlanner>(),

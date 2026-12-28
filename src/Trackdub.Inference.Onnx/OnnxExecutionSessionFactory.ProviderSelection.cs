@@ -123,7 +123,7 @@ internal static partial class OnnxExecutionSessionFactory
             return firstSessionProvider;
         }
 
-        return requestedProvider is ExecutionProviderKind.TensorRTRtx
+        return requestedProvider is ExecutionProviderKind.TensorRTRtx or ExecutionProviderKind.CoreMl
             ? ExecutionProviderKind.Cpu
             : requestedProvider;
     }
@@ -416,7 +416,7 @@ internal static partial class OnnxExecutionSessionFactory
         SessionOptionsRequest request) =>
         request.Provider switch
         {
-            ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options),
+            ExecutionProviderKind.CoreMl => CreateCoreMlSelection(options, request.AllowProviderInitFallback),
             ExecutionProviderKind.OpenVinoCatalog => CreateOpenVinoCatalogSelection(options, request),
             ExecutionProviderKind.Qnn => CreateQnnSelection(options, request),
             ExecutionProviderKind.AmdGpu => CreateAmdGpuSelection(options, request),
@@ -588,12 +588,20 @@ internal static partial class OnnxExecutionSessionFactory
         return new SessionOptionsSelection(options, selectedProvider);
     }
 
-    private static SessionOptionsSelection CreateCoreMlSelection(SessionOptions options)
+    private static SessionOptionsSelection CreateCoreMlSelection(SessionOptions options, bool allowFallback)
     {
         if (!OperatingSystem.IsMacOS())
             throw new InvalidOperationException("CoreML EP is only available on macOS.");
         options.AppendExecutionProvider_CoreML(GetCoreMlFlags());
-        return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl);
+        if (!allowFallback)
+        {
+            options.AddSessionConfigEntry("session.disable_cpu_ep_fallback", "1");
+        }
+
+        return new SessionOptionsSelection(options, ExecutionProviderKind.CoreMl)
+        {
+            CpuFallbackDisabled = !allowFallback,
+        };
     }
 
     // CUDA and classic TensorRT ignore the planned vendor/device pair: ORT lists no EP device for them

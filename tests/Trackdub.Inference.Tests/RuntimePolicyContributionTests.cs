@@ -343,6 +343,24 @@ public sealed class RuntimePolicyContributionTests
     }
 
     [Fact]
+    public async Task ManifestFileModelArtifactContributor_ExcludesAppleNativeManifestEntries()
+    {
+        Assert.True(
+            BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? manifest, out string? error),
+            error);
+
+        var contributor = new ManifestFileModelArtifactContributor(
+            manifest!,
+            new StubModelCacheInventory([]));
+        IReadOnlyList<RuntimeModelArtifactDescriptor> artifacts =
+            await contributor.GetArtifactsAsync(TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(artifacts, static a =>
+            string.Equals(a.ModelId, "apple/speech-analyzer", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(a.ModelId, "fluid-inference/speaker-diarization-coreml", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void RuntimePolicyRegistry_CollectionConstructorInitializesNonZeroRevisionAndHandlesMissingDirectMl()
     {
         var empty = new RuntimePolicyRegistry();

@@ -43,11 +43,11 @@ public sealed class FileSmokeVerdictStore : ISmokeVerdictStore
         {
             EnsureLoaded();
 
-            // Drop verdicts recorded under a different GPU arch / driver / TRT RTX EP version.
+            // Drop verdicts recorded under a different GPU arch / driver / TRT RTX EP / ORT version.
             // Those are exactly the components that invalidate compiled engine cache entries.
-            string environment = key.EnvironmentFingerprint;
+            // Verdicts that differ only by backend configuration (e.g. Core ML vs CPU) coexist.
             foreach (string stale in entries
-                         .Where(entry => !entry.Key.EndsWith(environment, StringComparison.Ordinal))
+                         .Where(entry => !key.IsRecordedOnSameMachine(entry.Key))
                          .Select(entry => entry.Key)
                          .ToArray())
             {
