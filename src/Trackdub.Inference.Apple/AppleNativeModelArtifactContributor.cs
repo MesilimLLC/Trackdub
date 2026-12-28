@@ -11,7 +11,7 @@ namespace Trackdub.Inference.Apple;
 public sealed class AppleNativeModelArtifactContributor(
     IAppleWorkerClient workerClient,
     string defaultLocale = "en_US",
-    bool includeNextWaveCatalog = false)
+    bool includeNextWaveCatalog = true)
     : IRuntimeModelArtifactContributor
 {
     private readonly IAppleWorkerClient workerClient = workerClient ?? throw new ArgumentNullException(nameof(workerClient));

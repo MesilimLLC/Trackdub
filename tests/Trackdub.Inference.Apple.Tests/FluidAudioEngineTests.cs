@@ -2,19 +2,26 @@ using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Apple;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.Inference.Runtime.ModelManifest;
 
 namespace Trackdub.Inference.Apple.Tests;
 
 public sealed class FluidAudioEngineTests
 {
     [Fact]
-    public void FluidAudioModelSpec_ExcludesCampPlusAndBlocksCommercialQualificationForSortformerDiscrepancy()
+    public void FluidAudioModelSpec_ClearsOnlyPinnedLegacyComponents()
     {
         Assert.Contains("campplus", FluidAudioModelSpec.ExcludedModels);
         Assert.True(FluidAudioModelSpec.IsExcludedModelPath("/tmp/models/campplus_v2.mlmodelc"));
         Assert.False(FluidAudioModelSpec.IsExcludedModelPath("/tmp/models/pyannote_segmentation.mlmodelc"));
 
-        Assert.False(FluidAudioModelSpec.IsCommercialAllowed);
+        Assert.True(FluidAudioModelSpec.IsCommercialAllowed);
+        Assert.Contains("sortformer", FluidAudioModelSpec.ExcludedModels);
+        Assert.All(FluidAudioModelSpec.ComponentLicenses.Where(c => c.ComponentId != "sortformer-coreml"), c =>
+        {
+            Assert.True(c.CommercialAllowed);
+            Assert.True(c.LicenseVerified);
+        });
         Assert.True(FluidAudioModelSpec.HasUnresolvedLicenseDiscrepancy);
         Assert.True(FluidAudioModelSpec.RequiresAttribution);
 
@@ -163,7 +170,7 @@ public sealed class FluidAudioEngineTests
     [Fact]
     public async Task AppleNativeModelArtifactContributor_EmitsBothSpeechAnalyzerAndFluidAudio()
     {
-        var contributor = new AppleNativeModelArtifactContributor(new FakeFluidAudioWorkerClient());
+        var contributor = new AppleNativeModelArtifactContributor(new FakeFluidAudioWorkerClient(), includeNextWaveCatalog: false);
         IReadOnlyList<RuntimeModelArtifactDescriptor> artifacts =
             await contributor.GetArtifactsAsync(TestContext.Current.CancellationToken);
 
@@ -180,11 +187,50 @@ public sealed class FluidAudioEngineTests
         Assert.True(fluid.IsReady);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ProductPlanner_RequiresAllPinnedFluidAudioFileHashes(bool correctHashes, bool uppercaseHashes)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        Assert.True(registry!.TryResolve(AppleWorkerConstants.FluidAudioModelRepo, out BundledModelManifestResolution? resolution));
+        BundledModelManifestEntry entry = resolution!.Entry;
+        var bundles = entry.DownloadFileHashes.GroupBy(pair => pair.Key.Split('/')[0]).Select(group =>
+        {
+            string bundlePath = "/tmp/fluid/" + group.Key;
+            AppleFluidAudioBundleFilePayload[] files = group.Select(pair => new AppleFluidAudioBundleFilePayload(
+                "/tmp/fluid/" + pair.Key,
+                1,
+                correctHashes ? (uppercaseHashes ? pair.Value.ToUpperInvariant() : pair.Value) : new string('0', 64))).ToArray();
+            return new AppleFluidAudioModelBundlePayload(group.Key, bundlePath, (ulong)files.Length, files.Length, files);
+        }).ToArray();
+        var worker = new FakeFluidAudioWorkerClient { FluidAudioBundles = bundles };
+        var planner = new AppleNativeRuntimePlanContributor(worker, registry);
+
+        StageRuntimePlan? plan = await planner.TryPlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Diarization,
+            AppleWorkerConstants.FluidAudioModelRepo, RequirePreferredModelAlias: true), TestContext.Current.CancellationToken);
+
+        Assert.NotNull(plan);
+        bool accepted = correctHashes && !uppercaseHashes;
+        Assert.Equal(accepted ? StageRuntimePlanStatus.Ready : StageRuntimePlanStatus.Blocked, plan.Status);
+        if (accepted)
+        {
+            Assert.Equal(RuntimeModelIntegrityStatus.Verified, plan.ModelIntegrityStatus);
+        }
+        else
+        {
+            Assert.Equal(RuntimePlanFallbackCode.ModelIntegrityMismatch, plan.Fallback?.Code);
+        }
+    }
+
     private sealed class FakeFluidAudioWorkerClient : IAppleWorkerClient
     {
         public bool IsWorkerAvailable => true;
 
         public AppleWorkerResponse? DiarizeResponse { get; init; }
+
+        public IReadOnlyList<AppleFluidAudioModelBundlePayload> FluidAudioBundles { get; init; } = [];
 
         public Task<AppleWorkerResponse> ProbeAsync(
             string? locale = null,
@@ -224,7 +270,7 @@ public sealed class FluidAudioEngineTests
                             CompilationDurationMs: null,
                             CacheHit: true,
                             ExcludedModels: FluidAudioModelSpec.ExcludedModels,
-                            Bundles: [])),
+                            Bundles: FluidAudioBundles)),
                     Acceleration: new AppleWorkerAccelerationEvidence(
                         Requested: requestedAcceleration ?? "automatic",
                         Planned: "ane+gpu+cpu",

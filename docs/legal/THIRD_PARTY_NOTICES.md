@@ -601,3 +601,18 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - redistribution allowed? yes under Apache-2.0; this PR does not authorize public distribution of the private derived export
 - attribution required? yes; retain the pinned `LICENSE-APACHE-2.0.txt` and `NOTICE.txt` artifacts and upstream model-card attribution
 - notes: Local-only developer candidate. All 23 derived artifact hashes are pinned in the bundled manifest and `tools/native/openvino-worker/qwen-forced-aligner-fp16-provenance.json`; no download sources are declared.
+
+
+## Upstream-managed Apple native models (owner approval 2026-12-28)
+
+- `fluid-inference/parakeet-tdt-0.6b-v3-coreml` (`fluid-audio-parakeet`):
+  [FluidInference Core ML conversion of NVIDIA Parakeet v3](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml),
+  CC-BY-4.0 for model weights. Credit NVIDIA and Fluid Inference; SDK-managed user download.
+- `fluid-inference/kokoro-82m-coreml-v3` (`fluid-audio-kokoro`):
+  [FluidInference Core ML conversion of hexgrad Kokoro](https://huggingface.co/FluidInference/kokoro-82m-coreml),
+  Apache-2.0. Credit hexgrad and Fluid Inference; SDK-managed user download.
+- `argmaxinc/whisperkit-coreml` (`whisperkit`): [Argmax Core ML conversions of Whisper](https://huggingface.co/argmaxinc/whisperkit-coreml),
+  MIT. Credit OpenAI and Argmax; SDK-managed user download.
+- All three are commercial-use permitted, explicit-selection-only, and neither
+  mirrored nor redistributed by Trackdub. Model files are not asserted to be
+  hash-verified by Trackdub. Retain upstream notices where required.

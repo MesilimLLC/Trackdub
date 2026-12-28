@@ -31,6 +31,34 @@ def is_valid_sha256(value: str) -> bool:
     return bool(value and SHA256_RE.fullmatch(value))
 
 
+def _ordinal_case_insensitive_key(value: str) -> str:
+    """Approximate .NET OrdinalIgnoreCase: ASCII letters fold to uppercase, everything else stays.
+
+    Unlike str.casefold() this does not expand multi-char sequences (e.g. ß -> ss),
+    matching the runtime's dictionary comparisons used for manifest paths.
+    """
+    return "".join(chr(ord(ch) - 32) if "a" <= ch <= "z" else ch for ch in value)
+
+
+def has_commercial_use_hash_evidence(model: dict) -> bool:
+    sha256 = str(model.get("sha256") or "").strip()
+    if is_valid_sha256(sha256):
+        return True
+
+    benchmark = model.get("benchmark_entry")
+    file_hashes = model.get("download_file_hashes")
+    if not isinstance(benchmark, str) or not benchmark.strip() or not isinstance(file_hashes, dict):
+        return False
+
+    normalized_benchmark = _ordinal_case_insensitive_key(benchmark.replace("\\", "/").strip("/"))
+    return any(
+        isinstance(path, str)
+        and _ordinal_case_insensitive_key(path.replace("\\", "/").strip("/")) == normalized_benchmark
+        and is_valid_sha256(str(digest or "").strip())
+        for path, digest in file_hashes.items()
+    )
+
+
 def normalize_relative_path(path: str) -> str:
     normalized = path.replace("\\", "/").strip("/")
     parts = normalized.split("/")
@@ -90,6 +118,33 @@ def normalized_provider_token(token: str) -> str:
     return _PROVIDER_ALIASES.get(normalized, normalized)
 
 
+def is_worker_managed_asset(model: dict) -> bool:
+    """Return whether the entry is a worker-managed asset.
+
+    Mirrors the runtime loader's precedence: the preferred `worker_managed_asset`
+    key wins when present (even false), otherwise the legacy `runtime_managed_asset`
+    alias is honored.
+    """
+    if "worker_managed_asset" in model:
+        return model.get("worker_managed_asset") is True
+    return model.get("runtime_managed_asset") is True
+
+
+def is_managed_asset(model: dict) -> bool:
+    return model.get("os_managed_asset") is True or is_worker_managed_asset(model)
+
+
+NON_COMMERCIAL_LICENSES = frozenset(
+    {"non-commercial", "noncommercial", "cc-by-nc-4.0", "cc-by-nc-4", "ccbync-4.0", "ccby-nc-4.0", "ccbync4", "ccbync40"}
+)
+MISSING_LICENSES = frozenset({"", "unknown", "none"})
+
+
+def license_text(model: dict) -> str:
+    value = model.get("license")
+    return "" if value is None else str(value).strip()
+
+
 def audited_manifest_model_ids(catalog: dict) -> list[str]:
     ids: list[str] = []
     for model in catalog.get("models", []):
@@ -107,16 +162,7 @@ def commercial_verified_models(catalog: dict) -> list[dict]:
     return [model for model in catalog.get("models", []) if model.get("commercial_use_verified") is True]
 
 
-NON_COMMERCIAL_LICENSES = frozenset(
-    {"non-commercial", "noncommercial", "cc-by-nc-4.0", "cc-by-nc-4", "ccbync-4.0", "ccby-nc-4.0", "ccbync4", "ccbync40"}
-)
-MISSING_LICENSES = frozenset({"", "unknown", "none"})
 _ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-
-
-def license_text(model: dict) -> str:
-    value = model.get("license")
-    return "" if value is None else str(value).strip()
 
 
 def is_missing_license(name: str) -> bool:
@@ -192,7 +238,10 @@ def validate_mirror_url(url: str) -> str | None:
     """Return an error message if url is unsafe for a model mirror, else None."""
     if not isinstance(url, str) or not url.strip():
         return "mirror URL must be a non-empty string."
-    parsed = urlparse(url.strip())
+    try:
+        parsed = urlparse(url.strip())
+    except ValueError:
+        return f"mirror URL '{url}' is malformed."
     if parsed.scheme.lower() != "https":
         return f"mirror URL '{url}' must use https://."
     host = (parsed.hostname or "").lower().rstrip(".")
@@ -204,4 +253,111 @@ def validate_mirror_url(url: str) -> str | None:
     for marker in MUTABLE_MIRROR_PATH_MARKERS:
         if marker in path_lower:
             return f"mirror URL '{url}' contains mutable pointer marker '{marker}'."
+    return None
+
+
+def os_managed_asset_problem(model: dict) -> str | None:
+    """Return why an OS-managed manifest entry violates the runtime loader policy."""
+    if model.get("os_managed_asset") is not True:
+        return None
+
+    if model.get("redistribution_allowed") is not False:
+        # The runtime loader requires the explicit Boolean false; null and other
+        # values are rejected before the entry can load.
+        return "'redistribution_allowed' must be the Boolean false"
+    if model.get("explicit_selection_only") is not True:
+        return "explicit_selection_only must be true"
+    for field, expected_type in (
+        ("download_files", list),
+        ("download_file_sources", dict),
+        ("download_file_hashes", dict),
+        ("download_mirrors", list),
+        ("download_file_mirrors", dict),
+        ("variants", list),
+    ):
+        if field in model:
+            value = model[field]
+            if not isinstance(value, expected_type) or value:
+                return "downloads, mirrors, hashes and variants must not be declared"
+
+    if model.get("olive_optimizable") is True or (
+        "optimization" in model
+        and (not isinstance(model["optimization"], dict) or "olive" in model["optimization"])
+    ):
+        return "optimization must not be declared"
+    sha256 = model.get("sha256")
+    if sha256 is not None and str(sha256).strip():
+        return "sha256 must be empty"
+
+    if model.get("commercial_use_verified") is True:
+        if model.get("commercial_allowed") is not True:
+            return "commercial_allowed must be true when commercial use is verified"
+        if is_missing_license(license_text(model)):
+            return "license must be known when commercial use is verified"
+        evidence_url = model.get("commercial_license_evidence_url")
+        if not isinstance(evidence_url, str) or not evidence_url.strip():
+            return "commercial_license_evidence_url must be a non-empty HTTPS URL"
+        try:
+            parsed = urlparse(evidence_url.strip())
+            valid_url = parsed.scheme.lower() == "https" and bool(parsed.hostname)
+            if valid_url:
+                _ = parsed.port
+        except ValueError:
+            valid_url = False
+        if not valid_url:
+            return "commercial_license_evidence_url must be a non-empty HTTPS URL"
+
+    return None
+
+
+def worker_managed_asset_problem(model: dict) -> str | None:
+    """Return why a worker-managed manifest entry violates the runtime loader policy.
+
+    Worker-managed assets are installed and verified by the owning worker (the Apple
+    worker) rather than the generic downloader, so a pinned ``download_file_hashes`` set
+    is allowed and is what covers the generic hash exemption. Like OS-managed assets
+    they must require explicit selection and carry valid commercial evidence when used
+    for commercially-verified models.
+    """
+    if not is_worker_managed_asset(model):
+        return None
+
+    if model.get("os_managed_asset") is True:
+        return "worker_managed_asset cannot be combined with os_managed_asset"
+    if model.get("explicit_selection_only") is not True:
+        return "explicit_selection_only must be true"
+    if model.get("commercial_allowed") is True and license_text(model).lower() in NON_COMMERCIAL_LICENSES:
+        return "commercial_allowed must not be true for a non-commercial license"
+
+    has_hash_evidence = bool(str(model.get("sha256") or "").strip()) or bool(model.get("download_file_hashes"))
+    if not has_hash_evidence:
+        if model.get("redistribution_allowed") is True:
+            return "redistribution_allowed must be false for a hashless runtime-managed asset"
+        if model.get("download_files"):
+            return "download_files must be empty for a hashless runtime-managed asset"
+        if model.get("download_file_sources"):
+            return "download_file_sources must be empty for a hashless runtime-managed asset"
+        if model.get("variants"):
+            return "variants must be empty for a hashless runtime-managed asset"
+        if model.get("olive_optimizable") is True or model.get("optimization") is not None:
+            return "optimization must not be declared for a hashless runtime-managed asset"
+
+    if model.get("commercial_use_verified") is True:
+        if model.get("commercial_allowed") is not True:
+            return "commercial_allowed must be true when commercial use is verified"
+        if is_missing_license(license_text(model)):
+            return "license must be known when commercial use is verified"
+        evidence_url = model.get("commercial_license_evidence_url")
+        if not isinstance(evidence_url, str) or not evidence_url.strip():
+            return "commercial_license_evidence_url must be a non-empty HTTPS URL"
+        try:
+            parsed = urlparse(evidence_url.strip())
+            valid_url = parsed.scheme.lower() == "https" and bool(parsed.hostname)
+            if valid_url:
+                _ = parsed.port
+        except ValueError:
+            valid_url = False
+        if not valid_url:
+            return "commercial_license_evidence_url must be a non-empty HTTPS URL"
+
     return None

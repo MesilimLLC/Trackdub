@@ -11,10 +11,25 @@ import FluidAudio
 
 actor FluidAudioService {
     private static let minimumAudioDurationSeconds = 0.5
-    private static let excludedModelTokens = ["campplus"]
+    private static let excludedModelTokens = ["campplus", "sortformer"]
 
     private var cancelled = false
     #if canImport(FluidAudio) && canImport(CoreML)
+    // Exact legacy bundles covered by the MIT / CC-BY-4.0 provenance notice.
+    // Keep these byte hashes aligned with the bundled model manifest.
+    private static let pinnedFiles: [(path: String, sha256: String, bytes: UInt64)] = [
+        ("pyannote_segmentation.mlmodelc/analytics/coremldata.bin", "b379db0541b35344a34bb7540783ae704c11599bbed5aa8bbbda11c20ad215ee", 243),
+        ("pyannote_segmentation.mlmodelc/coremldata.bin", "4a450ea1b053b9eb7eef0cab6971018076600840c7e246d064e7c5387f456c98", 316),
+        ("pyannote_segmentation.mlmodelc/metadata.json", "44e1fa36d6abafacf688beccad99f7569394248d8bb41545829997c67668c08c", 1763),
+        ("pyannote_segmentation.mlmodelc/model.mil", "97f2dec6f83e80bf4247b98e13c2dde19f92c05820ef08068bbf554488d70bdd", 29490),
+        ("pyannote_segmentation.mlmodelc/weights/weight.bin", "0266f4ad4d843ecf31ef9220ad6b80616b3ec64a4404b64f3ea0371554e236ec", 5734720),
+        ("wespeaker_v2.mlmodelc/analytics/coremldata.bin", "d2b1fcde6121aea3ff0e14c1dc50d09dacb0314a2e89156353c31804230a422f", 243),
+        ("wespeaker_v2.mlmodelc/coremldata.bin", "6feb2472a71fa9d8a84020c85206138a4f6261c565c9884bf518d59dd5838da7", 359),
+        ("wespeaker_v2.mlmodelc/metadata.json", "ddc4858b4051254098015cd0b97080149839d697faf7b036f933190e70b26758", 2738),
+        ("wespeaker_v2.mlmodelc/model.mil", "2850f775d6ba659f01f616fed77ce6a45a25de3eb7e4bf3a4b07b658be4e13dd", 706900),
+        ("wespeaker_v2.mlmodelc/weights/weight.bin", "34004f6798d35cad7071e2fdc67e63faaa782f53697e1cb49bcb452cf81ae151", 7243904),
+    ]
+    private static let pinnedBundleNames = ["pyannote_segmentation.mlmodelc", "wespeaker_v2.mlmodelc"]
     private var cachedCompilePlans: [String: WorkerAccelerationEvidence] = [:]
     private var cachedModels: (key: String, models: DiarizerModels)?
     #endif
@@ -151,6 +166,7 @@ actor FluidAudioService {
         let bundlePaths = findModelBundlePaths(in: modelsDir)
         let bundles = bundlePaths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
         let validationError = validateModelSet(bundles: bundles, modelsDir: modelsDir)
+            ?? validatePinnedNotice(bundlePaths: bundlePaths)
         let isInstalled = validationError == nil
         let installStatus = bundles.isEmpty ? "not_installed" : (isInstalled ? "installed" : "incomplete")
         let accel = await inspectCompilePlanCached(
@@ -244,18 +260,39 @@ actor FluidAudioService {
         }
 
         let preExistingBundles = findModelBundlePaths(in: modelsDir)
-        let cacheHit = !preExistingBundles.isEmpty
+        // A fully verified cache (pinned or legacy) is reusable as-is; re-downloading the pinned
+        // set would fail offline even though a valid cache is already present.
+        let preExistingSetValid = !preExistingBundles.isEmpty
+            && validateModelSet(
+                bundles: preExistingBundles.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) },
+                modelsDir: modelsDir) == nil
+        let cacheHit = preExistingSetValid
         do {
             try FileManager.default.createDirectory(at: modelsDir, withIntermediateDirectories: true)
-            let diarizerDir = modelsDir.appendingPathComponent("diarizer", isDirectory: true)
+            let diarizerDir = pinnedDirectory(in: modelsDir)
             let start = Date()
-            let models = try await DiarizerModels.download(
-                to: diarizerDir,
-                configuration: Self.makeModelConfiguration(requestedAcceleration: requestedAccel)
-            )
+            if !preExistingSetValid {
+                try await acquirePinnedFiles(in: diarizerDir, cacheRoot: modelsDir, maxCacheBytes: maxCacheBytes)
+            }
             let downloadMs = Date().timeIntervalSince(start) * 1000.0
             let bundlePaths = findModelBundlePaths(in: modelsDir)
             let bundles = bundlePaths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
+            if let reason = validateModelSet(bundles: bundles, modelsDir: modelsDir) {
+                throw NSError(domain: "TrackdubFluidAudio", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
+            }
+            // A verified cache (pinned or legacy) may lack the license notice; ensure it is
+            // present beside the bundles we are about to use, even when nothing was downloaded.
+            let noticeDirectory = URL(fileURLWithPath: bundlePaths[0]).deletingLastPathComponent()
+            try await ensurePinnedNotice(in: noticeDirectory, cacheRoot: modelsDir, maxCacheBytes: maxCacheBytes)
+            guard let segPath = bundlePaths.first(where: { URL(fileURLWithPath: $0).lastPathComponent == Self.pinnedBundleNames[0] }),
+                  let embPath = bundlePaths.first(where: { URL(fileURLWithPath: $0).lastPathComponent == Self.pinnedBundleNames[1] }) else {
+                throw NSError(domain: "TrackdubFluidAudio", code: 9, userInfo: [NSLocalizedDescriptionKey: "Validated FluidAudio bundles are missing the pinned segmentation or embedding bundle."])
+            }
+            let models = try DiarizerModels.load(
+                localSegmentationModel: URL(fileURLWithPath: segPath, isDirectory: true),
+                localEmbeddingModel: URL(fileURLWithPath: embPath, isDirectory: true),
+                configuration: Self.makeModelConfiguration(requestedAcceleration: requestedAccel)
+            )
             let accel = await inspectCompilePlanCached(
                 bundlePaths: bundlePaths,
                 requestedAcceleration: requestedAccel
@@ -359,7 +396,8 @@ actor FluidAudioService {
                 memory: memoryBefore
             )
         }
-        if let incompleteReason = validateModelSet(bundles: inspectedBundles, modelsDir: modelsDir) {
+        if let incompleteReason = validateModelSet(bundles: inspectedBundles, modelsDir: modelsDir)
+            ?? validatePinnedNotice(bundlePaths: bundlePaths) {
             return errorResponse(
                 id: request.id,
                 code: "incomplete_models",
@@ -554,19 +592,105 @@ actor FluidAudioService {
     }
 
     private func validateModelSet(bundles: [FluidAudioModelBundlePayload], modelsDir: URL) -> String? {
-        guard !bundles.isEmpty else {
-            return "FluidAudio CoreML model bundles not found in '\(modelsDir.path)'."
+        guard bundles.count == Self.pinnedBundleNames.count,
+              Set(bundles.map(\.bundleName)) == Set(Self.pinnedBundleNames) else {
+            return "Incomplete FluidAudio cache in '\(modelsDir.path)': expected the two pinned legacy bundles."
         }
-        let names = Set(bundles.map(\.bundleName))
-        let hasSegmentation = names.contains("pyannote_segmentation.mlmodelc")
-        let hasEmbedding = names.contains("wespeaker_v2.mlmodelc")
-        if !hasSegmentation || !hasEmbedding {
-            return "Incomplete FluidAudio diarization model cache in '\(modelsDir.path)': expected both 'pyannote_segmentation.mlmodelc' and 'wespeaker_v2.mlmodelc' bundles."
+        var actual: [String: FluidAudioBundleFilePayload] = [:]
+        for bundle in bundles {
+            let prefix = bundle.bundlePath + "/"
+            for file in bundle.files {
+                guard file.path.hasPrefix(prefix) else { return "Invalid FluidAudio bundle file path." }
+                let key = bundle.bundleName + "/" + String(file.path.dropFirst(prefix.count))
+                guard actual.updateValue(file, forKey: key) == nil else { return "Duplicate FluidAudio bundle file." }
+            }
         }
-        if bundles.contains(where: { $0.fileCount == 0 || $0.totalBytes == 0 }) {
-            return "One or more FluidAudio CoreML model bundles in '\(modelsDir.path)' are empty or corrupt."
+        guard actual.count == Self.pinnedFiles.count else { return "Unexpected FluidAudio bundle file count." }
+        for expected in Self.pinnedFiles {
+            guard let file = actual[expected.path], file.sizeBytes == expected.bytes,
+                  file.sha256 == expected.sha256 else {
+                return "FluidAudio pinned artifact integrity mismatch: \(expected.path)."
+            }
         }
         return nil
+    }
+
+    private func pinnedDirectory(in root: URL) -> URL {
+        root.appendingPathComponent("pinned-\(AppleWorkerConstants.fluidAudioModelRevision)", isDirectory: true)
+    }
+
+    private func acquirePinnedFiles(in directory: URL, cacheRoot: URL, maxCacheBytes: UInt64) async throws {
+        let manager = FileManager.default
+        for expected in Self.pinnedFiles {
+            if cancelled { throw CancellationError() }
+            let destination = directory.appendingPathComponent(expected.path)
+            if manager.fileExists(atPath: destination.path) {
+                guard sha256Hex(ofFileAt: destination) == expected.sha256 else {
+                    throw NSError(domain: "TrackdubFluidAudio", code: 2, userInfo: [NSLocalizedDescriptionKey:
+                        "Existing pinned asset does not match: \(expected.path). Preserve the cache for inspection."])
+                }
+                continue
+            }
+            let usedBytes = directorySizeBytes(cacheRoot)
+            guard usedBytes <= maxCacheBytes,
+                  expected.bytes <= maxCacheBytes - usedBytes else {
+                throw NSError(domain: "TrackdubFluidAudio", code: 3, userInfo: [NSLocalizedDescriptionKey: "FluidAudio cache limit exceeded."])
+            }
+            guard let url = URL(string: "https://huggingface.co/\(AppleWorkerConstants.fluidAudioModelRepo)/resolve/\(AppleWorkerConstants.fluidAudioModelRevision)/\(expected.path)") else {
+                throw NSError(domain: "TrackdubFluidAudio", code: 5, userInfo: [NSLocalizedDescriptionKey: "Invalid pinned asset URL."])
+            }
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  UInt64(data.count) == expected.bytes,
+                  SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == expected.sha256 else {
+                throw NSError(domain: "TrackdubFluidAudio", code: 4, userInfo: [NSLocalizedDescriptionKey: "Pinned FluidAudio download failed integrity verification: \(expected.path)."])
+            }
+            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: destination, options: .atomic)
+        }
+        try await ensurePinnedNotice(in: directory, cacheRoot: cacheRoot, maxCacheBytes: maxCacheBytes)
+    }
+
+    private static let pinnedNoticeSha256 = "d8e53d399c5345cabc4763732ba096e7e18ff42c861d57b73edb73b0c9ce9356"
+
+    private func validatePinnedNotice(bundlePaths: [String]) -> String? {
+        guard let firstBundle = bundlePaths.first else {
+            return "Missing FluidAudio bundles for license notice validation."
+        }
+        let noticeDirectory = URL(fileURLWithPath: firstBundle).deletingLastPathComponent()
+        let notice = noticeDirectory.appendingPathComponent("NOTICE.md")
+        guard FileManager.default.fileExists(atPath: notice.path) else {
+            return "Missing FluidAudio license notice (NOTICE.md)."
+        }
+        guard sha256Hex(ofFileAt: notice) == Self.pinnedNoticeSha256 else {
+            return "Existing FluidAudio NOTICE.md is not the pinned license notice."
+        }
+        return nil
+    }
+
+    /// Preserve the exact clarifying upstream notice (including the segmentation MIT
+    /// permission notice and embedding attribution) beside the licensed assets. Downloads and
+    /// verifies it on first install and re-validates any existing copy on every call.
+    private func ensurePinnedNotice(in directory: URL, cacheRoot: URL, maxCacheBytes: UInt64) async throws {
+        let manager = FileManager.default
+        let notice = directory.appendingPathComponent("NOTICE.md")
+        if manager.fileExists(atPath: notice.path) {
+            guard sha256Hex(ofFileAt: notice) == Self.pinnedNoticeSha256 else {
+                throw NSError(domain: "TrackdubFluidAudio", code: 6, userInfo: [NSLocalizedDescriptionKey: "Existing FluidAudio NOTICE.md is not the pinned license notice."])
+            }
+            return
+        }
+        guard let url = URL(string: "https://huggingface.co/\(AppleWorkerConstants.fluidAudioModelRepo)/resolve/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md") else {
+            throw NSError(domain: "TrackdubFluidAudio", code: 7, userInfo: [NSLocalizedDescriptionKey: "Invalid FluidAudio notice URL."])
+        }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        let usedBytes = directorySizeBytes(cacheRoot)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              usedBytes <= maxCacheBytes, UInt64(data.count) <= maxCacheBytes - usedBytes,
+              SHA256.hash(data: data).map({ String(format: "%02x", $0) }).joined() == Self.pinnedNoticeSha256 else {
+            throw NSError(domain: "TrackdubFluidAudio", code: 8, userInfo: [NSLocalizedDescriptionKey: "FluidAudio license notice verification failed."])
+        }
+        try data.write(to: notice, options: .atomic)
     }
 
     private func inspectCompilePlanCached(
@@ -653,25 +777,27 @@ actor FluidAudioService {
     }
 
     private func findModelBundlePaths(in root: URL) -> [String] {
-        guard let enumerator = FileManager.default.enumerator(
-            at: root,
-            includingPropertiesForKeys: [.isDirectoryKey]
-        ) else {
-            return []
-        }
-        var bundles: Set<String> = []
-        for case let item as URL in enumerator {
-            let path = item.path
-            let lower = path.lowercased()
-            if Self.excludedModelTokens.contains(where: { lower.contains($0) }) {
-                continue
+        // Never select similarly named models from arbitrary subdirectories. Existing legacy
+        // caches can still be used, but only if their exact files verify in validateModelSet.
+        let candidates = [pinnedDirectory(in: root), root.appendingPathComponent("diarizer", isDirectory: true), root]
+        var firstRejectedPaths: [String] = []
+        for directory in candidates {
+            let paths = Self.pinnedBundleNames.map { directory.appendingPathComponent($0, isDirectory: true).path }
+                .filter { FileManager.default.fileExists(atPath: $0) }
+            guard !paths.isEmpty else { continue }
+            if firstRejectedPaths.isEmpty {
+                firstRejectedPaths = paths
             }
-            if path.hasSuffix(".mlmodelc") {
-                bundles.insert(path)
-                enumerator.skipDescendants()
+            guard paths.count == Self.pinnedBundleNames.count else { continue }
+
+            let bundles = paths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
+            if validateModelSet(bundles: bundles, modelsDir: root) == nil {
+                return paths
             }
         }
-        return bundles.sorted()
+        // Keep a rejected set available so callers can report an incomplete cache; they validate
+        // it again before use, and the rejected files remain in place for inspection.
+        return firstRejectedPaths
     }
 
     private func inspectBundle(at bundleURL: URL) -> FluidAudioModelBundlePayload {

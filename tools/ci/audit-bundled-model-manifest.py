@@ -7,7 +7,15 @@ import json
 import sys
 from pathlib import Path
 
-from manifest_schema_common import is_commercially_cleared_model, validate_mirror_url
+from manifest_schema_common import (
+    has_commercial_use_hash_evidence,
+    is_commercially_cleared_model,
+    os_managed_asset_problem,
+    is_worker_managed_asset,
+    is_managed_asset,
+    worker_managed_asset_problem,
+    validate_mirror_url,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json"
@@ -86,15 +94,27 @@ def main() -> int:
         mid = model.get("model_id", f"<index {i}>")
         prefix = f"[{mid}]"
 
+        os_managed_problem = os_managed_asset_problem(model)
+        if os_managed_problem:
+            errors.append(f"{prefix} os_managed_asset is invalid: {os_managed_problem}.")
+        worker_managed_problem = worker_managed_asset_problem(model)
+        if worker_managed_problem:
+            errors.append(f"{prefix} worker_managed_asset is invalid: {worker_managed_problem}.")
+        valid_managed_asset = (
+            (model.get("os_managed_asset") is True and os_managed_problem is None)
+            or (is_worker_managed_asset(model) and worker_managed_problem is None)
+        )
+
         component = model.get("component_package")
         if component is not None:
             # Component-package entries install through the ComponentStore and pin integrity
             # per package (or in the installer's own runtime manifest), not in a top-level sha256.
             errors.extend(audit_component_package(prefix, component))
-        elif model.get("commercial_use_verified") is True:
-            sha = model.get("sha256", "")
-            if not sha or not str(sha).strip():
-                errors.append(f"{prefix} commercial_use_verified=true but sha256 is empty.")
+        elif model.get("commercial_use_verified") is True and not valid_managed_asset:
+            if not has_commercial_use_hash_evidence(model):
+                errors.append(
+                    f"{prefix} commercial_use_verified=true requires sha256 or valid download_file_hashes evidence for benchmark_entry."
+                )
 
         if model.get("commercial_allowed") is True:
             if str(model.get("license", "")).lower() in ("unknown", ""):
@@ -123,7 +143,11 @@ def main() -> int:
         mirrors = model.get("download_mirrors")
         file_mirrors = model.get("download_file_mirrors")
         if mirrors or file_mirrors:
-            if not is_commercially_cleared_model(model) or model.get("redistribution_allowed") is not True:
+            if is_managed_asset(model):
+                errors.append(
+                    f"{prefix} download mirrors are not allowed for an OS- or worker-managed asset."
+                )
+            elif not is_commercially_cleared_model(model) or model.get("redistribution_allowed") is not True:
                 errors.append(
                     f"{prefix} mirrors configured but model is not commercially cleared and redistributable."
                 )

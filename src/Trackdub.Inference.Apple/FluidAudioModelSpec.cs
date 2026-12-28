@@ -10,8 +10,7 @@ public sealed record FluidAudioComponentLicense(
 
 /// <summary>
 /// Pinned FluidAudio package, CoreML model repository, and license-governance metadata.
-/// CampPlus is explicitly excluded due to unknown/other license terms, and Sortformer
-/// retains an unresolved CC-BY-4.0 vs NVIDIA Open Model License discrepancy until legal review.
+/// CampPlus is explicitly excluded due to unknown/other license terms, and Sortformer remains excluded pending separate license review.
 /// </summary>
 public static class FluidAudioModelSpec
 {
@@ -19,29 +18,29 @@ public static class FluidAudioModelSpec
     public const string PackageRevision = AppleWorkerConstants.FluidAudioPackageRevision;
     public const string ModelRepo = AppleWorkerConstants.FluidAudioModelRepo;
     public const string ModelRevision = AppleWorkerConstants.FluidAudioModelRevision;
-    public const string ProvenanceUrl = "https://huggingface.co/FluidInference/speaker-diarization-coreml";
+    public const string ProvenanceUrl = "https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md";
 
     /// <summary>
     /// Unknown-license model components remain blocked and must never be shipped or qualified.
     /// </summary>
-    public static IReadOnlyList<string> ExcludedModels { get; } = ["campplus"];
+    public static IReadOnlyList<string> ExcludedModels { get; } = ["campplus", "sortformer"];
 
     public static IReadOnlyList<FluidAudioComponentLicense> ComponentLicenses { get; } =
     [
         new FluidAudioComponentLicense(
             ComponentId: "pyannote-segmentation-3.0",
-            License: "MIT (upstream) / CoreML bundle unverified",
-            CommercialAllowed: false,
-            RequiresAttribution: false,
-            LicenseVerified: false,
-            Notes: "Upstream pyannote/segmentation-3.0 is MIT, but FluidInference/speaker-diarization-coreml NOTICE.md excludes pyannote_segmentation.mlmodelc from its license-scope confirmation pending legal review."),
+            License: "MIT",
+            CommercialAllowed: true,
+            RequiresAttribution: true,
+            LicenseVerified: true,
+            Notes: "CNRS 2023; current FluidInference NOTICE identifies the unchanged legacy CoreML conversion of pyannote/segmentation-3.0 at e66f3d3b. Retain the MIT notice."),
         new FluidAudioComponentLicense(
             ComponentId: "wespeaker-voxceleb-resnet34-LM",
-            License: "CC-BY-4.0 (upstream) / CoreML bundle unverified",
-            CommercialAllowed: false,
+            License: "CC-BY-4.0",
+            CommercialAllowed: true,
             RequiresAttribution: true,
-            LicenseVerified: false,
-            Notes: "Upstream WeSpeaker is CC-BY-4.0, but FluidInference/speaker-diarization-coreml NOTICE.md excludes wespeaker_v2.mlmodelc from its license-scope confirmation pending legal review."),
+            LicenseVerified: true,
+            Notes: "Current FluidInference NOTICE identifies the unchanged legacy wespeaker_v2 conversion of pyannote/wespeaker-voxceleb-resnet34-LM at 837717dd. Attribute WeSpeaker, pyannote and Fluid Inference and indicate CoreML modifications."),
         new FluidAudioComponentLicense(
             ComponentId: "sortformer-coreml",
             License: "CC-BY-4.0 (CoreML card) / NVIDIA-Open-Model-License (ONNX)",
@@ -52,9 +51,9 @@ public static class FluidAudioModelSpec
     ];
 
     public const bool HasUnresolvedLicenseDiscrepancy = true;
-    public const bool IsCommercialAllowed = false;
+    public const bool IsCommercialAllowed = true;
     public const bool RequiresAttribution = true;
-    public const string AggregateLicenseSummary = "Upstream MIT + CC-BY-4.0 (CoreML bundle provenance/license unverified; Sortformer license discrepancy unresolved)";
+    public const string AggregateLicenseSummary = "MIT (pyannote segmentation) + CC-BY-4.0 (WeSpeaker embedding); modified CoreML conversions by Fluid Inference. Sortformer and CampPlus excluded.";
 
     public static bool IsExcludedModelPath(string? pathOrName)
     {

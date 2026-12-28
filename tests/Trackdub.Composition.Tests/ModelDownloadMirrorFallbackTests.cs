@@ -199,6 +199,42 @@ public sealed class ModelDownloadMirrorFallbackTests : IDisposable
     }
 
     [Fact]
+    public void ResolveDownloadCandidates_excludes_worker_managed_assets_even_when_redistribution_is_allowed()
+    {
+        // Acquisition mechanism is independent of licensing rights: a worker-managed entry
+        // whose license permits redistribution must still never reach the generic downloader.
+        (BundledModelManifestRegistry registry, _) = CreateRegistry(redistributionAllowed: true, workerManaged: true, includeMirrors: false);
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+        Assert.True(entry.WorkerManagedAsset);
+        Assert.True(entry.RedistributionAllowed);
+
+        Assert.Empty(ModelDownloadManifestFiles.ResolveDownloadCandidates(entry, ModelFile, ValidSha256));
+    }
+
+    [Fact]
+    public void ResolveDownloadCandidates_excludes_os_managed_assets()
+    {
+        // An OS-managed entry with an HF source URL would otherwise produce a direct
+        // download candidate; the generic downloader must never offer it.
+        (BundledModelManifestRegistry registry, _) = CreateOsManagedRegistry();
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+        Assert.True(entry.OsManagedAsset);
+
+        Assert.Empty(ModelDownloadManifestFiles.ResolveDownloadCandidates(entry, "model.onnx", ValidSha256));
+    }
+
+    [Fact]
+    public void CanAutoDownload_excludes_managed_assets_even_when_redistribution_is_allowed()
+    {
+        (BundledModelManifestRegistry registry, _) = CreateRegistry(redistributionAllowed: true, workerManaged: true, includeMirrors: false);
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+
+        Assert.True(ModelDownloadManifestFiles.IsManagedAsset(entry));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadAll(entry));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadFile(entry, ModelFile));
+    }
+
+    [Fact]
     public void ResolveDownloadCandidates_RejectsNonRedistributableAndMutableAndR2DevMirrors()
     {
         (BundledModelManifestRegistry registry, _) = CreateRegistry(redistributionAllowed: false);
@@ -341,7 +377,8 @@ public sealed class ModelDownloadMirrorFallbackTests : IDisposable
     private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistry(
         bool redistributionAllowed = true,
         string extraModelJson = "",
-        bool includeMirrors = true)
+        bool includeMirrors = true,
+        bool workerManaged = false)
     {
         TrackdubStoragePaths storagePaths = new(tempRoot);
         string manifestPath = Path.Join(tempRoot, "manifest", "bundled-models.manifest.json");
@@ -360,6 +397,15 @@ public sealed class ModelDownloadMirrorFallbackTests : IDisposable
                       "enabled": true
                     }
                   ]
+              """
+            : string.Empty;
+
+        string managedJson = workerManaged
+            ? """
+              ,
+                  "worker_managed_asset": true,
+                  "explicit_selection_only": true,
+                  "commercial_license_evidence_url": "https://example.invalid/license"
               """
             : string.Empty;
 
@@ -389,7 +435,45 @@ public sealed class ModelDownloadMirrorFallbackTests : IDisposable
                   },
                   "hash_verification": {
                     "mode": "required"
-                  }{{mirrorJson}}{{extraModelJson}}
+                  }{{mirrorJson}}{{managedJson}}{{extraModelJson}}
+                }
+              ]
+            }
+            """;
+
+        File.WriteAllText(manifestPath, json);
+        return (BundledModelManifestRegistry.Load(manifestPath), storagePaths);
+    }
+
+    private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateOsManagedRegistry()
+    {
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string manifestPath = Path.Join(tempRoot, "manifest", "os-managed.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
+        Directory.CreateDirectory(Path.Join(storagePaths.ModelCacheDirectory, "os-managed-model"));
+
+        string json = $$"""
+            {
+              "models": [
+                {
+                  "model_id": "{{ModelId}}",
+                  "task": "vad",
+                  "engine_family": "os-service",
+                  "license": "MIT",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": false,
+                  "requires_attribution": false,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "os_managed_asset": true,
+                  "explicit_selection_only": true,
+                  "commercial_license_evidence_url": "https://example.invalid/license",
+                  "source_url": "https://huggingface.co/{{ModelId}}",
+                  "revision": "{{PinnedRevision}}",
+                  "root_path": "../../../models/os-managed",
+                  "benchmark_entry": "apple-managed-asset",
+                  "aliases": [ "os-managed" ]
                 }
               ]
             }

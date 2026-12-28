@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Trackdub.Inference.Apple;
 using Trackdub.Inference.Runtime.ModelManifest;
 
 namespace Trackdub.Composition.Runtime;
@@ -91,23 +92,50 @@ internal static class ModelDownloadManifestFiles
     }
 
     /// <summary>
-    /// The commercial gate for download and model-manager paths: commercial use is allowed and the model is either
-    /// verified or carries a loader-validated owner risk acceptance (MODEL_LICENSE_POLICY.md, accepted-risk exception).
+    /// The generic model-manager gate: commercial use is allowed and verified or risk-accepted, and acquisition is not
+    /// delegated to a native worker (MODEL_LICENSE_POLICY.md, accepted-risk exception).
     /// </summary>
     public static bool IsCommerciallyCleared(BundledModelManifestEntry entry) =>
-        entry.CommercialAllowed && entry.CommercialSafeMode;
+        !entry.WorkerManagedAsset && entry.CommercialAllowed && entry.CommercialSafeMode;
+
+    /// <summary>
+    /// True when the entry is installed by its owning worker (worker-managed) or by the OS
+    /// (OS-managed) rather than the generic downloader. Such assets may never flow through the
+    /// generic download path — including mirrors — even when a license separately permits
+    /// redistribution. Licensing rights are independent of the acquisition mechanism.
+    /// </summary>
+    public static bool IsManagedAsset(BundledModelManifestEntry entry) =>
+        entry.OsManagedAsset || entry.WorkerManagedAsset;
 
     public static string DescribeGateRefusal(BundledModelManifestEntry entry) =>
-        $"Model '{entry.ModelId}' is not cleared for commercial use (it needs commercial_allowed with commercial_use_verified or a recorded risk_acceptance); it cannot be downloaded.";
+        entry.OsManagedAsset
+            ? $"Model '{entry.ModelId}' is managed and installed by the operating system and cannot be installed by the generic model downloader."
+            : entry.WorkerManagedAsset
+                ? $"Model '{entry.ModelId}' is acquired by its native worker and cannot be installed by the generic model downloader."
+                : $"Model '{entry.ModelId}' is not cleared for commercial use (it needs commercial_allowed with commercial_use_verified or a recorded risk_acceptance); it cannot be downloaded.";
 
     public static bool CanAutoDownloadAll(BundledModelManifestEntry entry) =>
+        !IsManagedAsset(entry) &&
+        !IsAppleWorkerManaged(entry) &&
         IsCommerciallyCleared(entry) &&
         entry.RedistributionAllowed &&
         ResolveRequiredFiles(entry).All(relativePath => CanAutoDownloadFile(entry, relativePath));
 
     public static bool CanAutoDownloadFile(BundledModelManifestEntry entry, string relativePath) =>
+        !IsManagedAsset(entry) &&
+        !IsAppleWorkerManaged(entry) &&
         IsCommerciallyCleared(entry) &&
         (TryResolveExternalDownloadSource(entry, relativePath, out _) || CanDownloadFromHuggingFace(entry));
+
+    /// <summary>
+    /// Apple-native engine families are acquired by the Apple worker, which maintains its own
+    /// cache and pinned-file set. The generic downloader must not claim them.
+    /// </summary>
+    private static bool IsAppleWorkerManaged(BundledModelManifestEntry entry) =>
+        string.Equals(entry.EngineFamily, AppleWorkerConstants.SpeechAnalyzerEngineFamily, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(entry.EngineFamily, AppleWorkerConstants.FluidAudioEngineFamily, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(entry.EngineFamily, AppleWorkerConstants.MlxQwen3TranslationEngineFamily, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(entry.EngineFamily, AppleWorkerConstants.MlxQwen3TtsEngineFamily, StringComparison.OrdinalIgnoreCase);
 
     public static bool CanDownloadFromHuggingFace(BundledModelManifestEntry entry) =>
         !entry.Revision.Equals(CacheInstalledRevision, StringComparison.OrdinalIgnoreCase) &&
@@ -193,6 +221,13 @@ internal static class ModelDownloadManifestFiles
         bool? disableMirrors = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        if (IsManagedAsset(entry))
+        {
+            // Managed assets are installed by their owning worker; the generic downloader
+            // must never resolve sources for them, whatever the mirror/redistribution settings say.
+            return [];
+        }
+
         string normalizedRelativePath = NormalizeRelativePath(relativePath);
         var candidates = new List<ModelDownloadCandidate>();
         var seenUris = new HashSet<string>(StringComparer.Ordinal);

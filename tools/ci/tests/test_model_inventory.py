@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 CI_DIR = Path(__file__).resolve().parents[1]
@@ -26,6 +28,7 @@ def _load_module(name: str, filename: str):
 common = _load_module("manifest_schema_common_test", "manifest_schema_common.py")
 inventory_mod = _load_module("generate_model_inventory_test", "generate-model-inventory.py")
 validator_mod = _load_module("validate_manifest_schema_test", "validate-manifest-schema.py")
+audit_mod = _load_module("audit_bundled_model_manifest_test", "audit-bundled-model-manifest.py")
 
 SHA_A = "a" * 64
 SHA_B = "b" * 64
@@ -197,6 +200,21 @@ class MirrorFieldPresenceTests(unittest.TestCase):
         model.update(fields)
         return model
 
+    def test_empty_mirror_collections_do_not_require_redistribution(self) -> None:
+        model = self._model(redistribution_allowed=False, download_mirrors=[], download_file_mirrors={})
+        self.assertEqual(validator_mod.validate_download_mirrors(model, "[org/ok]"), [])
+
+    def test_nonempty_mirrors_still_require_redistribution(self) -> None:
+        model = self._model(redistribution_allowed=False, download_mirrors=[dict(self.MIRROR)])
+        errors = validator_mod.validate_download_mirrors(model, "[org/ok]")
+        self.assertTrue(any("redistribution_allowed" in e for e in errors), errors)
+        file_model = self._model(
+            redistribution_allowed=False,
+            download_file_mirrors={"model.bin": ["https://models.trackdub.com/blobs/sha256"]},
+        )
+        file_errors = validator_mod.validate_download_mirrors(file_model, "[org/ok]")
+        self.assertTrue(any("redistribution_allowed" in e for e in file_errors), file_errors)
+
     def test_omitted_mirror_fields_are_valid(self) -> None:
         self.assertEqual(validator_mod.validate_download_mirrors(self._model(), "[org/ok]"), [])
 
@@ -342,6 +360,213 @@ class LicenseEligibilityTests(unittest.TestCase):
         inv = inventory_mod.build_inventory(catalog)
         self.assertEqual(inv["summary"]["eligible_models"], 1)
         self.assertTrue(inv["models"][0]["risk_accepted"])
+
+
+class OsManagedAssetValidationTests(unittest.TestCase):
+    def _model(self, **fields) -> dict:
+        model = {
+            "model_id": "apple/speech-analyzer",
+            "task": "asr",
+            "engine_family": "speech-analyzer",
+            "license": "custom",
+            "commercial_allowed": True,
+            "redistribution_allowed": False,
+            "commercial_use_verified": True,
+            "os_managed_asset": True,
+            "explicit_selection_only": True,
+            "commercial_license_evidence_url": "https://example.com/terms",
+        }
+        model.update(fields)
+        return model
+
+    def test_accepts_valid_hashless_os_managed_entry(self) -> None:
+        model = self._model()
+        self.assertIsNone(common.os_managed_asset_problem(model))
+        errors = validator_mod.validate_model(model, {"capabilities": {}, "language_coverage": {}}, index=0)
+        self.assertFalse(errors, errors)
+
+    def test_rejects_invalid_os_managed_exemptions(self) -> None:
+        invalid_models = (
+            self._model(commercial_license_evidence_url=""),
+            self._model(commercial_license_evidence_url="http://example.com/terms"),
+            self._model(download_files=["model.bin"]),
+            self._model(redistribution_allowed=True),
+            self._model(redistribution_allowed=None),
+            self._model(explicit_selection_only=False),
+            self._model(optimization={"olive": {"mode": "ort-genai-builder"}}),
+        )
+        for model in invalid_models:
+            with self.subTest(model=model):
+                problem = common.os_managed_asset_problem(model)
+                self.assertIsNotNone(problem)
+                errors = validator_mod.validate_model(model, {"capabilities": {}, "language_coverage": {}}, index=0)
+                self.assertTrue(any("os_managed_asset is invalid" in error for error in errors), errors)
+
+    def test_optimization_shape_matches_runtime_loader(self) -> None:
+        profiles = {"capabilities": {}, "language_coverage": {}}
+        self.assertIsNone(common.os_managed_asset_problem(self._model(optimization={})))
+
+        for optimization in (None, [], "olive"):
+            with self.subTest(optimization=optimization):
+                model = self._model(optimization=optimization)
+                self.assertIsNotNone(common.os_managed_asset_problem(model))
+                errors = validator_mod.validate_model(model, profiles, index=0)
+                self.assertTrue(any("os_managed_asset is invalid" in error for error in errors), errors)
+
+    def test_audit_reports_malformed_evidence_and_keeps_checking_models(self) -> None:
+        profiles = {"capabilities": {}, "language_coverage": {}}
+        unrelated_hash = {
+            "model_id": "org/unrelated-hash",
+            "task": "asr",
+            "engine_family": "demo",
+            "license": "MIT",
+            "commercial_allowed": True,
+            "redistribution_allowed": True,
+            "commercial_use_verified": True,
+            "benchmark_entry": "model.bin",
+            "download_file_hashes": {"unrelated.bin": SHA_A},
+        }
+        malformed_os_asset = self._model(
+            model_id="org/malformed-evidence",
+            commercial_license_evidence_url="https://[::1/terms",
+        )
+        invalid_os_asset = self._model(
+            model_id="org/invalid-downloads",
+            download_files=["model.bin"],
+        )
+        invalid_port_asset = self._model(
+            model_id="org/invalid-port",
+            commercial_license_evidence_url="https://example.com:99999/terms",
+        )
+
+        models = (unrelated_hash, malformed_os_asset, invalid_os_asset, invalid_port_asset)
+        for index, model in enumerate(models):
+            with self.subTest(model=model["model_id"]):
+                errors = validator_mod.validate_model(model, profiles, index=index)
+                if model["model_id"] == "org/unrelated-hash":
+                    self.assertTrue(any("benchmark hash evidence" in error for error in errors), errors)
+                else:
+                    self.assertTrue(any("os_managed_asset is invalid" in error for error in errors), errors)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "manifest.json"
+            notices_path = root / "THIRD_PARTY_NOTICES.md"
+            summary_path = root / "audit-summary.md"
+            manifest_path.write_text(
+                json.dumps({"models": models}),
+                encoding="utf-8",
+            )
+            notices_path.write_text("", encoding="utf-8")
+            old_paths = audit_mod.MANIFEST_PATH, audit_mod.NOTICES_PATH, audit_mod.SUMMARY_PATH
+            audit_mod.MANIFEST_PATH, audit_mod.NOTICES_PATH, audit_mod.SUMMARY_PATH = (
+                manifest_path,
+                notices_path,
+                summary_path,
+            )
+            try:
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    result = audit_mod.main()
+                summary = summary_path.read_text(encoding="utf-8")
+            finally:
+                audit_mod.MANIFEST_PATH, audit_mod.NOTICES_PATH, audit_mod.SUMMARY_PATH = old_paths
+
+        self.assertEqual(result, 1)
+        self.assertIn("[org/unrelated-hash]", output.getvalue())
+        self.assertIn("[org/malformed-evidence]", output.getvalue())
+        self.assertIn("[org/invalid-downloads]", output.getvalue())
+        self.assertIn("[org/invalid-port]", output.getvalue())
+        self.assertIn("[org/malformed-evidence]", summary)
+
+    def test_null_redistribution_fails_validator_and_audit(self) -> None:
+        model = self._model(redistribution_allowed=None, model_id="org/null-redistribution")
+        profiles = {"capabilities": {}, "language_coverage": {}}
+        errors = validator_mod.validate_model(model, profiles, index=0)
+        self.assertTrue(any("os_managed_asset is invalid" in error for error in errors), errors)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "manifest.json"
+            notices_path = root / "THIRD_PARTY_NOTICES.md"
+            summary_path = root / "audit-summary.md"
+            manifest_path.write_text(json.dumps({"models": [model]}), encoding="utf-8")
+            notices_path.write_text("", encoding="utf-8")
+            old_paths = audit_mod.MANIFEST_PATH, audit_mod.NOTICES_PATH, audit_mod.SUMMARY_PATH
+            audit_mod.MANIFEST_PATH, audit_mod.NOTICES_PATH, audit_mod.SUMMARY_PATH = (
+                manifest_path,
+                notices_path,
+                summary_path,
+            )
+            try:
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    result = audit_mod.main()
+            finally:
+                audit_mod.MANIFEST_PATH, audit_mod.NOTICES_PATH, audit_mod.SUMMARY_PATH = old_paths
+
+        self.assertEqual(result, 1)
+        self.assertIn("org/null-redistribution", output.getvalue())
+
+    def test_benchmark_hash_is_required_when_top_level_hash_is_absent(self) -> None:
+        model = {
+            "model_id": "org/hash-evidence",
+            "benchmark_entry": "model.bin",
+            "download_file_hashes": {"unrelated.bin": SHA_A},
+        }
+        self.assertFalse(common.has_commercial_use_hash_evidence(model))
+        self.assertTrue(
+            common.has_commercial_use_hash_evidence(
+                {**model, "download_file_hashes": {"MODEL.BIN": SHA_A}}
+            )
+        )
+
+    def test_benchmark_hash_uses_ordinal_case_insensitive_not_casefold(self) -> None:
+        # .NET OrdinalIgnoreCase does not expand 'ß' to 'ss'; Python casefold would.
+        model = {
+            "model_id": "org/sharp-s",
+            "benchmark_entry": "strasse.onnx",
+            "download_file_hashes": {"straße.onnx": SHA_A},
+        }
+        self.assertFalse(common.has_commercial_use_hash_evidence(model))
+        accepted = {**model, "download_file_hashes": {"STRASSE.ONNX": SHA_A}}
+        self.assertTrue(common.has_commercial_use_hash_evidence(accepted))
+
+    def test_os_managed_asset_rejects_falsey_typed_download_fields(self) -> None:
+        def entry(**overrides: object) -> dict:
+            model: dict = {
+                "model_id": "org/os-managed",
+                "os_managed_asset": True,
+                "redistribution_allowed": False,
+                "explicit_selection_only": True,
+                "commercial_use_verified": True,
+                "commercial_allowed": True,
+                "license": "mit",
+                "commercial_license_evidence_url": "https://example.com/license",
+            }
+            model.update(overrides)
+            return model
+
+        self.assertEqual(common.os_managed_asset_problem(entry()), None)
+        for field in ("download_files", "download_mirrors", "variants"):
+            self.assertIsNotNone(
+                common.os_managed_asset_problem(entry(**{field: None})),
+                f"{field}: null must be rejected",
+            )
+        for field in ("download_file_sources", "download_file_hashes", "download_file_mirrors"):
+            self.assertIsNotNone(
+                common.os_managed_asset_problem(entry(**{field: None})),
+                f"{field}: null must be rejected",
+            )
+        # Absent keys and empty collections remain valid.
+        self.assertEqual(
+            common.os_managed_asset_problem(entry(download_files=[], variants=[])),
+            None,
+        )
+        self.assertEqual(
+            common.os_managed_asset_problem(entry(download_file_hashes={})),
+            None,
+        )
 
 
 class FingerprintSizeTests(unittest.TestCase):

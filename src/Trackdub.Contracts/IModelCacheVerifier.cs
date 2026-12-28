@@ -7,7 +7,8 @@ public sealed record ModelVerificationResult(
     ModelCacheState PreviousState,
     ModelCacheState NewState,
     bool HashMatch,
-    string? FailureReason);
+    string? FailureReason,
+    bool Skipped = false);
 
 /// <summary>
 /// Verifies integrity of cached model files against manifest checksums.

@@ -1098,6 +1098,96 @@ public sealed partial class ModelDownloadOrchestratorTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task VerifyAsync_WorkerManagedAsset_ReportsSkippedWithoutClaimingHashMatch()
+    {
+        // Worker- and OS-managed assets (e.g. Apple fluid-audio-*) are installed and verified by
+        // their owning worker; the generic verifier has no on-disk benchmark file to check. The
+        // result must be reported as skipped, never as a passing checksum.
+        (BundledModelManifestRegistry registry, TrackdubStoragePaths storagePaths) =
+            CreateRegistryWithWorkerManagedAsset();
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        var orchestrator = new ModelDownloadOrchestrator(registry, store, new StubDownloader(), storagePaths);
+
+        ModelVerificationResult verification = await orchestrator.VerifyAsync("example/managed", TestContext.Current.CancellationToken);
+
+        Assert.True(verification.Skipped);
+        Assert.False(verification.HashMatch);
+        Assert.Contains("no checksum", verification.FailureReason, StringComparison.OrdinalIgnoreCase);
+
+        // Bulk verification omits worker-managed entries entirely (they never enter the aggregate).
+        IReadOnlyList<ModelVerificationResult> all = await orchestrator.VerifyAllAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(all, row => row.ModelId == "example/managed");
+    }
+
+    [Fact]
+    public async Task VerifyAllAsync_OsManagedAsset_ExcludesSkippedEntryFromAggregate()
+    {
+        BundledModelManifestRegistry registry = LoadBundledRegistry();
+        BundledModelManifestEntry osManagedEntry = Assert.Single(registry.Entries, entry => entry.OsManagedAsset);
+        Assert.Equal("apple/speech-analyzer", osManagedEntry.ModelId);
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        var store = new LocalModelCacheRecordStore(storagePaths);
+        using var orchestrator = new ModelDownloadOrchestrator(registry, store, new StubDownloader(), storagePaths);
+
+        ModelVerificationResult targeted = await orchestrator.VerifyAsync(
+            osManagedEntry.ModelId,
+            TestContext.Current.CancellationToken);
+        Assert.True(targeted.Skipped);
+        Assert.False(targeted.HashMatch);
+
+        IReadOnlyList<ModelVerificationResult> all = await orchestrator.VerifyAllAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.DoesNotContain(all, row => row.ModelId == osManagedEntry.ModelId);
+    }
+
+    private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistryWithWorkerManagedAsset()
+    {
+        TrackdubStoragePaths storagePaths = new(tempRoot);
+        string manifestDirectory = Path.Join(tempRoot, "manifest-worker-managed");
+        string manifestPath = Path.Join(manifestDirectory, "manifest.json");
+        Directory.CreateDirectory(manifestDirectory);
+        File.WriteAllText(
+            manifestPath,
+            """
+            {
+              "models": [
+                {
+                  "model_id": "example/managed",
+                  "task": "asr",
+                  "engine_family": "example-worker",
+                  "capabilities": [ "asr" ],
+                  "language_coverage": {
+                    "source_languages": [ "en" ]
+                  },
+                  "tier": "balanced",
+                  "license": "CC-BY-4.0",
+                  "commercial_allowed": true,
+                  "redistribution_allowed": false,
+                  "requires_attribution": true,
+                  "requires_user_consent": false,
+                  "voice_cloning": false,
+                  "commercial_use_verified": true,
+                  "worker_managed_asset": true,
+                  "commercial_license_evidence_url": "https://huggingface.co/example/managed",
+                  "explicit_selection_only": true,
+                  "source_url": "https://huggingface.co/example/managed",
+                  "revision": "main",
+                  "aliases": [ "managed" ],
+                  "root_path": "../managed-model",
+                  "benchmark_entry": "apple-managed-asset",
+                  "download_files": [],
+                  "download_file_hashes": {}
+                }
+              ]
+            }
+            """);
+
+        return (ClearedManifestRegistry.Load(manifestPath), storagePaths);
+    }
+
     private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistryWithMaliciousDownloadPath()
     {
         TrackdubStoragePaths storagePaths = new(tempRoot);

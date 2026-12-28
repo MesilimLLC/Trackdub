@@ -111,6 +111,8 @@ internal static class UnattendedVoiceSelection
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    private const string AppleKokoroAlias = "fluid-audio-kokoro";
+
     private static string? ResolveUnattendedFallbackVoiceId(
         TranscriptProjectState state,
         string? targetLanguageCode,
@@ -121,6 +123,14 @@ internal static class UnattendedVoiceSelection
             Qwen3TtsDefaults.SupportsLanguage(targetLanguageCode))
         {
             return Qwen3TtsDefaults.ResolveDefaultPresetVoiceId(targetLanguageCode);
+        }
+
+        // Apple Kokoro (fluid-audio-kokoro) declares target language coverage for en, es, fr, ja, zh
+        // in the bundled model manifest. When explicitly selected, prefer a non-Qwen3 catalog voice
+        // matching the target language instead of forcing a Qwen3 preset.
+        if (FindAppleKokoroCatalogVoice(state, preferredTtsModelAlias, targetLanguageCode) is { } appleKokoroVoice)
+        {
+            return appleKokoroVoice;
         }
 
         // Languages Kokoro does not cover use the Qwen3 CustomVoice preset whose native language
@@ -392,7 +402,7 @@ internal static class UnattendedVoiceSelection
         // still choose a preset through an override or the language fallback.
         if (state.Speakers.Count == 0 && state.TranscriptSegments.Count == 0)
         {
-            return FreshProjectMayUsePreset(options);
+            return FreshProjectMayUsePreset(selections, options, state);
         }
 
         List<string> voiceIds = EnumerateUnattendedStockVoiceIds(
@@ -411,12 +421,55 @@ internal static class UnattendedVoiceSelection
     private static bool CanRetargetToCustomVoice(RuntimeModelSelections selections, DubbingSessionOptions options) =>
         !RequestsVoiceCloning(options) && !IsCustomVoiceSelection(selections);
 
-    private static bool FreshProjectMayUsePreset(DubbingSessionOptions options) =>
-        (options.VoiceAssignmentOverrides?.Values.Any(Qwen3TtsDefaults.IsPresetVoiceId) ?? false) ||
-        (options.AutoAssignFallbackVoices && !options.UseVoiceCloning &&
-         Qwen3TtsDefaults.SupportsLanguage(options.TargetLanguageCode) &&
-         (Qwen3TtsDefaults.IsCustomVoiceAlias(TryGetPreferredTtsAlias(options)) ||
-          !StockTtsVoiceMatcher.SupportsKokoro(options.TargetLanguageCode)));
+    private static bool FreshProjectMayUsePreset(
+        RuntimeModelSelections selections,
+        DubbingSessionOptions options,
+        TranscriptProjectState state)
+    {
+        if (options.VoiceAssignmentOverrides?.Values.Any(Qwen3TtsDefaults.IsPresetVoiceId) ?? false)
+        {
+            return true;
+        }
+
+        if (!options.AutoAssignFallbackVoices || options.UseVoiceCloning ||
+            !Qwen3TtsDefaults.SupportsLanguage(options.TargetLanguageCode))
+        {
+            return false;
+        }
+
+        if (Qwen3TtsDefaults.IsCustomVoiceAlias(TryGetPreferredTtsAlias(options)))
+        {
+            return true;
+        }
+
+        // Apple Kokoro (fluid-audio-kokoro) can satisfy non-en/es locales from matching
+        // catalog voices instead of provisioning Qwen3 CustomVoice.
+        if (FindAppleKokoroCatalogVoice(state, selections.TtsModelAlias, options.TargetLanguageCode) is not null)
+        {
+            return false;
+        }
+
+        return !StockTtsVoiceMatcher.SupportsKokoro(options.TargetLanguageCode);
+    }
+
+    private static string? FindAppleKokoroCatalogVoice(
+        TranscriptProjectState state,
+        string? ttsModelAlias,
+        string? targetLanguageCode)
+    {
+        if (!string.Equals(ttsModelAlias, AppleKokoroAlias, StringComparison.OrdinalIgnoreCase) ||
+            string.IsNullOrWhiteSpace(targetLanguageCode))
+        {
+            return null;
+        }
+
+        return state.AvailableVoices
+            .Where(voice => !Qwen3TtsDefaults.IsPresetVoiceId(voice.VoiceId) &&
+                            IsVoiceLanguageMatch(voice.LanguageCode, targetLanguageCode))
+            .OrderBy(static voice => voice.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Select(static voice => voice.VoiceId)
+            .FirstOrDefault();
+    }
 
     private static string? TryGetPreferredTtsAlias(DubbingSessionOptions options)
     {

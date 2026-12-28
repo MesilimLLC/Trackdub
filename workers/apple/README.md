@@ -33,56 +33,49 @@ when no mlx.metallib can be produced or supplied.
 
 Hosted CI runners on macOS 15 compile cleanly with the macOS 26+ SpeechAnalyzer code path guarded by `#if compiler(>=6.2) && canImport(Speech)` and `@available(macOS 26.0, *)`.
 
-## Select SpeechAnalyzer in Trackdub
+## SpeechAnalyzer and FluidAudio product eligibility
 
-Place the worker beside the CLI, use the worker bundled in the macOS benchmark kit, or set
-`TRACKDUB_APPLE_WORKER_PATH` to its absolute path. On macOS 26 or later, select
-`speech-analyzer` or `apple/speech-analyzer` explicitly for ASR.
+On macOS 26 or later, SpeechAnalyzer is a documented OS-provided service. Trackdub
+invokes Apple's Speech and AssetInventory APIs, which manage and update the local
+assets; Trackdub does not copy, mirror, redistribute or claim a hash for them.
+Commercial application use was reviewed against the [Apple Developer Program
+License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/)
+and [AssetInventory documentation](https://developer.apple.com/documentation/speech/assetinventory).
 
-```bash
-trackdub dub --media ./video.mp4 --source-language en-US --target-language es \
-  --model asr:speech-analyzer --model separation:sam-audio-small-onnx
-```
+The bundled catalog makes `speech-analyzer` and `apple/speech-analyzer` explicit
+ASR selections. The source language must be declared in the manifest and the
+worker must confirm the locale and asset status before the plan is runnable.
 
-This ASR selection uses the macOS speech asset and acquires it through the worker when needed.
-An ONNX provider preference still applies to the ONNX stages. Leave off
-`--require-execution-provider` when using a native Apple stage.
-
-FluidAudio's diarization aliases resolve to the Apple worker model. Product runs report a
-license block until the Core ML bundles' commercial terms are verified.
+FluidAudio diarization is limited to the two exact legacy Core ML bundles
+(`pyannote_segmentation.mlmodelc`, `wespeaker_v2.mlmodelc`) under MIT and
+CC-BY-4.0 respectively. The pinned downloader and planner verify every byte-bearing
+file against the ten expected SHA-256 digests; no floating revision or alternate
+bundle is accepted. See [license and attribution evidence](../../docs/legal/APPLE_NATIVE_MODEL_CLEARANCE.md).
+The worker does not select CampPlus or Sortformer. The manifest's commercial-safe,
+capability, and locale gates remain mandatory; a benchmark pass is not a license grant.
 
 ## Engine family routing status (next-wave families)
 
-The five next-wave families below are registered as adapters in
-`CompositionRoot.Inference.AddEngineAdapters` and are directly constructible (tests,
-benchmark runners, the standalone worker). Two are now reachable through explicit model
-selection; three remain blocked by upstream artifact-pinning gaps:
+All five next-wave adapters are explicitly selectable through the bundled registry
+and the Apple runtime contributor. The three runtime-managed entries have owner-
+approved commercial eligibility without a Trackdub checksum prerequisite; the
+respective SDK manages acquisition. They are not automatically selected or mirrored.
+The MLX entries retain their existing pinned hash governance.
 
-| Engine family | Adapter registered | Bundled manifest entry | Plan / route contributor | Reachable via explicit selection |
-| --- | --- | --- | --- | --- |
-| `fluid-audio-parakeet` | yes (`FluidAudioParakeetTranscriptionEngine`) | no | no | no |
-| `fluid-audio-kokoro` | yes (`FluidAudioKokoroTtsEngine`) | no | no | no |
-| `whisperkit` | yes (`WhisperKitTranscriptionEngine`) | no | no | no |
-| `mlx-qwen3-translation` | yes (`MlxQwen3TranslationEngine`) | yes | yes (plan gate + `AppleNativeTranslationRouteContributor`) | yes |
-| `mlx-qwen3-tts` | yes (`MlxQwen3TtsEngine`) | yes | yes (plan gate; execution is planner-driven via `RoutedTtsEngine`) | yes |
+| Engine family | Model alias | Stage | Acquisition |
+| --- | --- | --- | --- |
+| `fluid-audio-parakeet` | `fluid-audio-parakeet` | ASR | FluidAudio SDK (v3) |
+| `fluid-audio-kokoro` | `fluid-audio-kokoro` | TTS | FluidAudio SDK (locale-specific v3) |
+| `whisperkit` | `whisperkit`, `whisperkit-base`, `whisperkit-small`, `whisperkit-large-v3-turbo-632mb`, `whisperkit-large-v3-turbo-954mb` | ASR | WhisperKit SDK (selected variant) |
+| `mlx-qwen3-translation` | `mlx-qwen3-translation` | Translation | SHA-256-pinned MLX snapshot |
+| `mlx-qwen3-tts` | `mlx-qwen3-tts` | TTS | SHA-256-pinned MLX snapshot |
 
-How selection works for the enabled families: the pipeline chooses a model before it
-chooses an adapter. `AppleNativeRuntimePlanContributor` claims explicit aliases that
-resolve to the family's manifest entry for the matching stage (`Translation` ->
-`mlx-qwen3-translation`, `Tts` -> `mlx-qwen3-tts`), gated by the entry's license metadata.
-TTS execution is planner-driven (`RoutedTtsEngine` -> `InferenceEngineAdapterSelector`
-matches the planned engine family). Translation execution is router-driven, so
-`AppleNativeTranslationRouteContributor` (registered as an `ITranslationRouteContributor`
-in the `CompositeTranslationLanguageRouter`) claims the same explicit aliases, probes the
-worker for asset status, and emits a route whose engine family selects
-`MlxQwen3TranslationEngine`. Both entries are `explicit_selection_only` with no ONNX
-download files and no language-pair coverage, so automatic ONNX routing, the ONNX
-translation provisioner, and the manifest planner never select them; an explicit alias
-that no contributor claims still fails with an explicit unavailable error rather than
-silently falling back to a different model. Registration alone never marks an engine
-ready (provider registered != model downloaded != stage ran != stage succeeded): readiness
-comes from a live worker probe, and acquisition runs through the existing
-`RuntimeModelBootstrapService.AcquireAppleAssetAsync` path.
+The default WhisperKit variant is the 632 MB palettized Turbo. The ready/download
+status is keyed by the selected engine, variant and locale; Kokoro probes and
+acquires the target language, not the source language. Unknown variants and
+unsupported languages are rejected rather than silently substituted. Apple routes
+continue to require a supported worker and successful readiness probe; runtime-
+managed assets retain unverified model integrity in the plan.
 
 ### License and artifact evidence (verified 2026-12-27 via the Hugging Face API)
 
@@ -90,18 +83,16 @@ comes from a live worker probe, and acquisition runs through the existing
 | --- | --- | --- | --- | --- |
 | `mlx-qwen3-translation` | `mlx-community/Qwen3-4B-Instruct-2507-4bit` @ `50d427756c6b1b2fe0c0a10f67fbda1fc8e82c1b` | `apache-2.0` | HF LFS sha256 of `model.safetensors` at the pinned revision equals `AppleWorkerConstants.MlxQwen3TranslationWeightsSha256` | verified; manifest entry added |
 | `mlx-qwen3-tts` | `mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit` @ `049ef77fe8816b536193c0c25f9a214d17921282` | `apache-2.0` | HF LFS sha256 of `model.safetensors` at the pinned revision equals `AppleWorkerConstants.MlxQwen3TtsWeightsSha256` | verified; manifest entry added |
-| `fluid-audio-parakeet` | SDK `Repo.revision` returns `main` for `.parakeetV3` (only `.diarizer`/`.phonon25` are SHA-pinned) | `cc-by-4.0` (repo card) | none — no pinned revision exists upstream | blocked: artifacts track mutable `main`; pinning would be invented metadata |
-| `fluid-audio-kokoro` | SDK pins v3 assets at `FluidInference/kokoro-82m-coreml` @ `8707eee7982d47e7d8010b20af482dff78ef3ca4` (revision exists), plus base `006395f6...` and vocoder `89102029...` revisions | `apache-2.0` | per-file hashes live in the SDK's v3 manifest | blocked in this PR: the asset set spans three pinned revisions the single-revision manifest schema cannot represent, and the worker metadata constant names the inaccessible `FluidInference/kokoro-82m-coreml-v3` (HTTP 401) instead of the real repo |
-| `whisperkit` | `argmaxinc/whisperkit-coreml` @ variant folder names; the download passes no revision to `WhisperKitConfig` (`WhisperKitPackageRevision` is reported metadata only) | `mit` | none — variant contents track mutable `main` | blocked: no pinned revision exists upstream |
+| `fluid-audio-parakeet` | SDK `Repo.revision` returns `main` for `.parakeetV3` (only `.diarizer`/`.phonon25` are SHA-pinned) | `cc-by-4.0` (repo card) | none — SDK manages acquisition under the owner-approved runtime-managed exception | enabled: manifest entry and explicit route present (`ModelIntegrityStatus.Skipped`) |
+| `fluid-audio-kokoro` | SDK pins v3 assets at `FluidInference/kokoro-82m-coreml` @ `8707eee7982d47e7d8010b20af482dff78ef3ca4` (plus base `006395f6...` and vocoder `89102029...` revisions) | `apache-2.0` | per-file hashes live in the SDK's v3 manifest | enabled: manifest entry and explicit route present under the runtime-managed exception (`ModelIntegrityStatus.Skipped`) |
+| `whisperkit` | `argmaxinc/whisperkit-coreml` @ variant folder names; the download passes no revision to `WhisperKitConfig` (`WhisperKitPackageRevision` is reported metadata only) | `mit` | none — SDK manages acquisition under the owner-approved runtime-managed exception | enabled: manifest entry and explicit route present (`ModelIntegrityStatus.Skipped`) |
 
-### Remaining work for the blocked families
+### Follow-up work for the runtime-managed families
 
-1. `fluid-audio-parakeet` / `whisperkit`: upstream must pin model revisions (SDK change or
-   worker-side pinned download); only then can exact artifacts be verified and manifest
-   entries added. Do not invent model metadata in the meantime.
-2. `fluid-audio-kokoro`: correct the worker metadata constant to
-   `FluidInference/kokoro-82m-coreml`, decide how the manifest represents a three-revision
-   asset set (schema extension or per-file `download_files` with the SDK v3 manifest
-   hashes), verify the files, then add the entry and extend the Tts plan gate.
-3. All Swift changes are compile- and behavior-verified by CI on macOS runners only; this
-   host is Windows with no Swift toolchain.
+1. `fluid-audio-parakeet` / `whisperkit`: if upstream later publishes pinned model revisions
+   in the SDK or worker download path, consider migrating from the runtime-managed
+   exception to SHA-256-pinned artifacts.
+2. `fluid-audio-kokoro`: if full Trackdub-verified hash pinning is desired across all three
+   upstream revisions (`8707eee7...`, `006395f6...`, `89102029...`), extend the manifest
+   schema to represent multi-revision asset sets and verify each file digest.
+3. All Swift changes are compile- and behavior-verified by CI on macOS runners only.

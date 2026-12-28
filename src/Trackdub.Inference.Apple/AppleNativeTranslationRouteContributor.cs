@@ -81,6 +81,11 @@ public sealed class AppleNativeTranslationRouteContributor : ITranslationRouteCo
             return Unavailable(sourceLanguage, targetLanguage, alias, entry, licenseBlock);
         }
 
+        if (AppleNativeRuntimePlanContributor.EvaluateStageMetadata(entry, RuntimeStage.Translation) is { } metadataBlock)
+        {
+            return Unavailable(sourceLanguage, targetLanguage, alias, entry, metadataBlock);
+        }
+
         if (!worker.IsWorkerAvailable)
         {
             return Unavailable(sourceLanguage, targetLanguage, alias, entry,

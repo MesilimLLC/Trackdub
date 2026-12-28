@@ -10625,19 +10625,22 @@
         ]
       },
       "tier": "balanced",
-      "license": "unknown",
-      "commercial_allowed": false,
+      "license": "custom",
+      "commercial_allowed": true,
       "redistribution_allowed": false,
       "requires_attribution": false,
       "requires_user_consent": false,
       "voice_cloning": false,
-      "commercial_use_verified": false,
+      "commercial_use_verified": true,
+      "os_managed_asset": true,
+      "commercial_license_evidence_url": "https://developer.apple.com/support/terms/apple-developer-program-license-agreement/",
       "source_url": "https://developer.apple.com/documentation/speech/speechanalyzer",
       "root_path": "../../../../models/apple-native/speech-analyzer",
       "benchmark_entry": "apple-managed-asset",
       "aliases": [
         "speech-analyzer"
-      ]
+      ],
+      "explicit_selection_only": true
     },
     {
       "model_id": "fluid-inference/speaker-diarization-coreml",
@@ -10654,21 +10657,36 @@
         ]
       },
       "tier": "balanced",
-      "license": "unknown",
-      "commercial_allowed": false,
-      "redistribution_allowed": false,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
       "requires_attribution": true,
       "requires_user_consent": false,
       "voice_cloning": false,
-      "commercial_use_verified": false,
+      "commercial_use_verified": true,
       "source_url": "https://huggingface.co/FluidInference/speaker-diarization-coreml",
       "revision": "df2625ac79a7ac6b65ad868fee6d80f320da4232",
       "root_path": "../../../../models/apple-native/fluid-audio",
-      "benchmark_entry": "apple-managed-asset",
+      "benchmark_entry": "pyannote_segmentation.mlmodelc/weights/weight.bin",
+      "commercial_license_evidence_url": "https://huggingface.co/FluidInference/speaker-diarization-coreml/blob/7eab74f3463c736418d0eb10296261ae581146c9/NOTICE.md",
+      "download_file_hashes": {
+        "pyannote_segmentation.mlmodelc/analytics/coremldata.bin": "b379db0541b35344a34bb7540783ae704c11599bbed5aa8bbbda11c20ad215ee",
+        "pyannote_segmentation.mlmodelc/coremldata.bin": "4a450ea1b053b9eb7eef0cab6971018076600840c7e246d064e7c5387f456c98",
+        "pyannote_segmentation.mlmodelc/metadata.json": "44e1fa36d6abafacf688beccad99f7569394248d8bb41545829997c67668c08c",
+        "pyannote_segmentation.mlmodelc/model.mil": "97f2dec6f83e80bf4247b98e13c2dde19f92c05820ef08068bbf554488d70bdd",
+        "pyannote_segmentation.mlmodelc/weights/weight.bin": "0266f4ad4d843ecf31ef9220ad6b80616b3ec64a4404b64f3ea0371554e236ec",
+        "wespeaker_v2.mlmodelc/analytics/coremldata.bin": "d2b1fcde6121aea3ff0e14c1dc50d09dacb0314a2e89156353c31804230a422f",
+        "wespeaker_v2.mlmodelc/coremldata.bin": "6feb2472a71fa9d8a84020c85206138a4f6261c565c9884bf518d59dd5838da7",
+        "wespeaker_v2.mlmodelc/metadata.json": "ddc4858b4051254098015cd0b97080149839d697faf7b036f933190e70b26758",
+        "wespeaker_v2.mlmodelc/model.mil": "2850f775d6ba659f01f616fed77ce6a45a25de3eb7e4bf3a4b07b658be4e13dd",
+        "wespeaker_v2.mlmodelc/weights/weight.bin": "34004f6798d35cad7071e2fdc67e63faaa782f53697e1cb49bcb452cf81ae151"
+      },
       "aliases": [
         "fluid-audio",
         "FluidInference/speaker-diarization-coreml"
-      ]
+      ],
+      "explicit_selection_only": true,
+      "worker_managed_asset": true
     },
     {
       "model_id": "OpenVINO/whisper-base-int8-ov",
@@ -11992,6 +12010,165 @@
       "hash_verification": {
         "mode": "required"
       }
+    },
+    {
+      "model_id": "fluid-inference/parakeet-tdt-0.6b-v3-coreml",
+      "display_name": "FluidAudio Parakeet TDT v3 (Apple Core ML)",
+      "task": "asr",
+      "engine_family": "fluid-audio-parakeet",
+      "capabilities": [
+        "asr",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "en",
+          "es",
+          "fr",
+          "de",
+          "it",
+          "pt",
+          "ru",
+          "uk",
+          "bg",
+          "hr",
+          "cs",
+          "da",
+          "nl",
+          "et",
+          "fi",
+          "el",
+          "hu",
+          "lv",
+          "lt",
+          "mt",
+          "pl",
+          "ro",
+          "sk",
+          "sl",
+          "sv"
+        ]
+      },
+      "tier": "balanced",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "worker_managed_asset": true,
+      "commercial_license_evidence_url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml",
+      "source_url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml",
+      "revision": "v3",
+      "root_path": "../../../../models/apple-native/fluid-audio-parakeet",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "fluid-audio-parakeet"
+      ],
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "fluid-inference/kokoro-82m-coreml-v3",
+      "display_name": "FluidAudio Kokoro 82M v3 (Apple Core ML)",
+      "task": "tts",
+      "engine_family": "fluid-audio-kokoro",
+      "capabilities": [
+        "tts",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "target_languages": [
+          "en",
+          "es",
+          "fr",
+          "ja",
+          "zh"
+        ]
+      },
+      "tier": "balanced",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "worker_managed_asset": true,
+      "commercial_license_evidence_url": "https://huggingface.co/FluidInference/kokoro-82m-coreml",
+      "source_url": "https://huggingface.co/FluidInference/kokoro-82m-coreml",
+      "revision": "v3",
+      "root_path": "../../../../models/apple-native/fluid-audio-kokoro",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "fluid-audio-kokoro"
+      ],
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "argmaxinc/whisperkit-coreml",
+      "display_name": "WhisperKit (Apple Core ML)",
+      "task": "asr",
+      "engine_family": "whisperkit",
+      "capabilities": [
+        "asr",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "en",
+          "es",
+          "fr",
+          "de",
+          "it",
+          "pt",
+          "ja",
+          "ko",
+          "zh",
+          "ru",
+          "ar",
+          "hi",
+          "nl",
+          "pl",
+          "uk",
+          "tr",
+          "vi",
+          "th",
+          "id",
+          "sv",
+          "fi",
+          "da",
+          "no",
+          "cs",
+          "el",
+          "he",
+          "ro",
+          "hu"
+        ]
+      },
+      "tier": "balanced",
+      "license": "MIT",
+      "commercial_allowed": true,
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "worker_managed_asset": true,
+      "commercial_license_evidence_url": "https://huggingface.co/argmaxinc/whisperkit-coreml",
+      "source_url": "https://huggingface.co/argmaxinc/whisperkit-coreml",
+      "revision": "openai_whisper-large-v3-v20240930_turbo_632MB",
+      "root_path": "../../../../models/apple-native/whisperkit",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "whisperkit",
+        "whisperkit-large-v3-turbo",
+        "whisperkit-large-v3-turbo-632mb",
+        "whisperkit-large-v3-turbo-954mb",
+        "whisperkit-base",
+        "whisperkit-small"
+      ],
+      "explicit_selection_only": true
     }
   ]
 }

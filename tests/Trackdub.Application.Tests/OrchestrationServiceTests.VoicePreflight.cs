@@ -63,4 +63,43 @@ public sealed partial class OrchestrationServiceTests
         Assert.False(Trackdub.Application.Dubbing.UnattendedVoiceSelection
             .RequiresCompanionCustomVoiceModel(selections, options, state));
     }
+
+    [Fact]
+    public void Fresh_project_with_apple_kokoro_matching_catalog_voice_skips_qwen_companion()
+    {
+        TranscriptProjectState state = CreateTranscriptProjectState() with
+        {
+            Speakers = [],
+            TranscriptSegments = [],
+            VoiceAssignments = [],
+            AvailableVoices = [new VoiceCatalogEntry("ff_siwis", "fr-FR", "female", "Siwis")],
+        };
+        var options = new Trackdub.Contracts.Dubbing.DubbingSessionOptions
+        {
+            SourceMediaPath = "source.mp4",
+            TargetLanguageCode = "fr",
+            AutoAssignFallbackVoices = true,
+        };
+        var selections = new RuntimeModelSelections(
+            AsrModelOverride.Auto, false, new Dictionary<string, ExecutionProviderKind>(), TtsModelAlias: "fluid-audio-kokoro");
+
+        Assert.False(Trackdub.Application.Dubbing.UnattendedVoiceSelection
+            .RequiresCompanionCustomVoiceModel(selections, options, state));
+
+        // Explicit Qwen preset override still requires Qwen companion.
+        var overrideOptions = options with
+        {
+            VoiceAssignmentOverrides = new Dictionary<string, string>
+            {
+                ["Speaker 1"] = Qwen3TtsDefaults.PresetVoicePrefix + "vivian",
+            },
+        };
+        Assert.True(Trackdub.Application.Dubbing.UnattendedVoiceSelection
+            .RequiresCompanionCustomVoiceModel(selections, overrideOptions, state));
+
+        // Missing matching stock voice still requires Qwen companion.
+        var emptyCatalogState = state with { AvailableVoices = [] };
+        Assert.True(Trackdub.Application.Dubbing.UnattendedVoiceSelection
+            .RequiresCompanionCustomVoiceModel(selections, options, emptyCatalogState));
+    }
 }

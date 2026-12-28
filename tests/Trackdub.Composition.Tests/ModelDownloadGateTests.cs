@@ -1,6 +1,7 @@
 using System.Reflection;
 using Trackdub.Infrastructure.Settings;
 using Trackdub.Composition.Runtime;
+using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Persistence.Repositories;
@@ -43,6 +44,69 @@ public sealed class ModelDownloadGateTests : IDisposable
         Assert.Equal(cleared, ModelDownloadManifestFiles.CanAutoDownloadFile(entry, "model.onnx"));
     }
 
+    [Fact]
+    public async Task Download_refuses_worker_managed_assets_before_using_the_generic_cache_or_downloader()
+    {
+        (BundledModelManifestRegistry registry, TrackdubStoragePaths storagePaths) = CreateRegistry(
+            Standing.Verified,
+            workerManaged: true);
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+        IModelDownloaderContract downloader = DispatchProxy.Create<IModelDownloaderContract, CountingDownloader>();
+        using ModelDownloadOrchestrator orchestrator = new(
+            registry,
+            new LocalModelCacheRecordStore(storagePaths),
+            downloader,
+            storagePaths);
+
+        Assert.True(entry.CommercialSafeMode);
+        Assert.False(ModelDownloadManifestFiles.IsCommerciallyCleared(entry));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadAll(entry));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadFile(entry, "model.onnx"));
+
+        Directory.CreateDirectory(entry.RootDirectory);
+        await File.WriteAllTextAsync(
+            entry.DefaultBenchmarkEntryPath,
+            "partial generic cache",
+            TestContext.Current.CancellationToken);
+        LocalModelCacheRecordStore cacheStore = new(storagePaths);
+        await cacheStore.MutateAsync(
+            _ => [new LocalModelCacheRecord(entry.ModelId, entry.RootDirectory, entry.Revision, entry.Sha256, DateTimeOffset.UtcNow)],
+            TestContext.Current.CancellationToken);
+        ModelInventoryEntry inventory = Assert.Single(await new ModelInventoryService(registry, cacheStore, storagePaths)
+            .GetAllAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(ModelCacheState.WorkerManaged, inventory.State);
+        Assert.True(inventory.CommercialClearance);
+        Assert.False(inventory.CanAutoDownload);
+        Assert.Contains("native worker", inventory.FailureReason, StringComparison.OrdinalIgnoreCase);
+
+        ModelDownloadResult result = await orchestrator.DownloadAsync(
+            entry.ModelId,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Contains("native worker", result.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, ((CountingDownloader)downloader).Calls);
+    }
+
+    [Fact]
+    public async Task VerifyAllAsync_skips_worker_managed_entries()
+    {
+        (BundledModelManifestRegistry registry, TrackdubStoragePaths storagePaths) = CreateRegistry(
+            Standing.Verified,
+            workerManaged: true);
+        IModelDownloaderContract downloader = DispatchProxy.Create<IModelDownloaderContract, CountingDownloader>();
+        using ModelDownloadOrchestrator orchestrator = new(
+            registry,
+            new LocalModelCacheRecordStore(storagePaths),
+            downloader,
+            storagePaths);
+
+        IReadOnlyList<ModelVerificationResult> results = await orchestrator.VerifyAllAsync(
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Empty(results);
+    }
+
     [Theory]
     [InlineData(Standing.Neither, true)]
     [InlineData(Standing.VerifiedButNotCommercial, true)]
@@ -83,17 +147,43 @@ public sealed class ModelDownloadGateTests : IDisposable
         }
     }
 
-    private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistry(Standing standing)
+    [Fact]
+    public async Task Download_refuses_os_managed_assets_with_os_managed_message()
+    {
+        (BundledModelManifestRegistry registry, TrackdubStoragePaths storagePaths) = CreateRegistry(
+            Standing.Verified,
+            osManaged: true);
+        IModelDownloaderContract downloader = DispatchProxy.Create<IModelDownloaderContract, CountingDownloader>();
+        using ModelDownloadOrchestrator orchestrator = new(
+            registry,
+            new LocalModelCacheRecordStore(storagePaths),
+            downloader,
+            storagePaths);
+
+        ModelDownloadResult result = await orchestrator.DownloadAsync(
+            "example/model",
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        Assert.Contains("operating system", result.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(RefusalText, result.FailureReason ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, ((CountingDownloader)downloader).Calls);
+    }
+
+    private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistry(
+        Standing standing,
+        bool workerManaged = false,
+        bool osManaged = false)
     {
         TrackdubStoragePaths storagePaths = new(tempRoot);
         string manifestPath = Path.Join(tempRoot, "manifest", "bundled-models.manifest.json");
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
         Directory.CreateDirectory(Path.Join(storagePaths.ModelCacheDirectory, "example-model"));
-        File.WriteAllText(manifestPath, ManifestJson(standing));
+        File.WriteAllText(manifestPath, ManifestJson(standing, workerManaged, osManaged));
         return (BundledModelManifestRegistry.Load(manifestPath), storagePaths);
     }
 
-    private static string ManifestJson(Standing standing)
+    private static string ManifestJson(Standing standing, bool workerManaged, bool osManaged)
     {
         string risk = standing is Standing.RiskAccepted
             ? """
@@ -108,6 +198,20 @@ public sealed class ModelDownloadGateTests : IDisposable
             : string.Empty;
         bool verified = standing is Standing.Verified or Standing.VerifiedButNotCommercial;
         bool commercial = standing is not Standing.VerifiedButNotCommercial;
+        string assetFields = osManaged
+            ? """
+                  "redistribution_allowed": false,
+                  "os_managed_asset": true,
+                  "explicit_selection_only": true,
+                  "download_files": [],
+              """
+            : $$"""
+                  "redistribution_allowed": true,
+                  "worker_managed_asset": {{(workerManaged ? "true" : "false")}},
+                  "explicit_selection_only": {{(workerManaged ? "true" : "false")}},
+                  "sha256": "{{Sha256}}",
+                  "download_files": [ "model.onnx" ],
+              """;
         return $$"""
             {
               "models": [
@@ -117,18 +221,17 @@ public sealed class ModelDownloadGateTests : IDisposable
                   "engine_family": "example",
                   "license": "custom",
                   "commercial_allowed": {{(commercial ? "true" : "false")}},
-                  "redistribution_allowed": true,
                   "requires_attribution": false,
                   "requires_user_consent": false,
                   "voice_cloning": false,
                   "commercial_use_verified": {{(verified ? "true" : "false")}},
+                  "commercial_license_evidence_url": "https://example.invalid/license",
                   "source_url": "https://huggingface.co/example/model",
                   "revision": "main",
-                  "sha256": "{{Sha256}}",
                   "aliases": [ "example" ],
                   "root_path": "../example-model",
                   "benchmark_entry": "model.onnx",
-                  "download_files": [ "model.onnx" ],
+            {{assetFields}}
                   "variants": []{{risk}}
                 }
               ]
