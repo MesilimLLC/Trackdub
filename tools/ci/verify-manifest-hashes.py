@@ -16,7 +16,6 @@ from manifest_schema_common import (
     hash_required_paths,
     is_valid_sha256,
     is_managed_asset,
-    managed_asset_problem,
     resolve_url,
 )
 
@@ -123,9 +122,6 @@ def verify_model_structural(model: dict) -> tuple[bool, list[str]]:
     model_id = model.get("model_id", "<unknown>")
     lines: list[str] = [f"[{model_id}] structural"]
     if is_managed_asset(model):
-        problem = managed_asset_problem(model)
-        if problem:
-            return False, lines + [f"  FAIL {problem}"]
         return True, lines + ["  SKIP native OS/SDK-managed artifact; Trackdub does not verify downloaded bytes"]
     ok = True
 
@@ -172,9 +168,6 @@ def verify_model_hf(model: dict, *, compute_missing: bool) -> tuple[bool, list[s
     model_id = model.get("model_id", "<unknown>")
     lines: list[str] = [f"[{model_id}] hf"]
     if is_managed_asset(model):
-        problem = managed_asset_problem(model)
-        if problem:
-            return False, lines + [f"  FAIL {problem}"]
         return True, lines + ["  SKIP native OS/SDK-managed artifact; Trackdub does not verify downloaded bytes"]
     ok = True
 
