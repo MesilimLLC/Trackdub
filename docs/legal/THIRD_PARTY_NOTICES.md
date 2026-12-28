@@ -246,9 +246,26 @@ Each entry should include:
 - attribution required? yes
 - notes: Trackdub downloads this unmodified conversion and both license files from [the Trackdub mirror](https://huggingface.co/tonythethompson/sam-audio-small-vulkan), pinned at `267b568befc062809f55de46b41a713afefc3083`, and verifies them against the upstream hashes.
 
+### SAM-Audio Base and Large GGUF variants (Vulkan)
+
+- model IDs: `sam-audio-base-q8_0-gguf`, `sam-audio-base-bf16-gguf`, `sam-audio-base-f32-gguf`, `sam-audio-large-q8_0-gguf`, `sam-audio-large-bf16-gguf`, `sam-audio-large-f32-gguf`
+- source: <https://huggingface.co/audio-cpp/SAM-Audio-GGUF> revision `d429aa7d3a8a5a41ad05d83a57177a98e596ee7f`
+- license: same SAM License and Apache-2.0 notices as the Small conversion above; both license files are included with each exact pinned model and hash-verified.
+- no separate TV capability or automatic promotion is asserted.
+
 ## Bundled inference models (ONNX)
 
+### Qwen3 8B and 14B CUDA INT4 translation
+
+- model ID: `Qwen/Qwen3-8B`
+- source: <https://huggingface.co/onnx-community/Qwen3-8B-ONNX>, revision `eab7c5b1ac4637f6745e5e1d21ffa0bec4228186`
+- license: Apache-2.0; the pinned LICENSE accompanies the model.
+- CUDA INT4 export only, selected by exact model alias. No FP16 or runtime qualification is implied.
+
+
 Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`. Each `model_id` below is listed when `requires_attribution=true`.
+
+- The `Qwen/Qwen3-14B` CUDA INT4 export is sourced from <https://huggingface.co/onnx-community/Qwen3-14B-ONNX> revision `8a58d280ce227fe9bcbcff80704f957dd6cb70f0`, with the same Apache-2.0 license file pinned and all nine artifacts SHA-256 verified.
 
 ### cgus/diar_streaming_sortformer_4spk-v2.1-onnx (sortformer diarization)
 
@@ -499,6 +516,7 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - redistribution allowed? yes
 - attribution required? no
 - notes: Bundled `model_id`: `qwen3-forced-aligner-0.6b-q4-onnx`. Word-level forced alignment.
+- Full FP32 opt-in variant: `qwen3-forced-aligner-0.6b-fp32-onnx`, Apache-2.0 conversion of the same upstream model, <https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX> revision `261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c`. Its external weights and graph are individually pinned and verified.
 
 ### MADLAD-400 training dataset (model training data)
 

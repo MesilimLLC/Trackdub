@@ -12,14 +12,14 @@ The private desktop product lives in `MesilimLLC/Trackdub-gated` and consumes
 this repo as a pinned submodule. Avalonia shell and gated licensing trust-ring
 changes belong there, not here.
 
-## Automated review (Bugbot)
+## Automated review
 
-If Cursor Bugbot (or similar) is configured for this repository, it should follow
-this checklist. Human reviewers still own the final merge bar.
+Automated review tools configured for this repository should follow this
+checklist. Human reviewers still own the final merge bar.
 
-Bugbot should surface the same blocking issues as
-[Automatic review stops](#automatic-review-stops) below (fake readiness, manifest
-gates, planner routing, architecture boundaries).
+Automated reviewers should surface the blocking issues listed in
+[Automatic review stops](#automatic-review-stops) below, including readiness,
+manifest, planner-routing, and architecture-boundary violations.
 
 ## Review priorities
 
