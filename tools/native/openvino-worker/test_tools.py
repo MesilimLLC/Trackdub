@@ -244,10 +244,11 @@ class SmokeTests(unittest.TestCase):
 
     def test_negative_invocation_requires_the_expected_error(self):
         result = unittest.mock.Mock(returncode=1, stderr="Cannot open WAV\n", stdout="")
-        with unittest.mock.patch.object(smoke.subprocess, "run", return_value=result):
+        with unittest.mock.patch.object(smoke.subprocess, "run", return_value=result) as run_mock:
             smoke.invoke("worker", "bad.wav", expected_error="Cannot open WAV")
             with self.assertRaisesRegex(SystemExit, "expected stderr"):
                 smoke.invoke("worker", "bad.wav", expected_error="Requested device unavailable")
+            self.assertTrue(all(call.kwargs.get("errors") == "replace" for call in run_mock.call_args_list))
 
     def test_worker_timeout_exits_cleanly_with_partial_stderr(self):
         error = smoke.subprocess.TimeoutExpired(["worker"], 12, stderr=b"model still loading")
@@ -260,6 +261,35 @@ class SmokeTests(unittest.TestCase):
         with unittest.mock.patch.object(smoke.subprocess, "run", return_value=result):
             with self.assertRaisesRegex(SystemExit, "invalid JSON.*not json.*worker diagnostic"):
                 smoke.invoke("worker", "probe")
+
+class ManifestCoverageTests(unittest.TestCase):
+    def test_verified_candidates_match_commercial_safe_bundled_entries(self):
+        root = HERE.parents[2]
+        candidate_inventory = json.loads((HERE / "model-candidates.json").read_text(encoding="utf-8"))
+        bundled_manifest = json.loads((root / "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json").read_text(encoding="utf-8"))
+        entries = {entry["model_id"]: entry for entry in bundled_manifest["models"]}
+
+        self.assertEqual(len(candidate_inventory["models"]), 10)
+        for candidate in candidate_inventory["models"]:
+            with self.subTest(model=candidate["modelId"]):
+                entry = entries[candidate["modelId"]]
+                candidate_hashes = {file["path"]: file["sha256"] for file in candidate["verifiedFiles"]}
+                self.assertEqual(candidate["artifactStatus"], "RoundTripVerified")
+                self.assertEqual(entry["revision"], candidate["revision"])
+                self.assertEqual(entry["source_url"], candidate["sourceUrl"])
+                self.assertEqual(entry["license"].lower(), candidate["upstreamLicense"])
+                self.assertEqual(candidate["upstreamLicense"], candidate["baseLicenseEvidence"]["license"])
+                self.assertTrue(entry["commercial_allowed"])
+                self.assertTrue(entry["redistribution_allowed"])
+                self.assertTrue(entry["commercial_use_verified"])
+                self.assertTrue(entry["explicit_selection_only"])
+                self.assertEqual(entry["lane"], "experimental")
+                self.assertEqual(entry["download_files"], candidate["requiredFiles"])
+                self.assertEqual(entry["download_file_hashes"], candidate_hashes)
+                self.assertEqual(entry["sha256"], entry["download_file_hashes"][entry["benchmark_entry"]])
+                for path in candidate["requiredFiles"]:
+                    expected_source = f"https://huggingface.co/{candidate['modelId']}/resolve/{candidate['revision']}/{path}"
+                    self.assertEqual(entry["download_file_sources"][path], expected_source)
 
 if __name__ == "__main__":
     unittest.main()

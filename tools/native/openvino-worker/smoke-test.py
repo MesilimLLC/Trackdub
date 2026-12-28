@@ -23,7 +23,7 @@ def check_transcript(actual, expected):
 def invoke(exe, *args, expected_error=None, timeout=600):
     try:
         result = subprocess.run([str(exe), *map(str,args)], capture_output=True,
-                                text=True, encoding="utf-8", timeout=timeout)
+                                text=True, encoding="utf-8", errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired as error:
         stderr = error.stderr or ""
         if isinstance(stderr, bytes):
