@@ -211,7 +211,10 @@ def validate_mirror_url(url: str) -> str | None:
     """Return an error message if url is unsafe for a model mirror, else None."""
     if not isinstance(url, str) or not url.strip():
         return "mirror URL must be a non-empty string."
-    parsed = urlparse(url.strip())
+    try:
+        parsed = urlparse(url.strip())
+    except ValueError:
+        return f"mirror URL '{url}' is malformed."
     if parsed.scheme.lower() != "https":
         return f"mirror URL '{url}' must use https://."
     host = (parsed.hostname or "").lower().rstrip(".")
