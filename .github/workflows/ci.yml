@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*', 'benchmark-kit-v*']
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -26,16 +27,40 @@ on:
       - '.gitignore'
       - '.editorconfig'
   workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * *'
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
   pull-requests: read
 
 jobs:
+  native-scope:
+    name: Resolve Native CI Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      windows_arm64: ${{ steps.scope.outputs.windows_arm64 }}
+      linux_arm64: ${{ steps.scope.outputs.linux_arm64 }}
+      macos: ${{ steps.scope.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test native tier policy
+        run: python3 scripts/ci/test_ci_tiers.py
+      - name: Determine native tiers
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/ci_native_scope.py --event "$EVENT_NAME" --base "$BASE_SHA" --output "$GITHUB_OUTPUT"
+
   format:
     name: Verify Code Format
     runs-on: ubuntu-latest
@@ -46,29 +71,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        # actions/setup-dotnet's install script defaults to a system-wide
-        # location (e.g. C:\Program Files\dotnet) that self-hosted runner
-        # service accounts often can't write to. Redirect installs into the
-        # per-step runner temp directory, which is always writable
-        # regardless of runner OS or account. (The `runner` context is
-        # only available inside a step, not at the job- or workflow-level
-        # `env:` -- confirmed via GitHub's own workflow validation error.)
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
-        with:
-          dotnet-version: '11.0.100'
-          cache: true
-          cache-dependency-path: |
-            **/packages.lock.json
-            NuGet.config
-
-      - name: Restore Dependencies
-        shell: bash
-        run: dotnet restore Trackdub.slnx -m:1
-
-      - name: Verify Format Style Limits
+      - name: Determine format scope
+        id: format-scope
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -82,24 +86,35 @@ jobs:
           else
             base_sha="$(git rev-parse HEAD^)"
           fi
-
-          if [[ -z "$base_sha" || "$base_sha" =~ ^0+$ ]]; then
-            echo "No base commit available; verifying the full solution."
-            dotnet format Trackdub.slnx --verify-no-changes
-            exit $?
+          if [[ -z "$base_sha" || "$base_sha" =~ ^0+$ ]] || ! git diff --name-only --diff-filter=ACMR -z "$base_sha"...HEAD -- '*.cs' > "$RUNNER_TEMP/format-files"; then
+            echo "scope=full" >> "$GITHUB_OUTPUT"
+          elif [[ -s "$RUNNER_TEMP/format-files" ]]; then
+            echo "scope=changed" >> "$GITHUB_OUTPUT"
+          else
+            echo "scope=none" >> "$GITHUB_OUTPUT"
           fi
 
-          mapfile -t changed_cs_files < <(
-            git diff --name-only --diff-filter=ACMR "$base_sha"...HEAD -- '*.cs'
-          )
+      - name: Setup .NET
+        if: steps.format-scope.outputs.scope != 'none'
+        uses: ./.github/actions/setup-trackdub-dotnet
 
-          if (( ${#changed_cs_files[@]} == 0 )); then
-            echo "No changed C# files to format."
-            exit 0
+      - name: Restore Dependencies
+        if: steps.format-scope.outputs.scope != 'none'
+        shell: bash
+        run: dotnet restore Trackdub.slnx -m:2
+
+      - name: Verify Format Style Limits
+        if: steps.format-scope.outputs.scope != 'none'
+        shell: bash
+        env:
+          FORMAT_SCOPE: ${{ steps.format-scope.outputs.scope }}
+        run: |
+          if [[ "$FORMAT_SCOPE" == "full" ]]; then
+            dotnet format Trackdub.slnx --no-restore --verify-no-changes
+          else
+            mapfile -d '' -t changed_cs_files < "$RUNNER_TEMP/format-files"
+            dotnet format Trackdub.slnx --no-restore --verify-no-changes --include "${changed_cs_files[@]}"
           fi
-
-          printf 'Verifying format for %s changed C# file(s).\n' "${#changed_cs_files[@]}"
-          dotnet format Trackdub.slnx --verify-no-changes --include "${changed_cs_files[@]}"
 
   repository-boundary:
     name: Verify Repository Boundary
@@ -142,64 +157,63 @@ jobs:
       - name: Checkout Source
         uses: actions/checkout@v7.0.1
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
-        with:
-          dotnet-version: '11.0.100'
-          cache: true
-          cache-dependency-path: |
-            **/packages.lock.json
-            NuGet.config
+      - uses: ./.github/actions/setup-trackdub-dotnet
 
       - name: Restore Dependencies
-        run: dotnet restore Trackdub.slnx -m:1
+        run: dotnet restore src/Trackdub.Benchmarks.DevHost -m:2
 
       - name: Build Benchmark Host
-        run: dotnet build src/Trackdub.Benchmarks.DevHost -c Release --no-restore -f net11.0 -m:1
+        run: dotnet build src/Trackdub.Benchmarks.DevHost -c Release --no-restore -f net11.0 -m:2
 
       - name: Enforce Controlled-Matrix CPU Budget
         run: python3 scripts/ci/check_controlled_matrix_cpu_budget.py
 
   build-windows:
+    needs: native-scope
+    if: ${{ !cancelled() }}
     name: Build & Test (Windows)
     timeout-minutes: 45
     runs-on: windows-latest-l
+    env:
+      TrackdubCiPortableOnce: ${{ github.event_name == 'pull_request' && needs.native-scope.result == 'success' && contains(fromJSON('["smoke","skip"]'), needs.native-scope.outputs.windows_arm64) && contains(fromJSON('["smoke","skip"]'), needs.native-scope.outputs.linux_arm64) && contains(fromJSON('["smoke","skip"]'), needs.native-scope.outputs.macos) && 'true' || 'false' }}
     steps:
       - name: Checkout Source
         uses: actions/checkout@v7.0.1
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
-        with:
-          dotnet-version: '11.0.100'
-          cache: true
-          cache-dependency-path: |
-            **/packages.lock.json
-            NuGet.config
+      - uses: ./.github/actions/setup-trackdub-dotnet
 
       - name: Install FFmpeg
-        run: choco install ffmpeg --no-progress -y
+        shell: pwsh
+        run: |
+          $hasTools = (Get-Command ffmpeg -ErrorAction SilentlyContinue) -and (Get-Command ffprobe -ErrorAction SilentlyContinue)
+          if ($hasTools) {
+            $filters = ffmpeg -hide_banner -filters 2>$null
+            $hasTools = ($LASTEXITCODE -eq 0) -and ($filters -match '\s+subtitles\s+')
+          }
+          if (-not $hasTools) { choco install ffmpeg --no-progress -y; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
 
       # The gated desktop restore runs this solution with --locked-mode. A stale
       # packages.lock.json must fail here first; an unlocked restore in this job
       # would rewrite the lock files and hide the problem.
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1 --locked-mode
+        run: dotnet restore Trackdub.slnx -m:2 --locked-mode
 
+      # Windows multi-TFM references can share intermediate files (CS2012).
       - name: Compile
         shell: bash
         run: dotnet build Trackdub.slnx -c Release --no-restore -m:1
 
       - name: Test
         shell: bash
-        run: bash scripts/ci/dotnet-test-with-retry.sh test Trackdub.slnx -c Release --no-build --max-parallel-test-modules 1
+        env:
+          CI_TEST_TIER: full
+          CI_TEST_PARALLEL: ${{ github.event_name == 'pull_request' && '2' || '1' }}
+        run: python scripts/ci/run_ci_tests.py --tier "$CI_TEST_TIER" --platform windows --parallel "$CI_TEST_PARALLEL"
 
   build-windows-arm64:
+    needs: native-scope
+    if: ${{ !cancelled() && (needs.native-scope.result != 'success' || needs.native-scope.outputs.windows_arm64 != 'skip') }}
     name: Build & Test (Windows ARM64)
     timeout-minutes: 45
     runs-on: windows-11-arm
@@ -210,31 +224,33 @@ jobs:
       - name: Checkout Source
         uses: actions/checkout@v7.0.1
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
-        with:
-          dotnet-version: '11.0.100'
-          cache: true
-          cache-dependency-path: |
-            **/packages.lock.json
-            NuGet.config
+      - uses: ./.github/actions/setup-trackdub-dotnet
 
       - name: Install FFmpeg
-        run: choco install ffmpeg --no-progress -y
+        shell: pwsh
+        run: |
+          $hasTools = (Get-Command ffmpeg -ErrorAction SilentlyContinue) -and (Get-Command ffprobe -ErrorAction SilentlyContinue)
+          if ($hasTools) {
+            $filters = ffmpeg -hide_banner -filters 2>$null
+            $hasTools = ($LASTEXITCODE -eq 0) -and ($filters -match '\s+subtitles\s+')
+          }
+          if (-not $hasTools) { choco install ffmpeg --no-progress -y; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
 
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1 --locked-mode
+        run: dotnet restore Trackdub.slnx -m:2 --locked-mode
 
+      # Windows multi-TFM references can share intermediate files (CS2012).
       - name: Compile
         shell: bash
         run: dotnet build Trackdub.slnx -c Release --no-restore -m:1
 
       - name: Test
         shell: bash
-        run: bash scripts/ci/dotnet-test-with-retry.sh test Trackdub.slnx -c Release --no-build --max-parallel-test-modules 1
+        env:
+          CI_TEST_TIER: ${{ needs.native-scope.result == 'success' && needs.native-scope.outputs.windows_arm64 || 'full' }}
+          CI_TEST_PARALLEL: ${{ github.event_name == 'pull_request' && '2' || '1' }}
+        run: python scripts/ci/run_ci_tests.py --tier "$CI_TEST_TIER" --platform windows_arm64 --parallel "$CI_TEST_PARALLEL"
 
   build-linux:
     name: Build & Test (Linux)
@@ -254,36 +270,36 @@ jobs:
           bash deploy/aws/tests/test_run_batch_monitoring_setup.sh
           python3 deploy/aws/tests/test_run_batch_metrics.py
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
-        with:
-          dotnet-version: '11.0.100'
-          cache: true
-          cache-dependency-path: |
-            **/packages.lock.json
-            NuGet.config
+      - uses: ./.github/actions/setup-trackdub-dotnet
 
       - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! ffmpeg -hide_banner -filters | grep ' subtitles ' >/dev/null; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
 
       # A stale packages.lock.json must fail on every OS before the gated desktop
       # restore sees it. TrackdubRestoreAllTargetFrameworks keeps the Windows target
       # in the graph so the locked restore checks the full multi-TFM lock files.
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
+        run: dotnet restore Trackdub.slnx -m:2 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
 
       - name: Compile
         shell: bash
-        run: dotnet build Trackdub.slnx -c Release --no-restore -m:1
+        run: dotnet build Trackdub.slnx -c Release --no-restore -m:2
 
       - name: Test
         shell: bash
-        run: dotnet test Trackdub.slnx -c Release --no-build --max-parallel-test-modules 1
+        env:
+          CI_TEST_TIER: full
+          CI_TEST_PARALLEL: ${{ github.event_name == 'pull_request' && '2' || '1' }}
+        run: python3 scripts/ci/run_ci_tests.py --tier "$CI_TEST_TIER" --platform linux --parallel "$CI_TEST_PARALLEL"
 
   build-linux-arm64:
+    needs: native-scope
+    if: ${{ !cancelled() && (needs.native-scope.result != 'success' || needs.native-scope.outputs.linux_arm64 != 'skip') }}
     name: Build & Test (Linux ARM64)
     timeout-minutes: 45
     runs-on: ubuntu-24.04-arm
@@ -291,34 +307,34 @@ jobs:
       - name: Checkout Source
         uses: actions/checkout@v7.0.1
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
-        with:
-          dotnet-version: '11.0.100'
-          cache: true
-          cache-dependency-path: |
-            **/packages.lock.json
-            NuGet.config
+      - uses: ./.github/actions/setup-trackdub-dotnet
 
       - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null || ! ffmpeg -hide_banner -filters | grep ' subtitles ' >/dev/null; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
 
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
+        run: dotnet restore Trackdub.slnx -m:2 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
 
       - name: Compile
         shell: bash
-        run: dotnet build Trackdub.slnx -c Release --no-restore -m:1
+        run: dotnet build Trackdub.slnx -c Release --no-restore -m:2
 
       - name: Test
         shell: bash
-        run: dotnet test Trackdub.slnx -c Release --no-build --max-parallel-test-modules 1
+        env:
+          CI_TEST_TIER: ${{ needs.native-scope.result == 'success' && needs.native-scope.outputs.linux_arm64 || 'full' }}
+          CI_TEST_PARALLEL: ${{ github.event_name == 'pull_request' && '2' || '1' }}
+        run: python3 scripts/ci/run_ci_tests.py --tier "$CI_TEST_TIER" --platform linux_arm64 --parallel "$CI_TEST_PARALLEL"
 
   # macos-latest runs on Apple Silicon (ARM64).
   build-macos:
+    needs: native-scope
+    if: ${{ !cancelled() && (needs.native-scope.result != 'success' || needs.native-scope.outputs.macos != 'skip') }}
     name: Build & Test (macOS)
     timeout-minutes: 25
     runs-on: mac-runner
@@ -326,36 +342,34 @@ jobs:
       - name: Checkout Source
         uses: actions/checkout@v7.0.1
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v6
-        env:
-          DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
-        with:
-          dotnet-version: '11.0.100'
-          cache: true
-          cache-dependency-path: |
-            **/packages.lock.json
-            NuGet.config
+      - uses: ./.github/actions/setup-trackdub-dotnet
 
       - name: Install FFmpeg
         shell: bash
         run: |
-          brew install ffmpeg-full
-          ffmpeg_bin="$(brew --prefix ffmpeg-full)/bin"
-          echo "$ffmpeg_bin" >> "$GITHUB_PATH"
-          "$ffmpeg_bin/ffmpeg" -hide_banner -filters | grep ' subtitles ' >/dev/null
+          if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null && ffmpeg -hide_banner -filters | grep ' subtitles ' >/dev/null; then
+            echo "Compatible FFmpeg already available"
+          else
+            brew install ffmpeg-full
+            ffmpeg_bin="$(brew --prefix ffmpeg-full)/bin"
+            echo "$ffmpeg_bin" >> "$GITHUB_PATH"
+            "$ffmpeg_bin/ffmpeg" -hide_banner -filters | grep ' subtitles ' >/dev/null
+          fi
 
       # A stale packages.lock.json must fail on every OS before the gated desktop
       # restore sees it. TrackdubRestoreAllTargetFrameworks keeps the Windows target
       # in the graph so the locked restore checks the full multi-TFM lock files.
       - name: Restore Dependencies
         shell: bash
-        run: dotnet restore Trackdub.slnx -m:1 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
+        run: dotnet restore Trackdub.slnx -m:2 --locked-mode -p:TrackdubRestoreAllTargetFrameworks=true
 
       - name: Compile
         shell: bash
-        run: dotnet build Trackdub.slnx -c Release --no-restore -m:1
+        run: dotnet build Trackdub.slnx -c Release --no-restore -m:2
 
       - name: Test
         shell: bash
-        run: dotnet test Trackdub.slnx -c Release --no-build --max-parallel-test-modules 1
+        env:
+          CI_TEST_TIER: ${{ needs.native-scope.result == 'success' && needs.native-scope.outputs.macos || 'full' }}
+          CI_TEST_PARALLEL: ${{ github.event_name == 'pull_request' && '2' || '1' }}
+        run: python3 scripts/ci/run_ci_tests.py --tier "$CI_TEST_TIER" --platform macos --parallel "$CI_TEST_PARALLEL"

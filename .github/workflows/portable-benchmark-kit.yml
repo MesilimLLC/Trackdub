@@ -1,132 +1,180 @@
 name: Portable Benchmark Kit
 
+# Run the inexpensive selector on every PR, including stacked PRs. Job-level
+# skips preserve the existing named checks instead of leaving them pending.
 on:
   push:
     branches: [main]
     tags: ['benchmark-kit-v*']
-    paths:
-      - 'Dockerfile.benchmark-cpu'
-      - 'Dockerfile.benchmark-cpu.dockerignore'
-      - 'Dockerfile.benchmark-cuda'
-      - 'Dockerfile.benchmark-cuda.dockerignore'
-      - 'scripts/benchmark-kit/**'
-      - 'src/Trackdub.Benchmarks/**'
-      - 'src/Trackdub.Benchmarks.DevHost/**'
-      - 'src/Trackdub.Composition/CompositionRoot.HardwareRouting.cs'
-      - 'src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs'
-      - 'src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs'
-      - 'src/Trackdub.Inference/**'
-      - 'src/Trackdub.Inference.Apple/**'
-      - 'src/Trackdub.Inference.OpenVino/**'
-      - 'workers/apple/**'
-      - 'Directory.Build.*'
-      - 'Directory.Packages.props'
-      - 'NuGet.config'
-      - 'global.json'
-      - '.github/workflows/portable-benchmark-kit.yml'
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
   pull_request:
-    paths:
-      - 'Dockerfile.benchmark-cpu'
-      - 'Dockerfile.benchmark-cpu.dockerignore'
-      - 'Dockerfile.benchmark-cuda'
-      - 'Dockerfile.benchmark-cuda.dockerignore'
-      - 'scripts/benchmark-kit/**'
-      - 'src/Trackdub.Benchmarks/**'
-      - 'src/Trackdub.Benchmarks.DevHost/**'
-      - 'src/Trackdub.Composition/CompositionRoot.HardwareRouting.cs'
-      - 'src/Trackdub.Composition/Headless/HeadlessCompositionRoot.cs'
-      - 'src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs'
-      - 'src/Trackdub.Inference/**'
-      - 'src/Trackdub.Inference.Apple/**'
-      - 'src/Trackdub.Inference.OpenVino/**'
-      - 'workers/apple/**'
-      - 'Directory.Build.*'
-      - 'Directory.Packages.props'
-      - 'NuGet.config'
-      - 'global.json'
-      - '.github/workflows/portable-benchmark-kit.yml'
+  schedule:
+    - cron: '15 11 * * *'
   workflow_dispatch:
+
+concurrency:
+  group: portable-benchmark-kit-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  build-kits:
-    name: Build portable kit (${{ matrix.rid }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - rid: win-x64
-            os: windows-latest
-          - rid: win-arm64
-            os: windows-11-arm
-          - rid: linux-x64
-            os: ubuntu-latest
-          - rid: linux-arm64
-            os: ubuntu-24.04-arm
-          - rid: osx-arm64
-            os: mac-runner
+  plan:
+    name: Select portable kit lanes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      win_x64: ${{ steps.scope.outputs.win_x64 }}
+      win_arm64: ${{ steps.scope.outputs.win_arm64 }}
+      linux_x64: ${{ steps.scope.outputs.linux_x64 }}
+      linux_arm64: ${{ steps.scope.outputs.linux_arm64 }}
+      osx_arm64: ${{ steps.scope.outputs.osx_arm64 }}
+      win_x64_winml: ${{ steps.scope.outputs.win_x64_winml }}
+      win_arm64_winml: ${{ steps.scope.outputs.win_arm64_winml }}
+      win_x64_cuda: ${{ steps.scope.outputs.win_x64_cuda }}
+      linux_x64_cuda: ${{ steps.scope.outputs.linux_x64_cuda }}
+      docker_cpu: ${{ steps.scope.outputs.docker_cpu }}
+      docker_cuda: ${{ steps.scope.outputs.docker_cuda }}
     steps:
-      - name: Checkout
+      - name: Checkout source and PR base
         uses: actions/checkout@v7.0.1
-
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v6
         with:
-          global-json-file: global.json
-
-      - name: Determine kit version
-        id: ver
-        shell: bash
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select and verify affected lanes
+        id: scope
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            version="${GITHUB_REF_NAME#benchmark-kit-v}"
-          else
-            version="$(date +%Y%m%d)-${GITHUB_SHA:0:8}"
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          python3 -m unittest discover -s scripts/ci -p test_portable_kit_scope.py
+          python3 scripts/ci/portable_kit_scope.py
 
-      - name: Build Windows kit
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          ./scripts/benchmark-kit/build-portable-kit.ps1 -Runtime "${{ matrix.rid }}" -Version "${{ steps.ver.outputs.version }}"
-
-      - name: Install eSpeak-NG for Kokoro macOS bundle
-        if: runner.os == 'macOS'
-        shell: bash
-        run: brew install espeak-ng
-
-      - name: Build Linux/macOS kit
-        if: runner.os == 'Linux' || runner.os == 'macOS'
-        shell: bash
-        run: |
-          ./scripts/benchmark-kit/build-portable-kit.sh "${{ matrix.rid }}" dist/benchmark-kit Release "${{ steps.ver.outputs.version }}"
-
-      - name: Assert clean working tree (no lockfile drift)
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -n "$(git status --porcelain)" ]]; then
-            echo "ERROR: Build modified tracked files!" >&2
-            git status --short >&2
-            exit 1
-          fi
-
-      - name: Upload kit artifact
-        uses: actions/upload-artifact@v7
+  # Independent build/verify pairs: a queued macOS build cannot delay Windows
+  # or Linux verification. Each verification still gets a clean no-checkout job.
+  build-win-x64:
+    name: Build portable kit (win-x64)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.win_x64 != 'false') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/build-portable-kit
         with:
-          name: benchmark-kit-${{ matrix.rid }}
-          path: dist/benchmark-kit/releases/*
-          if-no-files-found: error
-          retention-days: 30
+          rid: win-x64
+          flavor: cpu
+
+  build-win-arm64:
+    name: Build portable kit (win-arm64)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.win_arm64 != 'false') }}
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/build-portable-kit
+        with:
+          rid: win-arm64
+          flavor: cpu
+
+  build-linux-x64:
+    name: Build portable kit (linux-x64)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.linux_x64 != 'false') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/build-portable-kit
+        with:
+          rid: linux-x64
+          flavor: cpu
+
+  build-linux-arm64:
+    name: Build portable kit (linux-arm64)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.linux_arm64 != 'false') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/build-portable-kit
+        with:
+          rid: linux-arm64
+          flavor: cpu
+
+  build-osx-arm64:
+    name: Build portable kit (osx-arm64)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.osx_arm64 != 'false') }}
+    runs-on: mac-runner
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/build-portable-kit
+        with:
+          rid: osx-arm64
+          flavor: cpu
+
+  build-win-x64-winml:
+    name: Build optional GPU kit (win-x64-winml)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.win_x64_winml != 'false') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/build-portable-kit
+        with:
+          rid: win-x64
+          flavor: winml
+
+  build-win-arm64-winml:
+    name: Build optional GPU kit (win-arm64-winml)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.win_arm64_winml != 'false') }}
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/build-portable-kit
+        with:
+          rid: win-arm64
+          flavor: winml
+
+  build-win-x64-cuda:
+    name: Build optional GPU kit (win-x64-cuda)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.win_x64_cuda != 'false') }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/build-portable-kit
+        with:
+          rid: win-x64
+          flavor: cuda
+
+  build-linux-x64-cuda:
+    name: Build optional GPU kit (linux-x64-cuda)
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.linux_x64_cuda != 'false') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/build-portable-kit
+        with:
+          rid: linux-x64
+          flavor: cuda
 
   verify-win-x64:
     name: Verify win-x64 artifact (no repo, no SDK)
-    needs: build-kits
+    needs: build-win-x64
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -159,7 +207,7 @@ jobs:
 
   verify-win-arm64:
     name: Verify win-arm64 artifact (no repo, no SDK)
-    needs: build-kits
+    needs: build-win-arm64
     runs-on: windows-11-arm
     timeout-minutes: 10
     steps:
@@ -192,7 +240,7 @@ jobs:
 
   verify-linux-x64:
     name: Verify linux-x64 artifact (no repo, no SDK)
-    needs: build-kits
+    needs: build-linux-x64
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -215,7 +263,7 @@ jobs:
 
   verify-linux-arm64:
     name: Verify linux-arm64 artifact (no repo, no SDK)
-    needs: build-kits
+    needs: build-linux-arm64
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     steps:
@@ -238,7 +286,7 @@ jobs:
 
   verify-osx-arm64:
     name: Verify osx-arm64 artifact (no repo, no SDK)
-    needs: build-kits
+    needs: build-osx-arm64
     runs-on: mac-runner
     timeout-minutes: 10
     steps:
@@ -303,6 +351,8 @@ jobs:
           printf '%s' "$TRANSLATE_OUT" | grep -q 'missing_models\|missing_metal_runtime'
 
   docker-cpu:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.docker_cpu != 'false') }}
     name: Build & verify CPU Docker image
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -343,8 +393,20 @@ jobs:
         run: |
           docker run --rm trackdub-bench-cpu:ci probe --format json
 
+      - name: Verify multi-arch CPU image on nightly runs (no push)
+        if: github.event_name == 'schedule'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.benchmark-cpu
+          platforms: linux/amd64,linux/arm64
+          push: false
+          build-args: |
+            KIT_VERSION=${{ steps.ver.outputs.version }}
+            GIT_REVISION=${{ github.sha }}
+
       - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -352,7 +414,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push multi-arch CPU image
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.event_name != 'schedule'
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -368,6 +430,8 @@ jobs:
             GIT_REVISION=${{ github.sha }}
 
   docker-cuda:
+    needs: plan
+    if: ${{ !cancelled() && (needs.plan.result != 'success' || needs.plan.outputs.docker_cuda != 'false') }}
     name: Verify CUDA Docker image builds
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -386,81 +450,10 @@ jobs:
           platforms: linux/amd64
           push: false
 
-  build-gpu-kits:
-    name: Build optional GPU kit (${{ matrix.rid }}-${{ matrix.flavor }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - rid: win-x64
-            flavor: winml
-            os: windows-latest
-          - rid: win-arm64
-            flavor: winml
-            os: windows-11-arm
-          - rid: win-x64
-            flavor: cuda
-            os: windows-latest
-          - rid: linux-x64
-            flavor: cuda
-            os: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7.0.1
-
-      - name: Setup .NET 11
-        uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
-
-      - name: Determine kit version
-        id: ver
-        shell: pwsh
-        run: |
-          $short = "$env:GITHUB_SHA".Substring(0, 8)
-          $ver = if ($env:GITHUB_REF_TYPE -eq "tag") {
-            $env:GITHUB_REF_NAME -replace '^benchmark-kit-v',''
-          } else {
-            "$(Get-Date -Format 'yyyyMMdd')-$short"
-          }
-          "version=$ver" >> $env:GITHUB_OUTPUT
-
-      - name: Build Windows GPU kit
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          ./scripts/benchmark-kit/build-portable-kit.ps1 -Runtime "${{ matrix.rid }}" -Flavor "${{ matrix.flavor }}" -Version "${{ steps.ver.outputs.version }}"
-
-      - name: Build Linux CUDA kit
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          ./scripts/benchmark-kit/build-portable-kit.sh "${{ matrix.rid }}" dist/benchmark-kit Release "${{ steps.ver.outputs.version }}" "${{ matrix.flavor }}"
-
-      - name: Assert clean working tree (no lockfile drift)
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -n "$(git status --porcelain)" ]]; then
-            echo "ERROR: Build modified tracked files!" >&2
-            git status --short >&2
-            exit 1
-          fi
-
-      - name: Upload GPU kit artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: benchmark-kit-${{ matrix.rid }}-${{ matrix.flavor }}
-          path: dist/benchmark-kit/releases/*
-          if-no-files-found: error
-          retention-days: 30
-
   release:
     name: Publish GitHub Release (tagged)
     if: startsWith(github.ref, 'refs/tags/benchmark-kit-v')
-    needs: [verify-win-x64, verify-win-arm64, verify-linux-x64, verify-linux-arm64, verify-osx-arm64, docker-cpu, build-gpu-kits]
+    needs: [plan, verify-win-x64, verify-win-arm64, verify-linux-x64, verify-linux-arm64, verify-osx-arm64, docker-cpu, docker-cuda, build-win-x64-winml, build-win-arm64-winml, build-win-x64-cuda, build-linux-x64-cuda]
     runs-on: ubuntu-latest
     permissions:
       contents: write

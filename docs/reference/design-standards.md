@@ -80,15 +80,18 @@ The site uses **Tailwind CSS v4** with `@theme inline` and CSS custom properties
 
 #### Brand mark palette
 
-The canonical Trackdub logo, app icons, favicon, and exported marks use the current maroon-forward palette. These are the source colors for `assets/branding/trackdub-logo.svg`, `assets/icon.svg`, and `assets/favicon.svg`; marketing/theme tokens above remain separate UI tokens.
+The canonical Trackdub Dub loop app icon and branding mark use the wine-gradient tile in `assets/branding/trackdub-logo.svg` and `assets/icon.svg`. The tightly framed transparent favicon in `assets/favicon.svg` uses the same loop motif; marketing/theme tokens above remain separate UI tokens.
 
 | Color | Hex | Role |
 |---|---|---|
-| Trackdub maroon | `#610808` | logo/icon background and primary brand red |
-| Signal orange | `#ED9235` | logo “T” accent |
-| Warm cream | `#FDF2E2` | logo wordmark, cutout, and light mark details |
+| Wine tile | `#54202B`, `#3D111B`, `#210B0D`, `#170909` | radial app-icon background |
+| Wine outline | `#4A202D` | transparent favicon outline and center |
+| Warm cream | `#F5EDE0` | loop mark |
+| Warm gray | `#9E8F82` | reel details |
+| Muted gold | `#B78A47` | audio waveform |
+| Brass | `#BAA58B`, `#8D7255`, `#56402F`, `#84674B` | app-icon rim gradient |
 
-The previous dark ash/charcoal mark background (`#24150E`) is superseded by maroon for shipped icons and brand marks.
+Use the supplied SVG artwork without stretching, recoloring or cropping. Raster exports must retain the corresponding target dimensions; the app and favicon ICOs retain their native multi-resolution frames.
 
 #### Default (paper) semantic tokens
 

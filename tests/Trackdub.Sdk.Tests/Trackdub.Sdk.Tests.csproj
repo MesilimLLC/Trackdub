@@ -59,4 +59,12 @@
     <None Update="Fixtures\.gitkeep" CopyToOutputDirectory="Never" />
   </ItemGroup>
 
+
+  <!-- Pure algorithm/format tests run in the portable TFM on routine PRs.
+       Full backend, main, nightly and release qualification retain both TFMs. -->
+  <ItemGroup Condition="'$(TrackdubCiPortableOnce)' == 'true' And '$(TargetFramework)' == 'net11.0-windows10.0.19041.0'">
+    <Compile Remove="PresetNameValidatorTests.cs" />
+    <Compile Remove="TextSimilarityPropertyTests.cs" />
+    <Compile Remove="UserPathTextTests.cs" />
+  </ItemGroup>
 </Project>
