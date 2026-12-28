@@ -1655,8 +1655,9 @@ public sealed partial class ModelManifestLoaderTests
         ModelManifestCatalog catalog = ModelManifestLoader.LoadCatalog(manifestPath);
 
         Assert.NotEmpty(catalog.Models);
+        // Component-package entries pin SHA-256 per package (ComponentPackageGates refuses placeholders), not per entry.
         Assert.All(
-            catalog.Models.Where(manifest => manifest.CommercialSafeMode),
+            catalog.Models.Where(manifest => manifest.CommercialSafeMode && manifest.ComponentPackage is null),
             manifest =>
             {
                 Assert.True(manifest.CommercialAllowed);

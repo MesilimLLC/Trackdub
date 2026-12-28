@@ -9,4 +9,11 @@ public sealed partial record StudioSettings
     /// does not grow further.
     /// </summary>
     public bool NvidiaRuntimeLicenseAccepted { get; init; }
+
+    /// <summary>
+    /// User accepted the NVIDIA Maxine AR SDK LipSync licenses (NVIDIA Open Model License,
+    /// product-specific AI terms, software license agreement). Required before the catalog
+    /// installs the LipSync component package. Init property to keep the constructor stable.
+    /// </summary>
+    public bool MaxineLipSyncLicenseAccepted { get; init; }
 }

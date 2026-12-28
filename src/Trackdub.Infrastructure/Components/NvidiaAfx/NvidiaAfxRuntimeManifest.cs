@@ -8,7 +8,16 @@ public sealed record NvidiaAfxRuntimePackage(
     string RuntimeVersion,
     string LicenseUrl,
     string[] ModelRelativePaths,
-    int PartCount = 1);
+    int PartCount = 1,
+    string? Distribution = null)
+{
+    /// <summary>
+    /// True only when the manifest sets <c>"distribution": "enabled"</c> for this package. A package
+    /// without the field is treated as disabled, so unconfirmed redistribution never downloads.
+    /// </summary>
+    public bool IsDistributionEnabled =>
+        string.Equals(Distribution, Trackdub.Domain.ComponentPackageFile.DistributionEnabled, StringComparison.OrdinalIgnoreCase);
+}
 
 /// <summary>
 /// Licence terms the manifest records for one effect. <see cref="Terms"/> is

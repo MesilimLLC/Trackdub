@@ -163,11 +163,15 @@ public static partial class CompositionRoot
                     sp.GetService<BundledModelManifestRegistry>(),
                     sp.GetService<IModelCacheInventory>()),
                 logger: sp.GetService<IApplicationLogger>()));
+        // A host that acquires packages through its own licensing service registers its
+        // IComponentPackageAuthorizer before AddTrackdub(); otherwise catalog URLs are used as-is.
+        services.TryAddSingleton<IComponentPackageAuthorizer, PublicUrlComponentPackageAuthorizer>();
         services.TryAddSingleton<NvidiaAfxRuntimeDownloader>(sp =>
             new NvidiaAfxRuntimeDownloader(
                 sp.GetRequiredService<ComponentStore>(),
                 sp.GetRequiredService<IHttpClientFactory>().CreateClient("NvidiaAfxRuntimeDownloader"),
-                sp.GetRequiredService<IApplicationLogger>()));
+                sp.GetRequiredService<IApplicationLogger>(),
+                authorizer: sp.GetRequiredService<IComponentPackageAuthorizer>()));
         services.TryAddSingleton<NvidiaAfxRuntimeInstaller>(sp =>
             new NvidiaAfxRuntimeInstaller(
                 sp.GetRequiredService<NvidiaAfxRuntimeDownloader>(),

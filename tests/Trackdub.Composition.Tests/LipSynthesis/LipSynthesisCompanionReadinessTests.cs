@@ -86,6 +86,7 @@ public sealed class LipSynthesisCompanionReadinessTests
     [Theory]
     [InlineData(null)]
     [InlineData("nvidia-maxine-lipsync-es")]
+    [InlineData("nvidia-maxine-lipsync")]
     public async Task Maxine_NeedsTheFaceModelsButNotLatentSync(string? alias)
     {
         await using var host = new ReadinessHost

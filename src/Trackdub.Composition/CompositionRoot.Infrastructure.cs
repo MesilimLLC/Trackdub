@@ -12,6 +12,7 @@ using Trackdub.Contracts.Projects;
 using Trackdub.Application.Pipeline;
 using Trackdub.Application.Runtime;
 using Trackdub.Application.Settings;
+using Trackdub.Composition.Components;
 using Trackdub.Composition.ForcedAlignment;
 using Trackdub.Composition.LipSynthesis;
 using Trackdub.Composition.NvidiaAfx;
@@ -240,6 +241,28 @@ public static partial class CompositionRoot
     {
         services.TryAddSingleton<IModelHashVerifier>(sp =>
             new ModelHashVerifier(sp.GetService<IFileFingerprintService>()));
+        services.AddHttpClient("ComponentPackageDownloader", client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(30);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Trackdub-ComponentPackageDownloader/1.0");
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli
+        });
+        services.TryAddSingleton<INvidiaComputeCapabilityProbe, NvidiaComputeCapabilityProbe>();
+        services.TryAddSingleton<IComponentPackageAuthorizer, PublicUrlComponentPackageAuthorizer>();
+        services.TryAddSingleton<IComponentPackageService>(sp =>
+            new ComponentPackageService(
+                sp.GetRequiredService<ComponentStore>(),
+                new ComponentPackageDownloader(
+                    sp.GetRequiredService<ComponentStore>(),
+                    sp.GetRequiredService<IHttpClientFactory>().CreateClient("ComponentPackageDownloader"),
+                    sp.GetRequiredService<IApplicationLogger>(),
+                    sp.GetRequiredService<IComponentPackageAuthorizer>()),
+                () => sp.GetRequiredService<NvidiaAfxRuntimeInstaller>(),
+                () => sp.GetRequiredService<INvidiaAfxArchitectureDetector>(),
+                sp.GetRequiredService<INvidiaComputeCapabilityProbe>(),
+                Path.Join(AppContext.BaseDirectory, "nvidiaafx-runtime.manifest.json")));
         // The warm queue is injected here so a successful install drives engine warming directly.
         // ModelDownloadOrchestrator is constructed on every download path, so this trigger runs
         // where installs actually happen rather than depending on some other type being resolved.
@@ -252,7 +275,8 @@ public static partial class CompositionRoot
             sp.GetService<IApplicationLogger>(),
             sp.GetService<IStudioSettingsService>(),
             sp.GetService<IEngineAutoWarmQueue>(),
-            sp.GetService<KokoroVoiceCatalogHolder>()));
+            sp.GetService<KokoroVoiceCatalogHolder>(),
+            sp.GetService<IComponentPackageService>()));
         services.TryAddSingleton<IModelDownloadOrchestrator>(sp => sp.GetRequiredService<ModelDownloadOrchestrator>());
         services.TryAddSingleton<IModelCacheVerifier>(sp => sp.GetRequiredService<ModelDownloadOrchestrator>());
     }

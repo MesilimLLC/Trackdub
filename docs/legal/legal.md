@@ -256,16 +256,62 @@ Each entry should include:
 - attribution required? yes (link to NVIDIA TensorRT-RTX docs and license pages in this notice and/or app documentation)
 - notes: Trackdub registers `onnxruntime_providers_nv_tensorrt_rtx` / `libonnxruntime_providers_nv_tensorrt_rtx.so` from the installed bundle directory. Model Manager requires `NvidiaTensorRtRtxLicenseAccepted` before download/install. Requires NVIDIA GeForce RTX 30xx or newer with a supported driver/CUDA stack per NVIDIA documentation.
 
-## NVIDIA Audio Effects (Maxine AFX) SDK and hosted Studio Voice runtime
+## NVIDIA Maxine: Audio Effects (AFX) Studio Voice and AR SDK LipSync
 
-- name: NVIDIA Audio Effects (AFX / Maxine) SDK, core package and per-effect feature models, plus the Trackdub-hosted Studio Voice High Quality runtime
-- version / revision: verified with SDK `3.0.0.51` and `2.1.0.9` (NGC org `nvidia`, team `maxine`: resource `maxine_windows_audio_effects_sdk`, models `afx_win_*`); feature versions must match the SDK version. The hosted Studio Voice runtime is AFX `3.0.0` for Windows x86, built per GPU architecture (Turing, Ampere, Ada, Blackwell) and pinned by SHA-256 in `src/Trackdub.Composition/nvidiaafx-runtime.manifest.json`
-- source URL: https://docs.nvidia.com/maxine/afx/latest/index.html ; the user-installed SDK and non-Studio-Voice features come from the NVIDIA NGC catalog with the user's own NGC account. The Studio Voice runtime is downloaded from `https://downloads.trackdub.com/afx/3.0.0/`
-- license: the user-installed SDK and its feature packages are under the NVIDIA Software License Agreement (https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/) and the NVIDIA Product-Specific Terms for AI Products, as shipped in each package's `license` folder; the Early Access Speaker Focus effect is under the NVIDIA Software and Model Evaluation License Agreement. The hosted Studio Voice High Quality runtime and its models are under the NVIDIA Open Model License (https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/), and NVIDIA's license documents ship inside each hosted archive
-- commercial use allowed? yes for the hosted Studio Voice High Quality runtime under the NVIDIA Open Model License; the user-installed SDK and other AFX profiles remain governed by the user's own agreement with NVIDIA and are not treated as commercial-safe until reviewed
-- redistribution allowed? Trackdub hosts and redistributes the Studio Voice High Quality runtime package only, under the NVIDIA Open Model License. Trackdub does not host or redistribute the core AFX SDK or any other AFX feature package; users install those themselves
-- attribution required? yes; NVIDIA's branding guidelines apply when AFX is integrated (https://www.nvidia.com/maxine-sdk-guidelines)
-- notes: Optional and off by default. Readiness requires the user to accept the NVIDIA AFX license in Settings (`NvidiaAfxLicenseAccepted`). Studio Voice can be installed from Settings without NGC credentials; all other profiles require the user to point Trackdub at a local SDK folder (`NvidiaAfxRuntimeDirectory`). Early Access effects (Speaker Focus) are licensed by NVIDIA for internal testing and evaluation only, not for production use, and must not be shipped to end users unless NVIDIA grants that in writing. NVIDIA's 3.0.0 documentation marks Acoustic Echo Cancellation and Voice Font as deprecated. The commercial-safe mode impact of the optional hosted Studio Voice runtime is limited to the NVIDIA Open Model License terms; the user-installed SDK remains an open review item.
+Trackdub core ships no NVIDIA binaries, package URLs, SHA-256 pins, NGC references or packaging scripts. It contains only runtime-neutral component-package contracts (catalog types, resolver, distribution gates, installer, acquisition contract) and engine adapters that load an NVIDIA SDK already installed on the machine (by the user, or by the Trackdub desktop app). The NVIDIA catalog fragment, the AFX package manifest, the packaging script and the enforceable per-artifact license records (`docs/licensing/nvidia/records.json`) live in Trackdub-gated, and acquisition goes through the Trackdub activation service. Every NVIDIA package is published with `"distribution": "disabled"`, which the core gates refuse, until each record that package contains is `confirmed` with evidence.
+
+The terms below are recorded **per artifact**, not per archive: one archive holds several artifacts under different terms, and the most restrictive term of any artifact in an archive governs that archive.
+
+### Governing documents
+
+These are the documents shipped inside the NGC packages and the AFX 3.0.0 archives (file name as shipped, version):
+
+| Short name | Document | Version | URL |
+|---|---|---|---|
+| SLA | NVIDIA Software License Agreement (`NVIDIA-Software-License-Agreement-2025.05.05.pdf`) | 2025-05-05 | https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/ |
+| PST | Product-Specific Terms for NVIDIA AI Products (`product-specific-terms-for-nvidia-ai-products-2025.05.05.pdf`) | 2025-05-05 | https://www.nvidia.com/en-us/agreements/enterprise-software/product-specific-terms-for-ai-products/ |
+| OML | NVIDIA Open Model License Agreement (`NVIDIA-Open-Model-License-Agreements-24-10-2025.pdf`; ships only in the `nvarlipsync` lib packages) | 2025-10-24 | https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/ |
+| CML | NVIDIA Models Community License Agreement (`NVIDIA-Models-Community-License-2025-04-15.pdf`; ships in the `nvarfaceboxdetection` and `nvarlandmarkdetection` lib packages and in the AFX Studio Voice archives) | 2025-04-15 | as shipped in the package `license/` folder |
+| EA | NVIDIA Software and Model Evaluation License Agreement (Early Access effects) | as shipped with the effect | as shipped |
+| Apache-2.0 | OpenSSL 3 (`libcrypto-3-x64.dll`) | OpenSSL 3.x | https://www.apache.org/licenses/LICENSE-2.0 |
+
+Permitted use under each:
+
+- **SLA + PST.** Use of the software, and sublicensing or distribution only as part of a Customer Product that adds value to it (PST §1.1.3, SLA §17.12), for a Compatible Application (PST §1.2.1). The grant is subject to an Order Form and the license parameters of an Enterprise Product part number, with fees paid (PST §2). NFR, trial and developer-program licenses may not distribute or deploy in production (SLA §1.2.1, PST §1.2.6 to §1.2.8). Obligations: end users are bound by terms at least as protective (SLA §1.3.3); use reports on NVIDIA's monthly request (PST §1.7.2); no reverse engineering (§8.4); no bypassing technical limits (§8.7); no publishing benchmarks (§8.9); no critical applications (§8.13); indemnity (§8.15); use on NVIDIA platforms only (§8.16; earlier Trackdub text cited §8.15 for this, which is the indemnity section); no emotion recognition (§8.17).
+- **OML.** Perpetual, worldwide, royalty-free rights to use and distribute the Model (§2.2). Distribution must include a copy of the agreement and a Notice text file containing "Licensed by NVIDIA Corporation under the NVIDIA Open Model License" (§3.1).
+- **CML.** Distribution with a copy of the agreement, except that production use requires an NVIDIA Inference Microservice (NIM) runtime unless (i) NVIDIA designates the model for RTX / GeForce RTX GPUs and it runs on a PC or workstation that is not a multi-user kiosk or server, or (ii) the model is listed on https://docs.nvidia.com/models-ACE.pdf and runs locally on an end-user device integrated with an application (§1.2). That list URL returned 404 on 2026-12-27, and no shipped package states a designation for these models.
+- **EA.** Internal testing and evaluation only; no production use and no shipping to end users without NVIDIA's written grant.
+- **Apache-2.0 (OpenSSL 3).** Redistribution with the license text and notices. The `ThirdPartyLicenses.txt` NVIDIA ships lists OpenSSL 1.1.1, but the bundled DLL is OpenSSL 3; the correct Apache-2.0 notice must ship with any package that contains it.
+- **NVIDIA-bundled CUDA and TensorRT libraries** (`cudart`, `cublas`, `cublasLt`, `cufft`, `curand`, `nvrtc`, `npp*`, `nvinfer_10`, `nvinfer_plugin_10`, `nvonnxparser_10`, in `bin/` of the AR SDK core and `bin/external/{cuda,nvtrt}` of the AFX archives). No CUDA EULA or TensorRT license ships in the packages, so their redistribution rests only on the SLA/PST grant for the SDK they ship in (SLA §6, separate components).
+
+### Per-artifact records
+
+Status values: `confirmed` (redistribution rights proven with recorded evidence), `unconfirmed` (terms allow it only with evidence Trackdub has not recorded yet), `blocked` (the terms do not allow Trackdub's use as is), `restricted-allowlist` (evaluation asset; never offered to customers). Customer acquisition is disabled, in the activation service and in the desktop client, for every artifact that is not `confirmed`.
+
+| Record id | Contents | Governing terms | Permitted usage | Redistribution status |
+|---|---|---|---|---|
+| `nvidia-ar-sdk-core-1.2.1.0` | AR SDK core (`nvARPose`, `NVCVImage` and core libraries), Windows x64, Windows on Arm and Linux x64 | SLA 2025-05-05 + PST 2025-05-05 | Customer Product distribution under an NVIDIA AI Enterprise order | `unconfirmed`: needs the order / part-number evidence |
+| `nvidia-arsdk-3p-runtime-1.2.1.0` | CUDA, cuBLAS, cuFFT, cuRAND, NPP, NVRTC, TensorRT 10, OpenSSL 3, Eigen and other bundled third-party libraries in the AR SDK core | SLA/PST separate components; OpenSSL 3 under Apache-2.0 | As for the SDK they ship in; Apache-2.0 notice for OpenSSL 3 | `unconfirmed`: no CUDA EULA or TensorRT license shipped; OpenSSL notice must be corrected |
+| `nvidia-nvarlipsync-lib-1.2.1.0` | `nvARLipSync` feature libraries | SLA + PST | As for the AR SDK core | `unconfirmed` |
+| `nvidia-nvarlipsync-models-1.2.1.0` | LipSync `.trtpkg` engines per GPU compute capability | OML 2025-10-24 (with SLA for the software that loads them) | Distribution with the agreement and the OML Notice file | `unconfirmed`: the model grant is open; pending the same SLA evidence as the libraries it needs |
+| `nvidia-nvarfaceboxdetection-lib-1.2.0.1`, `nvidia-nvarlandmarkdetection-lib-1.2.0.1` | Face box and landmark detection feature libraries (LipSync dependencies) | SLA + PST | As for the AR SDK core | `unconfirmed` |
+| `nvidia-nvarfaceboxdetection-models-1.2.0.1`, `nvidia-nvarlandmarkdetection-models-1.2.0.1` | Face box and landmark detection `.trtpkg` models | CML 2025-04-15 §1.2 | Production use only through NIM, or with an NVIDIA RTX / ACE designation | `blocked`: no designation evidence |
+| `nvidia-afx-core-3.0.0` | AFX SDK core (`NVAudioEffects.dll`), Studio Voice feature library, and the CUDA/TensorRT libraries in `bin/external` | SLA + PST | As for the AR SDK core | `unconfirmed` |
+| `nvidia-afx-studio-voice-hq-models-3.0.0` | `studio_voice_high_quality_16k.trtpkg` and `_48k.trtpkg` per GPU architecture | CML 2025-04-15 §1.2 (not OML) | Production use only through NIM, or with an NVIDIA RTX / ACE designation | `blocked`: no designation evidence |
+| `nvidia-afx-speaker-focus-ea` | Speaker Focus Early Access effect | EA | Internal evaluation only | `restricted-allowlist`: never customer-enabled |
+
+Package-level consequences: each LipSync libs package (AR SDK core + three feature libraries) contains only `unconfirmed` artifacts; each LipSync models package combines the LipSync (OML), face box and landmark (CML) models, so it is `blocked` while the CML records are; each AFX Studio Voice archive combines `nvidia-afx-core-3.0.0` with the CML Studio Voice models, so it is `blocked`.
+
+### Correction of earlier statements
+
+Earlier versions of this document said the Trackdub-hosted Studio Voice High Quality runtime and its models were under the NVIDIA Open Model License, and that LipSync packages were redistributable from `downloads.trackdub.com`. Both statements were wrong. The AFX 3.0.0 archives contain the AFX SDK core and feature libraries (SLA + PST), NVIDIA-bundled CUDA, TensorRT and OpenSSL libraries, and Studio Voice models under the NVIDIA Models Community License, which ships in the archive's own `license/` folder. Public delivery of those archives from `downloads.trackdub.com` has been restricted (the objects are retained, not deleted), and any past redistribution should be reviewed against CML §1.2. LipSync packages were never published.
+
+### Runtime use in core
+
+- Optional and off by default. Installing or enabling an NVIDIA component requires accepting NVIDIA's terms (`NvidiaAfxLicenseAccepted`, `MaxineLipSyncLicenseAccepted`). Installed runtimes run offline from local files, and existing installs in the component store (`nvidia-afx-runtime`, `maxine-arsdk-lipsync`) keep working.
+- A locally installed SDK can be used through `NvidiaAfxRuntimeDirectory` / `TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT` and the LipSync settings; that SDK stays under the user's own agreement with NVIDIA.
+- Early Access effects (Speaker Focus) run only for development through `TRACKDUB_AFX_ALLOW_EARLY_ACCESS=1` and are never production features. NVIDIA's 3.0.0 documentation marks Acoustic Echo Cancellation and Voice Font as deprecated.
+- Attribution: NVIDIA's branding guidelines apply when Maxine is integrated (https://www.nvidia.com/maxine-sdk-guidelines).
 
 ## OpenVINO (Intel Windows ML execution provider)
 

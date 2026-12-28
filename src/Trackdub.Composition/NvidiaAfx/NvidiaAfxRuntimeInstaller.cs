@@ -76,6 +76,11 @@ public sealed class NvidiaAfxRuntimeInstaller(
         {
             throw;
         }
+        catch (ComponentPackageAuthorizationException ex)
+        {
+            return NvidiaAfxRuntimeInstallResult.Fail(
+                $"AFX runtime download not authorized ({ex.Code}): {ex.Message}");
+        }
         catch (Exception ex) when (ex is InvalidOperationException
             or HttpRequestException
             or IOException

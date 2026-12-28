@@ -64,6 +64,9 @@ public sealed class NvidiaMaxineLipSynthesisEngineTests : IDisposable
     [InlineData("nvidia-maxine-lipsync-es", NvidiaMaxineLipSyncLanguage.Spanish)]
     [InlineData("nvidia-maxine-lipsync:de", NvidiaMaxineLipSyncLanguage.German)]
     [InlineData("nvidia-maxine-lipsync", null)]
+    [InlineData("maxine-lipsync-es", NvidiaMaxineLipSyncLanguage.Spanish)]
+    [InlineData("nvidia/maxine-arsdk-lipsync:fr", NvidiaMaxineLipSyncLanguage.French)]
+    [InlineData("maxine-lipsync", null)]
     [InlineData("latentsync-1.6", null)]
     [InlineData(null, null)]
     public void Languages_read_a_language_suffix_from_the_model_alias(string? alias, NvidiaMaxineLipSyncLanguage? expected)
@@ -125,13 +128,13 @@ public sealed class NvidiaMaxineLipSynthesisEngineTests : IDisposable
         Directory.CreateDirectory(sdk);
         Assert.Contains("nvARPose", NvidiaMaxineLipSynthesisEngine.GetUnavailableReason(options));
 
-        WriteFile(Path.Join(sdk, "bin", "nvARPose.dll"));
+        WriteFile(NvidiaMaxineArSdkLayout.CoreLibraryPath(sdk, OperatingSystem.IsWindows()));
         Assert.Contains("feature", NvidiaMaxineLipSynthesisEngine.GetUnavailableReason(options));
 
         Directory.CreateDirectory(Path.Join(sdk, "features", "nvarlipsync", "bin"));
         Assert.Contains("models", NvidiaMaxineLipSynthesisEngine.GetUnavailableReason(options));
 
-        WriteFile(Path.Join(sdk, "bin", "models", "lipsync_fp16_100.engine.trtpkg"));
+        WriteFile(Path.Join(NvidiaMaxineArSdkLayout.ModelDirectory(sdk, OperatingSystem.IsWindows()), "lipsync_fp16_100.engine.trtpkg"));
         Assert.Null(NvidiaMaxineLipSynthesisEngine.GetUnavailableReason(options));
         Assert.True(new NvidiaMaxineLipSynthesisEngine(options).IsAvailable);
     }
@@ -157,13 +160,69 @@ public sealed class NvidiaMaxineLipSynthesisEngineTests : IDisposable
         Directory.CreateDirectory(Path.Join(sdk, "features", "nvarfaceboxdetection", "bin"));
 
         IReadOnlyDictionary<string, string> environment =
-            NvidiaMaxineLipSynthesisEngine.BuildHostEnvironment(new NvidiaMaxineLipSyncOptions(host, sdk));
+            NvidiaMaxineLipSynthesisEngine.BuildHostEnvironment(new NvidiaMaxineLipSyncOptions(host, sdk), isWindows: true, static _ => null);
 
         Assert.Equal("USE_APP_PATH", environment["NV_AR_SDK_PATH"]);
         string[] path = environment["PATH"].Split(Path.PathSeparator);
         Assert.Equal(Path.GetDirectoryName(Path.GetFullPath(host)), path[0]);
         Assert.Equal(Path.Join(Path.GetFullPath(sdk), "bin"), path[1]);
         Assert.Contains(Path.Join(Path.GetFullPath(sdk), "features", "nvarlipsync", "bin"), path);
+    }
+
+    [Fact]
+    public void Host_environment_on_linux_leads_ld_library_path_with_the_sdk_feature_and_external_lib_folders()
+    {
+        string host = Path.Join(root, "host", "trackdub-maxine-lipsync-host");
+        string sdk = Path.Join(root, "ARSDK");
+        Directory.CreateDirectory(Path.Join(sdk, "features", "nvarlipsync", "lib"));
+        Directory.CreateDirectory(Path.Join(sdk, "features", "nvarlipsync", "bin"));
+        Directory.CreateDirectory(Path.Join(sdk, "external", "tensorrt", "lib"));
+        IReadOnlyDictionary<string, string> environment = NvidiaMaxineLipSynthesisEngine.BuildHostEnvironment(
+            new NvidiaMaxineLipSyncOptions(host, sdk),
+            isWindows: false,
+            name => name == "LD_LIBRARY_PATH" ? "/usr/lib/existing" : null);
+
+        string fullSdk = Path.GetFullPath(sdk);
+        string[] libraryPath = environment["LD_LIBRARY_PATH"].Split(Path.PathSeparator);
+        Assert.Equal(
+            [
+                Path.Join(fullSdk, "lib"),
+                Path.Join(fullSdk, "features", "nvarlipsync", "lib"),
+                Path.Join(fullSdk, "external", "tensorrt", "lib"),
+                "/usr/lib/existing",
+            ],
+            libraryPath);
+        Assert.Equal(Path.GetDirectoryName(Path.GetFullPath(host)), environment["PATH"].Split(Path.PathSeparator)[0]);
+    }
+
+    [Theory]
+    [InlineData(true, "bin", "nvARPose.dll")]
+    [InlineData(false, "lib", "libnvARPose.so")]
+    public void Sdk_layout_matches_nvidias_installer_for_each_operating_system(bool isWindows, string folder, string core)
+    {
+        Assert.Equal(Path.Join("sdk", folder, "models"), NvidiaMaxineArSdkLayout.ModelDirectory("sdk", isWindows));
+        Assert.Equal(Path.Join("sdk", folder, core), NvidiaMaxineArSdkLayout.CoreLibraryPath("sdk", isWindows));
+    }
+
+    [Fact]
+    public void Linux_sdk_layout_prefers_lib_and_falls_back_to_legacy_bin()
+    {
+        string sdk = Path.Join(root, "legacy-linux-arsdk");
+        string bin = Path.Join(sdk, "bin");
+        string featureBin = Path.Join(sdk, "features", "nvarlipsync", "bin");
+        Directory.CreateDirectory(Path.Join(bin, "models"));
+        Directory.CreateDirectory(featureBin);
+        WriteFile(Path.Join(bin, "libnvARPose.so"));
+
+        Assert.Equal("bin", NvidiaMaxineArSdkLayout.LibraryFolderName(sdk, isWindows: false));
+        Assert.Equal(Path.Join(bin, "libnvARPose.so"), NvidiaMaxineArSdkLayout.CoreLibraryPath(sdk, isWindows: false));
+        Assert.Equal(Path.Join(bin, "models"), NvidiaMaxineArSdkLayout.ModelDirectory(sdk, isWindows: false));
+        Assert.Contains(featureBin, NvidiaMaxineArSdkLayout.NativeLibraryDirectories(sdk, isWindows: false));
+
+        string currentLib = Path.Join(sdk, "lib");
+        Directory.CreateDirectory(currentLib);
+        WriteFile(Path.Join(currentLib, "libnvARPose.so"));
+        Assert.Equal("lib", NvidiaMaxineArSdkLayout.LibraryFolderName(sdk, isWindows: false));
     }
 
     [Fact]
@@ -456,9 +515,9 @@ public sealed class NvidiaMaxineLipSynthesisEngineTests : IDisposable
         string host = Path.Join(root, "host", "LipSyncApp.exe");
         string sdk = Path.Join(root, "ARSDK");
         WriteFile(host);
-        WriteFile(Path.Join(sdk, "bin", "nvARPose.dll"));
+        WriteFile(NvidiaMaxineArSdkLayout.CoreLibraryPath(sdk, OperatingSystem.IsWindows()));
         Directory.CreateDirectory(Path.Join(sdk, "features", "nvarlipsync", "bin"));
-        WriteFile(Path.Join(sdk, "bin", "models", "lipsync_fp16_100.engine.trtpkg"));
+        WriteFile(Path.Join(NvidiaMaxineArSdkLayout.ModelDirectory(sdk, OperatingSystem.IsWindows()), "lipsync_fp16_100.engine.trtpkg"));
         return new NvidiaMaxineLipSyncOptions(host, sdk, language);
     }
 

@@ -18,18 +18,21 @@ public sealed record NvidiaMaxineLipSyncOptions(
     public static NvidiaMaxineLipSyncOptions FromEnvironment() => Resolve(null, null, null);
 
     /// <summary>
-    /// Settings values win; each unset value falls back to its environment variable.
+    /// Settings values win; each unset value falls back to its environment variable, then to the
+    /// catalog-installed component (<paramref name="fallbackArSdkRoot"/> / <paramref name="fallbackHostPath"/>).
     /// </summary>
     public static NvidiaMaxineLipSyncOptions Resolve(
         string? hostExecutablePath,
         string? arSdkRoot,
         string? language,
-        Func<string, string?>? getEnvironmentVariable = null)
+        Func<string, string?>? getEnvironmentVariable = null,
+        string? fallbackArSdkRoot = null,
+        string? fallbackHostPath = null)
     {
         getEnvironmentVariable ??= Environment.GetEnvironmentVariable;
         return new NvidiaMaxineLipSyncOptions(
-            FirstNonEmpty(hostExecutablePath, getEnvironmentVariable(HostExecutableEnvironmentVariable)),
-            FirstNonEmpty(arSdkRoot, getEnvironmentVariable(ArSdkRootEnvironmentVariable)),
+            FirstNonEmpty(hostExecutablePath, FirstNonEmpty(getEnvironmentVariable(HostExecutableEnvironmentVariable), fallbackHostPath)),
+            FirstNonEmpty(arSdkRoot, FirstNonEmpty(getEnvironmentVariable(ArSdkRootEnvironmentVariable), fallbackArSdkRoot)),
             NvidiaMaxineLipSyncLanguages.Parse(language)
                 ?? NvidiaMaxineLipSyncLanguages.Parse(getEnvironmentVariable(LanguageEnvironmentVariable))
                 ?? NvidiaMaxineLipSyncLanguage.Generic);
@@ -38,8 +41,9 @@ public sealed record NvidiaMaxineLipSyncOptions(
     private static string? FirstNonEmpty(string? preferred, string? fallback) =>
         string.IsNullOrWhiteSpace(preferred) ? (string.IsNullOrWhiteSpace(fallback) ? null : fallback.Trim()) : preferred.Trim();
 
+    /// <summary><c>bin/models</c> on Windows, <c>lib/models</c> on Linux; see <see cref="NvidiaMaxineArSdkLayout"/>.</summary>
     public string? ModelDirectory =>
-        string.IsNullOrWhiteSpace(ArSdkRoot) ? null : Path.Join(ArSdkRoot, "bin", "models");
+        string.IsNullOrWhiteSpace(ArSdkRoot) ? null : NvidiaMaxineArSdkLayout.ModelDirectory(ArSdkRoot, OperatingSystem.IsWindows());
 }
 
 /// <summary>LipSync model selection; values match the AR SDK sample host's <c>--language</c> flag.</summary>
@@ -77,13 +81,13 @@ public static class NvidiaMaxineLipSyncLanguages
     /// </summary>
     public static NvidiaMaxineLipSyncLanguage? FromModelAlias(string? alias)
     {
-        if (string.IsNullOrWhiteSpace(alias) ||
-            !alias.StartsWith(NvidiaMaxineLipSynthesisEngine.ModelAliasPrefix, StringComparison.OrdinalIgnoreCase))
+        string? prefix = NvidiaMaxineLipSynthesisEngine.MatchedAliasPrefix(alias);
+        if (prefix is null)
         {
             return null;
         }
 
-        string suffix = alias[NvidiaMaxineLipSynthesisEngine.ModelAliasPrefix.Length..].TrimStart('-', ':');
+        string suffix = alias![prefix.Length..].TrimStart('-', ':');
         return Parse(suffix);
     }
 }

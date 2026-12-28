@@ -74,7 +74,9 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
     if risk_problem:
         errors.append(f"{prefix} risk_acceptance is invalid: {risk_problem}.")
 
-    if model.get("commercial_use_verified") is True:
+    # Component-package entries pin integrity per package (audited in
+    # audit-bundled-model-manifest.py) or in the installer's own runtime manifest.
+    if model.get("commercial_use_verified") is True and model.get("component_package") is None:
         sha = str(model.get("sha256", "")).strip()
         benchmark = model.get("benchmark_entry")
         hashes = model.get("download_file_hashes") or {}

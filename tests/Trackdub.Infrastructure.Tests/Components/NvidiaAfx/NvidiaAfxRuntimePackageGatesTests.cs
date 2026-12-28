@@ -14,7 +14,8 @@ public sealed class NvidiaAfxRuntimePackageGatesTests
             SizeBytes: 0,
             RuntimeVersion: "0.0.0",
             LicenseUrl: NvidiaAfxIntegrationLicenseUrl(),
-            ModelRelativePaths: ["models/denoiser_48k.nvam"]);
+            ModelRelativePaths: ["models/denoiser_48k.nvam"],
+            Distribution: "enabled");
 
         Assert.False(NvidiaAfxRuntimePackageGates.IsDownloadable(package));
         Assert.Contains("placeholder", NvidiaAfxRuntimePackageGates.DescribeBlocker(package), StringComparison.OrdinalIgnoreCase);
@@ -30,7 +31,8 @@ public sealed class NvidiaAfxRuntimePackageGatesTests
             SizeBytes: 1_048_576,
             RuntimeVersion: "1.2.3",
             LicenseUrl: NvidiaAfxIntegrationLicenseUrl(),
-            ModelRelativePaths: ["models/denoiser_48k.nvam"]);
+            ModelRelativePaths: ["models/denoiser_48k.nvam"],
+            Distribution: "enabled");
 
         Assert.True(NvidiaAfxRuntimePackageGates.IsDownloadable(package));
     }
@@ -50,43 +52,30 @@ public sealed class NvidiaAfxRuntimePackageGatesTests
             SizeBytes: 1_048_576,
             RuntimeVersion: "1.2.3",
             LicenseUrl: NvidiaAfxIntegrationLicenseUrl(),
-            ModelRelativePaths: ["models/denoiser_48k.nvam"]);
+            ModelRelativePaths: ["models/denoiser_48k.nvam"],
+            Distribution: "enabled");
 
         Assert.False(NvidiaAfxRuntimePackageGates.IsDownloadable(package));
     }
 
     [Fact]
-    public void BundledManifest_HasVerifiedStudioVoicePackagesForSupportedWindowsArchitectures()
+    public void IsDownloadable_RejectsPackagesWhoseDistributionIsNotEnabled()
     {
-        string manifestPath = ResolveBundledManifestPath();
-        NvidiaAfxRuntimeManifest manifest = NvidiaAfxRuntimeManifestLoader.Load(manifestPath);
+        var package = new NvidiaAfxRuntimePackage(
+            Architecture: "ada",
+            DownloadUrl: "https://cdn.example.com/trackdub/nvidia-afx/ada/runtime.zip",
+            Sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            SizeBytes: 1_048_576,
+            RuntimeVersion: "1.2.3",
+            LicenseUrl: NvidiaAfxIntegrationLicenseUrl(),
+            ModelRelativePaths: ["models/denoiser_48k.nvam"]);
 
-        Assert.True(NvidiaAfxRuntimePackageGates.ManifestHasAnyDownloadablePackage(manifest));
-        Assert.Equal(["turing", "ampere", "ada", "blackwell"], manifest.Packages.Select(package => package.Architecture));
-        Assert.All(manifest.Packages, package =>
-        {
-            Assert.Equal("3.0.0", package.RuntimeVersion);
-            Assert.Equal(10, package.PartCount);
-            Assert.Equal(2, package.ModelRelativePaths.Length);
-            Assert.All(package.ModelRelativePaths, path => Assert.Contains("studio_voice_high_quality", path, StringComparison.Ordinal));
-            Assert.True(NvidiaAfxRuntimePackageGates.IsDownloadable(package));
-        });
+        Assert.False(package.IsDistributionEnabled);
+        Assert.False(NvidiaAfxRuntimePackageGates.IsDownloadable(package));
+        Assert.Contains("redistribution rights not confirmed", NvidiaAfxRuntimePackageGates.DescribeBlocker(package), StringComparison.Ordinal);
+        Assert.False(NvidiaAfxRuntimePackageGates.IsDownloadable(package with { Distribution = "disabled" }));
     }
 
     private static string NvidiaAfxIntegrationLicenseUrl() =>
         "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/";
-
-    private static string ResolveBundledManifestPath()
-    {
-        for (string? directory = AppContext.BaseDirectory; directory is not null; directory = Directory.GetParent(directory)?.FullName)
-        {
-            string candidate = Path.Join(directory, "src", "Trackdub.Composition", "nvidiaafx-runtime.manifest.json");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        throw new InvalidOperationException("Could not locate nvidiaafx-runtime.manifest.json from the test output directory.");
-    }
 }

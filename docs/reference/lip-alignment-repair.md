@@ -26,10 +26,12 @@ When it is configured, the stage prefers it and falls back to LatentSync
 otherwise. Pass `--model nvidia-maxine-lipsync` to pick it explicitly, or
 `--model latentsync-1.6` to pick LatentSync.
 
-Nothing NVIDIA ships is bundled with Trackdub. Configure it in the desktop
-Settings, in `settings.json`, or with environment variables. Each settings value
-wins over its variable, and settings changes apply on the next run without a
-restart.
+Nothing NVIDIA ships is bundled in the Trackdub binaries. Install the AR SDK
+from the model catalog (below), or configure a local install in the desktop
+Settings, in `settings.json`, or with environment variables. Precedence is
+settings, then environment variable, then the catalog-installed component
+(`maxine-arsdk-lipsync` in the component store). Settings changes apply on the
+next run without a restart.
 
 | Setting | Variable | Value |
 | --- | --- | --- |
@@ -66,6 +68,24 @@ arguments.
 On the EN→ES test clip (RTX 5070, 704×1280 at 30 fps), the persistent host ran
 the 81- and 147-frame turns in 48.7 s for the whole stage, against 55–107 s
 per turn with `LipSyncApp`.
+
+### Catalog install
+
+The desktop app (Trackdub-gated) adds the catalog entry `nvidia/maxine-arsdk-lipsync` (aliases `nvidia-maxine-lipsync`, `maxine-lipsync`) as a manifest fragment; core's bundled catalog carries no NVIDIA package URLs, hashes or NGC references. With that entry, `trackdub models download nvidia-maxine-lipsync --accept-license` sets `MaxineLipSyncLicenseAccepted` and installs the matching libs package plus the matching models package for the host OS, CPU architecture and detected GPU compute capability (`nvidia-smi`, or `TRACKDUB_NVIDIA_SM=<sm>` to override) into the component store folder `maxine-arsdk-lipsync`. After install it runs offline. The entry is excluded from `models download --all-missing`, and the NIM container is not used.
+
+Packages (NGC `nvarlipsync` 1.2.1.0 with the AR SDK core and the face box and landmark detection features):
+
+| OS / arch | Libs | Model SMs |
+| --- | --- | --- |
+| Windows x64 | `lib_windows` | 75, 86, 89, 100 (100 also serves 120) |
+| Windows ARM64 | `lib_woa` | 121 |
+| Linux x64 | `lib_linux` | 75, 80, 86, 89, 90, 100, 120 |
+
+A models package serves its own SM and any SM listed in its `compatible_sms` (NVIDIA's installer uses the Windows sm100 models for sm120, RTX 50). A GPU whose SM no package serves is refused with a "no package for this GPU" reason; there is no other fallback.
+
+Distribution is disabled: every package carries `"distribution": "disabled"` until the per-artifact license records it contains are confirmed (see [legal](../legal/legal.md#nvidia-maxine-audio-effects-afx-studio-voice-and-ar-sdk-lipsync)); the install gate refuses it with "distribution disabled: redistribution rights not confirmed". Part URLs come from the host's `IComponentPackageAuthorizer` (the desktop app asks the Trackdub activation service for short-lived signed URLs); size and SHA-256 always come from the catalog. Downloads resume across runs and renew expired URLs.
+
+The host executable stays user-supplied through `MaxineLipSyncHostPath`. Packaging the NGC downloads into these archives is a Trackdub-gated maintainer task.
 
 Known limits:
 
