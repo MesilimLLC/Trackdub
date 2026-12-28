@@ -3,6 +3,7 @@
 #include <chrono>
 #include <iostream>
 #include <limits>
+#include <string>
 
 using namespace trackdub::openvino_worker;
 
@@ -131,11 +132,19 @@ static void test_json_utf8() {
           "DEL was not escaped");
 }
 
+static void test_json_number_precision() {
+    const double timestamp = 1234.567891234567;
+    const auto serialized = json_number(timestamp);
+    check(serialized.find("1234.567891234") == 0, "Long timestamps lost decimal precision");
+    check(std::stod(serialized) == timestamp, "Serialized timestamp did not round-trip");
+}
+
 int main() {
     try {
         test_wav_chunks();
         test_device_and_timestamp_helpers();
         test_json_utf8();
+        test_json_number_precision();
         std::cout << "OpenVINO worker helper tests passed\n";
         return 0;
     } catch (const std::exception& error) {
