@@ -12,7 +12,7 @@ internal sealed class SamAudioCppRuntime(
     IDeviceEnumerator? deviceEnumerator = null,
     IPipelineDeviceExclusionProvider? exclusionProvider = null) : ISamAudioCppRuntime
 {
-    public async Task<ISamAudioCppSession> OpenAsync(string modelPath, int? plannedDeviceIndex, CancellationToken cancellationToken)
+    public async Task<ISamAudioCppSession> OpenAsync(string modelPath, int? plannedDeviceIndex, bool strictAdmission, CancellationToken cancellationToken)
     {
         IReadOnlyList<DeviceEntry> entries = deviceEnumerator is null
             ? []
@@ -21,7 +21,8 @@ internal sealed class SamAudioCppRuntime(
         VulkanDeviceRouting routing = new(
             entries.FirstOrDefault(entry => entry.DeviceIndex == plannedDeviceIndex),
             [.. entries.Where(entry =>
-                exclusions?.IsExcluded(entry.DeviceIndex) == true && entry.Kind is DeviceKind.DiscreteGpu or DeviceKind.IntegratedGpu)]);
+                exclusions?.IsExcluded(entry.DeviceIndex) == true && entry.Kind is DeviceKind.DiscreteGpu or DeviceKind.IntegratedGpu)],
+            StrictAdmission: strictAdmission);
 
         IReadOnlyList<VulkanDevice> devices = host.Devices();
         VulkanDeviceChoice device = VulkanDevices.Choose(devices, routing)

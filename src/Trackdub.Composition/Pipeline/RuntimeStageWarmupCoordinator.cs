@@ -362,6 +362,7 @@ public sealed class RuntimeStageWarmupCoordinator(
             {
                 NonEvictingWarmup = true,
                 DeviceIndex = plan.DeviceIndex,
+                StrictAdmission = plan.StrictAdmission,
                 HasExplicitProviderPreference = plan.HasExplicitProviderPreference,
                 RequirePreferredExecutionProvider = plan.RequirePreferredExecutionProvider,
                 AdapterLuid = plan.AdapterLuid,

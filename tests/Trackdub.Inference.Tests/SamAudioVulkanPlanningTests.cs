@@ -228,13 +228,55 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("sam-audio-base-bf16-gguf", 8192)]
+    [InlineData("sam-audio-large-bf16-gguf", 24576)]
+    [InlineData("sam-audio-base-f32-gguf", 16384)]
+    [InlineData("sam-audio-large-f32-gguf", 32768)]
+    public async Task HighMemoryVariantRejectsExplicitSelectionOnInsufficientDevice(string highModel, int vram)
+    {
+        RadeonMachine machine = new([VulkanReady, CpuReady])
+        {
+            Devices = [Device(DeviceKind.DiscreteGpu, 0, "small", "AMD", vram)],
+        };
+        RuntimePlanner planner = await CreatePlannerAsync(machine, modelId: highModel);
+        StageRuntimePlan plan = await planner.PlanAsync(new(RuntimeStage.Separation,
+            PreferredModelAlias: highModel, RequirePreferredModelAlias: true), TestContext.Current.CancellationToken);
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+        Assert.Equal(RuntimePlanFallbackCode.NoDeviceAvailable, plan.Fallback?.Code);
+    }
+
+    [Theory]
+    [InlineData("sam-audio-base-bf16-gguf", 16384)]
+    [InlineData("sam-audio-large-bf16-gguf", 32768)]
+    [InlineData("sam-audio-base-f32-gguf", 24576)]
+    [InlineData("sam-audio-large-f32-gguf", 49152)]
+    public async Task HighMemoryVariantBindsQualifyingDeviceInsteadOfFirstAdapter(string highModel, int vram)
+    {
+        RadeonMachine machine = new([VulkanReady, CpuReady])
+        {
+            Devices =
+            [
+                Device(DeviceKind.DiscreteGpu, 0, "small", "AMD", 8192),
+                Device(DeviceKind.DiscreteGpu, 1, "large", "AMD", vram),
+            ],
+        };
+        RuntimePlanner planner = await CreatePlannerAsync(machine, modelId: highModel);
+        StageRuntimePlan plan = await planner.PlanAsync(new(RuntimeStage.Separation,
+            PreferredModelAlias: highModel, RequirePreferredModelAlias: true), TestContext.Current.CancellationToken);
+        Assert.True(plan.IsRunnable(), plan.Fallback?.Detail);
+        Assert.Equal(highModel, plan.ModelId);
+        Assert.Equal(1, plan.DeviceIndex);
+        Assert.Equal(ExecutionProviderKind.Vulkan, plan.ExecutionProvider);
+    }
+
     private async Task<StageRuntimePlan> PlanAsync(StageRuntimePlanningRequest request, params ExecutionProviderAvailability[] availabilities) =>
         await (await CreatePlannerAsync(new RadeonMachine(availabilities))).PlanAsync(request, TestContext.Current.CancellationToken);
 
-    private async Task<RuntimePlanner> CreatePlannerAsync(RadeonMachine machine, StageRuntimeRequirements? separation = null)
+    private async Task<RuntimePlanner> CreatePlannerAsync(RadeonMachine machine, StageRuntimeRequirements? separation = null, string modelId = ModelId)
     {
         BundledModelManifestRegistry registry = LoadRegistry();
-        BundledModelManifestEntry entry = registry.Entries.Single(candidate => candidate.ModelId == ModelId);
+        BundledModelManifestEntry entry = registry.Entries.Single(candidate => candidate.ModelId == modelId);
         foreach (string file in entry.DownloadFiles)
         {
             await File.WriteAllTextAsync(Path.Join(cacheRoot, file), "stub", TestContext.Current.CancellationToken);
@@ -245,7 +287,7 @@ public sealed class SamAudioVulkanPlanningTests : IDisposable
             machine,
             machine,
             machine,
-            new InMemoryModelCacheInventory([new(ModelId, cacheRoot, entry.Revision, entry.Sha256, DateTimeOffset.UtcNow)]),
+            new InMemoryModelCacheInventory([new(modelId, cacheRoot, entry.Revision, entry.Sha256, DateTimeOffset.UtcNow)]),
             new Dictionary<RuntimeStage, StageRuntimeRequirements> { [RuntimeStage.Separation] = separation ?? Shipped },
             deviceEnumerator: machine);
     }

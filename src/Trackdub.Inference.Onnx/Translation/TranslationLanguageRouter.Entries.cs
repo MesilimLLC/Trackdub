@@ -19,6 +19,7 @@ public sealed partial class TranslationLanguageRouter
     /// <summary>
     /// A risk-accepted model is only a candidate when the request names it by alias, whether it is installed or still to be
     /// downloaded (MODEL_LICENSE_POLICY.md: an accepted-risk model is opt-in and never selected automatically).
+    /// An explicit-selection-only model is likewise only a candidate when the request names it by alias.
     /// </summary>
     private static bool IsAutomaticChoiceAllowed(BundledModelManifestEntry entry, RouteQuery query) =>
         (!entry.ExplicitSelectionOnly || (query.HasPreferredModel && HasAlias(entry, query.PreferredModelAlias!))) &&
