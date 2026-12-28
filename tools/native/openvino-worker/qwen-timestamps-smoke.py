@@ -3,12 +3,29 @@ import argparse
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
+import tempfile
 import wave
 
 
 def normalize(text):
     return re.sub(r"[^\w]+", "", text.lower(), flags=re.UNICODE)
+
+
+def write_oversized_wav(path):
+    """Write a valid 16 kHz mono PCM16 WAV whose data chunk exceeds five minutes.
+
+    The data payload is sparse zeros; only the RIFF/fmt/data headers are meaningful.
+    """
+    data_bytes = 300 * 32000 + 2  # just over the worker's 300 * 32000 byte limit
+    fmt = struct.pack("<4sIHHIIHH", b"fmt ", 16, 1, 1, 16000, 32000, 2, 16)
+    riff_size = 4 + len(fmt) + 8 + data_bytes
+    with open(path, "wb") as out:
+        out.write(struct.pack("<4sI4s", b"RIFF", riff_size, b"WAVE"))
+        out.write(fmt)
+        out.write(struct.pack("<4sI", b"data", data_bytes))
+        out.truncate(8 + riff_size)
 
 
 def main():
@@ -20,18 +37,33 @@ def main():
     p.add_argument("--language", default="en")
     p.add_argument("--reference")
     args = p.parse_args()
-    prefix = [str(args.worker), "transcribe-qwen", str(args.asr_dir), str(args.aligner_dir)]
-    negative_cases = [
-        (args.fixture, "AUTO", args.language, "Requested direct OpenVINO device is unavailable"),
-        (args.fixture, "CPU", "ar", "Unsupported Qwen forced-alignment language"),
-        (args.fixture.with_suffix(".invalid"), "CPU", args.language, "Cannot open WAV"),
-    ]
-    for location, device, language, expected_err in negative_cases:
-        failed = subprocess.run(prefix+[str(location),device,language],
-                                capture_output=True, encoding="utf-8", timeout=30)
-        assert failed.returncode != 0 and not failed.stdout.strip(), failed.stdout
-        assert expected_err in failed.stderr, f"Expected '{expected_err}' in stderr, got: {failed.stderr}"
-    run = subprocess.run(prefix+[str(args.fixture),"CPU",args.language],
+    prefix = [str(args.worker), "transcribe-qwen", str(args.asr_dir)]
+    with tempfile.TemporaryDirectory() as tmp:
+        oversized = Path(tmp) / "oversized.wav"
+        write_oversized_wav(oversized)
+        missing_aligner = args.aligner_dir.with_name(args.aligner_dir.name + "-missing")
+        # Every negative case fails before any model is loaded.
+        negative_cases = [
+            # (wav, aligner_dir, device, language, expected stderr)
+            (args.fixture, args.aligner_dir, "AUTO", args.language,
+             "Requested direct OpenVINO device is unavailable"),
+            (args.fixture, args.aligner_dir, "CPU", "ar",
+             "Unsupported Qwen forced-alignment language"),
+            (args.fixture, args.aligner_dir, "CPU", "nä",
+             "Device and language arguments must be ASCII"),
+            (args.fixture.with_suffix(".invalid"), args.aligner_dir, "CPU", args.language,
+             "Cannot open WAV"),
+            (args.fixture, missing_aligner, "CPU", args.language,
+             "Forced aligner directory not found"),
+            (oversized, args.aligner_dir, "CPU", args.language,
+             "Invalid or oversized PCM data"),
+        ]
+        for location, aligner_dir, device, language, expected_err in negative_cases:
+            failed = subprocess.run(prefix+[str(aligner_dir),str(location),device,language],
+                                    capture_output=True, encoding="utf-8", timeout=30)
+            assert failed.returncode != 0 and not failed.stdout.strip(), failed.stdout
+            assert expected_err in failed.stderr, f"Expected '{expected_err}' in stderr, got: {failed.stderr}"
+    run = subprocess.run(prefix+[str(args.aligner_dir),str(args.fixture),"CPU",args.language],
                          capture_output=True, encoding="utf-8", timeout=600)
     assert run.returncode == 0, run.stderr
     proof = json.loads(run.stdout)

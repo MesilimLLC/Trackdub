@@ -209,13 +209,14 @@ Qwen ASR candidates using the derived FP16 aligner:
 
 | ASR | Fixture | Word spans | Init ms | ASR ms | Alignment ms | WER |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| 0.6B | English CC0 6.34 s | 16 | 27511 | 60061.7 | 53419.2 | 0 |
-| 1.7B | English CC0 6.34 s | 16 | 23779.7 | 130288 | 72674.2 | 0 |
-| 0.6B | Private Spanish 24.49 s | 76 | 33370.5 | 69195.2 | 88053.6 | unknown |
+| 0.6B | English CC0 6.34 s | 16 | n/a | 60061.7 | 53419.2 | 0 |
+| 1.7B | English CC0 6.34 s | 16 | n/a | 130288 | 72674.2 | 0 |
+| 0.6B | Private Spanish 24.49 s | 76 | n/a | 69195.2 | 88053.6 | unknown |
 
-The Init ms column was recorded before `initMs` was corrected to exclude
-inference and has not been re-measured; treat it as approximate until the
-runs are repeated with the current worker.
+The Init ms column is omitted: those values were recorded before `initMs`
+was corrected to exclude inference and have not been re-measured. Re-run the
+smoke with the current worker to populate it; see the `initMsNote` in
+[qwen-timestamps-evidence.json](qwen-timestamps-evidence.json).
 
 Every returned span passed boundedness and monotonicity checks; the smoke
 harness checked normalized word text against the ASR transcript. The English
