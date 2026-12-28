@@ -105,10 +105,10 @@ static std::string alignment_language(const std::string& code) {
 static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
                            const std::vector<std::string>& devices) {
     if (args.size() != 7) throw std::runtime_error("Usage: transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE");
-    const std::string device = args[5].string();
+    const std::string device = args[5].generic_string();
     if (!direct_device(device) || std::find(devices.begin(), devices.end(), device) == devices.end())
         throw std::runtime_error("Requested direct OpenVINO device is unavailable");
-    const std::string code = args[6].string();
+    const std::string code = args[6].generic_string();
     const std::string language = alignment_language(code);
     const auto audio = read_pcm(args[4]);
     const double duration = static_cast<double>(audio.size()) / 16000.0;
@@ -175,8 +175,8 @@ static int run(const std::vector<fs::path>& args) {
     }
     if (args[1] == "transcribe-qwen") return transcribe_qwen(args, core, devices);
     if (args[1] != "transcribe" || args.size() != 6) throw std::runtime_error("Invalid command");
-    const std::string device = args[4].string();
-    const std::string language = args[5].string();
+    const std::string device = args[4].generic_string();
+    const std::string language = args[5].generic_string();
     if (!direct_device(device) || std::find(devices.begin(),devices.end(),device)==devices.end())
         throw std::runtime_error("Requested direct OpenVINO device is unavailable");
     if (language != "auto" && (language.size()<2 || language.size()>3 ||
