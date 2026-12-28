@@ -164,14 +164,25 @@ inline std::string coverage_normalize(const std::string& text) {
     return result;
 }
 
-// Validates one forced-aligned word span: finite, ordered, bounded, monotonic
-// within a 1 ms backwards tolerance, and non-blank text. Timestamps are never
-// clamped or inferred.
-inline bool word_span_valid(double start, double end, double previous_end,
-                            double duration, const std::string& text) {
-    if (!std::isfinite(start) || !std::isfinite(end) || start < 0 || end < start) return false;
-    if (end > duration + .08 || start + .001 < previous_end) return false;
-    return text.find_first_not_of(" \t\r\n") != std::string::npos;
+struct WordSpan {
+    double start;
+    double end;
+    bool adjusted;
+};
+
+// Validates and bounds one forced-aligned word span: non-finite, negatively
+// ordered, non-monotonic (beyond a 1 ms backwards tolerance) or blank-text
+// spans are invalid. An end past the audio duration is clamped to it and
+// flagged as adjusted; a span starting past the duration is invalid. Missing
+// timestamps are never invented.
+inline std::optional<WordSpan> word_span(double start, double end, double previous_end,
+                                         double duration, const std::string& text) {
+    if (!std::isfinite(start) || !std::isfinite(end) || start < 0 || end < start) return std::nullopt;
+    if (start + .001 < previous_end) return std::nullopt;
+    if (text.find_first_not_of(" \t\r\n") == std::string::npos) return std::nullopt;
+    const double bounded_end = std::min(end, duration);
+    if (bounded_end < start) return std::nullopt;
+    return WordSpan{start, bounded_end, bounded_end != end};
 }
 
 inline std::uint32_t read_le(const unsigned char* bytes, std::size_t count) {

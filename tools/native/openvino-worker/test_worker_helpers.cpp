@@ -218,17 +218,23 @@ static void test_qwen_helpers() {
 
 static void test_word_span_validation() {
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    check(word_span_valid(1.0, 2.0, 0.0, 10.0, "word"), "Valid word span was rejected");
-    check(word_span_valid(1.0, 10.08, 0.0, 10.0, "w"), "Span at the duration plus slack bound was rejected");
-    check(!word_span_valid(1.0, 10.09, 0.0, 10.0, "w"), "Span beyond duration plus slack was accepted");
-    check(!word_span_valid(nan, 2.0, 0.0, 10.0, "w"), "NaN start was accepted");
-    check(!word_span_valid(1.0, std::numeric_limits<double>::infinity(), 0.0, 10.0, "w"),
+    const auto valid = word_span(1.0, 2.0, 0.0, 10.0, "word");
+    check(valid && valid->start == 1.0 && valid->end == 2.0 && !valid->adjusted,
+          "Valid word span was rejected or altered");
+    const auto clamped = word_span(1.0, 10.5, 0.0, 10.0, "w");
+    check(clamped && clamped->end == 10.0 && clamped->adjusted,
+          "End past the audio duration was not clamped and flagged");
+    const auto exact = word_span(1.0, 10.0, 0.0, 10.0, "w");
+    check(exact && exact->end == 10.0 && !exact->adjusted, "End at the duration was flagged as adjusted");
+    check(!word_span(10.5, 11.0, 0.0, 10.0, "w"), "Span starting past the duration was accepted");
+    check(!word_span(nan, 2.0, 0.0, 10.0, "w"), "NaN start was accepted");
+    check(!word_span(1.0, std::numeric_limits<double>::infinity(), 0.0, 10.0, "w"),
           "Infinite end was accepted");
-    check(!word_span_valid(-0.5, 2.0, 0.0, 10.0, "w"), "Negative start was accepted");
-    check(!word_span_valid(3.0, 2.0, 0.0, 10.0, "w"), "End before start was accepted");
-    check(!word_span_valid(1.0, 2.0, 1.5, 10.0, "w"), "Overlap beyond 1 ms tolerance was accepted");
-    check(word_span_valid(1.499, 2.0, 1.5, 10.0, "w"), "Overlap within 1 ms tolerance was rejected");
-    check(!word_span_valid(1.0, 2.0, 0.0, 10.0, "  "), "Blank word text was accepted");
+    check(!word_span(-0.5, 2.0, 0.0, 10.0, "w"), "Negative start was accepted");
+    check(!word_span(3.0, 2.0, 0.0, 10.0, "w"), "End before start was accepted");
+    check(!word_span(1.0, 2.0, 1.5, 10.0, "w"), "Overlap beyond 1 ms tolerance was accepted");
+    check(word_span(1.499, 2.0, 1.5, 10.0, "w").has_value(), "Overlap within 1 ms tolerance was rejected");
+    check(!word_span(1.0, 2.0, 0.0, 10.0, "  "), "Blank word text was accepted");
 }
 
 int main() {

@@ -24,7 +24,7 @@ using trackdub::openvino_worker::json_number;
 using trackdub::openvino_worker::json_string;
 using trackdub::openvino_worker::normalize_timestamp;
 using trackdub::openvino_worker::read_pcm;
-using trackdub::openvino_worker::word_span_valid;
+using trackdub::openvino_worker::word_span;
 
 static bool try_device_name(ov::Core& core, const std::string& device, std::string& name) {
     try {
@@ -96,20 +96,21 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
         << ",\"alignmentMs\":" << json_number(std::chrono::duration<double,std::milli>(ended-align_started).count())
         << ",\"text\":" << json_string(transcript) << ",\"words\":[";
     bool first = true;
+    bool timestamps_adjusted = false;
     double previous_end = 0;
     for (const auto& word : words) {
-        const double start = word.start_ts;
-        const double end = word.end_ts;
-        // Do not invent, clamp or infer missing timestamps from transcript length.
-        if (!word_span_valid(start, end, previous_end, duration, word.text))
-            throw std::runtime_error("Forced aligner returned invalid or non-monotonic word timestamps");
+        // Invalid spans fail; an end past the audio duration is clamped to it
+        // and flagged. Missing timestamps are never invented.
+        const auto span = word_span(word.start_ts, word.end_ts, previous_end, duration, word.text);
+        if (!span) throw std::runtime_error("Forced aligner returned invalid or non-monotonic word timestamps");
+        timestamps_adjusted = timestamps_adjusted || span->adjusted;
         if (!first) out << ',';
         first = false;
-        out << "{\"startSeconds\":" << json_number(start) << ",\"endSeconds\":" << json_number(end)
+        out << "{\"startSeconds\":" << json_number(span->start) << ",\"endSeconds\":" << json_number(span->end)
             << ",\"text\":" << json_string(word.text) << '}';
-        previous_end = end;
+        previous_end = span->end;
     }
-    std::cout << out.str() << "]}\n";
+    std::cout << out.str() << "],\"timestampsAdjusted\":" << (timestamps_adjusted ? "true" : "false") << "}\n";
     return 0;
 }
 

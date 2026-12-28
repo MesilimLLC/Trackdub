@@ -199,9 +199,11 @@ mono PCM16, up to five minutes. No AUTO/HETERO device selection.
 
 The successful output includes the transcript, `words` with individual
 start/end seconds, `timingSource`, ASR and alignment durations, initialization
-duration, and requested device evidence with `deviceNameResolved`. Empty,
-non-finite, out-of-bounds or
-non-monotonic timings fail with nonzero exit instead of estimating timing.
+duration, and requested device evidence with `deviceNameResolved`, plus a
+`timestampsAdjusted` flag. Empty, non-finite, negatively ordered or
+non-monotonic timings fail with nonzero exit instead of estimating timing; a
+word end past the audio duration is clamped to it and flagged through
+`timestampsAdjusted`.
 `initMs` is the sum of ASR pipeline and aligner construction only; it excludes
 inference. Only one model is resident at a time (the ASR pipeline is released
 before the aligner loads). The worker also checks that the returned word text
