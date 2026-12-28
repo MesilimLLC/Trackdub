@@ -245,16 +245,22 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
 
     internal static string? EvaluateStageMetadata(BundledModelManifestEntry entry, RuntimeStage stage)
     {
-        (string task, string capability) = stage switch
+        (string? task, string? capability) = stage switch
         {
             RuntimeStage.Asr => ("asr", "asr"),
             RuntimeStage.Diarization => ("diarization", "speaker-diarization"),
             RuntimeStage.Translation => ("translation", "translation"),
             RuntimeStage.Tts => ("tts", "tts"),
-            _ => (string.Empty, string.Empty),
+            _ => (null, null),
         };
-        return task.Length > 0 &&
-            string.Equals(entry.Task, task, StringComparison.OrdinalIgnoreCase) &&
+        if (task is null || capability is null)
+        {
+            // Unrecognized stage: do not silently block it here. ResolveAppleEntry already gates
+            // which stages reach this method, so an unrecognized stage falls through to the other
+            // eligibility checks rather than being incorrectly rejected by a missing task/capability.
+            return null;
+        }
+        return string.Equals(entry.Task, task, StringComparison.OrdinalIgnoreCase) &&
             entry.Capabilities.Contains(capability, StringComparer.OrdinalIgnoreCase)
             ? null
             : $"'{entry.ModelId}' does not declare the required task and capability for {stage} in the bundled model manifest.";
