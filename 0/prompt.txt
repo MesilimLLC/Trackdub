@@ -1,0 +1,13 @@
+<pasted_content id="1d93">
+```
+log 2>&1; echo "exit $?"; git status --short
+```
+
+
+```
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:26.53
+```
+</pasted_content id="1d93">

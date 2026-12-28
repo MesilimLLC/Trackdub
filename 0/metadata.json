@@ -1,0 +1,53 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAX1JRQ4FT5HEK7716F7RS0A",
+  "session_id": "5105c586-9657-42df-87a0-8857443c684e",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-28T00:42:47.9757907Z",
+  "branch": "feat/native-openvino-models",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "tools/native/openvino-worker/CMakeLists.txt",
+    "tools/native/openvino-worker/README.md",
+    "tools/native/openvino-worker/main.cpp",
+    "tools/native/openvino-worker/model-candidates.json",
+    "tools/native/openvino-worker/smoke-test.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-sonnet-5-6",
+  "turn_id": "b203d93c5bbc",
+  "checkpoint_transcript_start": 471,
+  "transcript_lines_at_start": 471,
+  "compact_transcript_start": 21,
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 66059,
+    "cache_read_tokens": 4031814,
+    "output_tokens": 13288,
+    "api_call_count": 13
+  },
+  "session_token_usage": {
+    "input_tokens": 51,
+    "cache_creation_tokens": 341193,
+    "cache_read_tokens": 6721309,
+    "output_tokens": 19160,
+    "api_call_count": 24
+  },
+  "redaction": {
+    "replacements": 22,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 6,
+      "credentialed_uri": 0,
+      "entropy": 51,
+      "key_context": 2,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  }
+}
