@@ -195,6 +195,22 @@ actor FluidAudioParakeetService {
         baseDir.appendingPathComponent("parakeet-tdt-0.6b-v3-coreml", isDirectory: true)
     }
 
+    /// Removes only the entries inside `directory` that this attempt added (those not in
+    /// `preExistingEntries`). When the directory itself did not exist before the attempt,
+    /// it is removed once nothing pre-existing remains inside it. Pre-existing files -
+    /// including valid bundles left by an earlier interrupted download - are never deleted.
+    private func rollbackNewEntries(in directory: URL, preExisting: [URL], directoryExisted: Bool) {
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        let preExistingPaths = Set(preExisting.map { $0.path })
+        for entry in entries where !preExistingPaths.contains(entry.path) {
+            try? FileManager.default.removeItem(at: entry)
+        }
+        if !directoryExisted,
+           (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil))?.isEmpty == true {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
+
     private func handleProbe(_ request: WorkerRequest) async -> WorkerResponse {
         let requestedAccel = request.requestedAcceleration ?? "automatic"
         let baseDir = resolveModelsDirectory(request: request)
@@ -270,6 +286,11 @@ actor FluidAudioParakeetService {
         }
         let targetDir = targetRepoDirectory(from: baseDir)
         let cacheHit = AsrModels.modelsExist(at: targetDir, version: .v3)
+        // Snapshot the repo directory so a rollback removes only entries this attempt
+        // added; pre-existing files (including valid bundles left by an earlier
+        // interrupted download) are preserved.
+        let targetDirExisted = FileManager.default.fileExists(atPath: targetDir.path)
+        let preExistingTargetEntries = (try? FileManager.default.contentsOfDirectory(at: targetDir, includingPropertiesForKeys: nil)) ?? []
         do {
             try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
             let config = SystemTelemetry.makeModelConfiguration(requestedAcceleration: requestedAccel)
@@ -285,13 +306,13 @@ actor FluidAudioParakeetService {
             let folderBytes = SystemTelemetry.directorySizeBytes(baseDir)
             // Post-download cap enforcement: the pre-check only measured existing bytes, so
             // an acquisition that grew the cache past maxCacheGb must fail here instead of
-            // reporting success. Roll back only the model directory this call populated
-            // when it did not exist before; pre-existing models and unrelated files are
-            // never removed. Concurrent processes can still transiently exceed the cap
-            // between their own pre-check and this measurement.
+            // reporting success. The rollback removes only the entries this attempt added;
+            // pre-existing models and unrelated files are never removed. Concurrent
+            // processes can still transiently exceed the cap between their own pre-check
+            // and this measurement.
             if folderBytes > UInt64(maxCacheGb * 1_073_741_824.0) {
                 if !cacheHit {
-                    try? FileManager.default.removeItem(at: targetDir)
+                    rollbackNewEntries(in: targetDir, preExisting: preExistingTargetEntries, directoryExisted: targetDirExisted)
                 }
                 return errorResponse(
                     id: request.id,
@@ -338,12 +359,12 @@ actor FluidAudioParakeetService {
                 acceleration: accel
             )
         } catch {
-            // Remove an incomplete model directory left by this failed attempt so it
-            // neither wastes cache space nor resembles an installed model set. Only the
-            // dedicated Parakeet repo directory is touched, and only when the complete
-            // asset set is still missing.
+            // Clean up partial downloads from this failed attempt so they neither waste
+            // cache space nor resemble an installed model set. Only entries this attempt
+            // added are removed, and only while the complete asset set is still missing;
+            // pre-existing files are preserved.
             if !cacheHit, !AsrModels.modelsExist(at: targetDir, version: .v3) {
-                try? FileManager.default.removeItem(at: targetDir)
+                rollbackNewEntries(in: targetDir, preExisting: preExistingTargetEntries, directoryExisted: targetDirExisted)
             }
             return errorResponse(
                 id: request.id,

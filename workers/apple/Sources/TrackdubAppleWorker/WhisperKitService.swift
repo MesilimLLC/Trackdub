@@ -181,6 +181,17 @@ actor WhisperKitService {
         return nil
     }
 
+    /// Removes only the top-level entries inside `directory` that this attempt added
+    /// (those not in `preExisting`). Pre-existing files - including bundles left by an
+    /// earlier interrupted download - are never deleted.
+    private func rollbackNewEntries(in directory: URL, preExisting: [URL]) {
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        let preExistingPaths = Set(preExisting.map { $0.path })
+        for entry in entries where !preExistingPaths.contains(entry.path) {
+            try? FileManager.default.removeItem(at: entry)
+        }
+    }
+
     private func handleProbe(_ request: WorkerRequest) async -> WorkerResponse {
         let requestedAccel = request.requestedAcceleration ?? "automatic"
         let variant = Self.resolveModelVariant(requested: request.modelVariant, allowUnquantizedTurbo: request.allowUnquantizedTurbo ?? false)
@@ -251,6 +262,10 @@ actor WhisperKitService {
             )
         }
         let cacheHit = locateVariantFolder(in: baseDir, variant: variant) != nil
+        // Snapshot the cache directory so a rollback removes only entries this attempt
+        // added; pre-existing files (including bundles left by an earlier interrupted
+        // download) are preserved.
+        let preExistingBaseEntries = (try? FileManager.default.contentsOfDirectory(at: baseDir, includingPropertiesForKeys: nil)) ?? []
         do {
             try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
             let start = Date()
@@ -278,15 +293,15 @@ actor WhisperKitService {
             let folderBytes = SystemTelemetry.directorySizeBytes(folder)
             // Post-download cap enforcement: the pre-check only measured existing bytes, so
             // a download that grew the cache past maxCacheGb must fail here instead of
-            // reporting success. Roll back only what this acquisition added (the variant
-            // folder) when it did not exist before; never touch pre-existing models or
-            // unrelated files. Concurrent processes can still transiently exceed the cap
-            // between their own pre-check and this measurement.
+            // reporting success. The rollback removes only the top-level entries this
+            // attempt added; pre-existing models and unrelated files are never removed.
+            // Concurrent processes can still transiently exceed the cap between their own
+            // pre-check and this measurement.
             let totalBytes = SystemTelemetry.directorySizeBytes(baseDir)
             if totalBytes > UInt64(maxCacheGb * 1_073_741_824.0) {
                 if !cacheHit {
                     cachedPipeline = nil
-                    try? FileManager.default.removeItem(at: folder)
+                    rollbackNewEntries(in: baseDir, preExisting: preExistingBaseEntries)
                 }
                 return errorResponse(
                     id: request.id,
@@ -334,15 +349,11 @@ actor WhisperKitService {
             )
         } catch {
             // Clean up partial downloads from this attempt so an interrupted acquisition
-            // neither wastes cache space nor passes a later readiness check. Only the
-            // variant folder this attempt was filling is removed, and only when it is
-            // still incomplete and did not exist before this call.
-            if !cacheHit {
-                let partial = baseDir.appendingPathComponent(variant, isDirectory: true)
-                if FileManager.default.fileExists(atPath: partial.path),
-                   locateVariantFolder(in: baseDir, variant: variant) == nil {
-                    try? FileManager.default.removeItem(at: partial)
-                }
+            // neither wastes cache space nor passes a later readiness check. Only entries
+            // this attempt added are removed, and only while the variant is still
+            // incomplete; pre-existing files are preserved.
+            if !cacheHit, locateVariantFolder(in: baseDir, variant: variant) == nil {
+                rollbackNewEntries(in: baseDir, preExisting: preExistingBaseEntries)
             }
             return errorResponse(
                 id: request.id,

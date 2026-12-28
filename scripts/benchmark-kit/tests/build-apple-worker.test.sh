@@ -111,6 +111,9 @@ run_build() { # run_build <out-dir>; stub controls are set as plain variables be
     export RID=osx-arm64 OUT_DIR="$out_dir" REPO_ROOT="$TEST_ROOT"
     export SCRATCH_ROOT="$TEST_ROOT/scratch" APPLE_WORKER_SRC="$FAKE_SRC"
     : "${FLAVOR:=cpu}"
+    # Never honor an inherited destination: every case packages under OUT_DIR so the
+    # checks below observe the files inside TEST_ROOT.
+    unset APPLE_WORKER_DEST
     export FLAVOR MLX_METALLIB APPLE_WORKER_BIN
     export FAKE_XCODEBUILD_STATUS FAKE_XCODEBUILD_PLANT_STALE FAKE_SWIFT_STATUS
     export FAKE_SWIFT_EMIT_METALLIB FAKE_UNAME_S FAKE_UNAME_M
@@ -121,7 +124,7 @@ run_build() { # run_build <out-dir>; stub controls are set as plain variables be
 
 reset_case() {
   rm -rf "${TEST_ROOT:?TEST_ROOT is required}/scratch" "${TEST_ROOT:?TEST_ROOT is required}/out"
-  unset FLAVOR MLX_METALLIB APPLE_WORKER_BIN FAKE_XCODEBUILD_STATUS FAKE_XCODEBUILD_PLANT_STALE FAKE_SWIFT_STATUS FAKE_SWIFT_EMIT_METALLIB FAKE_UNAME_S FAKE_UNAME_M 2>/dev/null || true
+  unset FLAVOR MLX_METALLIB APPLE_WORKER_BIN APPLE_WORKER_DEST FAKE_XCODEBUILD_STATUS FAKE_XCODEBUILD_PLANT_STALE FAKE_SWIFT_STATUS FAKE_SWIFT_EMIT_METALLIB FAKE_UNAME_S FAKE_UNAME_M 2>/dev/null || true
 }
 
 # ---------------------------------------------------------------------------
@@ -217,6 +220,20 @@ FAKE_SWIFT_STATUS=0
 status=$(run_build "$TEST_ROOT/out")
 check "build with pre-existing scratch exits 0" test "$status" = "0"
 check "pre-existing scratch binary replaced by fresh build" file_content_is "$WORKER" "FRESH"
+
+# ---------------------------------------------------------------------------
+# Case 8: an inherited APPLE_WORKER_DEST must not redirect packaging outside
+# TEST_ROOT (regression: the run_build subshell unsets it before every build).
+# ---------------------------------------------------------------------------
+reset_case
+mkdir -p "$TEST_ROOT/elsewhere"
+echo "ORIGINAL" > "$TEST_ROOT/elsewhere/redirected-worker"
+export APPLE_WORKER_DEST="$TEST_ROOT/elsewhere/redirected-worker"
+status=$(run_build "$TEST_ROOT/out")
+unset APPLE_WORKER_DEST
+check "inherited APPLE_WORKER_DEST does not break the build (exit 0)" test "$status" = "0"
+check "worker packaged under TEST_ROOT despite inherited dest" file_content_is "$WORKER" "FRESH"
+check "inherited dest file left untouched" file_content_is "$TEST_ROOT/elsewhere/redirected-worker" "ORIGINAL"
 
 echo
 echo "passed: $PASS, failed: $FAIL"
