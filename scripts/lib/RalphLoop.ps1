@@ -159,25 +159,25 @@ function Invoke-RalphLoop {
         Write-Host ""
         Write-Host "LOOP $iteration"
 
-        $args = @()
-        $args += $BaseArgs
+        $commandArguments = @()
+        $commandArguments += $BaseArgs
         if ($yoloEnabled -and $YoloFlag) {
-            $args += $YoloFlag
+            $commandArguments += $YoloFlag
         }
-        $args += $PostPromptArgs
+        $commandArguments += $PostPromptArgs
 
         $previousErrorActionPreference = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         $commandBasename = Split-Path -Leaf $CommandName
         $commandBasename = $commandBasename -replace '\.[^.]*$', ''
         if ($commandBasename -eq "codex") {
-            $args += @("-", "--output-last-message", $outputFile)
-            $output = $prompt | & $CommandName @args 2>&1 | Tee-Object -FilePath $logFile
+            $commandArguments += @("-", "--output-last-message", $outputFile)
+            $output = $prompt | & $CommandName @commandArguments 2>&1 | Tee-Object -FilePath $logFile
         } elseif ($UseCopilotPromptFlag -or $commandBasename -match '^(gh-)?copilot$') {
-            $args = @("-p", $prompt) + $args
-            $output = & $CommandName @args 2>&1 | Tee-Object -FilePath $logFile
+            $commandArguments = @("-p", $prompt) + $commandArguments
+            $output = & $CommandName @commandArguments 2>&1 | Tee-Object -FilePath $logFile
         } else {
-            $output = $prompt | & $CommandName @args 2>&1 | Tee-Object -FilePath $logFile
+            $output = $prompt | & $CommandName @commandArguments 2>&1 | Tee-Object -FilePath $logFile
         }
         $agentExitCode = $LASTEXITCODE
         $ErrorActionPreference = $previousErrorActionPreference

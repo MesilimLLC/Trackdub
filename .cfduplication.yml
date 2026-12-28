@@ -20,3 +20,7 @@ IgnorePatterns:
   - "**/migrate/**"
   - "**/dist/**"
   - "resources/olive-recipes/**"
+  # The same skill sources are shipped in both agent discovery roots.
+  - ".claude/skills/**"
+  # Evidence scripts stay self-contained so each captured run can be replayed alone.
+  - "docs/audits/evidence/**/run-placement-audit.py"
