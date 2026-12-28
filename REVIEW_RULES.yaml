@@ -11,7 +11,10 @@ custom-rules:
       and no namespace imports from other Trackdub.* assemblies.
     blocking: true
     file-patterns:
-      ["src/Trackdub.Domain/**/*.cs", "src/Trackdub.Domain/Trackdub.Domain.csproj"]
+      [
+        "src/Trackdub.Domain/**/*.cs",
+        "src/Trackdub.Domain/Trackdub.Domain.csproj",
+      ]
 
   - id: project-graph-direction
     rule: >-
@@ -83,6 +86,7 @@ custom-rules:
         "src/Trackdub.Inference/Runtime/ModelManifest/**",
         "src/Trackdub.Inference/Runtime/ModelRegistry/**",
         "src/Trackdub.Inference/Runtime/ModelDownloads/**",
+        "src/Trackdub.Inference/Runtime/Planning/**",
         "src/Trackdub.Composition/Runtime/ModelDownload*.cs",
         "src/Trackdub.Inference/Pipelines/**",
         "src/Trackdub.Inference.Onnx/**",
@@ -119,7 +123,8 @@ custom-rules:
       New or upgraded packages must be versioned in Directory.Packages.props, not
       inline in a csproj. A packages.lock.json change must match an intentional
       change in Directory.Packages.props.
-    file-patterns: ["**/*.csproj", "Directory.Packages.props", "**/packages.lock.json"]
+    file-patterns:
+      ["**/*.csproj", "Directory.Packages.props", "**/packages.lock.json"]
 
   - id: prefer-path-join
     rule: >-
@@ -142,10 +147,14 @@ custom-rules:
       Applies to Dockerfiles only, not *.dockerignore files. A Dockerfile that
       copies test fixtures needs a matching <Dockerfile>.dockerignore next to it
       that re-includes the required paths (the root .dockerignore excludes
-      tests/ and **/*.wav). Each documented image build path needs a build-only
-      CI job so docker build regressions are caught.
+      tests/ and **/*.wav).
     blocking: true
-    file-patterns: ["Dockerfile*", ".github/workflows/*.yml"]
+    file-patterns: ["Dockerfile*"]
+  - id: dockerfile-ci-build-job
+    rule: >-
+      Each documented image build path (a new or renamed Dockerfile) needs a
+      build-only job in this CI workflow so docker build regressions are caught.
+    file-patterns: ["Dockerfile*", ".github/workflows/ci.yml"]
 
   - id: tests-match-change
     rule: >-

@@ -25,7 +25,7 @@ jobs:
        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
        startsWith(github.event.comment.body, '/kiro-review'))
     concurrency:
-      group: kiro-review-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.issue.number }}
+      group: kiro-review-${{ github.event.pull_request.number || github.event.issue.number }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
