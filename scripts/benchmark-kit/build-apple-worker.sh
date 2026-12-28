@@ -15,8 +15,12 @@
 # Failure semantics:
 #   - The whole scratch area is cleaned before building, so no artifact from a previous
 #     run can be packaged as if it were freshly built.
-#   - A failed xcodebuild contributes no products; DerivedData is never consulted after
-#     a failure, and the build falls back to swift build with a loud warning.
+#   - xcodebuild schemes are discovered via `xcodebuild -list` (SwiftPM names them after
+#     the package/target, not the product) and tried in preference order; only a scheme
+#     whose build succeeds AND produces the worker binary is accepted. DerivedData from
+#     a failed attempt is never packaged, and the build falls back to swift build with a
+#     loud warning. swift build cannot compile MLX Metal shaders, so the fallback cannot
+#     satisfy the metallib requirement below unless MLX_METALLIB is supplied.
 #   - A failed swift build aborts the script; no worker is packaged.
 #   - mlx.metallib is required: the worker always compiles the MLX services, which need
 #     the Metal shader library at runtime. A missing library is a build failure, not a
@@ -86,25 +90,71 @@ mkdir -p "$APPLE_NATIVE_DIR"
 
 BUILT_WORKER=""
 BUILT_PRODUCTS_DIR=""
+
+# SwiftPM's command-line build cannot compile Metal shaders (upstream mlx-swift
+# limitation; only an Xcode build produces mlx.metallib), so the xcodebuild path is
+# the one that can satisfy the metallib requirement below. SwiftPM packages expose
+# auto-generated schemes named after the package/target rather than the product, so
+# discover the schemes with `xcodebuild -list` instead of guessing a name.
+XCODE_SCHEMES=()
+discover_xcode_schemes() {
+  local list_output line trimmed in_schemes=0
+  list_output="$(cd "$SWIFT_PKG_STAGE" && xcodebuild -list 2>/dev/null)" || return 1
+  XCODE_SCHEMES=()
+  while IFS= read -r line; do
+    trimmed="${line#"${line%%[![:space:]]*}"}"
+    trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+    if [[ "$in_schemes" == 0 ]]; then
+      [[ "$trimmed" == "Schemes:" ]] && in_schemes=1
+      continue
+    fi
+    [[ -z "$trimmed" ]] && break
+    XCODE_SCHEMES+=("$trimmed")
+  done <<< "$list_output"
+  [[ ${#XCODE_SCHEMES[@]} -gt 0 ]]
+}
+
+# Preference order: the package scheme (builds every product and target, including
+# the MLX shader bundle), then the product name, the target name, then listed order.
+order_xcode_schemes() {
+  local s
+  XCODE_SCHEMES_ORDERED=()
+  for s in "${XCODE_SCHEMES[@]}"; do [[ "$s" == *-Package ]] && XCODE_SCHEMES_ORDERED+=("$s"); done
+  for s in "${XCODE_SCHEMES[@]}"; do [[ "$s" == "trackdub-apple-worker" ]] && XCODE_SCHEMES_ORDERED+=("$s"); done
+  for s in "${XCODE_SCHEMES[@]}"; do [[ "$s" == "TrackdubAppleWorker" ]] && XCODE_SCHEMES_ORDERED+=("$s"); done
+  for s in "${XCODE_SCHEMES[@]}"; do
+    [[ " ${XCODE_SCHEMES_ORDERED[*]:-} " == *" $s "* ]] || XCODE_SCHEMES_ORDERED+=("$s")
+  done
+  return 0
+}
+
 if command -v xcodebuild >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then
-  echo "Building trackdub-apple-worker and MLX Metal shaders via xcodebuild..."
-  XCODEBUILD_STATUS=0
-  (
-    cd "$SWIFT_PKG_STAGE"
-    xcodebuild build \
-      -scheme trackdub-apple-worker \
-      -destination 'platform=OS X' \
-      -configuration Release \
-      -derivedDataPath "$SWIFT_SCRATCH/derived" \
-      CODE_SIGNING_ALLOWED=NO >/dev/null
-  ) || XCODEBUILD_STATUS=$?
-  if [[ $XCODEBUILD_STATUS -ne 0 ]]; then
-    echo "WARNING: xcodebuild failed (status ${XCODEBUILD_STATUS}); falling back to swift build." >&2
-  elif [[ -f "$SWIFT_SCRATCH/derived/Build/Products/Release/trackdub-apple-worker" ]]; then
-    BUILT_WORKER="$SWIFT_SCRATCH/derived/Build/Products/Release/trackdub-apple-worker"
-    BUILT_PRODUCTS_DIR="$SWIFT_SCRATCH/derived/Build/Products/Release"
+  if discover_xcode_schemes; then
+    order_xcode_schemes
+    for XCODE_SCHEME in "${XCODE_SCHEMES_ORDERED[@]}"; do
+      echo "Building trackdub-apple-worker and MLX Metal shaders via xcodebuild (scheme: ${XCODE_SCHEME})..."
+      XCODEBUILD_STATUS=0
+      (
+        cd "$SWIFT_PKG_STAGE"
+        xcodebuild build \
+          -scheme "$XCODE_SCHEME" \
+          -destination 'platform=OS X' \
+          -configuration Release \
+          -derivedDataPath "$SWIFT_SCRATCH/derived" \
+          CODE_SIGNING_ALLOWED=NO >/dev/null
+      ) || XCODEBUILD_STATUS=$?
+      if [[ $XCODEBUILD_STATUS -eq 0 && -f "$SWIFT_SCRATCH/derived/Build/Products/Release/trackdub-apple-worker" ]]; then
+        BUILT_WORKER="$SWIFT_SCRATCH/derived/Build/Products/Release/trackdub-apple-worker"
+        BUILT_PRODUCTS_DIR="$SWIFT_SCRATCH/derived/Build/Products/Release"
+        break
+      fi
+      echo "WARNING: xcodebuild scheme '${XCODE_SCHEME}' produced no worker binary (status ${XCODEBUILD_STATUS})." >&2
+    done
   else
-    echo "WARNING: xcodebuild succeeded but produced no worker binary; falling back to swift build." >&2
+    echo "WARNING: could not list xcodebuild schemes for the worker package." >&2
+  fi
+  if [[ -z "$BUILT_WORKER" ]]; then
+    echo "WARNING: xcodebuild produced no worker binary; falling back to swift build." >&2
   fi
 fi
 
@@ -134,6 +184,7 @@ fi
 # before copying anything into the kit so a failed build leaves no packaged worker.
 if [[ -z "$BUILT_METALLIB" ]]; then
   echo "ERROR: MLX Metal shader library (mlx.metallib) not found in build products or MLX_METALLIB; the MLX backends require it at runtime." >&2
+  echo "NOTE: swift build cannot compile MLX Metal shaders (upstream mlx-swift limitation); build the worker with xcodebuild on macOS or supply the library via MLX_METALLIB." >&2
   exit 1
 fi
 

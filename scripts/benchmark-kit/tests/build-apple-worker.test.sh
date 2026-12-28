@@ -42,19 +42,44 @@ if [[ "${1:-}" == "-version" ]]; then
   echo "Xcode ${FAKE_XCODE_VERSION:-16.0}"
   exit 0
 fi
-# Simulate a build. FAKE_XCODEBUILD_STATUS controls the exit code; when the build
-# "fails", a stale product is planted in DerivedData to prove it is never consulted.
-if [[ "${FAKE_XCODEBUILD_PLANT_STALE:-}" == "1" ]]; then
-  derived=""
-  prev=""
-  for arg in "$@"; do
-    if [[ "$prev" == "-derivedDataPath" ]]; then derived="$arg"; fi
-    prev="$arg"
-  done
-  if [[ -n "$derived" ]]; then
-    mkdir -p "$derived/Build/Products/Release"
-    echo "STALE" > "$derived/Build/Products/Release/trackdub-apple-worker"
+if [[ "${1:-}" == "-list" ]]; then
+  if [[ "${FAKE_XCODE_LIST_STATUS:-0}" != "0" ]]; then
+    exit "${FAKE_XCODE_LIST_STATUS}"
   fi
+  echo 'Information about workspace "package":'
+  echo "    Schemes:"
+  while IFS= read -r s; do
+    [[ -n "$s" ]] && echo "        $s"
+  done <<< "${FAKE_XCODE_SCHEMES:-TrackdubAppleWorker-Package}"
+  echo ""
+  exit 0
+fi
+# Build invocation: record the scheme, plant a stale product on demand, and plant
+# fresh products (worker + MLX shader bundle) when the build "succeeds".
+scheme=""
+derived=""
+prev=""
+for arg in "$@"; do
+  case "$prev" in
+    -scheme) scheme="$arg" ;;
+    -derivedDataPath) derived="$arg" ;;
+  esac
+  prev="$arg"
+done
+if [[ -n "$scheme" && -n "${FAKE_XCODE_SCHEME_LOG:-}" ]]; then
+  echo "$scheme" >> "$FAKE_XCODE_SCHEME_LOG"
+fi
+if [[ -n "$derived" && "${FAKE_XCODEBUILD_PLANT_STALE:-}" == "1" ]]; then
+  mkdir -p "$derived/Build/Products/Release"
+  echo "STALE" > "$derived/Build/Products/Release/trackdub-apple-worker"
+fi
+if [[ -n "$scheme" && "$scheme" == "${FAKE_XCODEBUILD_FAIL_SCHEME:-}" ]]; then
+  exit 1
+fi
+if [[ "${FAKE_XCODEBUILD_STATUS:-0}" == "0" && "${FAKE_XCODEBUILD_EMIT_PRODUCTS:-}" == "1" && -n "$derived" ]]; then
+  mkdir -p "$derived/Build/Products/Release/mlx-swift_Cmlx.bundle/Contents/Resources"
+  echo "XCODE-FRESH" > "$derived/Build/Products/Release/trackdub-apple-worker"
+  echo "XCODE-METALLIB" > "$derived/Build/Products/Release/mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib"
 fi
 exit "${FAKE_XCODEBUILD_STATUS:-0}"
 MOCK
@@ -117,6 +142,8 @@ run_build() { # run_build <out-dir>; stub controls are set as plain variables be
     export FLAVOR MLX_METALLIB APPLE_WORKER_BIN
     export FAKE_XCODEBUILD_STATUS FAKE_XCODEBUILD_PLANT_STALE FAKE_SWIFT_STATUS
     export FAKE_SWIFT_EMIT_METALLIB FAKE_UNAME_S FAKE_UNAME_M
+    export FAKE_XCODE_SCHEMES FAKE_XCODE_LIST_STATUS FAKE_XCODEBUILD_EMIT_PRODUCTS
+    export FAKE_XCODEBUILD_FAIL_SCHEME FAKE_XCODE_SCHEME_LOG
     bash "$BUILD_SCRIPT" > "$TEST_ROOT/output" 2>&1
   ) || status=$?
   echo "$status"
@@ -124,7 +151,7 @@ run_build() { # run_build <out-dir>; stub controls are set as plain variables be
 
 reset_case() {
   rm -rf "${TEST_ROOT:?TEST_ROOT is required}/scratch" "${TEST_ROOT:?TEST_ROOT is required}/out"
-  unset FLAVOR MLX_METALLIB APPLE_WORKER_BIN APPLE_WORKER_DEST FAKE_XCODEBUILD_STATUS FAKE_XCODEBUILD_PLANT_STALE FAKE_SWIFT_STATUS FAKE_SWIFT_EMIT_METALLIB FAKE_UNAME_S FAKE_UNAME_M 2>/dev/null || true
+  unset FLAVOR MLX_METALLIB APPLE_WORKER_BIN APPLE_WORKER_DEST FAKE_XCODEBUILD_STATUS FAKE_XCODEBUILD_PLANT_STALE FAKE_SWIFT_STATUS FAKE_SWIFT_EMIT_METALLIB FAKE_UNAME_S FAKE_UNAME_M FAKE_XCODE_SCHEMES FAKE_XCODE_LIST_STATUS FAKE_XCODEBUILD_EMIT_PRODUCTS FAKE_XCODEBUILD_FAIL_SCHEME FAKE_XCODE_SCHEME_LOG 2>/dev/null || true
 }
 
 # ---------------------------------------------------------------------------
@@ -159,6 +186,7 @@ status=$(run_build "$TEST_ROOT/out")
 check "missing metallib exits non-zero" test "$status" != "0"
 check "no worker packaged when metallib is missing" test ! -f "$WORKER"
 check "metallib error is actionable" grep -q "mlx.metallib" "$TEST_ROOT/output"
+check "metallib error explains the xcodebuild requirement" grep -q "xcodebuild" "$TEST_ROOT/output"
 
 # ---------------------------------------------------------------------------
 # Case 4: MLX_METALLIB env fallback satisfies the requirement.
@@ -234,6 +262,60 @@ unset APPLE_WORKER_DEST
 check "inherited APPLE_WORKER_DEST does not break the build (exit 0)" test "$status" = "0"
 check "worker packaged under TEST_ROOT despite inherited dest" file_content_is "$WORKER" "FRESH"
 check "inherited dest file left untouched" file_content_is "$TEST_ROOT/elsewhere/redirected-worker" "ORIGINAL"
+
+# ---------------------------------------------------------------------------
+# Case 9: xcodebuild succeeds via the discovered package scheme. Its own products
+# (worker + MLX shader bundle) are packaged and swift build is never invoked
+# (the swift stub is configured to fail, so any invocation would fail the build).
+# Regression: the script used to guess -scheme trackdub-apple-worker, which does not
+# exist in a SwiftPM package workspace, so CI always fell back to swift build and
+# then failed the metallib check (swift build cannot compile Metal shaders).
+# ---------------------------------------------------------------------------
+reset_case
+rm -f "$TEST_ROOT/scheme-log"
+FAKE_XCODE_SCHEMES=$'TrackdubAppleWorker-Package\nTrackdubAppleWorker'
+FAKE_XCODEBUILD_EMIT_PRODUCTS=1 FAKE_SWIFT_STATUS=1 FAKE_XCODE_SCHEME_LOG="$TEST_ROOT/scheme-log"
+status=$(run_build "$TEST_ROOT/out")
+check "xcodebuild success exits 0 without swift build" test "$status" = "0"
+check "xcodebuild worker packaged" file_content_is "$WORKER" "XCODE-FRESH"
+check "xcodebuild metallib packaged from Cmlx bundle" file_content_is "$NATIVE_DIR/mlx.metallib" "XCODE-METALLIB"
+check "package scheme preferred for the build" file_content_is "$TEST_ROOT/scheme-log" "TrackdubAppleWorker-Package"
+
+# ---------------------------------------------------------------------------
+# Case 10: with no -Package scheme listed, the product-named scheme is preferred
+# over the target-named one.
+# ---------------------------------------------------------------------------
+reset_case
+rm -f "$TEST_ROOT/scheme-log"
+FAKE_XCODE_SCHEMES=$'TrackdubAppleWorker\ntrackdub-apple-worker'
+FAKE_XCODEBUILD_EMIT_PRODUCTS=1 FAKE_XCODE_SCHEME_LOG="$TEST_ROOT/scheme-log"
+status=$(run_build "$TEST_ROOT/out")
+check "product scheme build exits 0" test "$status" = "0"
+check "product-named scheme preferred" file_content_is "$TEST_ROOT/scheme-log" "trackdub-apple-worker"
+
+# ---------------------------------------------------------------------------
+# Case 11: a failing preferred scheme does not abort the xcodebuild path; the
+# next scheme in preference order is tried and its products are packaged.
+# ---------------------------------------------------------------------------
+reset_case
+rm -f "$TEST_ROOT/scheme-log"
+FAKE_XCODE_SCHEMES=$'TrackdubAppleWorker-Package\nTrackdubAppleWorker'
+FAKE_XCODEBUILD_FAIL_SCHEME="TrackdubAppleWorker-Package" FAKE_XCODEBUILD_EMIT_PRODUCTS=1 FAKE_XCODE_SCHEME_LOG="$TEST_ROOT/scheme-log"
+status=$(run_build "$TEST_ROOT/out")
+check "second scheme succeeds after first fails (exit 0)" test "$status" = "0"
+check "worker packaged from the succeeding scheme" file_content_is "$WORKER" "XCODE-FRESH"
+check "both schemes attempted in preference order" file_content_is "$TEST_ROOT/scheme-log" $'TrackdubAppleWorker-Package\nTrackdubAppleWorker'
+check "failing scheme warning emitted" grep -q "produced no worker binary" "$TEST_ROOT/output"
+
+# ---------------------------------------------------------------------------
+# Case 12: scheme discovery failure falls back to swift build with a warning.
+# ---------------------------------------------------------------------------
+reset_case
+FAKE_XCODE_LIST_STATUS=1 FAKE_SWIFT_STATUS=0
+status=$(run_build "$TEST_ROOT/out")
+check "scheme discovery failure falls back to swift build (exit 0)" test "$status" = "0"
+check "discovery failure warning emitted" grep -q "could not list xcodebuild schemes" "$TEST_ROOT/output"
+check "swift product packaged after discovery failure" file_content_is "$WORKER" "FRESH"
 
 echo
 echo "passed: $PASS, failed: $FAIL"

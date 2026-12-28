@@ -16,12 +16,20 @@ Standalone macOS Swift worker (`workerVersion: 0.3.0`, line-delimited JSON stdin
 
 ```bash
 cd workers/apple
-# Full build including MLX Metal shader bundle (mlx.metallib):
-xcodebuild build -scheme trackdub-apple-worker -destination 'platform=OS X' -configuration Release -derivedDataPath .xcodebuild CODE_SIGNING_ALLOWED=NO
+# List the auto-generated schemes (SwiftPM names them after the package/target,
+# not the product), then build with one of them — the package scheme builds
+# everything including the MLX Metal shader bundle (mlx.metallib):
+xcodebuild -list
+xcodebuild build -scheme TrackdubAppleWorker-Package -destination 'platform=OS X' -configuration Release -derivedDataPath .xcodebuild CODE_SIGNING_ALLOWED=NO
 
-# SwiftPM CLI fallback (requires mlx.metallib colocated with the binary or MLX_METALLIB set for MLX engines):
+# SwiftPM CLI fallback (cannot compile MLX Metal shaders — requires mlx.metallib
+# colocated with the binary or MLX_METALLIB set for MLX engines):
 swift build -c release
 ```
+
+`scripts/benchmark-kit/build-apple-worker.sh` automates this: it discovers the
+schemes via `xcodebuild -list`, tries them in preference order, and fails loudly
+when no mlx.metallib can be produced or supplied.
 
 Hosted CI runners on macOS 15 compile cleanly with the macOS 26+ SpeechAnalyzer code path guarded by `#if compiler(>=6.2) && canImport(Speech)` and `@available(macOS 26.0, *)`.
 
