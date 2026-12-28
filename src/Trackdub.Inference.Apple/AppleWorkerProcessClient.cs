@@ -198,7 +198,6 @@ internal static class AppleWorkerCommandFactory
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(engineFamily);
-        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
 
         int boundedTimeout = Math.Clamp(
             timeoutSeconds ?? AppleWorkerConstants.DefaultAcquireTimeoutSeconds,
@@ -353,8 +352,11 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         bool allowUnquantizedTurbo = false,
         int? timeoutSeconds = null,
         double? maxCacheGb = null,
-        CancellationToken cancellationToken = default) =>
-        AppleWorkerCommandFactory.AcquireEngineVariantAsync(
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
+
+        return AppleWorkerCommandFactory.AcquireEngineVariantAsync(
             InvokeAsync,
             engineFamily,
             locale,
@@ -365,6 +367,7 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
             timeoutSeconds,
             maxCacheGb,
             cancellationToken);
+    }
 
     public Task<AppleWorkerResponse> DiarizeAsync(
         string audioPath,
