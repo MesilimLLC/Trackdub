@@ -15,6 +15,7 @@
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 using trackdub::openvino_worker::direct_device;
+using trackdub::openvino_worker::json_number;
 using trackdub::openvino_worker::json_string;
 using trackdub::openvino_worker::normalize_timestamp;
 using trackdub::openvino_worker::read_pcm;
@@ -60,10 +61,8 @@ static int run(const std::vector<fs::path>& args) {
     const auto audio = read_pcm(args[3]);
     const double duration = static_cast<double>(audio.size()) / 16000.0;
     const auto initialized = Clock::now();
-    ov::genai::WhisperPipeline pipeline(args[2], device);
     ov::genai::WhisperGenerationConfig config(args[2] / "generation_config.json");
     const bool is_multilingual = config.is_multilingual;
-    const auto started = Clock::now();
     if (is_multilingual) {
         if (language != "auto") config.language = "<|" + language + "|>";
         config.task = "transcribe";
@@ -71,6 +70,8 @@ static int run(const std::vector<fs::path>& args) {
         throw std::runtime_error("English-only Whisper model requires en or auto");
     }
     config.return_timestamps = true;
+    ov::genai::WhisperPipeline pipeline(args[2], device);
+    const auto started = Clock::now();
     auto result = pipeline.generate(audio, config);
     const auto ended = Clock::now();
     const std::string text = result.texts.empty() ? std::string() : result.texts.front();
@@ -83,8 +84,8 @@ static int run(const std::vector<fs::path>& args) {
         << ",\"deviceName\":" << json_string(device_name)
         << ",\"deviceNameResolved\":" << (device_name_resolved ? "true" : "false")
         << ",\"executionVerificationLevel\":\"SelectedDeviceOnly\",\"language\":" << json_string(result.language)
-        << ",\"initMs\":" << std::chrono::duration<double,std::milli>(started-initialized).count()
-        << ",\"inferenceMs\":" << std::chrono::duration<double,std::milli>(ended-started).count()
+        << ",\"initMs\":" << json_number(std::chrono::duration<double,std::milli>(started-initialized).count())
+        << ",\"inferenceMs\":" << json_number(std::chrono::duration<double,std::milli>(ended-started).count())
         << ",\"text\":" << json_string(text) << ",\"segments\":[";
     bool first = true;
     const std::size_t chunk_count = result.chunks ? result.chunks->size() : 0;
@@ -99,8 +100,8 @@ static int run(const std::vector<fs::path>& args) {
         timestamps_adjusted = timestamps_adjusted || timestamp->adjusted;
         if (!first) out << ',';
         first = false;
-        out << "{\"startSeconds\":" << timestamp->start_seconds << ",\"endSeconds\":"
-            << timestamp->end_seconds << ",\"text\":" << json_string(chunk.text) << '}';
+        out << "{\"startSeconds\":" << json_number(timestamp->start_seconds) << ",\"endSeconds\":"
+            << json_number(timestamp->end_seconds) << ",\"text\":" << json_string(chunk.text) << '}';
     }
     if (first && chunk_count != 0) throw std::runtime_error("No usable timestamped segments");
     std::cout << out.str() << "],\"timestampsAdjusted\":" << (timestamps_adjusted ? "true" : "false") << "}\n";

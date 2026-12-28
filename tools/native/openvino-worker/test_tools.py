@@ -239,5 +239,11 @@ class SmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "timed out after 12 seconds: model still loading"):
                 smoke.invoke("worker", "probe", timeout=12)
 
+    def test_invalid_worker_json_exits_cleanly_with_output_context(self):
+        result = unittest.mock.Mock(returncode=0, stdout="not json", stderr="worker diagnostic")
+        with unittest.mock.patch.object(smoke.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(SystemExit, "invalid JSON.*not json.*worker diagnostic"):
+                smoke.invoke("worker", "probe")
+
 if __name__ == "__main__":
     unittest.main()
