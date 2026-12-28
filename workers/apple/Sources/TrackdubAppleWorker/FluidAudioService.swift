@@ -271,9 +271,13 @@ actor FluidAudioService {
             if let reason = validateModelSet(bundles: bundles, modelsDir: modelsDir) {
                 throw NSError(domain: "TrackdubFluidAudio", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
             }
+            guard let segPath = bundlePaths.first(where: { URL(fileURLWithPath: $0).lastPathComponent == Self.pinnedBundleNames[0] }),
+                  let embPath = bundlePaths.first(where: { URL(fileURLWithPath: $0).lastPathComponent == Self.pinnedBundleNames[1] }) else {
+                throw NSError(domain: "TrackdubFluidAudio", code: 9, userInfo: [NSLocalizedDescriptionKey: "Validated FluidAudio bundles are missing the pinned segmentation or embedding bundle."])
+            }
             let models = try DiarizerModels.load(
-                localSegmentationModel: diarizerDir.appendingPathComponent(Self.pinnedBundleNames[0], isDirectory: true),
-                localEmbeddingModel: diarizerDir.appendingPathComponent(Self.pinnedBundleNames[1], isDirectory: true),
+                localSegmentationModel: URL(fileURLWithPath: segPath, isDirectory: true),
+                localEmbeddingModel: URL(fileURLWithPath: embPath, isDirectory: true),
                 configuration: Self.makeModelConfiguration(requestedAcceleration: requestedAccel)
             )
             let accel = await inspectCompilePlanCached(
