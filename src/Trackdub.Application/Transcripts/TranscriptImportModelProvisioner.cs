@@ -44,6 +44,7 @@ public sealed class TranscriptImportModelProvisioner(
         if (!result.IsReady)
         {
             throw new InvalidOperationException(
+                result.DescribeBlockedModel() ??
                 "Required transcription models were not provisioned. Download or import the missing models, then retry.");
         }
     }
@@ -70,6 +71,7 @@ public sealed class TranscriptImportModelProvisioner(
         if (!result.IsReady)
         {
             throw new InvalidOperationException(
+                result.DescribeBlockedModel() ??
                 "Required diarization model was not provisioned. Download or import the missing model, then retry.");
         }
     }

@@ -8846,7 +8846,24 @@
           "is_default": true
         }
       ],
-      "explicit_selection_only": true
+      "explicit_selection_only": true,
+      "optimization": {
+        "olive": {
+          "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
+          "components": [
+            "encoder-model.onnx",
+            "decoder_joint-model.onnx"
+          ],
+          "supported_providers": [
+            "cpu",
+            "dml",
+            "cuda",
+            "tensorrt",
+            "trt-rtx"
+          ]
+        }
+      }
     },
     {
       "model_id": "qwen3-asr-0.6b-decoder-int4",
@@ -9121,7 +9138,25 @@
         "decoder_init.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/decoder_init.int4.onnx",
         "decoder_step.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/decoder_step.int4.onnx"
       },
-      "explicit_selection_only": true
+      "explicit_selection_only": true,
+      "optimization": {
+        "olive": {
+          "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
+          "components": [
+            "encoder.onnx",
+            "decoder_init.onnx",
+            "decoder_step.onnx"
+          ],
+          "supported_providers": [
+            "cpu",
+            "dml",
+            "cuda",
+            "tensorrt",
+            "trt-rtx"
+          ]
+        }
+      }
     },
     {
       "model_id": "qwen3-asr-1.7b-decoder-int4",
@@ -9396,7 +9431,25 @@
         "decoder_init.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/decoder_init.int4.onnx",
         "decoder_step.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/decoder_step.int4.onnx"
       },
-      "explicit_selection_only": true
+      "explicit_selection_only": true,
+      "optimization": {
+        "olive": {
+          "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
+          "components": [
+            "encoder.onnx",
+            "decoder_init.onnx",
+            "decoder_step.onnx"
+          ],
+          "supported_providers": [
+            "cpu",
+            "dml",
+            "cuda",
+            "tensorrt",
+            "trt-rtx"
+          ]
+        }
+      }
     },
     {
       "model_id": "opus-es-fr-q4",
@@ -9975,7 +10028,92 @@
           "is_default": true
         }
       ],
-      "explicit_selection_only": true
+      "explicit_selection_only": true,
+      "optimization": {
+        "olive": {
+          "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
+          "components": [
+            "encoder-model.onnx",
+            "decoder_joint-model.onnx"
+          ],
+          "supported_providers": [
+            "cpu",
+            "dml",
+            "cuda",
+            "tensorrt",
+            "trt-rtx"
+          ]
+        }
+      }
+    },
+    {
+      "model_id": "apple/speech-analyzer",
+      "display_name": "Apple SpeechAnalyzer (OS-provided)",
+      "task": "asr",
+      "engine_family": "speech-analyzer",
+      "capabilities": [
+        "asr",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "en",
+          "es",
+          "fr",
+          "de",
+          "it",
+          "pt",
+          "ja",
+          "ko",
+          "zh"
+        ]
+      },
+      "tier": "balanced",
+      "license": "unknown",
+      "commercial_allowed": false,
+      "redistribution_allowed": false,
+      "requires_attribution": false,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": false,
+      "source_url": "https://developer.apple.com/documentation/speech/speechanalyzer",
+      "root_path": "../../../../models/apple-native/speech-analyzer",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "speech-analyzer"
+      ]
+    },
+    {
+      "model_id": "fluid-inference/speaker-diarization-coreml",
+      "display_name": "FluidAudio speaker diarization (Core ML)",
+      "task": "diarization",
+      "engine_family": "fluid-audio",
+      "capabilities": [
+        "speaker-diarization",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "auto"
+        ]
+      },
+      "tier": "balanced",
+      "license": "unknown",
+      "commercial_allowed": false,
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": false,
+      "source_url": "https://huggingface.co/FluidInference/speaker-diarization-coreml",
+      "revision": "df2625ac79a7ac6b65ad868fee6d80f320da4232",
+      "root_path": "../../../../models/apple-native/fluid-audio",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "fluid-audio",
+        "FluidInference/speaker-diarization-coreml"
+      ]
     }
   ]
 }

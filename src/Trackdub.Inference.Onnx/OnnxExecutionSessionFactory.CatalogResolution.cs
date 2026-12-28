@@ -117,6 +117,12 @@ internal static partial class OnnxExecutionSessionFactory
         bool usedCatalogDevicePolicy,
         bool cpuFallbackDisabled = false)
     {
+        if (optionsSelectedProvider is ExecutionProviderKind.CoreMl && cpuFallbackDisabled)
+        {
+            // Successful initialization with this ORT option required placement without CPU fallback.
+            return new(ExecutionProviderKind.CoreMl, null);
+        }
+
         // DNNL can append successfully while ORT places unsupported graph nodes on CPU.
         if (optionsSelectedProvider is ExecutionProviderKind.Dnnl)
         {

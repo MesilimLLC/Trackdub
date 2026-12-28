@@ -87,30 +87,37 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
             return [];
         }
 
-        using OnnxExecutionSessionFactory.OpusSessionLease sessionLease = await OnnxExecutionSessionFactory
-            .CreatePooledOpusAsync(PooledProviderRequest.ForPlan(plan).ToSessionRequest("opus-mt", cancellationToken), new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
-            .ConfigureAwait(false);
-
-        var translatedSegments = new List<TranslatedTextSegment>(request.Segments.Count);
-        foreach (TranslationInputSegment segment in request.Segments.OrderBy(static segment => segment.Index))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            string translatedText = await TranslateSegmentAsync(
-                sessionLease,
-                tokenizer,
-                segment.Text,
+        (OnnxExecutionSessionFactory.OpusSessionLease sessionLease, StageRuntimePlan effectivePlan, _, _) =
+            await AcquireOpusSessionWithCoreMlFallbackAsync(
+                request,
+                plan,
+                encoderModelPath,
+                decoderModelPath,
                 targetPrefix,
                 cancellationToken).ConfigureAwait(false);
+        using (sessionLease)
+        {
+            var translatedSegments = new List<TranslatedTextSegment>(request.Segments.Count);
+            foreach (TranslationInputSegment segment in request.Segments.OrderBy(static segment => segment.Index))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                string translatedText = await TranslateSegmentAsync(
+                    sessionLease,
+                    tokenizer,
+                    segment.Text,
+                    targetPrefix,
+                    cancellationToken).ConfigureAwait(false);
 
-            translatedSegments.Add(new TranslatedTextSegment(
-                segment.Index,
-                segment.StartSeconds,
-                segment.EndSeconds,
-                translatedText));
+                translatedSegments.Add(new TranslatedTextSegment(
+                    segment.Index,
+                    segment.StartSeconds,
+                    segment.EndSeconds,
+                    translatedText));
+            }
+
+            LastExecutionSummary = CreateExecutionSummary(plan, effectivePlan, sessionLease);
+            return translatedSegments;
         }
-
-        LastExecutionSummary = CreateExecutionSummary(plan, sessionLease);
-        return translatedSegments;
     }
 
     /// <summary>
@@ -191,14 +198,23 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
         }
 
         long sequence = 0;
+        StageRuntimePlan effectivePlan = plan;
+        string effectiveEncoderModelPath = encoderModelPath;
+        string effectiveDecoderModelPath = decoderModelPath;
         foreach (TranslationInputSegment segment in request.Segments.OrderBy(static segment => segment.Index))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             TranslatedTextSegment translated;
-            using (OnnxExecutionSessionFactory.OpusSessionLease sessionLease = await OnnxExecutionSessionFactory
-                .CreatePooledOpusAsync(PooledProviderRequest.ForPlan(plan).ToSessionRequest("opus-mt", cancellationToken), new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
-                .ConfigureAwait(false))
+            (OnnxExecutionSessionFactory.OpusSessionLease sessionLease, effectivePlan, effectiveEncoderModelPath, effectiveDecoderModelPath) =
+                await AcquireOpusSessionWithCoreMlFallbackAsync(
+                    request,
+                    effectivePlan,
+                    effectiveEncoderModelPath,
+                    effectiveDecoderModelPath,
+                    targetPrefix,
+                    cancellationToken).ConfigureAwait(false);
+            using (sessionLease)
             {
                 string translatedText = await TranslateSegmentAsync(
                     sessionLease,
@@ -208,11 +224,65 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
                     cancellationToken).ConfigureAwait(false);
                 translated = new TranslatedTextSegment(
                     segment.Index, segment.StartSeconds, segment.EndSeconds, translatedText);
-                LastExecutionSummary = CreateExecutionSummary(plan, sessionLease);
+                LastExecutionSummary = CreateExecutionSummary(plan, effectivePlan, sessionLease);
             }
 
             yield return PipelineStreamItemFactory.CreateTranslation(
                 translated, runId, snapshotId, sourceRevisionId, sequence++);
+        }
+    }
+
+    private async Task<(OnnxExecutionSessionFactory.OpusSessionLease Lease, StageRuntimePlan Plan, string EncoderPath, string DecoderPath)>
+        AcquireOpusSessionWithCoreMlFallbackAsync(
+            TranslationRequest request,
+            StageRuntimePlan plan,
+            string encoderModelPath,
+            string decoderModelPath,
+            string? targetPrefix,
+            CancellationToken cancellationToken)
+    {
+        try
+        {
+            OnnxExecutionSessionFactory.OpusSessionLease lease = await OnnxExecutionSessionFactory
+                .CreatePooledOpusAsync(
+                    PooledProviderRequest.ForPlan(plan).ToSessionRequest("opus-mt", cancellationToken),
+                    new OnnxExecutionSessionFactory.DualModelPaths { Encoder = encoderModelPath, Decoder = decoderModelPath })
+                .ConfigureAwait(false);
+            return (lease, plan, encoderModelPath, decoderModelPath);
+        }
+        catch (OpusCoreMlPlacementException ex) when (!request.RequirePreferredExecutionProvider &&
+                                                   plan.ExecutionProvider == ExecutionProviderKind.CoreMl)
+        {
+            StageRuntimePlan cpuPlan = await runtimePlanner.PlanAsync(
+                await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(new StageRuntimePlanningRequest(
+                    RuntimeStage.Translation,
+                    PreferredModelAlias: plan.ModelId ?? plan.ModelAlias ?? request.PreferredModelAlias,
+                    SourceLanguage: request.SourceLanguage,
+                    TargetLanguage: request.TargetLanguage,
+                    PreferredExecutionProvider: ExecutionProviderKind.Cpu,
+                    RequirePreferredModelAlias: true,
+                    RequirePreferredExecutionProvider: true,
+                    PreferredModelVariantAlias: request.PreferredModelVariantAlias),
+                runtimePlanningPreferences,
+                cancellationToken),
+                cancellationToken).ConfigureAwait(false);
+            EnsurePlanReady(cpuPlan, RuntimeStage.Translation);
+
+            string cpuEncoderPath = ResolveEncoderModelPath(cpuPlan, request.ResolvedModelEntryPath);
+            string cpuDecoderPath = ResolveDecoderModelPath(cpuPlan, cpuEncoderPath);
+            LastExecutionMetadata = new TranslationExecutionMetadata("opus-mt", cpuPlan.ModelId, cpuPlan.ModelAlias,
+                cpuPlan.ExecutionProvider?.ToString(), TranslationRoutingKind.Direct,
+                request.ModelProvenance is { } identity ? identity with { TargetPrefix = targetPrefix } : null);
+
+            OnnxExecutionSessionFactory.OpusSessionLease cpuLease = await OnnxExecutionSessionFactory
+                .CreatePooledOpusAsync(
+                    PooledProviderRequest.ForPlan(cpuPlan).ToSessionRequest("opus-mt", cancellationToken),
+                    new OnnxExecutionSessionFactory.DualModelPaths { Encoder = cpuEncoderPath, Decoder = cpuDecoderPath })
+                .ConfigureAwait(false);
+            return (cpuLease, cpuPlan with
+            {
+                Fallback = new RuntimePlanFallback(RuntimePlanFallbackCode.ProviderSmokeTestFailed, ex.Message),
+            }, cpuEncoderPath, cpuDecoderPath);
         }
     }
 
@@ -504,15 +574,30 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
         (File.Exists(Path.Join(directory, "target.spm")) || File.Exists(Path.Join(directory, "target.model")));
 
     private static StageRuntimeExecutionSummary CreateExecutionSummary(
+        StageRuntimePlan requestedPlan,
         StageRuntimePlan plan,
-        OnnxExecutionSessionFactory.OpusSessionLease sessionLease) =>
-        new(
-            sessionLease.RequestedProvider,
+        OnnxExecutionSessionFactory.OpusSessionLease sessionLease)
+    {
+        bool fellBackFromCoreMl = requestedPlan.ExecutionProvider == ExecutionProviderKind.CoreMl &&
+            plan.ExecutionProvider == ExecutionProviderKind.Cpu;
+        string? detail = sessionLease.BootstrapDetail;
+        if (fellBackFromCoreMl)
+        {
+            detail = "Core ML placement check failed. OPUS-MT used CPU for both graphs.";
+            if (plan.Fallback?.Detail is { } fallbackDetail && !string.IsNullOrWhiteSpace(fallbackDetail))
+            {
+                detail += $" {fallbackDetail}";
+            }
+        }
+
+        return new(
+            fellBackFromCoreMl ? "coreml" : sessionLease.RequestedProvider,
             sessionLease.SelectedProvider,
             plan.ModelId,
             plan.ModelAlias,
             plan.Variant,
-            sessionLease.BootstrapDetail);
+            detail);
+    }
 
     private static StageRuntimeExecutionSummary CreatePlannedOnlySummary(
         StageRuntimePlan plan,

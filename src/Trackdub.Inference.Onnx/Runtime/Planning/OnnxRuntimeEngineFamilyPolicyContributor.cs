@@ -74,7 +74,8 @@ public sealed class OnnxRuntimeEngineFamilyPolicyContributor : IRuntimeEngineFam
                 ["diar-streaming-sortformer-4spk-v2.1", "sortformer-diarizer-4spk-v2.1", "sortformer-4spk", "nvidia-streaming-sortformer-4spk-v2.1"],
                 defaultOnnxStageAllowedProviders,
                 ["default"],
-                ["default"]),
+                ["default"],
+                AllowedEngineFamilies: ["sortformer"]),
             [RuntimeStage.Separation] = new(
                 RuntimeStage.Separation,
                 ModelTask.Separation,

@@ -258,6 +258,10 @@ public static class CatalogMatrixGenerator
                 {
                     notesList.AddRange(best.Caveats);
                 }
+                if (entries.Length == 0)
+                {
+                    notesList.Add("Report-only: no bundled-manifest entry; license and commercial/redistribution status are unverified.");
+                }
                 string? notes = notesList.Count > 0 ? string.Join(" ", notesList) : null;
 
                 string hostSegment = !string.IsNullOrWhiteSpace(best.HardwareRuntime.HostId)
@@ -281,9 +285,11 @@ public static class CatalogMatrixGenerator
                         Revision = best.ModelIdentity.Revision,
                         Variant = best.ModelIdentity.Variant,
                         Precision = best.ModelIdentity.Precision,
-                        License = entry?.License ?? best.ModelIdentity.License,
-                        CommercialAllowed = entry?.CommercialAllowed ?? best.ModelIdentity.CommercialAllowed,
-                        RedistributionAllowed = entry?.RedistributionAllowed ?? best.ModelIdentity.RedistributionAllowed,
+                        // Report JSON is unverified input: license facts come only from the manifest.
+                        License = entry?.License ?? "unknown",
+                        CommercialAllowed = entry?.CommercialAllowed ?? false,
+                        RedistributionAllowed = entry?.RedistributionAllowed ?? false,
+                        ReportOnly = entry is null,
                         HardwareKey = hardwareKey,
                         HostId = best.HardwareRuntime.HostId,
                         CpuModel = best.HardwareRuntime.CpuModel,
