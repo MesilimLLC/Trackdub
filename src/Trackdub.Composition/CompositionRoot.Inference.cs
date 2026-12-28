@@ -213,12 +213,8 @@ public static partial class CompositionRoot
     private static void AddRuntimePlanning(IServiceCollection services)
     {
         services.TryAddSingleton<IOpenVinoWorker>(_ => new OpenVinoWorker());
-        services.TryAddSingleton(sp => new OpenVinoRuntimePlanContributor(
-            sp.GetRequiredService<IOpenVinoWorker>(),
-            sp.GetRequiredService<TrackdubStoragePaths>().ModelCacheDirectory,
-            Environment.GetEnvironmentVariable("TRACKDUB_OPENVINO_DEVICE"),
-            HardwareTelemetrySampler.ReadAvailableMemoryBytes));
-        services.AddSingleton<IRuntimeBackendPlanContributor>(sp => sp.GetRequiredService<OpenVinoRuntimePlanContributor>());
+        services.TryAddSingleton<OpenVinoRuntimePlanContributor>(CreateOpenVinoRuntimePlanContributor);
+        TryAddRuntimeBackendPlanContributorFactory(services, CreateOpenVinoRuntimePlanContributor);
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor, OpenVinoEngineFamilyPolicyContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeModelArtifactContributor, OpenVinoModelArtifactContributor>());
         services.TryAddSingleton<IAppleWorkerClient>(_ => new AppleWorkerProcessClient());
@@ -342,6 +338,27 @@ public static partial class CompositionRoot
 
         services.AddScoped<ITranslationEngineAdapter>(factory);
     }
+
+    private static void TryAddRuntimeBackendPlanContributorFactory(
+        IServiceCollection services,
+        Func<IServiceProvider, OpenVinoRuntimePlanContributor> factory)
+    {
+        if (services.Any(descriptor =>
+                descriptor.ServiceType == typeof(IRuntimeBackendPlanContributor) &&
+                descriptor.ImplementationFactory?.Method == factory.Method))
+        {
+            return;
+        }
+
+        services.AddSingleton<IRuntimeBackendPlanContributor>(factory);
+    }
+
+    private static OpenVinoRuntimePlanContributor CreateOpenVinoRuntimePlanContributor(IServiceProvider sp) =>
+        new OpenVinoRuntimePlanContributor(
+            sp.GetRequiredService<IOpenVinoWorker>(),
+            sp.GetRequiredService<TrackdubStoragePaths>().ModelCacheDirectory,
+            Environment.GetEnvironmentVariable("TRACKDUB_OPENVINO_DEVICE"),
+            HardwareTelemetrySampler.ReadAvailableMemoryBytes);
 
     private static ITranslationEngineAdapter CreateQwenGenAiAdapter(IServiceProvider services) =>
         new PhiGenAiTranslationEngine(
