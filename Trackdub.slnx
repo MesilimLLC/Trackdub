@@ -17,6 +17,7 @@
     <Project Path="src/Trackdub.Contracts/Trackdub.Contracts.csproj" />
     <Project Path="src/Trackdub.Domain/Trackdub.Domain.csproj" />
     <Project Path="src/Trackdub.Inference.Apple/Trackdub.Inference.Apple.csproj" />
+    <Project Path="src/Trackdub.Inference.OpenVino/Trackdub.Inference.OpenVino.csproj" />
     <Project Path="src/Trackdub.Inference.Onnx/Trackdub.Inference.Onnx.csproj" />
     <Project Path="src/Trackdub.Inference/Trackdub.Inference.csproj" />
     <Project Path="src/Trackdub.Infrastructure/Trackdub.Infrastructure.csproj" />
@@ -40,6 +41,7 @@
     <Project Path="tests/Trackdub.Composition.Tests/Trackdub.Composition.Tests.csproj" />
     <Project Path="tests/Trackdub.Domain.Tests/Trackdub.Domain.Tests.csproj" />
     <Project Path="tests/Trackdub.Inference.Apple.Tests/Trackdub.Inference.Apple.Tests.csproj" />
+    <Project Path="tests/Trackdub.Inference.OpenVino.Tests/Trackdub.Inference.OpenVino.Tests.csproj" />
     <Project Path="tests/Trackdub.Inference.Onnx.Tests/Trackdub.Inference.Onnx.Tests.csproj" />
     <Project Path="tests/Trackdub.Inference.Tests/Trackdub.Inference.Tests.csproj" />
     <Project Path="tests/Trackdub.Infrastructure.Tests/Trackdub.Infrastructure.Tests.csproj" />

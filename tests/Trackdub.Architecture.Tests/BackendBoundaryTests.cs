@@ -6,13 +6,13 @@ namespace Trackdub.Architecture.Tests;
 /// <summary>
 /// Enforces the Phase 2 backend-isolation contract:
 /// <list type="bullet">
-///   <item><c>Trackdub.Inference.Apple</c> references only neutral projects and never depends on ONNX or <c>Trackdub.InferenceWorker</c>, directly or transitively.</item>
-///   <item><c>Trackdub.Inference.Onnx</c> and <c>Trackdub.InferenceWorker</c> never depend on <c>Trackdub.Inference.Apple</c>.</item>
-///   <item>Neutral inference and Apple projects carry no ONNX/WinML packages or namespaces.</item>
+///   <item>Native backend projects reference only neutral projects and never depend on ONNX or <c>Trackdub.InferenceWorker</c>, directly or transitively.</item>
+///   <item><c>Trackdub.Inference.Onnx</c> and <c>Trackdub.InferenceWorker</c> never depend on the native backends.</item>
+///   <item>Neutral inference and native projects carry no ONNX/WinML packages or namespaces.</item>
 ///   <item>Apple tests and worker clients (when added) remain ONNX-free.</item>
 ///   <item>Routing and macOS UMA/device-probe seams remain in neutral <c>Trackdub.Inference</c>.</item>
-///   <item>Cloud hosts exclude <c>Trackdub.Inference.Apple</c> transitively.</item>
-///   <item><c>Trackdub.Inference.Apple/packages.lock.json</c> covers portable RIDs with no ONNX graph entries.</item>
+///   <item>Cloud hosts exclude the native backends transitively.</item>
+///   <item>Native backend lock files cover portable RIDs with no ONNX graph entries.</item>
 /// </list>
 /// </summary>
 public sealed class BackendBoundaryTests
@@ -36,20 +36,22 @@ public sealed class BackendBoundaryTests
         "osx-arm64",
     ];
 
-    [Fact]
-    public void InferenceApple_ReferencesOnlyNeutralProjectsAndExcludesOnnxTransitively()
+    [Theory]
+    [InlineData("Trackdub.Inference.Apple")]
+    [InlineData("Trackdub.Inference.OpenVino")]
+    public void NativeBackend_ReferencesOnlyNeutralProjectsAndExcludesOnnxTransitively(string projectName)
     {
         string repoRoot = FindRepoRoot();
         Dictionary<string, HashSet<string>> graph = ReadAllProjectDependencies(Path.Join(repoRoot, "src"));
 
-        bool hasAppleProject = graph.TryGetValue("Trackdub.Inference.Apple", out HashSet<string>? appleDependencies);
-        Assert.True(hasAppleProject, "Expected src/Trackdub.Inference.Apple/Trackdub.Inference.Apple.csproj.");
-        Assert.NotNull(appleDependencies);
+        bool hasProject = graph.TryGetValue(projectName, out HashSet<string>? dependencies);
+        Assert.True(hasProject, $"Expected native backend project {projectName}.");
+        Assert.NotNull(dependencies);
         Assert.Equal(
             ["Trackdub.Contracts", "Trackdub.Domain", "Trackdub.Inference"],
-            appleDependencies.OrderBy(x => x, StringComparer.Ordinal).ToArray());
+            dependencies.OrderBy(x => x, StringComparer.Ordinal).ToArray());
 
-        HashSet<string> closure = CollectTransitiveDependencies(graph, "Trackdub.Inference.Apple");
+        HashSet<string> closure = CollectTransitiveDependencies(graph, projectName);
         Assert.DoesNotContain("Trackdub.Inference.Onnx", closure);
         Assert.DoesNotContain("Trackdub.InferenceWorker", closure);
         Assert.DoesNotContain("Trackdub.OnnxRuntime.Dnnl.Native", closure);
@@ -58,7 +60,7 @@ public sealed class BackendBoundaryTests
     [Theory]
     [InlineData("Trackdub.Inference.Onnx")]
     [InlineData("Trackdub.InferenceWorker")]
-    public void OnnxProjects_DoNotDependOnInferenceAppleTransitively(string projectName)
+    public void OnnxProjects_DoNotDependOnNativeBackendsTransitively(string projectName)
     {
         string repoRoot = FindRepoRoot();
         Dictionary<string, HashSet<string>> graph = ReadAllProjectDependencies(Path.Join(repoRoot, "src"));
@@ -66,12 +68,14 @@ public sealed class BackendBoundaryTests
         Assert.True(graph.ContainsKey(projectName), $"Expected project '{projectName}'.");
         HashSet<string> closure = CollectTransitiveDependencies(graph, projectName);
         Assert.DoesNotContain("Trackdub.Inference.Apple", closure);
+        Assert.DoesNotContain("Trackdub.Inference.OpenVino", closure);
     }
 
     [Theory]
     [InlineData("Trackdub.Inference")]
     [InlineData("Trackdub.Inference.Apple")]
-    public void NeutralAndAppleProjects_CarryNoOnnxPackagesOrNamespaces(string projectName)
+    [InlineData("Trackdub.Inference.OpenVino")]
+    public void NeutralAndNativeProjects_CarryNoOnnxPackagesOrNamespaces(string projectName)
     {
         string repoRoot = FindRepoRoot();
         string projectDir = Path.Join(repoRoot, "src", projectName);
@@ -91,7 +95,7 @@ public sealed class BackendBoundaryTests
                 forbidden => package.Contains(forbidden, StringComparison.OrdinalIgnoreCase));
         }
 
-        if (projectName == "Trackdub.Inference.Apple")
+        if (projectName != "Trackdub.Inference")
         {
             Assert.Empty(packageIncludes);
         }
@@ -182,25 +186,28 @@ public sealed class BackendBoundaryTests
     [Theory]
     [InlineData("Trackdub.Api")]
     [InlineData("Trackdub.CloudJobAdapter")]
-    public void CloudHosts_ExcludeInferenceAppleTransitively(string hostProject)
+    public void CloudHosts_ExcludeNativeBackendsTransitively(string hostProject)
     {
         string repoRoot = FindRepoRoot();
         Dictionary<string, HashSet<string>> graph = ReadAllProjectDependencies(Path.Join(repoRoot, "src"));
         Assert.True(graph.ContainsKey(hostProject), $"Expected project '{hostProject}' in src graph.");
         HashSet<string> closure = CollectTransitiveDependencies(graph, hostProject);
         Assert.DoesNotContain("Trackdub.Inference.Apple", closure);
+        Assert.DoesNotContain("Trackdub.Inference.OpenVino", closure);
     }
 
-    [Fact]
-    public void InferenceApple_LockFileCoversPortableRidsWithoutOnnxDependencies()
+    [Theory]
+    [InlineData("Trackdub.Inference.Apple")]
+    [InlineData("Trackdub.Inference.OpenVino")]
+    public void NativeBackend_LockFileCoversPortableRidsWithoutOnnxDependencies(string projectName)
     {
         string repoRoot = FindRepoRoot();
-        string csprojPath = Path.Join(repoRoot, "src", "Trackdub.Inference.Apple", "Trackdub.Inference.Apple.csproj");
-        string lockPath = Path.Join(repoRoot, "src", "Trackdub.Inference.Apple", "packages.lock.json");
+        string csprojPath = Path.Join(repoRoot, "src", projectName, $"{projectName}.csproj");
+        string lockPath = Path.Join(repoRoot, "src", projectName, "packages.lock.json");
 
         XDocument csproj = XDocument.Load(csprojPath);
         string? targetFramework = csproj.Descendants("TargetFramework").FirstOrDefault()?.Value?.Trim();
-        Assert.False(string.IsNullOrWhiteSpace(targetFramework), "Expected <TargetFramework> in Trackdub.Inference.Apple.csproj.");
+        Assert.False(string.IsNullOrWhiteSpace(targetFramework), $"Expected <TargetFramework> in {projectName}.csproj.");
         string ridsText = csproj.Descendants("RuntimeIdentifiers").FirstOrDefault()?.Value ?? string.Empty;
         HashSet<string> declaredRids = ridsText
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -211,7 +218,7 @@ public sealed class BackendBoundaryTests
             Assert.Contains(rid, declaredRids);
         }
 
-        Assert.True(File.Exists(lockPath), "Expected src/Trackdub.Inference.Apple/packages.lock.json.");
+        Assert.True(File.Exists(lockPath), $"Expected src/{projectName}/packages.lock.json.");
         string lockJson = File.ReadAllText(lockPath);
         foreach (string forbidden in ForbiddenOnnxIdentifiers)
         {

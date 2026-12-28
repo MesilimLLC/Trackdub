@@ -78,6 +78,18 @@ if ($LASTEXITCODE -ne 0) {
 $ReleasesDir = Join-Path $RepoRoot (Join-Path $OutputRoot "releases")
 New-Item -ItemType Directory -Path $ReleasesDir -Force | Out-Null
 
+# Validate the OpenVINO pack root early: when configured, it must contain at
+# least one supported RID directory (linux-x64 or win-x64). A missing or
+# unrecognized root would otherwise silently publish kits without the worker.
+if ($env:TRACKDUB_OPENVINO_PACK_ROOT) {
+    $packRoot = $env:TRACKDUB_OPENVINO_PACK_ROOT
+    $hasLinuxPack = Test-Path -LiteralPath (Join-Path $packRoot "linux-x64") -PathType Container
+    $hasWinPack = Test-Path -LiteralPath (Join-Path $packRoot "win-x64") -PathType Container
+    if (-not $hasLinuxPack -and -not $hasWinPack) {
+        throw "TRACKDUB_OPENVINO_PACK_ROOT='$packRoot' does not contain a linux-x64 or win-x64 pack directory."
+    }
+}
+
 function Publish-Kit([string]$Rid) {
     $flavorSuffix = if ($Flavor -eq "cpu") { "" } else { "-$Flavor" }
     $tfm = if ($Flavor -eq "winml") { "net11.0-windows10.0.19041.0" } else { "net11.0" }
@@ -207,6 +219,21 @@ function Publish-Kit([string]$Rid) {
         Copy-Item -Path (Join-Path $PSScriptRoot $scriptName) -Destination $outDir -Force
     }
 
+    $openVinoWorkerBundled = $false
+    if ($env:TRACKDUB_OPENVINO_PACK_ROOT -and $Rid -in @("win-x64", "linux-x64")) {
+        $pack = Join-Path $env:TRACKDUB_OPENVINO_PACK_ROOT $Rid
+        $workerName = if ($Rid -eq "win-x64") { "trackdub-openvino-worker.exe" } else { "trackdub-openvino-worker" }
+        if (Test-Path -LiteralPath $pack -PathType Container) {
+            if (-not (Test-Path -LiteralPath (Join-Path $pack $workerName) -PathType Leaf)) {
+                throw "Missing OpenVINO worker in $pack"
+            }
+            $destination = Join-Path $outDir "runtimes/$Rid/native/openvino"
+            New-Item -ItemType Directory -Path $destination -Force | Out-Null
+            Get-ChildItem -LiteralPath $pack -Force | Copy-Item -Destination $destination -Recurse -Force
+            $openVinoWorkerBundled = $true
+        }
+    }
+
     # Write exact build & runtime metadata.
     $metadata = [ordered]@{
         version                 = $Version
@@ -218,6 +245,7 @@ function Publish-Kit([string]$Rid) {
         dotnetSdkVersion        = $DotNetSdk
         onnxRuntimeVersion      = $OrtVersion
         onnxRuntimeGenAiVersion = $GenAiVersion
+        openVinoWorkerBundled   = $openVinoWorkerBundled
         builtAtUtc              = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
     }
     $metadataJson = $metadata | ConvertTo-Json -Depth 3

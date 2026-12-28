@@ -12,6 +12,7 @@ using Trackdub.Contracts.Benchmarking;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Apple;
+using Trackdub.Inference.OpenVino;
 using Trackdub.Inference.Onnx.Runtime.Planning;
 using Trackdub.Inference.Runtime.Routing;
 using Trackdub.Inference.Runtime.ModelManifest;
@@ -413,6 +414,14 @@ public sealed partial class PortableStageBenchmarkRunner
         if (string.Equals(options.BackendId, RuntimeBackendIds.AppleNative, StringComparison.OrdinalIgnoreCase))
         {
             return await RunAppleNativeAsync(reportId, reportPath, options, runToken).ConfigureAwait(false);
+        }
+
+        if (string.Equals(options.BackendId, OpenVinoRuntimePlanContributor.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            PortableBenchmarkReport unsupported = BuildMinimalFailure(reportId, options, null, string.Empty, null,
+                PortableBenchmarkOutcomes.Unsupported, "Native OpenVINO stage evidence is currently available only through asr-bench.");
+            await WriteReportAsync(reportPath, unsupported).ConfigureAwait(false);
+            return (unsupported, reportPath, 1);
         }
 
         if (!BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? manifestError) || registry is null)
