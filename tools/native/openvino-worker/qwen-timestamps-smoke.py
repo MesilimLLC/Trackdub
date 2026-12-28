@@ -21,11 +21,16 @@ def main():
     p.add_argument("--reference")
     args = p.parse_args()
     prefix = [str(args.worker), "transcribe-qwen", str(args.asr_dir), str(args.aligner_dir)]
-    for location, device, language in [(args.fixture, "AUTO", args.language),
-                                       (args.fixture, "CPU", "ar"),
-                                       (args.fixture.with_suffix(".invalid"), "CPU", args.language)]:
-        failed = subprocess.run(prefix+[str(location),device,language], capture_output=True, timeout=30)
+    negative_cases = [
+        (args.fixture, "AUTO", args.language, "Requested direct OpenVINO device is unavailable"),
+        (args.fixture, "CPU", "ar", "Unsupported Qwen forced-alignment language"),
+        (args.fixture.with_suffix(".invalid"), "CPU", args.language, "Cannot open WAV"),
+    ]
+    for location, device, language, expected_err in negative_cases:
+        failed = subprocess.run(prefix+[str(location),device,language],
+                                capture_output=True, encoding="utf-8", timeout=30)
         assert failed.returncode != 0 and not failed.stdout.strip(), failed.stdout
+        assert expected_err in failed.stderr, f"Expected '{expected_err}' in stderr, got: {failed.stderr}"
     run = subprocess.run(prefix+[str(args.fixture),"CPU",args.language],
                          capture_output=True, encoding="utf-8", timeout=600)
     assert run.returncode == 0, run.stderr
