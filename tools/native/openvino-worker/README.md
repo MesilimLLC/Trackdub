@@ -1,0 +1,76 @@
+# Native OpenVINO GenAI worker (developer spike)
+
+This optional C++ executable is the native-runtime side of the proposed
+`Trackdub.Inference.OpenVino` module. It does **not** register a backend in
+Trackdub, change the ONNX OpenVINO EP, install a native pack or make the
+candidate models visible in the shipping catalog. The managed architecture
+work uses the shared backend contributor contract from PR #906.
+
+## Build and test
+
+Use matching official OpenVINO GenAI Runtime and Tokenizers from the
+[2026.5.1 SDK](https://docs.openvino.ai/2026/get-started/install-openvino/install-openvino-genai.html).
+The Windows x64 archive
+`openvino_genai_windows_2026.5.1.0_x86_64.zip` downloaded from the documented
+vendor URL had SHA-256
+`2b256746069443dacf4e90437ee824a6f0ae2a0ff691fefdda20f4df23aa3b64`.
+This is an observed download digest, not a claim of a vendor-published checksum.
+The archive includes the runtime, tokenizer and GenAI libraries. Keep their
+dependencies together and use its setup script or a process-specific library
+path. Do not modify global PATH; the user-facing backend must not require
+Python or the SDK.
+
+```powershell
+cmake -S tools/native/openvino-worker -B <build> -A x64 `
+  -DOpenVINOGenAI_DIR=<sdk>/runtime/cmake -DOpenVINO_DIR=<sdk>/runtime/cmake
+cmake --build <build> --config Release
+# From a shell with the runtime's release DLL and TBB directories on PATH:
+<build>/Release/trackdub-openvino-worker.exe probe
+ffmpeg -nostdin -i tests/Fixtures/cloud-poc/source.wav -ac 1 -ar 16000 -c:a pcm_s16le source-16k.wav
+python tools/native/openvino-worker/smoke-test.py --worker <exe> --model-dir <pinned-whisper-dir> --fixture source-16k.wav
+```
+
+Linux: use the matching official Linux SDK archive, set its setup environment,
+configure the same CMake project without -A, build Release, and run the same
+smoke script. Linux has not yet been tested. Python is solely a developer test
+dependency and is never used by the worker.
+
+## Worker protocol (initial developer CLI)
+
+`probe` writes a single JSON object containing `runtimeVersion` and `devices`
+(each has `id` and actual runtime-reported `name`). IDs such as GPU.0 are
+runtime identifiers, not vendor guarantees. The managed client should validate
+the device identity against its policy.
+
+`transcribe MODEL_DIR WAV DEVICE LANGUAGE` accepts only a directly enumerated
+CPU, GPU, GPU.n, NPU or NPU.n; no AUTO, MULTI, HETERO or implicit substitution.
+WAV must be mono PCM16, 16 kHz, nonempty, with valid RIFF chunk bounds (at
+most one hour). Language is an ISO-style lower-case code or auto.
+The success JSON contains runtimeVersion, requestedDevice, deviceName,
+executionVerificationLevel, language, initMs, inferenceMs, text, and segments
+(startSeconds, endSeconds, text). Failure exits nonzero and emits diagnostics
+to stderr; no success JSON. The client must own cancellation/timeout,
+recheck all pinned files immediately before execution, and map stage regions
+and timing accurately. A generated end timestamp of -1 is bounded to the
+input end; this is not a word-level timing proof. The prototype's direct
+device selection is only selected-device evidence, not per-op runtime
+attestation or proof all computations stayed on the accelerator.
+
+## Candidate models
+
+`model-candidates.json` pins ten upstream OpenVINO export repos and all required
+file names. Only entries marked RoundTripVerified have every file downloaded,
+hashed and read back from the private content-addressed Azure mirror. Hashes
+are not credentials. The candidate inventory is deliberately separate from
+the shipping bundled manifest. Each stage needs its corresponding production
+adapter plus artifact and runtime readiness before promotion. Do not infer
+automatic selection or hardware minimums from file size.
+
+Native Whisper Base INT8, official SDK 2026.5.1, local Ryzen 5700X3D CPU:
+the normalized six-second CC0 fixture produced the exact reference transcript
+(WER/CER 0 on this single clip), initialization 8988.75 ms, inference 8355.23 ms.
+The smoke script also rejected AUTO and a missing WAV. Original fixture SHA-256
+16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7; resampled
+16 kHz WAV SHA-256 95811cfb917dde41398bc0e89116b711f68a2b5b54bd72ee0ba74501cc2e3ed6.
+No Intel GPU/NPU was available. This is a developer smoke, not a qualified
+Trackdub stage benchmark.
