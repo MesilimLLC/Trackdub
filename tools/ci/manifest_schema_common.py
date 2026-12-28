@@ -111,6 +111,8 @@ def managed_asset_problem(model: dict) -> str | None:
     OS-managed assets are validated separately by os_managed_asset_problem.
     """
     if model.get("os_managed_asset") is True:
+        if model.get("runtime_managed_asset") is True:
+            return "os_managed_asset and runtime_managed_asset cannot both be true"
         return None
     if model.get("runtime_managed_asset") is not True:
         return None
