@@ -7,7 +7,7 @@ Guidance for contributors and agents working on the Trackdub public core (`Mesil
 2. Conflict order: source code/tests > task instructions > documentation.
 3. **Never fake readiness:** Provider registered != model downloaded != stage ran != stage succeeded.
 4. Cross-platform is required. Portable .NET 11 APIs by default. Extended operations: `docs/operations/cloud-operations.md`.
-5. Do not use Linear or require issue searches/status/TS IDs; track requested work locally in plans/Git unless the user explicitly asks for an external issue tracker. Never mark Done without proof.
+5. Track requested work locally in plans/Git unless the user explicitly asks for an external issue tracker. Never mark Done without proof.
 
 ## Dependency Architecture
 ```
@@ -114,6 +114,7 @@ dotnet run --project src/Trackdub.Benchmarks.Micro -c Release -- --list flat
 - Application tests: fakes from `tests/Trackdub.TestDoubles/` (shared source via `<Compile Include>`).
 - Pipeline tests: must cover success, disabled/skipped, missing-prerequisite, and failure paths.
 - Commits: imperative titles (`Add ...`, `Fix ...`, `Remove ...`). Always use `git commit -m`.
+- When asked to implement, fix, or address PR feedback, commit and push verified changes to the intended PR or feature branch. Do not stop at local edits or request redundant confirmation. Run relevant tests, resolve successfully addressed review threads through GitHub GraphQL, and verify the remote commit and thread state. Leave unrelated or unresolved threads open. Never merge, force-push, bypass branch protections, or push directly to main unless explicitly authorized. Preserve unrelated local changes.
 
 ## Documentation Grounding
 - For Trackdub implementation facts, pin policy, provider wiring, and repo-specific operational guidance, read the checkout (source, tests, `docs/`) and `runtime/trt-rtx-ep.manifest.json`. Route lookups as `CLAUDE.md` "Documentation lookup routing" says: `trackdub-gpu-docs` for offline TensorRT-RTX / ORT / Windows ML, vendor documentation for everything else.
