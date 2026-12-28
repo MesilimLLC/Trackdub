@@ -21,6 +21,7 @@ def load(name, filename):
 refresh_mod = load("refresh_candidate_inventory", "refresh-candidate-inventory.py")
 acquire = load("acquire_candidate", "acquire-candidate.py")
 smoke = load("smoke_test", "smoke-test.py")
+qwen_smoke = load("qwen_timestamps_smoke", "qwen-timestamps-smoke.py")
 
 REV = "a" * 40
 SHA_A = hashlib.sha256(b"a").hexdigest()
@@ -262,6 +263,19 @@ class SmokeTests(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "invalid JSON.*not json.*worker diagnostic"):
                 smoke.invoke("worker", "probe")
 
+class QwenSmokeTests(unittest.TestCase):
+    def test_worker_timeout_exits_cleanly_with_partial_stderr(self):
+        error = qwen_smoke.subprocess.TimeoutExpired(["worker"], 12, stderr=b"model still loading")
+        with unittest.mock.patch.object(qwen_smoke.subprocess, "run", side_effect=error):
+            with self.assertRaisesRegex(SystemExit, "timed out after 12 seconds: model still loading"):
+                qwen_smoke.invoke(["worker", "probe"], 12)
+
+    def test_invalid_worker_json_exits_cleanly_with_output_context(self):
+        result = unittest.mock.Mock(returncode=0, stdout="not json", stderr="worker diagnostic")
+        with self.assertRaisesRegex(SystemExit, "invalid JSON.*not json.*worker diagnostic"):
+            qwen_smoke.parse_proof(result)
+
+
 class ManifestCoverageTests(unittest.TestCase):
     def test_verified_candidates_match_commercial_safe_bundled_entries(self):
         root = HERE.parents[2]
@@ -290,6 +304,60 @@ class ManifestCoverageTests(unittest.TestCase):
                 for path in candidate["requiredFiles"]:
                     expected_source = f"https://huggingface.co/{candidate['modelId']}/resolve/{candidate['revision']}/{path}"
                     self.assertEqual(entry["download_file_sources"][path], expected_source)
+
+    def test_forced_aligner_provenance_matches_local_bundled_entry(self):
+        root = HERE.parents[2]
+        provenance = json.loads((HERE / "qwen-forced-aligner-fp16-provenance.json").read_text(encoding="utf-8"))
+        bundled_manifest = json.loads((root / "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json").read_text(encoding="utf-8"))
+        entries = {entry["model_id"]: entry for entry in bundled_manifest["models"]}
+        entry = entries[provenance["modelId"]]
+        artifacts = provenance["artifacts"]
+
+        self.assertEqual(entry["task"], "forced-alignment")
+        self.assertEqual(entry["engine_family"], "openvino-native-worker")
+        self.assertEqual(entry["revision"], provenance["source"]["revision"])
+        self.assertEqual(entry["source_url"], f"https://huggingface.co/{provenance['source']['repo']}/tree/{provenance['source']['revision']}")
+        self.assertEqual(entry["license"].lower(), provenance["source"]["license"].lower())
+        self.assertTrue(entry["commercial_allowed"])
+        self.assertTrue(entry["redistribution_allowed"])
+        self.assertTrue(entry["commercial_use_verified"])
+        self.assertTrue(entry["requires_attribution"])
+        self.assertTrue(entry["explicit_selection_only"])
+        self.assertEqual(entry["lane"], "experimental")
+        self.assertIn(provenance["modelId"], entry["aliases"])
+        self.assertEqual(entry["download_files"], [artifact["path"] for artifact in artifacts])
+        self.assertEqual(entry["download_file_hashes"], {artifact["path"]: artifact["sha256"] for artifact in artifacts})
+        self.assertEqual(entry["sha256"], entry["download_file_hashes"][entry["benchmark_entry"]])
+        self.assertEqual(entry["hash_verification"]["mode"], "required")
+        self.assertFalse(entry.get("download_file_sources"))
+
+        notices = (root / "docs/legal/THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        self.assertIn(provenance["modelId"], notices)
+        self.assertIn("LICENSE-APACHE-2.0.txt", notices)
+        self.assertIn("NOTICE.txt", notices)
+
+    def test_checked_in_pin_files_match_verified_sources(self):
+        inventory = json.loads((HERE / "model-candidates.json").read_text(encoding="utf-8"))
+
+        def read_pins(filename):
+            return [line.split("\t") for line in (HERE / filename).read_text(encoding="utf-8").splitlines()
+                    if line and not line.startswith("#")]
+
+        for model_id, filename in (
+                ("OpenVINO/Qwen3-ASR-0.6B-int8-ov", "qwen3-asr-0.6b-int8-pins.txt"),
+                ("OpenVINO/Qwen3-ASR-1.7B-int8-ov", "qwen3-asr-1.7b-int8-pins.txt")):
+            model = next(item for item in inventory["models"] if item["modelId"] == model_id)
+            actual = {path: (int(size), digest) for digest, size, path in read_pins(filename)}
+            expected = {file["path"]: (file["bytes"], file["sha256"]) for file in model["verifiedFiles"]}
+            self.assertEqual(actual, expected)
+            self.assertEqual(len(read_pins(filename)), len(model["requiredFiles"]))
+
+        provenance = json.loads((HERE / "qwen-forced-aligner-fp16-provenance.json").read_text(encoding="utf-8"))
+        actual = {path: (int(size), digest) for digest, size, path in
+                  read_pins("qwen3-forced-aligner-fp16-pins.txt")}
+        expected = {file["path"]: (file["bytes"], file["sha256"]) for file in provenance["artifacts"]}
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(read_pins("qwen3-forced-aligner-fp16-pins.txt")), len(provenance["artifacts"]))
 
 
 if __name__ == "__main__":

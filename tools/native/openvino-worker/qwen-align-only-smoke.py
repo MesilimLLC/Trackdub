@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import tempfile
 import wave
 
 from qwen_timing_score import normalize, score
@@ -42,6 +43,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--worker", type=Path, required=True)
     p.add_argument("--aligner-dir", type=Path, required=True)
+    p.add_argument("--aligner-pins", type=Path, required=True)
     p.add_argument("--fixture", type=Path, required=True)
     p.add_argument("--transcript", type=Path, required=True)
     p.add_argument("--language", default="en")
@@ -49,20 +51,33 @@ def main():
     p.add_argument("--reference", type=Path)
     a = p.parse_args()
     prefix = [str(a.worker), "align-qwen", str(a.aligner_dir), str(a.fixture)]
-    base = [*prefix, "CPU", a.language, str(a.transcript)]
+    base = [*prefix, "CPU", a.language, str(a.transcript), str(a.aligner_pins)]
     for cmd, reason in [
-        ([*prefix, "AUTO", a.language, str(a.transcript)], "unavailable"),
-        ([*prefix, "CPU", "ar", str(a.transcript)], "Unsupported"),
+        ([*prefix, "AUTO", a.language, str(a.transcript), str(a.aligner_pins)], "unavailable"),
+        ([*prefix, "CPU", "ar", str(a.transcript), str(a.aligner_pins)], "Unsupported"),
         ([*base, "0"], "CPU threads"),
         ([*base, "257"], "CPU threads"),
         ([*base, "abc"], "Invalid CPU thread count"),
     ]:
         invoke(cmd, expected_error=reason, timeout=30)
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        for name, content, reason in [
+            ("empty.txt", b"", "1-65536 bytes"),
+            ("oversize.txt", b"a" * 65537, "1-65536 bytes"),
+            ("nul.txt", b"hello\x00world", "embedded NUL"),
+            ("punct.txt", b"...", "no alignable content"),
+        ]:
+            path = tmp / name
+            path.write_bytes(content)
+            invoke([*prefix, "CPU", a.language, str(path), str(a.aligner_pins)],
+                   expected_error=reason, timeout=30)
     cmd = base + ([] if a.cpu_threads is None else [str(a.cpu_threads)])
     j = invoke(cmd)
     require(j["mode"] == "align-only" and j["asrMs"] is None, "expected align-only mode with asrMs null")
     require(j["requestedDevice"] == "CPU" and j["language"] == a.language, "device or language mismatch")
     require(j["cpuThreadsRequested"] == a.cpu_threads, "cpuThreadsRequested mismatch")
+    require(isinstance(j.get("timestampsAdjusted"), bool), "missing timestampsAdjusted flag")
     transcript = a.transcript.read_text(encoding="utf-8-sig")
     require(normalize(j["text"]) == normalize(transcript), "transcript mismatch")
     with wave.open(str(a.fixture), "rb") as wav:
@@ -71,11 +86,16 @@ def main():
     previous = 0
     for word in j["words"]:
         begin, end = word["startSeconds"], word["endSeconds"]
-        require(word["text"].strip() and 0 <= begin <= end <= duration + .08 and begin + .001 >= previous,
+        # The worker clamps every word end to the audio duration, so no end may
+        # exceed it; the previous 80 ms slack would hide a clamping regression.
+        require(word["text"].strip() and 0 <= begin <= end <= duration and begin + .001 >= previous,
                 f"invalid word span: {word}")
         previous = end
     require(normalize(" ".join(w["text"] for w in j["words"])) == normalize(transcript),
             "aligned words do not cover the transcript")
+    if j["timestampsAdjusted"]:
+        require(any(w["endSeconds"] == duration for w in j["words"]),
+                "timestampsAdjusted set but no word end equals the audio duration")
     if a.reference:
         j["quality"] = score(json.loads(a.reference.read_text(encoding="utf-8-sig")), j["words"],
                              hashlib.sha256(a.fixture.read_bytes()).hexdigest())

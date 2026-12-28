@@ -5,8 +5,9 @@ This optional C++ executable is the native-runtime side of the proposed
 Trackdub, change the ONNX OpenVINO EP or install a native pack. The ten
 license- and hash-verified candidates have experimental, explicit-selection
 entries in the bundled model manifest; they are not automatically ranked or
-evidence that a Trackdub OpenVINO stage is ready. The managed architecture work
-uses the shared backend contributor contract from PR #906.
+evidence that a Trackdub OpenVINO stage is ready. The derived aligner has a
+separate local-only entry described below. The managed architecture work uses
+the shared backend contributor contract from PR #906.
 
 ## Build and test
 
@@ -40,7 +41,8 @@ The SDK-free inventory, acquisition and smoke-check regression tests run with
 `python tools/native/openvino-worker/test_tools.py` and in the dedicated GitHub
 Actions workflow. That workflow also compiles and runs SDK-free C++ tests on
 Linux and Windows for RIFF chunk framing, device allowlisting, timestamp
-normalization and UTF-8 JSON escaping. Runtime device-property failures and the
+normalization, UTF-8 JSON escaping and model pin/SHA-256 verification. Runtime
+device-property failures and the
 English-only model branch still need OpenVINO SDK integration coverage. The
 developer smoke needs the SDK and local model assets; it checks the normal CPU
 path, invalid device, missing WAV and exact transcript. The full OpenVINO SDK
@@ -93,9 +95,10 @@ persisted upstream hash. The checked-in inventory's LFS and large artifact
 hashes match the upstream metadata at their exact pinned revisions and retain
 their private mirror readback evidence. Hashes are not credentials. The
 candidate inventory remains separate from the bundled model manifest: it
-records transfer state and upstream LFS hash provenance, while the bundled
-manifest pins all 246 required file hashes and exact-revision URLs and records
-the reviewed commercial licenses. Manifest entries are marked experimental and
+records transfer state and upstream LFS hash provenance, while the ten
+candidate entries pin all 246 required file hashes and exact-revision URLs and
+record the reviewed commercial licenses. The derived aligner is a separate
+local-only entry described below. Manifest entries are marked experimental and
 explicit-selection-only. Each stage still needs its production adapter plus
 artifact and runtime readiness before promotion. Do not infer automatic
 selection or hardware minimums from file size.
@@ -196,9 +199,17 @@ the separate architecture PR's protocol-stub result is not that test.
 
 ## Qwen native word timestamps (experimental separate command)
 
-`transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE` runs the direct
-native ASR pipeline followed by the official Qwen forced aligner. The
-language is an explicit supported ISO code (zh, en, yue, fr, de, it, ja,
+`transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE ASR_PINS ALIGNER_PINS`
+runs the direct native ASR pipeline followed by the official Qwen forced
+aligner. Each model directory must exactly match its supplied trusted pin file
+immediately before its pipeline is constructed. Each pin file contains tab-separated
+`sha256`, byte count and relative-path entries; the worker rejects unsafe or
+duplicate paths, missing or unlisted files, size mismatches and hash
+mismatches. The checked-in pins for the two Qwen ASR candidates and the derived
+aligner are `qwen3-asr-0.6b-int8-pins.txt`, `qwen3-asr-1.7b-int8-pins.txt` and
+`qwen3-forced-aligner-fp16-pins.txt`. Keep pin files outside the model
+directories being verified.
+The language is an explicit supported ISO code (zh, en, yue, fr, de, it, ja,
 ko, pt, ru, es), not automatic. This is stricter than Qwen ASR's much
 broader transcription language coverage. Inputs must be verified 16 kHz
 mono PCM16, up to five minutes. No AUTO/HETERO device selection.
@@ -211,7 +222,7 @@ non-monotonic timings fail with nonzero exit instead of estimating timing; a
 word end past the audio duration is clamped to it and flagged through
 `timestampsAdjusted`.
 `initMs` is the sum of ASR pipeline and aligner construction only; it excludes
-inference. Only one model is resident at a time (the ASR pipeline is released
+inference and pin verification. Only one model is resident at a time (the ASR pipeline is released
 before the aligner loads). The worker also checks that the returned word text
 matches the transcript after Unicode-aware normalization: ASCII is case-folded
 to letters and digits, non-ASCII letters are kept, and Unicode whitespace,
@@ -220,20 +231,25 @@ for Latin, Cyrillic and CJK text alike. Clients needing stronger coverage
 guarantees must still validate it themselves. Device and
 language arguments must be ASCII. Invalid UTF-8 in model text is replaced with
 U+FFFD in JSON output for all commands.
-The `transcribe` Whisper protocol is unchanged by this command. The managed
-backend must map these relative word spans to its requested region offsets and
-validate artifact hashes, memory admission, and selected model before
+The `transcribe` Whisper protocol is unchanged by this command, including its
+legacy one-hour PCM diagnostic. For `transcribe-qwen`, the worker performs the
+pin checks above; the managed backend must still map relative word spans to its
+requested region offsets and validate memory admission and selected model before
 launching. Model-free helper tests for the Qwen additions (coverage
-normalization, argument and language validation, WAV data-chunk bound) live in
-`test_worker_helpers.cpp` and run SDK-free in the `openvino-worker-tools`
-workflow.
+normalization, argument and language validation, WAV data-chunk bounds and
+model pin/SHA-256 verification) live in `test_worker_helpers.cpp` and run
+SDK-free in the `openvino-worker-tools` workflow.
 
 ### Reproduce the forced aligner
 
 The export used only the official Apache-2.0 [Qwen3-ForcedAligner-0.6B](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/tree/c7cbfc2048c462b0d63a45797104fc9db3ad62b7)
 revision, not an unlicensed community conversion. See
 [qwen-forced-aligner-fp16-provenance.json](qwen-forced-aligner-fp16-provenance.json)
-for all source/output digests, exact export command and package versions.
+for all source/output digests, exact export command and package versions. The
+same 23 artifact pins are in `qwen3-forced-aligner-fp16-pins.txt` and the
+local-only experimental bundled-manifest entry; no download sources or public
+distribution are declared. The Apache-2.0 license and notice artifacts are
+covered in `docs/legal/THIRD_PARTY_NOTICES.md`.
 Recreate the export environment separately from deployed Trackdub: Python 3.12,
 OpenVINO 2026.5.1, Optimum Intel 2.4.1, Transformers 4.57.6, and qwen-asr 0.0.6.
 Verify the pinned original source snapshot first, then execute the recorded
@@ -241,10 +257,12 @@ local-path export. Remote custom code was not enabled. This is an offline
 developer conversion; Python is not required by the native worker.
 
 Use `qwen-timestamps-smoke.py` with the real worker, pinned ASR candidate,
-verified aligner export and normalized fixture. The worker supports only direct
-device IDs and explicit supported alignment languages. The exported weights
-remain a private derived candidate until authenticated distribution and
-managed-route integration are ready.
+verified aligner export and normalized fixture. Pass the matching
+`--asr-pins` and `--aligner-pins` files and optionally set `--timeout`; the
+harness reports timeouts with partial worker stderr. The worker supports only
+direct device IDs and explicit supported alignment languages. The exported
+weights remain a private, local-only derived candidate; its manifest entry
+requires hash verification but declares no download sources.
 
 ### Native CPU smoke results
 
@@ -253,7 +271,7 @@ On Windows x64 / Ryzen 7 5700X3D with the pinned OpenVINO GenAI
 Qwen ASR candidates using the derived FP16 aligner:
 
 | ASR | Fixture | Word spans | Init ms | ASR ms | Alignment ms | WER |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0.6B | English CC0 6.34 s | 16 | n/a | 60061.7 | 53419.2 | 0 |
 | 1.7B | English CC0 6.34 s | 16 | n/a | 130288 | 72674.2 | 0 |
 | 0.6B | Private Spanish 24.49 s | 76 | n/a | 69195.2 | 88053.6 | unknown |
@@ -262,18 +280,24 @@ The Init ms values are unavailable (null in the evidence file, shown as n/a
 above): those runs were recorded before `initMs` was corrected to exclude
 inference and have not been re-measured. Re-run the smoke with the current
 worker to populate them; see the `initMsNote` in
-[qwen-timestamps-evidence.json](qwen-timestamps-evidence.json).
+[qwen-timestamps-evidence.json](qwen-timestamps-evidence.json). The recorded
+model-backed runs predate required pin-file enforcement, word-end clamping and
+`timestampsAdjusted`, and later transcript-normalization changes. They are
+historical results from an earlier worker build, not verification of the final
+worker. Re-run the updated smoke with matching pin files before using them as
+verification evidence.
 
-Every returned span passed boundedness and monotonicity checks; the smoke
-harness checked normalized word text against the ASR transcript. The English
-transcript also matched the independent CC0 reference. The Spanish fixture
-has no independently scored transcript in this experiment. No word-boundary
-accuracy metric is claimed for either language. The recorded negative checks
-rejected unsupported Arabic alignment, AUTO selection and an invalid input
-fixture; qwen-timestamps-smoke.py additionally asserts the non-ASCII language
-argument, missing aligner directory and over-five-minute WAV rejections when
-run with the real worker. The existing native Whisper protocol passed its
-regression on the same host.
+In those earlier runs, the smoke harness reported boundedness and monotonicity
+checks and normalized word-text coverage; those results do not verify the final
+worker's clamping or normalization behavior. The English transcript also matched
+the independent CC0 reference. The Spanish fixture has no independently scored
+transcript in this experiment. No word-boundary accuracy metric is claimed for
+either language. The recorded negative checks rejected unsupported Arabic
+alignment, AUTO selection and an invalid input fixture;
+qwen-timestamps-smoke.py additionally asserts the non-ASCII language argument,
+missing aligner directory and over-five-minute WAV rejections when run with the
+real worker. The existing native Whisper protocol passed its regression on the
+same host.
 
 See [qwen-timestamps-evidence.json](qwen-timestamps-evidence.json). Spanish
 words and private transcript are deliberately omitted. All 24 private
@@ -281,20 +305,23 @@ content-addressed Azure objects (23 export files and the provenance receipt;
 1,865,949,207 bytes) were SHA-256 verified after readback. This is a CPU
 feasibility spike, not a speed recommendation: initialization, transcription
 and forced alignment are costly even for the short fixtures. No other
-language or GPU/NPU route is proven, no managed Trackdub adapter or catalog
-entry is enabled, and no public download is authorized by this PR.
+language or GPU/NPU route is proven, no managed Trackdub adapter or automatic
+catalog selection is enabled, and no public download is authorized by this PR.
+The aligner's local-only experimental manifest entry has no download sources.
 
 ## Qwen CPU tuning and known-transcript alignment
 
 For an existing (e.g. edited or cached) transcript, use:
 
 ```text
-trackdub-openvino-worker align-qwen ALIGNER_DIR WAV CPU en TRANSCRIPT_FILE 4
-trackdub-openvino-worker transcribe-qwen ASR_DIR ALIGNER_DIR WAV CPU en 4
+trackdub-openvino-worker align-qwen ALIGNER_DIR WAV CPU en TRANSCRIPT_FILE ALIGNER_PINS 4
+trackdub-openvino-worker transcribe-qwen ASR_DIR ALIGNER_DIR WAV CPU en ASR_PINS ALIGNER_PINS 4
 ```
 
 The optional final CPU thread count is an explicit per-request compile property;
 omitting it preserves the SDK default. It is rejected for accelerator devices.
+Each model directory is verified against its pin file (size and SHA-256) immediately
+before its pipeline or aligner is constructed.
 Known-transcript alignment does not load or invoke ASR and reports `asrMs: null`.
 Both commands report `mode`, `cpuThreadsRequested` and independent stage durations. The full path releases the ASR pipeline before loading the aligner; `initMs` sums the two constructor timings and does not double-count ASR inference.
 The caller remains responsible for transcript validity, language, cache identity,
@@ -333,7 +360,7 @@ Score a candidate using:
 ```text
 python qwen_timing_score.py --fixture <wav> --reference <reference.json> --prediction <worker.json>
 python -m unittest -v test_qwen_timing_score
-python qwen-align-only-smoke.py --worker <exe> --aligner-dir <dir> --fixture <wav> --transcript <txt> --reference <reference.json> --cpu-threads 4
+python qwen-align-only-smoke.py --worker <exe> --aligner-dir <dir> --fixture <wav> --transcript <txt> --aligner-pins <pins> --reference <reference.json> --cpu-threads 4
 ```
 
 The scorer checks fixture identity, explicit reference kind, bounded and

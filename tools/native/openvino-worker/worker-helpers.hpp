@@ -101,20 +101,21 @@ inline std::string ascii_arg(const std::filesystem::path& path) {
     for (const auto ch : path.native()) {
         const auto code = static_cast<unsigned long>(ch);
         if (code == 0 || code >= 0x80)
-            throw std::runtime_error("Device and language arguments must be ASCII");
+            throw std::runtime_error("Device, language and thread-count arguments must be ASCII");
         result.push_back(static_cast<char>(code));
     }
     return result;
 }
 
 // Validates the optional Qwen CPU thread count. arg_count is the total worker
-// argument count (7 without the option, 8 with it), device is the requested
-// OpenVINO device and raw is the optional thread argument (empty when absent).
+// argument count, base_count is the count without the optional thread argument
+// (9 for transcribe-qwen, 8 for align-qwen), device is the requested OpenVINO
+// device and raw is the optional thread argument (empty when absent).
 // Returns nullopt when no thread count was requested.
-inline std::optional<int> parse_qwen_cpu_threads(std::size_t arg_count, const std::string& device,
-                                                 const std::string& raw) {
-    if (arg_count == 7) return std::nullopt;
-    if (arg_count != 8) throw std::runtime_error("Unexpected extra Qwen arguments");
+inline std::optional<int> parse_qwen_cpu_threads(std::size_t arg_count, std::size_t base_count,
+                                                 const std::string& device, const std::string& raw) {
+    if (arg_count == base_count) return std::nullopt;
+    if (arg_count != base_count + 1) throw std::runtime_error("Unexpected extra Qwen arguments");
     if (device != "CPU") throw std::runtime_error("Optional thread count is CPU-only");
     if (raw.empty() || raw.size() > 3 ||
         !std::all_of(raw.begin(), raw.end(), [](char c) { return c >= '0' && c <= '9'; }))
@@ -192,6 +193,23 @@ inline std::string coverage_normalize(const std::string& text) {
     return result;
 }
 
+// Validates a transcript for the forced aligner: size bound, no embedded NUL,
+// well-formed UTF-8, non-blank text and at least one alignable character.
+// Both Qwen routes call this so they apply identical transcript rules, and
+// align-qwen calls it before constructing the aligner so unalignable input
+// fails fast.
+inline void require_aligner_transcript(const std::string& text, std::size_t max_bytes) {
+    if (text.empty() || text.size() > max_bytes)
+        throw std::runtime_error("Transcript must contain 1-" + std::to_string(max_bytes) + " bytes");
+    if (text.find('\0') != std::string::npos)
+        throw std::runtime_error("Invalid transcript: embedded NUL byte");
+    require_utf8(text, "Invalid UTF-8 in transcript");
+    if (text.find_first_not_of(" \t\r\n") == std::string::npos)
+        throw std::runtime_error("Invalid transcript: blank");
+    if (coverage_normalize(text).empty())
+        throw std::runtime_error("Transcript has no alignable content");
+}
+
 struct WordSpan {
     double start;
     double end;
@@ -226,6 +244,13 @@ inline void read_exact(std::ifstream& input, unsigned char* bytes, std::size_t c
 
 inline std::string fourcc(const unsigned char* bytes) {
     return std::string(reinterpret_cast<const char*>(bytes), 4);
+}
+
+inline std::string pcm_data_error(std::uint32_t max_data_bytes) {
+    if (max_data_bytes == 115200000u) return "Invalid or oversized PCM data (max one hour)";
+    if (max_data_bytes % 32000u == 0)
+        return "Invalid or oversized PCM data (max " + std::to_string(max_data_bytes / 32000u) + " seconds)";
+    return "Invalid or oversized PCM data (max " + std::to_string(max_data_bytes) + " bytes)";
 }
 
 inline std::vector<float> read_pcm(const std::filesystem::path& path,
@@ -270,7 +295,7 @@ inline std::vector<float> read_pcm(const std::filesystem::path& path,
             if (!format_ok) throw std::runtime_error("Expected mono PCM16 at 16000 Hz");
         } else if (fourcc(chunk) == "data") {
             if (!format_ok || !samples.empty() || count == 0 || count % 2 || count > max_data_bytes)
-                throw std::runtime_error("Invalid or oversized PCM data");
+                throw std::runtime_error(pcm_data_error(max_data_bytes));
             std::vector<unsigned char> raw(count);
             read_exact(input, raw.data(), raw.size());
             samples.reserve(count / 2);
