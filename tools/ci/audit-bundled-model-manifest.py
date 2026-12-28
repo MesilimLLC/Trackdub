@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from manifest_schema_common import is_commercially_cleared_model, is_managed_asset, managed_asset_problem, validate_mirror_url
+from manifest_schema_common import is_commercially_cleared_model, managed_asset_problem, os_managed_asset_problem, validate_mirror_url
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json"
@@ -39,11 +39,15 @@ def main() -> int:
         mid = model.get("model_id", f"<index {i}>")
         prefix = f"[{mid}]"
 
-        if is_managed_asset(model):
-            problem = managed_asset_problem(model)
-            if problem:
-                errors.append(f"{prefix} {problem}.")
-        elif model.get("commercial_use_verified") is True:
+        os_problem = os_managed_asset_problem(model)
+        if os_problem:
+            errors.append(f"{prefix} invalid OS-managed asset: {os_problem}")
+
+        runtime_problem = managed_asset_problem(model)
+        if runtime_problem:
+            errors.append(f"{prefix} {runtime_problem}.")
+
+        if model.get("commercial_use_verified") is True and model.get("os_managed_asset") is not True and model.get("runtime_managed_asset") is not True:
             sha = model.get("sha256", "")
             file_hashes = model.get("download_file_hashes", {})
             if (not sha or not str(sha).strip()) and not file_hashes:

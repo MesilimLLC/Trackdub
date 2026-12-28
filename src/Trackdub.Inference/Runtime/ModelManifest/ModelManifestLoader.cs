@@ -155,7 +155,8 @@ public static class ModelManifestLoader
         string? commercialLicenseEvidenceUrl = ReadOptionalNullableString(element, "commercial_license_evidence_url", path, sourceName);
         if ((osManagedAsset || runtimeManagedAsset) && ((osManagedAsset && runtimeManagedAsset) || redistributionAllowed || !explicitSelectionOnly || downloadFiles.Count != 0 ||
             downloadFileSources.Count != 0 || downloadFileHashes.Count != 0 || downloadMirrors.Count != 0 ||
-            downloadFileMirrors.Count != 0 || variants.Count != 0 || oliveOptimizable || !string.IsNullOrWhiteSpace(sha256) ||
+            downloadFileMirrors.Count != 0 || variants.Count != 0 || oliveOptimizable || optimization is not null ||
+            !string.IsNullOrWhiteSpace(sha256) ||
             (commercialUseVerified && (!commercialAllowed || license is ModelLicenseKind.Unknown ||
                 !Uri.TryCreate(commercialLicenseEvidenceUrl, UriKind.Absolute, out Uri? evidenceUri) || evidenceUri.Scheme != Uri.UriSchemeHttps))))
         {

@@ -106,13 +106,18 @@ def license_text(model: dict) -> str:
 
 
 def managed_asset_problem(model: dict) -> str | None:
-    if not is_managed_asset(model):
+    """Return why a runtime-managed asset entry violates its constraints, or None.
+
+    OS-managed assets are validated separately by os_managed_asset_problem.
+    """
+    if model.get("os_managed_asset") is True:
+        return None
+    if model.get("runtime_managed_asset") is not True:
         return None
     forbidden = ("download_files", "download_file_sources", "download_file_hashes",
                  "download_mirrors", "download_file_mirrors", "variants", "sha256", "olive_optimizable")
     hash_mode = str((model.get("hash_verification") or {}).get("mode", "none")).lower()
-    if ((model.get("os_managed_asset") is True and model.get("runtime_managed_asset") is True)
-            or model.get("redistribution_allowed") is not False
+    if (model.get("redistribution_allowed") is not False
             or model.get("explicit_selection_only") is not True
             or any(model.get(field) for field in forbidden)
             or hash_mode == "required"):
@@ -213,6 +218,48 @@ def is_commercially_cleared_model(model: dict) -> bool:
     if model.get("commercial_use_verified") is True:
         return True
     return model.get("risk_acceptance") is not None and risk_acceptance_problem(model) is None
+
+
+def os_managed_asset_problem(model: dict) -> str | None:
+    """Return why an OS-managed asset entry violates its constraints, or None.
+
+    Mirrors ModelManifestLoader.ReadManifest OS-managed validation so CI and the
+    runtime app agree on which entries qualify for the hash-evidence exemption.
+    """
+    if model.get("os_managed_asset") is not True:
+        return None
+
+    problems: list[str] = []
+    if model.get("redistribution_allowed") is True:
+        problems.append("'redistribution_allowed' must be false")
+    if model.get("explicit_selection_only") is not True:
+        problems.append("'explicit_selection_only' must be true")
+    for field in (
+        "download_files",
+        "download_file_sources",
+        "download_file_hashes",
+        "download_mirrors",
+        "download_file_mirrors",
+        "variants",
+    ):
+        if model.get(field):
+            problems.append(f"'{field}' must be empty for OS-managed assets")
+    if model.get("olive_optimizable") is True or model.get("optimization") is not None:
+        problems.append("optimization profile is not allowed for OS-managed assets")
+    if str(model.get("sha256") or "").strip():
+        problems.append("'sha256' must be empty for OS-managed assets")
+    if model.get("commercial_use_verified") is True:
+        if model.get("commercial_allowed") is not True:
+            problems.append("'commercial_allowed' must be true when 'commercial_use_verified' is true")
+        if is_missing_license(license_text(model)):
+            problems.append("license must not be unknown/missing when 'commercial_use_verified' is true")
+        evidence_url = str(model.get("commercial_license_evidence_url") or "").strip()
+        parsed = urlparse(evidence_url)
+        if parsed.scheme.lower() != "https" or not parsed.hostname:
+            problems.append(
+                "'commercial_license_evidence_url' must be a valid HTTPS URL when 'commercial_use_verified' is true"
+            )
+    return "; ".join(problems) if problems else None
 
 
 def validate_mirror_url(url: str) -> str | None:

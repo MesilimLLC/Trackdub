@@ -240,7 +240,7 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
 
         return actual.Count == entry.DownloadFileHashes.Count && entry.DownloadFileHashes.All(expected =>
             actual.TryGetValue(expected.Key.Replace('\\', '/'), out string? hash) &&
-            string.Equals(hash, expected.Value, StringComparison.OrdinalIgnoreCase));
+            string.Equals(hash, expected.Value, StringComparison.Ordinal));
     }
 
     internal static string? EvaluateStageMetadata(BundledModelManifestEntry entry, RuntimeStage stage)
