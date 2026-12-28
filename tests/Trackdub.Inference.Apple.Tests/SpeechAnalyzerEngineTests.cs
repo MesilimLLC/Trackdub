@@ -34,7 +34,7 @@ public sealed class SpeechAnalyzerEngineTests
     }
 
     [Fact]
-    public async Task ExplicitFluidAudio_IdentifiesLicenseBlockAndLeavesAutomaticSelectionToManifestPlanner()
+    public async Task ExplicitFluidAudio_IdentifiesUnavailableWorkerAndLeavesAutomaticSelectionToManifestPlanner()
     {
         var fallback = new ManifestPlannerStub();
         var planner = CreatePlanner(fallback, new FakeAppleWorkerClient(isWorkerAvailable: false), LoadRegistry());
@@ -43,7 +43,7 @@ public sealed class SpeechAnalyzerEngineTests
             new StageRuntimePlanningRequest(RuntimeStage.Diarization, AppleWorkerConstants.FluidAudioModelRepo),
             TestContext.Current.CancellationToken);
         Assert.Equal(AppleWorkerConstants.FluidAudioModelId, blocked.ModelId);
-        Assert.Equal(RuntimePlanFallbackCode.CommercialSafeExcluded, blocked.Fallback?.Code);
+        Assert.Equal(RuntimePlanFallbackCode.ProviderUnavailable, blocked.Fallback?.Code);
         Assert.Null(fallback.LastRequest);
 
         var automatic = new StageRuntimePlanningRequest(RuntimeStage.Diarization);
@@ -62,10 +62,12 @@ public sealed class SpeechAnalyzerEngineTests
         Assert.Equal(AppleWorkerConstants.SpeechAnalyzerEngineFamily, speech.Entry.EngineFamily);
         Assert.NotEmpty(speech.Entry.Capabilities);
         Assert.NotEmpty(speech.Entry.LanguageCoverage.SourceLanguages);
-        // The asset license is unknown (docs/benchmarks/apple-m1-2026-12-26.md); unknown is unsafe.
-        Assert.Equal("unknown", speech.Entry.License);
-        Assert.False(speech.Entry.CommercialAllowed);
-        Assert.False(speech.Entry.CommercialUseVerified);
+        Assert.Equal("custom", speech.Entry.License);
+        Assert.True(speech.Entry.OsManagedAsset);
+        Assert.True(speech.Entry.CommercialAllowed);
+        Assert.True(speech.Entry.CommercialUseVerified);
+        Assert.NotNull(speech.Entry.CommercialLicenseEvidenceUrl);
+        Assert.Empty(speech.Entry.Sha256);
         Assert.False(speech.Entry.RedistributionAllowed);
         Assert.True(speech.Entry.ExplicitSelectionOnly);
         Assert.Empty(speech.Entry.DownloadFiles);
@@ -75,10 +77,11 @@ public sealed class SpeechAnalyzerEngineTests
         Assert.Equal(AppleWorkerConstants.FluidAudioModelId, fluid!.Entry.ModelId);
         Assert.Equal("diarization", fluid.Entry.Task);
         Assert.Equal(AppleWorkerConstants.FluidAudioEngineFamily, fluid.Entry.EngineFamily);
-        Assert.Equal("unknown", fluid.Entry.License);
-        Assert.False(fluid.Entry.CommercialAllowed);
-        Assert.False(fluid.Entry.CommercialUseVerified);
-        Assert.False(fluid.Entry.RedistributionAllowed);
+        Assert.Equal("custom", fluid.Entry.License);
+        Assert.True(fluid.Entry.CommercialAllowed);
+        Assert.True(fluid.Entry.CommercialUseVerified);
+        Assert.True(fluid.Entry.RedistributionAllowed);
+        Assert.Equal(10, fluid.Entry.DownloadFileHashes.Count);
         Assert.True(fluid.Entry.ExplicitSelectionOnly);
     }
 
@@ -99,7 +102,7 @@ public sealed class SpeechAnalyzerEngineTests
     }
 
     [Fact]
-    public async Task SpeechAnalyzer_WithBundledManifest_IsBlockedBecauseItsLicenseIsUnknown()
+    public async Task SpeechAnalyzer_WithVerifiedOsManagedManifest_UsesWorkerReadiness()
     {
         var probes = 0;
         var planner = CreatePlanner(
@@ -115,10 +118,9 @@ public sealed class SpeechAnalyzerEngineTests
             new StageRuntimePlanningRequest(RuntimeStage.Asr, "speech-analyzer", SourceLanguage: "en", RequirePreferredModelAlias: true),
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
-        Assert.Equal(RuntimePlanFallbackCode.CommercialSafeExcluded, plan.Fallback?.Code);
-        Assert.Contains("license is unknown", plan.Fallback?.Detail, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(0, probes);
+        Assert.Equal(StageRuntimePlanStatus.Ready, plan.Status);
+        Assert.Equal(RuntimeModelIntegrityStatus.Skipped, plan.ModelIntegrityStatus);
+        Assert.Equal(1, probes);
     }
 
     [Theory]

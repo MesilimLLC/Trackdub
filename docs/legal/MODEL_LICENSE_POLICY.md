@@ -60,8 +60,20 @@ Rules:
 - Unknown-license models (`license: "unknown"`) must be treated as unsafe for
   any commercial lane until review sets `commercial_use_verified: true`.
 - `commercial_use_verified: true` means both commercial-use license confidence
-  and artifact integrity are verified. It must not be true unless `sha256` is
-  non-empty.
+  and artifact integrity are verified. A file-backed asset requires `sha256`
+  or valid per-file hashes covering its benchmark entry; the OS-managed case
+  below uses the OS asset trust boundary instead.
+- **OS-managed inference services:** For a documented, public OS API whose
+  model assets are installed, maintained and authenticated by the OS rather than
+  distributed or mirrored by Trackdub, `os_managed_asset: true` is an explicit
+  alternative to a Trackdub-managed artifact checksum. Commercial clearance
+  requires a recorded HTTPS terms reference (`commercial_license_evidence_url`),
+  `commercial_allowed: true`, `commercial_use_verified: true`, a known license
+  (use `custom` for OS terms), `redistribution_allowed: false`, and explicit
+  selection only. No model files, variants, mirrors or optimization may be
+  declared. A worker probe confirms the installed asset and locale; no
+  Trackdub-computed model integrity claim is implied. This exception does not
+  exempt downloadable models from hash evidence or grant redistribution rights.
 - `commercial_allowed: true` is not enough to make a model selectable. Use
   `commercial_use_verified` for the product gate.
 - Demucs/HTDemucs is a non-commercial stem-separation route only. It may be
@@ -74,7 +86,8 @@ Rules:
   dependency models, model-card terms, and known training-data restrictions.
 - Do not mark `commercial_use_verified: true` until the model/license
   combination has been reviewed for the intended product lane and the manifest
-  has a real SHA-256 for the expected artifact.
+  has real hash evidence for the expected file-backed artifact (or the
+  separately documented OS-managed API trust boundary).
 - **Accepted-risk exception (owner decision, 2026-11-19).** A model whose
   licence explicitly grants commercial use, but whose training-data provenance
   cannot be verified, may be selected for a commercial lane only if all of the

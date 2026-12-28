@@ -476,7 +476,7 @@ public sealed partial class PortableStageBenchmarkRunner
                 ProvenanceUrl = FluidAudioModelSpec.ProvenanceUrl,
                 License = FluidAudioModelSpec.AggregateLicenseSummary,
                 CommercialAllowed = FluidAudioModelSpec.IsCommercialAllowed,
-                RedistributionAllowed = false,
+                RedistributionAllowed = FluidAudioModelSpec.IsCommercialAllowed,
             },
             HardwareRuntime = new PortableHardwareRuntime
             {

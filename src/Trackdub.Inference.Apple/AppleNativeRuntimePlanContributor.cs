@@ -108,6 +108,17 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
         {
             if (string.Equals(status, "installed", StringComparison.OrdinalIgnoreCase))
             {
+                if (request.Stage == RuntimeStage.Diarization)
+                {
+                    if (!MatchesPinnedFluidAudioFiles(entry, response.Probe.FluidAudioModels))
+                    {
+                        return Block(plan, RuntimePlanFallbackCode.ModelIntegrityMismatch,
+                            "Installed FluidAudio bundles do not match the manifest's licensed, pinned artifact hashes.");
+                    }
+
+                    return plan with { Status = StageRuntimePlanStatus.Ready, ModelIntegrityStatus = RuntimeModelIntegrityStatus.Verified };
+                }
+
                 return plan with { Status = StageRuntimePlanStatus.Ready, ModelIntegrityStatus = RuntimeModelIntegrityStatus.Skipped };
             }
 
@@ -160,6 +171,44 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
         }
 
         return null;
+    }
+
+    internal static bool MatchesPinnedFluidAudioFiles(BundledModelManifestEntry entry, AppleFluidAudioModelMetadata? metadata)
+    {
+        if (metadata is null || !string.Equals(metadata.ModelRevision, entry.Revision, StringComparison.Ordinal) ||
+            entry.DownloadFileHashes.Count == 0)
+        {
+            return false;
+        }
+
+        var actual = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (AppleFluidAudioModelBundlePayload bundle in metadata.Bundles)
+        {
+            if (FluidAudioModelSpec.IsExcludedModelPath(bundle.BundleName) || bundle.FileCount != bundle.Files.Count)
+            {
+                return false;
+            }
+
+            foreach (AppleFluidAudioBundleFilePayload file in bundle.Files)
+            {
+                string normalizedPath = file.Path.Replace('\\', '/');
+                string prefix = bundle.BundlePath.Replace('\\', '/').TrimEnd('/') + "/";
+                if (!normalizedPath.StartsWith(prefix, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(file.Sha256))
+                {
+                    return false;
+                }
+
+                string key = bundle.BundleName + "/" + normalizedPath[prefix.Length..];
+                if (!actual.TryAdd(key, file.Sha256))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return actual.Count == entry.DownloadFileHashes.Count && entry.DownloadFileHashes.All(expected =>
+            actual.TryGetValue(expected.Key.Replace('\\', '/'), out string? hash) &&
+            string.Equals(hash, expected.Value, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static string? EvaluateStageMetadata(BundledModelManifestEntry entry, RuntimeStage stage)

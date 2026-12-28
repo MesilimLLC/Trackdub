@@ -115,7 +115,7 @@ public sealed class FluidAudioPortableBenchmarkTests
             Assert.Equal(PortableBenchmarkOutcomes.Pass, report.Outcome);
             Assert.Equal("diarization", report.ModelIdentity.Stage);
             Assert.Equal(AppleWorkerConstants.FluidAudioEngineFamily, report.ModelIdentity.Family);
-            Assert.False(report.ModelIdentity.CommercialAllowed);
+            Assert.True(report.ModelIdentity.CommercialAllowed);
             Assert.Equal(RuntimeBackendIds.AppleNative, report.HardwareRuntime.BackendId);
             Assert.Equal("ane+gpu+cpu", report.HardwareRuntime.PlannedAcceleration);
             Assert.Null(report.HardwareRuntime.VerifiedAcceleration);

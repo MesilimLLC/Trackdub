@@ -98,6 +98,8 @@
         "requires_user_consent": { "type": "boolean" },
         "voice_cloning": { "type": "boolean" },
         "commercial_use_verified": { "type": "boolean" },
+        "os_managed_asset": { "type": "boolean" },
+        "commercial_license_evidence_url": { "type": "string", "format": "uri" },
         "risk_acceptance": {
           "type": "object",
           "required": [ "decision_record", "accepted_risks", "owner", "date" ],

@@ -303,6 +303,8 @@ public sealed class BundledModelManifestRegistry
             RiskAcceptance = model.RiskAcceptance,
             StrictMinVram = model.StrictMinVram,
             ExplicitSelectionOnly = model.ExplicitSelectionOnly,
+            OsManagedAsset = model.OsManagedAsset,
+            CommercialLicenseEvidenceUrl = model.CommercialLicenseEvidenceUrl,
             DownloadMirrors = model.DownloadMirrors,
             DownloadFileMirrors = model.DownloadFileMirrors,
         };
@@ -312,6 +314,8 @@ public sealed class BundledModelManifestRegistry
         existing.Task.Equals(incoming.Task, StringComparison.OrdinalIgnoreCase) &&
         existing.EngineFamily.Equals(incoming.EngineFamily, StringComparison.OrdinalIgnoreCase) &&
         existing.Lane == incoming.Lane &&
+        existing.OsManagedAsset == incoming.OsManagedAsset &&
+        string.Equals(existing.CommercialLicenseEvidenceUrl, incoming.CommercialLicenseEvidenceUrl, StringComparison.Ordinal) &&
         HasMatchingLicensing(existing, incoming) &&
         existing.VoiceCloning == incoming.VoiceCloning &&
         existing.Deprecated == incoming.Deprecated;
@@ -776,6 +780,10 @@ public sealed record BundledModelManifestEntry(
     public bool StrictMinVram { get; init; }
 
     public bool ExplicitSelectionOnly { get; init; }
+
+    public bool OsManagedAsset { get; init; }
+
+    public string? CommercialLicenseEvidenceUrl { get; init; }
 
     public IReadOnlyList<ModelDownloadMirror> DownloadMirrors { get; init; } = [];
 
