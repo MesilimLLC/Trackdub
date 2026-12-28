@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trackdub.local/schemas/bundled-models.manifest.schema.json",
-  "title": "Trackdub bundled ONNX manifest",
+  "title": "Trackdub bundled model manifest",
   "type": "object",
   "required": ["models"],
   "additionalProperties": true,

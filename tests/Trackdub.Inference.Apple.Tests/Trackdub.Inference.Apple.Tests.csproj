@@ -31,4 +31,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Trackdub.TestDoubles\FakeConsentService.cs" Link="TestDoubles\FakeConsentService.cs" />
+  </ItemGroup>
+
 </Project>

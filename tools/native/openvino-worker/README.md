@@ -2,9 +2,11 @@
 
 This optional C++ executable is the native-runtime side of the proposed
 `Trackdub.Inference.OpenVino` module. It does **not** register a backend in
-Trackdub, change the ONNX OpenVINO EP, install a native pack or make the
-candidate models visible in the shipping catalog. The managed architecture
-work uses the shared backend contributor contract from PR #906.
+Trackdub, change the ONNX OpenVINO EP or install a native pack. The ten
+license- and hash-verified candidates have experimental, explicit-selection
+entries in the bundled model manifest; they are not automatically ranked or
+evidence that a Trackdub OpenVINO stage is ready. The managed architecture work
+uses the shared backend contributor contract from PR #906.
 
 ## Build and test
 
@@ -70,8 +72,9 @@ executionVerificationLevel, language, initMs, inferenceMs, text, and segments
 (startSeconds, endSeconds, text), plus `timestampsAdjusted` when a timestamp was
 clamped or a non-finite segment was dropped. An unresolved device name is an
 empty string with `deviceNameResolved:false`, not the requested device ID.
-If inference completes with no text and no chunks, the worker returns success
-with empty `text` and `segments`.
+If inference completes with no chunks, or all chunk timestamps are unusable,
+the worker returns success with empty `segments`; all-invalid chunk timestamps
+set `timestampsAdjusted:true` while preserving the transcript text.
 Failure exits nonzero and emits diagnostics
 to stderr; no success JSON. The client must own cancellation/timeout,
 recheck all pinned files immediately before execution, and map stage regions
@@ -89,10 +92,13 @@ round-trip. `RoundTripOnly` records transfer and mirror readback without a
 persisted upstream hash. The checked-in inventory's LFS and large artifact
 hashes match the upstream metadata at their exact pinned revisions and retain
 their private mirror readback evidence. Hashes are not credentials. The
-candidate inventory is deliberately separate from
-the shipping bundled manifest. Each stage needs its corresponding production
-adapter plus artifact and runtime readiness before promotion. Do not infer
-automatic selection or hardware minimums from file size.
+candidate inventory remains separate from the bundled model manifest: it
+records transfer state and upstream LFS hash provenance, while the bundled
+manifest pins all 246 required file hashes and exact-revision URLs and records
+the reviewed commercial licenses. Manifest entries are marked experimental and
+explicit-selection-only. Each stage still needs its production adapter plus
+artifact and runtime readiness before promotion. Do not infer automatic
+selection or hardware minimums from file size.
 
 Native Whisper Base INT8, official SDK 2026.5.1, local Ryzen 5700X3D CPU:
 the normalized six-second CC0 fixture produced the exact reference transcript
@@ -199,9 +205,11 @@ mono PCM16, up to five minutes. No AUTO/HETERO device selection.
 
 The successful output includes the transcript, `words` with individual
 start/end seconds, `timingSource`, ASR and alignment durations, initialization
-duration, and requested device evidence with `deviceNameResolved`. Empty,
-non-finite, out-of-bounds or
-non-monotonic timings fail with nonzero exit instead of estimating timing.
+duration, and requested device evidence with `deviceNameResolved`, plus a
+`timestampsAdjusted` flag. Empty, non-finite, negatively ordered or
+non-monotonic timings fail with nonzero exit instead of estimating timing; a
+word end past the audio duration is clamped to it and flagged through
+`timestampsAdjusted`.
 `initMs` is the sum of ASR pipeline and aligner construction only; it excludes
 inference. Only one model is resident at a time (the ASR pipeline is released
 before the aligner loads). The worker also checks that the returned word text

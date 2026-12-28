@@ -24,10 +24,11 @@ using trackdub::openvino_worker::coverage_normalize;
 using trackdub::openvino_worker::direct_device;
 using trackdub::openvino_worker::json_number;
 using trackdub::openvino_worker::json_string;
-using trackdub::openvino_worker::normalize_timestamp;
+using trackdub::openvino_worker::normalize_segments;
+using trackdub::openvino_worker::TimestampedSegment;
 using trackdub::openvino_worker::read_pcm;
 using trackdub::openvino_worker::utf8_sequence_length;
-using trackdub::openvino_worker::word_span_valid;
+using trackdub::openvino_worker::word_span;
 
 static void require_utf8(const std::string& value, const char* error) {
     for (std::size_t i = 0; i < value.size();) {
@@ -97,20 +98,21 @@ static int emit_aligned_words(ov::Core& core, const std::string& device, const s
         << ",\"alignmentMs\":" << json_number(align_ms)
         << ",\"text\":" << json_string(text) << ",\"words\":[";
     bool first = true;
+    bool timestamps_adjusted = false;
     double previous_end = 0;
     for (const auto& word : words) {
-        const double start = word.start_ts;
-        const double end = word.end_ts;
-        // Do not invent, clamp or infer missing timestamps from transcript length.
-        if (!word_span_valid(start, end, previous_end, duration, word.text))
-            throw std::runtime_error("Forced aligner returned invalid or non-monotonic word timestamps");
+        // Invalid spans fail; an end past the audio duration is clamped to it
+        // and flagged. Missing timestamps are never invented.
+        const auto span = word_span(word.start_ts, word.end_ts, previous_end, duration, word.text);
+        if (!span) throw std::runtime_error("Forced aligner returned invalid or non-monotonic word timestamps");
+        timestamps_adjusted = timestamps_adjusted || span->adjusted;
         if (!first) out << ',';
         first = false;
-        out << "{\"startSeconds\":" << json_number(start) << ",\"endSeconds\":" << json_number(end)
+        out << "{\"startSeconds\":" << json_number(span->start) << ",\"endSeconds\":" << json_number(span->end)
             << ",\"text\":" << json_string(word.text) << '}';
-        previous_end = end;
+        previous_end = span->end;
     }
-    std::cout << out.str() << "]}\n";
+    std::cout << out.str() << "],\"timestampsAdjusted\":" << (timestamps_adjusted ? "true" : "false") << "}\n";
     return 0;
 }
 
@@ -251,22 +253,20 @@ static int run(const std::vector<fs::path>& args) {
         << ",\"text\":" << json_string(text) << ",\"segments\":[";
     bool first = true;
     const std::size_t chunk_count = result.chunks ? result.chunks->size() : 0;
-    bool timestamps_adjusted = false;
+    std::vector<TimestampedSegment> raw_segments;
+    raw_segments.reserve(chunk_count);
     for (std::size_t i = 0; i < chunk_count; ++i) {
         const auto& chunk = (*result.chunks)[i];
-        const auto timestamp = normalize_timestamp(chunk.start_ts, chunk.end_ts, duration);
-        if (!timestamp) {
-            timestamps_adjusted = true;
-            continue;
-        }
-        timestamps_adjusted = timestamps_adjusted || timestamp->adjusted;
+        raw_segments.push_back({chunk.start_ts, chunk.end_ts, chunk.text});
+    }
+    const auto segments = normalize_segments(raw_segments, duration);
+    for (const auto& segment : segments.segments) {
         if (!first) out << ',';
         first = false;
-        out << "{\"startSeconds\":" << json_number(timestamp->start_seconds) << ",\"endSeconds\":"
-            << json_number(timestamp->end_seconds) << ",\"text\":" << json_string(chunk.text) << '}';
+        out << "{\"startSeconds\":" << json_number(segment.start_seconds) << ",\"endSeconds\":"
+            << json_number(segment.end_seconds) << ",\"text\":" << json_string(segment.text) << '}';
     }
-    if (first && chunk_count != 0) throw std::runtime_error("No usable timestamped segments");
-    std::cout << out.str() << "],\"timestampsAdjusted\":" << (timestamps_adjusted ? "true" : "false") << "}\n";
+    std::cout << out.str() << "],\"timestampsAdjusted\":" << (segments.adjusted ? "true" : "false") << "}\n";
     return 0;
 }
 #ifdef _WIN32
