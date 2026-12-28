@@ -34,6 +34,7 @@ public sealed partial class CatalogTranslationModelProvisioner
             entry.Task == "translation" &&
             entry.CommercialAllowed &&
             entry.CommercialUseVerified &&
+            !entry.ExplicitSelectionOnly &&
             string.Equals(entry.EngineFamily, "opus-mt", StringComparison.OrdinalIgnoreCase) &&
             entry.LanguageCoverage.LanguagePairs.Any(pair =>
                 pair.SourceLanguage.Equals(sourceLanguage, StringComparison.OrdinalIgnoreCase) &&

@@ -31,8 +31,8 @@ internal sealed record VulkanDevice(
 /// <summary>A GPU as audio.cpp numbers it: <see cref="Index"/> is what its session config expects.</summary>
 internal sealed record VulkanDeviceChoice(int Index, string? ExpectedName);
 
-/// <summary>The GPU a plan names, and the GPUs the current run must not use.</summary>
-internal sealed record VulkanDeviceRouting(DeviceEntry? Planned, IReadOnlyList<DeviceEntry> Excluded)
+/// <summary>The GPU a plan names, the GPUs the current run must not use, and whether the model has a strict VRAM admission requirement.</summary>
+internal sealed record VulkanDeviceRouting(DeviceEntry? Planned, IReadOnlyList<DeviceEntry> Excluded, bool StrictAdmission = false)
 {
     public static VulkanDeviceRouting Automatic { get; } = new(null, []);
 }
@@ -116,14 +116,44 @@ internal static class VulkanDevices
             return null;
         }
 
-        if (int.TryParse(deviceOverride, NumberStyles.None, CultureInfo.InvariantCulture, out int index) && usable.Contains(index))
+        // For strict VRAM admission models, fail closed when the planned GPU is missing
+        // from the runtime device list. Honoring an override or falling back to any usable
+        // GPU would bypass the strict VRAM floor.
+        if (routing.StrictAdmission && routing.Planned is null)
         {
-            // The variable is also the way out when this numbering is wrong, so the name is held against it only when a
-            // wrong number could mean an excluded GPU.
-            return new VulkanDeviceChoice(index, routing.Excluded.Count > 0 ? numbered[index].Name : null);
+            return null;
         }
 
-        int chosen = usable
+        if (int.TryParse(deviceOverride, NumberStyles.None, CultureInfo.InvariantCulture, out int index) && usable.Contains(index))
+        {
+            // For strict VRAM admission models, an override that selects a different GPU than the
+            // planned one would bypass the memory floor. Only honor the override when it matches
+            // the planned GPU; unknown identity is treated as a mismatch for strict models.
+            // For non-strict (legacy) models, preserve the manual override behavior.
+            if (routing.StrictAdmission && routing.Planned is { } planned && IsSameGpu(numbered[index], planned) is not true)
+            {
+                // Fall through to planned-GPU selection below.
+            }
+            else
+            {
+                // The variable is also the way out when this numbering is wrong, so the name is held against it only when a
+                // wrong number could mean an excluded GPU.
+                return new VulkanDeviceChoice(index, routing.Excluded.Count > 0 ? numbered[index].Name : null);
+            }
+        }
+
+        // For strict VRAM admission models, the fallback selection must also be constrained
+        // to devices that match the planned GPU. Otherwise a rejected override could still
+        // fall through to a different (potentially undersized) GPU.
+        int[] candidates = routing.StrictAdmission && routing.Planned is { } strictPlanned
+            ? [.. usable.Where(i => IsSameGpu(numbered[i], strictPlanned) is true)]
+            : usable;
+        if (candidates.Length == 0)
+        {
+            return null;
+        }
+
+        int chosen = candidates
             .OrderByDescending(i => numbered[i].Type is VulkanDeviceType.DiscreteGpu)
             .ThenByDescending(i => routing.Planned is { } planned && IsSameGpu(numbered[i], planned) is true)
             .First();

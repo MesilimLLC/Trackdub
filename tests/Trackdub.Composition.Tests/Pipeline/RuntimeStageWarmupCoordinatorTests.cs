@@ -112,6 +112,47 @@ public class RuntimeStageWarmupCoordinatorTests
     }
 
     [Fact]
+    public async Task WarmAsync_SoftCoreMlFailure_VerifiesSameModelOnCpu()
+    {
+        var planned = new List<StageRuntimePlanningRequest>();
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = request =>
+            {
+                planned.Add(request);
+                return RunnablePlan(request) with
+                {
+                    ExecutionProvider = request.PreferredExecutionProvider,
+                };
+            },
+        };
+        var smoked = new List<ExecutionProviderKind>();
+        var smoke = new FakeExecutionProviderSmokeTester(request =>
+        {
+            smoked.Add(request.ExecutionProvider);
+            return new ExecutionProviderSmokeTestResult(
+                request.ExecutionProvider == ExecutionProviderKind.Cpu);
+        });
+        var coordinator = new RuntimeStageWarmupCoordinator(planner, smoke);
+
+        StageWarmupResult result = await coordinator.WarmAsync(
+            new StageWarmupRequest(RuntimeStage.Diarization, Selections(
+                new Dictionary<string, ExecutionProviderKind>
+                {
+                    ["Diarization"] = ExecutionProviderKind.CoreMl,
+                })),
+            CancellationToken.None);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal([ExecutionProviderKind.CoreMl, ExecutionProviderKind.Cpu], smoked);
+        Assert.Equal("model-x", planned[1].PreferredModelAlias);
+        Assert.True(planned[1].RequirePreferredModelAlias);
+        Assert.Equal(
+            new StageModelResidency("family-x", "model-x", "fp16", ExecutionProviderKind.Cpu),
+            result.ModelResidency);
+    }
+
+    [Fact]
     public async Task ResolveModelResidencyAsync_ReturnsRunnableIdentityWithoutRunningSmoke()
     {
         StageRuntimePlanningRequest? capturedPlan = null;

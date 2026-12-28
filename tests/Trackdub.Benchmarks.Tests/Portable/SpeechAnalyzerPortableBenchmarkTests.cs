@@ -103,6 +103,49 @@ public sealed class SpeechAnalyzerPortableBenchmarkTests
         }
     }
 
+    [Fact]
+    public async Task PortableAsrBenchmarkRunner_AppleNativeBackend_FailsEmptyTranscriptWithoutWavMetadata()
+    {
+        string tempDir = Path.Join(Path.GetTempPath(), $"trackdub-apple-bench-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string wavPath = Path.Join(tempDir, "invalid.wav");
+            await File.WriteAllBytesAsync(wavPath, [0x52, 0x49, 0x46, 0x46], TestContext.Current.CancellationToken);
+            var runner = new PortableAsrBenchmarkRunner(
+                new WorkingSetPeakMonitorFactory(),
+                hostFactory: null,
+                appleWorkerClient: new FakeBenchmarkAppleWorker(returnEmptyTranscript: true));
+
+            var options = new PortableAsrBenchmarkOptions
+            {
+                FixturePath = wavPath,
+                OutputPath = Path.Join(tempDir, "out"),
+                ModelAlias = AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+                BackendId = RuntimeBackendIds.AppleNative,
+                RequestedAcceleration = "automatic",
+                Profile = "quick",
+                WarmRuns = 0,
+                Acquire = false,
+                SourceLanguage = "en",
+            };
+
+            (PortableBenchmarkReport report, _, int exitCode) =
+                await runner.RunAsync(options, TextWriter.Null, TestContext.Current.CancellationToken);
+
+            Assert.Equal(1, exitCode);
+            Assert.Equal(PortableBenchmarkOutcomes.Failed, report.Outcome);
+            Assert.Contains("empty transcript", report.FailureReason, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private static byte[] CreateMinimal16kMonoWavBytes()
     {
         // Minimal valid 44-byte WAV header + 0.1s of 16kHz 16-bit mono silence (3200 bytes).
@@ -126,7 +169,7 @@ public sealed class SpeechAnalyzerPortableBenchmarkTests
         return bytes;
     }
 
-    private sealed class FakeBenchmarkAppleWorker : IAppleWorkerClient
+    private sealed class FakeBenchmarkAppleWorker(bool returnEmptyTranscript = false) : IAppleWorkerClient
     {
         public bool IsWorkerAvailable => true;
 
@@ -206,9 +249,11 @@ public sealed class SpeechAnalyzerPortableBenchmarkTests
                     AnalyzeSequenceMs: 5.0,
                     FinalizeMs: 120.0,
                     TotalInferenceMs: 125.0,
-                    FinalSegments: [new AppleTranscriptSegmentPayload(0.0, 0.1, "The train leaves at noon.", IsFinal: true, AlternativeCount: 1)],
+                    FinalSegments: returnEmptyTranscript
+                        ? []
+                        : [new AppleTranscriptSegmentPayload(0.0, 0.1, "The train leaves at noon.", IsFinal: true, AlternativeCount: 1)],
                     VolatileSegments: [],
-                    FullText: "The train leaves at noon.",
+                    FullText: returnEmptyTranscript ? string.Empty : "The train leaves at noon.",
                     Cancelled: false),
                 Memory: CreateMemory(),
                 Acceleration: CreateAccel()));

@@ -97,6 +97,11 @@ public static class ModelManifestLoader
         string? displayName = ReadOptionalNullableString(element, "display_name", path, sourceName);
         string? providerId = ReadOptionalNullableString(element, "provider_id", path, sourceName);
         string? expectedRuntime = ReadOptionalNullableString(element, "expected_runtime", path, sourceName);
+        bool strictMinVram = ReadOptionalNullableBoolean(element, "strict_min_vram", path, sourceName) ?? false;
+        if (strictMinVram && minVramMb <= 0)
+        {
+            throw new ModelManifestValidationException($"Manifest '{sourceName}' entry '{path}' requires positive min_vram_mb with strict_min_vram.");
+        }
         bool? deprecated = ReadOptionalNullableBoolean(element, "deprecated", path, sourceName);
         string? deprecatedReason = ReadOptionalNullableString(element, "deprecated_reason", path, sourceName);
         IReadOnlyList<string> aliases = ReadAliases(element, path, sourceName);
@@ -187,6 +192,8 @@ public static class ModelManifestLoader
             deprecated,
             deprecatedReason)
         {
+            StrictMinVram = strictMinVram,
+            ExplicitSelectionOnly = ReadOptionalNullableBoolean(element, "explicit_selection_only", path, sourceName) ?? false,
             DownloadMirrors = downloadMirrors,
             DownloadFileMirrors = downloadFileMirrors,
             ComponentPackage = componentPackage,
