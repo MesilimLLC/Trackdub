@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 import subprocess
 import shutil
+import sys
 import tempfile
 import time
 
@@ -20,8 +21,13 @@ PARALLEL = {
 }
 SMOKE = {
     "windows_arm64": [
-        ("Trackdub.Inference.Tests", "*WindowsMlProviderRegistrationPolicyTests"),
-        ("Trackdub.Inference.Tests", "*WindowsDeviceBindingIdentityTests"),
+        # These assemblies actually build the Windows TFM in the solution.
+        # Inference.Tests currently inherits a single portable TargetFramework,
+        # despite declaring TargetFrameworks, so its Windows-only classes have
+        # no executable after a normal solution build.
+        ("Trackdub.Inference.Onnx.Tests", "*WindowsMlEnsureReadyProgressTests"),
+        ("Trackdub.Composition.Tests", "*WindowsProcessGpuMemoryReaderTests"),
+        ("Trackdub.Inference.Tests", "*DeviceEnumeratorPropertyTests"),
     ],
     "linux_arm64": [
         ("Trackdub.Inference.Tests", "*LinuxDeviceEnumeratorTests"),
@@ -119,7 +125,17 @@ def execute(arguments: list[str], windows: bool) -> None:
         print(f"Elapsed: {time.monotonic() - started:.1f}s\n::endgroup::", flush=True)
 
 
+def configure_console() -> None:
+    # Hosted Windows Python defaults to cp1252 when stdout is redirected by
+    # GitHub Actions. MTP emits UTF-8 (e.g. arrows in provider diagnostics):
+    # preserve that text without crashing after the tests have started.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def main() -> None:
+    configure_console()
     parser = argparse.ArgumentParser()
     parser.add_argument("--tier", choices=("full", "smoke"), required=True)
     parser.add_argument("--platform", choices=("windows", "windows_arm64", "linux", "linux_arm64", "macos"), required=True)
@@ -131,10 +147,13 @@ def main() -> None:
         if args.platform not in SMOKE:
             parser.error(f"Smoke tier is not defined for {args.platform}; use full")
         for project, pattern in COMMON_SMOKE + SMOKE[args.platform]:
-            # Windows-only device binding/provider classes are not compiled
-            # into the portable TFM, so select the Windows TFM for these.
-            flags = (["-f", "net11.0-windows10.0.19041.0"]
-                     if pattern.startswith("*Windows") else [])
+            # Windows-only classes and admission registration must exercise the
+            # Windows host. Other common tests run once in the portable TFM.
+            native_windows = windows and (
+                pattern.startswith("*Windows") or pattern == "*ResourceTelemetryRegistrationTests"
+            )
+            framework = "net11.0-windows10.0.19041.0" if native_windows else "net11.0"
+            flags = ["-f", framework]
             execute(common + ["--project", f"tests/{project}/{project}.csproj",
                               "--max-parallel-test-modules", "1", *flags,
                               "--filter-class", pattern, "--minimum-expected-tests", "1"], windows)

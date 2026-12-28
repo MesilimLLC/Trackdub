@@ -14,7 +14,7 @@ run their full intended suites on code PRs.
   macOS lanes. Pure portable domain/contract/analysis changes run native smoke
   checks for device/provider detection, model manifests, and telemetry; macOS
   also exercises the Apple adapter. Every selected lane compiles the solution
-  using the locked dependency graph.
+  using the locked dependency graph. Windows smoke runs common checks once in the portable TFM and selects Windows-only WinML and GPU telemetry checks from the ONNX and Composition assemblies that actually build a Windows target.
 - Apple-only implementations run the full macOS suite; Windows/Linux-only
   provider code runs the matching ARM64 suite. OpenVINO runs Windows/Linux
   ARM64 full and macOS smoke. Shared inference, runtime, composition, SDK, media,
@@ -31,7 +31,7 @@ afterward. Full main/nightly/release tests remain solution-wide serial.
 MSBuild restore and non-Windows builds use two nodes as an initial trial. Windows builds remain serial after CI exposed a real multi-TFM intermediate-output lock (CS2012); no
 parallel timing/model/worker/resource-sensitive test modules are enabled.
 Windows retains the narrow discovery-handshake retry, not a retry of a normal
-failed assertion.
+failed assertion. The test driver streams UTF-8 logs even on redirected Windows consoles.
 
 For routine non-native Windows x64 PRs only, the five explicitly listed
 platform-neutral test sources in SDK, Composition and Benchmarks are compiled
