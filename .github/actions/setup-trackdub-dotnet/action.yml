@@ -1,0 +1,39 @@
+name: Set up Trackdub .NET SDK
+description: Reuse the pinned SDK when available and cache locked NuGet dependencies
+runs:
+  using: composite
+  steps:
+    - name: Check installed SDK against global.json
+      id: sdk
+      shell: bash
+      run: |
+        if command -v dotnet >/dev/null && dotnet --version >/dev/null 2>&1; then
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "installed=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Install pinned SDK
+      if: steps.sdk.outputs.installed != 'true'
+      uses: actions/setup-dotnet@v6
+      env:
+        DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
+      with:
+        global-json-file: global.json
+
+    - name: Resolve NuGet cache location
+      id: nuget
+      shell: bash
+      env:
+        DOTNET_CLI_UI_LANGUAGE: en
+      run: |
+        set -euo pipefail
+        package_dir="$(dotnet nuget locals global-packages --list | sed -n 's/^global-packages: //p' | tr -d '\r')"
+        test -n "$package_dir"
+        printf 'path=%s\n' "$package_dir" >> "$GITHUB_OUTPUT"
+
+    - name: Restore NuGet cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.nuget.outputs.path }}
+        key: trackdub-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/packages.lock.json', 'NuGet.config', 'Directory.Packages.props', 'global.json') }}

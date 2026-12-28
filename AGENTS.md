@@ -62,12 +62,12 @@ dotnet run --project src/Trackdub.Cli --framework net11.0 -- --help   # Windows 
 
 `dotnet test` runs on Microsoft.Testing.Platform (opted in via `global.json`), so MSBuild's
 `-m:1` is rejected there — keep it on `restore` and `build` only. Use
-`--max-parallel-test-modules 1` for solution-wide runs (as CI does) and for multi-targeted test
+`--max-parallel-test-modules 1` for local solution-wide runs, full release qualification, and multi-targeted test
 projects, where each TFM is a separate test module that would otherwise run in parallel. Filter
 with xUnit v3's `--filter-class` / `--filter-method` / `--filter-namespace`. VSTest's
 `--filter "FullyQualifiedName~..."` also works, but cannot be combined with those.
 Force in-process serial execution with
-`-- --parallel none`.
+`-- --parallel none`. PR CI can run explicitly reviewed CPU-only modules in parallel; keep resource-sensitive modules serial. See `docs/development/ci-validation-tiers.md`.
 
 ## packages.lock.json conflicts
 Don't hand-resolve merge conflicts in `packages.lock.json`. Take either side (`git checkout --ours -- <path-to-packages.lock.json>` or `git checkout --theirs -- <path-to-packages.lock.json>`), then regenerate:
