@@ -3,7 +3,7 @@
   "scope": "Native C++ worker CPU feasibility only (one invocation per case); not Trackdub managed routing, accelerator qualification, or timestamp boundary accuracy.",
   "alignerSource": "Qwen/Qwen3-ForcedAligner-0.6B",
   "alignerRevision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
-  "alignerProvenanceSha256": "fbf0c2f5206532ea5b56e41f33560103277828a882be7e3fae9b2715bc8d2cdb",
+  "alignerProvenanceSha256": "f9790ff5595553a7117bbfb884beceed3d7d4743149cf7492b89529f53698e15",
   "mirror": {
     "status": "PrivateAzureSha256ReadbackVerified",
     "verifiedObjects": 24,
