@@ -69,6 +69,8 @@ public sealed class NvidiaAfxRuntimeDownloaderTests
                 {
                     Assert.False(store.IsInstalled(NvidiaAfxRuntimeDownloader.ComponentId));
                 }
+                // A checksum mismatch or size overrun discards the resume cache.
+                Assert.False(Directory.Exists(Path.Join(store.RootDirectory, ResumablePartTransfer.DownloadsDirectoryName)));
 
                 Assert.Empty(Directory.EnumerateFiles(store.GetComponentDirectory(NvidiaAfxRuntimeDownloader.ComponentId)));
             });

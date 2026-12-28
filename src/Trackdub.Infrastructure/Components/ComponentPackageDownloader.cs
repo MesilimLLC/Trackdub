@@ -62,7 +62,6 @@ public sealed class ComponentPackageDownloader(
             {
                 string archivePath = Path.Join(tempDirectory, $"{package.PackageId}{(package.IsTarGzip ? ".tar.gz" : ".zip")}");
                 await DownloadArchiveAsync(spec, package, archivePath, completedBytes, totalBytes, progress, cancellationToken).ConfigureAwait(false);
-                await VerifyArchiveAsync(package, archivePath, cancellationToken).ConfigureAwait(false);
                 await ExtractAsync(package, archivePath, staging, cancellationToken).ConfigureAwait(false);
                 File.Delete(archivePath);
                 completedBytes += package.SizeBytes;
@@ -164,15 +163,17 @@ public sealed class ComponentPackageDownloader(
                         progress?.Report((double)(completedBytes + written) / totalBytes * 0.9d);
                     }
                 },
-                cancellationToken).ConfigureAwait(false);
+                cancellationToken,
+                (path, token) => VerifyArchiveAsync(package, path, token)).ConfigureAwait(false);
         }
         catch (InvalidOperationException)
         {
+            // Size overrun or size/checksum mismatch: the cached bytes are bad, discard them.
             ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
             throw;
         }
 
-        // The archive now lives at destinationPath; whatever the checksum says, the cache is spent.
+        // Verified and moved to destinationPath: the cache is spent.
         ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
     }
 

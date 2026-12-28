@@ -148,6 +148,59 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         Assert.Contains("not yet published", ex.Message, StringComparison.Ordinal);
         Assert.Empty(handler.Requested);
     }
+    [Fact]
+    public async Task CorruptCachedArchive_IsDiscardedAndRefetchedOnRetry()
+    {
+        byte[] libs = Zip(("a.txt", "x"));
+        var handler = new MapHandler(new() { ["https://cdn.test/libs.zip"] = libs });
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(handler);
+        ComponentPackageFile pkg = Pkg("libs", "libs", libs, 1);
+        SeedCache(store, pkg, corrupted: true);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => dl.DownloadAndInstallAsync(Spec("a.txt"), [pkg], null, CancellationToken.None));
+        Assert.Empty(handler.Requested);
+        AssertNothingLeft(store);
+        string path = await dl.DownloadAndInstallAsync(Spec("a.txt"), [pkg], null, CancellationToken.None);
+        Assert.Equal("x", await File.ReadAllTextAsync(Path.Join(path, "a.txt")));
+        Assert.Equal(["https://cdn.test/libs.zip"], handler.Requested);
+    }
+    [Fact]
+    public async Task InterruptedDownload_KeepsCompletedPartsAndResumes()
+    {
+        byte[] models = Zip(("models/m.bin", "model"));
+        int split = models.Length / 2;
+        var handler = new MapHandler(new()
+        {
+            ["https://cdn.test/models.zip.part001"] = models[..split],
+            ["https://cdn.test/models.zip.part002"] = models[split..],
+        });
+        handler.FailOnce.Add("https://cdn.test/models.zip.part002");
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(handler);
+        ComponentPackageFile pkg = Pkg("models", "models", models, 2);
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => dl.DownloadAndInstallAsync(Spec("models/m.bin"), [pkg], null, CancellationToken.None));
+        string cache = ResumablePartTransfer.GetCacheDirectory(store.RootDirectory, ToRequest(pkg));
+        Assert.True(File.Exists(Path.Join(cache, "part001.done")));
+        Assert.False(store.IsInstalled(Id));
+        string path = await dl.DownloadAndInstallAsync(Spec("models/m.bin"), [pkg], null, CancellationToken.None);
+        Assert.Equal("model", await File.ReadAllTextAsync(Path.Join(path, "models", "m.bin")));
+        Assert.Equal(
+            ["https://cdn.test/models.zip.part001", "https://cdn.test/models.zip.part002", "https://cdn.test/models.zip.part002"],
+            handler.Requested);
+        Assert.False(Directory.Exists(cache));
+    }
+    private static PartTransferRequest ToRequest(ComponentPackageFile pkg) =>
+        new(Id, pkg.PackageId, pkg.DownloadUrl, pkg.RuntimeVersion, pkg.PartCount, pkg.SizeBytes, pkg.Sha256);
+    /// <summary>A finished single-part cache whose archive has the right length but a flipped byte.</summary>
+    private static void SeedCache(ComponentStore store, ComponentPackageFile pkg, bool corrupted)
+    {
+        string cache = ResumablePartTransfer.GetCacheDirectory(store.RootDirectory, ToRequest(pkg));
+        Directory.CreateDirectory(cache);
+        byte[] bytes = new byte[pkg.SizeBytes];
+        bytes[0] = corrupted ? (byte)1 : (byte)0;
+        File.WriteAllBytes(Path.Join(cache, ResumablePartTransfer.ArchiveFileName), bytes);
+        File.WriteAllText(Path.Join(cache, "part001.done"), pkg.SizeBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
     private void AssertNothingLeft(ComponentStore store)
     {
         Assert.False(store.IsInstalled(Id));
@@ -208,10 +261,15 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
     private sealed class MapHandler(Dictionary<string, byte[]> map) : HttpMessageHandler
     {
         public List<string> Requested { get; } = [];
+        public HashSet<string> FailOnce { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string url = request.RequestUri!.AbsoluteUri;
             Requested.Add(url);
+            if (FailOnce.Remove(url))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
             return Task.FromResult(map.TryGetValue(url, out byte[]? c)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(c) }
                 : new HttpResponseMessage(HttpStatusCode.NotFound));

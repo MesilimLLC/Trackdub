@@ -24,8 +24,10 @@ public sealed record PartTransferRequest(
 /// Cache layout: <c>&lt;componentsRoot&gt;/.downloads/&lt;componentId&gt;/&lt;packageId&gt;-&lt;sha256[0..12]&gt;/</c>
 /// holds <c>archive.partial</c> (the parts appended in order) and one <c>partNNN.done</c> marker per
 /// finished part (its byte length). A new pinned SHA-256 gives a new directory, so stale bytes are
-/// never reused. The caller verifies size and SHA-256 after <see cref="DownloadAsync"/> and deletes
-/// the cache through <see cref="DeleteCache"/> whether that check passes or fails.
+/// never reused. <see cref="DownloadAsync"/> runs the caller's verification on the assembled archive
+/// before moving it out. The caller deletes the cache through <see cref="DeleteCache"/> once
+/// verification succeeds, or when it fails with a size overrun or checksum mismatch; any other failure
+/// keeps the cache so the next attempt resumes.
 /// </remarks>
 public sealed class ResumablePartTransfer(
     HttpClient httpClient,
@@ -73,7 +75,8 @@ public sealed class ResumablePartTransfer(
         string cacheDirectory,
         string destinationPath,
         Action<long>? onBytes,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<string, CancellationToken, Task>? verifyArchiveAsync = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheDirectory);
@@ -193,6 +196,12 @@ public sealed class ResumablePartTransfer(
             }
         }
 
+        if (verifyArchiveAsync is not null)
+        {
+            // Verified while the archive is still in the cache, so a failure other than a terminal
+            // mismatch leaves the resume state intact.
+            await verifyArchiveAsync(archivePath, cancellationToken).ConfigureAwait(false);
+        }
         string? destinationDirectory = Path.GetDirectoryName(destinationPath);
         if (!string.IsNullOrEmpty(destinationDirectory))
         {
