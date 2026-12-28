@@ -148,6 +148,16 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
         return null;
     }
 
+    /// <summary>
+    /// Returns live available host memory in bytes, or null when unavailable.
+    /// Used for admission checks that must not rely on last-GC snapshots.
+    /// </summary>
+    public static long? ReadAvailableMemoryBytes()
+    {
+        long? availableMb = ReadAvailableRamMb();
+        return availableMb.HasValue ? availableMb.Value * BytesPerMegabyte : null;
+    }
+
     internal static long? ParseLinuxAvailableRamMb(IEnumerable<string> memoryInfoLines)
     {
         ArgumentNullException.ThrowIfNull(memoryInfoLines);

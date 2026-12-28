@@ -7,7 +7,7 @@ public sealed class OpenVinoRuntimePlanContributor(
     IOpenVinoWorker worker,
     string modelCache,
     string? device,
-    Func<long>? availableMemoryBytes = null) : IRuntimeBackendPlanContributor
+    Func<long?>? availableMemoryBytes = null) : IRuntimeBackendPlanContributor
 {
     public const string Id = "openvino-native";
     public const string WhisperFamily = "openvino-whisper";

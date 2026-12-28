@@ -216,7 +216,8 @@ public static partial class CompositionRoot
         services.TryAddSingleton(sp => new OpenVinoRuntimePlanContributor(
             sp.GetRequiredService<IOpenVinoWorker>(),
             sp.GetRequiredService<TrackdubStoragePaths>().ModelCacheDirectory,
-            Environment.GetEnvironmentVariable("TRACKDUB_OPENVINO_DEVICE")));
+            Environment.GetEnvironmentVariable("TRACKDUB_OPENVINO_DEVICE"),
+            HardwareTelemetrySampler.ReadAvailableMemoryBytes));
         services.AddSingleton<IRuntimeBackendPlanContributor>(sp => sp.GetRequiredService<OpenVinoRuntimePlanContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor, OpenVinoEngineFamilyPolicyContributor>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeModelArtifactContributor, OpenVinoModelArtifactContributor>());
