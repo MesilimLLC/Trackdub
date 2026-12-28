@@ -69,7 +69,13 @@ public sealed partial class CatalogTranslationModelProvisioner
             bool automaticMode = string.IsNullOrWhiteSpace(variantSelection.VariantAlias) &&
                                 string.IsNullOrWhiteSpace(variantSelection.ExecutionProvider);
 
-            if (automaticMode)
+            // Determine required providers. In automatic mode, or when the explicit provider
+            // preference is not supported by any variant (ResolveRequiredProvider returns null),
+            // discover available providers and use the eligible variants' providers.
+            string? resolvedProvider = automaticMode ? null : ResolveRequiredProvider(selection.Entry, variantSelection);
+            bool needsProviderDiscovery = automaticMode || resolvedProvider is null;
+
+            if (needsProviderDiscovery)
             {
                 // Discover available providers and find eligible variants.
                 HashSet<string>? available = await DiscoverAvailableProvidersAsync(cancellationToken).ConfigureAwait(false);
@@ -98,11 +104,7 @@ public sealed partial class CatalogTranslationModelProvisioner
             }
             else
             {
-                string? requiredProvider = ResolveRequiredProvider(selection.Entry, variantSelection);
-                if (requiredProvider is not null)
-                {
-                    requiredProviders = new HashSet<string>([requiredProvider], StringComparer.OrdinalIgnoreCase);
-                }
+                requiredProviders = new HashSet<string>([resolvedProvider!], StringComparer.OrdinalIgnoreCase);
             }
 
             bool hasQualifyingGpu = eligibleDevices.Any(device =>
