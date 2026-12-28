@@ -269,13 +269,29 @@ public sealed record PortablePerformanceEvidence
     public required PortableLatencySummary Summary { get; init; }
 }
 
-/// <summary>ASR quality metrics. Reference-derived values remain <c>null</c> without a reference transcript.</summary>
+/// <summary>Stage quality metrics. Reference-derived values remain <c>null</c> without a gold reference.</summary>
 public sealed record PortableQualityEvidence
 {
+    public string? QualityCorpusVersion { get; init; }
     public string? EvalSetId { get; init; }
+    public string? EvalSetSha256 { get; init; }
+    public string? RubricSha256 { get; init; }
     public string? ReferenceSha256 { get; init; }
+    public string? AnnotationRevision { get; init; }
+    public string? AnnotationSha256 { get; init; }
+    public string? AnnotationStatus { get; init; }
+    public string? NormalizerVersion { get; init; }
+    public string? BaselineId { get; init; }
+    public string? QualityStatus { get; init; }
     public double? WordErrorRate { get; init; }
     public double? CharacterErrorRate { get; init; }
+    public int? WordSubstitutions { get; init; }
+    public int? WordDeletions { get; init; }
+    public int? WordInsertions { get; init; }
+    public int? ReferenceWordCount { get; init; }
+    public int? SilenceHallucinationWordCount { get; init; }
+    public double? TimestampMedianErrorMs { get; init; }
+    public double? TimestampCoverage { get; init; }
     public double? ChrF { get; init; }
     public int? SegmentCount { get; init; }
     public bool? HasTimestamps { get; init; }
@@ -283,6 +299,7 @@ public sealed record PortableQualityEvidence
     public double? DiarizationErrorRate { get; init; }
     public int? SpeakerCount { get; init; }
     public string? QualityEvidenceScope { get; init; }
+    public IReadOnlyList<string>? CriticalErrors { get; init; }
 }
 
 /// <summary>Output of the <c>probe</c> discovery command.</summary>
@@ -345,6 +362,10 @@ public sealed record CatalogMatrixRow
     public string? FixtureSha256 { get; init; }
     public string? WorkloadSha256 { get; init; }
     public required string QualificationStatus { get; init; }
+    public string? QualityStatus { get; init; }
+    public string? EvalSetSha256 { get; init; }
+    public string? RubricSha256 { get; init; }
+    public string? BaselineId { get; init; }
     public string? Outcome { get; init; }
     public string? Mode { get; init; }
     public int WarmSampleCount { get; init; }

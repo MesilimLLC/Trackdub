@@ -1,0 +1,663 @@
+using System.Text.Json;
+using Trackdub.Benchmarks.Metrics;
+using Trackdub.Benchmarks.Portable;
+using Trackdub.Benchmarks.Portable.Quality;
+using Trackdub.Inference.Runtime.ModelManifest;
+using Xunit;
+
+namespace Trackdub.Benchmarks.Tests.Portable;
+
+public sealed class QualityCorpusTests
+{
+    private const string FakeShaA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    private const string FakeShaB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    private const string FakeShaC = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+    private const string FakeShaD = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
+
+    private static QualityRubric CreateCalibratedRubric() => QualityRubric.CreateDefaultPilot() with
+    {
+        CalibratedOnDev = true,
+    };
+
+    private static (QualityEvalSetManifest EvalSet, string EvalSha, QualityEvalSetEntry Entry, QualityRubric Rubric, string RubricSha) CreateFixtureHarness(
+        string fixtureId = "fx-001",
+        string sourceGroupId = "grp-001",
+        string annotationStatus = QualityAnnotationStatuses.Gold,
+        bool isProvisionalPilot = false,
+        bool calibratedOnDev = true)
+    {
+        var entry = new QualityEvalSetEntry
+        {
+            FixtureId = fixtureId,
+            SourceGroupId = sourceGroupId,
+            OriginalSha256 = FakeShaA,
+            StageInputSha256 = FakeShaB,
+            DurationMs = 10_000,
+            Language = "en",
+            Split = QualityCorpusSplits.Dev,
+            ApplicableStages = ["asr", "vad", "diarization", "forced-alignment", "translation"],
+            AnnotationRevision = "rev1",
+            AnnotationSha256 = FakeShaC,
+            AnnotationStatus = annotationStatus,
+        };
+        var evalSet = new QualityEvalSetManifest
+        {
+            EvalSetId = "quality-v1-test",
+            SourceManifestSha256 = FakeShaD,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            IsProvisionalPilot = isProvisionalPilot,
+            Entries = [entry],
+        };
+        QualityRubric rubric = QualityRubric.CreateDefaultPilot() with { CalibratedOnDev = calibratedOnDev };
+        return (
+            evalSet,
+            QualityCorpusValidator.ComputeCanonicalJsonSha256(evalSet),
+            entry,
+            rubric,
+            QualityCorpusValidator.ComputeCanonicalJsonSha256(rubric));
+    }
+
+    [Fact]
+    public void ValidateEvalSet_RejectsSourceGroupSplitLeakage()
+    {
+        var evalSet = new QualityEvalSetManifest
+        {
+            EvalSetId = "leakage-test",
+            SourceManifestSha256 = FakeShaD,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            Entries =
+            [
+                new QualityEvalSetEntry
+                {
+                    FixtureId = "cosmonaut-full",
+                    SourceGroupId = "grp-cosmonaut",
+                    OriginalSha256 = FakeShaA,
+                    StageInputSha256 = FakeShaB,
+                    Split = QualityCorpusSplits.Dev,
+                    AnnotationRevision = "rev1",
+                    AnnotationSha256 = FakeShaC,
+                    AnnotationStatus = QualityAnnotationStatuses.Gold,
+                },
+                new QualityEvalSetEntry
+                {
+                    FixtureId = "cosmonaut-excerpt",
+                    SourceGroupId = "grp-cosmonaut",
+                    OriginalSha256 = FakeShaD,
+                    StageInputSha256 = FakeShaB,
+                    Split = QualityCorpusSplits.Holdout,
+                    AnnotationRevision = "rev1",
+                    AnnotationSha256 = FakeShaC,
+                    AnnotationStatus = QualityAnnotationStatuses.Gold,
+                },
+            ],
+        };
+
+        QualityValidationResult result = QualityCorpusValidator.ValidateEvalSet(evalSet);
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, e => e.Contains("Split leakage", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ScoreAsr_ExactMatchAndSubstitutionsDeletionsInsertions()
+    {
+        (QualityEvalSetManifest evalSet, string evalSha, QualityEvalSetEntry entry, QualityRubric rubric, string rubricSha) = CreateFixtureHarness();
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            DurationMs = 10_000,
+            ReferenceTranscript = "The train leaves at noon.",
+        };
+
+        // Exact match -> WER 0, CER 0, Pass
+        QualityScoreReport exact = QualityStageScorer.Score(
+            "asr", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput { Transcript = "the train leaves at noon", ModelId = "whisper-medium", ModelRevision = "r1" });
+
+        Assert.Equal(QualityGateStatuses.Pass, exact.QualityStatus);
+        Assert.Equal(0.0, exact.Metrics.WordErrorRate);
+        Assert.Equal(0.0, exact.Metrics.CharacterErrorRate);
+        Assert.Equal(5, exact.Metrics.ReferenceWordCount);
+        Assert.Equal(0, exact.Metrics.WordSubstitutions);
+        Assert.Equal(0, exact.Metrics.WordDeletions);
+        Assert.Equal(0, exact.Metrics.WordInsertions);
+
+        // Negative control: intentionally wrong transcript -> Fail
+        QualityScoreReport wrong = QualityStageScorer.Score(
+            "asr", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput { Transcript = "a bus arrives after midnight tomorrow", ModelId = "whisper-medium", ModelRevision = "r1" });
+
+        Assert.Equal(QualityGateStatuses.Fail, wrong.QualityStatus);
+        Assert.True(wrong.Metrics.WordErrorRate > 0.80);
+        Assert.Equal(5, wrong.Metrics.ReferenceWordCount);
+    }
+
+    [Fact]
+    public void ScoreAsr_SilenceReference_ReportsNullWerAndHallucinationCount()
+    {
+        (QualityEvalSetManifest evalSet, string evalSha, QualityEvalSetEntry entry, QualityRubric rubric, string rubricSha) = CreateFixtureHarness();
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            DurationMs = 5_000,
+            ReferenceTranscript = "",
+        };
+
+        // Negative control: silence hallucination -> WER is null (NOT synthetic 0), CriticalErrors populated, Fail
+        QualityScoreReport hallucinated = QualityStageScorer.Score(
+            "asr", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput { Transcript = "thank you for watching", ModelId = "whisper-tiny", ModelRevision = "r1" });
+
+        Assert.Null(hallucinated.Metrics.WordErrorRate);
+        Assert.Equal(0, hallucinated.Metrics.ReferenceWordCount);
+        Assert.Equal(4, hallucinated.Metrics.SilenceHallucinationWordCount);
+        Assert.Equal(QualityGateStatuses.Fail, hallucinated.QualityStatus);
+        Assert.Contains(hallucinated.CriticalErrors, e => e.Contains("Silence hallucination", StringComparison.OrdinalIgnoreCase));
+
+        // Clean silence -> WER null, 0 hallucinations, Pass
+        QualityScoreReport cleanSilence = QualityStageScorer.Score(
+            "asr", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput { Transcript = "   ", ModelId = "whisper-tiny", ModelRevision = "r1" });
+
+        Assert.Null(cleanSilence.Metrics.WordErrorRate);
+        Assert.Equal(0, cleanSilence.Metrics.SilenceHallucinationWordCount);
+        Assert.Equal(QualityGateStatuses.Pass, cleanSilence.QualityStatus);
+    }
+
+    [Fact]
+    public void Score_DraftAnnotation_CannotBeScoredAsGold()
+    {
+        (QualityEvalSetManifest evalSet, string evalSha, QualityEvalSetEntry entry, QualityRubric rubric, string rubricSha) =
+            CreateFixtureHarness(annotationStatus: QualityAnnotationStatuses.Draft);
+        var draftAnnotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Draft,
+            ReferenceTranscript = "The train leaves at noon.",
+        };
+
+        QualityScoreReport report = QualityStageScorer.Score(
+            "asr", evalSet, evalSha, entry, rubric, rubricSha, draftAnnotation, FakeShaC,
+            new QualityCandidateOutput { Transcript = "The train leaves at noon." });
+
+        Assert.Equal(QualityGateStatuses.Unscored, report.QualityStatus);
+        Assert.Null(report.Metrics.WordErrorRate);
+        Assert.Contains(report.MissingReasons, r => r.Contains("gold", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Score_MismatchedHashes_ReturnsUnscoredWithReason()
+    {
+        (QualityEvalSetManifest evalSet, string evalSha, QualityEvalSetEntry entry, QualityRubric rubric, string rubricSha) = CreateFixtureHarness();
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            ReferenceTranscript = "hello world",
+        };
+
+        // Mismatched annotation SHA-256
+        QualityScoreReport badAnnotSha = QualityStageScorer.Score(
+            "asr", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaD,
+            new QualityCandidateOutput { Transcript = "hello world" });
+
+        Assert.Equal(QualityGateStatuses.Unscored, badAnnotSha.QualityStatus);
+        Assert.Contains(badAnnotSha.MissingReasons, r => r.Contains("SHA-256 mismatch", StringComparison.OrdinalIgnoreCase));
+
+        // Mismatched baseline rubric SHA-256
+        var staleBaseline = new QualityBaselineManifest
+        {
+            BaselineId = "base-1",
+            Stage = "asr",
+            ModelId = "whisper-medium",
+            ModelRevision = "r1",
+            Variant = "fp32",
+            Provider = "cpu",
+            EvalSetSha256 = evalSha,
+            RubricSha256 = FakeShaD, // wrong rubric hash
+            NormalizerVersion = rubric.NormalizerVersion,
+            Evaluator = new QualityEvaluatorIdentity { Id = "trackdub-quality-asr", Version = "1.0.0", ConfigSha256 = FakeShaA },
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            Fixtures = [],
+        };
+
+        QualityScoreReport badBaseline = QualityStageScorer.Score(
+            "asr", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput { Transcript = "hello world" },
+            staleBaseline);
+
+        Assert.Equal(QualityGateStatuses.Unscored, badBaseline.QualityStatus);
+        Assert.Contains(badBaseline.MissingReasons, r => r.Contains("rubricSha256", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ScoreDiarization_CollarOverlapAndSpeakerSwapNegativeControl()
+    {
+        (QualityEvalSetManifest evalSet, string evalSha, QualityEvalSetEntry entry, QualityRubric rubric, string rubricSha) = CreateFixtureHarness();
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            DurationMs = 10_000,
+            SpeakerTurns =
+            [
+                new DiarizationTurn("SPK_01", 0.0, 4.0),
+                new DiarizationTurn("SPK_02", 3.0, 8.0), // 1.0s overlap in [3.0, 4.0]
+            ],
+        };
+
+        // Exact match with small 100ms boundary shift -> 250ms collar absorbs boundary error, zero-collar catches it
+        QualityScoreReport shifted = QualityStageScorer.Score(
+            "diarization", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput
+            {
+                SpeakerTurns =
+                [
+                    new DiarizationTurn("A", 0.0, 4.1),
+                    new DiarizationTurn("B", 3.1, 8.0),
+                ],
+            });
+
+        Assert.Equal(0.0, shifted.Metrics.DiarizationErrorRate);
+        Assert.True(shifted.Metrics.DiarizationErrorRateZeroCollar > 0.0);
+        Assert.NotNull(shifted.Metrics.DiarizationErrorRateOverlapOnly);
+
+        // Negative control: single speaker collapsing both speakers -> high speaker confusion + missed overlap
+        QualityScoreReport collapsed = QualityStageScorer.Score(
+            "diarization", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput
+            {
+                SpeakerTurns =
+                [
+                    new DiarizationTurn("A", 0.0, 8.0),
+                ],
+            });
+
+        Assert.True(collapsed.Metrics.DiarizationErrorRate > 0.30);
+        Assert.Equal(2, collapsed.Metrics.ReferenceSpeakerCount);
+        Assert.Equal(1, collapsed.Metrics.HypothesisSpeakerCount);
+    }
+
+    [Fact]
+    public void ScoreForcedAlignment_PartialCoverageAndShiftedTimingNegativeControl()
+    {
+        (QualityEvalSetManifest evalSet, string evalSha, QualityEvalSetEntry entry, QualityRubric rubric, string rubricSha) = CreateFixtureHarness();
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            DurationMs = 5_000,
+            Words =
+            [
+                new QualityWordTiming("the", 500, 700),
+                new QualityWordTiming("train", 800, 1200),
+                new QualityWordTiming("leaves", 1300, 1700),
+                new QualityWordTiming("noon", 1800, 2200),
+            ],
+        };
+
+        // Partial coverage (skips 2 of 4 words) -> coverage 0.5 < minCoverage 0.9 -> Fail even if matched words have 0ms error
+        QualityScoreReport partial = QualityStageScorer.Score(
+            "forced-alignment", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput
+            {
+                Words =
+                [
+                    new QualityWordTiming("the", 500, 700),
+                    new QualityWordTiming("noon", 1800, 2200),
+                ],
+            });
+
+        Assert.Equal(0.5, partial.Metrics.TimestampCoverage);
+        Assert.Equal(0.0, partial.Metrics.TimestampMedianErrorMs);
+        Assert.Equal(QualityGateStatuses.Fail, partial.QualityStatus);
+
+        // Negative control: shifted timing by +150ms -> boundary tolerance pass rate 0, median error 150ms
+        QualityScoreReport shifted = QualityStageScorer.Score(
+            "forced-alignment", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput
+            {
+                Words =
+                [
+                    new QualityWordTiming("the", 650, 850),
+                    new QualityWordTiming("train", 950, 1350),
+                    new QualityWordTiming("leaves", 1450, 1850),
+                    new QualityWordTiming("noon", 1950, 2350),
+                ],
+            });
+
+        Assert.Equal(1.0, shifted.Metrics.TimestampCoverage);
+        Assert.Equal(150.0, shifted.Metrics.TimestampMedianErrorMs);
+        Assert.Equal(0.0, shifted.Metrics.BoundaryTolerancePassRate);
+
+        // Negative control: non-monotonic timestamps -> CriticalError + Fail
+        QualityScoreReport nonMono = QualityStageScorer.Score(
+            "forced-alignment", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput
+            {
+                Words =
+                [
+                    new QualityWordTiming("the", 500, 700),
+                    new QualityWordTiming("train", 400, 1200),
+                    new QualityWordTiming("leaves", 1300, 1700),
+                    new QualityWordTiming("noon", 1800, 2200),
+                ],
+            });
+
+        Assert.Equal(QualityGateStatuses.Fail, nonMono.QualityStatus);
+        Assert.Contains(nonMono.CriticalErrors, e => e.Contains("Non-monotonic", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void ScoreVad_AndTranslation_AndUnsupportedStage()
+    {
+        (QualityEvalSetManifest evalSet, string evalSha, QualityEvalSetEntry entry, QualityRubric rubric, string rubricSha) = CreateFixtureHarness();
+        var annotation = new QualityAnnotationReference
+        {
+            FixtureId = entry.FixtureId,
+            SourceGroupId = entry.SourceGroupId,
+            OriginalSha256 = entry.OriginalSha256,
+            StageInputSha256 = entry.StageInputSha256,
+            AnnotationRevision = entry.AnnotationRevision,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            DurationMs = 10_000,
+            VadRegions = [new QualityTimeRegion(1000, 4000), new QualityTimeRegion(6000, 8000)],
+            ReferenceTranslations = new Dictionary<string, string> { ["es"] = "El tren sale al mediodía." },
+        };
+
+        QualityScoreReport vadExact = QualityStageScorer.Score(
+            "vad", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput
+            {
+                VadRegions = [new QualityTimeRegion(1000, 4000), new QualityTimeRegion(6000, 8000)],
+            });
+
+        Assert.Equal(QualityGateStatuses.Pass, vadExact.QualityStatus);
+        Assert.Equal(1.0, vadExact.Metrics.VadF1);
+        Assert.Equal(0.0, vadExact.Metrics.VadFalseAlarmSeconds);
+        Assert.Equal(0.0, vadExact.Metrics.VadMissSeconds);
+
+        QualityScoreReport trExact = QualityStageScorer.Score(
+            "translation", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput { TargetLanguage = "es", Translation = "El tren sale al mediodía." });
+
+        Assert.Equal(QualityGateStatuses.Pass, trExact.QualityStatus);
+        Assert.Equal(100.0, trExact.Metrics.ChrF);
+        Assert.Null(trExact.Metrics.Comet);
+
+        // Missing scorer implementation for an applicable stage remains Unscored (not NotApplicable)
+        QualityEvalSetEntry lipEntry = entry with { ApplicableStages = ["asr", "lip-synthesis"] };
+        QualityScoreReport unimplemented = QualityStageScorer.Score(
+            "lip-synthesis", evalSet, evalSha, lipEntry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput());
+
+        Assert.Equal(QualityGateStatuses.Unscored, unimplemented.QualityStatus);
+        Assert.Contains(unimplemented.MissingReasons, r => r.Contains("no validated local objective scorer", StringComparison.OrdinalIgnoreCase));
+
+        // Genuinely inapplicable stage (not in entry.ApplicableStages) returns NotApplicable
+        QualityScoreReport inapplicable = QualityStageScorer.Score(
+            "lip-synthesis", evalSet, evalSha, entry, rubric, rubricSha, annotation, FakeShaC,
+            new QualityCandidateOutput());
+
+        Assert.Equal(QualityGateStatuses.NotApplicable, inapplicable.QualityStatus);
+    }
+
+    [Fact]
+    public void Aggregate_DoesNotDoubleCountSameSourceGroup()
+    {
+        (QualityEvalSetManifest evalSet, string evalSha, QualityEvalSetEntry entry1, QualityRubric rubric, string rubricSha) =
+            CreateFixtureHarness("cosmonaut-full", "grp-cosmonaut");
+        var entry2 = entry1 with { FixtureId = "cosmonaut-excerpt" };
+        var entry3 = entry1 with { FixtureId = "independent-clip", SourceGroupId = "grp-other" };
+
+        QualityScoreReport MakeReport(QualityEvalSetEntry e, int errors, int words) => new()
+        {
+            EvalSetSha256 = evalSha,
+            RubricSha256 = rubricSha,
+            FixtureId = e.FixtureId,
+            SourceGroupId = e.SourceGroupId,
+            OriginalSha256 = e.OriginalSha256,
+            StageInputSha256 = e.StageInputSha256,
+            AnnotationRevision = "rev1",
+            AnnotationSha256 = FakeShaC,
+            AnnotationStatus = QualityAnnotationStatuses.Gold,
+            Stage = "asr",
+            ModelId = "whisper-medium",
+            ModelRevision = "r1",
+            RequestedProvider = "cpu",
+            NormalizerVersion = QualityTextNormalizer.Version,
+            Evaluator = new QualityEvaluatorIdentity { Id = "trackdub-quality-asr", Version = "1.0.0", ConfigSha256 = FakeShaA },
+            Metrics = new QualityStageMetrics
+            {
+                WordErrorRate = errors / (double)words,
+                WordSubstitutions = errors,
+                WordDeletions = 0,
+                WordInsertions = 0,
+                ReferenceWordCount = words,
+            },
+            QualityStatus = QualityGateStatuses.Pass,
+        };
+
+        QualityAggregateSummary summary = QualityStageScorer.Aggregate(
+            "asr",
+            [
+                MakeReport(entry1, 2, 10), // grp-cosmonaut: 0.20
+                MakeReport(entry2, 2, 10), // grp-cosmonaut: 0.20 (group avg = 0.20)
+                MakeReport(entry3, 0, 10), // grp-other:     0.00 (group avg = 0.00)
+            ]);
+
+        Assert.Equal(2, summary.IndependentSourceGroupCount);
+        Assert.Equal(0.10, summary.MacroSourceGroupWordErrorRate); // (0.20 + 0.00) / 2, NOT (0.20+0.20+0.00)/3!
+        Assert.NotNull(summary.StatisticalPowerNote);
+    }
+
+    [Fact]
+    public void CatalogMatrixGenerator_KeepsQualityStatusSeparateAndBlocksNonGoldQualification()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out _));
+        Assert.NotNull(registry);
+        BundledModelManifestEntry asrEntry = registry!.Entries.First(e => e.Task == "asr");
+
+        PortableBenchmarkReport BuildFullCpuReport(string? annotationStatus, string? qualityStatus, double? wer, IReadOnlyList<string>? criticalErrors = null) => new()
+        {
+            ReportId = Guid.NewGuid(),
+            TimestampUtc = DateTimeOffset.UtcNow,
+            Mode = "full",
+            Outcome = PortableBenchmarkOutcomes.Pass,
+            ModelIdentity = new PortableModelIdentity
+            {
+                Stage = "asr",
+                Family = asrEntry.EngineFamily,
+                ModelId = asrEntry.ModelId,
+                ModelAlias = asrEntry.Aliases.FirstOrDefault() ?? asrEntry.ModelId,
+                Revision = asrEntry.Revision,
+                Variant = "default",
+                Format = "onnx",
+                ProvenanceUrl = "https://example.invalid",
+                License = asrEntry.License,
+                CommercialAllowed = asrEntry.CommercialAllowed,
+                RedistributionAllowed = asrEntry.RedistributionAllowed,
+            },
+            HardwareRuntime = new PortableHardwareRuntime
+            {
+                CpuModel = "Test CPU",
+                HostId = "host-1",
+                LogicalProcessors = 8,
+                TotalSystemRamMb = 16384,
+                OsDescription = "Windows",
+                OsPlatform = "windows",
+                Architecture = "X64",
+                DotNetVersion = "11.0.0",
+                RequestedProvider = "cpu",
+                ActualProvider = "cpu",
+                FallbackOccurred = false,
+            },
+            FixtureIdentity = new PortableFixtureIdentity
+            {
+                FixtureId = "fx-1",
+                FileName = "fx-1.wav",
+                Sha256 = FakeShaB,
+            },
+            Memory = new PortableMemoryEvidence
+            {
+                MeasurementScope = PortableMemoryMeasurementScopes.ProcessOnly,
+                SamplingIntervalMs = 50,
+            },
+            Performance = new PortablePerformanceEvidence
+            {
+                CacheMode = "warm",
+                Summary = new PortableLatencySummary
+                {
+                    WarmSampleCount = 10,
+                    ColdMs = 200,
+                    MedianMs = 100,
+                    P50Ms = 100,
+                    P95Ms = 120,
+                    SuccessCount = 11,
+                    ErrorCount = 0,
+                },
+            },
+            Quality = new PortableQualityEvidence
+            {
+                EvalSetSha256 = FakeShaA,
+                RubricSha256 = FakeShaD,
+                AnnotationStatus = annotationStatus,
+                QualityStatus = qualityStatus,
+                WordErrorRate = wer,
+                CharacterErrorRate = wer,
+                CriticalErrors = criticalErrors,
+            },
+        };
+
+        // Draft annotation cannot qualify
+        CatalogCompatibilityMatrix draftMatrix = CatalogMatrixGenerator.Generate(
+            registry, [BuildFullCpuReport(QualityAnnotationStatuses.Draft, QualityGateStatuses.Unscored, 0.05)]);
+        CatalogMatrixRow draftRow = draftMatrix.Rows.Single(r => r.ModelId == asrEntry.ModelId);
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, draftRow.QualificationStatus);
+        Assert.Equal(QualityGateStatuses.Unscored, draftRow.QualityStatus);
+
+        // Critical error disqualifies even with low WER
+        CatalogCompatibilityMatrix critMatrix = CatalogMatrixGenerator.Generate(
+            registry, [BuildFullCpuReport(QualityAnnotationStatuses.Gold, QualityGateStatuses.Fail, 0.02, ["Silence hallucination"])]);
+        CatalogMatrixRow critRow = critMatrix.Rows.Single(r => r.ModelId == asrEntry.ModelId);
+        Assert.Equal(CatalogQualificationStatuses.Disqualified, critRow.QualificationStatus);
+        Assert.Equal(QualityGateStatuses.Fail, critRow.QualityStatus);
+
+        // Provisional pilot quality stays Preliminary
+        CatalogCompatibilityMatrix provMatrix = CatalogMatrixGenerator.Generate(
+            registry, [BuildFullCpuReport(QualityAnnotationStatuses.Gold, QualityGateStatuses.Provisional, 0.05)]);
+        CatalogMatrixRow provRow = provMatrix.Rows.Single(r => r.ModelId == asrEntry.ModelId);
+        Assert.Equal(CatalogQualificationStatuses.Preliminary, provRow.QualificationStatus);
+        Assert.Equal(QualityGateStatuses.Provisional, provRow.QualityStatus);
+    }
+
+    [Fact]
+    public async Task QualityCorpusCli_InitRubricValidateAndScoreRoundTrip()
+    {
+        string tempDir = Path.Join(Path.GetTempPath(), $"trackdub-qc-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string rubricPath = Path.Join(tempDir, "rubric.json");
+            using var stdout = new StringWriter();
+            using var stderr = new StringWriter();
+
+            int initCode = await QualityCorpusCli.RunCliAsync(["init-rubric", "--output", rubricPath], stdout, stderr, CancellationToken.None);
+            Assert.Equal(0, initCode);
+            Assert.True(File.Exists(rubricPath));
+
+            var annotation = new QualityAnnotationReference
+            {
+                FixtureId = "fx-cli",
+                SourceGroupId = "grp-cli",
+                OriginalSha256 = FakeShaA,
+                StageInputSha256 = FakeShaB,
+                AnnotationRevision = "rev1",
+                AnnotationStatus = QualityAnnotationStatuses.Gold,
+                DurationMs = 5_000,
+                ReferenceTranscript = "hello trackdub",
+            };
+            string annotDir = Path.Join(tempDir, "annotations", "fx-cli", "rev1");
+            Directory.CreateDirectory(annotDir);
+            string annotPath = Path.Join(annotDir, "reference.json");
+            await File.WriteAllTextAsync(annotPath, JsonSerializer.Serialize(annotation, QualityCorpusJson.Options));
+            string annotSha = await QualityCorpusValidator.ComputeFileSha256Async(annotPath, CancellationToken.None);
+
+            var evalSet = new QualityEvalSetManifest
+            {
+                EvalSetId = "cli-evalset",
+                SourceManifestSha256 = FakeShaD,
+                CreatedAtUtc = DateTimeOffset.UtcNow,
+                IsProvisionalPilot = true,
+                Entries =
+                [
+                    new QualityEvalSetEntry
+                    {
+                        FixtureId = "fx-cli",
+                        SourceGroupId = "grp-cli",
+                        OriginalSha256 = FakeShaA,
+                        StageInputSha256 = FakeShaB,
+                        Split = QualityCorpusSplits.Dev,
+                        AnnotationRevision = "rev1",
+                        AnnotationSha256 = annotSha,
+                        AnnotationStatus = QualityAnnotationStatuses.Gold,
+                    },
+                ],
+            };
+            string evalSetPath = Path.Join(tempDir, "evalset.json");
+            await File.WriteAllTextAsync(evalSetPath, JsonSerializer.Serialize(evalSet, QualityCorpusJson.Options));
+
+            int valCode = await QualityCorpusCli.RunCliAsync(
+                ["validate", "--evalset", evalSetPath, "--rubric", rubricPath, "--annotations-dir", Path.Join(tempDir, "annotations")],
+                stdout, stderr, CancellationToken.None);
+            Assert.Equal(0, valCode);
+
+            string candPath = Path.Join(tempDir, "candidate.json");
+            await File.WriteAllTextAsync(candPath, JsonSerializer.Serialize(new QualityCandidateOutput
+            {
+                Transcript = "hello trackdub",
+                ModelId = "whisper-tiny",
+                ModelRevision = "r1",
+            }, QualityCorpusJson.Options));
+
+            string outPath = Path.Join(tempDir, "quality.json");
+            int scoreCode = await QualityCorpusCli.RunCliAsync(
+                ["score", "--stage", "asr", "--evalset", evalSetPath, "--rubric", rubricPath, "--fixture-id", "fx-cli", "--annotation", annotPath, "--candidate", candPath, "--output", outPath],
+                stdout, stderr, CancellationToken.None);
+            Assert.Equal(0, scoreCode);
+            Assert.True(File.Exists(outPath));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+}
