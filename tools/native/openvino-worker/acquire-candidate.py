@@ -54,7 +54,6 @@ def main():
         if args.verify_only:
             invalid.append(str(rel))
             continue
-        target.unlink(missing_ok=True)
         root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".openvino-candidate-", dir=root) as temporary_dir:
             staged_root = Path(temporary_dir)

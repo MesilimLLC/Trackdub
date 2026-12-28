@@ -22,7 +22,7 @@ using trackdub::openvino_worker::read_pcm;
 
 static bool try_device_name(ov::Core& core, const std::string& device, std::string& name) {
     try {
-        name = core.get_property(device, ov::device::full_name).as<std::string>();
+        name = core.get_property(device, ov::device::full_name);
         return true;
     } catch (const std::exception& error) {
         name.clear();
