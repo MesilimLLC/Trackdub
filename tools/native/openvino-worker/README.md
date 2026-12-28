@@ -31,20 +31,23 @@ ffmpeg -nostdin -i tests/Fixtures/cloud-poc/source.wav -ac 1 -ar 16000 -c:a pcm_
 python tools/native/openvino-worker/smoke-test.py --worker <exe> --model-dir <pinned-whisper-dir> --fixture source-16k.wav
 # Optional: --expected-text "..." overrides the reference sentence from
 # whisper-cpu-smoke-evidence.json; comparison ignores case and punctuation.
+# Optional: --timeout 900 allows longer model/host startup per worker call.
 ```
 
 The SDK-free inventory, acquisition and smoke-check regression tests run with
 `python tools/native/openvino-worker/test_tools.py` and in the dedicated GitHub
-Actions workflow. That workflow also compiles and runs SDK-free C++ tests for
-RIFF chunk framing, device allowlisting, timestamp normalization and UTF-8
-JSON escaping. Runtime device-property failures and the English-only model
-branch still need OpenVINO SDK integration coverage. The developer smoke needs
-the SDK and local model assets; it checks the normal CPU path, invalid device,
-missing WAV and exact transcript. Linux has not been tested.
+Actions workflow. That workflow also compiles and runs SDK-free C++ tests on
+Linux and Windows for RIFF chunk framing, device allowlisting, timestamp
+normalization and UTF-8 JSON escaping. Runtime device-property failures and the
+English-only model branch still need OpenVINO SDK integration coverage. The
+developer smoke needs the SDK and local model assets; it checks the normal CPU
+path, invalid device, missing WAV and exact transcript. The full OpenVINO SDK
+build and model-backed smoke have not been tested on Linux.
 
 Linux: use the matching official Linux SDK archive, set its setup environment,
 configure the same CMake project without -A, build Release, and run the same
-smoke script. Linux has not yet been tested. Python is solely a developer test
+smoke script. The full OpenVINO SDK build and model-backed smoke have not yet
+been tested on Linux. Python is solely a developer test
 dependency and is never used by the worker.
 
 ## Worker protocol (initial developer CLI)
