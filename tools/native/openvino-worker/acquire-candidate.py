@@ -43,13 +43,14 @@ def main():
         if verify_file(target, f):
             continue
         if args.verify_only:
-            raise ValueError(f"Missing or mismatched artifact: {rel}")
+            raise SystemExit(f"Missing or mismatched artifact: {rel}")
         from huggingface_hub import hf_hub_download
         hf_hub_download(repo_id=model["modelId"], filename=f["path"],
                         revision=model["revision"], local_dir=str(root), token=False,
                         force_download=True)
         if not verify_file(target, f):
-            raise ValueError(f"Artifact verification failed: {rel}")
+            target.unlink(missing_ok=True)
+            raise SystemExit(f"Artifact verification failed, removed: {rel}")
     print(f"Verified {len(files)} files for {model['modelId']} at {model['revision']}")
 
 

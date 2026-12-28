@@ -28,6 +28,8 @@ cmake --build <build> --config Release
 <build>/Release/trackdub-openvino-worker.exe probe
 ffmpeg -nostdin -i tests/Fixtures/cloud-poc/source.wav -ac 1 -ar 16000 -c:a pcm_s16le source-16k.wav
 python tools/native/openvino-worker/smoke-test.py --worker <exe> --model-dir <pinned-whisper-dir> --fixture source-16k.wav
+# Optional: --expected-text "..." overrides the reference sentence from
+# whisper-cpu-smoke-evidence.json; comparison ignores case and punctuation.
 ```
 
 Linux: use the matching official Linux SDK archive, set its setup environment,
@@ -68,7 +70,7 @@ automatic selection or hardware minimums from file size.
 
 Native Whisper Base INT8, official SDK 2026.5.1, local Ryzen 5700X3D CPU:
 the normalized six-second CC0 fixture produced the exact reference transcript
-(WER/CER 0 on this single clip), initialization 8988.75 ms, inference 8355.23 ms.
+(WER/CER 0 on this single clip; timings are in the table below).
 The smoke script also rejected AUTO and a missing WAV. Original fixture SHA-256
 16352ac5560f521531351ab44febc794b9f937e73b10725b0306cf5c6addf5a7; resampled
 16 kHz WAV SHA-256 95811cfb917dde41398bc0e89116b711f68a2b5b54bd72ee0ba74501cc2e3ed6.
@@ -104,7 +106,9 @@ committed.
 
 The inventory refresh helper consumes a verified transfer status JSON and
 matches exact repository, revision, relative path, byte length and SHA-256;
-partial entries remain Pending. `api-smoke.py` is a **developer-only** native
+partial entries remain Pending, and an already RoundTripVerified model is never
+downgraded by a partial transfer. Pass `--require-upstream-hash` to fail when any
+verified file lacks an `expectedSha` upstream hash (off by default). `api-smoke.py` is a **developer-only** native
 Python-binding feasibility script for the remaining pipeline types, not a
 shipping dependency. Use the pinned OpenVINO GenAI 2026.5.1 SDK, numpy and local
 verified models.
@@ -167,6 +171,14 @@ The successful output includes the transcript, `words` with individual
 start/end seconds, `timingSource`, ASR and alignment durations, initialization
 duration, and requested device evidence. Empty, non-finite, out-of-bounds or
 non-monotonic timings fail with nonzero exit instead of estimating timing.
+`initMs` is the sum of ASR pipeline and aligner construction only; it excludes
+inference. Only one model is resident at a time (the ASR pipeline is released
+before the aligner loads). The worker also checks that the returned word text
+matches the transcript after dropping everything except ASCII letters and
+digits, so it cannot detect dropped non-Latin words; clients needing stronger
+coverage guarantees must validate it themselves. Device and language arguments
+must be ASCII. Invalid UTF-8 in model text is replaced with U+FFFD in JSON
+output for all commands.
 The existing Whisper protocol is unchanged. The managed backend must map
 these relative word spans to its requested region offsets and validate
 artifact hashes, memory admission, and selected model before launching.
@@ -200,6 +212,10 @@ Qwen ASR candidates using the derived FP16 aligner:
 | 0.6B | English CC0 6.34 s | 16 | 27511 | 60061.7 | 53419.2 | 0 |
 | 1.7B | English CC0 6.34 s | 16 | 23779.7 | 130288 | 72674.2 | 0 |
 | 0.6B | Private Spanish 24.49 s | 76 | 33370.5 | 69195.2 | 88053.6 | unknown |
+
+The Init ms column was recorded before `initMs` was corrected to exclude
+inference and has not been re-measured; treat it as approximate until the
+runs are repeated with the current worker.
 
 Every returned span passed boundedness and monotonicity checks; the smoke
 harness checked normalized word text against the ASR transcript. The English
@@ -296,6 +312,7 @@ Prior screening used the pre-review worker (both ASR/aligner resident during
 the full transcribe-and-align pass). It is preserved as exploratory evidence,
 not as a benchmark of the latest worker that releases ASR first. See
 [qwen-cpu-quality-evidence.json](qwen-cpu-quality-evidence.json).
+
 ### Final rebased native worker regression
 
 The Release build against the current #915 worker passed all four native
