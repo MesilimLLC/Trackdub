@@ -13,8 +13,10 @@ internal sealed record OpenVinoWhisperModel(
     private static OpenVinoWhisperModel Load()
     {
         using Stream pin = typeof(OpenVinoWhisperModel).Assembly
-            .GetManifestResourceStream("Trackdub.Inference.OpenVino.whisper-base-int8.json")!;
-        return JsonSerializer.Deserialize<OpenVinoWhisperModel>(pin, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            .GetManifestResourceStream("Trackdub.Inference.OpenVino.whisper-base-int8.json")
+            ?? throw new InvalidOperationException("The embedded native OpenVINO Whisper artifact manifest is missing.");
+        return JsonSerializer.Deserialize<OpenVinoWhisperModel>(pin, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            ?? throw new InvalidOperationException("The embedded native OpenVINO Whisper artifact manifest is empty.");
     }
 
     internal async Task VerifyAsync(string directory, CancellationToken cancellationToken)
