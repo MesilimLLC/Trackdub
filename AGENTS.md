@@ -7,7 +7,7 @@ Guidance for contributors and agents working on the Trackdub public core (`Mesil
 2. Conflict order: source code/tests > task instructions > documentation.
 3. **Never fake readiness:** Provider registered != model downloaded != stage ran != stage succeeded.
 4. Cross-platform is required. Portable .NET 11 APIs by default. Extended operations: `docs/operations/cloud-operations.md`.
-5. Do not use Linear or require issue searches/status/TS IDs; track requested work locally in plans/Git unless the user explicitly asks for an external issue tracker. Never mark Done without proof.
+5. Track requested work locally in plans/Git unless the user explicitly asks for an external issue tracker. Never mark Done without proof.
 
 ## Dependency Architecture
 ```
@@ -18,8 +18,9 @@ Media.Playback → Application, Domain
 Inference → Contracts, Domain
 Inference.Apple → Inference, Contracts, Domain
 Inference.Onnx → Inference, Contracts, Domain
+Inference.OpenVino → Inference, Contracts, Domain
 InferenceWorker → Inference.Onnx
-Composition → Application, Inference, Inference.Apple, Inference.Onnx, InferenceWorker, Infrastructure, Licensing, Media, Media.Playback
+Composition → Application, Inference, Inference.Apple, Inference.OpenVino, Inference.Onnx, InferenceWorker, Infrastructure, Licensing, Media, Media.Playback
 Sdk → Application, Composition, Licensing
 Cli → Sdk
 Cloud → Contracts
@@ -28,7 +29,7 @@ Api → Cloud.Aws
 CloudJobAdapter → Cloud.Aws
 DubBench → Benchmarks, Domain, Inference, Inference.Onnx
 DubBench.DevHost → DubBench, Infrastructure
-Benchmarks → Application, Composition, Domain, Inference, Inference.Apple, Inference.Onnx, Infrastructure
+Benchmarks → Application, Composition, Domain, Inference, Inference.Apple, Inference.OpenVino, Inference.Onnx, Infrastructure
 Benchmarks.DevHost → Benchmarks
 Benchmarks.Micro → Inference.Onnx
 Tools → Application, Domain, Infrastructure, Media
@@ -61,12 +62,12 @@ dotnet run --project src/Trackdub.Cli --framework net11.0 -- --help   # Windows 
 
 `dotnet test` runs on Microsoft.Testing.Platform (opted in via `global.json`), so MSBuild's
 `-m:1` is rejected there — keep it on `restore` and `build` only. Use
-`--max-parallel-test-modules 1` for solution-wide runs (as CI does) and for multi-targeted test
+`--max-parallel-test-modules 1` for local solution-wide runs, full release qualification, and multi-targeted test
 projects, where each TFM is a separate test module that would otherwise run in parallel. Filter
 with xUnit v3's `--filter-class` / `--filter-method` / `--filter-namespace`. VSTest's
 `--filter "FullyQualifiedName~..."` also works, but cannot be combined with those.
 Force in-process serial execution with
-`-- --parallel none`.
+`-- --parallel none`. PR CI can run explicitly reviewed CPU-only modules in parallel; keep resource-sensitive modules serial. See `docs/development/ci-validation-tiers.md`.
 
 ## packages.lock.json conflicts
 Don't hand-resolve merge conflicts in `packages.lock.json`. Take either side (`git checkout --ours -- <path-to-packages.lock.json>` or `git checkout --theirs -- <path-to-packages.lock.json>`), then regenerate:
@@ -113,6 +114,7 @@ dotnet run --project src/Trackdub.Benchmarks.Micro -c Release -- --list flat
 - Application tests: fakes from `tests/Trackdub.TestDoubles/` (shared source via `<Compile Include>`).
 - Pipeline tests: must cover success, disabled/skipped, missing-prerequisite, and failure paths.
 - Commits: imperative titles (`Add ...`, `Fix ...`, `Remove ...`). Always use `git commit -m`.
+- When asked to implement, fix, or address PR feedback, commit and push verified changes to the intended PR or feature branch. Do not stop at local edits or request redundant confirmation. Run relevant tests, resolve successfully addressed review threads through GitHub GraphQL, and verify the remote commit and thread state. Leave unrelated or unresolved threads open. Never merge, force-push, bypass branch protections, or push directly to main unless explicitly authorized. Preserve unrelated local changes.
 
 ## Documentation Grounding
 - For Trackdub implementation facts, pin policy, provider wiring, and repo-specific operational guidance, read the checkout (source, tests, `docs/`) and `runtime/trt-rtx-ep.manifest.json`. Route lookups as `CLAUDE.md` "Documentation lookup routing" says: `trackdub-gpu-docs` for offline TensorRT-RTX / ORT / Windows ML, vendor documentation for everything else.

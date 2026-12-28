@@ -384,6 +384,14 @@
           "Trackdub.Inference": "[1.0.0, )"
         }
       },
+      "trackdub.inference.openvino": {
+        "type": "Project",
+        "dependencies": {
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
+        }
+      },
       "trackdub.infrastructure": {
         "type": "Project",
         "dependencies": {
@@ -1304,6 +1312,14 @@
           "Microsoft.ML.Tokenizers": "[3.0.0-preview.26561.3, )",
           "Microsoft.Windows.AI.MachineLearning": "[2.6.93, )",
           "System.Numerics.Tensors": "[11.0.1, )",
+          "Trackdub.Contracts": "[1.0.0, )",
+          "Trackdub.Domain": "[1.0.0, )",
+          "Trackdub.Inference": "[1.0.0, )"
+        }
+      },
+      "trackdub.inference.openvino": {
+        "type": "Project",
+        "dependencies": {
           "Trackdub.Contracts": "[1.0.0, )",
           "Trackdub.Domain": "[1.0.0, )",
           "Trackdub.Inference": "[1.0.0, )"
