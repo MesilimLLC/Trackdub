@@ -99,5 +99,6 @@ jobs:
               echo "::warning::Could not update the Kiro Reviewer commit status."
             exit 0
           fi
-          echo "::error::Kiro review could not run, and the diff ($size bytes) is within the service limit. See the review step above; check the KIRO_API_KEY secret."
+          # This step can't read the action's error text, so name the likely causes.
+          echo "::error::Kiro review could not run, and the diff ($size bytes) is within the service limit. See the review step above for the error. Likely causes: the daily review limit (THROTTLED: 10 new reviews per Kiro account per UTC day; comment /kiro-review after it resets), a Kiro service outage, or a missing or revoked KIRO_API_KEY secret."
           exit 1
