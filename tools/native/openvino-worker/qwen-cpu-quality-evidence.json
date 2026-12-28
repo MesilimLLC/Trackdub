@@ -1,0 +1,786 @@
+{
+  "schemaVersion": 1,
+  "scope": "CPU screening on contended Windows x64 Ryzen 7 5700X3D, OpenVINO GenAI 2026.5.1. Prior timing screens use pre-review worker; finalRegression uses rebased sequential-session worker. Not production qualification.",
+  "fixture": {
+    "kind": "controlled-synthetic-known-placement",
+    "wavSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+    "referenceSha256": "e8aaa694ce7b83af9d7fedb6183599d1778e3bf82b6aa011386f53824643385f",
+    "azurePrivateReadbackVerified": true,
+    "publicReferenceSha256": "8a0c1c62e0408b6284165f24c1e821c760e2e428905ddaa1f8c73e89f8f003c6",
+    "publicReferenceNote": "Only the machine-specific eSpeak data directory was removed from the version string; labels, boundaries and fixture digest remain identical."
+  },
+  "initialCpuScreen": {
+    "completed": [
+      {
+        "name": "control-default",
+        "mode": "align-only",
+        "cpuThreadsRequested": null,
+        "initMs": 11114.9,
+        "asrMs": null,
+        "alignmentMs": 64563.9,
+        "elapsedMs": 77281.00000001723,
+        "freeRamBeforeGiB": 9.440017700195312,
+        "wordCount": 10,
+        "outputSha256": "c85ff8f8c0926964603363defa62598b9772f7e7ebc700f6a9d679f556255700",
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "control-4threads",
+        "mode": "align-only",
+        "cpuThreadsRequested": 4,
+        "initMs": 6828,
+        "asrMs": null,
+        "alignmentMs": 9565.87,
+        "elapsedMs": 17782.00000000652,
+        "freeRamBeforeGiB": 9.052349090576172,
+        "wordCount": 10,
+        "outputSha256": "3fda3eec02d4dbe8aa5dbb6cf95953ac47c71f8ed2dd6ebc4f34537818cf6060",
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "control-8threads",
+        "mode": "align-only",
+        "cpuThreadsRequested": 8,
+        "initMs": 7254.23,
+        "asrMs": null,
+        "alignmentMs": 11669.1,
+        "elapsedMs": 20015.00000001397,
+        "freeRamBeforeGiB": 9.072383880615234,
+        "wordCount": 10,
+        "outputSha256": "d37f65d4c2dde876d37a89322be48ec234114fda15c8a855beee7fec9a84868d",
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "control-16threads",
+        "mode": "align-only",
+        "cpuThreadsRequested": 16,
+        "initMs": 8048.34,
+        "asrMs": null,
+        "alignmentMs": 26623.4,
+        "elapsedMs": 35702.99999997951,
+        "freeRamBeforeGiB": 9.119132995605469,
+        "wordCount": 10,
+        "outputSha256": "bf32fb80f9cc3abef9fbd4110541a815b61bca03b510f747c8d37f91b5157c62",
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "cc0-align-only",
+        "mode": "align-only",
+        "cpuThreadsRequested": 4,
+        "initMs": 6865.44,
+        "asrMs": null,
+        "alignmentMs": 22666.7,
+        "elapsedMs": 30656.00000001723,
+        "freeRamBeforeGiB": 8.148994445800781,
+        "wordCount": 16,
+        "outputSha256": "f48845c132c1e16e60fbbab2e1e49ade30d16328b5765f4585a5a663da83f2f0",
+        "exactCc0Transcript": true,
+        "normalizedWordCoverage": true
+      },
+      {
+        "name": "cc0-transcribe-default",
+        "mode": "transcribe-and-align",
+        "cpuThreadsRequested": null,
+        "initMs": 26248.8,
+        "asrMs": 50216.1,
+        "alignmentMs": 67611,
+        "elapsedMs": 146468.99999998277,
+        "freeRamBeforeGiB": 8.121101379394531,
+        "wordCount": 16,
+        "outputSha256": "dabf1777d9b17135b2ba50d2f502c3896e756c08eb57f9c0f2a833d68cab12b2",
+        "exactCc0Transcript": true,
+        "normalizedWordCoverage": true
+      },
+      {
+        "name": "cc0-transcribe-tuned",
+        "mode": "transcribe-and-align",
+        "cpuThreadsRequested": 4,
+        "initMs": 18976,
+        "asrMs": 6256.45,
+        "alignmentMs": 6213.12,
+        "elapsedMs": 33812.00000003446,
+        "freeRamBeforeGiB": 10.030471801757812,
+        "wordCount": 16,
+        "outputSha256": "a636cc0c13020146baa817335de369cb70581c9c06471b67bab5d78924b9231d",
+        "exactCc0Transcript": true,
+        "normalizedWordCoverage": true
+      }
+    ],
+    "failures": [],
+    "complete": true,
+    "negativeChecks": 4,
+    "bestControlledProfile": 4
+  },
+  "repeatCpuScreen": {
+    "completed": [
+      {
+        "name": "control-repeat-tuned",
+        "mode": "align-only",
+        "cpuThreadsRequested": 4,
+        "initMs": 7994.61,
+        "asrMs": null,
+        "alignmentMs": 69668.5,
+        "elapsedMs": 80327.99999997951,
+        "freeRamBeforeGiB": 9.924911499023438,
+        "wordCount": 10,
+        "outputSha256": "8e44db170c50ccb3ac47a97c8b7c96d5eafb5992bb36bd16329d74d5da9ddaed",
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "control-repeat-default",
+        "mode": "align-only",
+        "cpuThreadsRequested": null,
+        "initMs": 7657.03,
+        "asrMs": null,
+        "alignmentMs": 14780.9,
+        "elapsedMs": 23984.99999998603,
+        "freeRamBeforeGiB": 9.99447250366211,
+        "wordCount": 10,
+        "outputSha256": "c95063d435c970583aac56e0dcbb17bb3b4f49221737c2df70e0040bc1cf6acf",
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      }
+    ],
+    "failures": [],
+    "complete": true
+  },
+  "instrumentedCpuScreen": {
+    "completed": [
+      {
+        "name": "default-A",
+        "cpuThreadsRequested": null,
+        "initMs": 6425.43,
+        "alignmentMs": 5121.16,
+        "wallSeconds": 12.828000000037719,
+        "sampledProcessCpuSeconds": 13.453125,
+        "sampledPeakRssBytes": 3743174656,
+        "hostCpuMeanPercent": 98.87916666666666,
+        "hostCpuPeakPercent": 100.0,
+        "lowestFreeRamGiB": 6.23236083984375,
+        "samples": 24,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "four-A",
+        "cpuThreadsRequested": 4,
+        "initMs": 9283.25,
+        "alignmentMs": 56154.3,
+        "wallSeconds": 67.20400000002701,
+        "sampledProcessCpuSeconds": 13.390625,
+        "sampledPeakRssBytes": 4014137344,
+        "hostCpuMeanPercent": 95.31984732824428,
+        "hostCpuPeakPercent": 100.0,
+        "lowestFreeRamGiB": 5.243343353271484,
+        "samples": 131,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "four-B",
+        "cpuThreadsRequested": 4,
+        "initMs": 7337.27,
+        "alignmentMs": 8984.57,
+        "wallSeconds": 17.56299999996554,
+        "sampledProcessCpuSeconds": 12.84375,
+        "sampledPeakRssBytes": 3929653248,
+        "hostCpuMeanPercent": 98.31515151515151,
+        "hostCpuPeakPercent": 100.0,
+        "lowestFreeRamGiB": 5.025279998779297,
+        "samples": 33,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "default-B",
+        "cpuThreadsRequested": null,
+        "initMs": 6819.44,
+        "alignmentMs": 6182.28,
+        "wallSeconds": 14.312000000034459,
+        "sampledProcessCpuSeconds": 16.34375,
+        "sampledPeakRssBytes": 3804635136,
+        "hostCpuMeanPercent": 98.47777777777777,
+        "hostCpuPeakPercent": 100.0,
+        "lowestFreeRamGiB": 5.162391662597656,
+        "samples": 27,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      }
+    ],
+    "failures": [],
+    "complete": true
+  },
+  "int8Screen": {
+    "complete": true,
+    "phase": "complete",
+    "artifactBytes": 954838902,
+    "runs": [
+      {
+        "name": "fp16-matched",
+        "initMs": 8626,
+        "alignmentMs": 95139,
+        "wallMs": 108266.00000000326,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "int8",
+        "initMs": 12522.9,
+        "alignmentMs": 35070.3,
+        "wallMs": 48952.99999997951,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "int8-repeat",
+        "initMs": 8643.7,
+        "alignmentMs": 37445.5,
+        "wallMs": 46781.00000001723,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      },
+      {
+        "name": "fp16-repeat",
+        "initMs": 6695.42,
+        "alignmentMs": 21544.3,
+        "wallMs": 29312.99999996554,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        }
+      }
+    ]
+  },
+  "fp16ArtifactBytes": 1865942849,
+  "int8ArtifactBytes": 954838902,
+  "int8ProvenanceSha256": "675e313e2d1706a89b32d4d1c3c15f1cd226897d52c028fa2ec0a81d55e44f2f",
+  "int8Provenance": {
+    "schemaVersion": 1,
+    "modelId": "qwen3-forced-aligner-0.6b-int8-openvino-experimental",
+    "shippingStatus": "CandidateOnly",
+    "source": {
+      "repo": "Qwen/Qwen3-ForcedAligner-0.6B",
+      "revision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "path": "README.md",
+          "bytes": 57456,
+          "sha256": "5058416891bc47a2051557765997e8c42f8eb78a0e33c3e775bd17d4b0ba4d50"
+        },
+        {
+          "path": "chat_template.json",
+          "bytes": 1161,
+          "sha256": "75a8cfca24f00de72d796fbfed6858fc9614ef3dabd8696684cc3bc03a9c58ff"
+        },
+        {
+          "path": "config.json",
+          "bytes": 5982,
+          "sha256": "d616c65d46c4b90bdc651b0a0963ea932732241140f337f9bb6b0335a9c8ef09"
+        },
+        {
+          "path": "generation_config.json",
+          "bytes": 115,
+          "sha256": "948d089b23bca1d214e768d59c4438365665f52ec6d33678f4062206b3fbbb8c"
+        },
+        {
+          "path": "merges.txt",
+          "bytes": 1671853,
+          "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+        },
+        {
+          "path": "model.safetensors",
+          "bytes": 1835544544,
+          "sha256": "47831d0e82f96b20e9034dba01a075ee06436654719f6a68289e49f1b65ce0e7"
+        },
+        {
+          "path": "preprocessor_config.json",
+          "bytes": 330,
+          "sha256": "45e120a4eda2c20c5d7f2ea9354e63536bf35e27aa573fb7cdf78017b378770d"
+        },
+        {
+          "path": "tokenizer_config.json",
+          "bytes": 12666,
+          "sha256": "3ab80063f8511deb9566e6ad438d17b7a6277fcffd52d92854112f19d36bd81c"
+        },
+        {
+          "path": "vocab.json",
+          "bytes": 2776833,
+          "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+        }
+      ]
+    },
+    "export": {
+      "command": [
+        "optimum-cli",
+        "export",
+        "openvino",
+        "--model",
+        "<verified-source-dir>",
+        "--task",
+        "automatic-speech-recognition-with-past",
+        "--library",
+        "transformers",
+        "--weight-format",
+        "int8",
+        "<output-dir>"
+      ],
+      "versions": {
+        "openvino": "2026.5.1",
+        "openvino-genai": "2026.5.1.0",
+        "openvino-tokenizers": "2026.5.1.0",
+        "optimum": "2.3.1",
+        "optimum-intel": "2.4.1",
+        "qwen-asr": "0.0.6",
+        "nncf": "3.5.0",
+        "torch": "2.15.0+cpu",
+        "transformers": "4.57.6",
+        "huggingface-hub": "0.36.2"
+      },
+      "remoteCode": false,
+      "framework": "PyTorch",
+      "requestedPrecision": "INT8"
+    },
+    "artifacts": [
+      {
+        "path": "added_tokens.json",
+        "bytes": 1656,
+        "sha256": "ddea249c824705494f1a8bbb9a650b71d895a07ab0b50aed26149d7383def829"
+      },
+      {
+        "path": "chat_template.jinja",
+        "bytes": 1129,
+        "sha256": "d1c3edc83b7911c57069d39f6bc4759345a3441b1b221b3174e5da8350bee1de"
+      },
+      {
+        "path": "config.json",
+        "bytes": 5835,
+        "sha256": "6142dc1f2df89651a0c3f7c69e07043e632bbfcfd80f4bbd9f5a8d150a7472b3"
+      },
+      {
+        "path": "generation_config.json",
+        "bytes": 176,
+        "sha256": "ed3d5605a1331450c1abb2bea4ee187a7c19a47a05d4be4efbccb656ae14d802"
+      },
+      {
+        "path": "LICENSE-APACHE-2.0.txt",
+        "bytes": 11358,
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+      },
+      {
+        "path": "merges.txt",
+        "bytes": 1671853,
+        "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+      },
+      {
+        "path": "NOTICE.txt",
+        "bytes": 375,
+        "sha256": "f7fa9539da5a84092711c380892b1b33aecd50b0172ae850675413dc98d1b567"
+      },
+      {
+        "path": "openvino_audio_encoder_model.bin",
+        "bytes": 323777888,
+        "sha256": "ac00a1b245f076cd3fa1fbeb07e0fb15428f2213c043b0c5cfa8a7f8af8a87a9"
+      },
+      {
+        "path": "openvino_audio_encoder_model.xml",
+        "bytes": 1349538,
+        "sha256": "8dc955af1fb684b31d71d7f3c635f60bf784935b07f532c811856a0800a022dc"
+      },
+      {
+        "path": "openvino_config.json",
+        "bytes": 606,
+        "sha256": "af7b01ae26126de96d98ce2c0a35adbbc97e40ab7e6986c4da5026bf0d0d9e0c"
+      },
+      {
+        "path": "openvino_detokenizer.bin",
+        "bytes": 2190516,
+        "sha256": "4b8897882b85dee29ebff7cfae108f8b4ebae60b3b62a104ff3d0b8fd183efe8"
+      },
+      {
+        "path": "openvino_detokenizer.xml",
+        "bytes": 7139,
+        "sha256": "89285cc20d867bf2ae280f6d1076d1a54e9e98c01dfa25acb32f688ea8a91c42"
+      },
+      {
+        "path": "openvino_language_model.bin",
+        "bytes": 446831824,
+        "sha256": "a0237432b4bc5c2fe20811cf44b974ebe096dde72bdf978a30f6b74510c4603c"
+      },
+      {
+        "path": "openvino_language_model.xml",
+        "bytes": 2914831,
+        "sha256": "910748c21e527c54d7d63a61610afbe11e75a5a22753ff4aa101ae0ef3b365a3"
+      },
+      {
+        "path": "openvino_text_embeddings_model.bin",
+        "bytes": 156169732,
+        "sha256": "dcfe2a2d2ab20c8c2cbe3a3afa1e09695394b72a5bf7c52cebb7112a77a44fd6"
+      },
+      {
+        "path": "openvino_text_embeddings_model.xml",
+        "bytes": 7502,
+        "sha256": "ba66fe59a170f07d5a825e64b26c25587eb7cd100010bf5317c74365643efbd8"
+      },
+      {
+        "path": "openvino_tokenizer.bin",
+        "bytes": 5590812,
+        "sha256": "5bdaee14585e2d517e4a3a13558e39fe07abb0f941dabf73ee5810b31d9687b2"
+      },
+      {
+        "path": "openvino_tokenizer.xml",
+        "bytes": 27629,
+        "sha256": "e66c4c7337e0ec7a9d95c313a0eb538a5e5ee54a9b9f353b8249e6f90a79742b"
+      },
+      {
+        "path": "preprocessor_config.json",
+        "bytes": 372,
+        "sha256": "fa96f53f512c31da06c84cb93c5314b395e22b721fd18ae67dc59cb0aa1ad342"
+      },
+      {
+        "path": "special_tokens_map.json",
+        "bytes": 1052,
+        "sha256": "93dabd1cc62f5c4442c243aca7cf9e9a252f4fa051c0eb1429089cbbcefd0a43"
+      },
+      {
+        "path": "tokenizer.json",
+        "bytes": 11429566,
+        "sha256": "0e5d2d161dcaf12ceb4e486901303c93d0a55033b1d0f68f80bb24d927760b94"
+      },
+      {
+        "path": "tokenizer_config.json",
+        "bytes": 13224,
+        "sha256": "ecbde5206538b1f7c3c6fa4f9652acfd984569457ae5dc13011d1f15d2c14307"
+      },
+      {
+        "path": "UPSTREAM-MODEL-CARD.md",
+        "bytes": 57456,
+        "sha256": "5058416891bc47a2051557765997e8c42f8eb78a0e33c3e775bd17d4b0ba4d50"
+      },
+      {
+        "path": "vocab.json",
+        "bytes": 2776833,
+        "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      }
+    ],
+    "postBenchmarkNoticeCorrection": {
+      "oldSha256": "7b9d573b4a352a3ff8114c992a974a88f3d8ff0849a08cc5ff5da711f9ab4fcf",
+      "newSha256": "f7fa9539da5a84092711c380892b1b33aecd50b0172ae850675413dc98d1b567",
+      "reason": "Corrected copied FP16 conversion label to INT8. No graph/weights/config changed."
+    }
+  },
+  "interpretation": [
+    "CPU saturation and variability reverse the apparent four-thread speed advantage; no default changed.",
+    "Align-only avoids ASR and returns identical CC0 spans in the observed runs.",
+    "INT8 is smaller and matches controlled boundary errors; timing comparisons are not decisive, so kept local and unqualified.",
+    "Natural English/Spanish drafts exist privately; human adjudication is required, not inferred from the candidate or other models."
+  ],
+  "finalRegression": {
+    "sourceCommit": "edb1097f",
+    "workerSha256": "35818d8e361b058a15b4402eda87c5009a520f67538457e4adb724ddce667a70",
+    "build": "Release Windows x64 OpenVINO GenAI SDK 2026.5.1",
+    "scorerUnitTestsPassed": 8,
+    "scorerUnitTestsAtHead": 16,
+    "nativeNegativeChecksPassed": 8,
+    "complete": true,
+    "runs": [
+      {
+        "name": "align-control",
+        "mode": "align-only",
+        "initMs": 15143.5,
+        "asrMs": null,
+        "alignmentMs": 79359.2,
+        "requestedDevice": "CPU",
+        "cpuThreadsRequested": 4,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        },
+        "negativeChecks": 5,
+        "rawResultSha256": "7680f409936a53750a62d8519345a3c277be06b0ffd90971c59c66da182d1396"
+      },
+      {
+        "name": "cc0-align-only",
+        "mode": "align-only",
+        "initMs": 7380.58,
+        "asrMs": null,
+        "alignmentMs": 15957.8,
+        "requestedDevice": "CPU",
+        "cpuThreadsRequested": 4,
+        "wordCount": 16,
+        "normalizedWordCoverage": true,
+        "rawResultSha256": "50fc3a84144c80e0d3c373984bcd1b45591b5dcc4c369d60707776a90eaffa0c"
+      },
+      {
+        "name": "cc0-full",
+        "mode": "transcribe-and-align",
+        "initMs": 21684.1,
+        "asrMs": 55239.3,
+        "alignmentMs": 16868.2,
+        "requestedDevice": "CPU",
+        "cpuThreadsRequested": null,
+        "wordCount": 16,
+        "wordErrorRate": 0,
+        "characterErrorRate": 0,
+        "spansEqualAlignOnly": true,
+        "negativeChecks": 3,
+        "rawResultSha256": "eae09d6c25efd2df82cde56361b582f61f35414c1ac8fb653aee812c8cb04518"
+      },
+      {
+        "name": "whisper-base",
+        "mode": null,
+        "initMs": 4736.66,
+        "asrMs": null,
+        "alignmentMs": null,
+        "requestedDevice": "CPU",
+        "cpuThreadsRequested": null,
+        "wordErrorRate": 0,
+        "characterErrorRate": 0,
+        "regression": "Pass",
+        "rawResultSha256": "0d2c718db1a5d9958fa0b0b156d40823c5848c6d38110dc4df1a372eac7d412b"
+      }
+    ],
+    "failures": []
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "referenceKind": "controlled-synthetic-known-placement",
+  "notNaturalHumanGold": true,
+  "language": "en",
+  "sampleRate": 16000,
+  "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+  "durationSamples": 105973,
+  "referenceText": "the train leaves at noon please bring the blue bag",
+  "referencePolicy": "Separate words synthesized, converted to 16 kHz PCM16, trimmed at first and last sample >= 1% absolute peak; placed at known sample offsets with exact digital silence. End exclusive.",
+  "espeakVersion": "eSpeak NG text-to-speech: 1.52.0",
+  "ffmpegVersion": "ffmpeg version 2026-10-29-git-31ba826726-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+  "words": [
+    {
+      "text": "the",
+      "startSample": 4800,
+      "endSample": 9708,
+      "sourcePcmSha256": "c0c4a9b5830ee57b3c13ceede469e307615af7bc07ec25ce8a7b3c272872c0d5",
+      "trimStartSample": 208,
+      "trimEndSample": 5116
+    },
+    {
+      "text": "train",
+      "startSample": 12908,
+      "endSample": 21255,
+      "sourcePcmSha256": "217e2559ee1153351fcc26c6f1de0e402fb1de4f630155fd62f47cd3c1f230ef",
+      "trimStartSample": 880,
+      "trimEndSample": 9227
+    },
+    {
+      "text": "leaves",
+      "startSample": 23655,
+      "endSample": 32208,
+      "sourcePcmSha256": "f97a83b6462f7a3da06f84d2ccea015ef22a42ae21d543fca04d82bba3ca42b3",
+      "trimStartSample": 19,
+      "trimEndSample": 8572
+    },
+    {
+      "text": "at",
+      "startSample": 36208,
+      "endSample": 41520,
+      "sourcePcmSha256": "0e4862017f6c362adcc6334013b4287981dfc859577c30306d71439792ccf195",
+      "trimStartSample": 2,
+      "trimEndSample": 5314
+    },
+    {
+      "text": "noon",
+      "startSample": 43920,
+      "endSample": 51397,
+      "sourcePcmSha256": "62b7fd093f0ea8081127c95d30fb8b95d9427a2991103cda6fb7650f32fe346f",
+      "trimStartSample": 1,
+      "trimEndSample": 7478
+    },
+    {
+      "text": "please",
+      "startSample": 56997,
+      "endSample": 65197,
+      "sourcePcmSha256": "e7ab71ac9bccef089681fd071b558298393bad40d57b0650074d685e64a9aaa2",
+      "trimStartSample": 880,
+      "trimEndSample": 9080
+    },
+    {
+      "text": "bring",
+      "startSample": 68397,
+      "endSample": 75544,
+      "sourcePcmSha256": "0f1f7788580d5d39668ec29f6c4efc8f6568f4e01eeba174c0b765ff336c41ee",
+      "trimStartSample": 238,
+      "trimEndSample": 7385
+    },
+    {
+      "text": "the",
+      "startSample": 77944,
+      "endSample": 82852,
+      "sourcePcmSha256": "c0c4a9b5830ee57b3c13ceede469e307615af7bc07ec25ce8a7b3c272872c0d5",
+      "trimStartSample": 208,
+      "trimEndSample": 5116
+    },
+    {
+      "text": "blue",
+      "startSample": 86052,
+      "endSample": 91872,
+      "sourcePcmSha256": "a1f8060eabfa846485744731a6c204966a8ef86778d0543120a6f91a23b738b9",
+      "trimStartSample": 224,
+      "trimEndSample": 6044
+    },
+    {
+      "text": "bag",
+      "startSample": 94272,
+      "endSample": 101173,
+      "sourcePcmSha256": "3475a0b2ecf44fb000090a5c3613077795c5dfd18bc36d0fbea15fa14d2fdba6",
+      "trimStartSample": 236,
+      "trimEndSample": 7137
+    }
+  ]
+}

@@ -90,6 +90,30 @@ def normalized_provider_token(token: str) -> str:
     return _PROVIDER_ALIASES.get(normalized, normalized)
 
 
+def is_managed_asset(model: dict) -> bool:
+    return model.get("os_managed_asset") is True or model.get("runtime_managed_asset") is True
+
+
+def managed_asset_problem(model: dict) -> str | None:
+    if not is_managed_asset(model):
+        return None
+    forbidden = ("download_files", "download_file_sources", "download_file_hashes",
+                 "download_mirrors", "download_file_mirrors", "variants", "sha256", "olive_optimizable")
+    if ((model.get("os_managed_asset") is True and model.get("runtime_managed_asset") is True)
+            or model.get("redistribution_allowed") is not False
+            or model.get("explicit_selection_only") is not True
+            or any(model.get(field) for field in forbidden)
+            or (model.get("hash_verification") or {}).get("mode") == "required"):
+        return "managed assets must be explicit, non-redistributable, and omit file-backed distribution metadata"
+    if model.get("commercial_use_verified") is True:
+        evidence = urlparse(str(model.get("commercial_license_evidence_url", "")))
+        if (model.get("commercial_allowed") is not True
+                or str(model.get("license", "")).strip().lower() in ("", "unknown", "non-commercial", "noncommercial", "cc-by-nc-4.0")
+                or evidence.scheme != "https" or not evidence.netloc):
+            return "verified managed assets require commercial permission, a known commercial license and HTTPS evidence"
+    return None
+
+
 def audited_manifest_model_ids(catalog: dict) -> list[str]:
     ids: list[str] = []
     for model in catalog.get("models", []):

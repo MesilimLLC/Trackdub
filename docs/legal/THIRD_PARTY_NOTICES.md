@@ -537,3 +537,36 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 
 - Models: Qwen3-ASR 0.6B and 1.7B, Apache-2.0; original Qwen models and pinned ONNX exports at <https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx> and <https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx>.
 - Identical pinned original encoder and embeddings; quantized INT4 decoder init/step graphs share their original external weights filename. Source READMEs acquired with the runtime artifacts. The CPU-only opt-in variants do not claim full-model INT4 precision.
+
+### OpenVINO native worker model candidates
+
+- Models: OpenVINO Whisper Base/Small/Medium and Large-v3 Turbo, Qwen3-ASR 0.6B/1.7B, Qwen3 4B, and Kokoro 82M exports. Their exact export revisions, complete per-file SHA-256 pins, and commercial-use flags are in `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json`; transfer and upstream LFS provenance remain in `tools/native/openvino-worker/model-candidates.json`.
+- License: Apache-2.0 for nine exports and MIT for `OpenVINO/whisper-large-v3-turbo-int4-ov`. Each export's recorded base-model license matches its own model-card license at the observed base revision. See the pinned source and base-model URLs in the manifest and candidate inventory.
+- Commercial use allowed? yes; `commercial_use_verified: true` after checking the export/base license match and pinning every required artifact. Redistribution allowed? yes under the recorded Apache-2.0 or MIT terms. Attribution required? yes; retain the applicable license and source attribution when distributing model files.
+- Notes: Manifest entries use the `experimental` lane and `explicit_selection_only: true`. They provide license and artifact-integrity coverage; they do not register a Trackdub OpenVINO runtime adapter or claim production readiness.
+
+### Qwen3 forced aligner FP16 OpenVINO (engine_family: openvino-native-worker)
+
+- name: Qwen3 Forced Aligner 0.6B FP16 OpenVINO derived export
+- model ID: `qwen3-forced-aligner-0.6b-fp16-openvino`
+- source / revision: [Qwen/Qwen3-ForcedAligner-0.6B](https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/tree/c7cbfc2048c462b0d63a45797104fc9db3ad62b7) at `c7cbfc2048c462b0d63a45797104fc9db3ad62b7`
+- license: Apache-2.0
+- commercial use allowed? yes (per the pinned upstream license and manifest `commercial_use_verified`)
+- redistribution allowed? yes under Apache-2.0; this PR does not authorize public distribution of the private derived export
+- attribution required? yes; retain the pinned `LICENSE-APACHE-2.0.txt` and `NOTICE.txt` artifacts and upstream model-card attribution
+- notes: Local-only developer candidate. All 23 derived artifact hashes are pinned in the bundled manifest and `tools/native/openvino-worker/qwen-forced-aligner-fp16-provenance.json`; no download sources are declared.
+
+
+## Upstream-managed Apple native models (owner approval 2026-12-28)
+
+- `fluid-inference/parakeet-tdt-0.6b-v3-coreml` (`fluid-audio-parakeet`):
+  [FluidInference Core ML conversion of NVIDIA Parakeet v3](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml),
+  CC-BY-4.0 for model weights. Credit NVIDIA and Fluid Inference; SDK-managed user download.
+- `fluid-inference/kokoro-82m-coreml-v3` (`fluid-audio-kokoro`):
+  [FluidInference Core ML conversion of hexgrad Kokoro](https://huggingface.co/FluidInference/kokoro-82m-coreml),
+  Apache-2.0. Credit hexgrad and Fluid Inference; SDK-managed user download.
+- `argmaxinc/whisperkit-coreml` (`whisperkit`): [Argmax Core ML conversions of Whisper](https://huggingface.co/argmaxinc/whisperkit-coreml),
+  MIT. Credit OpenAI and Argmax; SDK-managed user download.
+- All three are commercial-use permitted, explicit-selection-only, and neither
+  mirrored nor redistributed by Trackdub. Model files are not asserted to be
+  hash-verified by Trackdub. Retain upstream notices where required.
