@@ -123,7 +123,10 @@ public sealed class ComponentPackageDownloader(
                 }
                 await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                 written += read;
-                progress?.Report((double)(completedBytes + written) / totalBytes * 0.9d);
+                if (totalBytes > 0)
+                {
+                    progress?.Report((double)(completedBytes + written) / totalBytes * 0.9d);
+                }
             }
         }
     }

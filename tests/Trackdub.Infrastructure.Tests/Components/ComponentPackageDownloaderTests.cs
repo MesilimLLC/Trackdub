@@ -64,6 +64,21 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         AssertNothingLeft(store);
     }
     [Fact]
+    public async Task ArchiveEntryOutsideTheComponent_IsRejectedAndWritesNothingOutside()
+    {
+        byte[] libs = Zip(("bin/a.txt", "x"), ("../../escaped.txt", "evil"));
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(new MapHandler(new() { ["https://cdn.test/libs.zip"] = libs }));
+
+        await Assert.ThrowsAsync<IOException>(
+            () => dl.DownloadAndInstallAsync(Spec(), [Pkg("libs", "libs", libs, 1)], null, CancellationToken.None));
+
+        string parentOfRoot = Path.GetDirectoryName(Path.GetFullPath(_root))!;
+        Assert.False(File.Exists(Path.Join(parentOfRoot, "escaped.txt")));
+        Assert.False(File.Exists(Path.Join(_root, "escaped.txt")));
+        AssertNothingLeft(store);
+    }
+
+    [Fact]
     public async Task SizeOverrun_LeavesNoInstall()
     {
         byte[] libs = Zip(("a.txt", "x"));

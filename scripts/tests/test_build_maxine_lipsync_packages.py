@@ -76,6 +76,16 @@ class BuildPackagesTests(unittest.TestCase):
         self.assertEqual(entry["size_bytes"], len(joined))
         self.assertEqual(entry["sha256"], hashlib.sha256(joined).hexdigest())
 
+    def test_rerun_removes_parts_left_by_an_earlier_larger_split(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            zip_path = Path(tmp) / "pkg.zip"
+            zip_path.write_bytes(os.urandom(100))
+            self.assertEqual(pkg.split_file(zip_path, 30), 4)
+            zip_path.write_bytes(os.urandom(100))
+            self.assertEqual(pkg.split_file(zip_path, 60), 2)
+            parts = sorted(p.name for p in Path(tmp).glob("pkg.zip.part*"))
+            self.assertEqual(parts, ["pkg.zip.part001", "pkg.zip.part002"])
+
     def test_snippet_matches_manifest_package_schema(self):
         make_ngc_dir(self.ngc)
         run_main(self.ngc, self.out)

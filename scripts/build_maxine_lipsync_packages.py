@@ -178,8 +178,15 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def remove_stale_parts(zip_path: Path) -> None:
+    """Delete <zip>.partNNN files left by an earlier run, so the output holds only this run's parts."""
+    for stale in zip_path.parent.glob(f"{zip_path.name}.part*"):
+        stale.unlink()
+
+
 def split_file(zip_path: Path, part_size: int) -> int:
     """Split into <zip>.part001... when larger than part_size; return the part count."""
+    remove_stale_parts(zip_path)
     size = zip_path.stat().st_size
     if size <= part_size:
         return 1
