@@ -32,6 +32,11 @@ python tools/native/openvino-worker/smoke-test.py --worker <exe> --model-dir <pi
 # whisper-cpu-smoke-evidence.json; comparison ignores case and punctuation.
 ```
 
+Model-free unit tests for the pure helpers (JSON/UTF-8 handling, coverage
+normalization, argument and device validation, WAV parsing) build as
+`trackdub-openvino-worker-utils-tests` in the same CMake project and run with
+`ctest --test-dir <build> -C Release`. They need no model files.
+
 Linux: use the matching official Linux SDK archive, set its setup environment,
 configure the same CMake project without -A, build Release, and run the same
 smoke script. Linux has not yet been tested. Python is solely a developer test
