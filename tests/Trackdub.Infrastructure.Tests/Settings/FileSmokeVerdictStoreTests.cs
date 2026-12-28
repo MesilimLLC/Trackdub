@@ -32,6 +32,34 @@ public sealed class FileSmokeVerdictStoreTests
     }
 
     [Fact]
+    public void RecordVerified_KeepsCoreMlVerdictWhenCpuVerdictIsRecordedOnTheSameMachine()
+    {
+        string path = NewStorePath();
+        try
+        {
+            var store = new FileSmokeVerdictStore(path);
+            var coreMl = new SmokeVerdictKey(
+                "abc", ExecutionProviderKind.CoreMl, NvidiaGpuArchitectureBucket.Ada, "555.1", "1.2", "1.24.0",
+                BackendVersion: "coreml-all");
+            var cpu = coreMl with { ExecutionProvider = ExecutionProviderKind.Cpu, BackendVersion = null };
+            store.RecordVerified(coreMl);
+            store.RecordVerified(cpu);
+
+            Assert.True(store.IsVerified(coreMl));
+            Assert.True(store.IsVerified(cpu));
+
+            // A different machine state still evicts both.
+            store.RecordVerified(cpu with { DriverVersion = "556.0" });
+            Assert.False(store.IsVerified(coreMl));
+            Assert.False(store.IsVerified(cpu));
+        }
+        finally
+        {
+            DeleteStore(path);
+        }
+    }
+
+    [Fact]
     public void RecordVerified_PersistsAcrossStoreInstances()
     {
         string path = NewStorePath();

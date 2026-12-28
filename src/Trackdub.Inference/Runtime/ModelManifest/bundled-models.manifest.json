@@ -8811,6 +8811,74 @@
       ],
       "estimated_vram_mb": 36864,
       "strict_min_vram": true
+    },
+    {
+      "model_id": "apple/speech-analyzer",
+      "display_name": "Apple SpeechAnalyzer (OS-provided)",
+      "task": "asr",
+      "engine_family": "speech-analyzer",
+      "capabilities": [
+        "asr",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "en",
+          "es",
+          "fr",
+          "de",
+          "it",
+          "pt",
+          "ja",
+          "ko",
+          "zh"
+        ]
+      },
+      "tier": "balanced",
+      "license": "unknown",
+      "commercial_allowed": false,
+      "redistribution_allowed": false,
+      "requires_attribution": false,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": false,
+      "source_url": "https://developer.apple.com/documentation/speech/speechanalyzer",
+      "root_path": "../../../../models/apple-native/speech-analyzer",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "speech-analyzer"
+      ]
+    },
+    {
+      "model_id": "fluid-inference/speaker-diarization-coreml",
+      "display_name": "FluidAudio speaker diarization (Core ML)",
+      "task": "diarization",
+      "engine_family": "fluid-audio",
+      "capabilities": [
+        "speaker-diarization",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "auto"
+        ]
+      },
+      "tier": "balanced",
+      "license": "unknown",
+      "commercial_allowed": false,
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": false,
+      "source_url": "https://huggingface.co/FluidInference/speaker-diarization-coreml",
+      "revision": "df2625ac79a7ac6b65ad868fee6d80f320da4232",
+      "root_path": "../../../../models/apple-native/fluid-audio",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "fluid-audio",
+        "FluidInference/speaker-diarization-coreml"
+      ]
     }
   ]
 }

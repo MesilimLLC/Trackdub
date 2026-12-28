@@ -5,6 +5,7 @@ using Trackdub.Contracts.Licensing;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Settings;
+using Trackdub.Inference.Apple;
 using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Contracts.ApplicationContracts;
 using Trackdub.Inference.Onnx.Runtime.Planning;
@@ -23,7 +24,8 @@ public sealed class RuntimeModelBootstrapService(
     IApplicationLogger? logger = null,
     IModelHashVerifier? hashVerifier = null,
     IRuntimePlanningPreferences? runtimePlanningPreferences = null,
-    ILipSynthesisEngine? lipSynthesisEngine = null)
+    ILipSynthesisEngine? lipSynthesisEngine = null,
+    IAppleWorkerClient? appleWorker = null)
     : IRuntimeModelBootstrapService
 {
     private const string HushEngineFamily = "hush-dialogue";
@@ -49,6 +51,11 @@ public sealed class RuntimeModelBootstrapService(
         }
 
         StageRuntimePlan plan = await PlanAsync(request, cancellationToken).ConfigureAwait(false);
+        if (plan.BackendId == RuntimeBackendIds.AppleNative)
+        {
+            return plan.IsRunnable() ? null : CreateAppleStatus(plan);
+        }
+
         if (!TryResolveEntry(plan, out BundledModelManifestEntry? entry))
         {
             return CreateUnresolvedStatus(request, plan);
@@ -92,6 +99,11 @@ public sealed class RuntimeModelBootstrapService(
         CancellationToken cancellationToken = default)
     {
         StageRuntimePlan plan = await PlanAsync(request, cancellationToken).ConfigureAwait(false);
+        if (plan.BackendId == RuntimeBackendIds.AppleNative)
+        {
+            return await AcquireAppleAssetAsync(request, plan, cancellationToken).ConfigureAwait(false);
+        }
+
         if (!TryResolveEntry(plan, out BundledModelManifestEntry? entry))
         {
             return CreateUnresolvedStatus(request, plan);
@@ -662,6 +674,53 @@ public sealed class RuntimeModelBootstrapService(
             RequiresUserConsent: false,
             "Trackdub could not resolve the model manifest entry for this runtime request.",
             detail);
+
+    private async Task<RequiredRuntimeModelStatus> AcquireAppleAssetAsync(
+        RuntimeModelRequest request,
+        StageRuntimePlan plan,
+        CancellationToken cancellationToken)
+    {
+        if (plan.Status != StageRuntimePlanStatus.DownloadRequired || appleWorker is null)
+        {
+            return CreateAppleStatus(plan);
+        }
+
+        AppleWorkerResponse response = await appleWorker.AcquireEngineAsync(
+            plan.EngineFamily!,
+            SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(request.SourceLanguage),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (!response.Ok || response.Acquire?.Acquired != true)
+        {
+            return CreateAppleStatus(plan) with
+            {
+                FailureReason = response.Error?.Message ?? "The Apple worker did not finish installing the model.",
+            };
+        }
+
+        // The install changed the asset state the planner cached from its last worker probe.
+        runtimePlanner.InvalidatePlanCache();
+        StageRuntimePlan refreshed = await PlanAsync(request, cancellationToken).ConfigureAwait(false);
+        return CreateAppleStatus(refreshed);
+    }
+
+    private RequiredRuntimeModelStatus CreateAppleStatus(StageRuntimePlan plan) =>
+        new(
+            plan.Stage,
+            ResolveStageDisplayName(plan.Stage),
+            plan.ModelId ?? plan.Stage.ToString(),
+            plan.ModelAlias,
+            Variant: null,
+            ExpectedFileName: string.Empty,
+            ModelPath: string.Empty,
+            SourceUrl: string.Empty,
+            License: plan.Stage == RuntimeStage.Asr ? "Apple OS-provided asset" : FluidAudioModelSpec.AggregateLicenseSummary,
+            IsAvailable: plan.IsRunnable(),
+            CanAutoDownload: appleWorker is not null && plan.Status == StageRuntimePlanStatus.DownloadRequired,
+            CanImportSingleFile: false,
+            RequiresAttribution: plan.Stage == RuntimeStage.Diarization && FluidAudioModelSpec.RequiresAttribution,
+            RequiresUserConsent: false,
+            HelpText: "Apple assets are managed by the Trackdub Apple worker.",
+            FailureReason: plan.Fallback?.Detail);
 
     private RequiredRuntimeModelStatus CreateUnresolvedStatus(
         RuntimeModelRequest request,

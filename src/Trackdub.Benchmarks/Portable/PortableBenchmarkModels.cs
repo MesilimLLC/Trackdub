@@ -360,6 +360,13 @@ public sealed record CatalogMatrixRow
     public double? CharacterErrorRate { get; init; }
     public string? ReportId { get; init; }
     public string? Notes { get; init; }
+
+    /// <summary>
+    /// True when the model has no bundled-manifest entry, so license and commercial/redistribution
+    /// flags are not manifest-verified (they are reported as unknown/false) and come only from a report.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ReportOnly { get; init; }
 }
 
 /// <summary>Canonical generated compatibility & recommendation inventory.</summary>

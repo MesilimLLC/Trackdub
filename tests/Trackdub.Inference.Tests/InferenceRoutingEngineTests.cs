@@ -263,6 +263,30 @@ public sealed class InferenceRoutingEngineTests
     }
 
     [Fact]
+    public async Task RoutedTtsEngine_ReportsWhyPreferredProviderWasSkipped()
+    {
+        const string detail = "CoreMl is not allowed for kokoro; planned Cpu instead.";
+        var planner = new StubRuntimePlanner("kokoro")
+        {
+            Warnings = [new(RuntimePlanWarningCode.PreferredExecutionProviderNotAllowedForEngine, detail)],
+            Fallback = new(RuntimePlanFallbackCode.ProviderUnavailable, "Native CUDA requires Linux or Windows.")
+        };
+        var router = new RoutedTtsEngine(planner, [new FakeTtsEngineAdapter("kokoro")]);
+        var request = new TtsSynthesisRequest(
+            "hello",
+            "en",
+            new VoiceCatalogEntry("voice", "en", "neutral", "Voice"),
+            Options: new InferenceRequestOptions(PreferredExecutionProvider: "coreml"));
+
+        var (_, summary) = await router.SynthesizeWithSummaryAsync(request, CancellationToken.None);
+
+        Assert.NotNull(summary);
+        Assert.Equal("coreml", summary.RequestedProvider);
+        Assert.Equal("Cpu", summary.SelectedProvider);
+        Assert.Equal(detail, summary.BootstrapDetail);
+    }
+
+    [Fact]
     public async Task RoutedTranslationEngine_SelectsAdapterFromRouteEngineFamily()
     {
         var route = new TranslationRouteSelection(
@@ -324,6 +348,10 @@ public sealed class InferenceRoutingEngineTests
 
         public int PlanCallCount { get; private set; }
 
+        public IReadOnlyList<RuntimePlanWarning> Warnings { get; init; } = [];
+
+        public RuntimePlanFallback? Fallback { get; init; }
+
         public Task<StageRuntimePlan> PlanAsync(
             StageRuntimePlanningRequest request,
             CancellationToken cancellationToken = default)
@@ -338,7 +366,9 @@ public sealed class InferenceRoutingEngineTests
                 ModelAlias = $"{engineFamily}-alias",
                 EngineFamily = engineFamily,
                 Variant = "default",
-                ExecutionProvider = ExecutionProviderKind.Cpu
+                ExecutionProvider = ExecutionProviderKind.Cpu,
+                Warnings = Warnings,
+                Fallback = Fallback
             };
             return Task.FromResult(LastPlan);
         }
