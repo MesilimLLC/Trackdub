@@ -65,6 +65,23 @@ bool is_unicode_whitespace(uint32_t cp) {
         cp == 0x202F || cp == 0x205F || cp == 0x3000;
 }
 
+bool is_unicode_punctuation_or_symbol(uint32_t cp) {
+    if (cp == 0xA1 || cp == 0xAB || cp == 0xBB || cp == 0xBF || cp == 0xD7 || cp == 0xF7) return true;
+    if (cp >= 0x2000 && cp <= 0x206F) return true;  // General Punctuation
+    if (cp >= 0x20A0 && cp <= 0x20CF) return true;  // Currency Symbols
+    // CJK Symbols and Punctuation. Dropped on both sides of the coverage
+    // comparison, so letter-like members (e.g. U+3005, U+3007) only reduce
+    // sensitivity slightly and can never cause a false rejection.
+    if (cp >= 0x3000 && cp <= 0x303F) return true;
+    if (cp == 0x309B || cp == 0x309C || cp == 0x30A0 || cp == 0x30FB) return true;
+    // Fullwidth forms punctuation; fullwidth letters and digits are kept.
+    if ((cp >= 0xFF01 && cp <= 0xFF0F) || (cp >= 0xFF1A && cp <= 0xFF20) ||
+        (cp >= 0xFF3B && cp <= 0xFF40) || (cp >= 0xFF5B && cp <= 0xFF65)) return true;
+    if (cp >= 0x2600 && cp <= 0x27BF) return true;  // Misc symbols and dingbats
+    if (cp >= 0x1F300 && cp <= 0x1FAFF) return true;  // Emoji and pictographs
+    return false;
+}
+
 std::string coverage_normalize(const std::string& text) {
     std::string result;
     for (size_t i = 0; i < text.size();) {
@@ -80,7 +97,7 @@ std::string coverage_normalize(const std::string& text) {
         uint32_t cp = c & (0xFFu >> (len + 1));
         for (size_t j = 1; j < len; ++j)
             cp = (cp << 6) | (static_cast<unsigned char>(text[i+j]) & 0x3F);
-        if (!is_unicode_whitespace(cp)) result.append(text, i, len);
+        if (!is_unicode_whitespace(cp) && !is_unicode_punctuation_or_symbol(cp)) result.append(text, i, len);
         i += len;
     }
     return result;

@@ -23,9 +23,15 @@ std::string ascii_arg(const std::filesystem::path& path);
 
 bool is_unicode_whitespace(uint32_t cp);
 
+// Unicode punctuation and symbol ranges that the forced aligner drops from
+// per-word text (CJK and fullwidth punctuation, General Punctuation, currency
+// symbols, emoji and pictographs, and similar).
+bool is_unicode_punctuation_or_symbol(uint32_t cp);
+
 // Normalizes text for the transcript coverage check: ASCII is case-folded and
-// stripped to letters and digits; non-ASCII code points are kept verbatim
-// except Unicode whitespace.
+// stripped to letters and digits; non-ASCII letters are kept while Unicode
+// whitespace, punctuation and symbols are dropped, so CJK, Cyrillic and
+// accented text is compared on its letters.
 std::string coverage_normalize(const std::string& text);
 
 uint32_t le(const unsigned char* b, size_t n);
