@@ -25,7 +25,7 @@
       "executionVerificationLevel": "SelectedDeviceOnly",
       "language": "en",
       "timingSource": "qwen3-forced-aligner",
-      "initMs": 27511,
+      "initMs": null,
       "asrMs": 60061.7,
       "alignmentMs": 53419.2,
       "asrRepository": "OpenVINO/Qwen3-ASR-0.6B-int8-ov",
@@ -133,7 +133,7 @@
       "executionVerificationLevel": "SelectedDeviceOnly",
       "language": "en",
       "timingSource": "qwen3-forced-aligner",
-      "initMs": 23779.7,
+      "initMs": null,
       "asrMs": 130288,
       "alignmentMs": 72674.2,
       "asrRepository": "OpenVINO/Qwen3-ASR-1.7B-int8-ov",
@@ -241,7 +241,7 @@
       "executionVerificationLevel": "SelectedDeviceOnly",
       "language": "es",
       "timingSource": "qwen3-forced-aligner",
-      "initMs": 33370.5,
+      "initMs": null,
       "asrMs": 69195.2,
       "alignmentMs": 88053.6,
       "asrRepository": "OpenVINO/Qwen3-ASR-0.6B-int8-ov",
@@ -266,5 +266,5 @@
     "No GPU/NPU, Windows package/managed route or full performance campaign",
     "No public artifact distribution"
   ],
-  "initMsNote": "initMs values were captured with an earlier worker build and were not re-measured after initMs was corrected to exclude inference; treat as approximate."
+  "initMsNote": "initMs is null in every run: the recorded values came from an earlier worker build that included inference time and were not re-measured after initMs was corrected to exclude inference. Re-run qwen-timestamps-smoke.py with the current worker before using initMs for admission or timeout planning."
 }

@@ -5,18 +5,15 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iomanip>
 #include <iostream>
-#include <iterator>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include <map>
+
+#include "worker-utils.h"
 
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
@@ -191,6 +188,34 @@ static int emit_aligned_words(ov::Core& core, const std::string& device, const s
     } catch (const std::exception&) {
         device_name = device;
     }
+    double init_ms = 0;
+    std::string transcript;
+    double asr_ms = 0;
+    {
+        const auto initialized = Clock::now();
+        ov::genai::ASRPipeline pipeline(args[2], device);
+        const auto started = Clock::now();
+        init_ms += std::chrono::duration<double,std::milli>(started-initialized).count();
+        auto config = pipeline.get_generation_config();
+        config.language = language;
+        auto result = pipeline.generate(audio, config);
+        asr_ms = std::chrono::duration<double,std::milli>(Clock::now()-started).count();
+        if (result.texts.size() != 1 || result.texts.front().find_first_not_of(" \t\r\n") == std::string::npos)
+            throw std::runtime_error("No final Qwen transcription");
+        transcript = result.texts.front();
+    }
+    // The ASR pipeline is out of scope here, so only one model is resident at a time.
+    const auto aligner_init_started = Clock::now();
+    ov::genai::ASRForcedAligner aligner(args[3], device);
+    const auto align_started = Clock::now();
+    init_ms += std::chrono::duration<double,std::milli>(align_started-aligner_init_started).count();
+    auto words = aligner.align(audio, transcript, ov::genai::language(language));
+    const auto ended = Clock::now();
+    if (words.empty()) throw std::runtime_error("Forced aligner returned no timestamps");
+    std::string aligned_text;
+    for (const auto& word : words) aligned_text += word.text;
+    if (coverage_normalize(aligned_text) != coverage_normalize(transcript))
+        throw std::runtime_error("Forced aligner words do not cover the transcript");
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << "{\"runtimeVersion\":" << json_string(ov::get_openvino_version().buildNumber)
