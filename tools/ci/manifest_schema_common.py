@@ -118,6 +118,33 @@ def normalized_provider_token(token: str) -> str:
     return _PROVIDER_ALIASES.get(normalized, normalized)
 
 
+def is_worker_managed_asset(model: dict) -> bool:
+    """Return whether the entry is a worker-managed asset.
+
+    Mirrors the runtime loader's precedence: the preferred `worker_managed_asset`
+    key wins when present (even false), otherwise the legacy `runtime_managed_asset`
+    alias is honored.
+    """
+    if "worker_managed_asset" in model:
+        return model.get("worker_managed_asset") is True
+    return model.get("runtime_managed_asset") is True
+
+
+def is_managed_asset(model: dict) -> bool:
+    return model.get("os_managed_asset") is True or is_worker_managed_asset(model)
+
+
+NON_COMMERCIAL_LICENSES = frozenset(
+    {"non-commercial", "noncommercial", "cc-by-nc-4.0", "cc-by-nc-4", "ccbync-4.0", "ccby-nc-4.0", "ccbync4", "ccbync40"}
+)
+MISSING_LICENSES = frozenset({"", "unknown", "none"})
+
+
+def license_text(model: dict) -> str:
+    value = model.get("license")
+    return "" if value is None else str(value).strip()
+
+
 def audited_manifest_model_ids(catalog: dict) -> list[str]:
     ids: list[str] = []
     for model in catalog.get("models", []):
@@ -135,16 +162,7 @@ def commercial_verified_models(catalog: dict) -> list[dict]:
     return [model for model in catalog.get("models", []) if model.get("commercial_use_verified") is True]
 
 
-NON_COMMERCIAL_LICENSES = frozenset(
-    {"non-commercial", "noncommercial", "cc-by-nc-4.0", "cc-by-nc-4", "ccbync-4.0", "ccby-nc-4.0", "ccbync4", "ccbync40"}
-)
-MISSING_LICENSES = frozenset({"", "unknown", "none"})
 _ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-
-
-def license_text(model: dict) -> str:
-    value = model.get("license")
-    return "" if value is None else str(value).strip()
 
 
 def is_missing_license(name: str) -> bool:
@@ -270,6 +288,44 @@ def os_managed_asset_problem(model: dict) -> str | None:
     sha256 = model.get("sha256")
     if sha256 is not None and str(sha256).strip():
         return "sha256 must be empty"
+
+    if model.get("commercial_use_verified") is True:
+        if model.get("commercial_allowed") is not True:
+            return "commercial_allowed must be true when commercial use is verified"
+        if is_missing_license(license_text(model)):
+            return "license must be known when commercial use is verified"
+        evidence_url = model.get("commercial_license_evidence_url")
+        if not isinstance(evidence_url, str) or not evidence_url.strip():
+            return "commercial_license_evidence_url must be a non-empty HTTPS URL"
+        try:
+            parsed = urlparse(evidence_url.strip())
+            valid_url = parsed.scheme.lower() == "https" and bool(parsed.hostname)
+            if valid_url:
+                _ = parsed.port
+        except ValueError:
+            valid_url = False
+        if not valid_url:
+            return "commercial_license_evidence_url must be a non-empty HTTPS URL"
+
+    return None
+
+
+def worker_managed_asset_problem(model: dict) -> str | None:
+    """Return why a worker-managed manifest entry violates the runtime loader policy.
+
+    Worker-managed assets are installed and verified by the owning worker (the Apple
+    worker) rather than the generic downloader, so a pinned ``download_file_hashes`` set
+    is allowed and is what covers the generic hash exemption. Like OS-managed assets
+    they must require explicit selection and carry valid commercial evidence when used
+    for commercially-verified models.
+    """
+    if not is_worker_managed_asset(model):
+        return None
+
+    if model.get("os_managed_asset") is True:
+        return "worker_managed_asset cannot be combined with os_managed_asset"
+    if model.get("explicit_selection_only") is not True:
+        return "explicit_selection_only must be true"
 
     if model.get("commercial_use_verified") is True:
         if model.get("commercial_allowed") is not True:

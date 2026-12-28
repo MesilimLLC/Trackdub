@@ -108,11 +108,13 @@ internal static class ModelsHandler
                 NewState = result.NewState,
                 HashMatch = result.HashMatch,
                 FailureReason = result.FailureReason,
+                Skipped = result.Skipped,
             };
 
             string json = JsonSerializer.Serialize(payload, CliJsonOptions.Default);
             await output.WriteLineAsync(json).ConfigureAwait(false);
-            return result.HashMatch ? Program.ExitSuccess : Program.ExitPipelineFailure;
+            // A targeted verification must never masquerade as a pass when no checksum ran.
+            return result.Skipped || !result.HashMatch ? Program.ExitPipelineFailure : Program.ExitSuccess;
         }
 
         IReadOnlyList<ModelVerificationResult> results = await verifier
@@ -127,11 +129,14 @@ internal static class ModelsHandler
                 NewState = result.NewState,
                 HashMatch = result.HashMatch,
                 FailureReason = result.FailureReason,
+                Skipped = result.Skipped,
             })
             .ToList();
 
         await output.WriteLineAsync(JsonSerializer.Serialize(rows, CliJsonOptions.Default)).ConfigureAwait(false);
-        return rows.All(row => row.HashMatch) ? Program.ExitSuccess : Program.ExitPipelineFailure;
+        // Managed (OS/worker) assets are verified by their owning worker, so they are excluded
+        // from the exit-status computation instead of passing or failing the checksum gate.
+        return AllVerified(rows) ? Program.ExitSuccess : Program.ExitPipelineFailure;
     }
 
     public static async Task<int> BundleNeededAsync(
@@ -294,13 +299,17 @@ internal static class ModelsHandler
             _ => stageName,
         };
 
-    private sealed class ModelVerifyRow
+    internal static bool AllVerified(IEnumerable<ModelVerifyRow> rows) =>
+        rows.Where(row => !row.Skipped).All(row => row.HashMatch);
+
+    internal sealed class ModelVerifyRow
     {
         public string? ModelId { get; init; }
         public ModelCacheState PreviousState { get; init; }
         public ModelCacheState NewState { get; init; }
         public bool HashMatch { get; init; }
         public string? FailureReason { get; init; }
+        public bool Skipped { get; init; }
     }
 
     private sealed class BundleNeededOutput

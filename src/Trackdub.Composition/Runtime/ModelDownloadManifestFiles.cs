@@ -98,18 +98,29 @@ internal static class ModelDownloadManifestFiles
     public static bool IsCommerciallyCleared(BundledModelManifestEntry entry) =>
         !entry.WorkerManagedAsset && entry.CommercialAllowed && entry.CommercialSafeMode;
 
+    /// <summary>
+    /// True when the entry is installed by its owning worker (worker-managed) or by the OS
+    /// (OS-managed) rather than the generic downloader. Such assets may never flow through the
+    /// generic download path — including mirrors — even when a license separately permits
+    /// redistribution. Licensing rights are independent of the acquisition mechanism.
+    /// </summary>
+    public static bool IsManagedAsset(BundledModelManifestEntry entry) =>
+        entry.OsManagedAsset || entry.WorkerManagedAsset;
+
     public static string DescribeGateRefusal(BundledModelManifestEntry entry) =>
         entry.WorkerManagedAsset
             ? $"Model '{entry.ModelId}' is acquired by its native worker and cannot be installed by the generic model downloader."
             : $"Model '{entry.ModelId}' is not cleared for commercial use (it needs commercial_allowed with commercial_use_verified or a recorded risk_acceptance); it cannot be downloaded.";
 
     public static bool CanAutoDownloadAll(BundledModelManifestEntry entry) =>
+        !IsManagedAsset(entry) &&
         !IsAppleWorkerManaged(entry) &&
         IsCommerciallyCleared(entry) &&
         entry.RedistributionAllowed &&
         ResolveRequiredFiles(entry).All(relativePath => CanAutoDownloadFile(entry, relativePath));
 
     public static bool CanAutoDownloadFile(BundledModelManifestEntry entry, string relativePath) =>
+        !IsManagedAsset(entry) &&
         !IsAppleWorkerManaged(entry) &&
         IsCommerciallyCleared(entry) &&
         (TryResolveExternalDownloadSource(entry, relativePath, out _) || CanDownloadFromHuggingFace(entry));
@@ -208,6 +219,13 @@ internal static class ModelDownloadManifestFiles
         bool? disableMirrors = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        if (IsManagedAsset(entry))
+        {
+            // Managed assets are installed by their owning worker; the generic downloader
+            // must never resolve sources for them, whatever the mirror/redistribution settings say.
+            return [];
+        }
+
         string normalizedRelativePath = NormalizeRelativePath(relativePath);
         var candidates = new List<ModelDownloadCandidate>();
         var seenUris = new HashSet<string>(StringComparer.Ordinal);

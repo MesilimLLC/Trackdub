@@ -62,7 +62,8 @@ Rules:
 - `commercial_use_verified: true` means both commercial-use license confidence
   and artifact integrity are verified. A file-backed asset requires `sha256`
   or valid per-file hashes covering its benchmark entry; the OS-managed case
-  below uses the OS asset trust boundary instead.
+  below uses the OS asset trust boundary instead. The specifically approved
+  runtime-managed exception uses the SDK acquisition boundary.
 - **OS-managed inference services:** For a documented, public OS API whose
   model assets are installed, maintained and authenticated by the OS rather than
   distributed or mirrored by Trackdub, `os_managed_asset: true` is an explicit
@@ -74,6 +75,17 @@ Rules:
   declared. A worker probe confirms the installed asset and locale; no
   Trackdub-computed model integrity claim is implied. This exception does not
   exempt downloadable models from hash evidence or grant redistribution rights.
+- **Runtime-managed Apple model exception (owner decision, 2026-12-28).**
+  Supported runtime SDKs can manage their own upstream model acquisition without
+  a Trackdub SHA-256 prerequisite. Parakeet Core ML, Kokoro Core ML, and WhisperKit
+  are explicitly approved for this product lane on their documented licenses.
+  `runtime_managed_asset: true` is separate from OS-managed assets; use a known
+  commercial-capable license and reviewed HTTPS evidence, explicit selection only,
+  no redistribution through Trackdub, no file downloads/mirrors/variants or generic
+  optimization. These routes must probe the selected engine, language and variant;
+  `commercial_use_verified` establishes the commercial policy decision, while
+  `ModelIntegrityStatus.Skipped` reflects that Trackdub did not verify the bytes.
+  Normal Trackdub-managed file-backed model hash requirements remain unchanged.
 - `commercial_allowed: true` is not enough to make a model selectable. Use
   `commercial_use_verified` for the product gate.
 - Demucs/HTDemucs is a non-commercial stem-separation route only. It may be

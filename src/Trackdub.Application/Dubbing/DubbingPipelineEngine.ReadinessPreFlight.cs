@@ -265,7 +265,9 @@ public sealed partial class DubbingPipelineEngine
                 selections with { TtsModelAlias = Qwen3TtsDefaults.ResolveCustomVoiceAlias(tier: null) },
                 requiresVoiceClone: false,
                 setupCallbacks,
-                context.CancellationToken)
+                context.CancellationToken,
+                sourceLanguageCode: context.Options.SourceLanguageCode,
+                targetLanguageCode: context.Options.TargetLanguageCode)
             .ConfigureAwait(false);
         return companion.IsReady ? null : context.ProvisioningCancelled(companion);
     }

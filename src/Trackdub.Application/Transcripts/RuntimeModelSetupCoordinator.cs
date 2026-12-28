@@ -105,10 +105,16 @@ public sealed class RuntimeModelSetupCoordinator
         RuntimeModelSelections selections,
         bool requiresVoiceClone,
         RuntimeModelSetupCallbacks callbacks,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        string? sourceLanguageCode = null,
+        string? targetLanguageCode = null) =>
         EnsureAvailableAsync(
             workspace,
-            [RuntimeModelRequestFactory.CreateTtsRequest(RuntimeModelRequestFactory.CreateOptions(selections), requiresVoiceClone)],
+            [RuntimeModelRequestFactory.CreateTtsRequest(
+                RuntimeModelRequestFactory.CreateOptions(selections),
+                requiresVoiceClone,
+                sourceLanguageCode: sourceLanguageCode,
+                targetLanguageCode: targetLanguageCode)],
             callbacks,
             allowOptionalStageSkip: false,
             cancellationToken);
@@ -333,7 +339,11 @@ public sealed class RuntimeModelSetupCoordinator
                                           options,
                                           sourceLang ?? string.Empty,
                                           targetLang ?? string.Empty),
-            StageNames.Tts => RuntimeModelRequestFactory.CreateTtsRequest(options, requiresVoiceClone),
+            StageNames.Tts => RuntimeModelRequestFactory.CreateTtsRequest(
+                                  options,
+                                  requiresVoiceClone,
+                                  sourceLanguageCode: sourceLang,
+                                  targetLanguageCode: targetLang),
             StageNames.TextRefinementAsr => RuntimeModelRequestFactory.CreateTextRefinementRequest(options),
             StageNames.Separation => RuntimeModelRequestFactory.CreateSeparationRequest(options),
             StageNames.SpeechEnhancement => RuntimeModelRequestFactory.CreateStageRequest(

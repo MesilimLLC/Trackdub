@@ -23,7 +23,7 @@ public static class AppleWorkerConstants
 
     public const string FluidAudioKokoroEngineFamily = "fluid-audio-kokoro";
     public const string FluidAudioKokoroModelId = "fluid-inference/kokoro-82m-coreml-v3";
-    public const string FluidAudioKokoroModelRepo = "FluidInference/kokoro-82m-coreml-v3";
+    public const string FluidAudioKokoroModelRepo = "FluidInference/kokoro-82m-coreml";
     public const string FluidAudioKokoroModelRevision = "v3";
     public const string FluidAudioKokoroDefaultVoiceId = "af_heart";
 

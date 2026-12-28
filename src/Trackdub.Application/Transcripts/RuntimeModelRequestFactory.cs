@@ -506,7 +506,9 @@ public static class RuntimeModelRequestFactory
     public static RuntimeModelRequest CreateTtsRequest(
         RuntimeModelRequestOptions options,
         bool requiresVoiceClone,
-        string preferredTier = "balanced")
+        string preferredTier = "balanced",
+        string? sourceLanguageCode = null,
+        string? targetLanguageCode = null)
     {
         string? explicitAlias = ResolveTtsModelAlias(options);
         if (string.IsNullOrWhiteSpace(explicitAlias) && options.TtsModelOverride == TtsModelOverride.Qwen3Tts)
@@ -521,6 +523,8 @@ public static class RuntimeModelRequestFactory
             return new RuntimeModelRequest(
                 RuntimeStage.Tts,
                 explicitAlias,
+                SourceLanguage: sourceLanguageCode,
+                TargetLanguage: targetLanguageCode,
                 RequirePreferredModelAlias: true,
                 PreferredExecutionProvider: ResolvePreferredExecutionProvider(options, RuntimeStage.Tts),
                 RequirePreferredExecutionProvider: IsPreferredExecutionProviderRequired(options, RuntimeStage.Tts),
@@ -531,6 +535,8 @@ public static class RuntimeModelRequestFactory
             ? new RuntimeModelRequest(
                 RuntimeStage.Tts,
                 VoiceCloningDefaults.ChatterboxPrimaryAlias,
+                SourceLanguage: sourceLanguageCode,
+                TargetLanguage: targetLanguageCode,
                 RequirePreferredModelAlias: true,
                 PreferredExecutionProvider: ResolvePreferredExecutionProvider(options, RuntimeStage.Tts),
                 RequirePreferredExecutionProvider: IsPreferredExecutionProviderRequired(options, RuntimeStage.Tts),
@@ -538,6 +544,8 @@ public static class RuntimeModelRequestFactory
             : new RuntimeModelRequest(
                 RuntimeStage.Tts,
                 StockTtsDefaults.KokoroPrimaryAlias,
+                SourceLanguage: sourceLanguageCode,
+                TargetLanguage: targetLanguageCode,
                 RequirePreferredModelAlias: true,
                 PreferredExecutionProvider: ResolvePreferredExecutionProvider(options, RuntimeStage.Tts),
                 RequirePreferredExecutionProvider: IsPreferredExecutionProviderRequired(options, RuntimeStage.Tts),

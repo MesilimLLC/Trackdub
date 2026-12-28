@@ -17,6 +17,54 @@ public sealed class AppleNativeMlxRoutingTests
     private const string TranslationAlias = "mlx-qwen3-translation";
     private const string TtsAlias = "mlx-qwen3-tts";
 
+    [Theory]
+    [InlineData(RuntimeStage.Asr, "fluid-audio-parakeet", "fluid-audio-parakeet", null, null, "en_US")]
+    [InlineData(RuntimeStage.Asr, "whisperkit", "whisperkit", null, AppleWorkerConstants.WhisperKitDefaultQuantizedTurboVariant, "en_US")]
+    [InlineData(RuntimeStage.Asr, "whisperkit-base", "whisperkit", null, AppleWorkerConstants.WhisperKitBaseVariant, "en_US")]
+    [InlineData(RuntimeStage.Asr, "whisperkit", "whisperkit", "small", AppleWorkerConstants.WhisperKitSmallVariant, "en_US")]
+    [InlineData(RuntimeStage.Tts, "fluid-audio-kokoro", "fluid-audio-kokoro", null, null, "es_ES")]
+    public async Task RuntimeManagedAppleModels_AreSelectableWithoutSyntheticHashes(
+        RuntimeStage stage, string alias, string engineFamily, string? preferredVariant, string? expectedVariant, string expectedLocale)
+    {
+        BundledModelManifestRegistry registry = LoadRegistry();
+        Assert.True(registry.TryResolve(alias, out BundledModelManifestResolution? entry));
+        Assert.True(entry!.Entry.WorkerManagedAsset);
+        Assert.True(entry.Entry.CommercialUseVerified);
+        Assert.True(entry.Entry.ExplicitSelectionOnly);
+        Assert.Empty(entry.Entry.Sha256);
+        Assert.Empty(entry.Entry.DownloadFiles);
+        Assert.False(entry.Entry.RedistributionAllowed);
+        foreach (string status in new[] { "installed", "not_installed" })
+        {
+            var fallback = new ManifestPlannerStub();
+            var worker = new FakeMlxWorkerClient(status);
+            var planner = CreatePlanner(fallback, worker, registry);
+            StageRuntimePlan plan = await planner.PlanAsync(new StageRuntimePlanningRequest(stage, alias,
+                SourceLanguage: "en", TargetLanguage: "es", RequirePreferredModelAlias: true, PreferredModelVariantAlias: preferredVariant),
+                TestContext.Current.CancellationToken);
+            Assert.Equal(status == "installed" ? StageRuntimePlanStatus.Ready : StageRuntimePlanStatus.DownloadRequired, plan.Status);
+            Assert.Equal(engineFamily, plan.EngineFamily);
+            Assert.Equal(RuntimeBackendIds.AppleNative, plan.BackendId);
+            Assert.Equal(expectedVariant, plan.Variant);
+            Assert.Equal(expectedVariant, worker.LastProbeVariant);
+            Assert.Equal(expectedLocale, worker.LastProbeLocale);
+            Assert.Null(fallback.LastRequest);
+            if (status == "installed") Assert.Equal(RuntimeModelIntegrityStatus.Skipped, plan.ModelIntegrityStatus);
+        }
+    }
+
+    [Fact]
+    public async Task WhisperKit_RejectsUnknownVariantWithoutProbing()
+    {
+        var worker = new FakeMlxWorkerClient("installed");
+        var planner = CreatePlanner(new ManifestPlannerStub(), worker, LoadRegistry());
+        var plan = await planner.PlanAsync(new StageRuntimePlanningRequest(RuntimeStage.Asr, "whisperkit",
+            SourceLanguage: "en", RequirePreferredModelAlias: true, PreferredModelVariantAlias: "unknown-repo-variant"), TestContext.Current.CancellationToken);
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+        Assert.Equal(RuntimePlanFallbackCode.NoCompatibleVariant, plan.Fallback?.Code);
+        Assert.Equal(0, worker.ProbeCount);
+    }
+
     [Fact]
     public void BundledManifest_DeclaresMlxEntriesWithVerifiedGovernanceMetadata()
     {
@@ -413,6 +461,18 @@ public sealed class AppleNativeMlxRoutingTests
         public bool IsWorkerAvailable => isWorkerAvailable;
 
         public int ProbeCount { get; private set; }
+        public string? LastProbeVariant { get; private set; }
+        public string? LastProbeLocale { get; private set; }
+
+        public Task<AppleWorkerResponse> ProbeEngineVariantAsync(string engineFamily, string? modelVariant = null,
+            string? locale = null, string? modelDirectory = null, string? requestedAcceleration = null,
+            bool allowUnquantizedTurbo = false, CancellationToken cancellationToken = default)
+        {
+            LastProbeVariant = modelVariant;
+            LastProbeLocale = locale;
+            return ProbeEngineAsync(engineFamily, locale, modelDirectory, requestedAcceleration, cancellationToken);
+        }
+
 
         public Task<AppleWorkerResponse> AcquireAsync(
             string locale,

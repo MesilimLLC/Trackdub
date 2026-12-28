@@ -54,6 +54,153 @@ public sealed partial class ModelManifestLoaderTests
         }
     }
 
+    [Theory]
+    [InlineData("worker_managed_asset", "worker-managed-test")]
+    [InlineData("runtime_managed_asset", "runtime-managed-legacy-test")]
+    public void WorkerManagedCommercialUseVerifiedLoadsWithoutHashEvidence(string field, string sourceName)
+    {
+        // Worker-managed assets (installed and verified by the Apple worker, not the generic
+        // downloader) are exempt from the commercial-use hash-evidence requirement, mirroring
+        // the OS-managed exemption and the CI audit's `worker_managed_asset` handling.
+        var input = new Dictionary<string, object?>
+        {
+            ["model_id"] = "example/worker-managed",
+            ["task"] = "asr",
+            ["engine_family"] = "managed-worker",
+            ["capabilities"] = new[] { "asr" },
+            ["license"] = "MIT",
+            ["commercial_allowed"] = true,
+            ["redistribution_allowed"] = false,
+            ["requires_attribution"] = true,
+            ["requires_user_consent"] = false,
+            ["voice_cloning"] = false,
+            ["commercial_use_verified"] = true,
+            ["explicit_selection_only"] = true,
+            ["commercial_license_evidence_url"] = "https://example.invalid/license",
+            ["source_url"] = "https://example.invalid/model",
+            ["revision"] = "main",
+            ["root_path"] = "../../models/worker-managed",
+            ["benchmark_entry"] = "apple-managed-asset",
+            ["download_files"] = Array.Empty<string>(),
+        };
+        input[field] = true;
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
+
+        ModelManifest manifest = Assert.Single(ModelManifestLoader.LoadCatalog(json, sourceName).Models);
+        Assert.True(manifest.WorkerManagedAsset);
+        Assert.True(manifest.CommercialSafeMode);
+        Assert.Empty(manifest.Sha256);
+    }
+
+    [Theory]
+    [InlineData(true, "https://example.invalid/license", true)]
+    [InlineData(false, "https://example.invalid/license", false)]
+    [InlineData(true, "", false)]
+    [InlineData(true, "http://example.invalid/license", false)]
+    public void WorkerManagedCommercialVerificationRequiresExplicitSelectionAndEvidence(
+        bool explicitSelection, string evidence, bool valid)
+    {
+        var input = new
+        {
+            model_id = "example/worker-managed",
+            task = "asr",
+            engine_family = "managed-worker",
+            capabilities = new[] { "asr" },
+            license = "MIT",
+            commercial_allowed = true,
+            redistribution_allowed = false,
+            requires_attribution = true,
+            requires_user_consent = false,
+            voice_cloning = false,
+            commercial_use_verified = true,
+            worker_managed_asset = true,
+            explicit_selection_only = explicitSelection,
+            commercial_license_evidence_url = evidence,
+            source_url = "https://example.invalid/model",
+            revision = "main",
+            root_path = "../../models/worker-managed",
+            benchmark_entry = "apple-managed-asset",
+        };
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
+        if (valid)
+        {
+            ModelManifest manifest = Assert.Single(ModelManifestLoader.LoadCatalog(json, "worker-managed-test").Models);
+            Assert.True(manifest.WorkerManagedAsset);
+        }
+        else
+        {
+            Assert.Throws<ModelManifestValidationException>(() => ModelManifestLoader.LoadCatalog(json, "worker-managed-test"));
+        }
+    }
+
+    [Fact]
+    public void WorkerManagedAssetCannotBeCombinedWithOsManagedAsset()
+    {
+        var input = new
+        {
+            model_id = "example/worker-os-managed",
+            task = "asr",
+            engine_family = "managed-worker",
+            capabilities = new[] { "asr" },
+            license = "MIT",
+            commercial_allowed = true,
+            redistribution_allowed = false,
+            requires_attribution = false,
+            requires_user_consent = false,
+            voice_cloning = false,
+            commercial_use_verified = true,
+            os_managed_asset = true,
+            worker_managed_asset = true,
+            explicit_selection_only = true,
+            commercial_license_evidence_url = "https://example.invalid/license",
+            source_url = "https://example.invalid/model",
+            revision = "main",
+            root_path = "../../models/worker-managed",
+            benchmark_entry = "apple-managed-asset",
+        };
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
+
+        Assert.Throws<ModelManifestValidationException>(() => ModelManifestLoader.LoadCatalog(json, "worker-managed-test"));
+    }
+
+    [Theory]
+    [InlineData("MIT", false)]
+    [InlineData("CC-BY-NC-4.0", true)]
+    public void WorkerManagedCommercialUseStillRejectsNonCommercialLicense(string license, bool expectNonCommercial)
+    {
+        var input = new
+        {
+            model_id = "example/worker-managed",
+            task = "asr",
+            engine_family = "managed-worker",
+            capabilities = new[] { "asr" },
+            license,
+            commercial_allowed = true,
+            redistribution_allowed = false,
+            requires_attribution = true,
+            requires_user_consent = false,
+            voice_cloning = false,
+            commercial_use_verified = true,
+            worker_managed_asset = true,
+            explicit_selection_only = true,
+            commercial_license_evidence_url = "https://example.invalid/license",
+            source_url = "https://example.invalid/model",
+            revision = "main",
+            root_path = "../../models/worker-managed",
+            benchmark_entry = "apple-managed-asset",
+        };
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
+        if (expectNonCommercial)
+        {
+            Assert.Throws<ModelManifestValidationException>(() => ModelManifestLoader.LoadCatalog(json, "worker-managed-test"));
+        }
+        else
+        {
+            ModelManifest manifest = Assert.Single(ModelManifestLoader.LoadCatalog(json, "worker-managed-test").Models);
+            Assert.True(manifest.CommercialUseVerified);
+        }
+    }
+
     [Fact]
     public void LoadCatalog_OsManagedCommercialVerificationRejectsOptimizationProfileWhenOliveOptimizableIsFalse()
     {
@@ -1745,7 +1892,7 @@ public sealed partial class ModelManifestLoaderTests
                 Assert.True(manifest.CommercialAllowed);
                 Assert.True(
                     !string.IsNullOrWhiteSpace(manifest.Sha256) ||
-                    manifest.OsManagedAsset ||
+                    manifest.OsManagedAsset || manifest.WorkerManagedAsset ||
                     (manifest.BenchmarkEntry is not null && manifest.DownloadFileHashes.ContainsKey(manifest.BenchmarkEntry)) ||
                     manifest.EngineFamily.Equals("whisper-onnx", StringComparison.Ordinal),
                     "Commercial-safe file-backed entries must provide hash evidence; explicitly non-redistributable OS services use the OS trust boundary.");

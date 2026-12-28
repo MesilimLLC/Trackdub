@@ -246,7 +246,11 @@ public sealed class RuntimeStageWarmupCoordinator(
                 options,
                 request.SourceLanguageCode ?? string.Empty,
                 request.TargetLanguageCode ?? string.Empty),
-            RuntimeStage.Tts => RuntimeModelRequestFactory.CreateTtsRequest(options, request.RequiresVoiceClone),
+            RuntimeStage.Tts => RuntimeModelRequestFactory.CreateTtsRequest(
+                options,
+                request.RequiresVoiceClone,
+                sourceLanguageCode: request.SourceLanguageCode,
+                targetLanguageCode: request.TargetLanguageCode),
             RuntimeStage.Diarization => RuntimeModelRequestFactory.CreateDiarizationRequest(options),
             RuntimeStage.OverlapRescue => RuntimeModelRequestFactory.CreateOverlapRescueRequest(options),
             RuntimeStage.TextRefinement => RuntimeModelRequestFactory.CreateTextRefinementRequest(options),

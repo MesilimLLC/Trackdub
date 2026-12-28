@@ -152,7 +152,13 @@ public static class ModelManifestLoader
 
         bool explicitSelectionOnly = ReadOptionalNullableBoolean(element, "explicit_selection_only", path, sourceName) ?? false;
         bool osManagedAsset = ReadOptionalNullableBoolean(element, "os_managed_asset", path, sourceName) ?? false;
-        bool workerManagedAsset = ReadOptionalNullableBoolean(element, "worker_managed_asset", path, sourceName) ?? false;
+        bool workerManagedAsset = ReadOptionalBooleanAlias(
+            element,
+            "worker_managed_asset",
+            "runtime_managed_asset",
+            path,
+            sourceName,
+            defaultValue: false);
         string? commercialLicenseEvidenceUrl = ReadOptionalNullableString(element, "commercial_license_evidence_url", path, sourceName);
         if (osManagedAsset && (redistributionAllowed || !explicitSelectionOnly || downloadFiles.Count != 0 ||
             downloadFileSources.Count != 0 || downloadFileHashes.Count != 0 || downloadMirrors.Count != 0 ||
@@ -165,7 +171,15 @@ public static class ModelManifestLoader
                 $"Manifest '{sourceName}' entry '{path}' declares an OS-managed asset but does not meet its non-redistribution, explicit-selection, no-file-download or commercial evidence requirements.");
         }
 
-        if (commercialUseVerified && componentPackage is null && !osManagedAsset)
+        if (workerManagedAsset && (osManagedAsset || !explicitSelectionOnly || downloadMirrors.Count != 0 || downloadFileMirrors.Count != 0 ||
+            (commercialUseVerified && (!commercialAllowed || license is ModelLicenseKind.Unknown ||
+                !Uri.TryCreate(commercialLicenseEvidenceUrl, UriKind.Absolute, out Uri? workerEvidenceUri) || workerEvidenceUri.Scheme != Uri.UriSchemeHttps))))
+        {
+            throw new ModelManifestValidationException(
+                $"Manifest '{sourceName}' entry '{path}' declares a worker-managed asset but does not meet its explicit-selection, no-mirror or commercial evidence requirements.");
+        }
+
+        if (commercialUseVerified && componentPackage is null && !osManagedAsset && !workerManagedAsset)
         {
             ValidateCommercialUseHashEvidence(sha256, downloadFileHashes, benchmarkEntry, path, sourceName);
         }

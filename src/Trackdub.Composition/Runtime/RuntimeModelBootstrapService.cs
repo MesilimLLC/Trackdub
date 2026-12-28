@@ -700,9 +700,13 @@ public sealed class RuntimeModelBootstrapService(
             return CreateAppleStatus(plan);
         }
 
-        AppleWorkerResponse response = await appleWorker.AcquireEngineAsync(
+        string? localeLanguage = string.Equals(plan.EngineFamily, AppleWorkerConstants.FluidAudioKokoroEngineFamily, StringComparison.OrdinalIgnoreCase)
+            ? request.TargetLanguage ?? request.SourceLanguage
+            : request.SourceLanguage;
+        AppleWorkerResponse response = await appleWorker.AcquireEngineVariantAsync(
             plan.EngineFamily!,
-            SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(request.SourceLanguage),
+            SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(localeLanguage),
+            modelVariant: plan.Variant,
             cancellationToken: cancellationToken).ConfigureAwait(false);
         if (!response.Ok || response.Acquire?.Acquired != true)
         {
@@ -724,7 +728,7 @@ public sealed class RuntimeModelBootstrapService(
             ResolveStageDisplayName(plan.Stage),
             plan.ModelId ?? plan.Stage.ToString(),
             plan.ModelAlias,
-            Variant: null,
+            Variant: plan.Variant,
             ExpectedFileName: string.Empty,
             ModelPath: string.Empty,
             SourceUrl: string.Empty,
@@ -761,7 +765,7 @@ public sealed class RuntimeModelBootstrapService(
     /// </summary>
     private string ResolveAppleStatusLicense(StageRuntimePlan plan)
     {
-        if (plan.Stage == RuntimeStage.Asr)
+        if (string.Equals(plan.EngineFamily, AppleWorkerConstants.SpeechAnalyzerEngineFamily, StringComparison.OrdinalIgnoreCase))
         {
             return "Apple OS-provided asset";
         }

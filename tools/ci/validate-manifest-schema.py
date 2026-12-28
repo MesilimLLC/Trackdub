@@ -18,7 +18,10 @@ from manifest_schema_common import (
     is_valid_sha256,
     normalized_provider_token,
     normalize_relative_path,
+    is_managed_asset,
     os_managed_asset_problem,
+    is_worker_managed_asset,
+    worker_managed_asset_problem,
     risk_acceptance_problem,
     validate_mirror_url,
 )
@@ -86,11 +89,17 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
     os_managed_problem = os_managed_asset_problem(model)
     if os_managed_problem:
         errors.append(f"{prefix} os_managed_asset is invalid: {os_managed_problem}.")
-    valid_os_managed_asset = model.get("os_managed_asset") is True and os_managed_problem is None
+    worker_managed_problem = worker_managed_asset_problem(model)
+    if worker_managed_problem:
+        errors.append(f"{prefix} worker_managed_asset is invalid: {worker_managed_problem}.")
+    valid_managed_asset = (
+        (model.get("os_managed_asset") is True and os_managed_problem is None)
+        or (is_worker_managed_asset(model) and worker_managed_problem is None)
+    )
 
     # Component-package entries pin integrity per package (audited in
     # audit-bundled-model-manifest.py) or in the installer's own runtime manifest.
-    if model.get("commercial_use_verified") is True and model.get("component_package") is None and not valid_os_managed_asset:
+    if model.get("commercial_use_verified") is True and model.get("component_package") is None and not valid_managed_asset:
         if not has_commercial_use_hash_evidence(model):
             errors.append(f"{prefix} commercial_use_verified=true requires sha256 or benchmark hash evidence.")
 
@@ -144,12 +153,13 @@ def validate_download_mirrors(model: dict, prefix: str) -> list[str]:
     def has_populated_mirror_collection(value: object) -> bool:
         return isinstance(value, (list, dict)) and len(value) > 0
 
-    if (has_populated_mirror_collection(mirrors) or has_populated_mirror_collection(file_mirrors)) and (
-        not model.get("commercial_allowed") or not model.get("redistribution_allowed")
-    ):
-        errors.append(
-            f"{prefix} download mirrors are forbidden unless commercial_allowed=true and redistribution_allowed=true."
-        )
+    if has_populated_mirror_collection(mirrors) or has_populated_mirror_collection(file_mirrors):
+        if is_managed_asset(model):
+            errors.append(f"{prefix} download mirrors are not allowed for an OS- or worker-managed asset.")
+        elif not model.get("commercial_allowed") or not model.get("redistribution_allowed"):
+            errors.append(
+                f"{prefix} download mirrors are forbidden unless commercial_allowed=true and redistribution_allowed=true."
+            )
 
     if mirrors is not None:
         if not isinstance(mirrors, list):

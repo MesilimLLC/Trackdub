@@ -380,14 +380,28 @@ public sealed partial class ModelDownloadOrchestrator(
         {
             return VerifyComponentPackage(entry);
         }
+
+        // OS-managed and worker-managed assets are installed and verified by their owning
+        // worker (Apple worker for fluid-audio-*). The generic verifier cannot prove anything
+        // about them, so the check is reported as skipped (never HashMatch) rather than claiming
+        // a checksum passed. Bulk verification ignores skipped entries for its exit status, and a
+        // targeted verify makes clear that no check was performed.
+        if (entry.OsManagedAsset || entry.WorkerManagedAsset)
+        {
+            LocalModelCacheRecord? managedRecord = await GetCurrentRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
+            ModelCacheState managedState = ModelInventoryService.DetermineState(entry, managedRecord);
+            string managedBy = entry.OsManagedAsset ? "OS-managed" : "worker-managed";
+            return new ModelVerificationResult(
+                modelId,
+                managedState,
+                managedState,
+                false,
+                $"{modelId} is {managedBy} and is verified by its owning worker; no checksum was verified by the generic verifier.",
+                Skipped: true);
+        }
+
         LocalModelCacheRecord? record = await GetCurrentRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
         ModelCacheState currentState = ModelInventoryService.DetermineState(entry, record);
-        if (currentState is ModelCacheState.WorkerManaged)
-        {
-            // Acquired and verified by the Apple worker's own cache; the generic cache cannot attest to it.
-            return new ModelVerificationResult(modelId, currentState, currentState, false,
-                "Model is acquired by its native worker; the generic verifier cannot verify it.");
-        }
 
         string modelRootDirectory = ResolveVerificationModelRootDirectory(entry, record);
 
@@ -446,10 +460,11 @@ public sealed partial class ModelDownloadOrchestrator(
             cancellationToken.ThrowIfCancellationRequested();
             ModelVerificationResult result = await VerifyAsync(manifestRegistry.Entries[i].ModelId, cancellationToken).ConfigureAwait(false);
             progress?.Report((i + 1) * 100 / Math.Max(total, 1));
-            if (result.PreviousState is ModelCacheState.WorkerManaged)
+            if (result.Skipped)
             {
-                // Native worker owns these assets; the generic verifier cannot attest to them and its
-                // result must not fail the aggregate verify. Single-model verify still reports the state.
+                // The generic verifier cannot attest to intentionally skipped assets, including
+                // OS-managed assets whose cache state is not WorkerManaged. Keep skipped checks
+                // out of the aggregate so they cannot cause a false verification failure.
                 continue;
             }
             results.Add(result);
@@ -496,6 +511,16 @@ public sealed partial class ModelDownloadOrchestrator(
     private ModelDownloadResult? TryResolveDownloadableEntry(string modelId, out BundledModelManifestEntry? entry)
     {
         entry = FindEntry(modelId);
+        if (entry is not null && (entry.OsManagedAsset || entry.WorkerManagedAsset))
+        {
+            // Worker-/OS-managed assets are installed by their owning worker, never by the
+            // generic downloader. Reuse the shared refusal text so inventory and download
+            // paths report the same reason.
+            string managedReason = ModelDownloadManifestFiles.DescribeGateRefusal(entry);
+            logger?.LogError($"Model download failed for '{modelId}': {managedReason}");
+            return new ModelDownloadResult(entry.ModelId, false, ModelCacheState.Missing, managedReason);
+        }
+
         string? reason = entry is null
             ? $"Model '{modelId}' not found in manifest."
             : ModelDownloadManifestFiles.IsCommerciallyCleared(entry) ? null : ModelDownloadManifestFiles.DescribeGateRefusal(entry);
