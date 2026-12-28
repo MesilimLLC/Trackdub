@@ -288,7 +288,10 @@ public sealed class WindowsDeviceEnumerator : IDeviceEnumerator
             {
                 cudaPrimary = CudaPrimaryDeviceResolver.Resolve(devices);
             }
-            catch
+            catch (Exception ex) when (ex is DllNotFoundException
+                or EntryPointNotFoundException
+                or BadImageFormatException
+                or ExternalException) // Includes SEHException and native HRESULT failures.
             {
                 // If the CUDA driver cannot be queried, fail closed: do not advertise Cuda.
                 cudaPrimary = null;
