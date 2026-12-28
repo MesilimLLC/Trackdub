@@ -40,6 +40,7 @@ public sealed class PreferredLipSynthesisEngineTests
     [Theory]
     [InlineData("latentsync-1.6", "latentsync-onnx")]
     [InlineData("nvidia-maxine-lipsync-es", NvidiaMaxineLipSynthesisEngine.ProviderIdValue)]
+    [InlineData("nvidia-maxine-lipsync", NvidiaMaxineLipSynthesisEngine.ProviderIdValue)]
     [InlineData(null, NvidiaMaxineLipSynthesisEngine.ProviderIdValue)]
     public void Honors_a_model_alias_that_names_an_engine(string? alias, string expectedProvider)
     {

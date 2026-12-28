@@ -241,6 +241,64 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
         Assert.Equal("example/file-backed-lipsync", only.ModelId);
     }
 
+
+    // Entries copied from scripts/build_maxine_lipsync_packages.py output (synthetic NGC input), so a snippet
+    // pasted into the catalog is known to load.
+    private const string ScriptSnippetPackages =
+        """
+        {
+          "package_id": "libs-linux-x64",
+          "role": "libs",
+          "os": "linux",
+          "arch": "x64",
+          "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/libs-linux-x64.zip",
+          "sha256": "8f151b4884a8b91bbde8fabeb45641c9034281d9e45cc4a9ef7f75030d3804f3",
+          "size_bytes": 12135,
+          "part_count": 3,
+          "runtime_version": "1.2.1.0",
+          "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+          "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_lib_linux"
+        },
+        {
+          "package_id": "models-linux-x64-sm86",
+          "role": "models",
+          "os": "linux",
+          "arch": "x64",
+          "sm": 86,
+          "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-linux-x64-sm86.zip",
+          "sha256": "d155f076be633b52cf1e490963b86962dcb5ee51242c87eec6fcd344c49d6acd",
+          "size_bytes": 12153,
+          "part_count": 3,
+          "runtime_version": "1.2.1.0",
+          "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+          "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_linux_sm86"
+        }
+        """;
+
+    [Fact]
+    public void LoadCatalog_AcceptsPackagingScriptSnippetEntries()
+    {
+        ModelManifest manifest = Assert.Single(LoadEntries(VariantArchivesEntry(ScriptSnippetPackages)).Models);
+
+        ComponentPackageSpec spec = Assert.IsType<ComponentPackageSpec>(manifest.ComponentPackage);
+        Assert.Collection(
+            spec.Packages,
+            libs =>
+            {
+                Assert.Equal("libs-linux-x64", libs.PackageId);
+                Assert.Null(libs.Sm);
+                Assert.Equal(12135, libs.SizeBytes);
+                Assert.Equal(3, libs.PartCount);
+            },
+            models =>
+            {
+                Assert.Equal("models-linux-x64-sm86", models.PackageId);
+                Assert.Equal(86, models.Sm);
+                Assert.Equal("d155f076be633b52cf1e490963b86962dcb5ee51242c87eec6fcd344c49d6acd", models.Sha256);
+                Assert.Equal(3, models.PartCount);
+            });
+    }
+
     private const string LibsPackage =
         """
         {

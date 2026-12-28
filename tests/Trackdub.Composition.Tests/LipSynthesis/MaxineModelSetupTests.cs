@@ -23,6 +23,8 @@ public sealed class MaxineModelSetupTests
     [InlineData(true, null, false, false, ReadinessState.DownloadRequired)]
     [InlineData(true, "nvidia-maxine-lipsync-es", true, false, ReadinessState.Ready)]
     [InlineData(true, "nvidia-maxine-lipsync-es", false, false, ReadinessState.DownloadRequired)]
+    [InlineData(true, "nvidia-maxine-lipsync", true, false, ReadinessState.Ready)]
+    [InlineData(true, "nvidia-maxine-lipsync", false, false, ReadinessState.DownloadRequired)]
     [InlineData(true, "latentsync-1.6", true, true, ReadinessState.DownloadRequired)]
     [InlineData(false, null, true, true, ReadinessState.DownloadRequired)]
     public async Task LatentSyncIsAskedForOnlyWhenItWouldRun(
