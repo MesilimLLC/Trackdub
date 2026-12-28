@@ -99,7 +99,7 @@
         "voice_cloning": { "type": "boolean" },
         "commercial_use_verified": { "type": "boolean" },
         "os_managed_asset": { "type": "boolean" },
-        "runtime_managed_asset": { "type": "boolean" },
+        "worker_managed_asset": { "type": "boolean" },
         "commercial_license_evidence_url": { "type": "string", "format": "uri" },
         "risk_acceptance": {
           "type": "object",
@@ -114,6 +114,7 @@
         },
         "strict_min_vram": { "type": "boolean" },
         "explicit_selection_only": { "type": "boolean" },
+        "worker_managed_asset": { "type": "boolean" },
         "min_vram_mb": { "type": "integer", "minimum": 0 },
         "deprecated": { "type": "boolean" },
         "deprecated_reason": { "type": "string" },

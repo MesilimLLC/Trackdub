@@ -10685,7 +10685,8 @@
         "fluid-audio",
         "FluidInference/speaker-diarization-coreml"
       ],
-      "explicit_selection_only": true
+      "explicit_selection_only": true,
+      "worker_managed_asset": true
     },
     {
       "model_id": "OpenVINO/whisper-base-int8-ov",
@@ -12056,7 +12057,7 @@
       "requires_user_consent": false,
       "voice_cloning": false,
       "commercial_use_verified": true,
-      "runtime_managed_asset": true,
+      "worker_managed_asset": true,
       "commercial_license_evidence_url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml",
       "source_url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml",
       "revision": "v3",
@@ -12093,7 +12094,7 @@
       "requires_user_consent": false,
       "voice_cloning": false,
       "commercial_use_verified": true,
-      "runtime_managed_asset": true,
+      "worker_managed_asset": true,
       "commercial_license_evidence_url": "https://huggingface.co/FluidInference/kokoro-82m-coreml",
       "source_url": "https://huggingface.co/FluidInference/kokoro-82m-coreml",
       "revision": "v3",
@@ -12153,7 +12154,7 @@
       "requires_user_consent": false,
       "voice_cloning": false,
       "commercial_use_verified": true,
-      "runtime_managed_asset": true,
+      "worker_managed_asset": true,
       "commercial_license_evidence_url": "https://huggingface.co/argmaxinc/whisperkit-coreml",
       "source_url": "https://huggingface.co/argmaxinc/whisperkit-coreml",
       "revision": "openai_whisper-large-v3-v20240930_turbo_632MB",

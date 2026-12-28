@@ -43,6 +43,50 @@ public sealed class ModelDownloadGateTests : IDisposable
         Assert.Equal(cleared, ModelDownloadManifestFiles.CanAutoDownloadFile(entry, "model.onnx"));
     }
 
+    [Fact]
+    public async Task Download_refuses_worker_managed_assets_before_using_the_generic_cache_or_downloader()
+    {
+        (BundledModelManifestRegistry registry, TrackdubStoragePaths storagePaths) = CreateRegistry(
+            Standing.Verified,
+            workerManaged: true);
+        BundledModelManifestEntry entry = Assert.Single(registry.Entries);
+        IModelDownloaderContract downloader = DispatchProxy.Create<IModelDownloaderContract, CountingDownloader>();
+        using ModelDownloadOrchestrator orchestrator = new(
+            registry,
+            new LocalModelCacheRecordStore(storagePaths),
+            downloader,
+            storagePaths);
+
+        Assert.True(entry.CommercialSafeMode);
+        Assert.False(ModelDownloadManifestFiles.IsCommerciallyCleared(entry));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadAll(entry));
+        Assert.False(ModelDownloadManifestFiles.CanAutoDownloadFile(entry, "model.onnx"));
+
+        Directory.CreateDirectory(entry.RootDirectory);
+        await File.WriteAllTextAsync(
+            entry.DefaultBenchmarkEntryPath,
+            "partial generic cache",
+            TestContext.Current.CancellationToken);
+        LocalModelCacheRecordStore cacheStore = new(storagePaths);
+        await cacheStore.MutateAsync(
+            _ => [new LocalModelCacheRecord(entry.ModelId, entry.RootDirectory, entry.Revision, entry.Sha256, DateTimeOffset.UtcNow)],
+            TestContext.Current.CancellationToken);
+        ModelInventoryEntry inventory = Assert.Single(await new ModelInventoryService(registry, cacheStore, storagePaths)
+            .GetAllAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(ModelCacheState.Missing, inventory.State);
+        Assert.True(inventory.CommercialClearance);
+        Assert.False(inventory.CanAutoDownload);
+        Assert.Contains("native worker", inventory.FailureReason, StringComparison.OrdinalIgnoreCase);
+
+        ModelDownloadResult result = await orchestrator.DownloadAsync(
+            entry.ModelId,
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Contains("native worker", result.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, ((CountingDownloader)downloader).Calls);
+    }
+
     [Theory]
     [InlineData(Standing.Neither, true)]
     [InlineData(Standing.VerifiedButNotCommercial, true)]
@@ -83,17 +127,19 @@ public sealed class ModelDownloadGateTests : IDisposable
         }
     }
 
-    private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistry(Standing standing)
+    private (BundledModelManifestRegistry Registry, TrackdubStoragePaths StoragePaths) CreateRegistry(
+        Standing standing,
+        bool workerManaged = false)
     {
         TrackdubStoragePaths storagePaths = new(tempRoot);
         string manifestPath = Path.Join(tempRoot, "manifest", "bundled-models.manifest.json");
         Directory.CreateDirectory(Path.GetDirectoryName(manifestPath)!);
         Directory.CreateDirectory(Path.Join(storagePaths.ModelCacheDirectory, "example-model"));
-        File.WriteAllText(manifestPath, ManifestJson(standing));
+        File.WriteAllText(manifestPath, ManifestJson(standing, workerManaged));
         return (BundledModelManifestRegistry.Load(manifestPath), storagePaths);
     }
 
-    private static string ManifestJson(Standing standing)
+    private static string ManifestJson(Standing standing, bool workerManaged)
     {
         string risk = standing is Standing.RiskAccepted
             ? """
@@ -122,6 +168,7 @@ public sealed class ModelDownloadGateTests : IDisposable
                   "requires_user_consent": false,
                   "voice_cloning": false,
                   "commercial_use_verified": {{(verified ? "true" : "false")}},
+                  "worker_managed_asset": {{(workerManaged ? "true" : "false")}},
                   "source_url": "https://huggingface.co/example/model",
                   "revision": "main",
                   "sha256": "{{Sha256}}",

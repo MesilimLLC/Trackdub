@@ -151,9 +151,9 @@ public static class ModelManifestLoader
 
         bool explicitSelectionOnly = ReadOptionalNullableBoolean(element, "explicit_selection_only", path, sourceName) ?? false;
         bool osManagedAsset = ReadOptionalNullableBoolean(element, "os_managed_asset", path, sourceName) ?? false;
-        bool runtimeManagedAsset = ReadOptionalNullableBoolean(element, "runtime_managed_asset", path, sourceName) ?? false;
+        bool workerManagedAsset = ReadOptionalNullableBoolean(element, "worker_managed_asset", path, sourceName) ?? false;
         string? commercialLicenseEvidenceUrl = ReadOptionalNullableString(element, "commercial_license_evidence_url", path, sourceName);
-        if ((osManagedAsset || runtimeManagedAsset) && ((osManagedAsset && runtimeManagedAsset) || redistributionAllowed || !explicitSelectionOnly || downloadFiles.Count != 0 ||
+        if (osManagedAsset && (redistributionAllowed || !explicitSelectionOnly || downloadFiles.Count != 0 ||
             downloadFileSources.Count != 0 || downloadFileHashes.Count != 0 || downloadMirrors.Count != 0 ||
             downloadFileMirrors.Count != 0 || variants.Count != 0 || oliveOptimizable || optimization is not null ||
             !string.IsNullOrWhiteSpace(sha256) ||
@@ -161,10 +161,10 @@ public static class ModelManifestLoader
                 !Uri.TryCreate(commercialLicenseEvidenceUrl, UriKind.Absolute, out Uri? evidenceUri) || evidenceUri.Scheme != Uri.UriSchemeHttps))))
         {
             throw new ModelManifestValidationException(
-                $"Manifest '{sourceName}' entry '{path}' declares a managed asset but does not meet its non-redistribution, explicit-selection, no-file-download or commercial evidence requirements.");
+                $"Manifest '{sourceName}' entry '{path}' declares an OS-managed asset but does not meet its non-redistribution, explicit-selection, no-file-download or commercial evidence requirements.");
         }
 
-        if (commercialUseVerified && !osManagedAsset && !runtimeManagedAsset && !HasCommercialUseHashEvidence(sha256, downloadFileHashes, benchmarkEntry))
+        if (commercialUseVerified && !osManagedAsset && !HasCommercialUseHashEvidence(sha256, downloadFileHashes, benchmarkEntry))
         {
             throw new ModelManifestValidationException(
                 $"Manifest '{sourceName}' entry '{path}' sets 'commercial_use_verified' to true but does not define sha256 or download_file_hashes covering 'benchmark_entry'.");
@@ -210,7 +210,7 @@ public static class ModelManifestLoader
             StrictMinVram = strictMinVram,
             ExplicitSelectionOnly = explicitSelectionOnly,
             OsManagedAsset = osManagedAsset,
-            RuntimeManagedAsset = runtimeManagedAsset,
+            WorkerManagedAsset = workerManagedAsset,
             CommercialLicenseEvidenceUrl = commercialLicenseEvidenceUrl,
             DownloadMirrors = downloadMirrors,
             DownloadFileMirrors = downloadFileMirrors,

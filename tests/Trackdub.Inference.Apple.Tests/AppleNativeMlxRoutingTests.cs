@@ -28,7 +28,7 @@ public sealed class AppleNativeMlxRoutingTests
     {
         BundledModelManifestRegistry registry = LoadRegistry();
         Assert.True(registry.TryResolve(alias, out BundledModelManifestResolution? entry));
-        Assert.True(entry!.Entry.RuntimeManagedAsset);
+        Assert.True(entry!.Entry.WorkerManagedAsset);
         Assert.True(entry.Entry.CommercialUseVerified);
         Assert.True(entry.Entry.ExplicitSelectionOnly);
         Assert.Empty(entry.Entry.Sha256);

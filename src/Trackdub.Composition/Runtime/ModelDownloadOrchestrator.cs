@@ -458,9 +458,9 @@ public sealed partial class ModelDownloadOrchestrator(
     private ModelDownloadResult? TryResolveDownloadableEntry(string modelId, out BundledModelManifestEntry? entry)
     {
         entry = FindEntry(modelId);
-        if (entry is not null && (entry.OsManagedAsset || entry.RuntimeManagedAsset))
+        if (entry is not null && (entry.OsManagedAsset || entry.WorkerManagedAsset))
         {
-            string managedBy = entry.OsManagedAsset ? "OS-managed" : "runtime-managed";
+            string managedBy = entry.OsManagedAsset ? "OS-managed" : "worker-managed";
             string managedReason = $"Model '{entry.ModelId}' is {managedBy} and must be installed by the Apple worker, not the CLI downloader. Use the Apple worker setup instead.";
             logger?.LogError($"Model download failed for '{modelId}': {managedReason}");
             return new ModelDownloadResult(entry.ModelId, false, ModelCacheState.Missing, managedReason);

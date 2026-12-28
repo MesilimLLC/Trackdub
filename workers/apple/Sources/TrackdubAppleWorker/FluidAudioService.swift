@@ -740,12 +740,24 @@ actor FluidAudioService {
         // Never select similarly named models from arbitrary subdirectories. Existing legacy
         // caches can still be used, but only if their exact files verify in validateModelSet.
         let candidates = [pinnedDirectory(in: root), root.appendingPathComponent("diarizer", isDirectory: true), root]
+        var firstRejectedPaths: [String] = []
         for directory in candidates {
             let paths = Self.pinnedBundleNames.map { directory.appendingPathComponent($0, isDirectory: true).path }
                 .filter { FileManager.default.fileExists(atPath: $0) }
-            if paths.count == Self.pinnedBundleNames.count { return paths }
+            guard !paths.isEmpty else { continue }
+            if firstRejectedPaths.isEmpty {
+                firstRejectedPaths = paths
+            }
+            guard paths.count == Self.pinnedBundleNames.count else { continue }
+
+            let bundles = paths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
+            if validateModelSet(bundles: bundles, modelsDir: root) == nil {
+                return paths
+            }
         }
-        return []
+        // Keep a rejected set available so callers can report an incomplete cache; they validate
+        // it again before use, and the rejected files remain in place for inspection.
+        return firstRejectedPaths
     }
 
     private func inspectBundle(at bundleURL: URL) -> FluidAudioModelBundlePayload {

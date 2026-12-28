@@ -13,6 +13,7 @@ from manifest_schema_common import (
     ALLOWED_MIRROR_PROVIDERS,
     ALLOWED_TIERS,
     ALLOWED_VARIANT_PROVIDER_TOKENS,
+    has_commercial_use_hash_evidence,
     hash_required_paths,
     is_valid_sha256,
     managed_asset_problem,
@@ -69,6 +70,13 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
     if hash_mode not in ALLOWED_HASH_MODES:
         errors.append(f"{prefix} hash_verification.mode '{hash_mode}' is invalid.")
 
+    if "optimization" in model:
+        optimization = model["optimization"]
+        if not isinstance(optimization, dict):
+            errors.append(f"{prefix} optimization must be an object.")
+        elif "olive" in optimization and not isinstance(optimization["olive"], dict):
+            errors.append(f"{prefix} optimization.olive must be an object.")
+
     errors.extend(validate_variant_providers(model, prefix))
     errors.extend(validate_download_mirrors(model, prefix))
 
@@ -76,19 +84,17 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
     if risk_problem:
         errors.append(f"{prefix} risk_acceptance is invalid: {risk_problem}.")
 
-    os_problem = os_managed_asset_problem(model)
-    if os_problem:
-        errors.append(f"{prefix} invalid OS-managed asset: {os_problem}")
+    os_managed_problem = os_managed_asset_problem(model)
+    if os_managed_problem:
+        errors.append(f"{prefix} os_managed_asset is invalid: {os_managed_problem}.")
+    valid_os_managed_asset = model.get("os_managed_asset") is True and os_managed_problem is None
 
     runtime_problem = managed_asset_problem(model)
     if runtime_problem:
         errors.append(f"{prefix} {runtime_problem}.")
 
-    if model.get("commercial_use_verified") is True and model.get("os_managed_asset") is not True and model.get("runtime_managed_asset") is not True:
-        sha = str(model.get("sha256", "")).strip()
-        benchmark = model.get("benchmark_entry")
-        hashes = model.get("download_file_hashes") or {}
-        if not sha and not (benchmark and benchmark in hashes):
+    if model.get("commercial_use_verified") is True and not valid_os_managed_asset and model.get("worker_managed_asset") is not True:
+        if not has_commercial_use_hash_evidence(model):
             errors.append(f"{prefix} commercial_use_verified=true requires sha256 or benchmark hash evidence.")
 
     if hash_mode == "required":
@@ -195,7 +201,9 @@ def validate_download_mirrors(model: dict, prefix: str) -> list[str]:
 
 def validate_variant_providers(model: dict, prefix: str) -> list[str]:
     errors: list[str] = []
-    olive = ((model.get("optimization") or {}).get("olive") or {})
+    optimization = model.get("optimization")
+    olive = optimization.get("olive") if isinstance(optimization, dict) else None
+    olive = olive if isinstance(olive, dict) else {}
     olive_providers = {
         normalized_provider_token(str(provider))
         for provider in (olive.get("supported_providers") or [])
