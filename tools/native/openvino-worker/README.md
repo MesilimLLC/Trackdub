@@ -174,11 +174,13 @@ non-monotonic timings fail with nonzero exit instead of estimating timing.
 `initMs` is the sum of ASR pipeline and aligner construction only; it excludes
 inference. Only one model is resident at a time (the ASR pipeline is released
 before the aligner loads). The worker also checks that the returned word text
-matches the transcript after dropping everything except ASCII letters and
-digits, so it cannot detect dropped non-Latin words; clients needing stronger
-coverage guarantees must validate it themselves. Device and language arguments
-must be ASCII. Invalid UTF-8 in model text is replaced with U+FFFD in JSON
-output for all commands.
+matches the transcript after Unicode-aware normalization: ASCII is case-folded
+to letters and digits, and non-ASCII code points are kept except Unicode
+whitespace, so dropped or garbled words fail the run for Latin, Cyrillic and
+CJK text alike. Non-ASCII punctuation is compared as-is; clients needing
+stronger coverage guarantees must still validate it themselves. Device and
+language arguments must be ASCII. Invalid UTF-8 in model text is replaced with
+U+FFFD in JSON output for all commands.
 The existing Whisper protocol is unchanged. The managed backend must map
 these relative word spans to its requested region offsets and validate
 artifact hashes, memory admission, and selected model before launching.

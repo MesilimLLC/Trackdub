@@ -72,11 +72,31 @@ static std::string ascii_arg(const fs::path& path) {
     }
     return result;
 }
-static std::string ascii_alnum_lower(const std::string& text) {
+static bool is_unicode_whitespace(uint32_t cp) {
+    return cp == 0x85 || cp == 0xA0 || cp == 0x1680 ||
+        (cp >= 0x2000 && cp <= 0x200A) || cp == 0x2028 || cp == 0x2029 ||
+        cp == 0x202F || cp == 0x205F || cp == 0x3000;
+}
+// Normalizes text for the transcript coverage check: ASCII is case-folded and
+// stripped to letters and digits; non-ASCII code points are kept verbatim except
+// Unicode whitespace, so CJK, Cyrillic and accented text is really compared.
+static std::string coverage_normalize(const std::string& text) {
     std::string result;
-    for (const unsigned char c : text) {
-        if (c >= 'A' && c <= 'Z') result.push_back(static_cast<char>(c + 32));
-        else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) result.push_back(static_cast<char>(c));
+    for (size_t i = 0; i < text.size();) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c < 0x80) {
+            if (c >= 'A' && c <= 'Z') result.push_back(static_cast<char>(c + 32));
+            else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) result.push_back(static_cast<char>(c));
+            ++i;
+            continue;
+        }
+        const size_t len = valid_utf8_length(text, i);
+        if (len == 0) { ++i; continue; }
+        uint32_t cp = c & (0xFFu >> (len + 1));
+        for (size_t j = 1; j < len; ++j)
+            cp = (cp << 6) | (static_cast<unsigned char>(text[i+j]) & 0x3F);
+        if (!is_unicode_whitespace(cp)) result.append(text, i, len);
+        i += len;
     }
     return result;
 }
@@ -196,7 +216,7 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
     if (words.empty()) throw std::runtime_error("Forced aligner returned no timestamps");
     std::string aligned_text;
     for (const auto& word : words) aligned_text += word.text;
-    if (ascii_alnum_lower(aligned_text) != ascii_alnum_lower(transcript))
+    if (coverage_normalize(aligned_text) != coverage_normalize(transcript))
         throw std::runtime_error("Forced aligner words do not cover the transcript");
     std::ostringstream out;
     out.imbue(std::locale::classic());
