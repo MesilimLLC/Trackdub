@@ -702,7 +702,7 @@ actor MlxQwen3Service {
             let audioTensor = try await model.generate(
                 text: text,
                 voice: refArray == nil ? voice : nil,
-                refAudio: refArray,
+                refAudio: refArray?.materialized(),
                 refText: request.referenceText,
                 language: lang,
                 generationParameters: params

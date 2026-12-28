@@ -476,22 +476,19 @@ actor WhisperKitService {
             return ModelComputeOptions(
                 melCompute: .cpuOnly,
                 audioEncoderCompute: .cpuOnly,
-                textDecoderCompute: .cpuOnly,
-                prefillCompute: .cpuOnly
+                textDecoderCompute: .cpuOnly
             )
         case "gpu":
             return ModelComputeOptions(
                 melCompute: .cpuAndGPU,
                 audioEncoderCompute: .cpuAndGPU,
-                textDecoderCompute: .cpuAndGPU,
-                prefillCompute: .cpuAndGPU
+                textDecoderCompute: .cpuAndGPU
             )
         default:
             return ModelComputeOptions(
                 melCompute: .cpuAndGPU,
                 audioEncoderCompute: .cpuAndNeuralEngine,
-                textDecoderCompute: .cpuAndNeuralEngine,
-                prefillCompute: .cpuOnly
+                textDecoderCompute: .cpuAndNeuralEngine
             )
         }
     }
