@@ -42,7 +42,8 @@ normalization and UTF-8 JSON escaping. Runtime device-property failures and the
 English-only model branch still need OpenVINO SDK integration coverage. The
 developer smoke needs the SDK and local model assets; it checks the normal CPU
 path, invalid device, missing WAV and exact transcript. The full OpenVINO SDK
-build and model-backed smoke have not been tested on Linux.
+build of `main.cpp` is not part of automated CI. The full SDK build and
+model-backed smoke have not been tested on Linux.
 
 Linux: use the matching official Linux SDK archive, set its setup environment,
 configure the same CMake project without -A, build Release, and run the same
