@@ -226,6 +226,25 @@ public sealed class AppleNativeMlxRoutingTests
         Assert.Equal(AppleWorkerConstants.MlxQwen3TranslationEngineFamily, route.EngineFamily);
     }
 
+    [Theory]
+    [InlineData("unknown", true, "license is unknown")]
+    [InlineData("Apache-2.0", false, "does not allow commercial use")]
+    public async Task MlxTranslationRoute_UnsafeLicense_FailsClosedWithoutProbing(
+        string license, bool commercialAllowed, string expectedReason)
+    {
+        var worker = new FakeMlxWorkerClient(installStatus: "installed");
+        var contributor = new AppleNativeTranslationRouteContributor(
+            worker, LoadMlxTranslationRegistry(license, commercialAllowed));
+
+        TranslationRouteSelection route = await contributor.ResolveRouteAsync(
+            "en", "es", TestContext.Current.CancellationToken, TranslationAlias);
+
+        Assert.False(route.IsAvailable);
+        Assert.False(route.IsSelectable);
+        Assert.Contains(expectedReason, route.UnavailableReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, worker.ProbeCount);
+    }
+
     [Fact]
     public async Task CompositeRouter_MlxAlias_PrefersAvailableAppleRouteOverOnnxUnavailable()
     {
@@ -296,6 +315,21 @@ public sealed class AppleNativeMlxRoutingTests
         return registry!;
     }
 
+    private static BundledModelManifestRegistry LoadMlxTranslationRegistry(string license, bool commercialAllowed)
+    {
+        string dir = Path.Join(Path.GetTempPath(), $"trackdub-mlx-manifest-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        string path = Path.Join(dir, "test.manifest.json");
+        File.WriteAllText(path, $$"""
+            {"models":[{"model_id":"mlx-community/Qwen3-4B-Instruct-2507-4bit","task":"translation","engine_family":"mlx-qwen3-translation",
+            "capabilities":["translation"],"license":"{{license}}","commercial_allowed":{{(commercialAllowed ? "true" : "false")}},
+            "redistribution_allowed":false,"requires_attribution":false,"requires_user_consent":false,
+            "voice_cloning":false,"commercial_use_verified":false,"root_path":"models/x","benchmark_entry":"x",
+            "aliases":["mlx-qwen3-translation"]}]}
+            """);
+        return BundledModelManifestRegistry.Load(path);
+    }
+
     private static CompositeRuntimePlanner CreatePlanner(
         IRuntimePlanner fallback,
         IAppleWorkerClient worker,
@@ -341,6 +375,8 @@ public sealed class AppleNativeMlxRoutingTests
     {
         public bool IsWorkerAvailable => isWorkerAvailable;
 
+        public int ProbeCount { get; private set; }
+
         public Task<AppleWorkerResponse> AcquireAsync(
             string locale,
             int? timeoutSeconds = null,
@@ -369,8 +405,10 @@ public sealed class AppleNativeMlxRoutingTests
             string? locale = null,
             string? modelDirectory = null,
             string? requestedAcceleration = null,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new AppleWorkerResponse(
+            CancellationToken cancellationToken = default)
+        {
+            ProbeCount++;
+            return Task.FromResult(new AppleWorkerResponse(
                 Id: "probe-mlx",
                 ProtocolVersion: AppleWorkerConstants.ProtocolVersion,
                 WorkerVersion: AppleWorkerConstants.DefaultWorkerVersion,
@@ -394,5 +432,6 @@ public sealed class AppleNativeMlxRoutingTests
                         CacheHit: string.Equals(installStatus, "installed", StringComparison.OrdinalIgnoreCase),
                         ExcludedModels: [],
                         Bundles: []))));
+        }
     }
 }

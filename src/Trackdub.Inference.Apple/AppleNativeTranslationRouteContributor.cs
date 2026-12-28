@@ -72,6 +72,15 @@ public sealed class AppleNativeTranslationRouteContributor : ITranslationRouteCo
         }
 
         string alias = preferredModelAlias.Trim();
+
+        // Fail closed on the same license gate the plan contributor applies: an entry with an
+        // unknown or non-commercial license must never produce a usable route, even when the
+        // worker reports the asset installed.
+        if (AppleNativeRuntimePlanContributor.EvaluateLicense(entry) is { } licenseBlock)
+        {
+            return Unavailable(sourceLanguage, targetLanguage, alias, entry, licenseBlock);
+        }
+
         if (!worker.IsWorkerAvailable)
         {
             return Unavailable(sourceLanguage, targetLanguage, alias, entry,
