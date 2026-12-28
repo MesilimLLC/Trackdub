@@ -37,6 +37,16 @@ dotnet restore "$PROJECT" --locked-mode -m:1
 RELEASES_DIR="$REPO_ROOT/$OUTPUT_ROOT/releases"
 mkdir -p "$RELEASES_DIR"
 
+# Validate the OpenVINO pack root early: when configured, it must contain at
+# least one supported RID directory (linux-x64 or win-x64). A missing or
+# unrecognized root would otherwise silently publish kits without the worker.
+if [[ -n "${TRACKDUB_OPENVINO_PACK_ROOT:-}" ]]; then
+  if [[ ! -d "$TRACKDUB_OPENVINO_PACK_ROOT/linux-x64" && ! -d "$TRACKDUB_OPENVINO_PACK_ROOT/win-x64" ]]; then
+    echo "ERROR: TRACKDUB_OPENVINO_PACK_ROOT='$TRACKDUB_OPENVINO_PACK_ROOT' does not contain a linux-x64 or win-x64 pack directory." >&2
+    exit 1
+  fi
+fi
+
 publish_kit() {
   local rid="$1"
   local flavor_suffix=""
@@ -254,6 +264,24 @@ EOF
      "$out_dir/"
   chmod +x "$out_dir/run-cpu-asr-benchmark.sh" "$out_dir/upload-evidence-run.sh" "$out_dir/rebuild-matrix-from-storage.sh"
 
+  local openvino_worker_bundled="false"
+  if [[ -n "${TRACKDUB_OPENVINO_PACK_ROOT:-}" && ( "$rid" == "linux-x64" || "$rid" == "win-x64" ) ]]; then
+    local openvino_pack="$TRACKDUB_OPENVINO_PACK_ROOT/$rid"
+    local openvino_name="trackdub-openvino-worker"
+    if [[ "$rid" == "win-x64" ]]; then openvino_name+=".exe"; fi
+    if [[ -d "$openvino_pack" ]]; then
+      [[ -f "$openvino_pack/$openvino_name" ]] || {
+        echo "ERROR: Missing OpenVINO worker at $openvino_pack/$openvino_name" >&2
+        return 1
+      }
+      local openvino_dest="$out_dir/runtimes/$rid/native/openvino"
+      mkdir -p "$openvino_dest"
+      cp -a "$openvino_pack/." "$openvino_dest/"
+      chmod 755 "$openvino_dest/$openvino_name"
+      openvino_worker_bundled="true"
+    fi
+  fi
+
   local apple_worker_bundled="false"
   if [[ -x "$out_dir/runtimes/${rid}/native/trackdub-apple-worker" ]]; then
     apple_worker_bundled="true"
@@ -268,6 +296,7 @@ EOF
   "dotnetSdkVersion": "${DOTNET_SDK}",
   "onnxRuntimeVersion": "${ORT_VERSION}",
   "onnxRuntimeGenAiVersion": "${GENAI_VERSION}",
+  "openVinoWorkerBundled": ${openvino_worker_bundled},
   "appleWorkerBundled": ${apple_worker_bundled},
   "appleWorkerProtocolVersion": "1.0",
   "builtAtUtc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"

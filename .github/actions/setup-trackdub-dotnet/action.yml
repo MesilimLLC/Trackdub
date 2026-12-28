@@ -1,0 +1,46 @@
+name: Set up Trackdub .NET SDK
+description: Reuse the pinned SDK when available and cache locked NuGet dependencies
+runs:
+  using: composite
+  steps:
+    - name: Check installed SDK against global.json
+      id: sdk
+      shell: bash
+      run: |
+        # Check the selected SDK against the exact pin and the repository's
+        # explicit latestPatch policy (same feature band, never earlier).
+        if command -v python3 >/dev/null && python3 -c "import json" 2>/dev/null; then
+          py=python3
+        else
+          py=python
+        fi
+        if command -v dotnet >/dev/null && selected="$(dotnet --version 2>/dev/null)" && "$py" scripts/ci/check_dotnet_sdk.py "$selected"; then
+          echo "installed=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "installed=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Install pinned SDK
+      if: steps.sdk.outputs.installed != 'true'
+      uses: actions/setup-dotnet@v6
+      env:
+        DOTNET_INSTALL_DIR: ${{ runner.temp }}/.dotnet
+      with:
+        global-json-file: global.json
+
+    - name: Resolve NuGet cache location
+      id: nuget
+      shell: bash
+      env:
+        DOTNET_CLI_UI_LANGUAGE: en
+      run: |
+        set -euo pipefail
+        package_dir="$(dotnet nuget locals global-packages --list | sed -n 's/^global-packages: //p' | tr -d '\r')"
+        test -n "$package_dir"
+        printf 'path=%s\n' "$package_dir" >> "$GITHUB_OUTPUT"
+
+    - name: Restore NuGet cache
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.nuget.outputs.path }}
+        key: trackdub-nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/packages.lock.json', 'NuGet.config', 'Directory.Packages.props', 'global.json') }}
