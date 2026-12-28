@@ -188,19 +188,40 @@ enum MlxRuntimeEnvironment {
         }
 
         let fm = FileManager.default
+        // Pre-check accounting for what is already cached plus what this call still needs
+        // to download, so the cap is enforced before committing new files. Reuses the
+        // hashes inspectPinnedFiles just computed; files that are present but invalid are
+        // counted in both existing and pending bytes (conservative, safe direction).
+        let inspectedByPath = Dictionary(uniqueKeysWithValues: initial.bundle.files.map { ($0.path, $0) })
+        var pendingSpecs: [PinnedMlxFileSpec] = []
+        var pendingBytes: UInt64 = 0
+        for spec in specs {
+            let file = inspectedByPath[spec.relativePath]
+            let valid = file != nil
+                && file!.sizeBytes == spec.sizeBytes
+                && file!.sha256?.lowercased() == spec.sha256.lowercased()
+            if !valid {
+                pendingSpecs.append(spec)
+                pendingBytes += spec.sizeBytes
+            }
+        }
+        let existingBytes = SystemTelemetry.directorySizeBytes(dir)
+        if existingBytes + pendingBytes > capBytes {
+            throw NSError(
+                domain: "TrackdubAppleWorker.MLX",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "MLX cache at '\(dir.path)' holds \(existingBytes) bytes and this snapshot needs \(pendingBytes) more, exceeding maxCacheGb (\(maxCacheGb) GiB)."]
+            )
+        }
+
         try fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let endpoint = (ProcessInfo.processInfo.environment["TRACKDUB_HF_ENDPOINT"] ?? "https://huggingface.co")
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
 
-        for spec in specs {
+        var writtenFiles: [URL] = []
+        for spec in pendingSpecs {
             let dest = dir.appendingPathComponent(spec.relativePath)
             try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let attrs = try? fm.attributesOfItem(atPath: dest.path),
-               let sz = (attrs[.size] as? NSNumber)?.uint64Value,
-               sz == spec.sizeBytes,
-               SystemTelemetry.sha256Hex(ofFileAt: dest)?.lowercased() == spec.sha256.lowercased() {
-                continue
-            }
 
             guard let url = URL(string: "\(endpoint)/\(repo)/resolve/\(revision)/\(spec.relativePath)") else {
                 throw NSError(domain: "TrackdubAppleWorker.MLX", code: 3, userInfo: [NSLocalizedDescriptionKey: "Invalid download URL for \(spec.relativePath)."])
@@ -229,6 +250,23 @@ enum MlxRuntimeEnvironment {
                 try fm.removeItem(at: dest)
             }
             try fm.moveItem(at: partUrl, to: dest)
+            writtenFiles.append(dest)
+        }
+
+        // Post-download enforcement: a concurrent process can grow the cache between the
+        // pre-check and now, so re-measure before reporting success. On overflow, roll
+        // back only the files this call wrote (never pre-existing or unrelated files) and
+        // fail explicitly with the measured sizes.
+        let totalBytes = SystemTelemetry.directorySizeBytes(dir)
+        if totalBytes > capBytes {
+            for written in writtenFiles {
+                try? fm.removeItem(at: written)
+            }
+            throw NSError(
+                domain: "TrackdubAppleWorker.MLX",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "MLX cache at '\(dir.path)' grew to \(totalBytes) bytes during download, exceeding maxCacheGb (\(maxCacheGb) GiB); the files downloaded by this call were rolled back."]
+            )
         }
 
         let verified = inspectPinnedFiles(in: dir, specs: specs, verifySha256: true)

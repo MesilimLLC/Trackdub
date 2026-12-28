@@ -160,9 +160,15 @@ enum SystemTelemetry {
         var hasher = SHA256()
         let chunkSize = 256 * 1024
         while true {
-            guard let chunk = try? handle.read(upToCount: chunkSize), !chunk.isEmpty else {
-                break
+            let chunk: Data
+            do {
+                chunk = try handle.read(upToCount: chunkSize) ?? Data()
+            } catch {
+                // A read failure must not publish a digest of the bytes read so far:
+                // callers treat the returned hash as the complete file checksum.
+                return nil
             }
+            if chunk.isEmpty { break }
             hasher.update(data: chunk)
         }
         let digest = hasher.finalize()

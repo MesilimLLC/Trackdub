@@ -168,8 +168,12 @@ actor WhisperKitService {
             if url.lastPathComponent == variant {
                 let encoder = url.appendingPathComponent("AudioEncoder.mlmodelc")
                 let decoder = url.appendingPathComponent("TextDecoder.mlmodelc")
+                let mel = url.appendingPathComponent("MelSpectrogram.mlmodelc")
+                // All three bundles are required: an interrupted download that left only
+                // the encoder and decoder must not pass the readiness check.
                 if FileManager.default.fileExists(atPath: encoder.path) &&
-                   FileManager.default.fileExists(atPath: decoder.path) {
+                   FileManager.default.fileExists(atPath: decoder.path) &&
+                   FileManager.default.fileExists(atPath: mel.path) {
                     return url
                 }
             }
@@ -272,6 +276,26 @@ actor WhisperKitService {
             let bundlePaths = SystemTelemetry.findCoreMlBundlePaths(in: folder)
             let bundles = bundlePaths.map { SystemTelemetry.inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true), includeFileSha256: false) }
             let folderBytes = SystemTelemetry.directorySizeBytes(folder)
+            // Post-download cap enforcement: the pre-check only measured existing bytes, so
+            // a download that grew the cache past maxCacheGb must fail here instead of
+            // reporting success. Roll back only what this acquisition added (the variant
+            // folder) when it did not exist before; never touch pre-existing models or
+            // unrelated files. Concurrent processes can still transiently exceed the cap
+            // between their own pre-check and this measurement.
+            let totalBytes = SystemTelemetry.directorySizeBytes(baseDir)
+            if totalBytes > UInt64(maxCacheGb * 1_073_741_824.0) {
+                if !cacheHit {
+                    cachedPipeline = nil
+                    try? FileManager.default.removeItem(at: folder)
+                }
+                return errorResponse(
+                    id: request.id,
+                    code: "cache_cap_exceeded",
+                    message: "WhisperKit acquisition grew the cache to \(totalBytes) bytes, exceeding maxCacheGb (\(maxCacheGb) GiB).",
+                    retryable: false,
+                    detail: "variant='\(variant)' cacheHit=\(cacheHit) folderBytes=\(folderBytes)"
+                )
+            }
             let accel = await inspectCompilePlanCached(bundlePaths: bundlePaths, requestedAcceleration: requestedAccel)
             let metadata = FluidAudioModelMetadata(
                 modelRepo: AppleWorkerConstants.whisperKitModelRepo,
@@ -309,6 +333,17 @@ actor WhisperKitService {
                 acceleration: accel
             )
         } catch {
+            // Clean up partial downloads from this attempt so an interrupted acquisition
+            // neither wastes cache space nor passes a later readiness check. Only the
+            // variant folder this attempt was filling is removed, and only when it is
+            // still incomplete and did not exist before this call.
+            if !cacheHit {
+                let partial = baseDir.appendingPathComponent(variant, isDirectory: true)
+                if FileManager.default.fileExists(atPath: partial.path),
+                   locateVariantFolder(in: baseDir, variant: variant) == nil {
+                    try? FileManager.default.removeItem(at: partial)
+                }
+            }
             return errorResponse(
                 id: request.id,
                 code: "acquire_failed",

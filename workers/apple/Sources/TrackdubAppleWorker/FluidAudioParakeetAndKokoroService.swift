@@ -7,6 +7,66 @@ import Foundation
 import FluidAudio
 #endif
 
+#if canImport(FluidAudio)
+/// Groups backend word timings into phrase-level transcript segments for the Parakeet
+/// worker. Segment boundaries come only from the backend's own word start/end times: a
+/// new segment starts after sentence-terminal punctuation, after a pause longer than
+/// `pauseThresholdSeconds`, or once the current segment reaches `maxDurationSeconds`.
+/// When the backend produced no usable word timings, the caller falls back to a single
+/// file-wide segment instead of inventing timing data.
+enum ParakeetTimedSegmentBuilder {
+    static let pauseThresholdSeconds = 0.7
+    static let maxDurationSeconds = 12.0
+
+    static func buildSegments(
+        from words: [WordTiming],
+        fallbackText: String,
+        audioDurationSeconds: Double
+    ) -> [TranscriptSegmentPayload] {
+        let fallback = TranscriptSegmentPayload(
+            startSeconds: 0.0,
+            endSeconds: max(0.0, audioDurationSeconds),
+            text: fallbackText,
+            isFinal: true,
+            alternativeCount: 1
+        )
+        guard !words.isEmpty else { return [fallback] }
+
+        var segments: [TranscriptSegmentPayload] = []
+        var current: [WordTiming] = []
+
+        func flush() {
+            guard let first = current.first, let last = current.last else { return }
+            let text = current.map { $0.word }.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            current = []
+            guard !text.isEmpty else { return }
+            segments.append(TranscriptSegmentPayload(
+                startSeconds: max(0.0, first.startTime),
+                endSeconds: max(first.startTime, last.endTime),
+                text: text,
+                isFinal: true,
+                alternativeCount: 1
+            ))
+        }
+
+        for word in words {
+            if let previous = current.last, let first = current.first {
+                let gap = word.startTime - previous.endTime
+                let duration = word.endTime - first.startTime
+                let sentenceEnd = previous.word.last.map { ".!?\u{2026}".contains($0) } ?? false
+                if gap > pauseThresholdSeconds || duration > maxDurationSeconds || sentenceEnd {
+                    flush()
+                }
+            }
+            current.append(word)
+        }
+        flush()
+
+        return segments.isEmpty ? [fallback] : segments
+    }
+}
+#endif
+
 actor FluidAudioParakeetService {
     private var cancelled = false
     #if canImport(FluidAudio) && canImport(CoreML)
@@ -147,8 +207,14 @@ actor FluidAudioParakeetService {
             includeAnedUnavailable: true,
             modelFolderBytes: folderBytes > 0 ? folderBytes : nil
         )
-        let isReady = bundles.count >= 3 && !bundles.contains(where: { $0.fileCount == 0 || $0.totalBytes == 0 })
-        let status = bundles.isEmpty ? "not_installed" : (isReady ? "installed" : "incomplete")
+        // Readiness requires the complete load-ready asset set (models + vocabulary), not
+        // a bundle count: an interrupted download that left three non-empty bundles behind
+        // must report incomplete. AsrModels.modelsExist rejects partial weights and checks
+        // the vocabulary file as well.
+        let targetDir = targetRepoDirectory(from: baseDir)
+        let modelsReady = AsrModels.modelsExist(at: targetDir, version: .v3)
+        let isReady = modelsReady
+        let status = modelsReady ? "installed" : (bundles.isEmpty ? "not_installed" : "incomplete")
         let accel = await inspectCompilePlanCached(bundlePaths: bundlePaths, requestedAcceleration: requestedAccel)
         let metadata = FluidAudioModelMetadata(
             modelRepo: AppleWorkerConstants.fluidAudioParakeetModelRepo,
@@ -175,7 +241,7 @@ actor FluidAudioParakeetService {
                 osVersion: SystemTelemetry.osVersionString(),
                 osBuild: SystemTelemetry.osBuild(),
                 chipModel: SystemTelemetry.chipModel(),
-                reason: isReady ? "FluidAudio Parakeet TDT 0.6B v3 CoreML bundles present." : "FluidAudio Parakeet CoreML bundles status: \(status).",
+                reason: isReady ? "FluidAudio Parakeet TDT 0.6B v3 model set complete (models + vocabulary)." : "FluidAudio Parakeet CoreML model set status: \(status) (complete models + vocabulary required; run acquire to repair).",
                 asset: nil,
                 fluidAudioModels: metadata
             ),
@@ -203,8 +269,7 @@ actor FluidAudioParakeetService {
             )
         }
         let targetDir = targetRepoDirectory(from: baseDir)
-        let preExisting = SystemTelemetry.findCoreMlBundlePaths(in: baseDir)
-        let cacheHit = preExisting.count >= 3
+        let cacheHit = AsrModels.modelsExist(at: targetDir, version: .v3)
         do {
             try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
             let config = SystemTelemetry.makeModelConfiguration(requestedAcceleration: requestedAccel)
@@ -218,6 +283,24 @@ actor FluidAudioParakeetService {
             let bundlePaths = SystemTelemetry.findCoreMlBundlePaths(in: baseDir)
             let bundles = bundlePaths.map { SystemTelemetry.inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true), includeFileSha256: true) }
             let folderBytes = SystemTelemetry.directorySizeBytes(baseDir)
+            // Post-download cap enforcement: the pre-check only measured existing bytes, so
+            // an acquisition that grew the cache past maxCacheGb must fail here instead of
+            // reporting success. Roll back only the model directory this call populated
+            // when it did not exist before; pre-existing models and unrelated files are
+            // never removed. Concurrent processes can still transiently exceed the cap
+            // between their own pre-check and this measurement.
+            if folderBytes > UInt64(maxCacheGb * 1_073_741_824.0) {
+                if !cacheHit {
+                    try? FileManager.default.removeItem(at: targetDir)
+                }
+                return errorResponse(
+                    id: request.id,
+                    code: "cache_cap_exceeded",
+                    message: "FluidAudio Parakeet acquisition grew the cache to \(folderBytes) bytes, exceeding maxCacheGb (\(maxCacheGb) GiB).",
+                    retryable: false,
+                    detail: "cacheHit=\(cacheHit) targetDir='\(targetDir.path)'"
+                )
+            }
             let accel = await inspectCompilePlanCached(bundlePaths: bundlePaths, requestedAcceleration: requestedAccel)
             let metadata = FluidAudioModelMetadata(
                 modelRepo: AppleWorkerConstants.fluidAudioParakeetModelRepo,
@@ -255,6 +338,13 @@ actor FluidAudioParakeetService {
                 acceleration: accel
             )
         } catch {
+            // Remove an incomplete model directory left by this failed attempt so it
+            // neither wastes cache space nor resembles an installed model set. Only the
+            // dedicated Parakeet repo directory is touched, and only when the complete
+            // asset set is still missing.
+            if !cacheHit, !AsrModels.modelsExist(at: targetDir, version: .v3) {
+                try? FileManager.default.removeItem(at: targetDir)
+            }
             return errorResponse(
                 id: request.id,
                 code: "acquire_failed",
@@ -280,11 +370,11 @@ actor FluidAudioParakeetService {
         let baseDir = resolveModelsDirectory(request: request)
         let targetDir = targetRepoDirectory(from: baseDir)
         let bundlePaths = SystemTelemetry.findCoreMlBundlePaths(in: baseDir)
-        if bundlePaths.count < 3 {
+        if !AsrModels.modelsExist(at: targetDir, version: .v3) {
             return errorResponse(
                 id: request.id,
                 code: "missing_models",
-                message: "FluidAudio Parakeet CoreML bundles not found in '\(baseDir.path)'. Run acquire first."
+                message: "FluidAudio Parakeet model set is not completely installed in '\(targetDir.path)' (models + vocabulary required). Run acquire first."
             )
         }
         let audioUrl = URL(fileURLWithPath: audioPath)
@@ -353,7 +443,18 @@ actor FluidAudioParakeetService {
             let finalSegments: [TranscriptSegmentPayload]
             if trimmed.isEmpty {
                 finalSegments = []
+            } else if let tokenTimings = result.tokenTimings, !tokenTimings.isEmpty {
+                // Preserve the backend's real token timings: group them into words with
+                // the SDK helper, then into phrase segments. Every segment boundary comes
+                // from the backend's own timestamps; no timing data is synthesized.
+                finalSegments = ParakeetTimedSegmentBuilder.buildSegments(
+                    from: buildWordTimings(from: tokenTimings),
+                    fallbackText: trimmed,
+                    audioDurationSeconds: audioDurationSeconds
+                )
             } else {
+                // The backend returned no token timings (legacy decode path): keep the
+                // previous file-wide segment rather than inventing timing data.
                 finalSegments = [
                     TranscriptSegmentPayload(
                         startSeconds: 0.0,
@@ -589,6 +690,15 @@ actor FluidAudioKokoroService {
         default: return .english
         }
     }
+
+    /// Recursively searches for a file whose path ends with the given suffix.
+    private static func findFile(suffixing suffix: String, under root: URL) -> Bool {
+        guard let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { return false }
+        for case let url as URL in enumerator {
+            if url.path.hasSuffix(suffix) { return true }
+        }
+        return false
+    }
     #endif
 
     private func handleProbe(_ request: WorkerRequest) async -> WorkerResponse {
@@ -598,8 +708,19 @@ actor FluidAudioKokoroService {
         let bundlePaths = SystemTelemetry.findCoreMlBundlePaths(in: baseDir)
         let bundles = bundlePaths.map { SystemTelemetry.inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true), includeFileSha256: false) }
         let folderBytes = SystemTelemetry.directorySizeBytes(baseDir)
-        let isReady = !bundles.isEmpty && !bundles.contains(where: { $0.fileCount == 0 || $0.totalBytes == 0 })
-        let status = bundles.isEmpty ? "not_installed" : (isReady ? "installed" : "incomplete")
+        // Marker-asset readiness: a complete installation has the vocabulary, the
+        // variant's default voice pack, and non-empty Core ML bundles. A single non-empty
+        // bundle left behind by an interrupted download must not report ready. The pinned
+        // SDK exposes no public disk-completeness API for the v3 manifest layout, so the
+        // probe checks these marker assets; full per-file hash verification is enforced by
+        // the SDK at acquire/load time (KokoroAneV3Assets.ensure), which also repairs
+        // incomplete installs on the next acquire.
+        let variant = Self.mapVariant(locale: request.locale)
+        let vocabPresent = Self.findFile(suffixing: ModelNames.KokoroAne.vocab, under: baseDir)
+        let voicePresent = Self.findFile(suffixing: "\(variant.defaultVoice).bin", under: baseDir)
+        let bundlesReady = !bundles.isEmpty && !bundles.contains(where: { $0.fileCount == 0 || $0.totalBytes == 0 })
+        let isReady = bundlesReady && vocabPresent && voicePresent
+        let status = isReady ? "installed" : (bundles.isEmpty && !vocabPresent && !voicePresent ? "not_installed" : "incomplete")
         let accel = await inspectCompilePlanCached(bundlePaths: bundlePaths, requestedAcceleration: requestedAccel)
         let metadata = FluidAudioModelMetadata(
             modelRepo: AppleWorkerConstants.fluidAudioKokoroModelRepo,
@@ -626,7 +747,7 @@ actor FluidAudioKokoroService {
                 osVersion: SystemTelemetry.osVersionString(),
                 osBuild: SystemTelemetry.osBuild(),
                 chipModel: SystemTelemetry.chipModel(),
-                reason: isReady ? "FluidAudio Kokoro 82M v3 CoreML bundles present." : "FluidAudio Kokoro CoreML bundles status: \(status).",
+                reason: isReady ? "FluidAudio Kokoro 82M v3 assets present (bundles + vocabulary + default voice)." : "FluidAudio Kokoro CoreML assets status: \(status) (bundles + vocabulary + default voice required; run acquire to repair).",
                 asset: nil,
                 fluidAudioModels: metadata
             ),
@@ -657,11 +778,16 @@ actor FluidAudioKokoroService {
                 message: "FluidAudio Kokoro cache directory exceeds maxCacheGb (\(maxCacheGb) GiB)."
             )
         }
+        let variant = Self.mapVariant(locale: request.locale)
         let preExisting = SystemTelemetry.findCoreMlBundlePaths(in: baseDir)
         let cacheHit = !preExisting.isEmpty
+            && Self.findFile(suffixing: ModelNames.KokoroAne.vocab, under: baseDir)
+            && Self.findFile(suffixing: "\(variant.defaultVoice).bin", under: baseDir)
+        // Snapshot the top-level entries so a cap rollback can remove only what this
+        // acquisition added, never pre-existing or unrelated files.
+        let entriesBefore = (try? FileManager.default.contentsOfDirectory(at: baseDir, includingPropertiesForKeys: nil)) ?? []
         do {
             try FileManager.default.createDirectory(at: baseDir, withIntermediateDirectories: true)
-            let variant = Self.mapVariant(locale: request.locale)
             let voice = (request.voiceId?.isEmpty == false) ? request.voiceId : nil
             let start = Date()
             let manager = KokoroAneManager(
@@ -679,6 +805,29 @@ actor FluidAudioKokoroService {
             let bundlePaths = SystemTelemetry.findCoreMlBundlePaths(in: baseDir)
             let bundles = bundlePaths.map { SystemTelemetry.inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true), includeFileSha256: false) }
             let folderBytes = SystemTelemetry.directorySizeBytes(baseDir)
+            // Post-download cap enforcement: the pre-check only measured existing bytes, so
+            // an acquisition that grew the cache past maxCacheGb must fail here instead of
+            // reporting success. Roll back only the top-level entries this call added;
+            // pre-existing models and unrelated files are never removed. Concurrent
+            // processes can still transiently exceed the cap between their pre-check and
+            // this measurement.
+            if folderBytes > UInt64(maxCacheGb * 1_073_741_824.0) {
+                if !cacheHit,
+                   let entriesAfter = try? FileManager.default.contentsOfDirectory(at: baseDir, includingPropertiesForKeys: nil) {
+                    let beforePaths = Set(entriesBefore.map { $0.path })
+                    for entry in entriesAfter where !beforePaths.contains(entry.path) {
+                        try? FileManager.default.removeItem(at: entry)
+                    }
+                    cachedManager = nil
+                }
+                return errorResponse(
+                    id: request.id,
+                    code: "cache_cap_exceeded",
+                    message: "FluidAudio Kokoro acquisition grew the cache to \(folderBytes) bytes, exceeding maxCacheGb (\(maxCacheGb) GiB).",
+                    retryable: false,
+                    detail: "cacheHit=\(cacheHit) variant=\(variant)"
+                )
+            }
             let accel = await inspectCompilePlanCached(bundlePaths: bundlePaths, requestedAcceleration: requestedAccel)
             let metadata = FluidAudioModelMetadata(
                 modelRepo: AppleWorkerConstants.fluidAudioKokoroModelRepo,

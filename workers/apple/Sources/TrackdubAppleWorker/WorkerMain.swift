@@ -55,6 +55,31 @@ struct TrackdubAppleWorkerMain {
             let text = valueAfter("--text", in: args)
             let outputAudioPath = valueAfter("--output-audio-path", in: args)
             let voiceId = valueAfter("--voice", in: args)
+            let segments = debugCommandSegments(command: command, text: text)
+            if command.lowercased() == "translate" && segments == nil {
+                // Meaningful error for invalid input instead of a bare missing_segments
+                // rejection from the handler.
+                let invalid = WorkerResponse(
+                    id: "cli",
+                    protocolVersion: AppleWorkerConstants.protocolVersion,
+                    workerVersion: AppleWorkerConstants.workerVersion,
+                    backendId: AppleWorkerConstants.backendId,
+                    ok: false,
+                    error: WorkerError(
+                        code: "missing_text",
+                        message: "'translate' command mode requires --text <text>; the debug segments are derived from it.",
+                        retryable: false,
+                        detail: nil
+                    ),
+                    probe: nil,
+                    acquire: nil,
+                    transcribe: nil,
+                    memory: nil,
+                    acceleration: nil
+                )
+                emit(invalid, encoder: encoder, protocolHandle: protocolHandle)
+                exit(1)
+            }
             let req = WorkerRequest(
                 id: "cli",
                 command: command,
@@ -66,6 +91,7 @@ struct TrackdubAppleWorkerMain {
                 sourceLanguage: valueAfter("--source-language", in: args),
                 targetLanguage: valueAfter("--target-language", in: args),
                 text: text,
+                segments: segments,
                 voiceId: voiceId,
                 outputAudioPath: outputAudioPath,
                 timeoutSeconds: nil,
@@ -114,6 +140,17 @@ struct TrackdubAppleWorkerMain {
     private static func valueAfter(_ flag: String, in args: [String]) -> String? {
         guard let idx = args.firstIndex(of: flag), idx + 1 < args.count else { return nil }
         return args[idx + 1]
+    }
+
+    /// Segments for `--command translate` debug mode. The JSON protocol carries segments
+    /// explicitly; command mode has no JSON payload, so the segments handleTranslate
+    /// requires are derived from `--text` as a single whole-input segment (timestamps are
+    /// not meaningful for bare text and default to 0). Returns nil when the command is not
+    /// translate or the text is blank, so the caller can emit a clear usage error.
+    static func debugCommandSegments(command: String, text: String?) -> [TranslationSegmentInputPayload]? {
+        guard command.lowercased() == "translate" else { return nil }
+        guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return [TranslationSegmentInputPayload(index: 0, startSeconds: 0, endSeconds: 0, text: text)]
     }
 
     private static func dispatch(
