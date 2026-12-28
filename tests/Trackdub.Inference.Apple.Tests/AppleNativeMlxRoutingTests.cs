@@ -473,7 +473,6 @@ public sealed class AppleNativeMlxRoutingTests
             return ProbeEngineAsync(engineFamily, locale, modelDirectory, requestedAcceleration, cancellationToken);
         }
 
-
         public Task<AppleWorkerResponse> AcquireAsync(
             string locale,
             int? timeoutSeconds = null,
