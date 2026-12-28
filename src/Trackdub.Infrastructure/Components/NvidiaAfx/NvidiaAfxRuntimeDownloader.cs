@@ -9,9 +9,18 @@ public sealed class NvidiaAfxRuntimeDownloader(
     ComponentStore componentStore,
     HttpClient httpClient,
     IApplicationLogger logger,
-    Func<bool>? isStubbed = null)
+    Func<bool>? isStubbed = null,
+    IComponentPackageAuthorizer? authorizer = null,
+    TimeProvider? timeProvider = null,
+    Func<TimeSpan, CancellationToken, Task>? delay = null)
 {
     private readonly Func<bool> _isStubbed = isStubbed ?? NvidiaAfxIntegration.IsStubbed;
+    private readonly ResumablePartTransfer _transfer = new(
+        httpClient,
+        authorizer ?? new PublicUrlComponentPackageAuthorizer(),
+        logger,
+        timeProvider,
+        delay);
 
     public const string ComponentId = "nvidia-afx-runtime";
     private const string TempSuffix = ".downloading";
@@ -41,7 +50,6 @@ public sealed class NvidiaAfxRuntimeDownloader(
         try
         {
             await DownloadArchiveAsync(package, archivePath, progress, cancellationToken).ConfigureAwait(false);
-            await VerifyArchiveAsync(archivePath, package.Sha256, package.SizeBytes, cancellationToken).ConfigureAwait(false);
 
             string installPath = await ExtractAtomicallyAsync(componentDirectory, archivePath, cancellationToken).ConfigureAwait(false);
             componentStore.MarkInstalled(ComponentId);
@@ -72,51 +80,49 @@ public sealed class NvidiaAfxRuntimeDownloader(
         }
     }
 
+    /// <summary>
+    /// Fetches the archive through the resumable cache (package id = architecture bucket). A size
+    /// overrun discards the cache; network and authorization failures keep it for the next attempt.
+    /// </summary>
     private async Task DownloadArchiveAsync(
         NvidiaAfxRuntimePackage package,
         string destinationPath,
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        await using FileStream output = File.Create(destinationPath);
-        byte[] buffer = new byte[65536];
-        long written = 0;
-        for (int partIndex = 1; partIndex <= package.PartCount; partIndex++)
+        var request = new PartTransferRequest(
+            ComponentId,
+            package.Architecture,
+            package.DownloadUrl,
+            package.RuntimeVersion,
+            package.PartCount,
+            package.SizeBytes,
+            package.Sha256,
+            (path, token) => VerifyArchiveAsync(path, package.Sha256, package.SizeBytes, token));
+        string cacheDirectory = ResumablePartTransfer.GetCacheDirectory(componentStore.RootDirectory, request);
+        try
         {
-            string partUrl = package.PartCount == 1
-                ? package.DownloadUrl
-                : BuildPartUrl(package.DownloadUrl, partIndex);
-            using HttpResponseMessage response = await httpClient.GetAsync(
-                partUrl,
-                HttpCompletionOption.ResponseHeadersRead,
+            await _transfer.DownloadAsync(
+                request,
+                cacheDirectory,
+                destinationPath,
+                written =>
+                {
+                    if (package.SizeBytes > 0)
+                    {
+                        progress?.Report((double)written / package.SizeBytes * 0.9d);
+                    }
+                },
                 cancellationToken).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            await using Stream contentStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            int read;
-            while ((read = await contentStream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                if (package.SizeBytes > 0 && written + read > package.SizeBytes)
-                {
-                    throw new InvalidOperationException(
-                        $"NVIDIA AFX runtime archive exceeds the declared size of {package.SizeBytes} bytes.");
-                }
-
-                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                written += read;
-                if (package.SizeBytes > 0)
-                {
-                    progress?.Report((double)written / package.SizeBytes * 0.9d);
-                }
-            }
         }
-    }
-
-    private static string BuildPartUrl(string url, int partIndex)
-    {
-        var builder = new UriBuilder(url);
-        builder.Path += $".part{partIndex:D3}";
-        return builder.Uri.AbsoluteUri;
+        catch (ComponentPackageIntegrityException ex)
+        {
+            // Size overrun or size/checksum mismatch: the cached bytes are bad, discard them.
+            ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
+            throw new InvalidOperationException($"NVIDIA AFX runtime archive download failed: {ex.Message}", ex);
+        }
+        // Verified and moved to destinationPath: the cache is spent.
+        ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
     }
 
     private static async Task VerifyArchiveAsync(
@@ -128,14 +134,14 @@ public sealed class NvidiaAfxRuntimeDownloader(
         var fileInfo = new FileInfo(archivePath);
         if (expectedBytes > 0 && fileInfo.Length != expectedBytes)
         {
-            throw new InvalidOperationException($"NVIDIA AFX runtime archive size mismatch. Expected {expectedBytes}, got {fileInfo.Length}.");
+            throw new ComponentPackageIntegrityException($"NVIDIA AFX runtime archive size mismatch. Expected {expectedBytes}, got {fileInfo.Length}.");
         }
 
         await using FileStream stream = File.OpenRead(archivePath);
         string actualHash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
         if (!string.Equals(actualHash, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("NVIDIA AFX runtime archive checksum verification failed.");
+            throw new ComponentPackageIntegrityException("NVIDIA AFX runtime archive checksum verification failed.");
         }
     }
 

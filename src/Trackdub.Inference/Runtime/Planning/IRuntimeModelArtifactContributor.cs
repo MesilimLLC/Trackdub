@@ -58,6 +58,12 @@ public sealed class ManifestFileModelArtifactContributor(
         var artifacts = new List<RuntimeModelArtifactDescriptor>(manifestRegistry.Entries.Count);
         foreach (BundledModelManifestEntry entry in manifestRegistry.Entries)
         {
+            // Component packages are native runtime bundles installed by their own installer, not ONNX artifacts.
+            if (entry.IsComponentPackage)
+            {
+                continue;
+            }
+
             // Apple-native entries are OS-managed assets reported by AppleNativeModelArtifactContributor,
             // not file-backed ONNX artifacts. Keep them in the manifest for governance and Apple planning.
             if (entry.Capabilities.Any(static capability =>

@@ -14,6 +14,7 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
         StageRuntimeRequirements requirements)
     {
         return manifestRegistry.Entries
+            .Where(entry => !entry.IsComponentPackage)
             .Where(entry => string.Equals(entry.Task, requirements.RequiredTask.ToManifestValue(), StringComparison.OrdinalIgnoreCase))
             .Where(entry => IsEngineFamilyAllowed(entry, requirements, request))
             .Where(entry => !entry.ExplicitSelectionOnly ||

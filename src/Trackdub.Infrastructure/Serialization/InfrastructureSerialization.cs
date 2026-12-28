@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Trackdub.Domain;
+using Trackdub.Infrastructure.Components;
 using Trackdub.Infrastructure.Components.NvidiaAfx;
 using Trackdub.Infrastructure.Runtime.TrtRtxEp;
 using Trackdub.Infrastructure.Settings;
@@ -29,6 +30,7 @@ namespace Trackdub.Infrastructure;
 [JsonSerializable(typeof(FileSmokeVerdictStore.SmokeVerdictFilePayload))]
 [JsonSerializable(typeof(TrtRtxEpBundleManifestLoader.TrtRtxEpBundleManifestDto))]
 [JsonSerializable(typeof(NvidiaAfxRuntimeManifest))]
+[JsonSerializable(typeof(ComponentPackageSidecar))]
 internal sealed partial class InfrastructureSerializationContext : JsonSerializerContext
 {
 }

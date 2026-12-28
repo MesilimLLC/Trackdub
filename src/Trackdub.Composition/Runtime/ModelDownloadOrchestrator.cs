@@ -1,13 +1,14 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using Trackdub.Application.Pipeline;
+using Trackdub.Composition.Components;
 using Trackdub.Composition.Tts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
+using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Infrastructure.Persistence.Repositories;
 using Trackdub.Infrastructure.Settings;
-using Trackdub.Inference.Runtime.ModelManifest;
 
 namespace Trackdub.Composition.Runtime;
 
@@ -20,7 +21,8 @@ public sealed partial class ModelDownloadOrchestrator(
     IApplicationLogger? logger = null,
     IStudioSettingsService? settingsService = null,
     IEngineAutoWarmQueue? engineAutoWarmQueue = null,
-    KokoroVoiceCatalogHolder? voiceCatalogHolder = null)
+    KokoroVoiceCatalogHolder? voiceCatalogHolder = null,
+    IComponentPackageService? componentPackageService = null)
     : IModelDownloadOrchestrator, IModelCacheVerifier, IDisposable
 {
     private readonly BundledModelManifestRegistry manifestRegistry = manifestRegistry ?? throw new ArgumentNullException(nameof(manifestRegistry));
@@ -61,6 +63,10 @@ public sealed partial class ModelDownloadOrchestrator(
         // Normalize to the canonical model id so state-change events and cache records
         // are keyed consistently even when the caller passed an alias.
         modelId = entry.ModelId;
+        if (entry.ComponentPackage is not null)
+        {
+            return await DownloadComponentPackageAsync(entry, variantAlias, progress, cancellationToken).ConfigureAwait(false);
+        }
 
         string modelRootDirectory = ModelDownloadPathGuard.ResolveConfiguredModelRootDirectory(
             entry.ModelId,
@@ -144,79 +150,91 @@ public sealed partial class ModelDownloadOrchestrator(
 
                 IReadOnlyList<string> allRequiredFiles = precomputedRequiredFiles ?? ModelDownloadManifestFiles.ResolveRequiredFiles(entry, variantAlias);
                 IReadOnlyList<string> filesToDownload = SelectDownloadFiles(optionalRepairFiles, deltaFiles, allRequiredFiles);
-                int fileIndex = 0;
 
                 string benchmarkRelativePathForDownload = NormalizeRelativePath(
                     Path.GetRelativePath(entry.RootDirectory, entry.DefaultBenchmarkEntryPath));
 
-                foreach (string downloadFile in filesToDownload)
+                async Task<ModelDownloadResult?> DownloadFilesAsync(
+                    IReadOnlyList<string> filesToDownload,
+                    string benchmarkRelativePathForDownload)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    if (!ModelDownloadPathGuard.TryGetSecureDownloadDestination(
-                            modelRootDirectory,
-                            downloadFile,
-                            storagePaths.ModelCacheDirectory,
-                            out string destinationPath,
-                            out string? pathError))
+                    int fileIndex = 0;
+                    foreach (string downloadFile in filesToDownload)
                     {
-                        return deltaFiles is not null
-                            ? await FailDeltaAsync(modelId, pathError ?? "Invalid download path.", entry, modelRootDirectory, cancellationToken).ConfigureAwait(false)
-                            : Fail(modelId, pathError ?? "Invalid download path.", gatedState);
-                    }
+                        cancellationToken.ThrowIfCancellationRequested();
 
-                    string? destinationDir = Path.GetDirectoryName(destinationPath);
-                    if (destinationDir is not null)
-                    {
-                        Directory.CreateDirectory(destinationDir);
-                    }
-
-                    if (!ModelDownloadManifestFiles.CanAutoDownloadFile(entry, downloadFile))
-                    {
-                        return deltaFiles is not null
-                            ? await FailDeltaAsync(modelId, $"No downloadable source configured for '{downloadFile}'.", entry, modelRootDirectory, cancellationToken).ConfigureAwait(false)
-                            : Fail(modelId, $"No downloadable source configured for '{downloadFile}'.", gatedState);
-                    }
-
-                    // Map this file's 0-100% onto the model's overall progress so the UI bar advances
-                    // monotonically across all files instead of resetting per file.
-                    IProgress<ModelDownloadProgress>? fileProgress = progress is null
-                        ? null
-                        : new AggregateDownloadProgress(progress, fileIndex, filesToDownload.Count);
-
-                    string? expectedFileSha256 = ModelDownloadManifestFiles.ResolveExpectedSha256(
-                        entry,
-                        NormalizeRelativePath(downloadFile),
-                        benchmarkRelativePathForDownload);
-
-                    (bool downloaded, bool hashMismatch, string? fileError) = await DownloadFileAsync(
-                        entry,
-                        downloadFile,
-                        destinationPath,
-                        expectedFileSha256,
-                        fileProgress,
-                        cancellationToken).ConfigureAwait(false);
-
-                    if (!downloaded)
-                    {
-                        if (hashMismatch)
+                        if (!ModelDownloadPathGuard.TryGetSecureDownloadDestination(
+                                modelRootDirectory,
+                                downloadFile,
+                                storagePaths.ModelCacheDirectory,
+                                out string destinationPath,
+                                out string? pathError))
                         {
-                            string hashFailureReason = fileError ?? $"Hash verification failed for '{downloadFile}'.";
-                            logger?.LogError($"Model download failed for '{modelId}': {hashFailureReason}");
-                            EmitStateChange(modelId, ModelCacheState.Downloading, ModelCacheState.Corrupt, hashFailureReason);
-                            await RecordDownloadedHashFailureAsync(entry, modelRootDirectory, (NormalizeRelativePath(downloadFile), optionalRepairFiles, deltaFiles), cancellationToken)
-                                .ConfigureAwait(false);
-                            return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, hashFailureReason);
+                            return deltaFiles is not null
+                                ? await FailDeltaAsync(modelId, pathError ?? "Invalid download path.", entry, modelRootDirectory, cancellationToken).ConfigureAwait(false)
+                                : Fail(modelId, pathError ?? "Invalid download path.", gatedState);
                         }
 
-                        string downloadFailureReason = fileError
-                            ?? $"Download failed for '{downloadFile}' from '{ModelDownloadManifestFiles.ResolveDownloadSourceDescription(entry, downloadFile)}'.";
-                        return deltaFiles is not null
-                            ? await FailDeltaAsync(modelId, downloadFailureReason, entry, modelRootDirectory, cancellationToken).ConfigureAwait(false)
-                            : Fail(modelId, downloadFailureReason, gatedState);
-                    }
+                        string? destinationDir = Path.GetDirectoryName(destinationPath);
+                        if (destinationDir is not null)
+                        {
+                            Directory.CreateDirectory(destinationDir);
+                        }
 
-                    fileIndex++;
+                        if (!ModelDownloadManifestFiles.CanAutoDownloadFile(entry, downloadFile))
+                        {
+                            return deltaFiles is not null
+                                ? await FailDeltaAsync(modelId, $"No downloadable source configured for '{downloadFile}'.", entry, modelRootDirectory, cancellationToken).ConfigureAwait(false)
+                                : Fail(modelId, $"No downloadable source configured for '{downloadFile}'.", gatedState);
+                        }
+
+                        // Map this file's 0-100% onto the model's overall progress so the UI bar advances
+                        // monotonically across all files instead of resetting per file.
+                        IProgress<ModelDownloadProgress>? fileProgress = progress is null
+                            ? null
+                            : new AggregateDownloadProgress(progress, fileIndex, filesToDownload.Count);
+
+                        string? expectedFileSha256 = ModelDownloadManifestFiles.ResolveExpectedSha256(
+                            entry,
+                            NormalizeRelativePath(downloadFile),
+                            benchmarkRelativePathForDownload);
+
+                        (bool downloaded, bool hashMismatch, string? fileError) = await DownloadFileAsync(
+                            entry,
+                            downloadFile,
+                            destinationPath,
+                            expectedFileSha256,
+                            fileProgress,
+                            cancellationToken).ConfigureAwait(false);
+
+                        if (!downloaded)
+                        {
+                            if (hashMismatch)
+                            {
+                                string hashFailureReason = fileError ?? $"Hash verification failed for '{downloadFile}'.";
+                                logger?.LogError($"Model download failed for '{modelId}': {hashFailureReason}");
+                                EmitStateChange(modelId, ModelCacheState.Downloading, ModelCacheState.Corrupt, hashFailureReason);
+                                await RecordDownloadedHashFailureAsync(entry, modelRootDirectory, (NormalizeRelativePath(downloadFile), optionalRepairFiles, deltaFiles), cancellationToken)
+                                    .ConfigureAwait(false);
+                                return new ModelDownloadResult(modelId, false, ModelCacheState.Corrupt, hashFailureReason);
+                            }
+
+                            string downloadFailureReason = fileError
+                                ?? $"Download failed for '{downloadFile}' from '{ModelDownloadManifestFiles.ResolveDownloadSourceDescription(entry, downloadFile)}'.";
+                            return deltaFiles is not null
+                                ? await FailDeltaAsync(modelId, downloadFailureReason, entry, modelRootDirectory, cancellationToken).ConfigureAwait(false)
+                                : Fail(modelId, downloadFailureReason, gatedState);
+                        }
+
+                        fileIndex++;
+                    }
+                    return null;
+                }
+                ModelDownloadResult? fileFailure = await DownloadFilesAsync(
+                    filesToDownload, benchmarkRelativePathForDownload).ConfigureAwait(false);
+                if (fileFailure is not null)
+                {
+                    return fileFailure;
                 }
 
                 (string hashRelativePath, HashVerificationResult hashResult) = await VerifyRequiredFilesAsync(
@@ -334,7 +352,10 @@ public sealed partial class ModelDownloadOrchestrator(
         {
             return true;
         }
-
+        if (entry.ComponentPackage is not null)
+        {
+            return UninstallComponentPackage(entry);
+        }
         ModelCacheState previousState = await GetCurrentStateAsync(modelId, cancellationToken).ConfigureAwait(false);
         await DeleteModelFilesAsync(modelId, entry, cancellationToken).ConfigureAwait(false);
         await RemoveCacheRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
@@ -355,7 +376,10 @@ public sealed partial class ModelDownloadOrchestrator(
         {
             return new ModelVerificationResult(modelId, ModelCacheState.Missing, ModelCacheState.Missing, false, "Model not in manifest.");
         }
-
+        if (entry.ComponentPackage is not null)
+        {
+            return VerifyComponentPackage(entry);
+        }
         LocalModelCacheRecord? record = await GetCurrentRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
         ModelCacheState currentState = ModelInventoryService.DetermineState(entry, record);
         if (currentState is ModelCacheState.WorkerManaged)
@@ -524,6 +548,7 @@ public sealed partial class ModelDownloadOrchestrator(
             results.Where(item => !item.Result.IsValid)
                 // A confirmed failure shared with the default variant must take precedence
                 // over an optional failure, regardless of the selected variant's file order.
+
                 .OrderByDescending(item => IsVerifiedDefaultArtifactFailure(entry, item.Result, item.Candidate.RelativePath))
                 .Select(item => ((RequiredModelFileHashVerifier.Candidate Candidate, HashVerificationResult Result)?)item)
                 .FirstOrDefault();

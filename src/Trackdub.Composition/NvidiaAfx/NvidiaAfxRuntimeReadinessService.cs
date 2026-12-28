@@ -23,7 +23,6 @@ public interface INvidiaAfxRuntimeReadinessService
 /// </summary>
 public sealed class NvidiaAfxInstalledRuntimeEvaluator(
     INvidiaAfxArchitectureDetector architectureDetector,
-    string manifestPath,
     INvidiaAfxEffectProbe effectProbe)
 {
     public NvidiaAfxRuntimeReadiness Evaluate(NvidiaAfxProfile profile, string runtimeRoot)
@@ -39,29 +38,22 @@ public sealed class NvidiaAfxInstalledRuntimeEvaluator(
                 $"NVAudioEffects.dll was not found under '{runtimeRoot}'.");
         }
 
-        NvidiaAfxRuntimeManifest manifest;
-        try
-        {
-            manifest = NvidiaAfxRuntimeManifestLoader.Load(manifestPath);
-        }
-        catch (Exception ex)
-        {
-            return new NvidiaAfxRuntimeReadiness(false, "Manifest error", runtimeRoot, ex.Message);
-        }
-
-        // A stale adapter entry or two installed generations give several candidate architectures,
-        // and the registry cannot say which one CUDA device 0 is. The first candidate whose models
-        // exist and whose effects run on this machine wins; otherwise report the first failure.
+        // Local SDK readiness depends on the installed files and GPU probes. Download metadata may
+        // be supplied by a gated host and is not part of a core installation.
         IReadOnlyList<string> candidates = architectureDetector.DetectArchitectureBuckets();
         if (candidates.Count == 0)
         {
-            candidates = ["unsupported"];
+            return new NvidiaAfxRuntimeReadiness(
+                false,
+                "Unsupported GPU",
+                runtimeRoot,
+                "No supported NVIDIA GPU architecture was detected.");
         }
 
         NvidiaAfxRuntimeReadiness? firstFailure = null;
         foreach (string architecture in candidates)
         {
-            NvidiaAfxRuntimeReadiness result = EvaluateArchitecture(profile, runtimeRoot, manifest, architecture);
+            NvidiaAfxRuntimeReadiness result = EvaluateArchitecture(profile, runtimeRoot, architecture);
             if (result.IsReady)
             {
                 return result;
@@ -76,20 +68,8 @@ public sealed class NvidiaAfxInstalledRuntimeEvaluator(
     private NvidiaAfxRuntimeReadiness EvaluateArchitecture(
         NvidiaAfxProfile profile,
         string runtimeRoot,
-        NvidiaAfxRuntimeManifest manifest,
         string architecture)
     {
-        NvidiaAfxRuntimePackage? package = manifest.Packages
-            .FirstOrDefault(candidate => string.Equals(candidate.Architecture, architecture, StringComparison.OrdinalIgnoreCase));
-        if (package is null)
-        {
-            return new NvidiaAfxRuntimeReadiness(
-                false,
-                "Unsupported GPU",
-                runtimeRoot,
-                $"No AFX runtime package is available for architecture bucket '{architecture}'.");
-        }
-
         NvidiaAfxProfileDefinition definition = NvidiaAfxProfileCatalog.GetDefinition(profile);
 
         // Maxine 2.x/3.x feature DLLs are required when a features/ tree is present. Flat
@@ -165,7 +145,6 @@ public sealed class NvidiaAfxRuntimeReadinessService(
     // model or library, or a GPU change, is noticed immediately.
     private readonly NvidiaAfxInstalledRuntimeEvaluator _evaluator = new(
         architectureDetector,
-        manifestPath,
         new CachingNvidiaAfxEffectProbe(effectProbe ?? NvidiaAfxSessionEffectProbe.Instance));
 
     // An Early Access effect runs only when the manifest records commercial terms for it. The

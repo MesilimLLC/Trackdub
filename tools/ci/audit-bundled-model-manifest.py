@@ -20,6 +20,53 @@ NOTICES_PATH = REPO_ROOT / "THIRD_PARTY_NOTICES.md"
 SUMMARY_PATH = REPO_ROOT / "audit-summary.md"
 
 
+def audit_component_package(prefix: str, component: object) -> list[str]:
+    """Structural checks for a component_package block.
+
+    Every variant-archive package must declare a 64-hex sha256, a non-negative size and an
+    HTTPS URL. All-zero hashes with size 0 are allowed: they mark a package that is not yet
+    published, which the runtime gates refuse to download.
+    """
+    if not isinstance(component, dict):
+        return [f"{prefix} component_package must be an object."]
+    errors = [
+        f"{prefix} component_package.{field} is empty."
+        for field in ("component_id", "installer")
+        if not str(component.get(field, "")).strip()
+    ]
+    if component.get("installer") != "variant-archives":
+        return errors
+    packages = component.get("packages")
+    if not isinstance(packages, list) or not packages:
+        return errors + [f"{prefix} variant-archives component_package has no packages."]
+    for index, package in enumerate(packages):
+        errors.extend(audit_variant_package(f"{prefix} component_package.packages[{index}]", package))
+    return errors
+
+
+def is_sha256_hex(value: str) -> bool:
+    return len(value) == 64 and all(ch in "0123456789abcdefABCDEF" for ch in value)
+
+
+def is_non_negative_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def audit_variant_package(label: str, package: object) -> list[str]:
+    if not isinstance(package, dict):
+        return [f"{label} must be an object."]
+    errors: list[str] = []
+    if not is_sha256_hex(str(package.get("sha256", ""))):
+        errors.append(f"{label} sha256 must be 64 hex characters.")
+    if not is_non_negative_int(package.get("size_bytes")):
+        errors.append(f"{label} size_bytes must be a non-negative integer.")
+    if not str(package.get("download_url", "")).startswith("https://"):
+        errors.append(f"{label} download_url must be HTTPS.")
+    if package.get("distribution") not in (None, "enabled", "disabled"):
+        errors.append(f"{label} distribution must be 'enabled' or 'disabled' (absent means disabled).")
+    return errors
+
+
 def main() -> int:
     if not MANIFEST_PATH.is_file():
         print(f"::error::Manifest not found at {MANIFEST_PATH}", file=sys.stderr)

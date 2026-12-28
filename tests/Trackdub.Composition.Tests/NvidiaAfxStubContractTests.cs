@@ -7,15 +7,24 @@ namespace Trackdub.Composition.Tests;
 public sealed class NvidiaAfxStubContractTests
 {
     [Fact]
-    public void ShippedManifest_RecordsSpeakerFocusAsEvaluationOnly()
+    public void Manifest_ThatRecordsSpeakerFocusAsEvaluation_IsNotCommerciallyLicensed()
     {
-        NvidiaAfxRuntimeManifest manifest = NvidiaAfxRuntimeManifestLoader.Load(
-            Path.Join(AppContext.BaseDirectory, "nvidiaafx-runtime.manifest.json"));
+        // Core ships no AFX package manifest (the Trackdub-gated desktop ships it); the contract
+        // is that an evaluation-only effect is never treated as commercially licensed.
+        var manifest = new NvidiaAfxRuntimeManifest(
+            "1.0.0",
+            [],
+            [
+                new NvidiaAfxEffectLicense("speaker_focus", NvidiaAfxEffectTerms.Evaluation),
+                new NvidiaAfxEffectLicense("studio_voice_high_quality", NvidiaAfxEffectTerms.Commercial),
+            ]);
 
         Assert.Contains(
             manifest.Effects ?? [],
             effect => effect.Selector == "speaker_focus" && effect.Terms == NvidiaAfxEffectTerms.Evaluation);
         Assert.False(manifest.IsCommerciallyLicensed("speaker_focus"));
+        Assert.True(manifest.IsCommerciallyLicensed("studio_voice_high_quality"));
+        Assert.False(manifest.IsCommerciallyLicensed("unlisted_effect"));
     }
 
     [Fact]

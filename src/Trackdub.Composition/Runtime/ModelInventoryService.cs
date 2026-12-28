@@ -1,3 +1,4 @@
+using Trackdub.Composition.Components;
 using Trackdub.Contracts;
 using Trackdub.Application.Runtime;
 using Trackdub.Domain;
@@ -11,7 +12,8 @@ public sealed class ModelInventoryService(
     BundledModelManifestRegistry manifestRegistry,
     LocalModelCacheRecordStore cacheStore,
     TrackdubStoragePaths storagePaths,
-    IRuntimeSelectionService? runtimeSelectionService = null)
+    IRuntimeSelectionService? runtimeSelectionService = null,
+    IComponentPackageService? componentPackageService = null)
     : IModelInventoryService
 {
     private readonly BundledModelManifestRegistry manifestRegistry = manifestRegistry ?? throw new ArgumentNullException(nameof(manifestRegistry));
@@ -87,6 +89,11 @@ public sealed class ModelInventoryService(
         Dictionary<string, LocalModelCacheRecord[]> cacheIndex,
         IReadOnlyList<ProviderCapability> providerCapabilities)
     {
+        if (manifest.ComponentPackage is not null)
+        {
+            return BuildComponentPackageEntry(manifest);
+        }
+
         cacheIndex.TryGetValue(manifest.ModelId, out LocalModelCacheRecord[]? cacheRecords);
         LocalModelCacheRecord? cacheRecord = SelectBestCacheRecord(manifest, cacheRecords, configuredModelCacheDirectory);
 
@@ -137,6 +144,41 @@ public sealed class ModelInventoryService(
             Aliases: manifest.Aliases,
             LanguagePairs: BuildLanguagePairs(manifest),
             Evidence: BundledModelEvidence.Find(manifest.ModelId, manifest.EngineFamily));
+    }
+
+    private ModelInventoryEntry BuildComponentPackageEntry(BundledModelManifestEntry manifest)
+    {
+        ComponentPackageInspection inspection = componentPackageService?.Inspect(manifest)
+            ?? new ComponentPackageInspection(
+                ModelCacheState.Missing, false, "Component packages are not available in this host.", null);
+        string displayName = !string.IsNullOrWhiteSpace(manifest.DisplayName) ? manifest.DisplayName : manifest.ModelId;
+        string? failureReason = inspection.State == ModelCacheState.Installed
+            ? null
+            : inspection.Reason;
+        bool installed = inspection.State is ModelCacheState.Installed or ModelCacheState.Ready;
+        return new ModelInventoryEntry(
+            ModelId: manifest.ModelId,
+            DisplayName: displayName,
+            Task: manifest.Task,
+            EngineFamily: manifest.EngineFamily,
+            License: manifest.License,
+            CommercialAllowed: manifest.CommercialAllowed,
+            CommercialUseVerified: manifest.CommercialUseVerified,
+            RiskAccepted: manifest.RiskAcceptance is not null,
+            State: inspection.State,
+            FileSizeBytes: null,
+            CachedAtUtc: null,
+            FailureReason: failureReason,
+            LanguageCoverageDisplay: ResolveLanguageCoverageDisplay(manifest),
+            ExpectedRuntime: manifest.ExpectedRuntime,
+            ExpectedRuntimeHint: ModelExpectedRuntimeFormatter.FormatHint(manifest.ExpectedRuntime),
+            CanAutoDownload: inspection.Downloadable,
+            ModelRootPath: installed ? inspection.InstallPath : null,
+            Aliases: manifest.Aliases,
+            LanguagePairs: BuildLanguagePairs(manifest),
+            Evidence: BundledModelEvidence.Find(manifest.ModelId, manifest.EngineFamily),
+            IsComponentPackage: true,
+            LicenseAcceptanceSetting: manifest.ComponentPackage?.LicenseSetting);
     }
 
     private static IReadOnlyList<Trackdub.Domain.ModelLanguagePair> BuildLanguagePairs(BundledModelManifestEntry manifest)

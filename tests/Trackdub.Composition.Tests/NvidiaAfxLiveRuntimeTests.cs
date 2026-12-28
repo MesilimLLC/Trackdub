@@ -436,6 +436,10 @@ public sealed class NvidiaAfxLiveRuntimeTests(Xunit.ITestOutputHelper output)
             },
             allowEarlyAccess: () => true);
 
+    /// <summary>
+    /// Core ships no AFX package manifest; the desktop app that distributes the runtime does. Live
+    /// runs use the copy next to the tests, or the file named by <c>TRACKDUB_NVIDIA_AFX_MANIFEST</c>.
+    /// </summary>
     private static string ResolveManifestPath()
     {
         string packaged = Path.Join(AppContext.BaseDirectory, "nvidiaafx-runtime.manifest.json");
@@ -444,16 +448,14 @@ public sealed class NvidiaAfxLiveRuntimeTests(Xunit.ITestOutputHelper output)
             return packaged;
         }
 
-        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        string? configured = Environment.GetEnvironmentVariable("TRACKDUB_NVIDIA_AFX_MANIFEST");
+        if (!string.IsNullOrWhiteSpace(configured) && File.Exists(configured))
         {
-            string candidate = Path.Join(directory.FullName, "src", "Trackdub.Composition", "nvidiaafx-runtime.manifest.json");
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
+            return configured;
         }
 
-        throw new FileNotFoundException("nvidiaafx-runtime.manifest.json was not found next to the tests or in the repo.");
+        throw new FileNotFoundException(
+            "nvidiaafx-runtime.manifest.json was not found next to the tests; set TRACKDUB_NVIDIA_AFX_MANIFEST to the desktop app's copy.");
     }
 
     private sealed class TempComponentStore : IDisposable
