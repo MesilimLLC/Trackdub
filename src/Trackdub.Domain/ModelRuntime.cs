@@ -80,7 +80,9 @@ public enum ModelCacheState
     Installed = 2,
     Corrupt = 3,
     Blocked = 4,
-    Ready = 5
+    Ready = 5,
+    // Managed by the native Apple worker cache; the generic downloader cannot attest to its state.
+    WorkerManaged = 6
 }
 
 public sealed record ModelOptimizationAvailability(

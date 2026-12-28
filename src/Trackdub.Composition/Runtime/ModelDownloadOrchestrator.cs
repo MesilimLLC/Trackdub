@@ -358,6 +358,13 @@ public sealed partial class ModelDownloadOrchestrator(
 
         LocalModelCacheRecord? record = await GetCurrentRecordAsync(modelId, cancellationToken).ConfigureAwait(false);
         ModelCacheState currentState = ModelInventoryService.DetermineState(entry, record);
+        if (currentState is ModelCacheState.WorkerManaged)
+        {
+            // Acquired and verified by the Apple worker's own cache; the generic cache cannot attest to it.
+            return new ModelVerificationResult(modelId, currentState, currentState, false,
+                "Model is acquired by its native worker; the generic verifier cannot verify it.");
+        }
+
         string modelRootDirectory = ResolveVerificationModelRootDirectory(entry, record);
 
         IReadOnlyList<string> requiredFiles = ModelDownloadManifestFiles.ResolveRequiredFiles(entry);

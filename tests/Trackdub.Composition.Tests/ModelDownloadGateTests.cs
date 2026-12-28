@@ -74,7 +74,7 @@ public sealed class ModelDownloadGateTests : IDisposable
         ModelInventoryEntry inventory = Assert.Single(await new ModelInventoryService(registry, cacheStore, storagePaths)
             .GetAllAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(ModelCacheState.Missing, inventory.State);
+        Assert.Equal(ModelCacheState.WorkerManaged, inventory.State);
         Assert.True(inventory.CommercialClearance);
         Assert.False(inventory.CanAutoDownload);
         Assert.Contains("native worker", inventory.FailureReason, StringComparison.OrdinalIgnoreCase);

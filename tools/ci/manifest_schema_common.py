@@ -31,6 +31,15 @@ def is_valid_sha256(value: str) -> bool:
     return bool(value and SHA256_RE.fullmatch(value))
 
 
+def _ordinal_case_insensitive_key(value: str) -> str:
+    """Approximate .NET OrdinalIgnoreCase: ASCII letters fold to uppercase, everything else stays.
+
+    Unlike str.casefold() this does not expand multi-char sequences (e.g. ß -> ss),
+    matching the runtime's dictionary comparisons used for manifest paths.
+    """
+    return "".join(chr(ord(ch) - 32) if "a" <= ch <= "z" else ch for ch in value)
+
+
 def has_commercial_use_hash_evidence(model: dict) -> bool:
     sha256 = str(model.get("sha256") or "").strip()
     if is_valid_sha256(sha256):
@@ -41,10 +50,10 @@ def has_commercial_use_hash_evidence(model: dict) -> bool:
     if not isinstance(benchmark, str) or not benchmark.strip() or not isinstance(file_hashes, dict):
         return False
 
-    normalized_benchmark = benchmark.replace("\\", "/").strip("/").casefold()
+    normalized_benchmark = _ordinal_case_insensitive_key(benchmark.replace("\\", "/").strip("/"))
     return any(
         isinstance(path, str)
-        and path.replace("\\", "/").strip("/").casefold() == normalized_benchmark
+        and _ordinal_case_insensitive_key(path.replace("\\", "/").strip("/")) == normalized_benchmark
         and is_valid_sha256(str(digest or "").strip())
         for path, digest in file_hashes.items()
     )
@@ -238,15 +247,18 @@ def os_managed_asset_problem(model: dict) -> str | None:
         return "redistribution_allowed must be false"
     if model.get("explicit_selection_only") is not True:
         return "explicit_selection_only must be true"
-    if any(model.get(field) for field in (
-        "download_files",
-        "download_file_sources",
-        "download_file_hashes",
-        "download_mirrors",
-        "download_file_mirrors",
-        "variants",
-    )):
-        return "downloads, mirrors, hashes and variants must not be declared"
+    for field, expected_type in (
+        ("download_files", list),
+        ("download_file_sources", dict),
+        ("download_file_hashes", dict),
+        ("download_mirrors", list),
+        ("download_file_mirrors", dict),
+        ("variants", list),
+    ):
+        if field in model:
+            value = model[field]
+            if not isinstance(value, expected_type) or value:
+                return "downloads, mirrors, hashes and variants must not be declared"
 
     if model.get("olive_optimizable") is True or (
         "optimization" in model

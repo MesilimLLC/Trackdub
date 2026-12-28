@@ -62,6 +62,11 @@ public sealed class ModelInventoryService(
             return DescribeCorruption(manifest, cacheRecord);
         }
 
+        if (state == ModelCacheState.WorkerManaged)
+        {
+            return ModelDownloadManifestFiles.DescribeGateRefusal(manifest);
+        }
+
         if (state != ModelCacheState.Missing || canAutoDownload)
         {
             return null;
@@ -686,7 +691,11 @@ public sealed class ModelInventoryService(
     internal static ModelCacheState DetermineState(BundledModelManifestEntry manifest, LocalModelCacheRecord? cacheRecord)
     {
         if (manifest.WorkerManagedAsset)
-            return ModelCacheState.Missing;
+        {
+            // The Apple worker caches these bundles itself; the generic cache cannot attest to their
+            // presence, so report a distinct state instead of "Missing".
+            return ModelCacheState.WorkerManaged;
+        }
 
         if (cacheRecord is null)
             return ModelCacheState.Missing;

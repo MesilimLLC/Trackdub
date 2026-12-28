@@ -690,6 +690,8 @@ internal sealed class ModelsTuiScreen : ITuiScreen, ITuiOverlayScreen
                 $"[yellow]{state}[/]",
             ModelCacheState.Corrupt or ModelCacheState.Blocked =>
                 $"[red]{state}[/]",
+            ModelCacheState.WorkerManaged =>
+                $"[blue]worker-managed[/]",
             _ => state.ToString(),
         };
 

@@ -476,6 +476,53 @@ class OsManagedAssetValidationTests(unittest.TestCase):
             )
         )
 
+    def test_benchmark_hash_uses_ordinal_case_insensitive_not_casefold(self) -> None:
+        # .NET OrdinalIgnoreCase does not expand 'ß' to 'ss'; Python casefold would.
+        model = {
+            "model_id": "org/sharp-s",
+            "benchmark_entry": "strasse.onnx",
+            "download_file_hashes": {"straße.onnx": SHA_A},
+        }
+        self.assertFalse(common.has_commercial_use_hash_evidence(model))
+        accepted = {**model, "download_file_hashes": {"STRASSE.ONNX": SHA_A}}
+        self.assertTrue(common.has_commercial_use_hash_evidence(accepted))
+
+    def test_os_managed_asset_rejects_falsey_typed_download_fields(self) -> None:
+        def entry(**overrides: object) -> dict:
+            model: dict = {
+                "model_id": "org/os-managed",
+                "os_managed_asset": True,
+                "redistribution_allowed": False,
+                "explicit_selection_only": True,
+                "commercial_use_verified": True,
+                "commercial_allowed": True,
+                "license": "mit",
+                "commercial_license_evidence_url": "https://example.com/license",
+            }
+            model.update(overrides)
+            return model
+
+        self.assertEqual(common.os_managed_asset_problem(entry()), None)
+        for field in ("download_files", "download_mirrors", "variants"):
+            self.assertIsNotNone(
+                common.os_managed_asset_problem(entry(**{field: None})),
+                f"{field}: null must be rejected",
+            )
+        for field in ("download_file_sources", "download_file_hashes", "download_file_mirrors"):
+            self.assertIsNotNone(
+                common.os_managed_asset_problem(entry(**{field: None})),
+                f"{field}: null must be rejected",
+            )
+        # Absent keys and empty collections remain valid.
+        self.assertEqual(
+            common.os_managed_asset_problem(entry(download_files=[], variants=[])),
+            None,
+        )
+        self.assertEqual(
+            common.os_managed_asset_problem(entry(download_file_hashes={})),
+            None,
+        )
+
 
 class FingerprintSizeTests(unittest.TestCase):
     def test_fingerprint_paths_resolve_against_the_cache_root(self) -> None:
