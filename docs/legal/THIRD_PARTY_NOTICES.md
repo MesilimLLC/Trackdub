@@ -297,7 +297,7 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 - version / revision: `107353b64181b47e250dfa846cf3de6a0b084c73` (Trackdub download pin)
 - source URL: <https://huggingface.co/tonythethompson/parakeet-tdt-0.6b-v3-onnx>
 - upstream model URL: <https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3>
-- ONNX artifact source used for this packaging pass: <https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx> (revision `8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce`, redistributed unmodified)
+- ONNX artifact source used for this packaging pass: <https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx> (revision `8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce`, redistributed unmodified) The mixed FP16 CUDA-only variant (`parakeet-tdt-0.6b-v3-mixed-fp16`) pins upstream revision `14bad591109f9512ad41f964d38c55b3c5d4a67e` with the same attribution.
 - license: CC-BY-4.0
 - commercial use allowed? yes (per manifest `commercial_allowed` and `commercial_use_verified`)
 - redistribution allowed? yes (per manifest)
@@ -416,7 +416,7 @@ Entries mirror `src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.mani
 - commercial use allowed? yes (per manifest `commercial_use_verified` for audited pairs)
 - redistribution allowed? yes
 - attribution required? yes
-- notes: Bundled `model_id` values: `onnx-community/opus-mt-en-es`, `onnx-community/opus-mt-es-en`, `onnx-community/opus-mt-en-fr`, `onnx-community/opus-mt-en-de`, `onnx-community/opus-mt-en-it`, `onnx-community/opus-mt-en-ROMANCE`, `Xenova/opus-mt-es-fr`, `Xenova/opus-mt-es-de`, `Xenova/opus-mt-es-it`. Derived from Helsinki-NLP OPUS-MT checkpoints; ONNX community / Xenova packaging.
+- notes: Bundled `model_id` values: `onnx-community/opus-mt-en-es`, `onnx-community/opus-mt-es-en`, `onnx-community/opus-mt-en-fr`, `onnx-community/opus-mt-en-de`, `onnx-community/opus-mt-en-it`, `onnx-community/opus-mt-en-ROMANCE`, `Xenova/opus-mt-es-fr`, `Xenova/opus-mt-es-de`, `Xenova/opus-mt-es-it`. Derived from Helsinki-NLP OPUS-MT checkpoints; ONNX community / Xenova packaging. The explicit CPU INT8 entries `opus-es-fr-int8`, `opus-es-de-int8`, `opus-es-it-int8`, `opus-en-es-int8`, `opus-es-en-int8`, `opus-en-fr-int8`, and `opus-en-de-int8` use the same pinned Xenova/ONNX Community revisions and attribution, with unmodified quantized ONNX graphs and verified original tokenizers. OPUS-MT Q4 alternatives use the same exact pinned upstream repos, language pair/tokenizer assets and applicable license as the corresponding INT8 entries. Their separate model roots map canonical graph filenames to the Q4 MatMulNBits encoder and merged decoder exports. Q4 artifact size can be larger than INT8; no automatic recommendation or storage-saving claim.
 
 ### Microsoft Phi ONNX GenAI translation (engine_family: phi-genai)
 
@@ -528,3 +528,12 @@ See `docs/internal/model-audits/qwen3-tts-experimental.md` for CPU smoke evidenc
 - redistribution allowed? yes (per odc-by terms)
 - attribution required? yes
 - notes: Training data for the MADLAD-400 3B MT model (`google/madlad400-3b-mt`). Curated and audited by Google Research. The odc-by license requires attribution when the dataset or its derived works (including models trained on it) are used. This entry covers the dataset only; the model weights have their own Apache-2.0 license entry above.
+
+### Parakeet TDT 0.6B v3 INT8 (CPU)
+
+- Model: `parakeet-tdt-0.6b-v3-int8`, NVIDIA Parakeet TDT 0.6B v3, exported and quantized by istupakov; <https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx> revision `14bad591109f9512ad41f964d38c55b3c5d4a67e`. CC-BY-4.0; attribution to NVIDIA and the converter. The pinned source README is included with the model. The original model has not been fine-tuned; quantization is a format/precision change.
+
+### Qwen3 ASR decoder INT4 ONNX variants
+
+- Models: Qwen3-ASR 0.6B and 1.7B, Apache-2.0; original Qwen models and pinned ONNX exports at <https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx> and <https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx>.
+- Identical pinned original encoder and embeddings; quantized INT4 decoder init/step graphs share their original external weights filename. Source READMEs acquired with the runtime artifacts. The CPU-only opt-in variants do not claim full-model INT4 precision.
