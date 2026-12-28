@@ -101,6 +101,8 @@ public static class HeadlessCompositionRoot
                 _ => new FfmpegExportToolAvailabilityService(ffmpegPath, ffprobePath)));
             services.Replace(ServiceDescriptor.Singleton<IAudioExtractionService>(
                 _ => new FfmpegAudioExtractionService(ffmpegPath)));
+            services.Replace(ServiceDescriptor.Singleton<IAudioSegmentExtractor>(
+                _ => new FfmpegAudioSegmentExtractor(ffmpegPath)));
             services.Replace(ServiceDescriptor.Singleton<IFfmpegVideoEncoderCapabilities>(
                 _ => new FfmpegVideoEncoderCapabilityService(ffmpegPath)));
             services.Replace(ServiceDescriptor.Singleton<ILoudnessNormalizer>(

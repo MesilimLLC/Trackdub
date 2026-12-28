@@ -6,6 +6,10 @@ on:
       - "tools/native/openvino-worker/**"
       - ".github/workflows/openvino-worker-tools.yml"
 
+concurrency:
+  group: openvino-worker-tools-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

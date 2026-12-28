@@ -1,0 +1,80 @@
+name: Build portable benchmark kit
+description: Validate locked dependencies, build and upload one portable kit
+inputs:
+  rid:
+    required: true
+    description: Runtime identifier
+  flavor:
+    required: false
+    description: CPU, WinML or CUDA kit flavor
+    default: cpu
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET 11 and NuGet cache
+      uses: ./.github/actions/setup-trackdub-dotnet
+    - name: Determine kit version
+      id: ver
+      shell: bash
+      run: |
+        if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+          version="${GITHUB_REF_NAME#benchmark-kit-v}"
+        else
+          version="$(date -u +%Y%m%d)-${GITHUB_SHA:0:8}"
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    # Cache dependency repositories only, never binaries or DerivedData. The
+    # worker's clean build and Metal/shader verification remain mandatory.
+    - name: Identify Apple toolchain
+      if: runner.os == 'macOS'
+      id: swift
+      shell: bash
+      run: |
+        set -euo pipefail
+        toolchain="$( { xcodebuild -version; swift --version; } | shasum -a 256 | cut -d ' ' -f 1)"
+        echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
+    - name: Cache pinned Swift dependency repositories
+      if: runner.os == 'macOS'
+      uses: actions/cache@v6
+      with:
+        path: ~/Library/Caches/org.swift.swiftpm/repositories
+        key: portable-swift-${{ runner.arch }}-${{ steps.swift.outputs.toolchain }}-${{ hashFiles('workers/apple/Package.resolved', 'workers/apple/Package.swift') }}
+    - name: Build Windows kit
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        KIT_RID: ${{ inputs.rid }}
+        KIT_FLAVOR: ${{ inputs.flavor }}
+        KIT_VERSION: ${{ steps.ver.outputs.version }}
+      run: ./scripts/benchmark-kit/build-portable-kit.ps1 -Runtime $env:KIT_RID -Flavor $env:KIT_FLAVOR -Version $env:KIT_VERSION
+    - name: Install eSpeak-NG for Kokoro macOS bundle
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        if ! brew list --versions espeak-ng >/dev/null 2>&1 || ! command -v espeak-ng >/dev/null 2>&1; then
+          brew install espeak-ng
+        fi
+    - name: Build Linux/macOS kit
+      if: runner.os == 'Linux' || runner.os == 'macOS'
+      shell: bash
+      env:
+        KIT_RID: ${{ inputs.rid }}
+        KIT_FLAVOR: ${{ inputs.flavor }}
+        KIT_VERSION: ${{ steps.ver.outputs.version }}
+      run: ./scripts/benchmark-kit/build-portable-kit.sh "$KIT_RID" dist/benchmark-kit Release "$KIT_VERSION" "$KIT_FLAVOR"
+    - name: Assert clean working tree (no lockfile drift)
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ -n "$(git status --porcelain)" ]]; then
+          echo "ERROR: Build modified tracked files!" >&2
+          git status --short >&2
+          exit 1
+        fi
+    - name: Upload kit artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: benchmark-kit-${{ inputs.rid }}${{ inputs.flavor != 'cpu' && format('-{0}', inputs.flavor) || '' }}
+        path: dist/benchmark-kit/releases/*
+        if-no-files-found: error
+        retention-days: 30
