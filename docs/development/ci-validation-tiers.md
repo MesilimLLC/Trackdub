@@ -28,7 +28,7 @@ The PR test harness partitions the actual solution, preserving every project
 exactly once. Only Domain, Licensing, Analyzers and Architecture are allowed to
 run in the same two-module parallel group. All other projects run serially
 afterward. Full main/nightly/release tests remain solution-wide serial.
-MSBuild restore/build use two nodes as an initial conservative trial; no
+MSBuild restore and non-Windows builds use two nodes as an initial trial. Windows builds remain serial after CI exposed a real multi-TFM intermediate-output lock (CS2012); no
 parallel timing/model/worker/resource-sensitive test modules are enabled.
 Windows retains the narrow discovery-handshake retry, not a retry of a normal
 failed assertion.

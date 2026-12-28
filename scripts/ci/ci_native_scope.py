@@ -86,12 +86,12 @@ def classify(paths: list[str], event: str) -> dict[str, str]:
 
 
 def changed_paths(base: str) -> list[str]:
-    # Compare the checked-out PR merge tree against its base; include deleted
+    # Compare the checked-out PR merge tree against its merge base; include deleted
     # paths and both sides of renames. A failed diff is never a skipped lane.
     if len(base) != 40 or any(c not in "0123456789abcdefABCDEF" for c in base) or set(base) == {"0"}:
         return []
     result = subprocess.run(
-        ["git", "diff", "--name-only", "-z", "--no-renames", base, "HEAD", "--"],
+        ["git", "diff", "--name-only", "-z", "--no-renames", f"{base}...HEAD", "--"],
         check=True, stdout=subprocess.PIPE,
     )
     return [os.fsdecode(path) for path in result.stdout.split(b"\0") if path]

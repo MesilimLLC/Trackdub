@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import time
-import xml.etree.ElementTree as ET
 
 # Only reviewed CPU-only modules may overlap. Everything else (including newly
 # added modules) remains serial: model caches, GPU providers, subprocesses,
@@ -33,21 +34,52 @@ SMOKE = {
 }
 COMMON_SMOKE = [
     ("Trackdub.Composition.Tests", "*ResourceTelemetryRegistrationTests"),
-    ("Trackdub.Inference.Tests", "*ModelManifestTests"),
+    ("Trackdub.Inference.Tests", "*ModelManifestLoaderTests"),
 ]
 
 
+def solution_projects(source: Path) -> list[str]:
+    """Ask the pinned .NET SDK to parse the solution; do not parse PR XML in Python."""
+    result = subprocess.run(
+        ["dotnet", "sln", str(source), "list"],
+        check=True, capture_output=True, text=True,
+        env={**os.environ, "DOTNET_CLI_UI_LANGUAGE": "en"},
+    )
+    lines = result.stdout.strip().splitlines()
+    if len(lines) < 3 or lines[0].strip() != "Project(s)" or set(lines[1].strip()) != {"-"}:
+        raise ValueError(f"Unexpected dotnet sln list output for {source}")
+    projects = [line.strip().replace("\\", "/") for line in lines[2:] if line.strip()]
+    if not projects or len(projects) != len(set(projects)):
+        raise ValueError(f"Missing or duplicate solution projects in {source}")
+    root = source.resolve().parent
+    for project in projects:
+        candidate = (root / project).resolve()
+        if (project.startswith("-") or Path(project).is_absolute()
+                or not candidate.is_relative_to(root) or not candidate.is_file()):
+            raise ValueError(f"Unsafe or missing solution project: {project}")
+    return projects
+
+
+def project_groups(projects: list[str]) -> tuple[list[str], list[str]]:
+    safe = [p for p in projects if Path(p).stem in PARALLEL]
+    serial = [p for p in projects if Path(p).stem not in PARALLEL]
+    if not safe or not serial:
+        raise ValueError("Both solution test groups must contain projects")
+    return safe, serial
+
+
 def split_solution(source: Path, safe: Path, serial: Path) -> None:
-    # Preserve solution folders and metadata. Only remove allowlisted projects
-    # from the serial solution; all other projects remain in it.
-    for destination, keep_safe in ((safe, True), (serial, False)):
-        tree = ET.parse(source)
-        for parent in tree.iter():
-            for project in list(parent.findall("Project")):
-                name = Path(project.attrib["Path"].replace("\\", "/")).stem
-                if (name in PARALLEL) != keep_safe:
-                    parent.remove(project)
-        tree.write(destination, encoding="utf-8", xml_declaration=True)
+    # Copy the original solution and remove projects through the SDK, retaining
+    # architecture-specific configuration/folder metadata and all project paths.
+    projects = solution_projects(source)
+    safe_projects, serial_projects = project_groups(projects)
+    for target, remove, expected in (
+        (safe, serial_projects, safe_projects), (serial, safe_projects, serial_projects),
+    ):
+        shutil.copyfile(source, target)
+        subprocess.run(["dotnet", "sln", str(target), "remove", *remove], check=True)
+        if set(solution_projects(target)) != set(expected):
+            raise ValueError(f"Solution split lost or added projects in {target}")
 
 
 def execute(arguments: list[str], windows: bool) -> None:
@@ -62,6 +94,7 @@ def execute(arguments: list[str], windows: bool) -> None:
     try:
         for attempt in range(1, attempts + 1):
             retryable = False
+            assertion_failure = False
             with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   text=True, encoding="utf-8", errors="replace") as process:
                 assert process.stdout is not None
@@ -69,10 +102,16 @@ def execute(arguments: list[str], windows: bool) -> None:
                     print(line, end="", flush=True)
                     retryable |= ("Test process did not return valid JSON" in line
                                   or "Catastrophic failure" in line)
+                    # Completed failing test summaries must never be hidden by
+                    # replaying the group because of text emitted by a test.
+                    summary = re.sub(r"\x1b\[[0-9;]*m", "", line).strip()
+                    if summary.startswith("failed:"):
+                        count = summary.split(":", 1)[1].strip()
+                        assertion_failure |= count.isdecimal() and int(count) > 0
                 code = process.wait()
             if code == 0:
                 return
-            if not retryable or attempt == attempts:
+            if not retryable or assertion_failure or attempt == attempts:
                 raise subprocess.CalledProcessError(code, command)
             print(f"Retrying Windows discovery handshake after attempt {attempt}/{attempts}", flush=True)
             time.sleep(15)
@@ -89,6 +128,8 @@ def main() -> None:
     windows = args.platform.startswith("windows")
     common = ["test", "-c", "Release", "--no-build", "--no-progress"]
     if args.tier == "smoke":
+        if args.platform not in SMOKE:
+            parser.error(f"Smoke tier is not defined for {args.platform}; use full")
         for project, pattern in COMMON_SMOKE + SMOKE[args.platform]:
             # Windows-only device binding/provider classes are not compiled
             # into the portable TFM, so select the Windows TFM for these.

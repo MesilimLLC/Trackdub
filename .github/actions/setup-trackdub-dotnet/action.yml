@@ -7,7 +7,14 @@ runs:
       id: sdk
       shell: bash
       run: |
-        if command -v dotnet >/dev/null && dotnet --version >/dev/null 2>&1; then
+        # Check the selected SDK against the exact pin and the repository's
+        # explicit latestPatch policy (same feature band, never earlier).
+        if command -v python3 >/dev/null && python3 -c "import json" 2>/dev/null; then
+          py=python3
+        else
+          py=python
+        fi
+        if command -v dotnet >/dev/null && selected="$(dotnet --version 2>/dev/null)" && "$py" scripts/ci/check_dotnet_sdk.py "$selected"; then
           echo "installed=true" >> "$GITHUB_OUTPUT"
         else
           echo "installed=false" >> "$GITHUB_OUTPUT"

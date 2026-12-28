@@ -175,7 +175,7 @@ jobs:
     timeout-minutes: 45
     runs-on: windows-latest-l
     env:
-      TrackdubCiPortableOnce: ${{ github.event_name == 'pull_request' && needs.native-scope.result == 'success' && needs.native-scope.outputs.windows_arm64 != 'full' && needs.native-scope.outputs.linux_arm64 != 'full' && needs.native-scope.outputs.macos != 'full' && 'true' || 'false' }}
+      TrackdubCiPortableOnce: ${{ github.event_name == 'pull_request' && needs.native-scope.result == 'success' && contains(fromJSON('["smoke","skip"]'), needs.native-scope.outputs.windows_arm64) && contains(fromJSON('["smoke","skip"]'), needs.native-scope.outputs.linux_arm64) && contains(fromJSON('["smoke","skip"]'), needs.native-scope.outputs.macos) && 'true' || 'false' }}
     steps:
       - name: Checkout Source
         uses: actions/checkout@v7.0.1
@@ -199,9 +199,10 @@ jobs:
         shell: bash
         run: dotnet restore Trackdub.slnx -m:2 --locked-mode
 
+      # Windows multi-TFM references can share intermediate files (CS2012).
       - name: Compile
         shell: bash
-        run: dotnet build Trackdub.slnx -c Release --no-restore -m:2
+        run: dotnet build Trackdub.slnx -c Release --no-restore -m:1
 
       - name: Test
         shell: bash
@@ -239,9 +240,10 @@ jobs:
         shell: bash
         run: dotnet restore Trackdub.slnx -m:2 --locked-mode
 
+      # Windows multi-TFM references can share intermediate files (CS2012).
       - name: Compile
         shell: bash
-        run: dotnet build Trackdub.slnx -c Release --no-restore -m:2
+        run: dotnet build Trackdub.slnx -c Release --no-restore -m:1
 
       - name: Test
         shell: bash

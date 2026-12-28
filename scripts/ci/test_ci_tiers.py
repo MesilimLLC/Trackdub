@@ -2,7 +2,9 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
-import xml.etree.ElementTree as ET
+import re
+import subprocess
+from unittest.mock import patch, MagicMock
 
 ROOT = Path(__file__).resolve().parent
 
@@ -16,6 +18,7 @@ def load(name):
 
 scope = load("ci_native_scope")
 runner = load("run_ci_tests")
+sdk_check = load("check_dotnet_sdk")
 
 
 class ScopeTests(unittest.TestCase):
@@ -67,19 +70,88 @@ class ScopeTests(unittest.TestCase):
 
 class SplitTests(unittest.TestCase):
     def test_all_projects_preserved_exactly_once(self):
-        source = ROOT.parent.parent / "Trackdub.slnx"
-        def projects(path):
-            return {p.attrib["Path"] for p in ET.parse(path).iter("Project")}
+        projects = [f"tests/{name}/{name}.csproj" for name in sorted(runner.PARALLEL)]
+        projects += ["tests/Trackdub.Sdk.Tests/Trackdub.Sdk.Tests.csproj",
+                     "tests/NewBackend.Tests/NewBackend.Tests.csproj", "src/Trackdub.Domain/Trackdub.Domain.csproj"]
+        safe, serial = runner.project_groups(projects)
+        self.assertEqual(set(safe) | set(serial), set(projects))
+        self.assertFalse(set(safe) & set(serial))
+        self.assertEqual({Path(p).stem for p in safe}, runner.PARALLEL)
+        self.assertIn("tests/NewBackend.Tests/NewBackend.Tests.csproj", serial)
+
+    def test_split_uses_sdk_and_checks_membership(self):
+        original = ["tests/Trackdub.Domain.Tests/Trackdub.Domain.Tests.csproj",
+                    "tests/Trackdub.Sdk.Tests/Trackdub.Sdk.Tests.csproj"]
         with tempfile.TemporaryDirectory() as directory:
-            safe = Path(directory) / "safe.slnx"
-            serial = Path(directory) / "serial.slnx"
-            runner.split_solution(source, safe, serial)
-            a, b = projects(safe), projects(serial)
-            self.assertTrue(a)
-            self.assertTrue(b)
-            self.assertEqual(a | b, projects(source))
-            self.assertFalse(a & b)
-            self.assertEqual({Path(p.replace("\\\\", "/")).stem for p in a}, runner.PARALLEL)
+            source = Path(directory) / "source.slnx"
+            source.write_text("<Solution />", encoding="utf-8")
+            safe, serial = Path(directory) / "safe.slnx", Path(directory) / "serial.slnx"
+            with patch.object(runner, "solution_projects", side_effect=[original, original[:1], original[1:]]), patch.object(runner.subprocess, "run") as run:
+                runner.split_solution(source, safe, serial)
+                self.assertEqual(run.call_args_list[0].args[0], ["dotnet", "sln", str(safe), "remove", original[1]])
+                self.assertEqual(run.call_args_list[1].args[0], ["dotnet", "sln", str(serial), "remove", original[0]])
+            with patch.object(runner, "solution_projects", side_effect=[original, []]), patch.object(runner.subprocess, "run"):
+                with self.assertRaises(ValueError):
+                    runner.split_solution(source, safe, serial)
+
+
+class SmokeTests(unittest.TestCase):
+    def test_every_filter_matches_a_declared_test_class(self):
+        for project, pattern in runner.COMMON_SMOKE + sum(runner.SMOKE.values(), []):
+            directory = ROOT.parent.parent / "tests" / project
+            target = pattern.lstrip("*")
+            self.assertTrue(any(re.search(r"\bclass\s+" + re.escape(target) + r"\b", path.read_text(encoding="utf-8-sig"))
+                                for path in directory.rglob("*.cs") if "obj" not in path.parts),
+                            f"Missing smoke class {project}/{target}")
+
+    def test_x64_smoke_rejected_explicitly(self):
+        for platform in ("windows", "linux"):
+            with patch("sys.argv", ["run_ci_tests.py", "--tier", "smoke", "--platform", platform]):
+                with self.assertRaises(SystemExit) as error:
+                    runner.main()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_diff_uses_merge_base_and_includes_renames(self):
+        base = "a" * 40
+        with patch.object(scope.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, b"old.cs\0new.cs\0")) as run:
+            self.assertEqual(scope.changed_paths(base), ["old.cs", "new.cs"])
+            command = run.call_args.args[0]
+            self.assertIn(f"{base}...HEAD", command)
+            self.assertIn("--no-renames", command)
+
+    @staticmethod
+    def process(lines, code):
+        process = MagicMock()
+        process.stdout = iter(lines)
+        process.wait.return_value = code
+        wrapper = MagicMock()
+        wrapper.__enter__.return_value = process
+        return wrapper
+
+    def test_handshake_retries_combined_output_only(self):
+        failure = self.process(["Test process did not return valid JSON\n"], 1)
+        success = self.process(["passed: 1\n"], 0)
+        with patch.object(runner.subprocess, "Popen", side_effect=[failure, success]) as popen, patch.object(runner.time, "sleep"):
+            runner.execute(["test"], True)
+            self.assertEqual(popen.call_count, 2)
+            self.assertEqual(popen.call_args.kwargs["stderr"], subprocess.STDOUT)
+
+    def test_assertion_failure_never_retried(self):
+        failure = self.process(["Catastrophic failure in assertion message\n", "\x1b[m  failed: 1\n"], 1)
+        with patch.object(runner.subprocess, "Popen", return_value=failure) as popen, patch.object(runner.time, "sleep"):
+            with self.assertRaises(subprocess.CalledProcessError):
+                runner.execute(["test"], True)
+            self.assertEqual(popen.call_count, 1)
+
+
+class SdkTests(unittest.TestCase):
+    def test_exact_and_explicit_latest_patch_only(self):
+        policy = {"version": "11.0.100", "rollForward": "latestPatch"}
+        for version in ("11.0.100", "11.0.101", "11.0.199"):
+            self.assertTrue(sdk_check.compatible(version, policy))
+        for version in ("11.0.099", "11.0.200", "10.0.900", "11.1.100", "11.0.101-preview"):
+            self.assertFalse(sdk_check.compatible(version, policy))
+        self.assertFalse(sdk_check.compatible("11.0.101", {"version":"11.0.100","rollForward":"disable"}))
 
 
 if __name__ == "__main__":
