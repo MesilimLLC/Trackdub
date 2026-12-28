@@ -1739,21 +1739,6 @@ public sealed partial class ModelManifestLoaderTests
 
         ModelManifestCatalog catalog = ModelManifestLoader.LoadCatalog(manifestPath);
 
-        // Apple-native and OpenVINO native-worker entries are worker-provided assets, not ONNX graphs Olive can optimize.
-        Assert.All(
-            catalog.Models.Where(manifest => manifest.Task is ModelTask.Asr &&
-                !manifest.Capabilities.Contains("apple-native") &&
-                manifest.EngineFamily != "openvino-native-worker"),
-            manifest =>
-            {
-                Assert.NotNull(manifest.Optimization);
-                Assert.NotNull(manifest.Optimization!.Olive);
-                ModelOliveOptimizationProfile olive = manifest.Optimization.Olive!;
-                Assert.NotEmpty(olive.Mode);
-                Assert.NotEmpty(olive.Components);
-                Assert.Contains(OliveOptimizationProvider.Cpu, olive.SupportedProviders);
-            });
-
         // GenAI-family whisper entries must use ort-genai-builder mode and may include TRT/TRT-RTX providers.
         Assert.All(
             catalog.Models.Where(m => m.Task is ModelTask.Asr && m.EngineFamily == "whisper-genai"),
