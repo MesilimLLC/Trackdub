@@ -1739,9 +1739,11 @@ public sealed partial class ModelManifestLoaderTests
 
         ModelManifestCatalog catalog = ModelManifestLoader.LoadCatalog(manifestPath);
 
-        // Apple-native entries are OS-provided assets run by the Swift worker, not ONNX graphs Olive can optimize.
+        // Apple-native and OpenVINO native-worker entries are worker-provided assets, not ONNX graphs Olive can optimize.
         Assert.All(
-            catalog.Models.Where(manifest => manifest.Task is ModelTask.Asr && !manifest.Capabilities.Contains("apple-native")),
+            catalog.Models.Where(manifest => manifest.Task is ModelTask.Asr &&
+                !manifest.Capabilities.Contains("apple-native") &&
+                manifest.EngineFamily != "openvino-native-worker"),
             manifest =>
             {
                 Assert.NotNull(manifest.Optimization);
