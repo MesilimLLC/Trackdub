@@ -33,6 +33,7 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Inference",
         "Trackdub.Inference.Apple",
         "Trackdub.Inference.Onnx",
+        "Trackdub.Inference.OpenVino",
         "Trackdub.Infrastructure",
     ],
     "Trackdub.Benchmarks.DevHost": ["Trackdub.Benchmarks"],
@@ -46,6 +47,7 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Inference",
         "Trackdub.Inference.Apple",
         "Trackdub.Inference.Onnx",
+        "Trackdub.Inference.OpenVino",
         "Trackdub.InferenceWorker",
         "Trackdub.Infrastructure",
         "Trackdub.Licensing",
@@ -65,6 +67,11 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Inference",
         "Trackdub.Contracts",
         "Trackdub.Domain",
+    ],
+    "Trackdub.Inference.OpenVino": [
+        "Trackdub.Contracts",
+        "Trackdub.Domain",
+        "Trackdub.Inference",
     ],
     "Trackdub.InferenceWorker": ["Trackdub.Inference.Onnx"],
     "Trackdub.Infrastructure": [
@@ -126,6 +133,12 @@ ALLOWED: dict[str, list[str]] = {
         "Trackdub.Domain",
         "Trackdub.Inference",
         "Trackdub.Inference.Apple",
+    ],
+    "Trackdub.Inference.OpenVino.Tests": [
+        "Trackdub.Contracts",
+        "Trackdub.Domain",
+        "Trackdub.Inference",
+        "Trackdub.Inference.OpenVino",
     ],
     "Trackdub.Inference.Onnx.Tests": ["Trackdub.Inference.Onnx", "Trackdub.Contracts"],
     "Trackdub.Inference.Tests": [

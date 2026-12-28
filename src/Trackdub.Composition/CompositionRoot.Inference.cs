@@ -57,6 +57,7 @@ using Trackdub.Infrastructure.Transcription;
 using Trackdub.Infrastructure.Tts;
 using Trackdub.Infrastructure.Dubbing;
 using Trackdub.Inference.Apple;
+using Trackdub.Inference.OpenVino;
 using Trackdub.Inference.Onnx;
 using Trackdub.Inference.Onnx.Worker;
 using Trackdub.Inference.Onnx.Dnnl;
@@ -211,6 +212,11 @@ public static partial class CompositionRoot
 
     private static void AddRuntimePlanning(IServiceCollection services)
     {
+        services.TryAddSingleton<IOpenVinoWorker>(_ => new OpenVinoWorker());
+        services.TryAddSingleton<OpenVinoRuntimePlanContributor>(CreateOpenVinoRuntimePlanContributor);
+        TryAddRuntimeBackendPlanContributorFactory(services, CreateOpenVinoRuntimePlanContributor);
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor, OpenVinoEngineFamilyPolicyContributor>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeModelArtifactContributor, OpenVinoModelArtifactContributor>());
         services.TryAddSingleton<IAppleWorkerClient>(_ => new AppleWorkerProcessClient());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeProviderPolicyContributor>(OnnxRuntimeProviderPolicyContributor.Instance));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IRuntimeEngineFamilyPolicyContributor>(OnnxRuntimeEngineFamilyPolicyContributor.Instance));
@@ -290,6 +296,7 @@ public static partial class CompositionRoot
     {
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISpeechRegionDetectorAdapter, SileroVadSpeechRegionDetector>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperGenAiAudioTranscriptionEngine>());
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, OpenVinoWhisperEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, WhisperOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, Qwen3AsrOnnxAudioTranscriptionEngine>());
         services.TryAddEnumerable(ServiceDescriptor.Scoped<IAudioTranscriptionEngineAdapter, NemotronAsrOnnxAudioTranscriptionEngine>());
@@ -336,6 +343,27 @@ public static partial class CompositionRoot
 
         services.AddScoped<ITranslationEngineAdapter>(factory);
     }
+
+    private static void TryAddRuntimeBackendPlanContributorFactory(
+        IServiceCollection services,
+        Func<IServiceProvider, OpenVinoRuntimePlanContributor> factory)
+    {
+        if (services.Any(descriptor =>
+                descriptor.ServiceType == typeof(IRuntimeBackendPlanContributor) &&
+                descriptor.ImplementationFactory?.Method == factory.Method))
+        {
+            return;
+        }
+
+        services.AddSingleton<IRuntimeBackendPlanContributor>(factory);
+    }
+
+    private static OpenVinoRuntimePlanContributor CreateOpenVinoRuntimePlanContributor(IServiceProvider sp) =>
+        new OpenVinoRuntimePlanContributor(
+            sp.GetRequiredService<IOpenVinoWorker>(),
+            sp.GetRequiredService<TrackdubStoragePaths>().ModelCacheDirectory,
+            Environment.GetEnvironmentVariable("TRACKDUB_OPENVINO_DEVICE"),
+            HardwareTelemetrySampler.ReadAvailableMemoryBytes);
 
     private static ITranslationEngineAdapter CreateQwenGenAiAdapter(IServiceProvider services) =>
         new PhiGenAiTranslationEngine(

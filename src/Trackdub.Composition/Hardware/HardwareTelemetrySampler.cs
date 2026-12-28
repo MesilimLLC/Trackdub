@@ -136,7 +136,22 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
         {
             try
             {
-                return ParseLinuxAvailableRamMb(File.ReadLines("/proc/meminfo"));
+                long? hostAvailableMb = ParseLinuxAvailableRamMb(File.ReadLines("/proc/meminfo"));
+                long? containerAvailableMb = ReadLinuxContainerAvailableRamMb();
+
+                if (hostAvailableMb is null)
+                {
+                    return containerAvailableMb;
+                }
+
+                if (containerAvailableMb is null)
+                {
+                    return hostAvailableMb;
+                }
+
+                // In a memory-limited container, /proc/meminfo reports host RAM.
+                // Bound by the container's remaining headroom as well.
+                return Math.Min(hostAvailableMb.Value, containerAvailableMb.Value);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -146,6 +161,16 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
 
         // macOS remains conservative until we have a portable source for current available RAM.
         return null;
+    }
+
+    /// <summary>
+    /// Returns live available host memory in bytes, or null when unavailable.
+    /// Used for admission checks that must not rely on last-GC snapshots.
+    /// </summary>
+    public static long? ReadAvailableMemoryBytes()
+    {
+        long? availableMb = ReadAvailableRamMb();
+        return availableMb.HasValue ? availableMb.Value * BytesPerMegabyte : null;
     }
 
     internal static long? ParseLinuxAvailableRamMb(IEnumerable<string> memoryInfoLines)
@@ -167,6 +192,79 @@ public sealed class HardwareTelemetrySampler(HardwareTelemetryState state) : IHo
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Returns the container's remaining memory headroom in megabytes when running
+    /// under a cgroup memory limit (v2 or v1), or null when no limit applies.
+    /// Reclaimable file cache (inactive_file) is excluded from charged usage since
+    /// the kernel can discard clean pages to satisfy new allocations.
+    /// </summary>
+    private static long? ReadLinuxContainerAvailableRamMb()
+    {
+        // cgroup v2: memory.max ("max" = unlimited), memory.current, memory.stat
+        string? limit = TryReadAllText("/sys/fs/cgroup/memory.max");
+        string? usage = TryReadAllText("/sys/fs/cgroup/memory.current");
+        if (limit is not null && usage is not null && limit != "max"
+            && long.TryParse(limit, NumberStyles.None, CultureInfo.InvariantCulture, out long limitBytes)
+            && long.TryParse(usage, NumberStyles.None, CultureInfo.InvariantCulture, out long usageBytes)
+            && limitBytes > 0)
+        {
+            long? inactiveFile = ParseLinuxMemoryStatValue(
+                TryReadAllText("/sys/fs/cgroup/memory.stat"), "inactive_file");
+            long effectiveUsage = usageBytes - Math.Min(usageBytes, inactiveFile ?? 0);
+            return Math.Max(0, limitBytes - effectiveUsage) / BytesPerMegabyte;
+        }
+
+        // cgroup v1: memory.limit_in_bytes (huge value = unlimited), memory.usage_in_bytes, memory.stat
+        limit = TryReadAllText("/sys/fs/cgroup/memory/memory.limit_in_bytes");
+        usage = TryReadAllText("/sys/fs/cgroup/memory/memory.usage_in_bytes");
+        if (limit is not null && usage is not null
+            && long.TryParse(limit, NumberStyles.None, CultureInfo.InvariantCulture, out limitBytes)
+            && long.TryParse(usage, NumberStyles.None, CultureInfo.InvariantCulture, out usageBytes)
+            && limitBytes > 0 && limitBytes < long.MaxValue / 2)
+        {
+            long? inactiveFile = ParseLinuxMemoryStatValue(
+                TryReadAllText("/sys/fs/cgroup/memory/memory.stat"), "total_inactive_file");
+            long effectiveUsage = usageBytes - Math.Min(usageBytes, inactiveFile ?? 0);
+            return Math.Max(0, limitBytes - effectiveUsage) / BytesPerMegabyte;
+        }
+
+        return null;
+    }
+
+    /// <summary>Parses a single byte-value field from a cgroup memory.stat file.</summary>
+    private static long? ParseLinuxMemoryStatValue(string? statContent, string key)
+    {
+        if (statContent is null)
+        {
+            return null;
+        }
+
+        foreach (string line in statContent.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string[] fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (fields.Length >= 2 && fields[0] == key
+                && long.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out long value)
+                && value >= 0)
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? TryReadAllText(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     internal static (ulong Idle, ulong Total)? ParseLinuxCpuCounters(string aggregateLine)
