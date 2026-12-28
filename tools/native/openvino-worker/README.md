@@ -271,7 +271,7 @@ On Windows x64 / Ryzen 7 5700X3D with the pinned OpenVINO GenAI
 Qwen ASR candidates using the derived FP16 aligner:
 
 | ASR | Fixture | Word spans | Init ms | ASR ms | Alignment ms | WER |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0.6B | English CC0 6.34 s | 16 | n/a | 60061.7 | 53419.2 | 0 |
 | 1.7B | English CC0 6.34 s | 16 | n/a | 130288 | 72674.2 | 0 |
 | 0.6B | Private Spanish 24.49 s | 76 | n/a | 69195.2 | 88053.6 | unknown |
@@ -281,19 +281,23 @@ above): those runs were recorded before `initMs` was corrected to exclude
 inference and have not been re-measured. Re-run the smoke with the current
 worker to populate them; see the `initMsNote` in
 [qwen-timestamps-evidence.json](qwen-timestamps-evidence.json). The recorded
-model-backed runs also predate required pin-file enforcement; rerun the updated
-smoke with matching pin files before using them as verification evidence.
+model-backed runs predate required pin-file enforcement, word-end clamping and
+`timestampsAdjusted`, and later transcript-normalization changes. They are
+historical results from an earlier worker build, not verification of the final
+worker. Re-run the updated smoke with matching pin files before using them as
+verification evidence.
 
-Every returned span passed boundedness and monotonicity checks; the smoke
-harness checked normalized word text against the ASR transcript. The English
-transcript also matched the independent CC0 reference. The Spanish fixture
-has no independently scored transcript in this experiment. No word-boundary
-accuracy metric is claimed for either language. The recorded negative checks
-rejected unsupported Arabic alignment, AUTO selection and an invalid input
-fixture; qwen-timestamps-smoke.py additionally asserts the non-ASCII language
-argument, missing aligner directory and over-five-minute WAV rejections when
-run with the real worker. The existing native Whisper protocol passed its
-regression on the same host.
+In those earlier runs, the smoke harness reported boundedness and monotonicity
+checks and normalized word-text coverage; those results do not verify the final
+worker's clamping or normalization behavior. The English transcript also matched
+the independent CC0 reference. The Spanish fixture has no independently scored
+transcript in this experiment. No word-boundary accuracy metric is claimed for
+either language. The recorded negative checks rejected unsupported Arabic
+alignment, AUTO selection and an invalid input fixture;
+qwen-timestamps-smoke.py additionally asserts the non-ASCII language argument,
+missing aligner directory and over-five-minute WAV rejections when run with the
+real worker. The existing native Whisper protocol passed its regression on the
+same host.
 
 See [qwen-timestamps-evidence.json](qwen-timestamps-evidence.json). Spanish
 words and private transcript are deliberately omitted. All 24 private
