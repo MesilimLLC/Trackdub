@@ -26,4 +26,94 @@ public sealed class BundledModelManifestRegistryTests
 
         Assert.Equal(original, message);
     }
+    [Theory]
+    [InlineData("opus-es-fr-int8")]
+    [InlineData("opus-es-de-int8")]
+    [InlineData("opus-es-it-int8")]
+    [InlineData("opus-en-es-int8")]
+    [InlineData("opus-es-en-int8")]
+    [InlineData("opus-en-fr-int8")]
+    [InlineData("opus-en-de-int8")]
+    public void OpusInt8UsesCanonicalDistinctPathsAndQuantizedPinnedSources(string alias)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == alias);
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("_int8.onnx", entry.DownloadFileSources["onnx/encoder_model.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("_int8.onnx", entry.DownloadFileSources["onnx/decoder_model_merged.onnx"], StringComparison.Ordinal);
+        Assert.Equal(entry.Sha256, entry.DownloadFileHashes["onnx/encoder_model.onnx"]);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
+    }
+    [Fact]
+    public void ParakeetInt8MapsBothQuantizedGraphsToDistinctCanonicalCache()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == "parakeet-tdt-0.6b-v3-int8");
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("encoder-model.int8.onnx", entry.DownloadFileSources["encoder-model.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("decoder_joint-model.int8.onnx", entry.DownloadFileSources["decoder_joint-model.onnx"], StringComparison.Ordinal);
+        Assert.DoesNotContain("encoder-model.onnx.data", entry.DownloadFiles);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
+    }
+
+    [Theory]
+    [InlineData("qwen3-asr-0.6b-decoder-int4")]
+    [InlineData("qwen3-asr-1.7b-decoder-int4")]
+    public void QwenInt4PreservesEncoderAndExternalDecoderWeights(string alias)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == alias);
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("/encoder.onnx", entry.DownloadFileSources["encoder.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("decoder_init.int4.onnx", entry.DownloadFileSources["decoder_init.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("decoder_step.int4.onnx", entry.DownloadFileSources["decoder_step.onnx"], StringComparison.Ordinal);
+        Assert.Contains("decoder_weights.int4.data", entry.DownloadFiles);
+        Assert.DoesNotContain("decoder_weights.data", entry.DownloadFiles);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
+    }
+
+    [Theory]
+    [InlineData("opus-es-fr-q4")]
+    [InlineData("opus-es-de-q4")]
+    [InlineData("opus-es-it-q4")]
+    [InlineData("opus-en-es-q4")]
+    [InlineData("opus-es-en-q4")]
+    [InlineData("opus-en-fr-q4")]
+    [InlineData("opus-en-de-q4")]
+    public void OpusQ4UsesCanonicalDistinctPathsAndQuantizedPinnedSources(string alias)
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == alias);
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("_q4.onnx", entry.DownloadFileSources["onnx/encoder_model.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("_q4.onnx", entry.DownloadFileSources["onnx/decoder_model_merged.onnx"], StringComparison.Ordinal);
+        Assert.Equal(entry.Sha256, entry.DownloadFileHashes["onnx/encoder_model.onnx"]);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Contains("cpu", entry.Variants[0].SupportedProviders!);
+    }
+
+    [Fact]
+    public void ParakeetMixedFp16PinsBothGraphsAndUsesCudaOnly()
+    {
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
+        BundledModelManifestEntry entry = registry!.Entries.Single(candidate => candidate.ModelId == "parakeet-tdt-0.6b-v3-mixed-fp16");
+        Assert.True(entry.ExplicitSelectionOnly);
+        Assert.EndsWith("encoder-model.fp16.onnx", entry.DownloadFileSources["encoder-model.onnx"], StringComparison.Ordinal);
+        Assert.EndsWith("decoder_joint-model.fp16.onnx", entry.DownloadFileSources["decoder_joint-model.onnx"], StringComparison.Ordinal);
+        Assert.All(entry.DownloadFiles, file => Assert.True(entry.DownloadFileHashes.ContainsKey(file)));
+        Assert.Single(entry.Variants);
+        Assert.NotNull(entry.Variants[0].SupportedProviders);
+        Assert.Equal(new[] { "cuda" }, entry.Variants[0].SupportedProviders!);
+    }
 }

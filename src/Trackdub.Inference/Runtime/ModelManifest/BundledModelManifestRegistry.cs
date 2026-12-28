@@ -301,6 +301,8 @@ public sealed class BundledModelManifestRegistry
             DeprecatedReason: model.DeprecatedReason)
         {
             RiskAcceptance = model.RiskAcceptance,
+            StrictMinVram = model.StrictMinVram,
+            ExplicitSelectionOnly = model.ExplicitSelectionOnly,
             DownloadMirrors = model.DownloadMirrors,
             DownloadFileMirrors = model.DownloadFileMirrors,
         };
@@ -383,7 +385,11 @@ public sealed class BundledModelManifestRegistry
             ProviderId = !string.IsNullOrWhiteSpace(existing.ProviderId) ? existing.ProviderId : incoming.ProviderId,
             ExpectedRuntime = !string.IsNullOrWhiteSpace(existing.ExpectedRuntime) ? existing.ExpectedRuntime : incoming.ExpectedRuntime,
             EstimatedVramMb = existing.EstimatedVramMb != 0 ? existing.EstimatedVramMb : incoming.EstimatedVramMb,
-            MinVramMb = existing.MinVramMb != 0 ? existing.MinVramMb : incoming.MinVramMb,
+            StrictMinVram = existing.StrictMinVram || incoming.StrictMinVram,
+            ExplicitSelectionOnly = existing.ExplicitSelectionOnly || incoming.ExplicitSelectionOnly,
+            MinVramMb = existing.StrictMinVram || incoming.StrictMinVram
+                ? Math.Max(existing.MinVramMb, incoming.MinVramMb)
+                : existing.MinVramMb != 0 ? existing.MinVramMb : incoming.MinVramMb,
             SupportsPartialOffload = existing.SupportsPartialOffload || incoming.SupportsPartialOffload,
             DownloadMirrors = existing.DownloadMirrors.Concat(incoming.DownloadMirrors).Distinct().ToArray(),
             DownloadFileMirrors = MergeDownloadFileMirrors(existing.DownloadFileMirrors, incoming.DownloadFileMirrors),
@@ -766,6 +772,10 @@ public sealed record BundledModelManifestEntry(
     public bool CommercialSafeMode => ModelRiskAcceptanceReader.IsCommercialSafe(CommercialUseVerified, RiskAcceptance);
 
     public ModelRiskAcceptance? RiskAcceptance { get; init; }
+
+    public bool StrictMinVram { get; init; }
+
+    public bool ExplicitSelectionOnly { get; init; }
 
     public IReadOnlyList<ModelDownloadMirror> DownloadMirrors { get; init; } = [];
 

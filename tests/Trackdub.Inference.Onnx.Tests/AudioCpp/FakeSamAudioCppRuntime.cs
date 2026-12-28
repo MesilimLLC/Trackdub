@@ -20,7 +20,7 @@ internal sealed class FakeSamAudioCppRuntime : ISamAudioCppRuntime
 
     public int Disposed { get; private set; }
 
-    public Task<ISamAudioCppSession> OpenAsync(string modelPath, int? plannedDeviceIndex, CancellationToken cancellationToken)
+    public Task<ISamAudioCppSession> OpenAsync(string modelPath, int? plannedDeviceIndex, bool strictAdmission, CancellationToken cancellationToken)
     {
         PlannedDevices.Add(plannedDeviceIndex);
         OpenedModels.Add(modelPath);

@@ -401,6 +401,13 @@ public static partial class CompositionRoot
             new QwenForcedAligner(
                 ResolveForcedAlignerModelRoot(sp, "qwen3-forced-aligner-0.6b-q4-onnx"),
                 sp.GetService<ILogger<QwenForcedAligner>>()));
+        services.AddSingleton<IForcedAlignerAdapter>(sp =>
+            new QwenForcedAligner(
+                ResolveForcedAlignerModelRoot(sp, QwenForcedAligner.FullPrecisionModelId),
+                sp.GetService<ILogger<QwenForcedAligner>>(),
+                fullPrecision: true,
+                fullPrecisionHashes: sp.GetRequiredService<BundledModelManifestRegistry>().Entries
+                    .FirstOrDefault(entry => entry.ModelId == QwenForcedAligner.FullPrecisionModelId)?.DownloadFileHashes));
         services.TryAddSingleton<IForcedAligner>(sp =>
             new RoutedForcedAligner(
                 sp.GetServices<IForcedAlignerAdapter>(),

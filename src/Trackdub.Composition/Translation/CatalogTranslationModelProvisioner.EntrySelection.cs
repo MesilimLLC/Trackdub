@@ -17,7 +17,8 @@ public sealed partial class CatalogTranslationModelProvisioner
         if (string.IsNullOrWhiteSpace(effectiveAlias))
         {
             // Automatic choice only among verified models: a risk-accepted model is opt-in by explicit alias.
-            return FindDefaultOpusEntry(candidates.Where(static entry => entry.CommercialUseVerified), sourceLanguage, targetLanguage);
+            // Explicit-selection-only entries are likewise never chosen automatically.
+            return FindDefaultOpusEntry(candidates.Where(static entry => entry.CommercialUseVerified && !entry.ExplicitSelectionOnly), sourceLanguage, targetLanguage);
         }
 
         return FindAliasedEntry(candidates, effectiveAlias);
