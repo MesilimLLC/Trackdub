@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Trackdub.Inference.Apple;
 using Trackdub.Inference.Runtime.ModelManifest;
 
 namespace Trackdub.Composition.Runtime;
@@ -101,13 +102,25 @@ internal static class ModelDownloadManifestFiles
         $"Model '{entry.ModelId}' is not cleared for commercial use (it needs commercial_allowed with commercial_use_verified or a recorded risk_acceptance); it cannot be downloaded.";
 
     public static bool CanAutoDownloadAll(BundledModelManifestEntry entry) =>
+        !IsAppleWorkerManaged(entry) &&
         IsCommerciallyCleared(entry) &&
         entry.RedistributionAllowed &&
         ResolveRequiredFiles(entry).All(relativePath => CanAutoDownloadFile(entry, relativePath));
 
     public static bool CanAutoDownloadFile(BundledModelManifestEntry entry, string relativePath) =>
+        !IsAppleWorkerManaged(entry) &&
         IsCommerciallyCleared(entry) &&
         (TryResolveExternalDownloadSource(entry, relativePath, out _) || CanDownloadFromHuggingFace(entry));
+
+    /// <summary>
+    /// Apple-native engine families are acquired by the Apple worker, which maintains its own
+    /// cache and pinned-file set. The generic downloader must not claim them.
+    /// </summary>
+    private static bool IsAppleWorkerManaged(BundledModelManifestEntry entry) =>
+        string.Equals(entry.EngineFamily, AppleWorkerConstants.SpeechAnalyzerEngineFamily, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(entry.EngineFamily, AppleWorkerConstants.FluidAudioEngineFamily, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(entry.EngineFamily, AppleWorkerConstants.MlxQwen3TranslationEngineFamily, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(entry.EngineFamily, AppleWorkerConstants.MlxQwen3TtsEngineFamily, StringComparison.OrdinalIgnoreCase);
 
     public static bool CanDownloadFromHuggingFace(BundledModelManifestEntry entry) =>
         !entry.Revision.Equals(CacheInstalledRevision, StringComparison.OrdinalIgnoreCase) &&

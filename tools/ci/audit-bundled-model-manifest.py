@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from manifest_schema_common import is_commercially_cleared_model, validate_mirror_url
+from manifest_schema_common import is_commercially_cleared_model, os_managed_asset_problem, validate_mirror_url
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_PATH = REPO_ROOT / "src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json"
@@ -38,6 +38,10 @@ def main() -> int:
     for i, model in enumerate(models):
         mid = model.get("model_id", f"<index {i}>")
         prefix = f"[{mid}]"
+
+        os_problem = os_managed_asset_problem(model)
+        if os_problem:
+            errors.append(f"{prefix} invalid OS-managed asset: {os_problem}")
 
         if model.get("commercial_use_verified") is True and model.get("os_managed_asset") is not True:
             sha = model.get("sha256", "")

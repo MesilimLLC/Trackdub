@@ -743,7 +743,7 @@ actor FluidAudioService {
         for directory in candidates {
             let paths = Self.pinnedBundleNames.map { directory.appendingPathComponent($0, isDirectory: true).path }
                 .filter { FileManager.default.fileExists(atPath: $0) }
-            if !paths.isEmpty { return paths }
+            if paths.count == Self.pinnedBundleNames.count { return paths }
         }
         return []
     }

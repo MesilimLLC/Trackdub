@@ -17,6 +17,7 @@ from manifest_schema_common import (
     is_valid_sha256,
     normalized_provider_token,
     normalize_relative_path,
+    os_managed_asset_problem,
     risk_acceptance_problem,
     validate_mirror_url,
 )
@@ -73,6 +74,10 @@ def validate_model(model: dict, profiles: dict, *, index: int) -> list[str]:
     risk_problem = risk_acceptance_problem(model)
     if risk_problem:
         errors.append(f"{prefix} risk_acceptance is invalid: {risk_problem}.")
+
+    os_problem = os_managed_asset_problem(model)
+    if os_problem:
+        errors.append(f"{prefix} invalid OS-managed asset: {os_problem}")
 
     if model.get("commercial_use_verified") is True and model.get("os_managed_asset") is not True:
         sha = str(model.get("sha256", "")).strip()
