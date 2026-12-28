@@ -407,7 +407,7 @@ public sealed partial class PortableAsrBenchmarkRunner
 
         if (string.Equals(options.BackendId, OpenVinoRuntimePlanContributor.Id, StringComparison.OrdinalIgnoreCase))
         {
-            return await RunOpenVinoAsync(reportId, reportPath, options, fixtureSha, wavMeta, cancellationToken).ConfigureAwait(false);
+            return await RunOpenVinoAsync(reportId, reportPath, options, fixtureSha, wavMeta, runToken).ConfigureAwait(false);
         }
 
         if (!BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? manifestError) ||

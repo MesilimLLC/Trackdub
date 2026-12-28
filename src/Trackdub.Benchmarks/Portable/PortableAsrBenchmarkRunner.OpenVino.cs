@@ -16,6 +16,12 @@ public sealed partial class PortableAsrBenchmarkRunner
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
         CancellationToken token = deadline.Token;
+        string evidenceClass = string.IsNullOrWhiteSpace(options.EvidenceClass)
+            ? PortableEvidenceClasses.HardwareQualification
+            : options.EvidenceClass;
+        string hostEligibility = string.IsNullOrWhiteSpace(options.HostEligibility)
+            ? PortableHostEligibilities.Unverified
+            : options.HostEligibility;
         var worker = new OpenVinoWorker();
         var planner = new OpenVinoRuntimePlanContributor(worker,
             options.ModelCacheDirectory ?? Environment.GetEnvironmentVariable("TRACKDUB_MODEL_CACHE") ??
@@ -109,6 +115,8 @@ public sealed partial class PortableAsrBenchmarkRunner
                 RequestedAcceleration = plan?.RequestedAcceleration?.ToString().ToLowerInvariant(),
                 PlannedAcceleration = plan?.PlannedAcceleration?.ToString().ToLowerInvariant(),
                 ExecutionVerificationLevel = execution?.ExecutionVerificationLevel ?? RuntimeExecutionVerificationLevels.Unverified,
+                EvidenceClass = evidenceClass,
+                HostEligibility = hostEligibility,
             },
             FixtureIdentity = baseline.FixtureIdentity with
             {
@@ -123,7 +131,7 @@ public sealed partial class PortableAsrBenchmarkRunner
             },
             Quality = BuildQualityEvidence(segments, reference, eval, passed),
         };
-        await WriteReportAsync(reportPath, report, cancellationToken).ConfigureAwait(false);
+        await WriteReportAsync(reportPath, report, CancellationToken.None).ConfigureAwait(false);
         return (report, reportPath, passed ? 0 : 1);
     }
 }

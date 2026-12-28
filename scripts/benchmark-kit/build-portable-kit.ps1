@@ -211,13 +211,15 @@ function Publish-Kit([string]$Rid) {
     if ($env:TRACKDUB_OPENVINO_PACK_ROOT -and $Rid -in @("win-x64", "linux-x64")) {
         $pack = Join-Path $env:TRACKDUB_OPENVINO_PACK_ROOT $Rid
         $workerName = if ($Rid -eq "win-x64") { "trackdub-openvino-worker.exe" } else { "trackdub-openvino-worker" }
-        if (-not (Test-Path -LiteralPath (Join-Path $pack $workerName) -PathType Leaf)) {
-            throw "Missing OpenVINO worker in $pack"
+        if (Test-Path -LiteralPath $pack -PathType Container) {
+            if (-not (Test-Path -LiteralPath (Join-Path $pack $workerName) -PathType Leaf)) {
+                throw "Missing OpenVINO worker in $pack"
+            }
+            $destination = Join-Path $outDir "runtimes/$Rid/native/openvino"
+            New-Item -ItemType Directory -Path $destination -Force | Out-Null
+            Get-ChildItem -LiteralPath $pack -Force | Copy-Item -Destination $destination -Recurse -Force
+            $openVinoWorkerBundled = $true
         }
-        $destination = Join-Path $outDir "runtimes/$Rid/native/openvino"
-        New-Item -ItemType Directory -Path $destination -Force | Out-Null
-        Get-ChildItem -LiteralPath $pack -Force | Copy-Item -Destination $destination -Recurse -Force
-        $openVinoWorkerBundled = $true
     }
 
     # Write exact build & runtime metadata.

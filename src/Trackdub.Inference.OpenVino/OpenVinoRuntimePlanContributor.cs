@@ -145,8 +145,13 @@ public sealed class OpenVinoRuntimePlanContributor(
         return matches[0];
     }
 
-    internal static string NormalizeLanguage(string? language) =>
-        string.IsNullOrWhiteSpace(language) ? "auto" : language.Trim().ToLowerInvariant();
+    internal static string NormalizeLanguage(string? language)
+    {
+        if (string.IsNullOrWhiteSpace(language)) return "auto";
+        string trimmed = language.Trim().ToLowerInvariant();
+        int separator = trimmed.IndexOfAny(['-', '_']);
+        return separator > 0 ? trimmed[..separator] : trimmed;
+    }
 
     internal static bool IsSupportedLanguage(string language) =>
         language == "auto" || (language.Length is 2 or 3 && language.All(static value => value is >= 'a' and <= 'z'));

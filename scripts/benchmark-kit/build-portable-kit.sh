@@ -269,15 +269,17 @@ EOF
     local openvino_pack="$TRACKDUB_OPENVINO_PACK_ROOT/$rid"
     local openvino_name="trackdub-openvino-worker"
     if [[ "$rid" == "win-x64" ]]; then openvino_name+=".exe"; fi
-    [[ -f "$openvino_pack/$openvino_name" ]] || {
-      echo "ERROR: Missing OpenVINO worker at $openvino_pack/$openvino_name" >&2
-      return 1
-    }
-    local openvino_dest="$out_dir/runtimes/$rid/native/openvino"
-    mkdir -p "$openvino_dest"
-    cp -a "$openvino_pack/." "$openvino_dest/"
-    chmod 755 "$openvino_dest/$openvino_name"
-    openvino_worker_bundled="true"
+    if [[ -d "$openvino_pack" ]]; then
+      [[ -f "$openvino_pack/$openvino_name" ]] || {
+        echo "ERROR: Missing OpenVINO worker at $openvino_pack/$openvino_name" >&2
+        return 1
+      }
+      local openvino_dest="$out_dir/runtimes/$rid/native/openvino"
+      mkdir -p "$openvino_dest"
+      cp -a "$openvino_pack/." "$openvino_dest/"
+      chmod 755 "$openvino_dest/$openvino_name"
+      openvino_worker_bundled="true"
+    fi
   fi
 
   local apple_worker_bundled="false"
