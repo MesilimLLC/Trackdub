@@ -14,7 +14,8 @@ The Windows x64 archive
 `openvino_genai_windows_2026.5.1.0_x86_64.zip` downloaded from the documented
 vendor URL had SHA-256
 `2b256746069443dacf4e90437ee824a6f0ae2a0ff691fefdda20f4df23aa3b64`.
-This is an observed download digest, not a claim of a vendor-published checksum.
+This is an observed download digest; no upstream checksum was independently
+checked for the archive.
 The archive includes the runtime, tokenizer and GenAI libraries. Keep their
 dependencies together and use its setup script or a process-specific library
 path. Do not modify global PATH; the user-facing backend must not require
@@ -30,32 +31,47 @@ ffmpeg -nostdin -i tests/Fixtures/cloud-poc/source.wav -ac 1 -ar 16000 -c:a pcm_
 python tools/native/openvino-worker/smoke-test.py --worker <exe> --model-dir <pinned-whisper-dir> --fixture source-16k.wav
 # Optional: --expected-text "..." overrides the reference sentence from
 # whisper-cpu-smoke-evidence.json; comparison ignores case and punctuation.
+# Optional: --timeout 900 allows longer model/host startup per worker call.
 ```
 
-Model-free unit tests for the pure helpers (JSON/UTF-8 handling, coverage
-normalization, argument and device validation, WAV parsing) build as
-`trackdub-openvino-worker-utils-tests` in the same CMake project and run with
-`ctest --test-dir <build> -C Release`. They need no model files.
+The SDK-free inventory, acquisition and smoke-check regression tests run with
+`python tools/native/openvino-worker/test_tools.py` and in the dedicated GitHub
+Actions workflow. That workflow also compiles and runs SDK-free C++ tests on
+Linux and Windows for RIFF chunk framing, device allowlisting, timestamp
+normalization and UTF-8 JSON escaping. Runtime device-property failures and the
+English-only model branch still need OpenVINO SDK integration coverage. The
+developer smoke needs the SDK and local model assets; it checks the normal CPU
+path, invalid device, missing WAV and exact transcript. The full OpenVINO SDK
+build and model-backed smoke have not been tested on Linux.
 
 Linux: use the matching official Linux SDK archive, set its setup environment,
 configure the same CMake project without -A, build Release, and run the same
-smoke script. Linux has not yet been tested. Python is solely a developer test
+smoke script. The full OpenVINO SDK build and model-backed smoke have not yet
+been tested on Linux. Python is solely a developer test
 dependency and is never used by the worker.
 
 ## Worker protocol (initial developer CLI)
 
 `probe` writes a single JSON object containing `runtimeVersion` and `devices`
-(each has `id` and actual runtime-reported `name`). IDs such as GPU.0 are
-runtime identifiers, not vendor guarantees. The managed client should validate
-the device identity against its policy.
+(each has `id`, `name`, and `nameResolved`). If a device-name query fails, the
+worker keeps reporting the other devices and reports an empty name with
+`nameResolved:false`. IDs such as GPU.0 are runtime identifiers, not vendor
+guarantees. The managed client should validate the device identity against its
+policy.
 
 `transcribe MODEL_DIR WAV DEVICE LANGUAGE` accepts only a directly enumerated
 CPU, GPU, GPU.n, NPU or NPU.n; no AUTO, MULTI, HETERO or implicit substitution.
 WAV must be mono PCM16, 16 kHz, nonempty, with valid RIFF chunk bounds (at
 most one hour). Language is an ISO-style lower-case code or auto.
 The success JSON contains runtimeVersion, requestedDevice, deviceName,
+deviceNameResolved,
 executionVerificationLevel, language, initMs, inferenceMs, text, and segments
-(startSeconds, endSeconds, text). Failure exits nonzero and emits diagnostics
+(startSeconds, endSeconds, text), plus `timestampsAdjusted` when a timestamp was
+clamped or a non-finite segment was dropped. An unresolved device name is an
+empty string with `deviceNameResolved:false`, not the requested device ID.
+If inference completes with no text and no chunks, the worker returns success
+with empty `text` and `segments`.
+Failure exits nonzero and emits diagnostics
 to stderr; no success JSON. The client must own cancellation/timeout,
 recheck all pinned files immediately before execution, and map stage regions
 and timing accurately. A generated end timestamp of -1 is bounded to the
@@ -66,9 +82,13 @@ attestation or proof all computations stayed on the accelerator.
 ## Candidate models
 
 `model-candidates.json` pins ten upstream OpenVINO export repos and all required
-file names. Only entries marked RoundTripVerified have every file downloaded,
-hashed and read back from the private content-addressed Azure mirror. Hashes
-are not credentials. The candidate inventory is deliberately separate from
+file names. `RoundTripVerified` requires every LFS or large artifact to have a
+matching upstream SHA-256 as well as a private content-addressed Azure
+round-trip. `RoundTripOnly` records transfer and mirror readback without a
+persisted upstream hash. The checked-in inventory's LFS and large artifact
+hashes match the upstream metadata at their exact pinned revisions and retain
+their private mirror readback evidence. Hashes are not credentials. The
+candidate inventory is deliberately separate from
 the shipping bundled manifest. Each stage needs its corresponding production
 adapter plus artifact and runtime readiness before promotion. Do not infer
 automatic selection or hardware minimums from file size.
@@ -110,10 +130,11 @@ notices before redistribution. No bundled weights or license credentials are
 committed.
 
 The inventory refresh helper consumes a verified transfer status JSON and
-matches exact repository, revision, relative path, byte length and SHA-256;
-partial entries remain Pending, and an already RoundTripVerified model is never
-downgraded by a partial transfer. Pass `--require-upstream-hash` to fail when any
-verified file lacks an `expectedSha` upstream hash (off by default). `api-smoke.py` is a **developer-only** native
+matches exact repository, revision, relative path, byte length and SHA-256.
+It always requires and cross-checks `expectedSha` for LFS and large artifacts,
+and records the upstream hash provenance per file. Partial entries remain
+Pending, and an already RoundTripVerified model is never downgraded by a partial
+transfer. `api-smoke.py` is a **developer-only** native
 Python-binding feasibility script for the remaining pipeline types, not a
 shipping dependency. Use the pinned OpenVINO GenAI 2026.5.1 SDK, numpy and local
 verified models.
@@ -127,8 +148,10 @@ python tools/native/openvino-worker/acquire-candidate.py --model OpenVINO/whispe
 ```
 
 The helper refuses incomplete candidate sets, checks file lengths and every
-SHA-256, and downloads only using the exact public upstream revision. It
-does not use private Azure credentials or change the shipping catalog.
+SHA-256, and downloads only using the exact public upstream revision. Downloads
+are staged and verified before an atomic install; invalid files are removed on
+verification failure. It does not use private Azure credentials or change the
+shipping catalog.
 
 ## Completed inventory and other API feasibility
 
@@ -174,7 +197,8 @@ mono PCM16, up to five minutes. No AUTO/HETERO device selection.
 
 The successful output includes the transcript, `words` with individual
 start/end seconds, `timingSource`, ASR and alignment durations, initialization
-duration, and requested device evidence. Empty, non-finite, out-of-bounds or
+duration, and requested device evidence with `deviceNameResolved`. Empty,
+non-finite, out-of-bounds or
 non-monotonic timings fail with nonzero exit instead of estimating timing.
 `initMs` is the sum of ASR pipeline and aligner construction only; it excludes
 inference. Only one model is resident at a time (the ASR pipeline is released
@@ -186,9 +210,13 @@ for Latin, Cyrillic and CJK text alike. Clients needing stronger coverage
 guarantees must still validate it themselves. Device and
 language arguments must be ASCII. Invalid UTF-8 in model text is replaced with
 U+FFFD in JSON output for all commands.
-The existing Whisper protocol is unchanged. The managed backend must map
-these relative word spans to its requested region offsets and validate
-artifact hashes, memory admission, and selected model before launching.
+The `transcribe` Whisper protocol is unchanged by this command. The managed
+backend must map these relative word spans to its requested region offsets and
+validate artifact hashes, memory admission, and selected model before
+launching. Model-free helper tests for the Qwen additions (coverage
+normalization, argument and language validation, WAV data-chunk bound) live in
+`test_worker_helpers.cpp` and run SDK-free in the `openvino-worker-tools`
+workflow.
 
 ### Reproduce the forced aligner
 
@@ -230,8 +258,10 @@ harness checked normalized word text against the ASR transcript. The English
 transcript also matched the independent CC0 reference. The Spanish fixture
 has no independently scored transcript in this experiment. No word-boundary
 accuracy metric is claimed for either language. Negative checks rejected
-unsupported Arabic alignment, AUTO selection and an invalid input fixture.
-The existing native Whisper protocol passed its regression on the same host.
+unsupported Arabic alignment, AUTO selection, a non-ASCII language argument,
+a missing aligner directory, an invalid input fixture and a WAV over the
+five-minute limit. The existing native Whisper protocol passed its regression
+on the same host.
 
 See [qwen-timestamps-evidence.json](qwen-timestamps-evidence.json). Spanish
 words and private transcript are deliberately omitted. All 24 private

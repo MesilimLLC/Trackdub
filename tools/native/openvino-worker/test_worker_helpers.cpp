@@ -1,0 +1,213 @@
+#include "worker-helpers.hpp"
+
+#include <chrono>
+#include <iostream>
+#include <limits>
+
+using namespace trackdub::openvino_worker;
+
+static void check(bool condition, const std::string& message) {
+    if (!condition) throw std::runtime_error(message);
+}
+
+static void append_u16(std::string& bytes, std::uint16_t value) {
+    bytes.push_back(static_cast<char>(value & 0xff));
+    bytes.push_back(static_cast<char>((value >> 8) & 0xff));
+}
+
+static void append_u32(std::string& bytes, std::uint32_t value) {
+    for (int i = 0; i < 4; ++i) bytes.push_back(static_cast<char>((value >> (8 * i)) & 0xff));
+}
+
+static void append_chunk(std::string& body, const std::string& id, const std::string& data, bool pad = true) {
+    body.append(id);
+    append_u32(body, static_cast<std::uint32_t>(data.size()));
+    body.append(data);
+    if (pad && data.size() % 2 != 0) body.push_back('\0');
+}
+
+static std::string pcm_wave(const std::string& tail = {}) {
+    std::string body = "WAVE";
+    std::string format;
+    append_u16(format, 1);
+    append_u16(format, 1);
+    append_u32(format, 16000);
+    append_u32(format, 32000);
+    append_u16(format, 2);
+    append_u16(format, 16);
+    append_chunk(body, "fmt ", format);
+    std::string samples(4, '\0');
+    samples[2] = static_cast<char>(0xff);
+    samples[3] = static_cast<char>(0x7f);
+    append_chunk(body, "data", samples);
+    body += tail;
+
+    std::string file = "RIFF";
+    append_u32(file, static_cast<std::uint32_t>(body.size()));
+    file += body;
+    return file;
+}
+
+struct TempWave {
+    std::filesystem::path path = std::filesystem::temp_directory_path() /
+        ("trackdub-openvino-reader-" + std::to_string(
+            std::chrono::steady_clock::now().time_since_epoch().count()) + ".wav");
+
+    ~TempWave() {
+        std::error_code error;
+        std::filesystem::remove(path, error);
+    }
+
+    void write(const std::string& bytes) const {
+        std::ofstream output(path, std::ios::binary);
+        check(static_cast<bool>(output), "Could not create WAV fixture");
+        output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        check(static_cast<bool>(output), "Could not write WAV fixture");
+    }
+};
+
+static std::string read_error(const std::string& bytes) {
+    TempWave wave;
+    wave.write(bytes);
+    try {
+        (void)read_pcm(wave.path);
+    } catch (const std::runtime_error& error) {
+        return error.what();
+    }
+    throw std::runtime_error("Malformed WAV was accepted");
+}
+
+static void test_wav_chunks() {
+    TempWave valid;
+    valid.write(pcm_wave());
+    check(read_pcm(valid.path).size() == 2, "Valid PCM WAV was rejected");
+
+    std::string incomplete_header = "JUNK";
+    incomplete_header.push_back('\x04');
+    incomplete_header.push_back('\0');
+    incomplete_header.push_back('\0');
+    check(read_error(pcm_wave(incomplete_header)) == "Truncated WAV chunk header",
+          "Incomplete final chunk header was not rejected");
+
+    std::string unpadded_chunk = "JUNK";
+    append_u32(unpadded_chunk, 1);
+    unpadded_chunk.push_back('x');
+    check(read_error(pcm_wave(unpadded_chunk)) == "Invalid WAV chunk padding",
+          "Odd-sized final chunk without padding was not rejected");
+
+    std::string padded_chunk = "JUNK";
+    append_u32(padded_chunk, 1);
+    padded_chunk.push_back('x');
+    padded_chunk.push_back('\0');
+    TempWave padded;
+    padded.write(pcm_wave(padded_chunk));
+    check(read_pcm(padded.path).size() == 2, "Valid padded odd-sized chunk was rejected");
+}
+
+static void test_device_and_timestamp_helpers() {
+    check(direct_device("CPU") && direct_device("GPU.12") && direct_device("NPU.0"),
+          "Direct device allowlist rejected a valid device");
+    check(!direct_device("AUTO") && !direct_device("GPU.any"),
+          "Direct device allowlist accepted an invalid device");
+
+    const auto clamped = normalize_timestamp(-0.5f, -0.25f, 5.0);
+    check(clamped && clamped->start_seconds == 0 && clamped->end_seconds == 0 && clamped->adjusted,
+          "Invalid timestamp was not clamped and flagged");
+    const auto sentinel = normalize_timestamp(1.0f, -1.0f, 5.0);
+    check(sentinel && sentinel->end_seconds == 5.0, "Open-ended timestamp was not bounded to audio duration");
+    check(!normalize_timestamp(std::numeric_limits<float>::quiet_NaN(), 1.0f, 5.0),
+          "Non-finite timestamp was not rejected");
+}
+
+static void test_json_utf8() {
+    std::string invalid = "text";
+    invalid.push_back(static_cast<char>(0xc3));
+    const auto escaped = json_string(invalid);
+    check(escaped.find("\xef\xbf\xbd") != std::string::npos, "Invalid UTF-8 was not replaced");
+    const std::string valid_multibyte("\xe4\xb8\xad", 3);
+    check(json_string(valid_multibyte).find(valid_multibyte) != std::string::npos,
+          "Valid UTF-8 was not preserved");
+    check(json_string(std::string(1, static_cast<char>(0x7f))).find("\\u007f") != std::string::npos,
+          "DEL was not escaped");
+
+    // Overlong, surrogate, out-of-range and invalid-lead sequences are all
+    // replaced rather than passed through as invalid UTF-8.
+    const auto replaced = [](std::initializer_list<unsigned int> bytes) {
+        std::string input;
+        for (unsigned int b : bytes) input.push_back(static_cast<char>(b));
+        return json_string(input).find("\xef\xbf\xbd") != std::string::npos;
+    };
+    check(replaced({0xc0, 0x80}), "Overlong C0 sequence was not replaced");
+    check(replaced({0xe0, 0x80, 0x80}), "Overlong E0 sequence was not replaced");
+    check(replaced({0xed, 0xa0, 0x80}), "Surrogate sequence was not replaced");
+    check(replaced({0xf4, 0x90, 0x80, 0x80}), "Sequence above U+10FFFF was not replaced");
+    check(replaced({0xf8}), "Invalid 0xF8 lead was not replaced");
+    check(json_string(std::string("\xf4\x8f\xbf\xbf", 4)).find("\xf4\x8f\xbf\xbf") != std::string::npos,
+          "Valid U+10FFFF sequence was not preserved");
+}
+
+static void test_qwen_helpers() {
+    // Coverage normalization compares letters across scripts while dropping
+    // whitespace, punctuation and symbols the aligner strips from word text.
+    check(coverage_normalize(u8"今天天气很好。") == coverage_normalize(u8"今天天气很好"),
+          "CJK punctuation made the coverage check reject a valid transcript");
+    check(coverage_normalize(u8"¿Qué?") == coverage_normalize(u8"Qué"),
+          "Spanish punctuation made the coverage check reject a valid transcript");
+    check(coverage_normalize("Hello, World!") == coverage_normalize("hello world"),
+          "ASCII case and punctuation were not normalized");
+    check(coverage_normalize(u8"El niño") != coverage_normalize(u8"El nio"),
+          "Accented letters were dropped from the coverage comparison");
+    check(coverage_normalize("The train at noon.") != coverage_normalize("The train leaves at noon."),
+          "A dropped word was not detected by the coverage comparison");
+
+    check(alignment_language("en") == "English" && alignment_language("zh") == "Chinese" &&
+          alignment_language("ru") == "Russian", "Alignment language mapping rejected a supported code");
+    bool language_rejected = false;
+    try {
+        (void)alignment_language("ar");
+    } catch (const std::runtime_error&) {
+        language_rejected = true;
+    }
+    check(language_rejected, "Alignment language mapping accepted an unsupported code");
+
+    check(ascii_arg(std::filesystem::path("CPU")) == "CPU", "ASCII argument was rejected");
+#ifdef _WIN32
+    const std::filesystem::path non_ascii = std::filesystem::path(L"n\xe4");
+#else
+    const std::filesystem::path non_ascii = std::filesystem::path("n\xc3\xa4");
+#endif
+    bool argument_rejected = false;
+    try {
+        (void)ascii_arg(non_ascii);
+    } catch (const std::runtime_error&) {
+        argument_rejected = true;
+    }
+    check(argument_rejected, "Non-ASCII argument was not rejected");
+
+    // The data-chunk bound is configurable; the Qwen path passes a five-minute
+    // limit while the Whisper path keeps the one-hour default.
+    TempWave wave;
+    wave.write(pcm_wave());
+    bool size_rejected = false;
+    try {
+        (void)read_pcm(wave.path, 2);
+    } catch (const std::runtime_error& error) {
+        size_rejected = std::string(error.what()).find("Invalid or oversized PCM data") != std::string::npos;
+    }
+    check(size_rejected, "WAV over the data-chunk bound was not rejected");
+    check(read_pcm(wave.path).size() == 2, "Valid WAV was rejected by the default bound");
+}
+
+int main() {
+    try {
+        test_wav_chunks();
+        test_device_and_timestamp_helpers();
+        test_json_utf8();
+        test_qwen_helpers();
+        std::cout << "OpenVINO worker helper tests passed\n";
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}

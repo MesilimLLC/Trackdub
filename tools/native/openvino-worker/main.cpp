@@ -2,22 +2,43 @@
 #include <openvino/genai/whisper_pipeline.hpp>
 #include <openvino/genai/automatic_speech_recognition/pipeline.hpp>
 #include <openvino/genai/automatic_speech_recognition/forced_aligner.hpp>
+#include "worker-helpers.hpp"
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <iterator>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
-#include "worker-utils.h"
-
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
+using trackdub::openvino_worker::alignment_language;
+using trackdub::openvino_worker::ascii_arg;
+using trackdub::openvino_worker::coverage_normalize;
+using trackdub::openvino_worker::direct_device;
+using trackdub::openvino_worker::json_string;
+using trackdub::openvino_worker::normalize_timestamp;
+using trackdub::openvino_worker::read_pcm;
 
+static bool try_device_name(ov::Core& core, const std::string& device, std::string& name) {
+    try {
+        name = core.get_property(device, ov::device::full_name).as<std::string>();
+        return true;
+    } catch (const std::exception& error) {
+        name.clear();
+        std::cerr << "Could not resolve OpenVINO device name for " << device << ": " << error.what() << '\n';
+        return false;
+    }
+}
+
+// transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE runs the direct
+// native ASR pipeline followed by the official Qwen forced aligner. Timings
+// are validated and never estimated: invalid or non-monotonic word spans fail
+// with a nonzero exit instead of being clamped or inferred.
 static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
                            const std::vector<std::string>& devices) {
     if (args.size() != 7) throw std::runtime_error("Usage: transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE");
@@ -31,11 +52,7 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
     const auto audio = read_pcm(args[4], 300u * 32000u);
     const double duration = static_cast<double>(audio.size()) / 16000.0;
     std::string device_name;
-    try {
-        device_name = core.get_property(device, ov::device::full_name).as<std::string>();
-    } catch (const std::exception&) {
-        device_name = device;
-    }
+    const bool device_name_resolved = try_device_name(core, device, device_name);
     double init_ms = 0;
     std::string transcript;
     double asr_ms = 0;
@@ -69,6 +86,7 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
     out << "{\"runtimeVersion\":" << json_string(ov::get_openvino_version().buildNumber)
         << ",\"requestedDevice\":" << json_string(device)
         << ",\"deviceName\":" << json_string(device_name)
+        << ",\"deviceNameResolved\":" << (device_name_resolved ? "true" : "false")
         << ",\"executionVerificationLevel\":\"SelectedDeviceOnly\",\"language\":" << json_string(code)
         << ",\"timingSource\":\"qwen3-forced-aligner\",\"initMs\":"
         << init_ms
@@ -94,6 +112,7 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
     std::cout << out.str() << "]}\n";
     return 0;
 }
+
 static int run(const std::vector<fs::path>& args) {
     if (args.size() < 2) throw std::runtime_error("Usage: probe | transcribe MODEL_DIR WAV DEVICE LANGUAGE | transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE");
     const auto version = ov::get_openvino_version();
@@ -107,12 +126,9 @@ static int run(const std::vector<fs::path>& args) {
             if (!first) out << ',';
             first = false;
             std::string name;
-            try {
-                name = core.get_property(device,ov::device::full_name).as<std::string>();
-            } catch (const std::exception&) {
-                name = device;
-            }
-            out << "{\"id\":" << json_string(device) << ",\"name\":" << json_string(name) << '}';
+            const bool name_resolved = try_device_name(core, device, name);
+            out << "{\"id\":" << json_string(device) << ",\"name\":" << json_string(name)
+                << ",\"nameResolved\":" << (name_resolved ? "true" : "false") << '}';
         }
         std::cout << out.str() << "]}\n";
         return 0;
@@ -144,32 +160,35 @@ static int run(const std::vector<fs::path>& args) {
     const auto ended = Clock::now();
     const std::string text = result.texts.empty() ? std::string() : result.texts.front();
     std::string device_name;
-    try {
-        device_name = core.get_property(device,ov::device::full_name).as<std::string>();
-    } catch (const std::exception&) {
-        device_name = device;
-    }
+    const bool device_name_resolved = try_device_name(core, device, device_name);
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << "{\"runtimeVersion\":" << json_string(version.buildNumber)
         << ",\"requestedDevice\":" << json_string(device)
         << ",\"deviceName\":" << json_string(device_name)
+        << ",\"deviceNameResolved\":" << (device_name_resolved ? "true" : "false")
         << ",\"executionVerificationLevel\":\"SelectedDeviceOnly\",\"language\":" << json_string(result.language)
         << ",\"initMs\":" << std::chrono::duration<double,std::milli>(started-initialized).count()
         << ",\"inferenceMs\":" << std::chrono::duration<double,std::milli>(ended-started).count()
         << ",\"text\":" << json_string(text) << ",\"segments\":[";
     bool first = true;
-    const size_t chunk_count = result.chunks ? result.chunks->size() : 0;
-    for (size_t i = 0; i < chunk_count; ++i) {
+    const std::size_t chunk_count = result.chunks ? result.chunks->size() : 0;
+    bool timestamps_adjusted = false;
+    for (std::size_t i = 0; i < chunk_count; ++i) {
         const auto& chunk = (*result.chunks)[i];
-        if (!std::isfinite(chunk.start_ts) || !std::isfinite(chunk.end_ts)) continue;
-        const double start = std::clamp(static_cast<double>(chunk.start_ts), 0.0, duration);
-        const double end = chunk.end_ts == -1 ? duration : std::clamp(static_cast<double>(chunk.end_ts), start, duration);
+        const auto timestamp = normalize_timestamp(chunk.start_ts, chunk.end_ts, duration);
+        if (!timestamp) {
+            timestamps_adjusted = true;
+            continue;
+        }
+        timestamps_adjusted = timestamps_adjusted || timestamp->adjusted;
         if (!first) out << ',';
         first = false;
-        out << "{\"startSeconds\":" << start << ",\"endSeconds\":" << end << ",\"text\":" << json_string(chunk.text) << '}';
+        out << "{\"startSeconds\":" << timestamp->start_seconds << ",\"endSeconds\":"
+            << timestamp->end_seconds << ",\"text\":" << json_string(chunk.text) << '}';
     }
-    std::cout << out.str() << "]}\n";
+    if (first && chunk_count != 0) throw std::runtime_error("No usable timestamped segments");
+    std::cout << out.str() << "],\"timestampsAdjusted\":" << (timestamps_adjusted ? "true" : "false") << "}\n";
     return 0;
 }
 #ifdef _WIN32
