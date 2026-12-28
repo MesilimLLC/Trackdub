@@ -230,7 +230,7 @@ trackdub-openvino-worker transcribe-qwen ASR_DIR ALIGNER_DIR WAV CPU en 4
 The optional final CPU thread count is an explicit per-request compile property;
 omitting it preserves the SDK default. It is rejected for accelerator devices.
 Known-transcript alignment does not load or invoke ASR and reports `asrMs: null`.
-Both commands report `mode`, `cpuThreadsRequested` and independent stage durations.
+Both commands report `mode`, `cpuThreadsRequested` and independent stage durations. The full path releases the ASR pipeline before loading the aligner; `initMs` sums the two constructor timings and does not double-count ASR inference.
 The caller remains responsible for transcript validity, language, cache identity,
 memory admission, model hash verification and absolute timeline offset. Never
 replace an initial transcription with alignment-only unless the correct
@@ -260,13 +260,14 @@ offsets after deterministic -40 dB peak-relative trimming. The fixture receipt
 is [controlled-timing-reference.json](controlled-timing-reference.json).
 It is not an adjudicated natural-speech corpus. The combined WAV and reference
 were verified on readback from the private benchmark-fixtures container.
-Only the generated control reference and hashes are in this code change.
+The public reference omits the machine-specific eSpeak data directory from the version string; the private canonical reference SHA-256 is recorded in the evidence. All timings, words and fixture hashes are identical. No audio is in this code change.
 
 Score a candidate using:
 
 ```text
 python qwen_timing_score.py --fixture <wav> --reference <reference.json> --prediction <worker.json>
 python -m unittest -v test_qwen_timing_score
+python qwen-align-only-smoke.py --worker <exe> --aligner-dir <dir> --fixture <wav> --transcript <txt> --reference <reference.json> --cpu-threads 4
 ```
 
 The scorer checks fixture identity, explicit reference kind, bounded and
@@ -295,3 +296,15 @@ Prior screening used the pre-review worker (both ASR/aligner resident during
 the full transcribe-and-align pass). It is preserved as exploratory evidence,
 not as a benchmark of the latest worker that releases ASR first. See
 [qwen-cpu-quality-evidence.json](qwen-cpu-quality-evidence.json).
+### Final rebased native worker regression
+
+The Release build against the current #915 worker passed all four native
+cases (including 8 negative checks) and 8 scorer unit tests. The independent
+control again returned 41.54 ms MAE, 100% word coverage and 90% within 80 ms.
+On the CC0 English clip, alignment-only (4 requested CPU threads) took
+7.381 s init + 15.958 s alignment. The full default-thread route took
+21.684 s combined session initialization + 55.239 s ASR + 16.868 s alignment.
+Both returned identical 16 word spans and the full route had WER/CER 0.
+These one-run values are not matched-thread, idle-host performance claims;
+alignment-only eliminates the ASR pass by design. Native Whisper Base
+transcription also remained exact. No natural timestamp gold is implied.

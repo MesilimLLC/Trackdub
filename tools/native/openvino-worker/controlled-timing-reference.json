@@ -8,7 +8,7 @@
   "durationSamples": 105973,
   "referenceText": "the train leaves at noon please bring the blue bag",
   "referencePolicy": "Separate words synthesized, converted to 16 kHz PCM16, trimmed at first and last sample >= 1% absolute peak; placed at known sample offsets with exact digital silence. End exclusive.",
-  "espeakVersion": "eSpeak NG text-to-speech: 1.52.0  Data at: C:\\Program Files\\eSpeak NG\\/espeak-ng-data",
+  "espeakVersion": "eSpeak NG text-to-speech: 1.52.0",
   "ffmpegVersion": "ffmpeg version 2026-10-29-git-31ba826726-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
   "words": [
     {

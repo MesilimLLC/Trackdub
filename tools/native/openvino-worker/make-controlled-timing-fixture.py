@@ -55,7 +55,7 @@ def main():
            "fixtureSha256": hashlib.sha256(wav.read_bytes()).hexdigest(),
            "durationSamples": len(speech), "referenceText": " ".join(WORDS),
            "referencePolicy": "Separate words synthesized, converted to 16 kHz PCM16, trimmed at first and last sample >= 1% absolute peak; placed at known sample offsets with exact digital silence. End exclusive.",
-           "espeakVersion": subprocess.run([args.espeak, "--version"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[0],
+           "espeakVersion": subprocess.run([args.espeak, "--version"], capture_output=True, text=True, check=True).stdout.strip().splitlines()[0].split("Data at:", 1)[0].rstrip(),
            "ffmpegVersion": subprocess.run([args.ffmpeg, "-version"], capture_output=True, text=True, check=True).stdout.splitlines()[0],
            "words": labels}
     (args.output / "reference.json").write_text(json.dumps(ref, indent=2) + "\n", encoding="utf-8")

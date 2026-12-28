@@ -1,11 +1,13 @@
 {
   "schemaVersion": 1,
-  "scope": "CPU screening on a contended Windows x64 Ryzen 7 5700X3D host, OpenVINO GenAI 2026.5.1; pre-review worker. Not production qualification.",
+  "scope": "CPU screening on contended Windows x64 Ryzen 7 5700X3D, OpenVINO GenAI 2026.5.1. Prior timing screens use pre-review worker; finalRegression uses rebased sequential-session worker. Not production qualification.",
   "fixture": {
     "kind": "controlled-synthetic-known-placement",
     "wavSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
     "referenceSha256": "e8aaa694ce7b83af9d7fedb6183599d1778e3bf82b6aa011386f53824643385f",
-    "azurePrivateReadbackVerified": true
+    "azurePrivateReadbackVerified": true,
+    "publicReferenceSha256": "8a0c1c62e0408b6284165f24c1e821c760e2e428905ddaa1f8c73e89f8f003c6",
+    "publicReferenceNote": "Only the machine-specific eSpeak data directory was removed from the version string; labels, boundaries and fixture digest remain identical."
   },
   "initialCpuScreen": {
     "completed": [
@@ -478,7 +480,7 @@
   },
   "fp16ArtifactBytes": 1865942849,
   "int8ArtifactBytes": 954838902,
-  "int8ProvenanceSha256": "57b862b55b05faa397b686b0c88966bea19fd3f041fcfa29140bd88e47cd76ba",
+  "int8ProvenanceSha256": "675e313e2d1706a89b32d4d1c3c15f1cd226897d52c028fa2ec0a81d55e44f2f",
   "int8Provenance": {
     "schemaVersion": 1,
     "modelId": "qwen3-forced-aligner-0.6b-int8-openvino-experimental",
@@ -600,7 +602,7 @@
       {
         "path": "NOTICE.txt",
         "bytes": 375,
-        "sha256": "7b9d573b4a352a3ff8114c992a974a88f3d8ff0849a08cc5ff5da711f9ab4fcf"
+        "sha256": "f7fa9539da5a84092711c380892b1b33aecd50b0172ae850675413dc98d1b567"
       },
       {
         "path": "openvino_audio_encoder_model.bin",
@@ -687,12 +689,97 @@
         "bytes": 2776833,
         "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
       }
-    ]
+    ],
+    "postBenchmarkNoticeCorrection": {
+      "oldSha256": "7b9d573b4a352a3ff8114c992a974a88f3d8ff0849a08cc5ff5da711f9ab4fcf",
+      "newSha256": "f7fa9539da5a84092711c380892b1b33aecd50b0172ae850675413dc98d1b567",
+      "reason": "Corrected copied FP16 conversion label to INT8. No graph/weights/config changed."
+    }
   },
   "interpretation": [
     "CPU saturation and variability reverse the apparent four-thread speed advantage; no default changed.",
     "Align-only avoids ASR and returns identical CC0 spans in the observed runs.",
     "INT8 is smaller and matches controlled boundary errors; timing comparisons are not decisive, so kept local and unqualified.",
     "Natural English/Spanish drafts exist privately; human adjudication is required, not inferred from the candidate or other models."
-  ]
+  ],
+  "finalRegression": {
+    "sourceCommit": "edb1097f",
+    "workerSha256": "35818d8e361b058a15b4402eda87c5009a520f67538457e4adb724ddce667a70",
+    "build": "Release Windows x64 OpenVINO GenAI SDK 2026.5.1",
+    "scorerUnitTestsPassed": 8,
+    "nativeNegativeChecksPassed": 8,
+    "complete": true,
+    "runs": [
+      {
+        "name": "align-control",
+        "mode": "align-only",
+        "initMs": 15143.5,
+        "asrMs": null,
+        "alignmentMs": 79359.2,
+        "requestedDevice": "CPU",
+        "cpuThreadsRequested": 4,
+        "quality": {
+          "schemaVersion": 1,
+          "referenceKind": "controlled-synthetic-known-placement",
+          "fixtureSha256": "6aa0a0d6e7d12a49ec7b14c7f7ec0b8bcc94828d916a6f1cbed616b78247f5a3",
+          "referenceWords": 10,
+          "predictedWords": 10,
+          "matchedWords": 10,
+          "coverage": 1.0,
+          "unmatchedReferenceWords": 0,
+          "unmatchedPredictedWords": 0,
+          "startMaeMs": 26.90625000000001,
+          "endMaeMs": 56.174999999999955,
+          "boundaryMaeMs": 41.540624999999984,
+          "boundaryMedianMs": 21.49999999999985,
+          "boundaryP95Ms": 206.75,
+          "within80msFractionAllReferenceBoundaries": 0.9,
+          "matchedBoundaryCount": 20
+        },
+        "negativeChecks": 5,
+        "rawResultSha256": "7680f409936a53750a62d8519345a3c277be06b0ffd90971c59c66da182d1396"
+      },
+      {
+        "name": "cc0-align-only",
+        "mode": "align-only",
+        "initMs": 7380.58,
+        "asrMs": null,
+        "alignmentMs": 15957.8,
+        "requestedDevice": "CPU",
+        "cpuThreadsRequested": 4,
+        "wordCount": 16,
+        "normalizedWordCoverage": true,
+        "rawResultSha256": "50fc3a84144c80e0d3c373984bcd1b45591b5dcc4c369d60707776a90eaffa0c"
+      },
+      {
+        "name": "cc0-full",
+        "mode": "transcribe-and-align",
+        "initMs": 21684.1,
+        "asrMs": 55239.3,
+        "alignmentMs": 16868.2,
+        "requestedDevice": "CPU",
+        "cpuThreadsRequested": null,
+        "wordCount": 16,
+        "wordErrorRate": 0,
+        "characterErrorRate": 0,
+        "spansEqualAlignOnly": true,
+        "negativeChecks": 3,
+        "rawResultSha256": "eae09d6c25efd2df82cde56361b582f61f35414c1ac8fb653aee812c8cb04518"
+      },
+      {
+        "name": "whisper-base",
+        "mode": null,
+        "initMs": 4736.66,
+        "asrMs": null,
+        "alignmentMs": null,
+        "requestedDevice": "CPU",
+        "cpuThreadsRequested": null,
+        "wordErrorRate": 0,
+        "characterErrorRate": 0,
+        "regression": "Pass",
+        "rawResultSha256": "0d2c718db1a5d9958fa0b0b156d40823c5848c6d38110dc4df1a372eac7d412b"
+      }
+    ],
+    "failures": []
+  }
 }
