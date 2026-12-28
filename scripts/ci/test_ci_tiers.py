@@ -1,4 +1,5 @@
 import importlib.util
+import io
 from pathlib import Path
 import tempfile
 import unittest
@@ -104,6 +105,24 @@ class SmokeTests(unittest.TestCase):
                                 for path in directory.rglob("*.cs") if "obj" not in path.parts),
                             f"Missing smoke class {project}/{target}")
 
+    def test_windows_smoke_uses_built_native_tfms_and_no_duplicate_common_modules(self):
+        with patch("sys.argv", ["run_ci_tests.py", "--tier", "smoke", "--platform", "windows_arm64"]), patch.object(runner, "execute") as execute:
+            runner.main()
+        for call in execute.call_args_list:
+            args = call.args[0]
+            project = args[args.index("--project") + 1]
+            pattern = args[args.index("--filter-class") + 1]
+            framework = args[args.index("-f") + 1]
+            if pattern.startswith("*Windows"):
+                self.assertIn(framework, ("net11.0-windows10.0.19041.0",))
+                self.assertNotIn("/Trackdub.Inference.Tests/", project)
+                # The chosen project clears the inherited single TFM so its
+                # Windows executable exists after normal solution compilation.
+                text = (ROOT.parent.parent / project).read_text(encoding="utf-8")
+                self.assertIn('<TargetFramework Condition=', text)
+            else:
+                self.assertEqual(framework, "net11.0")
+
     def test_x64_smoke_rejected_explicitly(self):
         for platform in ("windows", "linux"):
             with patch("sys.argv", ["run_ci_tests.py", "--tier", "smoke", "--platform", platform]):
@@ -135,6 +154,18 @@ class SmokeTests(unittest.TestCase):
             runner.execute(["test"], True)
             self.assertEqual(popen.call_count, 2)
             self.assertEqual(popen.call_args.kwargs["stderr"], subprocess.STDOUT)
+
+    def test_redirected_windows_console_preserves_utf8_test_log(self):
+        raw = io.BytesIO()
+        stream = io.TextIOWrapper(raw, encoding="cp1252", errors="strict", newline="\n")
+        # This arrow was emitted by a real Windows CI test. Before configuring
+        # the caller's stdout, printing it raised UnicodeEncodeError.
+        diagnostic = "provider \u2192 cpu\n"
+        with patch.object(runner.sys, "stdout", stream):
+            runner.configure_console()
+            print(diagnostic, end="", flush=True)
+        self.assertEqual(raw.getvalue(), diagnostic.encode("utf-8"))
+        stream.detach()
 
     def test_assertion_failure_never_retried(self):
         failure = self.process(["Catastrophic failure in assertion message\n", "\x1b[m  failed: 1\n"], 1)
