@@ -236,6 +236,40 @@ public sealed class CatalogTranslationModelProvisionerTests
     }
 
     [Fact]
+    public async Task OpusAutoSelection_never_picks_an_explicit_selection_only_entry()
+    {
+        // Opt-in variants are reachable by exact alias only, never by automatic selection.
+        // The opt-in ModelId sorts before the verified default ordinally, so this fails
+        // if automatic selection does not exclude ExplicitSelectionOnly entries.
+        Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
+        var settings = new FakeStudioSettingsService();
+        await settings.SaveAsync(StudioSettings.Default with { OfflineMode = false, AutoDownloadTranslationModels = true }, CancellationToken.None);
+        var downloader = new Downloader();
+        var service = new CatalogTranslationModelProvisioner(new Catalog(), registry!, settings, downloader, new TrackdubStoragePaths(Path.GetTempPath()));
+        await service.RefreshAsync(CancellationToken.None);
+        Assert.True(registry!.TryResolve("hf:onnx-community/opus-mt-xx-yy", out BundledModelManifestResolution? resolved));
+        registry.AddCatalogEntries(
+        [
+            resolved!.Entry with
+            {
+                ModelId = "onnx-community/opus-mt-xx-aaa-optin",
+                Aliases = ["hf:onnx-community/opus-mt-xx-aaa-optin", "opus-xx-yy-optin"],
+                ExplicitSelectionOnly = true,
+            },
+        ]);
+
+        string? automaticAlias = await service.EnsureAsync("xx", "yy", OpusMtAutoModel.Alias, CancellationToken.None);
+
+        Assert.Equal("hf:onnx-community/opus-mt-xx-yy", automaticAlias);
+        Assert.Equal("onnx-community/opus-mt-xx-yy", downloader.Selected);
+
+        string? explicitAlias = await service.EnsureAsync("xx", "yy", "opus-xx-yy-optin", CancellationToken.None);
+
+        Assert.Equal("hf:onnx-community/opus-mt-xx-aaa-optin", explicitAlias);
+        Assert.Equal("onnx-community/opus-mt-xx-aaa-optin", downloader.Selected);
+    }
+
+    [Fact]
     public async Task OpusAuto_WaitsForPendingRefreshWhenOnlyNonOpusCoversPair()
     {
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out var registry, out var error), error);
