@@ -59,9 +59,7 @@ public sealed class MlxQwen3TranslationEngine(
                 Text: seg.Text ?? string.Empty));
         }
 
-        string effectiveDirectory = !string.IsNullOrWhiteSpace(request.ResolvedModelEntryPath)
-            ? request.ResolvedModelEntryPath
-            : modelDirectory ?? string.Empty;
+        string effectiveDirectory = modelDirectory ?? string.Empty;
 
         AppleWorkerResponse response = await workerClient.TranslateAsync(
             engineFamily: EngineFamily,
