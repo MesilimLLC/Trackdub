@@ -30,7 +30,7 @@ Read only the branch below that matches the task.
    - Raw JSON reports are uploaded and remotely checksum-verified via `upload-evidence-run.{sh,ps1}` (`--overwrite=false`, scoped SAS) before any cloud shutdown (see [`benchmark-campaign-spec.md`](../../../docs/benchmarks/benchmark-campaign-spec.md)).
    - `HostId` (optional `--host-id`/`--run-id`) and execution device are recorded honestly; ONNX sessions run with per-operator profiling (`ExecutionVerificationLevel: "PerOperatorPartitionVerified"`), flagging pathological CPU/Memcpy fallbacks as `UnintendedFallback` (exit `2`), while native ORT GenAI `Model` runs stay `SelectedProviderOnly`. Pass `--grant-voice-cloning-consent` explicitly for voice-cloning TTS models; CLI runners arm a hard process watchdog at `--timeout-seconds + 15s` (exit `124`).
    - Speedups compare apples-to-apples (`warm` vs `warm`, or `cold` vs `cold`) against the same-host CPU baseline.
-   - Stage-specific quality metrics (e.g., WER/CER for ASR) are recorded when references exist; missing metrics stay `null`.
+   - Stage-specific quality metrics (WER/CER for `asr`, F1 for `vad`, 250 ms collar + zero-collar/overlap DER for `diarization`, boundary error & coverage for `forced-alignment`, chrF 0–100 for `translation`) are scored via `Trackdub.Benchmarks.DevHost quality-corpus` against pinned immutable evalset (`evalsets/v1/<sha256>.json`), rubric (`rubrics/v1/<sha256>.json`), and adjudicated `gold` references (`annotations/v1/<fixture-id>/<revision>/reference.json`) from the private `benchmark-fixtures` container. Draft/unreviewed annotations remain `Unscored` and missing metrics stay `null`. Keep private media and annotations out of public Git repos and public release kits.
 
 ## 1a. Private video fixture library (full dubbing / media smoke tests)
 
@@ -53,7 +53,7 @@ Read only the branch below that matches the task.
 
 1. Run `rebuild-matrix-from-storage.{sh,ps1}` to sync `runs/` from `TRACKDUB_EVIDENCE_STORAGE_URL` (or `--local-runs-dir`), verify every `SHA256SUMS.txt`, and invoke `catalog-matrix` over `bundled-models.manifest.json`.
 2. **Done when:**
-   - Rows stay separated by `HostId`, GPU model, device index, and driver version (`quick` and `SelectedProviderOnly` non-CPU runs stay `Preliminary`; `Qualified` requires `full` + quality + baseline + per-operator verification for accelerators).
+   - Rows stay separated by `HostId`, GPU model, device index, and driver version, and preserve `QualityStatus` (`Unscored`, `Provisional`, `Pass`, `Fail`, `NotApplicable`) separately from runtime `QualificationStatus` (`quick`, `Provisional`, non-gold annotations, and `SelectedProviderOnly` non-CPU runs stay `Preliminary`; `Qualified` requires `full` + calibrated gold quality `Pass` + baseline + per-operator verification for accelerators; critical quality errors force `Disqualified`).
    - Committed JSONs contain zero local machine paths and missing metrics remain `null` (never `0`).
    - Static analyzer findings (for example `winml analyze`) stay separate from real-inference execution compatibility, and failures/OOMs/fallbacks are preserved.
 

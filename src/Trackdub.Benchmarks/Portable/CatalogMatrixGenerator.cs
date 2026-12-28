@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Trackdub.Benchmarks.Portable.Quality;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.ModelManifest;
 
@@ -247,7 +248,8 @@ public static class CatalogMatrixGenerator
                 double? speedup = ComputeApplesToApplesSpeedup(best, cpuWarmBaselines, cpuColdBaselines);
                 bool hasComparableCpuBaseline = IsCpuRun(best.HardwareRuntime) || speedup.HasValue;
 
-                (string qual, string? qualNote) = ClassifyQualification(best, hasComparableCpuBaseline, policy);
+                string qualityStatus = ResolveQualityStatus(best, policy);
+                (string qual, string? qualNote) = ClassifyQualification(best, hasComparableCpuBaseline, qualityStatus, policy);
 
                 var notesList = new List<string>();
                 if (!string.IsNullOrWhiteSpace(qualNote))
@@ -311,6 +313,10 @@ public static class CatalogMatrixGenerator
                         FixtureSha256 = best.FixtureIdentity.Sha256,
                         WorkloadSha256 = best.FixtureIdentity.WorkloadSha256,
                         QualificationStatus = qual,
+                        QualityStatus = qualityStatus,
+                        EvalSetSha256 = best.Quality.EvalSetSha256,
+                        RubricSha256 = best.Quality.RubricSha256,
+                        BaselineId = best.Quality.BaselineId,
                         Outcome = best.Outcome,
                         Mode = best.Mode,
                         WarmSampleCount = best.Performance.Summary.WarmSampleCount,
@@ -353,8 +359,8 @@ public static class CatalogMatrixGenerator
         sb.AppendLine($"Catalog: **{matrix.TotalCatalogModels}** models across **{matrix.TotalCatalogStages}** stages  ");
         sb.AppendLine($"Evidence joined: **{matrix.RawReportsLoaded}** raw report(s) ({matrix.SkippedMalformedFiles} skipped)");
         sb.AppendLine();
-        sb.AppendLine("| Stage | Model | Variant | Backend | OS | CPU | GPU | Driver | Req -> Actual EP | Status | Mode | Cold ms | Median ms | P95 ms | RTF | Speedup vs CPU | Peak RAM MB | WER | CER |");
-        sb.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
+        sb.AppendLine("| Stage | Model | Variant | Backend | OS | CPU | GPU | Driver | Req -> Actual EP | Status | Quality | Mode | Cold ms | Median ms | P95 ms | RTF | Speedup vs CPU | Peak RAM MB | WER | CER |");
+        sb.AppendLine("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");
 
         foreach (CatalogMatrixRow row in matrix.Rows)
         {
@@ -374,6 +380,7 @@ public static class CatalogMatrixGenerator
                 .Append(" | ").Append(EscapeMarkdownCell(row.GpuDriverVersion))
                 .Append(" | ").Append(ep)
                 .Append(" | ").Append(EscapeMarkdownCell(row.QualificationStatus))
+                .Append(" | ").Append(EscapeMarkdownCell(row.QualityStatus ?? "—"))
                 .Append(" | ").Append(EscapeMarkdownCell(row.Mode))
                 .Append(" | ").Append(FormatDouble(row.ColdMs, "F1"))
                 .Append(" | ").Append(FormatDouble(row.MedianMs, "F1"))
@@ -389,9 +396,37 @@ public static class CatalogMatrixGenerator
         return sb.ToString();
     }
 
+    private static string ResolveQualityStatus(PortableBenchmarkReport report, CatalogQualificationPolicy policy)
+    {
+        if (!string.IsNullOrWhiteSpace(report.Quality.QualityStatus))
+        {
+            return report.Quality.QualityStatus;
+        }
+        if (report.Quality.CriticalErrors is { Count: > 0 })
+        {
+            return QualityGateStatuses.Fail;
+        }
+        if (!string.IsNullOrWhiteSpace(report.Quality.AnnotationStatus) &&
+            !QualityAnnotationStatuses.IsGold(report.Quality.AnnotationStatus))
+        {
+            return QualityGateStatuses.Unscored;
+        }
+
+        bool isAsr = string.Equals(report.ModelIdentity.Stage, "asr", StringComparison.OrdinalIgnoreCase);
+        if (isAsr && report.Quality.WordErrorRate.HasValue)
+        {
+            return report.Quality.WordErrorRate.Value <= policy.AsrMaxWordErrorRate
+                ? QualityGateStatuses.Pass
+                : QualityGateStatuses.Fail;
+        }
+
+        return QualityGateStatuses.Unscored;
+    }
+
     private static (string Status, string? Note) ClassifyQualification(
         PortableBenchmarkReport report,
         bool hasComparableCpuBaseline,
+        string qualityStatus,
         CatalogQualificationPolicy policy)
     {
         if (report.Outcome != PortableBenchmarkOutcomes.Pass || report.HardwareRuntime.FallbackOccurred)
@@ -412,11 +447,22 @@ public static class CatalogMatrixGenerator
             return (CatalogQualificationStatuses.SmokeOnly, "SmokeOnly (not a performance recommendation)");
         }
 
+        if (report.Quality.CriticalErrors is { Count: > 0 })
+        {
+            return (CatalogQualificationStatuses.Disqualified,
+                $"Critical quality error: {string.Join("; ", report.Quality.CriticalErrors)}");
+        }
+
         bool isAsr = string.Equals(report.ModelIdentity.Stage, "asr", StringComparison.OrdinalIgnoreCase);
         if (isAsr && report.Quality.WordErrorRate.HasValue && report.Quality.WordErrorRate.Value > policy.AsrMaxWordErrorRate)
         {
             return (CatalogQualificationStatuses.Disqualified,
                 $"WER {report.Quality.WordErrorRate.Value:F4} exceeds qualification threshold {policy.AsrMaxWordErrorRate:F2}");
+        }
+
+        if (string.Equals(qualityStatus, QualityGateStatuses.Fail, StringComparison.OrdinalIgnoreCase))
+        {
+            return (CatalogQualificationStatuses.Disqualified, "Failed quality gate (QualityStatus=Fail)");
         }
 
         if (policy.RequireFullProfileForQualification &&
@@ -466,6 +512,19 @@ public static class CatalogMatrixGenerator
         if (!IsCpuRun(report.HardwareRuntime) && policy.RequireCpuBaselineForAccelerators && !hasComparableCpuBaseline)
         {
             return (CatalogQualificationStatuses.Preliminary, "Missing comparable same-host CPU baseline");
+        }
+
+        if (isAsr && !string.IsNullOrWhiteSpace(report.Quality.AnnotationStatus) &&
+            !QualityAnnotationStatuses.IsGold(report.Quality.AnnotationStatus))
+        {
+            return (CatalogQualificationStatuses.Preliminary,
+                $"Annotation status '{report.Quality.AnnotationStatus}' is not gold; gold quality reference required for Qualified status");
+        }
+
+        if (string.Equals(qualityStatus, QualityGateStatuses.Provisional, StringComparison.OrdinalIgnoreCase))
+        {
+            return (CatalogQualificationStatuses.Preliminary,
+                "Quality evidence is Provisional (pilot/uncalibrated rubric); calibrated gold Pass required for Qualified status");
         }
 
         if (isAsr && policy.RequireQualityForAsr && !report.Quality.WordErrorRate.HasValue)
