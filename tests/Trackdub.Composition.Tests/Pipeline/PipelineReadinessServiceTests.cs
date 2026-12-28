@@ -17,6 +17,32 @@ namespace Trackdub.Composition.Tests.Pipeline;
 
 public sealed class PipelineReadinessServiceTests
 {
+    [Fact]
+    public async Task RequiredProviderIncompatibleWithTts_PreservesPlannerFailure()
+    {
+        const string reason = "CoreMl is not allowed for kokoro in stage Tts.";
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = request => new StageRuntimePlan
+            {
+                Stage = request.Stage,
+                Status = StageRuntimePlanStatus.Blocked,
+                Fallback = new RuntimePlanFallback(RuntimePlanFallbackCode.ProviderUnavailable, reason),
+            },
+        };
+        var service = new PipelineReadinessService(planner, new NullCloudApiKeyProvider(), new FakeConsentService());
+        var selections = new RuntimeModelSelections(AsrModelOverride.Auto, false,
+            new Dictionary<string, ExecutionProviderKind> { [StageNames.Tts] = ExecutionProviderKind.CoreMl },
+            TtsModelAlias: "kokoro-onnx", RequirePreferredExecutionProviders: true);
+
+        var result = await service.EvaluateAsync([RuntimeStage.Tts], selections, state: null, targetLanguageCode: "es");
+
+        StageReadiness stage = Assert.Single(result.Stages);
+        Assert.Equal(ReadinessState.ProviderMissing, stage.Status);
+        Assert.Equal(reason, stage.Detail);
+        Assert.Null(stage.ResolveAction);
+    }
+
     [Theory]
     [InlineData("en", false)]
     [InlineData("uk", true)]
@@ -112,6 +138,33 @@ public sealed class PipelineReadinessServiceTests
         Assert.Equal(ReadinessState.Ready, report.Stages[0].Status);
         Assert.Equal("pt", capturedSourceLanguage);
         Assert.Equal("es", capturedTargetLanguage);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_plans_asr_with_the_same_base_language_the_run_transcribes_with()
+    {
+        // TranscriptRunOptions.ForDubbingStage strips the region before ASR, so readiness must not
+        // check a regional asset (en-GB) that the run will never use.
+        string? capturedSourceLanguage = null;
+        var planner = new FakeRuntimePlanner
+        {
+            PlanHandler = req =>
+            {
+                capturedSourceLanguage = req.SourceLanguage;
+                return new StageRuntimePlan { Stage = req.Stage, Status = StageRuntimePlanStatus.Ready };
+            }
+        };
+
+        var service = new PipelineReadinessService(planner, new NullCloudApiKeyProvider(), new FakeConsentService());
+        var selections = new RuntimeModelSelections(
+            AsrModelOverride.Auto,
+            IsDevBuild: false,
+            HardwareOverrides: new Dictionary<string, ExecutionProviderKind>());
+
+        await service.EvaluateAsync(
+            [RuntimeStage.Asr], selections, state: null, sourceLanguageCode: "en-GB", targetLanguageCode: "es");
+
+        Assert.Equal("en", capturedSourceLanguage);
     }
 
     [Fact]

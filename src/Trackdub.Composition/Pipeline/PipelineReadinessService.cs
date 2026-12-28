@@ -84,7 +84,8 @@ public sealed class PipelineReadinessService(
         bool RequirePreferredProvider,
         string? PreferredVariantAlias,
         string? PreferredModelTier,
-        RuntimeModelSelectionIntent SelectionIntent);
+        RuntimeModelSelectionIntent SelectionIntent,
+        string? CoreMlRuntime);
 
     private readonly ConcurrentDictionary<ReadinessCacheKey, StageReadiness> _cache = new();
 
@@ -203,7 +204,9 @@ public sealed class PipelineReadinessService(
         cancellationToken.ThrowIfCancellationRequested();
 
         string? modelAlias = GetModelAlias(stage, selections);
-        string? planningSourceLanguageCode = stage == RuntimeStage.Translation
+        // ASR runs receive the base language code (TranscriptRunOptions.ForDubbingStage strips the
+        // region), so readiness must plan with the same value or it would check an en_GB asset and run en_US.
+        string? planningSourceLanguageCode = stage is RuntimeStage.Translation or RuntimeStage.Asr
             ? TranscriptWorkflowUtilities.NormalizeTranscriptLanguageCode(sourceLanguageCode)
             : sourceLanguageCode;
         string? planningTargetLanguageCode = stage == RuntimeStage.Translation
@@ -253,7 +256,10 @@ public sealed class PipelineReadinessService(
             planningRequest.PreferredExecutionProvider,
             planningRequest.RequirePreferredExecutionProvider,
             planningRequest.PreferredModelVariantAlias,
-            preferredModelTier, selections.GetSelectionIntent(stage));
+            preferredModelTier, selections.GetSelectionIntent(stage),
+            OperatingSystem.IsMacOS()
+                ? SmokeVerdictPolicy.CoreMlRuntimeIdentity(ExecutionProviderKind.CoreMl, planningRequest.RequirePreferredExecutionProvider)
+                : null);
 
         if (IsCloudAlias(stage, modelAlias))
         {
@@ -273,7 +279,8 @@ public sealed class PipelineReadinessService(
             _cache[cacheKey] = readiness;
         }
 
-        if (stage == RuntimeStage.Tts && !string.IsNullOrWhiteSpace(targetLanguageCode) && modelRegistry is not null)
+        if (stage == RuntimeStage.Tts && !readiness.Status.IsBlocking()
+            && !string.IsNullOrWhiteSpace(targetLanguageCode) && modelRegistry is not null)
         {
             string target = TranscriptWorkflowUtilities.NormalizeTranslationTargetLanguageCode(targetLanguageCode);
             var model = modelRegistry.Entries.FirstOrDefault(entry =>
@@ -528,7 +535,9 @@ public sealed class PipelineReadinessService(
         {
             RuntimePlanFallbackCode.CommercialSafeExcluded =>
                 new StageReadiness(stageName, ReadinessState.CommercialBlocked,
-                    "Model is non-commercial only; switch to a commercial-safe model",
+                    plan.BackendId == RuntimeBackendIds.AppleNative && plan.Fallback.Detail is { } nativeDetail
+                        ? nativeDetail
+                        : "Model is non-commercial only; switch to a commercial-safe model",
                     plan.ModelId, plan.ModelAlias, null),
 
             RuntimePlanFallbackCode.ModelIntegrityMismatch =>
