@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Trackdub.Composition.Hardware;
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.OpenVino;
@@ -26,7 +27,8 @@ public sealed partial class PortableAsrBenchmarkRunner
         var planner = new OpenVinoRuntimePlanContributor(worker,
             options.ModelCacheDirectory ?? Environment.GetEnvironmentVariable("TRACKDUB_MODEL_CACHE") ??
             Path.Join(AppContext.BaseDirectory, "models"),
-            Environment.GetEnvironmentVariable("TRACKDUB_OPENVINO_DEVICE"));
+            Environment.GetEnvironmentVariable("TRACKDUB_OPENVINO_DEVICE"),
+            HardwareTelemetrySampler.ReadAvailableMemoryBytes);
         StageRuntimePlan? plan = null;
         StageRuntimeExecutionSummary? execution = null;
         IReadOnlyList<RecognizedTranscriptSegment> segments = [];
