@@ -32,7 +32,13 @@ def invoke(exe, *args, expected_error=None, timeout=600):
         raise SystemExit(f"worker timed out after {timeout} seconds{details}") from None
     if expected_error is None:
         require(result.returncode == 0, f"worker failed: {result.stderr.strip()}")
-        return json.loads(result.stdout)
+        try:
+            return json.loads(result.stdout)
+        except json.JSONDecodeError as error:
+            raise SystemExit(
+                f"worker returned invalid JSON ({error}); stdout={result.stdout[:1000]!r}; "
+                f"stderr={result.stderr[:1000]!r}"
+            ) from None
     require(result.returncode == 1, f"expected exit code 1, got {result.returncode}: {result.stderr.strip()}")
     require(result.stderr.strip() == expected_error,
             f"expected stderr {expected_error!r}, got {result.stderr.strip()!r}")

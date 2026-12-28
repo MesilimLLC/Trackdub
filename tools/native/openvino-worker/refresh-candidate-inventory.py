@@ -50,20 +50,24 @@ def refresh(inventory, state):
         merged = {file["path"]: file for file in model.get("verifiedFiles", []) if file["path"] in required}
         for key in keys:
             if key in verified:
+                existing = merged.get(key[2])
+                replacement = verified[key]
+                if model.get("artifactStatus") == "RoundTripVerified" and existing and (
+                    existing.get("sha256") != replacement["sha256"] or
+                    existing.get("bytes") != replacement["bytes"]
+                ):
+                    raise ValueError(f"Pinned file changed: {key}")
                 merged[key[2]] = verified[key]
         files = [merged[path] for path in required if path in merged]
         model["verifiedFiles"] = files
         if len(files) != len(required):
-            if model.get("artifactStatus") not in {"RoundTripVerified", "RoundTripOnly"}:
-                model["artifactStatus"] = "Pending"
+            model["artifactStatus"] = "Pending"
             continue
-        transfer_complete = all(key in verified for key in keys)
-        if model.get("artifactStatus") != "RoundTripVerified" or transfer_complete:
-            upstream_verified = all(
-                not needs_upstream_hash(file["path"], file["bytes"]) or file.get("upstreamSha256") == file["sha256"]
-                for file in files
-            )
-            model["artifactStatus"] = "RoundTripVerified" if upstream_verified else "RoundTripOnly"
+        upstream_verified = all(
+            not needs_upstream_hash(file["path"], file["bytes"]) or file.get("upstreamSha256") == file["sha256"]
+            for file in files
+        )
+        model["artifactStatus"] = "RoundTripVerified" if upstream_verified else "RoundTripOnly"
         model["shippingStatus"] = "CandidateOnly"
         if sum(x["bytes"] for x in files) != model["totalBytes"]:
             raise ValueError(f"File size total disagrees: {model['modelId']}")

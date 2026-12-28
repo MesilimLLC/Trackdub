@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
+#include <locale>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -71,6 +73,13 @@ inline std::string json_string(const std::string& value) {
         }
     }
     out << '"';
+    return out.str();
+}
+
+inline std::string json_number(double value) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
     return out.str();
 }
 

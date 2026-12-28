@@ -48,14 +48,28 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(out["models"][1]["artifactStatus"], "RoundTripVerified")
 
     def test_partial_transfer_does_not_downgrade(self):
+        verified_files = [{"path": "a.bin", "bytes": 1, "sha256": SHA_A, "upstreamSha256": SHA_A},
+                          {"path": "b.bin", "bytes": 2, "sha256": SHA_B, "upstreamSha256": SHA_B}]
+        inv = {"models": [model("x/one", "RoundTripVerified", verified_files)]}
+        out = refresh_mod.refresh(copy.deepcopy(inv), {"verified": [entry("x/one", "a.bin", b"a")]})
+        self.assertEqual(out["models"][0]["artifactStatus"], "RoundTripVerified")
+        self.assertEqual(len(out["models"][0]["verifiedFiles"]), 2)
+        self.assertEqual(out["models"][0]["verifiedFiles"][0]["sha256"], SHA_A)
+        self.assertEqual(out["models"][0]["verifiedFiles"][1]["sha256"], SHA_B)
+
+    def test_partial_transfer_cannot_change_verified_pin(self):
+        verified_files = [{"path": "a.bin", "bytes": 1, "sha256": SHA_A, "upstreamSha256": SHA_A},
+                          {"path": "b.bin", "bytes": 2, "sha256": SHA_B, "upstreamSha256": SHA_B}]
+        inv = {"models": [model("x/one", "RoundTripVerified", verified_files)]}
+        with self.assertRaisesRegex(ValueError, "Pinned file changed"):
+            refresh_mod.refresh(inv, {"verified": [entry("x/one", "a.bin", b"z")]})
+
+    def test_partial_refresh_downgrades_legacy_pin_without_upstream_hash(self):
         verified_files = [{"path": "a.bin", "bytes": 1, "sha256": SHA_A},
                           {"path": "b.bin", "bytes": 2, "sha256": SHA_B}]
         inv = {"models": [model("x/one", "RoundTripVerified", verified_files)]}
-        out = refresh_mod.refresh(copy.deepcopy(inv), {"verified": [entry("x/one", "a.bin", b"z")]})
-        self.assertEqual(out["models"][0]["artifactStatus"], "RoundTripVerified")
-        self.assertEqual(len(out["models"][0]["verifiedFiles"]), 2)
-        self.assertEqual(out["models"][0]["verifiedFiles"][0]["sha256"], hashlib.sha256(b"z").hexdigest())
-        self.assertEqual(out["models"][0]["verifiedFiles"][1]["sha256"], SHA_B)
+        out = refresh_mod.refresh(inv, {"verified": [entry("x/one", "a.bin", b"a")]})
+        self.assertEqual(out["models"][0]["artifactStatus"], "RoundTripOnly")
 
     def test_partial_transfer_preserves_round_trip_only_provenance(self):
         previous = model("x/one", "RoundTripOnly", [{"path": "a.bin", "bytes": 1, "sha256": SHA_A,
@@ -194,7 +208,7 @@ class AcquireTests(unittest.TestCase):
             self.assertEqual((destination / "nested" / "a.bin").read_bytes(), b"a")
             self.assertIn("Verified 1 files", output.getvalue())
 
-    def test_bad_download_is_removed(self):
+    def test_bad_download_preserves_previous_artifact(self):
         with tempfile.TemporaryDirectory() as d:
             inv = {"models": [{"modelId": "x/one", "revision": REV, "artifactStatus": "RoundTripVerified",
                                "requiredFiles": ["a.bin"],
@@ -204,6 +218,8 @@ class AcquireTests(unittest.TestCase):
             inv_path.write_text(json.dumps(inv))
             destination = Path(d) / "dest"
             destination.mkdir()
+            old_artifact = destination / "a.bin"
+            old_artifact.write_bytes(b"previous artifact")
 
             def download(**kwargs):
                 staged = Path(kwargs["local_dir"]) / kwargs["filename"]
@@ -218,7 +234,7 @@ class AcquireTests(unittest.TestCase):
                 with self.assertRaises(SystemExit) as ctx:
                     acquire.main()
             self.assertIn("verification failed; staged download discarded", str(ctx.exception))
-            self.assertFalse((destination / "a.bin").exists())
+            self.assertEqual(old_artifact.read_bytes(), b"previous artifact")
 
 class SmokeTests(unittest.TestCase):
     def test_transcript_reference_is_normalized_and_enforced(self):
@@ -238,6 +254,12 @@ class SmokeTests(unittest.TestCase):
         with unittest.mock.patch.object(smoke.subprocess, "run", side_effect=error):
             with self.assertRaisesRegex(SystemExit, "timed out after 12 seconds: model still loading"):
                 smoke.invoke("worker", "probe", timeout=12)
+
+    def test_invalid_worker_json_exits_cleanly_with_output_context(self):
+        result = unittest.mock.Mock(returncode=0, stdout="not json", stderr="worker diagnostic")
+        with unittest.mock.patch.object(smoke.subprocess, "run", return_value=result):
+            with self.assertRaisesRegex(SystemExit, "invalid JSON.*not json.*worker diagnostic"):
+                smoke.invoke("worker", "probe")
 
 if __name__ == "__main__":
     unittest.main()

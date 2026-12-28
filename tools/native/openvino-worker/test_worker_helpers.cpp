@@ -3,6 +3,7 @@
 #include <chrono>
 #include <iostream>
 #include <limits>
+#include <string>
 
 using namespace trackdub::openvino_worker;
 
@@ -146,6 +147,13 @@ static void test_json_utf8() {
           "Valid U+10FFFF sequence was not preserved");
 }
 
+static void test_json_number_precision() {
+    const double timestamp = 1234.567891234567;
+    const auto serialized = json_number(timestamp);
+    check(serialized.find("1234.567891234") == 0, "Long timestamps lost decimal precision");
+    check(std::stod(serialized) == timestamp, "Serialized timestamp did not round-trip");
+}
+
 static void test_qwen_helpers() {
     // Coverage normalization compares letters across scripts while dropping
     // whitespace, punctuation and symbols the aligner strips from word text.
@@ -207,6 +215,7 @@ int main() {
         test_wav_chunks();
         test_device_and_timestamp_helpers();
         test_json_utf8();
+        test_json_number_precision();
         test_qwen_helpers();
         std::cout << "OpenVINO worker helper tests passed\n";
         return 0;
