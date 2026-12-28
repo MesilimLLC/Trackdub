@@ -9,6 +9,7 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -17,6 +18,45 @@
 
 namespace trackdub::openvino_worker {
 
+// Length of the well-formed UTF-8 sequence starting at i, or 0 when the bytes
+// at i are not a valid sequence (truncated, overlong, surrogate, above
+// U+10FFFF, or an invalid lead such as 0xF8+).
+inline std::size_t utf8_sequence_length(const std::string& v, std::size_t i) {
+    const auto b = [&](std::size_t k) { return static_cast<unsigned char>(v[k]); };
+    const auto cont = [&](std::size_t k) { return k < v.size() && (b(k) & 0xc0) == 0x80; };
+    const unsigned c = b(i);
+    if (c >= 0xc2 && c <= 0xdf) return cont(i + 1) ? 2 : 0;
+    if (c >= 0xe0 && c <= 0xef) {
+        if (!cont(i + 1) || !cont(i + 2)) return 0;
+        const unsigned c1 = b(i + 1);
+        if (c == 0xe0 && c1 < 0xa0) return 0;
+        if (c == 0xed && c1 > 0x9f) return 0;
+        return 3;
+    }
+    if (c >= 0xf0 && c <= 0xf4) {
+        if (!cont(i + 1) || !cont(i + 2) || !cont(i + 3)) return 0;
+        const unsigned c1 = b(i + 1);
+        if (c == 0xf0 && c1 < 0x90) return 0;
+        if (c == 0xf4 && c1 > 0x8f) return 0;
+        return 4;
+    }
+    return 0;
+}
+
+// Throws unless the whole value is well-formed UTF-8. ASCII bytes are always
+// valid; multi-byte sequences are checked by utf8_sequence_length.
+inline void require_utf8(const std::string& value, const char* error) {
+    for (std::size_t i = 0; i < value.size();) {
+        const std::size_t width = static_cast<unsigned char>(value[i]) < 0x80
+            ? 1 : utf8_sequence_length(value, i);
+        if (width == 0) throw std::runtime_error(error);
+        i += width;
+    }
+}
+
+// Emits model-controlled text as JSON. Invalid UTF-8 (truncated, overlong,
+// surrogate, > U+10FFFF, or 0xF8+ leads) is replaced with U+FFFD so output is
+// always valid UTF-8.
 inline std::string json_string(const std::string& value) {
     std::ostringstream out;
     out << '"';
@@ -33,34 +73,13 @@ inline std::string json_string(const std::string& value) {
             out << static_cast<char>(c);
             ++i;
         } else {
-            std::size_t length = 0;
-            unsigned char second_min = 0x80;
-            unsigned char second_max = 0xbf;
-            if (c >= 0xc2 && c <= 0xdf) length = 2;
-            else if (c >= 0xe0 && c <= 0xef) {
-                length = 3;
-                if (c == 0xe0) second_min = 0xa0;
-                if (c == 0xed) second_max = 0x9f;
-            } else if (c >= 0xf0 && c <= 0xf4) {
-                length = 4;
-                if (c == 0xf0) second_min = 0x90;
-                if (c == 0xf4) second_max = 0x8f;
-            }
-            bool valid = length != 0 && i + length <= value.size();
-            if (valid) {
-                const auto second = static_cast<unsigned char>(value[i + 1]);
-                valid = second >= second_min && second <= second_max;
-                for (std::size_t j = 2; valid && j < length; ++j) {
-                    const auto continuation = static_cast<unsigned char>(value[i + j]);
-                    valid = continuation >= 0x80 && continuation <= 0xbf;
-                }
-            }
-            if (valid) {
-                out.write(value.data() + i, static_cast<std::streamsize>(length));
-                i += length;
-            } else {
+            const std::size_t length = utf8_sequence_length(value, i);
+            if (length == 0) {
                 out << "\xef\xbf\xbd";
                 ++i;
+            } else {
+                out.write(value.data() + i, static_cast<std::streamsize>(length));
+                i += length;
             }
         }
     }
@@ -73,6 +92,143 @@ inline std::string json_number(double value) {
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<double>::max_digits10) << value;
     return out.str();
+}
+
+// Device and language arguments are ASCII identifiers; reject anything else
+// instead of relying on fs::path narrow conversion (which can throw on Windows).
+inline std::string ascii_arg(const std::filesystem::path& path) {
+    std::string result;
+    for (const auto ch : path.native()) {
+        const auto code = static_cast<unsigned long>(ch);
+        if (code == 0 || code >= 0x80)
+            throw std::runtime_error("Device, language and thread-count arguments must be ASCII");
+        result.push_back(static_cast<char>(code));
+    }
+    return result;
+}
+
+// Validates the optional Qwen CPU thread count. arg_count is the total worker
+// argument count, base_count is the count without the optional thread argument
+// (9 for transcribe-qwen, 8 for align-qwen), device is the requested OpenVINO
+// device and raw is the optional thread argument (empty when absent).
+// Returns nullopt when no thread count was requested.
+inline std::optional<int> parse_qwen_cpu_threads(std::size_t arg_count, std::size_t base_count,
+                                                 const std::string& device, const std::string& raw) {
+    if (arg_count == base_count) return std::nullopt;
+    if (arg_count != base_count + 1) throw std::runtime_error("Unexpected extra Qwen arguments");
+    if (device != "CPU") throw std::runtime_error("Optional thread count is CPU-only");
+    if (raw.empty() || raw.size() > 3 ||
+        !std::all_of(raw.begin(), raw.end(), [](char c) { return c >= '0' && c <= '9'; }))
+        throw std::runtime_error("Invalid CPU thread count");
+    const int threads = std::stoi(raw);
+    if (threads < 1 || threads > 256) throw std::runtime_error("CPU threads must be 1-256");
+    return threads;
+}
+
+inline std::string alignment_language(const std::string& code) {
+    static const std::map<std::string, std::string> supported = {
+        {"zh", "Chinese"}, {"en", "English"}, {"yue", "Cantonese"},
+        {"fr", "French"}, {"de", "German"}, {"it", "Italian"},
+        {"ja", "Japanese"}, {"ko", "Korean"}, {"pt", "Portuguese"},
+        {"ru", "Russian"}, {"es", "Spanish"}
+    };
+    const auto it = supported.find(code);
+    if (it == supported.end())
+        throw std::runtime_error("Unsupported Qwen forced-alignment language; pass an explicit supported ISO code");
+    return it->second;
+}
+
+inline bool is_unicode_whitespace(std::uint32_t cp) {
+    return cp == 0x85 || cp == 0xA0 || cp == 0x1680 ||
+        (cp >= 0x2000 && cp <= 0x200A) || cp == 0x2028 || cp == 0x2029 ||
+        cp == 0x202F || cp == 0x205F || cp == 0x3000;
+}
+
+// Unicode punctuation and symbol ranges that the forced aligner drops from
+// per-word text (CJK and fullwidth punctuation, General Punctuation, currency
+// symbols, emoji and pictographs, and similar).
+inline bool is_unicode_punctuation_or_symbol(std::uint32_t cp) {
+    if (cp >= 0x80 && cp <= 0xA0) return true;  // C1 controls and no-break space
+    // Latin-1 punctuation and symbols; the letter-like AA, B5 and BA stay.
+    if (cp >= 0xA1 && cp <= 0xBF && cp != 0xAA && cp != 0xB5 && cp != 0xBA) return true;
+    if (cp == 0xD7 || cp == 0xF7) return true;
+    if (cp >= 0x2000 && cp <= 0x206F) return true;  // General Punctuation
+    if (cp >= 0x20A0 && cp <= 0x20CF) return true;  // Currency Symbols
+    // CJK Symbols and Punctuation. Dropped on both sides of the coverage
+    // comparison, so letter-like members (e.g. U+3005, U+3007) only reduce
+    // sensitivity slightly and can never cause a false rejection.
+    if (cp >= 0x3000 && cp <= 0x303F) return true;
+    if (cp == 0x309B || cp == 0x309C || cp == 0x30A0 || cp == 0x30FB) return true;
+    // Fullwidth forms punctuation; fullwidth letters and digits are kept.
+    if ((cp >= 0xFF01 && cp <= 0xFF0F) || (cp >= 0xFF1A && cp <= 0xFF20) ||
+        (cp >= 0xFF3B && cp <= 0xFF40) || (cp >= 0xFF5B && cp <= 0xFF65)) return true;
+    if (cp >= 0x2600 && cp <= 0x27BF) return true;  // Misc symbols and dingbats
+    if (cp >= 0x1F300 && cp <= 0x1FAFF) return true;  // Emoji and pictographs
+    return false;
+}
+
+// Normalizes text for the transcript coverage check: ASCII is case-folded and
+// stripped to letters and digits; non-ASCII letters are kept while Unicode
+// whitespace, punctuation and symbols are dropped, so CJK, Cyrillic and
+// accented text is compared on its letters.
+inline std::string coverage_normalize(const std::string& text) {
+    std::string result;
+    for (std::size_t i = 0; i < text.size();) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (c < 0x80) {
+            if (c >= 'A' && c <= 'Z') result.push_back(static_cast<char>(c + 32));
+            else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) result.push_back(static_cast<char>(c));
+            ++i;
+            continue;
+        }
+        const std::size_t length = utf8_sequence_length(text, i);
+        if (length == 0) { ++i; continue; }
+        std::uint32_t cp = c & (0xFFu >> (length + 1));
+        for (std::size_t j = 1; j < length; ++j)
+            cp = (cp << 6) | (static_cast<unsigned char>(text[i + j]) & 0x3F);
+        if (!is_unicode_whitespace(cp) && !is_unicode_punctuation_or_symbol(cp))
+            result.append(text, i, length);
+        i += length;
+    }
+    return result;
+}
+
+// Validates a transcript for the forced aligner: size bound, no embedded NUL,
+// well-formed UTF-8, non-blank text and at least one alignable character.
+// Both Qwen routes call this so they apply identical transcript rules, and
+// align-qwen calls it before constructing the aligner so unalignable input
+// fails fast.
+inline void require_aligner_transcript(const std::string& text, std::size_t max_bytes) {
+    if (text.empty() || text.size() > max_bytes)
+        throw std::runtime_error("Transcript must contain 1-" + std::to_string(max_bytes) + " bytes");
+    if (text.find('\0') != std::string::npos)
+        throw std::runtime_error("Invalid transcript: embedded NUL byte");
+    require_utf8(text, "Invalid UTF-8 in transcript");
+    if (text.find_first_not_of(" \t\r\n") == std::string::npos)
+        throw std::runtime_error("Invalid transcript: blank");
+    if (coverage_normalize(text).empty())
+        throw std::runtime_error("Transcript has no alignable content");
+}
+
+struct WordSpan {
+    double start;
+    double end;
+    bool adjusted;
+};
+
+// Validates and bounds one forced-aligned word span: non-finite, negatively
+// ordered, non-monotonic (beyond a 1 ms backwards tolerance) or blank-text
+// spans are invalid. An end past the audio duration is clamped to it and
+// flagged as adjusted; a span starting past the duration is invalid. Missing
+// timestamps are never invented.
+inline std::optional<WordSpan> word_span(double start, double end, double previous_end,
+                                         double duration, const std::string& text) {
+    if (!std::isfinite(start) || !std::isfinite(end) || start < 0 || end < start) return std::nullopt;
+    if (start + .001 < previous_end) return std::nullopt;
+    if (text.find_first_not_of(" \t\r\n") == std::string::npos) return std::nullopt;
+    const double bounded_end = std::min(end, duration);
+    if (bounded_end < start) return std::nullopt;
+    return WordSpan{start, bounded_end, bounded_end != end};
 }
 
 inline std::uint32_t read_le(const unsigned char* bytes, std::size_t count) {
@@ -90,7 +246,15 @@ inline std::string fourcc(const unsigned char* bytes) {
     return std::string(reinterpret_cast<const char*>(bytes), 4);
 }
 
-inline std::vector<float> read_pcm(const std::filesystem::path& path) {
+inline std::string pcm_data_error(std::uint32_t max_data_bytes) {
+    if (max_data_bytes == 115200000u) return "Invalid or oversized PCM data (max one hour)";
+    if (max_data_bytes % 32000u == 0)
+        return "Invalid or oversized PCM data (max " + std::to_string(max_data_bytes / 32000u) + " seconds)";
+    return "Invalid or oversized PCM data (max " + std::to_string(max_data_bytes) + " bytes)";
+}
+
+inline std::vector<float> read_pcm(const std::filesystem::path& path,
+                                   std::uint32_t max_data_bytes = 115200000u) {
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("Cannot open WAV");
     const auto size = std::filesystem::file_size(path);
@@ -130,8 +294,8 @@ inline std::vector<float> read_pcm(const std::filesystem::path& path) {
                 read_le(format + 12, 2) == 2 && read_le(format + 14, 2) == 16;
             if (!format_ok) throw std::runtime_error("Expected mono PCM16 at 16000 Hz");
         } else if (fourcc(chunk) == "data") {
-            if (!format_ok || !samples.empty() || count == 0 || count % 2 || count > 115200000u)
-                throw std::runtime_error("Invalid or oversized PCM data (max one hour)");
+            if (!format_ok || !samples.empty() || count == 0 || count % 2 || count > max_data_bytes)
+                throw std::runtime_error(pcm_data_error(max_data_bytes));
             std::vector<unsigned char> raw(count);
             read_exact(input, raw.data(), raw.size());
             samples.reserve(count / 2);

@@ -19,6 +19,9 @@ jobs:
           persist-credentials: false
       - name: Run SDK-free regression tests
         run: python3 tools/native/openvino-worker/test_tools.py
+      - name: Run scorer unit tests
+        working-directory: tools/native/openvino-worker
+        run: python3 -m unittest -v test_qwen_timing_score
 
   cpp-helpers:
     strategy:

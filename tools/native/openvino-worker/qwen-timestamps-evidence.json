@@ -1,0 +1,270 @@
+{
+  "schemaVersion": 1,
+  "scope": "Native C++ worker CPU feasibility only (one invocation per case); not Trackdub managed routing, accelerator qualification, or timestamp boundary accuracy.",
+  "alignerSource": "Qwen/Qwen3-ForcedAligner-0.6B",
+  "alignerRevision": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7",
+  "alignerProvenanceSha256": "f9790ff5595553a7117bbfb884beceed3d7d4743149cf7492b89529f53698e15",
+  "alignerProvenanceSha256Note": "SHA-256 of qwen-forced-aligner-fp16-provenance.json as committed (LF line endings per .gitattributes); verify with sha256sum on a fresh checkout.",
+  "mirror": {
+    "status": "PrivateAzureSha256ReadbackVerified",
+    "verifiedObjects": 24,
+    "uniqueObjects": 24,
+    "logicalBytes": 1865949207,
+    "uniqueBytes": 1865949207
+  },
+  "negativeChecks": [
+    "AUTO rejected",
+    "unsupported language ar rejected",
+    "invalid fixture rejected"
+  ],
+  "runs": [
+    {
+      "runtimeVersion": "2026.5.1-23908-ab249a03430-releases/2026/5.1",
+      "requestedDevice": "CPU",
+      "deviceName": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "executionVerificationLevel": "SelectedDeviceOnly",
+      "language": "en",
+      "timingSource": "qwen3-forced-aligner",
+      "initMs": null,
+      "asrMs": 60061.7,
+      "alignmentMs": 53419.2,
+      "asrRepository": "OpenVINO/Qwen3-ASR-0.6B-int8-ov",
+      "asrRevision": "680bef9238f7840b5fab2300d1168d8bc0832812",
+      "fixtureSha256": "95811cfb917dde41398bc0e89116b711f68a2b5b54bd72ee0ba74501cc2e3ed6",
+      "fixtureDurationSecondsApprox": 6.337,
+      "status": "SmokeOnly",
+      "wordCount": 16,
+      "firstStartSeconds": 0,
+      "lastEndSeconds": 5.92,
+      "allReturnedWordsBoundedMonotonic": true,
+      "normalizedTranscriptCoverage": true,
+      "wordErrorRate": 0,
+      "characterErrorRate": 0,
+      "timestampBoundaryMaeMs": null,
+      "rawResultSha256": "81d5ac45f190ed595ec4b4f9ee27268874e96e957f6ed3c57eb03a2fd8e69cd6",
+      "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+      "words": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 0.16,
+          "text": "The"
+        },
+        {
+          "startSeconds": 0.16,
+          "endSeconds": 0.56,
+          "text": "train"
+        },
+        {
+          "startSeconds": 0.56,
+          "endSeconds": 0.96,
+          "text": "leaves"
+        },
+        {
+          "startSeconds": 0.96,
+          "endSeconds": 1.12,
+          "text": "at"
+        },
+        {
+          "startSeconds": 1.12,
+          "endSeconds": 1.6,
+          "text": "noon"
+        },
+        {
+          "startSeconds": 2.08,
+          "endSeconds": 2.48,
+          "text": "Please"
+        },
+        {
+          "startSeconds": 2.48,
+          "endSeconds": 2.88,
+          "text": "bring"
+        },
+        {
+          "startSeconds": 2.88,
+          "endSeconds": 2.96,
+          "text": "the"
+        },
+        {
+          "startSeconds": 2.96,
+          "endSeconds": 3.28,
+          "text": "blue"
+        },
+        {
+          "startSeconds": 3.28,
+          "endSeconds": 3.76,
+          "text": "bag"
+        },
+        {
+          "startSeconds": 4.16,
+          "endSeconds": 4.32,
+          "text": "We"
+        },
+        {
+          "startSeconds": 4.32,
+          "endSeconds": 4.56,
+          "text": "will"
+        },
+        {
+          "startSeconds": 4.56,
+          "endSeconds": 4.8,
+          "text": "meet"
+        },
+        {
+          "startSeconds": 4.88,
+          "endSeconds": 5.12,
+          "text": "near"
+        },
+        {
+          "startSeconds": 5.12,
+          "endSeconds": 5.2,
+          "text": "the"
+        },
+        {
+          "startSeconds": 5.28,
+          "endSeconds": 5.92,
+          "text": "station"
+        }
+      ]
+    },
+    {
+      "runtimeVersion": "2026.5.1-23908-ab249a03430-releases/2026/5.1",
+      "requestedDevice": "CPU",
+      "deviceName": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "executionVerificationLevel": "SelectedDeviceOnly",
+      "language": "en",
+      "timingSource": "qwen3-forced-aligner",
+      "initMs": null,
+      "asrMs": 130288,
+      "alignmentMs": 72674.2,
+      "asrRepository": "OpenVINO/Qwen3-ASR-1.7B-int8-ov",
+      "asrRevision": "3a1f61c2e3e06ed67acf1b2ef611e5331ebea068",
+      "fixtureSha256": "95811cfb917dde41398bc0e89116b711f68a2b5b54bd72ee0ba74501cc2e3ed6",
+      "fixtureDurationSecondsApprox": 6.337,
+      "status": "SmokeOnly",
+      "wordCount": 16,
+      "firstStartSeconds": 0,
+      "lastEndSeconds": 5.92,
+      "allReturnedWordsBoundedMonotonic": true,
+      "normalizedTranscriptCoverage": true,
+      "wordErrorRate": 0,
+      "characterErrorRate": 0,
+      "timestampBoundaryMaeMs": null,
+      "rawResultSha256": "9c72e01725dba8c65ce8e27b46abdc7c8a2c1ed78ad96223ff92dbe105d224f8",
+      "text": "The train leaves at noon. Please bring the blue bag. We will meet near the station.",
+      "words": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 0.16,
+          "text": "The"
+        },
+        {
+          "startSeconds": 0.16,
+          "endSeconds": 0.56,
+          "text": "train"
+        },
+        {
+          "startSeconds": 0.56,
+          "endSeconds": 0.96,
+          "text": "leaves"
+        },
+        {
+          "startSeconds": 0.96,
+          "endSeconds": 1.12,
+          "text": "at"
+        },
+        {
+          "startSeconds": 1.12,
+          "endSeconds": 1.6,
+          "text": "noon"
+        },
+        {
+          "startSeconds": 2.08,
+          "endSeconds": 2.48,
+          "text": "Please"
+        },
+        {
+          "startSeconds": 2.48,
+          "endSeconds": 2.88,
+          "text": "bring"
+        },
+        {
+          "startSeconds": 2.88,
+          "endSeconds": 2.96,
+          "text": "the"
+        },
+        {
+          "startSeconds": 2.96,
+          "endSeconds": 3.28,
+          "text": "blue"
+        },
+        {
+          "startSeconds": 3.28,
+          "endSeconds": 3.76,
+          "text": "bag"
+        },
+        {
+          "startSeconds": 4.16,
+          "endSeconds": 4.32,
+          "text": "We"
+        },
+        {
+          "startSeconds": 4.32,
+          "endSeconds": 4.56,
+          "text": "will"
+        },
+        {
+          "startSeconds": 4.56,
+          "endSeconds": 4.8,
+          "text": "meet"
+        },
+        {
+          "startSeconds": 4.88,
+          "endSeconds": 5.12,
+          "text": "near"
+        },
+        {
+          "startSeconds": 5.12,
+          "endSeconds": 5.2,
+          "text": "the"
+        },
+        {
+          "startSeconds": 5.28,
+          "endSeconds": 5.92,
+          "text": "station"
+        }
+      ]
+    },
+    {
+      "runtimeVersion": "2026.5.1-23908-ab249a03430-releases/2026/5.1",
+      "requestedDevice": "CPU",
+      "deviceName": "AMD Ryzen 7 5700X3D 8-Core Processor           ",
+      "executionVerificationLevel": "SelectedDeviceOnly",
+      "language": "es",
+      "timingSource": "qwen3-forced-aligner",
+      "initMs": null,
+      "asrMs": 69195.2,
+      "alignmentMs": 88053.6,
+      "asrRepository": "OpenVINO/Qwen3-ASR-0.6B-int8-ov",
+      "asrRevision": "680bef9238f7840b5fab2300d1168d8bc0832812",
+      "fixtureSha256": "75b228817faed90a7fad943cf6805c99446ee591d6ebed2bf833c33eb1573080",
+      "fixtureDurationSecondsApprox": 24.49,
+      "status": "SmokeOnly",
+      "wordCount": 76,
+      "firstStartSeconds": 0.32,
+      "lastEndSeconds": 24,
+      "allReturnedWordsBoundedMonotonic": true,
+      "normalizedTranscriptCoverage": true,
+      "wordErrorRate": null,
+      "characterErrorRate": null,
+      "timestampBoundaryMaeMs": null,
+      "rawResultSha256": "7c3616587ceba1dc8a1661e3d4a4fa46929760ff1424e142d80170b92d930755"
+    }
+  ],
+  "limitations": [
+    "Spanish private fixture: no transcript or word strings included; WER/CER unknown",
+    "No independently annotated timestamp boundaries",
+    "No GPU/NPU, Windows package/managed route or full performance campaign",
+    "No public artifact distribution"
+  ],
+  "initMsNote": "initMs is null in every run: the recorded values came from an earlier worker build that included inference time and were not re-measured after initMs was corrected to exclude inference. Re-run qwen-timestamps-smoke.py with the current worker before using initMs for admission or timeout planning."
+}
