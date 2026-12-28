@@ -241,7 +241,6 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
         Assert.Equal("example/file-backed-lipsync", only.ModelId);
     }
 
-
     // Entries copied from scripts/build_maxine_lipsync_packages.py output (synthetic NGC input), so a snippet
     // pasted into the catalog is known to load.
     private const string ScriptSnippetPackages =
