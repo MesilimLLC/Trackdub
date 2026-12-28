@@ -72,6 +72,10 @@ public sealed class ComponentPackageService(
                 .ConfigureAwait(false);
             return new ComponentPackageInstallResult(true, path, null);
         }
+        catch (ComponentPackageAuthorizationException ex)
+        {
+            return new ComponentPackageInstallResult(false, null, DescribeAuthorizationFailure(ex));
+        }
         catch (Exception ex) when (ex is InvalidOperationException
             or HttpRequestException
             or IOException
@@ -278,6 +282,10 @@ public sealed class ComponentPackageService(
         return $"Installed packages ({string.Join(", ", installedIds.Order(StringComparer.OrdinalIgnoreCase))}) " +
             $"do not match the packages this machine needs ({string.Join(", ", requiredIds)}); reinstall.";
     }
+
+    /// <summary>User-facing text for a refused acquisition; carries the authorizer's stable code.</summary>
+    internal static string DescribeAuthorizationFailure(ComponentPackageAuthorizationException ex) =>
+        $"Component download not authorized ({ex.Code}): {ex.Message}";
 
     private static ComponentPackageSpec RequireSpec(BundledModelManifestEntry entry) =>
         entry.ComponentPackage

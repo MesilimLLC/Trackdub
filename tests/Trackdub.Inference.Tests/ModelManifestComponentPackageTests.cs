@@ -11,18 +11,18 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
     private const string AfxComponentEntry =
         """
         {
-          "model_id": "nvidia/maxine-afx-studio-voice-high-quality",
+          "model_id": "test/synthetic-vendor-audio-runtime",
           "task": "speech-enhancement",
           "engine_family": "nvidia-afx",
           "capabilities": [ "speech-enhancement" ],
-          "license": "NVIDIA-Open-Model-License",
+          "license": "custom",
           "commercial_allowed": true,
           "redistribution_allowed": true,
           "requires_attribution": true,
           "requires_user_consent": false,
           "voice_cloning": false,
           "commercial_use_verified": true,
-          "aliases": [ "nvidia-afx-studio-voice" ],
+          "aliases": [ "synthetic-audio-runtime" ],
           "hash_verification": { "mode": "none", "algorithm": "SHA-256" },
           "component_package": {
             "component_id": "nvidia-afx-runtime",
@@ -87,7 +87,7 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
         ModelManifest manifest = Assert.Single(LoadEntries(VariantArchivesEntry(BothPackages())).Models);
 
         ComponentPackageSpec spec = Assert.IsType<ComponentPackageSpec>(manifest.ComponentPackage);
-        Assert.Equal("maxine-arsdk-lipsync", spec.ComponentId);
+        Assert.Equal("synthetic-vendor-lipsync", spec.ComponentId);
         Assert.Equal(ComponentPackageSpec.VariantArchivesInstaller, spec.Installer);
         Assert.Equal(["bin/models"], spec.RequiredPaths);
         Assert.Equal(2, spec.Packages.Count);
@@ -101,7 +101,7 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
         Assert.Equal(1, libs.PartCount);
         Assert.Equal(ZeroSha256, libs.Sha256);
         Assert.Equal(0, libs.SizeBytes);
-        Assert.Equal("nvidia/maxine/nvarlipsync:1.2.1.0_lib_windows", libs.NgcRef);
+        Assert.Equal("vendor/catalog/lipsync:1.2.1.0_lib_windows", libs.NgcRef);
 
         ComponentPackageFile models = spec.Packages[1];
         Assert.Equal(ComponentPackageFile.ModelsRole, models.Role);
@@ -132,7 +132,7 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
 
     [Theory]
     [InlineData("\"installer\": \"variant-archives\"", "\"installer\": \"zip\"", "installer")]
-    [InlineData("\"component_id\": \"maxine-arsdk-lipsync\"", "\"component_id\": \"\"", "component_id")]
+    [InlineData("\"component_id\": \"synthetic-vendor-lipsync\"", "\"component_id\": \"\"", "component_id")]
     [InlineData("\"role\": \"models\"", "\"role\": \"weights\"", "role")]
     [InlineData("\"os\": \"windows\"", "\"os\": \"macos\"", "os")]
     [InlineData("\"arch\": \"x64\"", "\"arch\": \"x86\"", "arch")]
@@ -141,7 +141,7 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
     [InlineData("\"part_count\": 3", "\"part_count\": 0", "part_count")]
     [InlineData("\"size_bytes\": 0", "\"size_bytes\": -1", "size_bytes")]
     [InlineData("\"sha256\": \"" + ZeroSha256 + "\"", "\"sha256\": \"abc\"", "sha256")]
-    [InlineData("\"download_url\": \"https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-windows-sm86.zip\"", "\"download_url\": \"http://downloads.trackdub.com/x.zip\"", "download_url")]
+    [InlineData("\"download_url\": \"https://packages.test/vendor-lipsync/1.2.1.0/models-windows-sm86.zip\"", "\"download_url\": \"http://packages.test/x.zip\"", "download_url")]
     [InlineData("\"required_paths\": [ \"bin/models\" ]", "\"required_paths\": [ \"../escape\" ]", "required_paths")]
     public void LoadCatalog_RejectsInvalidComponentPackageShapes(string original, string replacement, string expectedField)
     {
@@ -193,7 +193,7 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
     {
         BundledModelManifestRegistry registry = LoadRegistry(AfxComponentEntry, VariantArchivesEntry(BothPackages()));
 
-        BundledModelManifestEntry afx = Assert.Single(registry.Entries, entry => entry.ModelId == "nvidia/maxine-afx-studio-voice-high-quality");
+        BundledModelManifestEntry afx = Assert.Single(registry.Entries, entry => entry.ModelId == "test/synthetic-vendor-audio-runtime");
         Assert.True(afx.IsComponentPackage);
         Assert.Equal("nvidia-afx-runtime", afx.ComponentPackage!.ComponentId);
         Assert.Contains(".component-package", afx.RootDirectory, StringComparison.Ordinal);
@@ -201,7 +201,7 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
         Assert.False(Directory.Exists(afx.RootDirectory));
         Assert.False(File.Exists(afx.DefaultBenchmarkEntryPath));
 
-        BundledModelManifestEntry lipSync = Assert.Single(registry.Entries, entry => entry.ModelId == "nvidia/maxine-arsdk-lipsync");
+        BundledModelManifestEntry lipSync = Assert.Single(registry.Entries, entry => entry.ModelId == "test/synthetic-vendor-lipsync");
         Assert.True(lipSync.IsComponentPackage);
         Assert.Equal(2, lipSync.ComponentPackage!.Packages.Count);
         Assert.NotEqual(afx.RootDirectory, lipSync.RootDirectory);
@@ -215,13 +215,13 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
         var requirements = new StageRuntimeRequirements(
             RuntimeStage.LipSynthesis,
             ModelTask.LipSynthesis,
-            PreferredModelAliases: ["nvidia-maxine-lipsync"],
+            PreferredModelAliases: ["synthetic-lipsync"],
             AllowedProvidersThisMilestone: [ExecutionProviderKind.Cpu],
             PreferredGpuVariants: [],
             PreferredCpuVariants: []);
 
         RankedManifestEntry[] ranked = strategy.RankEntries(
-            new StageRuntimePlanningRequest(RuntimeStage.LipSynthesis, PreferredModelAlias: "nvidia-maxine-lipsync"),
+            new StageRuntimePlanningRequest(RuntimeStage.LipSynthesis, PreferredModelAlias: "synthetic-lipsync"),
             requirements);
 
         RankedManifestEntry only = Assert.Single(ranked);
@@ -241,22 +241,22 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
         Assert.Equal("example/file-backed-lipsync", only.ModelId);
     }
 
-    // Entries copied from scripts/build_maxine_lipsync_packages.py output (synthetic NGC input), so a snippet
-    // pasted into the catalog is known to load.
-    private const string ScriptSnippetPackages =
+    // Published-shape entries (real-looking hashes, multi-part) as a packaging tool emits them, so a
+    // generated snippet pasted into a catalog or fragment is known to load.
+    private const string PublishedPackages =
         """
         {
           "package_id": "libs-linux-x64",
           "role": "libs",
           "os": "linux",
           "arch": "x64",
-          "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/libs-linux-x64.zip",
+          "download_url": "https://packages.test/vendor-lipsync/1.2.1.0/libs-linux-x64.zip",
           "sha256": "8f151b4884a8b91bbde8fabeb45641c9034281d9e45cc4a9ef7f75030d3804f3",
           "size_bytes": 12135,
           "part_count": 3,
           "runtime_version": "1.2.1.0",
-          "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
-          "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_lib_linux"
+          "license_url": "https://license.test/model-terms",
+          "ngc_ref": "vendor/catalog/lipsync:1.2.1.0_lib_linux"
         },
         {
           "package_id": "models-linux-x64-sm86",
@@ -264,13 +264,13 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
           "os": "linux",
           "arch": "x64",
           "sm": 86,
-          "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-linux-x64-sm86.zip",
+          "download_url": "https://packages.test/vendor-lipsync/1.2.1.0/models-linux-x64-sm86.zip",
           "sha256": "d155f076be633b52cf1e490963b86962dcb5ee51242c87eec6fcd344c49d6acd",
           "size_bytes": 12153,
           "part_count": 3,
           "runtime_version": "1.2.1.0",
-          "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
-          "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_linux_sm86"
+          "license_url": "https://license.test/model-terms",
+          "ngc_ref": "vendor/catalog/lipsync:1.2.1.0_models_linux_sm86"
         }
         """;
 
@@ -303,9 +303,9 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
     }
 
     [Fact]
-    public void LoadCatalog_AcceptsPackagingScriptSnippetEntries()
+    public void LoadCatalog_AcceptsPublishedPackageEntries()
     {
-        ModelManifest manifest = Assert.Single(LoadEntries(VariantArchivesEntry(ScriptSnippetPackages)).Models);
+        ModelManifest manifest = Assert.Single(LoadEntries(VariantArchivesEntry(PublishedPackages)).Models);
 
         ComponentPackageSpec spec = Assert.IsType<ComponentPackageSpec>(manifest.ComponentPackage);
         Assert.Collection(
@@ -326,6 +326,57 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
             });
     }
 
+    [Fact]
+    public void LoadCatalog_DistributionDefaultsToDisabledAndParsesEnabled()
+    {
+        string packages = BothPackages().Replace(
+            "\"package_id\": \"lib-windows-x64\",",
+            "\"package_id\": \"lib-windows-x64\", \"distribution\": \"enabled\",",
+            StringComparison.Ordinal);
+        ModelManifest manifest = Assert.Single(LoadEntries(VariantArchivesEntry(packages)).Models);
+        ComponentPackageFile libs = manifest.ComponentPackage!.Packages[0];
+        ComponentPackageFile models = manifest.ComponentPackage.Packages[1];
+        Assert.Equal(ComponentPackageFile.DistributionEnabled, libs.Distribution);
+        Assert.True(libs.IsDistributionEnabled);
+        Assert.Equal(ComponentPackageFile.DistributionDisabled, models.Distribution);
+        Assert.False(models.IsDistributionEnabled);
+    }
+
+    [Fact]
+    public void LoadCatalog_RejectsUnknownDistribution()
+    {
+        string packages = BothPackages().Replace(
+            "\"package_id\": \"lib-windows-x64\",",
+            "\"package_id\": \"lib-windows-x64\", \"distribution\": \"public\",",
+            StringComparison.Ordinal);
+        var exception = Assert.Throws<ModelManifestValidationException>(() => LoadEntries(VariantArchivesEntry(packages)));
+        Assert.Contains("distribution", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fragment_WithOnlyComponentPackageEntries_MergesIntoTheBaseCatalogAndResolvesByAlias()
+    {
+        // A host (for example the desktop app) adds vendor component packages as a manifest fragment;
+        // the entries need no root_path or benchmark_entry and must not disturb the base entries.
+        string basePath = WriteManifest([FileBackedLipSynthesisEntry]);
+        string fragments = Path.Join(tempDirectory, "fragments");
+        Directory.CreateDirectory(fragments);
+        File.WriteAllText(
+            Path.Join(fragments, "vendor.manifest.json"),
+            $$"""{ "models": [ {{AfxComponentEntry}}, {{VariantArchivesEntry(BothPackages())}} ] }""");
+
+        BundledModelManifestRegistry registry = BundledModelManifestRegistry.LoadWithFragments(basePath, fragments);
+
+        Assert.Equal(3, registry.Entries.Count);
+        Assert.True(registry.TryResolve("synthetic-lipsync", out BundledModelManifestResolution? lipSync));
+        Assert.True(lipSync!.Entry.IsComponentPackage);
+        Assert.Equal("synthetic-vendor-lipsync", lipSync.Entry.ComponentPackage!.ComponentId);
+        Assert.True(registry.TryResolve("synthetic-audio-runtime", out BundledModelManifestResolution? runtime));
+        Assert.Equal(ComponentPackageSpec.NvidiaAfxRuntimeInstaller, runtime!.Entry.ComponentPackage!.Installer);
+        Assert.True(registry.TryResolve("file-backed-lipsync", out BundledModelManifestResolution? fileBacked));
+        Assert.False(fileBacked!.Entry.IsComponentPackage);
+    }
+
     private const string LibsPackage =
         """
         {
@@ -333,12 +384,12 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
           "role": "libs",
           "os": "windows",
           "arch": "x64",
-          "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/lib-windows-x64.zip",
+          "download_url": "https://packages.test/vendor-lipsync/1.2.1.0/lib-windows-x64.zip",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "size_bytes": 0,
           "runtime_version": "1.2.1.0",
-          "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-software-license-agreement/",
-          "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_lib_windows"
+          "license_url": "https://license.test/software-terms",
+          "ngc_ref": "vendor/catalog/lipsync:1.2.1.0_lib_windows"
         }
         """;
 
@@ -350,13 +401,13 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
           "os": "windows",
           "arch": "x64",
           "sm": 86,
-          "download_url": "https://downloads.trackdub.com/maxine-lipsync/1.2.1.0/models-windows-sm86.zip",
+          "download_url": "https://packages.test/vendor-lipsync/1.2.1.0/models-windows-sm86.zip",
           "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
           "size_bytes": 0,
           "part_count": 3,
           "runtime_version": "1.2.1.0",
-          "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
-          "ngc_ref": "nvidia/maxine/nvarlipsync:1.2.1.0_models_windows_sm86"
+          "license_url": "https://license.test/model-terms",
+          "ngc_ref": "vendor/catalog/lipsync:1.2.1.0_models_windows_sm86"
         }
         """;
 
@@ -365,9 +416,9 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
     private static string VariantArchivesEntry(string packages) =>
         $$"""
         {
-          "model_id": "nvidia/maxine-arsdk-lipsync",
+          "model_id": "test/synthetic-vendor-lipsync",
           "task": "lip-synthesis",
-          "engine_family": "nvidia-maxine-lipsync",
+          "engine_family": "synthetic-vendor-lipsync",
           "capabilities": [ "lip-synthesis" ],
           "license": "custom",
           "commercial_allowed": true,
@@ -376,10 +427,10 @@ public sealed class ModelManifestComponentPackageTests : IDisposable
           "requires_user_consent": false,
           "voice_cloning": false,
           "commercial_use_verified": true,
-          "aliases": [ "nvidia-maxine-lipsync" ],
+          "aliases": [ "synthetic-lipsync" ],
           "hash_verification": { "mode": "none", "algorithm": "SHA-256" },
           "component_package": {
-            "component_id": "maxine-arsdk-lipsync",
+            "component_id": "synthetic-vendor-lipsync",
             "installer": "variant-archives",
             "license_setting": "MaxineLipSyncLicenseAccepted",
             "required_paths": [ "bin/models" ],

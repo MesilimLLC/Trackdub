@@ -34,13 +34,17 @@ internal sealed class ComponentPackageHarness : IDisposable
     private readonly HttpClient httpClient;
     private readonly HostPlatform host;
     private readonly List<ModelDownloadOrchestrator> extraOrchestrators = [];
+    private readonly IComponentPackageAuthorizer? authorizer;
 
     private ComponentPackageHarness(
         string root,
         bool publishedPins,
         HostPlatform host,
         int[] sms,
-        bool afxPublished)
+        bool afxPublished,
+        string distribution,
+        IComponentPackageAuthorizer? authorizer,
+        bool afxManifestPresent)
     {
         Root = root;
         this.host = host;
@@ -62,16 +66,20 @@ internal sealed class ComponentPackageHarness : IDisposable
         Http.Map["https://downloads.test/afx.zip"] = AfxZip;
 
         AfxManifestPath = Path.Join(root, "afx.manifest.json");
-        File.WriteAllText(AfxManifestPath, AfxManifestJson(afxPublished, AfxZip));
+        if (afxManifestPresent)
+        {
+            File.WriteAllText(AfxManifestPath, AfxManifestJson(afxPublished, AfxZip));
+        }
 
         ManifestPath = Path.Join(root, "manifest", "bundled.json");
         Directory.CreateDirectory(Path.GetDirectoryName(ManifestPath)!);
-        File.WriteAllText(ManifestPath, ManifestJson(publishedPins, LibsZip, ModelsZip));
+        File.WriteAllText(ManifestPath, ManifestJson(publishedPins, LibsZip, ModelsZip, distribution));
         Registry = BundledModelManifestRegistry.Load(ManifestPath);
 
-        var downloader = new ComponentPackageDownloader(Store, httpClient, new NoopLogger());
+        this.authorizer = authorizer;
+        var downloader = new ComponentPackageDownloader(Store, httpClient, new NoopLogger(), authorizer);
         var afxInstaller = new NvidiaAfxRuntimeInstaller(
-            new NvidiaAfxRuntimeDownloader(Store, httpClient, new NoopLogger()),
+            new NvidiaAfxRuntimeDownloader(Store, httpClient, new NoopLogger(), authorizer: authorizer),
             Settings,
             new FixedArchitecture(),
             AfxManifestPath,
@@ -118,13 +126,19 @@ internal sealed class ComponentPackageHarness : IDisposable
         bool publishedPins = true,
         HostPlatform? host = null,
         int[]? sms = null,
-        bool afxPublished = true) =>
+        bool afxPublished = true,
+        string distribution = "enabled",
+        IComponentPackageAuthorizer? authorizer = null,
+        bool afxManifestPresent = true) =>
         new(
             Path.Join(Path.GetTempPath(), $"trackdub-cpo-{Guid.NewGuid():N}"),
             publishedPins,
             host ?? new HostPlatform("linux", "x64"),
             sms ?? [86],
-            afxPublished);
+            afxPublished,
+            distribution,
+            authorizer,
+            afxManifestPresent);
 
     /// <summary>
     /// A service and orchestrator over the same component store and settings, on a machine whose
@@ -133,14 +147,14 @@ internal sealed class ComponentPackageHarness : IDisposable
     public (ComponentPackageService Service, ModelDownloadOrchestrator Orchestrator) WithGpu(params int[] sms)
     {
         var afxInstaller = new NvidiaAfxRuntimeInstaller(
-            new NvidiaAfxRuntimeDownloader(Store, httpClient, new NoopLogger()),
+            new NvidiaAfxRuntimeDownloader(Store, httpClient, new NoopLogger(), authorizer: authorizer),
             Settings,
             new FixedArchitecture(),
             AfxManifestPath,
             isStubbed: static () => false);
         var service = new ComponentPackageService(
             Store,
-            new ComponentPackageDownloader(Store, httpClient, new NoopLogger()),
+            new ComponentPackageDownloader(Store, httpClient, new NoopLogger(), authorizer),
             () => afxInstaller,
             () => new FixedArchitecture(),
             new FixedProbe(sms),
@@ -177,7 +191,7 @@ internal sealed class ComponentPackageHarness : IDisposable
 
     private static string Hex(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
 
-    private static string Package(string id, string role, string arch, int? sm, string sha, long size) =>
+    private static string Package(string id, string role, string arch, int? sm, string sha, long size, string distribution) =>
         $$"""
         {
           "package_id": "{{id}}", "role": "{{role}}", "os": "linux", "arch": "{{arch}}",
@@ -185,11 +199,12 @@ internal sealed class ComponentPackageHarness : IDisposable
           "download_url": "https://downloads.test/{{id}}.zip",
           "sha256": "{{sha}}", "size_bytes": {{size}}, "part_count": 1,
           "runtime_version": "1.2.1.0",
-          "license_url": "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/"
+          "license_url": "https://license.test/vendor-terms",
+          "distribution": "{{distribution}}"
         }
         """;
 
-    private static string ManifestJson(bool published, byte[] libs, byte[] models)
+    private static string ManifestJson(bool published, byte[] libs, byte[] models, string distribution)
     {
         string libsSha = published ? Hex(libs) : Zero;
         string modelsSha = published ? Hex(models) : Zero;
@@ -197,9 +212,9 @@ internal sealed class ComponentPackageHarness : IDisposable
         long modelsSize = published ? models.Length : 0;
         string packages = string.Join(
             ",\n",
-            Package("libs-linux-x64", "libs", "x64", null, libsSha, libsSize),
-            Package("models-linux-x64-sm86", "models", "x64", 86, modelsSha, modelsSize),
-            Package("models-linux-x64-sm75", "models", "x64", 75, modelsSha, modelsSize));
+            Package("libs-linux-x64", "libs", "x64", null, libsSha, libsSize, distribution),
+            Package("models-linux-x64-sm86", "models", "x64", 86, modelsSha, modelsSize, distribution),
+            Package("models-linux-x64-sm75", "models", "x64", 75, modelsSha, modelsSize, distribution));
         return $$"""
         {
           "models": [
@@ -208,7 +223,7 @@ internal sealed class ComponentPackageHarness : IDisposable
               "task": "speech-enhancement",
               "engine_family": "nvidia-afx",
               "capabilities": [ "speech-enhancement" ],
-              "license": "NVIDIA-Open-Model-License",
+              "license": "custom",
               "commercial_allowed": true,
               "redistribution_allowed": true,
               "requires_attribution": true,
@@ -262,7 +277,8 @@ internal sealed class ComponentPackageHarness : IDisposable
               "sizeBytes": {{(published ? archive.Length : 0)}},
               "runtimeVersion": "1.0.0",
               "licenseUrl": "https://example.com/license",
-              "modelRelativePaths": [ "{{AfxModelRelativePath}}" ]
+              "modelRelativePaths": [ "{{AfxModelRelativePath}}" ],
+              "distribution": "enabled"
             }
           ]
         }

@@ -71,31 +71,21 @@ per turn with `LipSyncApp`.
 
 ### Catalog install
 
-The catalog entry is `nvidia/maxine-arsdk-lipsync` (aliases `nvidia-maxine-lipsync`, `maxine-lipsync`). Run `trackdub models download nvidia-maxine-lipsync --accept-license`; this sets `MaxineLipSyncLicenseAccepted` and installs the matching libs package plus the matching models package for the host OS, CPU architecture and detected GPU compute capability (`nvidia-smi`, or `TRACKDUB_NVIDIA_SM=<sm>` to override) into one folder. After install it runs offline. The entry is excluded from `models download --all-missing`, and the NIM container is not used.
+The desktop app (Trackdub-gated) adds the catalog entry `nvidia/maxine-arsdk-lipsync` (aliases `nvidia-maxine-lipsync`, `maxine-lipsync`) as a manifest fragment; core's bundled catalog carries no NVIDIA package URLs, hashes or NGC references. With that entry, `trackdub models download nvidia-maxine-lipsync --accept-license` sets `MaxineLipSyncLicenseAccepted` and installs the matching libs package plus the matching models package for the host OS, CPU architecture and detected GPU compute capability (`nvidia-smi`, or `TRACKDUB_NVIDIA_SM=<sm>` to override) into the component store folder `maxine-arsdk-lipsync`. After install it runs offline. The entry is excluded from `models download --all-missing`, and the NIM container is not used.
 
-Packages (NGC `nvidia/maxine/nvarlipsync` 1.2.1.0):
+Packages (NGC `nvarlipsync` 1.2.1.0 with the AR SDK core and the face box and landmark detection features):
 
 | OS / arch | Libs | Model SMs |
 | --- | --- | --- |
-| Windows x64 | `lib_windows` | 75, 86, 89, 100 |
+| Windows x64 | `lib_windows` | 75, 86, 89, 100 (100 also serves 120) |
 | Windows ARM64 | `lib_woa` | 121 |
 | Linux x64 | `lib_linux` | 75, 80, 86, 89, 90, 100, 120 |
 
-Matching is exact. A GPU whose SM has no package (for example Windows RTX 50, sm120) is refused with a "no package for this GPU" reason; there is no fallback to an older SM. NVIDIA's own installer maps Windows sm120 to the sm100 models, but the catalog does not assume that. Use a manual install and the settings above for that case.
+A models package serves its own SM and any SM listed in its `compatible_sms` (NVIDIA's installer uses the Windows sm100 models for sm120, RTX 50). A GPU whose SM no package serves is refused with a "no package for this GPU" reason; there is no other fallback.
 
-Not yet published: the catalog ships placeholder URLs, SHA-256 and sizes, so the install is refused as "package not yet published" until the maintainer fills them in. The `bin/models` required path is unconfirmed against the real NGC archives.
+Distribution is disabled: every package carries `"distribution": "disabled"` until the per-artifact license records it contains are confirmed (see [legal](../legal/legal.md#nvidia-maxine-audio-effects-afx-studio-voice-and-ar-sdk-lipsync)); the install gate refuses it with "distribution disabled: redistribution rights not confirmed". Part URLs come from the host's `IComponentPackageAuthorizer` (the desktop app asks the Trackdub activation service for short-lived signed URLs); size and SHA-256 always come from the catalog. Downloads resume across runs and renew expired URLs.
 
-The host executable stays user-supplied through `MaxineLipSyncHostPath`, unless the maintainer bundles it at the libs package root with `--host-exe`.
-
-Maintainer packaging (needs the NGC downloads, stdlib Python only):
-
-```bash
-python scripts/build_maxine_lipsync_packages.py --ngc-dir <dir with NGC downloads> \
-  --output <out dir> [--version 1.2.1.0] [--base-url <url>] \
-  [--part-size 268435456] [--host-exe <host binary>]
-```
-
-Upload the `<id>.zip.partNNN` files to the base URL and paste `packages.snippet.json` over the `packages` array of the catalog entry.
+The host executable stays user-supplied through `MaxineLipSyncHostPath`. Packaging the NGC downloads into these archives is a Trackdub-gated maintainer task.
 
 Known limits:
 

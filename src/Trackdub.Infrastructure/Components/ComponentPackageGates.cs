@@ -5,10 +5,12 @@ namespace Trackdub.Infrastructure.Components;
 public static class ComponentPackageGates
 {
     public const string NotPublishedReason = "package not yet published (SHA-256/size are placeholders)";
+    public const string DistributionDisabledReason = "distribution disabled: redistribution rights not confirmed";
     public static bool IsDownloadable(ComponentPackageFile package)
     {
         ArgumentNullException.ThrowIfNull(package);
-        return !NvidiaAfxRuntimePackageGates.IsPlaceholderDownloadUrl(package.DownloadUrl)
+        return package.IsDistributionEnabled
+            && !NvidiaAfxRuntimePackageGates.IsPlaceholderDownloadUrl(package.DownloadUrl)
             && !NvidiaAfxRuntimePackageGates.IsPlaceholderSha256(package.Sha256)
             && package.SizeBytes > 0
             && package.PartCount is >= 1 and <= 1000
@@ -18,6 +20,10 @@ public static class ComponentPackageGates
     public static string DescribeBlocker(ComponentPackageFile package)
     {
         ArgumentNullException.ThrowIfNull(package);
+        if (!package.IsDistributionEnabled)
+        {
+            return $"package '{package.PackageId}' {DistributionDisabledReason}";
+        }
         if (NvidiaAfxRuntimePackageGates.IsPlaceholderSha256(package.Sha256) || package.SizeBytes <= 0)
         {
             return NotPublishedReason;

@@ -68,7 +68,7 @@ internal static class ModelsCommand
               trackdub models download microsoft/Phi-4-mini-instruct-onnx --variant gpu-int4
               trackdub models download ResembleAI/chatterbox-turbo-ONNX --variant fp16
               trackdub models download --all-missing
-              trackdub models download nvidia-maxine-lipsync --accept-license
+              trackdub models download <component-package-alias> --accept-license
             """)
         {
             modelIdArgument,

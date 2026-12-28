@@ -106,7 +106,8 @@ public sealed class NvidiaAfxRuntimeDownloaderTests
             RuntimeVersion: "3.0.0",
             LicenseUrl: "https://example.com/license",
             ModelRelativePaths: [],
-            PartCount: partCount);
+            PartCount: partCount,
+            Distribution: "enabled");
 
     private static void DeleteTempRoot(string tempRoot)
     {

@@ -30,10 +30,24 @@ public sealed record ComponentPackageFile(
     string RuntimeVersion,
     string LicenseUrl,
     string? NgcRef = null,
-    IReadOnlyList<int>? CompatibleSms = null)
+    IReadOnlyList<int>? CompatibleSms = null,
+    string Distribution = ComponentPackageFile.DistributionDisabled)
 {
     public const string LibsRole = "libs";
     public const string ModelsRole = "models";
+
+    /// <summary>The package may be acquired: its redistribution rights are confirmed.</summary>
+    public const string DistributionEnabled = "enabled";
+
+    /// <summary>
+    /// The package must not be acquired, for example because its redistribution rights are not
+    /// confirmed. This is the default when a catalog entry does not say.
+    /// </summary>
+    public const string DistributionDisabled = "disabled";
+
+    /// <summary>True only when the catalog explicitly enables distribution of this package.</summary>
+    public bool IsDistributionEnabled =>
+        string.Equals(Distribution, DistributionEnabled, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// True when this models package serves a GPU with compute capability <paramref name="sm"/>:

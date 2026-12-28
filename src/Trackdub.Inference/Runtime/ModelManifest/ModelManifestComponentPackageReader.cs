@@ -21,6 +21,7 @@ internal static class ModelManifestComponentPackageReader
     private static readonly string[] Roles = [ComponentPackageFile.LibsRole, ComponentPackageFile.ModelsRole];
     private static readonly string[] OperatingSystems = ["windows", "linux"];
     private static readonly string[] Architectures = ["x64", "arm64"];
+    private static readonly string[] Distributions = [ComponentPackageFile.DistributionEnabled, ComponentPackageFile.DistributionDisabled];
 
     public static ComponentPackageSpec? Read(JsonElement element, string path, string sourceName)
     {
@@ -134,7 +135,11 @@ internal static class ModelManifestComponentPackageReader
             RuntimeVersion: ReadRequiredString(packageElement, "runtime_version", packagePath, sourceName),
             LicenseUrl: ReadRequiredString(packageElement, "license_url", packagePath, sourceName),
             NgcRef: ReadOptionalString(packageElement, "ngc_ref", packagePath, sourceName),
-            CompatibleSms: ReadOptionalPositiveIntArray(packageElement, "compatible_sms", packagePath, sourceName));
+            CompatibleSms: ReadOptionalPositiveIntArray(packageElement, "compatible_sms", packagePath, sourceName),
+            Distribution: packageElement.TryGetProperty("distribution", out JsonElement distribution) &&
+                distribution.ValueKind is not JsonValueKind.Null
+                    ? ReadEnumString(packageElement, "distribution", Distributions, packagePath, sourceName)
+                    : ComponentPackageFile.DistributionDisabled);
     }
 
     private static IReadOnlyList<string> ReadRequiredPaths(JsonElement specElement, string specPath, string sourceName)

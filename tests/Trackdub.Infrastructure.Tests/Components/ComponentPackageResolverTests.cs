@@ -24,7 +24,7 @@ public sealed class ComponentPackageResolverTests
         return list;
     }
     private static ComponentPackageFile Pkg(string id, string role, string os, string arch, int? sm) =>
-        new(id, role, os, arch, sm, $"https://downloads.trackdub.com/{id}.zip", new string('0', 64), 0, 1, "1.2.1.0", "https://l");
+        new(id, role, os, arch, sm, $"https://packages.test/{id}.zip", new string('0', 64), 0, 1, "1.2.1.0", "https://l");
     public static TheoryData<string, string, int> PublishedRows()
     {
         var data = new TheoryData<string, string, int>();

@@ -57,6 +57,8 @@ def audit_variant_package(label: str, package: object) -> list[str]:
         errors.append(f"{label} size_bytes must be a non-negative integer.")
     if not str(package.get("download_url", "")).startswith("https://"):
         errors.append(f"{label} download_url must be HTTPS.")
+    if package.get("distribution") not in (None, "enabled", "disabled"):
+        errors.append(f"{label} distribution must be 'enabled' or 'disabled' (absent means disabled).")
     return errors
 
 

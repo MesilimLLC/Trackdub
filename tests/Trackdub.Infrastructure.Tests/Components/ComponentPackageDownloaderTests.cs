@@ -142,7 +142,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
     {
         var handler = new MapHandler([]);
         (ComponentPackageDownloader dl, _) = Create(handler);
-        ComponentPackageFile placeholder = new("p", "libs", "linux", "x64", null, "https://cdn.test/p.zip", new string('0', 64), 0, 1, "1", "https://l");
+        ComponentPackageFile placeholder = new("p", "libs", "linux", "x64", null, "https://cdn.test/p.zip", new string('0', 64), 0, 1, "1", "https://l", Distribution: ComponentPackageFile.DistributionEnabled);
         InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => dl.DownloadAndInstallAsync(Spec(), [placeholder], null, CancellationToken.None));
         Assert.Contains("not yet published", ex.Message, StringComparison.Ordinal);
@@ -164,7 +164,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
     private static ComponentPackageSpec Spec(params string[] required) =>
         new(Id, ComponentPackageSpec.VariantArchivesInstaller, null, required, []);
     private static ComponentPackageFile Pkg(string id, string role, byte[] archive, int parts) =>
-        new(id, role, "linux", "x64", role == "models" ? 86 : null, $"https://cdn.test/{id}.zip", Hex(archive), archive.Length, parts, "1.2.1.0", "https://l");
+        new(id, role, "linux", "x64", role == "models" ? 86 : null, $"https://cdn.test/{id}.zip", Hex(archive), archive.Length, parts, "1.2.1.0", "https://l", Distribution: ComponentPackageFile.DistributionEnabled);
     private static string Hex(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
     /// <summary>A gzip tar; an entry whose content starts with "->" is a symlink to the rest.</summary>
     private static byte[] TarGz(params (string Name, string Content)[] entries)

@@ -274,28 +274,114 @@ public sealed class ComponentPackageOrchestratorTests
     }
 
     [Fact]
-    public void The_shipped_catalog_lists_both_entries_and_refuses_lipsync_download_while_pins_are_placeholders()
+    public void The_shipped_core_catalog_carries_no_vendor_component_packages()
     {
+        // Vendor packages (URLs, hashes, NGC refs) ship from the host that distributes them, as a
+        // manifest fragment; core keeps only the component-package contract.
         Assert.True(BundledModelManifestRegistry.TryLoadDefault(out BundledModelManifestRegistry? registry, out string? error), error);
-        BundledModelManifestEntry lipSync = registry!.Entries.Single(e => e.ModelId == ComponentPackageHarness.LipSyncModelId);
-        BundledModelManifestEntry studioVoice = registry.Entries.Single(e => e.ModelId == ComponentPackageHarness.StudioVoiceModelId);
+        Assert.DoesNotContain(registry!.Entries, e => e.ModelId == ComponentPackageHarness.LipSyncModelId);
+        Assert.DoesNotContain(registry.Entries, e => e.ModelId == ComponentPackageHarness.StudioVoiceModelId);
+        Assert.DoesNotContain(registry.Entries, e => e.ComponentPackage is not null);
+    }
 
-        Assert.Equal("variant-archives", lipSync.ComponentPackage!.Installer);
-        Assert.Equal(15, lipSync.ComponentPackage.Packages.Count);
-        Assert.Equal("MaxineLipSyncLicenseAccepted", lipSync.ComponentPackage.LicenseSetting);
-        Assert.Contains("nvidia-maxine-lipsync", lipSync.Aliases);
-        Assert.Contains("maxine-lipsync", lipSync.Aliases);
-        Assert.Equal("nvidia-afx-runtime", studioVoice.ComponentPackage!.Installer);
-        Assert.Contains("nvidia-afx-studio-voice", studioVoice.Aliases);
-        Assert.True(lipSync.CommercialUseVerified);
+    [Fact]
+    public async Task LipSync_with_distribution_disabled_refuses_with_the_blocker_and_no_network()
+    {
+        using var harness = ComponentPackageHarness.Create(distribution: "disabled");
+        await harness.AcceptLipSyncLicenseAsync();
 
-        foreach (HostPlatform host in new[] { new HostPlatform("windows", "x64"), new HostPlatform("linux", "x64") })
+        ComponentPackageInspection inspection = harness.Service.Inspect(harness.Entry(ComponentPackageHarness.LipSyncModelId));
+        ModelDownloadResult result = await harness.Orchestrator.DownloadAsync(
+            ComponentPackageHarness.LipSyncAlias, cancellationToken: Ct);
+
+        Assert.False(inspection.Downloadable);
+        Assert.Contains(ComponentPackageGates.DistributionDisabledReason, inspection.Reason, StringComparison.Ordinal);
+        Assert.False(result.Success);
+        Assert.Contains(ComponentPackageGates.DistributionDisabledReason, result.FailureReason, StringComparison.Ordinal);
+        Assert.Empty(harness.Http.Requested);
+        Assert.False(harness.Store.IsInstalled("maxine-arsdk-lipsync"));
+    }
+
+    [Fact]
+    public async Task LipSync_installs_from_the_urls_a_registered_authorizer_returns()
+    {
+        var authorizer = new RedirectingAuthorizer("https://signed.test/");
+        using var harness = ComponentPackageHarness.Create(authorizer: authorizer);
+        await harness.AcceptLipSyncLicenseAsync();
+        harness.Http.Map["https://signed.test/libs-linux-x64?sig=1"] = harness.LibsZip;
+        harness.Http.Map["https://signed.test/models-linux-x64-sm86?sig=1"] = harness.ModelsZip;
+
+        ModelDownloadResult result = await harness.Orchestrator.DownloadAsync(
+            ComponentPackageHarness.LipSyncAlias, cancellationToken: Ct);
+
+        Assert.True(result.Success, result.FailureReason);
+        Assert.Equal(
+            ["https://signed.test/libs-linux-x64?sig=1", "https://signed.test/models-linux-x64-sm86?sig=1"],
+            harness.Http.Requested);
+        Assert.Equal(["libs-linux-x64", "models-linux-x64-sm86"], authorizer.Requests.Select(r => r.PackageId));
+        Assert.All(authorizer.Requests, r => Assert.Equal("maxine-arsdk-lipsync", r.ComponentId));
+        Assert.True(harness.Store.IsInstalled("maxine-arsdk-lipsync"));
+    }
+
+    [Fact]
+    public async Task Authorizer_refusal_surfaces_its_code_and_installs_nothing()
+    {
+        var authorizer = new RefusingAuthorizer("feature_not_enabled");
+        using var harness = ComponentPackageHarness.Create(authorizer: authorizer);
+        await harness.AcceptLipSyncLicenseAsync();
+
+        ModelDownloadResult lipSync = await harness.Orchestrator.DownloadAsync(
+            ComponentPackageHarness.LipSyncAlias, cancellationToken: Ct);
+        await harness.Settings.SaveAsync(harness.Settings.CurrentSettings with { NvidiaAfxLicenseAccepted = true }, Ct);
+        ModelDownloadResult studioVoice = await harness.Orchestrator.DownloadAsync(
+            ComponentPackageHarness.StudioVoiceModelId, cancellationToken: Ct);
+
+        Assert.False(lipSync.Success);
+        Assert.Contains("(feature_not_enabled)", lipSync.FailureReason, StringComparison.Ordinal);
+        Assert.False(studioVoice.Success);
+        Assert.Contains("(feature_not_enabled)", studioVoice.FailureReason, StringComparison.Ordinal);
+        Assert.Empty(harness.Http.Requested);
+        Assert.False(harness.Store.IsInstalled("maxine-arsdk-lipsync"));
+        Assert.False(harness.Store.IsInstalled(NvidiaAfxRuntimeDownloader.ComponentId));
+    }
+
+    [Fact]
+    public async Task Missing_afx_manifest_reports_a_manifest_error_instead_of_throwing()
+    {
+        using var harness = ComponentPackageHarness.Create(afxManifestPresent: false);
+        await harness.Settings.SaveAsync(harness.Settings.CurrentSettings with { NvidiaAfxLicenseAccepted = true }, Ct);
+
+        ComponentPackageInspection inspection = harness.Service.Inspect(harness.Entry(ComponentPackageHarness.StudioVoiceModelId));
+        ComponentPackageInstallResult install = await harness.Service.InstallAsync(
+            harness.Entry(ComponentPackageHarness.StudioVoiceModelId), progress: null, Ct);
+
+        Assert.Equal(ModelCacheState.Missing, inspection.State);
+        Assert.False(inspection.Downloadable);
+        Assert.Contains("manifest error", inspection.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.False(install.Succeeded);
+        Assert.Contains("manifest error", install.FailureReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(harness.Http.Requested);
+    }
+
+    private sealed class RedirectingAuthorizer(string baseUrl) : IComponentPackageAuthorizer
+    {
+        public List<ComponentPackageAuthorizationRequest> Requests { get; } = [];
+
+        public Task<ComponentPackageAuthorization> AuthorizeAsync(
+            ComponentPackageAuthorizationRequest request, CancellationToken cancellationToken)
         {
-            ComponentPackageResolution resolution = ComponentPackageResolver.Resolve(lipSync.ComponentPackage.Packages, host, [86]);
-            Assert.True(resolution.IsSuccess);
-            ComponentPackageFile blocked = resolution.Packages.First(p => !ComponentPackageGates.IsDownloadable(p));
-            Assert.Equal(ComponentPackageGates.NotPublishedReason, ComponentPackageGates.DescribeBlocker(blocked));
+            Requests.Add(request);
+            ComponentPackagePartLocation[] parts =
+                [.. Enumerable.Range(1, request.PartCount).Select(i => new ComponentPackagePartLocation(i, new Uri($"{baseUrl}{request.PackageId}?sig={i}")))];
+            return Task.FromResult(new ComponentPackageAuthorization(parts, DateTimeOffset.UtcNow.AddMinutes(30)));
         }
+    }
+
+    private sealed class RefusingAuthorizer(string code) : IComponentPackageAuthorizer
+    {
+        public Task<ComponentPackageAuthorization> AuthorizeAsync(
+            ComponentPackageAuthorizationRequest request, CancellationToken cancellationToken) =>
+            throw new ComponentPackageAuthorizationException(code, retryable: false, $"Refused '{request.PackageId}'.");
     }
 
     private sealed class ListObserver(List<ModelStateChange> changes) : IObserver<ModelStateChange>

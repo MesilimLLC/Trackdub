@@ -14,8 +14,18 @@ public sealed record ComponentPackageSidecarEntry(string PackageId, string Sha25
 public sealed class ComponentPackageDownloader(
     ComponentStore componentStore,
     HttpClient httpClient,
-    IApplicationLogger logger)
+    IApplicationLogger logger,
+    IComponentPackageAuthorizer? authorizer = null,
+    TimeProvider? timeProvider = null,
+    Func<TimeSpan, CancellationToken, Task>? delay = null)
 {
+    private readonly ResumablePartTransfer transfer = new(
+        httpClient,
+        authorizer ?? new PublicUrlComponentPackageAuthorizer(),
+        logger,
+        timeProvider,
+        delay);
+
     public const string SidecarFileName = "component-package.json";
     private const string TempSuffix = ".downloading";
     private const string StagingSuffix = ".staging";
@@ -51,7 +61,7 @@ public sealed class ComponentPackageDownloader(
             foreach (ComponentPackageFile package in packages)
             {
                 string archivePath = Path.Join(tempDirectory, $"{package.PackageId}{(package.IsTarGzip ? ".tar.gz" : ".zip")}");
-                await DownloadArchiveAsync(package, archivePath, completedBytes, totalBytes, progress, cancellationToken).ConfigureAwait(false);
+                await DownloadArchiveAsync(spec, package, archivePath, completedBytes, totalBytes, progress, cancellationToken).ConfigureAwait(false);
                 await VerifyArchiveAsync(package, archivePath, cancellationToken).ConfigureAwait(false);
                 await ExtractAsync(package, archivePath, staging, cancellationToken).ConfigureAwait(false);
                 File.Delete(archivePath);
@@ -119,7 +129,12 @@ public sealed class ComponentPackageDownloader(
         }
     }
 
+    /// <summary>
+    /// Fetches the package through the resumable cache. A size overrun or checksum mismatch discards
+    /// the cache; network and authorization failures keep it so the next attempt resumes.
+    /// </summary>
     private async Task DownloadArchiveAsync(
+        ComponentPackageSpec spec,
         ComponentPackageFile package,
         string destinationPath,
         long completedBytes,
@@ -127,39 +142,40 @@ public sealed class ComponentPackageDownloader(
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        await using FileStream output = File.Create(destinationPath);
-        byte[] buffer = new byte[65536];
-        long written = 0;
-        for (int partIndex = 1; partIndex <= package.PartCount; partIndex++)
+        var request = new PartTransferRequest(
+            spec.ComponentId,
+            package.PackageId,
+            package.DownloadUrl,
+            package.RuntimeVersion,
+            package.PartCount,
+            package.SizeBytes,
+            package.Sha256);
+        string cacheDirectory = ResumablePartTransfer.GetCacheDirectory(componentStore.RootDirectory, request);
+        try
         {
-            string partUrl = package.PartCount == 1 ? package.DownloadUrl : BuildPartUrl(package.DownloadUrl, partIndex);
-            using HttpResponseMessage response = await httpClient.GetAsync(
-                partUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            await using Stream content = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            int read;
-            while ((read = await content.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                if (written + read > package.SizeBytes)
+            await transfer.DownloadAsync(
+                request,
+                cacheDirectory,
+                destinationPath,
+                written =>
                 {
-                    throw new InvalidOperationException(
-                        $"Package '{package.PackageId}' exceeds the declared size of {package.SizeBytes} bytes.");
-                }
-                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                written += read;
-                if (totalBytes > 0)
-                {
-                    progress?.Report((double)(completedBytes + written) / totalBytes * 0.9d);
-                }
-            }
+                    if (totalBytes > 0)
+                    {
+                        progress?.Report((double)(completedBytes + written) / totalBytes * 0.9d);
+                    }
+                },
+                cancellationToken).ConfigureAwait(false);
         }
+        catch (InvalidOperationException)
+        {
+            ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
+            throw;
+        }
+
+        // The archive now lives at destinationPath; whatever the checksum says, the cache is spent.
+        ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
     }
-    private static string BuildPartUrl(string url, int partIndex)
-    {
-        var builder = new UriBuilder(url);
-        builder.Path += $".part{partIndex:D3}";
-        return builder.Uri.AbsoluteUri;
-    }
+
     private static async Task VerifyArchiveAsync(ComponentPackageFile package, string archivePath, CancellationToken cancellationToken)
     {
         long length = new FileInfo(archivePath).Length;

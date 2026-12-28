@@ -250,13 +250,15 @@ public static partial class CompositionRoot
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli
         });
         services.TryAddSingleton<INvidiaComputeCapabilityProbe, NvidiaComputeCapabilityProbe>();
+        services.TryAddSingleton<IComponentPackageAuthorizer, PublicUrlComponentPackageAuthorizer>();
         services.TryAddSingleton<IComponentPackageService>(sp =>
             new ComponentPackageService(
                 sp.GetRequiredService<ComponentStore>(),
                 new ComponentPackageDownloader(
                     sp.GetRequiredService<ComponentStore>(),
                     sp.GetRequiredService<IHttpClientFactory>().CreateClient("ComponentPackageDownloader"),
-                    sp.GetRequiredService<IApplicationLogger>()),
+                    sp.GetRequiredService<IApplicationLogger>(),
+                    sp.GetRequiredService<IComponentPackageAuthorizer>()),
                 () => sp.GetRequiredService<NvidiaAfxRuntimeInstaller>(),
                 () => sp.GetRequiredService<INvidiaAfxArchitectureDetector>(),
                 sp.GetRequiredService<INvidiaComputeCapabilityProbe>(),

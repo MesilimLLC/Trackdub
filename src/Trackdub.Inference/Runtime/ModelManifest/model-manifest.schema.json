@@ -233,7 +233,8 @@
         "part_count": { "type": "integer", "minimum": 1 },
         "runtime_version": { "type": "string", "minLength": 1 },
         "license_url": { "type": "string", "minLength": 1 },
-        "ngc_ref": { "type": [ "string", "null" ] }
+        "ngc_ref": { "type": [ "string", "null" ] },
+        "distribution": { "type": [ "string", "null" ], "enum": [ "enabled", "disabled", null ] }
       },
       "additionalProperties": false
     },

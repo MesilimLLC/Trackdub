@@ -1,14 +1,14 @@
 # NVIDIA AFX wiring status
 
-NVIDIA AFX readiness is decided by probing the native runtime; `NvidiaAfxIntegration.IsStubbed()` remains a kill switch. Settings can install the Trackdub-hosted Windows Studio Voice High Quality runtime for Turing, Ampere, Ada, and Blackwell GPUs. Other AFX profiles still require their own local SDK feature files.
+NVIDIA AFX readiness is decided by probing the native runtime; `NvidiaAfxIntegration.IsStubbed()` remains a kill switch. Core contains no AFX package URLs, hashes or package manifest. The Trackdub desktop app (Trackdub-gated) ships `nvidiaafx-runtime.manifest.json` next to its executable and installs the Windows Studio Voice High Quality runtime through an authorized download; until NVIDIA redistribution rights are confirmed per artifact (see [legal](../legal/legal.md#nvidia-maxine-audio-effects-afx-studio-voice-and-ar-sdk-lipsync)) its packages are `"distribution": "disabled"` and the installer refuses them. Without that manifest, readiness reports "Manifest error" and every AFX profile needs a local SDK (`NvidiaAfxRuntimeDirectory` / `TRACKDUB_NVIDIA_AFX_RUNTIME_ROOT`).
 
 ## Catalog entry
-Studio Voice High Quality is also a native catalog entry, `nvidia/maxine-afx-studio-voice-high-quality` (alias `nvidia-afx-studio-voice`, installer `nvidia-afx-runtime`). Install it with `trackdub models download nvidia-afx-studio-voice --accept-license`; this sets `NvidiaAfxLicenseAccepted` and runs the same installer as Settings. Package URLs, split-object layout and SHA-256 pins are unchanged and still live only in `src/Trackdub.Composition/nvidiaafx-runtime.manifest.json`. The component id stays `nvidia-afx-runtime`, so existing installs show as installed. The entry is excluded from `models download --all-missing`.
+A host can expose Studio Voice High Quality as a catalog entry with `component_package.installer = nvidia-afx-runtime` through a manifest fragment (`models/manifest-fragments/*.manifest.json`); the desktop app does this as `nvidia/maxine-afx-studio-voice-high-quality`. Core's bundled catalog has no such entry. The installer keeps component id `nvidia-afx-runtime` and its install directory, so existing installs keep showing as installed and are not downloaded again. Part URLs come from the registered `IComponentPackageAuthorizer` (the default uses the manifest's public `downloadUrl` and `.partNNN`); size and SHA-256 always come from the pinned manifest. Downloads resume across runs from `<components>/.downloads/nvidia-afx-runtime/<architecture>-<sha256 prefix>/` and renew refused or expiring URLs. The entry is excluded from `models download --all-missing`.
 ## Verified
 
 On an RTX 5070 (Blackwell), Studio Voice High Quality creates, loads, and processes real audio at 16 kHz and 48 kHz with NVIDIA Audio Effects SDK **3.0.0.51** and its 3.0.0 Blackwell models. The other established selectable profiles (excluding Acoustic Echo Cancellation, which needs a far-end reference, and Early Access Speaker Focus) have also passed live tests with SDK **3.0.0.51** and **2.1.0.9**. Feature versions must match the core SDK version.
 
-The Settings installer downloads the architecture-specific 3.0.0 archive from `downloads.trackdub.com/afx/3.0.0/`. Each archive is about 2.5 GiB and includes both Studio Voice sample-rate models, the feature DLL, the SDK core and external dependencies, and NVIDIA's license documents. The host stores each archive as ten 256 MiB objects; the installer streams them in order, then verifies the full archive size and SHA-256 before extraction. NGC credentials are not needed on end-user machines.
+The AFX 3.0.0 archive for each GPU architecture is about 2.5 GiB and holds both Studio Voice sample-rate models, the feature DLL, the SDK core with NVIDIA-bundled CUDA, TensorRT and OpenSSL libraries, and NVIDIA's license documents. It is stored as ten 256 MiB parts; the installer fetches them in order, then verifies the full archive size and SHA-256 before extraction. Public delivery from `downloads.trackdub.com` has been restricted; the desktop app acquires the archives through the Trackdub activation service instead.
 
 | Profile | Selector | Rates |
 |---------|----------|-------|
@@ -19,7 +19,7 @@ The Settings installer downloads the architecture-specific 3.0.0 archive from `d
 | Speaker Focus (Early Access) | `speaker_focus` | 16 kHz, 48 kHz |
 | Studio Voice (High Quality) | `studio_voice_high_quality` | 16 kHz, 48 kHz |
 
-Studio Voice High Quality is intended for offline processing and uses 6-second inference frames. Trackdub streams it one frame at a time and routes its result to ASR only after the native Studio Voice effect succeeds. If readiness or processing falls back, ASR retains the original audio. The Studio Voice model is commercially usable under the NVIDIA Open Model License. Speaker Focus remains an Early Access effect and is not enabled for production use.
+Studio Voice High Quality is intended for offline processing and uses 6-second inference frames. Trackdub streams it one frame at a time and routes its result to ASR only after the native Studio Voice effect succeeds. If readiness or processing falls back, ASR retains the original audio. The Studio Voice models ship under the NVIDIA Models Community License 2025-04-15 (not the NVIDIA Open Model License), so their redistribution is blocked until NVIDIA's RTX designation is recorded; see [legal](../legal/legal.md#nvidia-maxine-audio-effects-afx-studio-voice-and-ar-sdk-lipsync). Speaker Focus remains an Early Access effect and is not enabled for production use.
 
 Run the live proofs (skipped unless the variable is set):
 
@@ -78,10 +78,10 @@ Place model files under `features/nvafx<effect>/models/<arch>/` and the DLL unde
 
 ## Still open
 
-- Hosted redistribution currently covers Studio Voice High Quality only. Other effects remain user-installed.
+- Redistribution of every AFX artifact is disabled until its per-artifact license record is confirmed (records live in Trackdub-gated `docs/licensing/nvidia/`). Other effects remain user-installed.
 - Multi-GPU machines are handled by trying each architecture candidate, but a mixed-generation machine has not been verified on hardware.
 - End-to-end AEC with a real far-end reference.
-- Speaker Focus is an NVIDIA Early Access effect under NVIDIA's evaluation license, so it is licensed for internal testing and evaluation only, not for production use, and must not be shipped to end users unless NVIDIA grants that in writing. Readiness enforces this from `nvidiaafx-runtime.manifest.json`: an Early Access effect runs only when the manifest's `effects` list records commercial terms for it. Speaker Focus is recorded as `evaluation`, so the `TRACKDUB_AFX_ALLOW_EARLY_ACCESS=1` opt-in is the only way to probe it, for development. The hosted Studio Voice package includes the matching 16 kHz and 48 kHz models and feature library. NVIDIA's 3.0.0 docs mark Acoustic Echo Cancellation and Voice Font as deprecated, so they are not planned.
+- Speaker Focus is an NVIDIA Early Access effect under NVIDIA's evaluation license, so it is licensed for internal testing and evaluation only, not for production use, and must not be shipped to end users unless NVIDIA grants that in writing. Readiness enforces this from the host's `nvidiaafx-runtime.manifest.json`: an Early Access effect runs only when the manifest's `effects` list records commercial terms for it. Speaker Focus is recorded as `evaluation`, so the `TRACKDUB_AFX_ALLOW_EARLY_ACCESS=1` opt-in is the only way to probe it, for development. The Studio Voice archive includes the matching 16 kHz and 48 kHz models and feature library. NVIDIA's 3.0.0 docs mark Acoustic Echo Cancellation and Voice Font as deprecated, so they are not planned.
 - Denoiser v2 (`effect_version`) is an experimental preview that cannot be chained and enables voice-activity gating by default, so it is not used.
 - No GPU CI tier.
 
