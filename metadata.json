@@ -1,0 +1,58 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAZ1KPK2XXGB1FDDHZ1C1EYC",
+  "strategy": "manual-commit",
+  "branch": "feat/maxine-component-catalog",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/Trackdub.Application/Dubbing/DubbingPipelineEngine.ReadinessPreFlight.cs",
+    "src/Trackdub.Application/Transcripts/TranscriptImportModelProvisioner.cs",
+    "src/Trackdub.Cli/Commands/DubCommand.cs",
+    "src/Trackdub.Composition/CompositionRoot.Inference.cs",
+    "src/Trackdub.Composition/Pipeline/PipelineReadinessService.cs",
+    "src/Trackdub.Composition/Pipeline/RuntimeStageWarmupCoordinator.cs",
+    "src/Trackdub.Composition/Runtime/RuntimeModelBootstrapService.cs",
+    "src/Trackdub.Inference.Apple/AppleNativeRuntimePlanner.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.CatalogResolution.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.Pooled.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.ProviderSelection.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.cs",
+    "src/Trackdub.Inference/Runtime/Planning/RuntimePlanFactory.cs",
+    "src/Trackdub.Inference/Runtime/Planning/RuntimePlanner.cs",
+    "src/Trackdub.Inference/Runtime/Planning/SmokeVerdictPolicy.cs",
+    "tests/Trackdub.Inference.Apple.Tests/SpeechAnalyzerEngineTests.cs",
+    "tests/Trackdub.Inference.Tests/fixtures/PlanningGolden/runtime-plans.json",
+    "workers/apple/README.md",
+    "workers/apple/Sources/TrackdubAppleWorker/SpeechAnalyzerService.swift"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 3471,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 674003,
+    "output_tokens": 511,
+    "api_call_count": 9
+  },
+  "redaction": {
+    "replacements": 8670,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 116,
+      "credentialed_uri": 0,
+      "entropy": 8757,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

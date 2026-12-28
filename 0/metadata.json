@@ -1,0 +1,66 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAZ1KPK2XXGB1FDDHZ1C1EYC",
+  "session_id": "01a2b4bf-5b6f-72b0-8328-282673e09532",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-28T19:21:56.7626549Z",
+  "branch": "feat/maxine-component-catalog",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "src/Trackdub.Application/Dubbing/DubbingPipelineEngine.ReadinessPreFlight.cs",
+    "src/Trackdub.Application/Transcripts/TranscriptImportModelProvisioner.cs",
+    "src/Trackdub.Cli/Commands/DubCommand.cs",
+    "src/Trackdub.Composition/CompositionRoot.Inference.cs",
+    "src/Trackdub.Composition/Pipeline/PipelineReadinessService.cs",
+    "src/Trackdub.Composition/Pipeline/RuntimeStageWarmupCoordinator.cs",
+    "src/Trackdub.Composition/Runtime/RuntimeModelBootstrapService.cs",
+    "src/Trackdub.Inference.Apple/AppleNativeRuntimePlanner.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.CatalogResolution.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.Pooled.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.ProviderSelection.cs",
+    "src/Trackdub.Inference.Onnx/OnnxExecutionSessionFactory.cs",
+    "src/Trackdub.Inference/Runtime/Planning/RuntimePlanFactory.cs",
+    "src/Trackdub.Inference/Runtime/Planning/RuntimePlanner.cs",
+    "src/Trackdub.Inference/Runtime/Planning/SmokeVerdictPolicy.cs",
+    "tests/Trackdub.Inference.Apple.Tests/SpeechAnalyzerEngineTests.cs",
+    "tests/Trackdub.Inference.Tests/fixtures/PlanningGolden/runtime-plans.json",
+    "workers/apple/README.md",
+    "workers/apple/Sources/TrackdubAppleWorker/SpeechAnalyzerService.swift"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "05c3ce2067c6",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 3471,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 674003,
+    "output_tokens": 511,
+    "api_call_count": 9
+  },
+  "session_token_usage": {
+    "input_tokens": 1649328,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 173929574,
+    "output_tokens": 188784,
+    "api_call_count": 802
+  },
+  "redaction": {
+    "replacements": 8670,
+    "layers": {
+      "betterleaks": 1,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 116,
+      "credentialed_uri": 0,
+      "entropy": 8757,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 10
+  }
+}
