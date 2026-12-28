@@ -24,10 +24,22 @@ using Clock = std::chrono::steady_clock;
 static std::string json_string(const std::string& value) {
     std::ostringstream out;
     out << '"';
-    for (unsigned char c : value) {
-        if (c == '"' || c == '\\') out << '\\' << static_cast<char>(c);
-        else if (c < 32) out << "\\u00" << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(c) << std::dec;
-        else out << static_cast<char>(c);
+    for (size_t i = 0; i < value.size();) {
+        const unsigned char c = static_cast<unsigned char>(value[i]);
+        if (c == '"' || c == '\\') { out << '\\' << static_cast<char>(c); ++i; }
+        else if (c < 32) { out << "\\u00" << std::hex << std::setw(2) << std::setfill('0') << static_cast<unsigned>(c) << std::dec; ++i; }
+        else if (c < 0x80) { out << static_cast<char>(c); ++i; }
+        else {
+            size_t len = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 0;
+            if (len == 0 || i + len > value.size())
+                throw std::runtime_error("Invalid UTF-8 in model output");
+            for (size_t j = 1; j < len; ++j) {
+                if ((static_cast<unsigned char>(value[i+j]) & 0xC0) != 0x80)
+                    throw std::runtime_error("Invalid UTF-8 in model output");
+            }
+            out.write(value.data()+i, len);
+            i += len;
+        }
     }
     out << '"';
     return out.str();
@@ -44,7 +56,7 @@ static void read_exact(std::ifstream& in, unsigned char* bytes, size_t n) {
 static std::string fourcc(const unsigned char* bytes) {
     return std::string(reinterpret_cast<const char*>(bytes), 4);
 }
-static std::vector<float> read_pcm(const fs::path& path) {
+static std::vector<float> read_pcm(const fs::path& path, uint32_t max_data_bytes = 115200000u) {
     std::ifstream in(path, std::ios::binary);
     if (!in) throw std::runtime_error("Cannot open WAV");
     const auto size = fs::file_size(path);
@@ -71,8 +83,8 @@ static std::vector<float> read_pcm(const fs::path& path) {
                 le(fmt+8,4)==32000 && le(fmt+12,2)==2 && le(fmt+14,2)==16;
             if (!format_ok) throw std::runtime_error("Expected mono PCM16 at 16000 Hz");
         } else if (fourcc(ch) == "data") {
-            if (!format_ok || !samples.empty() || n == 0 || n%2 || n > 115200000u)
-                throw std::runtime_error("Invalid or oversized PCM data (max one hour)");
+            if (!format_ok || !samples.empty() || n == 0 || n%2 || n > max_data_bytes)
+                throw std::runtime_error("Invalid or oversized PCM data");
             std::vector<unsigned char> raw(n);
             read_exact(in, raw.data(), raw.size());
             samples.reserve(n/2);
@@ -107,25 +119,30 @@ static std::string alignment_language(const std::string& code) {
 static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
                            const std::vector<std::string>& devices) {
     if (args.size() != 7) throw std::runtime_error("Usage: transcribe-qwen ASR_DIR ALIGNER_DIR WAV DEVICE LANGUAGE");
-    const std::string device = args[5].generic_string();
+    const std::string device = args[5].string();
     if (!direct_device(device) || std::find(devices.begin(), devices.end(), device) == devices.end())
         throw std::runtime_error("Requested direct OpenVINO device is unavailable");
-    const std::string code = args[6].generic_string();
+    const std::string code = args[6].string();
     const std::string language = alignment_language(code);
-    const auto audio = read_pcm(args[4]);
+    const auto audio = read_pcm(args[4], 300u * 32000u);
     const double duration = static_cast<double>(audio.size()) / 16000.0;
-    if (duration > 300.0) throw std::runtime_error("Qwen forced alignment supports at most five minutes per request");
     const auto initialized = Clock::now();
-    ov::genai::ASRPipeline pipeline(args[2], device);
+    std::string transcript;
+    double asr_ms = 0;
+    {
+        ov::genai::ASRPipeline pipeline(args[2], device);
+        const auto started = Clock::now();
+        auto config = pipeline.get_generation_config();
+        config.language = language;
+        auto result = pipeline.generate(audio, config);
+        asr_ms = std::chrono::duration<double,std::milli>(Clock::now()-started).count();
+        if (result.texts.size() != 1 || result.texts.front().find_first_not_of(" \t\r\n") == std::string::npos)
+            throw std::runtime_error("No final Qwen transcription");
+        transcript = result.texts.front();
+    }
     ov::genai::ASRForcedAligner aligner(args[3], device);
-    const auto started = Clock::now();
-    auto config = pipeline.get_generation_config();
-    config.language = language;
-    auto result = pipeline.generate(audio, config);
-    const auto transcribed = Clock::now();
-    if (result.texts.size() != 1 || result.texts.front().find_first_not_of(" \t\r\n") == std::string::npos)
-        throw std::runtime_error("No final Qwen transcription");
-    auto words = aligner.align(audio, result.texts.front(), ov::genai::language(language));
+    const auto align_started = Clock::now();
+    auto words = aligner.align(audio, transcript, ov::genai::language(language));
     const auto ended = Clock::now();
     if (words.empty()) throw std::runtime_error("Forced aligner returned no timestamps");
     std::ostringstream out;
@@ -135,10 +152,10 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
         << ",\"deviceName\":" << json_string(core.get_property(device, ov::device::full_name))
         << ",\"executionVerificationLevel\":\"SelectedDeviceOnly\",\"language\":" << json_string(code)
         << ",\"timingSource\":\"qwen3-forced-aligner\",\"initMs\":"
-        << std::chrono::duration<double,std::milli>(started-initialized).count()
-        << ",\"asrMs\":" << std::chrono::duration<double,std::milli>(transcribed-started).count()
-        << ",\"alignmentMs\":" << std::chrono::duration<double,std::milli>(ended-transcribed).count()
-        << ",\"text\":" << json_string(result.texts.front()) << ",\"words\":[";
+        << std::chrono::duration<double,std::milli>(align_started-initialized).count()
+        << ",\"asrMs\":" << asr_ms
+        << ",\"alignmentMs\":" << std::chrono::duration<double,std::milli>(ended-align_started).count()
+        << ",\"text\":" << json_string(transcript) << ",\"words\":[";
     bool first = true;
     double previous_end = 0;
     for (const auto& word : words) {
@@ -183,8 +200,8 @@ static int run(const std::vector<fs::path>& args) {
     }
     if (args[1] == "transcribe-qwen") return transcribe_qwen(args, core, devices);
     if (args[1] != "transcribe" || args.size() != 6) throw std::runtime_error("Invalid command");
-    const std::string device = args[4].generic_string();
-    const std::string language = args[5].generic_string();
+    const std::string device = args[4].string();
+    const std::string language = args[5].string();
     if (!direct_device(device) || std::find(devices.begin(),devices.end(),device)==devices.end())
         throw std::runtime_error("Requested direct OpenVINO device is unavailable");
     if (language != "auto" && (language.size()<2 || language.size()>3 ||
