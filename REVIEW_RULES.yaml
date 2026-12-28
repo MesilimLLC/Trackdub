@@ -1,0 +1,142 @@
+# Kiro reviewer rules. Complements REVIEW.md (guidance) with checks that must be enforced.
+# Schema: https://github.com/kirodotdev/kiro-reviewer-action
+
+default-rule:
+  confidence-threshold: 8
+
+custom-rules:
+  - id: domain-depends-on-nothing
+    rule: >-
+      Trackdub.Domain must not reference any other project or package that adds
+      a dependency direction violation. Flag any new ProjectReference or using
+      in src/Trackdub.Domain that points at Application, Contracts,
+      Infrastructure, Inference, Media, or any other Trackdub project. Also flag
+      any project reference that violates the dependency direction in AGENTS.md
+      or creates a cycle.
+    blocking: true
+    file-patterns: ["src/**/*.csproj", "src/Trackdub.Domain/**/*.cs"]
+
+  - id: no-inference-above-inference-layer
+    rule: >-
+      Inference implementations (ONNX sessions, engine adapters) live only in
+      Trackdub.Inference, Trackdub.Inference.Onnx, Trackdub.Inference.Apple, or
+      Trackdub.InferenceWorker. Flag inference code added to Application,
+      Domain, Contracts, Cli, or Sdk.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Domain/**/*.cs",
+        "src/Trackdub.Contracts/**/*.cs",
+        "src/Trackdub.Cli/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+      ]
+
+  - id: routing-through-planner
+    rule: >-
+      Runtime and provider selection (CPU, DirectML, CUDA, TensorRT-RTX, cloud)
+      must go through IRuntimePlanner. Flag engines that hardcode provider
+      routing, and translation routing that infers behavior from model-name
+      strings instead of manifest metadata (engine_family, capabilities,
+      language_coverage).
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Inference*/**/*.cs",
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Composition/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+        "src/Trackdub.Cli/**/*.cs",
+      ]
+
+  - id: stage-names-constants
+    rule: >-
+      StageRunRecord.Start(...) must use StageNames.* constants, never inline
+      string literals. A new stage requires updating StageNames and its guard
+      tests in the same PR.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Domain/**/*.cs",
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Composition/**/*.cs",
+        "src/Trackdub.Inference*/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+        "src/Trackdub.Cli/**/*.cs",
+      ]
+
+  - id: model-manifest-and-license
+    rule: >-
+      Any new or changed model usage must update
+      src/Trackdub.Inference/Runtime/ModelManifest/bundled-models.manifest.json
+      with license and commercial-safe handling in the same PR. Unknown or
+      unverified license is unsafe. Models with requires_attribution true need a
+      THIRD_PARTY_NOTICES.md update. Flag new end-user runtime dependencies on
+      Python, Conda, Docker, or the CUDA Toolkit.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Inference/**",
+        "src/Trackdub.Inference.Onnx/**",
+        "src/Trackdub.Inference.Apple/**",
+      ]
+
+  - id: no-fake-readiness
+    rule: >-
+      Provider registered, model downloaded, stage ran, and stage succeeded are
+      distinct states. Flag code or messages that treat one as proof of another,
+      and skip/failure paths that do not preserve original artifacts or record
+      an explicit reason.
+    blocking: true
+    file-patterns:
+      [
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Composition/**/*.cs",
+        "src/Trackdub.Inference*/**/*.cs",
+        "src/Trackdub.Media*/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+        "src/Trackdub.Cli/**/*.cs",
+      ]
+
+  - id: no-gated-product-code
+    rule: >-
+      Avalonia desktop shell code and gated licensing trust-ring or revocation
+      product policy belong in MesilimLLC/Trackdub-gated, not this public core.
+    blocking: true
+
+  - id: central-package-versions
+    rule: >-
+      New or upgraded packages must be versioned in Directory.Packages.props, not
+      inline in a csproj. A packages.lock.json change must match an intentional
+      change in Directory.Packages.props.
+    file-patterns: ["**/*.csproj", "Directory.Packages.props"]
+
+  - id: prefer-path-join
+    rule: >-
+      New or changed code should use Path.Join instead of Path.Combine.
+    file-patterns: ["src/**/*.cs", "tests/**/*.cs"]
+
+  - id: dockerfile-digest-pins
+    rule: >-
+      Base images in Dockerfile* must be pinned to a digest (@sha256:...), and
+      native library copies must hard-fail when a file is missing (test -f ... ||
+      exit 1) rather than using "test -f && cp".
+    blocking: true
+    file-patterns: ["Dockerfile*"]
+
+  - id: tests-match-change
+    rule: >-
+      New seams, routes, lifetime rules, or architectural guards need an
+      enforcing test in the same PR. Pipeline changes cover success,
+      disabled/skipped, missing-prerequisite, and failure paths.
+    file-patterns:
+      [
+        "src/Trackdub.Application/**/*.cs",
+        "src/Trackdub.Composition/**/*.cs",
+        "src/Trackdub.Inference*/**/*.cs",
+        "src/Trackdub.Media*/**/*.cs",
+        "src/Trackdub.Sdk/**/*.cs",
+      ]
+
+file-exclusions:
+  use-defaults: true
