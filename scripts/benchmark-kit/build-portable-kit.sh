@@ -44,7 +44,7 @@ publish_kit() {
     flavor_suffix="-${FLAVOR}"
   fi
   local out_dir="$REPO_ROOT/$OUTPUT_ROOT/${rid}${flavor_suffix}"
-  rm -rf "$out_dir"
+  rm -rf "${out_dir:?...}"
   mkdir -p "$out_dir"
 
   echo "Publishing portable ${FLAVOR} benchmark kit v${VERSION} for ${rid} (${CONFIGURATION})..."
@@ -204,31 +204,21 @@ publish_kit() {
     fi
 
     # Stage native Apple Swift worker (trackdub-apple-worker) alongside eSpeak-NG when building on matching Darwin host.
+    # Build/copy semantics and failure paths live in build-apple-worker.sh (covered by tests/build-apple-worker.test.sh).
     local apple_worker_src="$REPO_ROOT/workers/apple"
     local apple_worker_dest="$out_dir/runtimes/${rid}/native/trackdub-apple-worker"
-    if [[ -n "${APPLE_WORKER_BIN:-}" && -f "${APPLE_WORKER_BIN}" ]]; then
-      mkdir -p "$(dirname "$apple_worker_dest")"
-      cp "${APPLE_WORKER_BIN}" "$apple_worker_dest"
-      chmod 755 "$apple_worker_dest"
-      if command -v codesign >/dev/null 2>&1; then
-        codesign --force --sign - "$apple_worker_dest"
-      fi
-    elif [[ -f "$apple_worker_src/Package.swift" ]] && [[ "$(uname -s)" == "Darwin" ]] && { { [[ "$rid" == "osx-arm64" && "$(uname -m)" == "arm64" ]]; } || { [[ "$rid" == "osx-x64" && "$(uname -m)" == "x86_64" ]]; }; } && command -v swift >/dev/null 2>&1; then
-      echo "Building native Apple worker (trackdub-apple-worker) for ${rid}..."
-      local swift_scratch="$REPO_ROOT/$OUTPUT_ROOT/.swift-build-${rid}"
-      swift build --package-path "$apple_worker_src" --scratch-path "$swift_scratch" -c release
-      local built_worker="$swift_scratch/release/trackdub-apple-worker"
-      [[ -f "$built_worker" ]] || { echo "ERROR: Expected built Apple worker at $built_worker" >&2; exit 1; }
-      mkdir -p "$(dirname "$apple_worker_dest")"
-      cp "$built_worker" "$apple_worker_dest"
-      chmod 755 "$apple_worker_dest"
-      if command -v codesign >/dev/null 2>&1; then
-        codesign --force --sign - "$apple_worker_dest"
-      fi
-    elif [[ "$FLAVOR" == "apple" ]]; then
-      echo "ERROR: Apple flavor requires a matching Darwin host with swift or APPLE_WORKER_BIN set." >&2
-      exit 1
-    fi
+    local worker_repo_root="$REPO_ROOT"
+    local worker_scratch_root="$REPO_ROOT/$OUTPUT_ROOT"
+    REPO_ROOT="$worker_repo_root" \
+    RID="$rid" \
+    OUT_DIR="$out_dir" \
+    FLAVOR="$FLAVOR" \
+    SCRATCH_ROOT="$worker_scratch_root" \
+    APPLE_WORKER_SRC="$apple_worker_src" \
+    APPLE_WORKER_DEST="$apple_worker_dest" \
+    APPLE_WORKER_BIN="${APPLE_WORKER_BIN:-}" \
+    MLX_METALLIB="${MLX_METALLIB:-}" \
+    bash "$SCRIPT_DIR/build-apple-worker.sh"
   elif [[ "$rid" == win-* ]]; then
     local genai_lib="$NUGET_ROOT/microsoft.ml.onnxruntimegenai/${GENAI_VERSION}/runtimes/${rid}/native/onnxruntime-genai.dll"
     local ort_lib="$NUGET_ROOT/microsoft.ml.onnxruntime/${ORT_VERSION}/runtimes/${rid}/native/onnxruntime.dll"
