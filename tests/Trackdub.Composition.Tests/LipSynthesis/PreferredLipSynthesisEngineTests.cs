@@ -49,6 +49,20 @@ public sealed class PreferredLipSynthesisEngineTests
         Assert.Equal(expectedProvider, router.Select(alias).ProviderId);
     }
 
+    // LatentSync is preferred first here, so only an alias that names Maxine can select it.
+    [Theory]
+    [InlineData("maxine-lipsync", NvidiaMaxineLipSynthesisEngine.ProviderIdValue)]
+    [InlineData("maxine-lipsync-es", NvidiaMaxineLipSynthesisEngine.ProviderIdValue)]
+    [InlineData("nvidia/maxine-arsdk-lipsync", NvidiaMaxineLipSynthesisEngine.ProviderIdValue)]
+    [InlineData("NVIDIA-MAXINE-LIPSYNC", NvidiaMaxineLipSynthesisEngine.ProviderIdValue)]
+    [InlineData("maxine-lipsyncer", "latentsync-onnx")]
+    [InlineData("latentsync-1.6", "latentsync-onnx")]
+    public void Catalog_aliases_select_maxine_even_when_it_is_not_the_default(string alias, string expectedProvider)
+    {
+        var router = new PreferredLipSynthesisEngine([latentSync, maxine]);
+        Assert.Equal(expectedProvider, router.Select(alias).ProviderId);
+    }
+
     [Fact]
     public async Task Routes_synthesis_to_the_selected_engine()
     {

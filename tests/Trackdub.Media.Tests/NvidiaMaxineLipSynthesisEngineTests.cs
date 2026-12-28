@@ -64,6 +64,9 @@ public sealed class NvidiaMaxineLipSynthesisEngineTests : IDisposable
     [InlineData("nvidia-maxine-lipsync-es", NvidiaMaxineLipSyncLanguage.Spanish)]
     [InlineData("nvidia-maxine-lipsync:de", NvidiaMaxineLipSyncLanguage.German)]
     [InlineData("nvidia-maxine-lipsync", null)]
+    [InlineData("maxine-lipsync-es", NvidiaMaxineLipSyncLanguage.Spanish)]
+    [InlineData("nvidia/maxine-arsdk-lipsync:fr", NvidiaMaxineLipSyncLanguage.French)]
+    [InlineData("maxine-lipsync", null)]
     [InlineData("latentsync-1.6", null)]
     [InlineData(null, null)]
     public void Languages_read_a_language_suffix_from_the_model_alias(string? alias, NvidiaMaxineLipSyncLanguage? expected)

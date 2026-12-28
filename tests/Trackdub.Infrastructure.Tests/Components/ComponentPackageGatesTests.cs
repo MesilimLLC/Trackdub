@@ -1,6 +1,7 @@
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Components;
 namespace Trackdub.Infrastructure.Tests.Components;
+
 public sealed class ComponentPackageGatesTests
 {
     private static ComponentPackageFile Pkg(string sha, long size, string url = "https://downloads.trackdub.com/x.zip") =>

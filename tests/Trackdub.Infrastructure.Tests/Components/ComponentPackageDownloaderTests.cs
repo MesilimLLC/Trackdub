@@ -6,13 +6,20 @@ using Trackdub.Contracts;
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Components;
 namespace Trackdub.Infrastructure.Tests.Components;
+
 public sealed class ComponentPackageDownloaderTests : IDisposable
 {
     private const string Id = "maxine-test";
     private readonly string _root = Path.Join(Path.GetTempPath(), $"trackdub-cpd-{Guid.NewGuid():N}");
+    private readonly List<HttpClient> _clients = [];
     public ComponentPackageDownloaderTests() => Directory.CreateDirectory(_root);
     public void Dispose()
     {
+        foreach (HttpClient client in _clients)
+        {
+            client.Dispose();
+        }
+
         if (Directory.Exists(_root))
         {
             Directory.Delete(_root, recursive: true);
@@ -100,7 +107,9 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
     private (ComponentPackageDownloader, ComponentStore) Create(HttpMessageHandler handler)
     {
         var store = new ComponentStore(_root, new NoopLogger());
-        return (new ComponentPackageDownloader(store, new HttpClient(handler), new NoopLogger()), store);
+        var client = new HttpClient(handler);
+        _clients.Add(client);
+        return (new ComponentPackageDownloader(store, client, new NoopLogger()), store);
     }
     private static ComponentPackageSpec Spec(params string[] required) =>
         new(Id, ComponentPackageSpec.VariantArchivesInstaller, null, required, []);

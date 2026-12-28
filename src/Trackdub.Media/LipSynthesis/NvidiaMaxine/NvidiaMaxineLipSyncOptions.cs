@@ -80,13 +80,13 @@ public static class NvidiaMaxineLipSyncLanguages
     /// </summary>
     public static NvidiaMaxineLipSyncLanguage? FromModelAlias(string? alias)
     {
-        if (string.IsNullOrWhiteSpace(alias) ||
-            !alias.StartsWith(NvidiaMaxineLipSynthesisEngine.ModelAliasPrefix, StringComparison.OrdinalIgnoreCase))
+        string? prefix = NvidiaMaxineLipSynthesisEngine.MatchedAliasPrefix(alias);
+        if (prefix is null)
         {
             return null;
         }
 
-        string suffix = alias[NvidiaMaxineLipSynthesisEngine.ModelAliasPrefix.Length..].TrimStart('-', ':');
+        string suffix = alias![prefix.Length..].TrimStart('-', ':');
         return Parse(suffix);
     }
 }

@@ -8340,6 +8340,7 @@
     {
       "model_id": "nvidia/maxine-afx-studio-voice-high-quality",
       "display_name": "NVIDIA Maxine Studio Voice High Quality (AFX)",
+      "source_url": "https://docs.nvidia.com/maxine/afx/latest/index.html",
       "task": "speech-enhancement",
       "engine_family": "nvidia-afx",
       "capabilities": [
@@ -8372,6 +8373,7 @@
     {
       "model_id": "nvidia/maxine-arsdk-lipsync",
       "display_name": "NVIDIA Maxine AR SDK LipSync 1.2.1.0",
+      "source_url": "https://catalog.ngc.nvidia.com/orgs/nvidia/teams/maxine/models/nvarlipsync",
       "task": "lip-synthesis",
       "engine_family": "nvidia-maxine-arsdk",
       "capabilities": [

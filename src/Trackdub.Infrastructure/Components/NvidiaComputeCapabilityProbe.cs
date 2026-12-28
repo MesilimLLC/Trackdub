@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 namespace Trackdub.Infrastructure.Components;
+
 public interface INvidiaComputeCapabilityProbe
 {
     /// <summary>Distinct NVIDIA SM versions (e.g. 86, 121) sorted descending; empty when none can be detected.</summary>
@@ -34,13 +35,10 @@ public sealed class NvidiaComputeCapabilityProbe(
     internal static IReadOnlyList<int> Parse(string text, bool allowBareInteger)
     {
         var result = new SortedSet<int>(Comparer<int>.Create(static (a, b) => b.CompareTo(a)));
-        foreach (string raw in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (TryParseSm(raw, allowBareInteger, out int sm))
-            {
-                result.Add(sm);
-            }
-        }
+        result.UnionWith(text
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(raw => TryParseSm(raw, allowBareInteger, out int sm) ? sm : 0)
+            .Where(static sm => sm > 0));
         return [.. result];
     }
     private static bool TryParseSm(string value, bool allowBareInteger, out int sm)
@@ -60,12 +58,18 @@ public sealed class NvidiaComputeCapabilityProbe(
             && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out sm)
             && sm > 0;
     }
+    /// <summary>
+    /// The longest the probe waits for nvidia-smi, including reading its output. Inventory and
+    /// downloads call the probe synchronously, so a stalled driver query must not block them.
+    /// </summary>
+    internal static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(10);
+
     private static string? RunNvidiaSmi()
     {
         var startInfo = new ProcessStartInfo("nvidia-smi", "--query-gpu=compute_cap --format=csv,noheader")
         {
             RedirectStandardOutput = true,
-            RedirectStandardError = true,
+            RedirectStandardError = false,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
@@ -74,19 +78,44 @@ public sealed class NvidiaComputeCapabilityProbe(
         {
             return null;
         }
-        string output = process.StandardOutput.ReadToEnd();
-        if (!process.WaitForExit(10_000))
+
+        return ReadWithDeadline(process, process.StandardOutput.ReadToEndAsync(), ProbeTimeout);
+    }
+
+    /// <summary>
+    /// Waits for <paramref name="process"/> to exit and <paramref name="output"/> to finish within
+    /// <paramref name="timeout"/>. On timeout the process tree is killed and null is returned, so a
+    /// child that never closes stdout cannot block the caller. Returns null on a non-zero exit code.
+    /// </summary>
+    internal static string? ReadWithDeadline(Process process, Task<string> output, TimeSpan timeout)
+    {
+        var deadline = Stopwatch.StartNew();
+        bool exited = process.WaitForExit(timeout);
+        TimeSpan remaining = timeout - deadline.Elapsed;
+        bool read;
+        try
+        {
+            read = exited && output.Wait(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero);
+        }
+        catch (AggregateException)
+        {
+            // Reading stdout failed (for example the pipe broke); treat it as no output.
+            return null;
+        }
+        if (!exited || !read)
         {
             try
             {
-                process.Kill();
+                process.Kill(entireProcessTree: true);
             }
-            catch (InvalidOperationException)
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
             {
-                // Already exited.
+                // Already exited, or the tree could not be signalled; the probe still gives up.
             }
+
             return null;
         }
-        return process.ExitCode == 0 ? output : null;
+
+        return process.ExitCode == 0 ? output.Result : null;
     }
 }

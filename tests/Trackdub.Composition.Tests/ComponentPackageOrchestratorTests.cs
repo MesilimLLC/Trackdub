@@ -1,4 +1,5 @@
 using Trackdub.Composition.Components;
+using Trackdub.Composition.Runtime;
 using Trackdub.Contracts;
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Components;
@@ -159,6 +160,72 @@ public sealed class ComponentPackageOrchestratorTests
     }
 
     [Fact]
+    public async Task Studio_voice_missing_a_model_reads_corrupt_and_a_download_reinstalls_it()
+    {
+        using var harness = ComponentPackageHarness.Create();
+        await harness.Settings.SaveAsync(
+            harness.Settings.CurrentSettings with { NvidiaAfxLicenseAccepted = true }, Ct);
+        Assert.True((await harness.Orchestrator.DownloadAsync(ComponentPackageHarness.StudioVoiceAlias, cancellationToken: Ct)).Success);
+        string model = Path.Join(
+            harness.Store.GetComponentDirectory(NvidiaAfxRuntimeDownloader.ComponentId),
+            ComponentPackageHarness.AfxModelRelativePath);
+        File.Delete(model);
+
+        ModelVerificationResult verified = await harness.Orchestrator.VerifyAsync(ComponentPackageHarness.StudioVoiceModelId, Ct);
+        ModelInventoryEntry entry = (await harness.Inventory.GetByModelIdAsync(ComponentPackageHarness.StudioVoiceModelId, Ct))!;
+        ModelDownloadResult repaired = await harness.Orchestrator.DownloadAsync(
+            ComponentPackageHarness.StudioVoiceAlias, cancellationToken: Ct);
+
+        Assert.False(verified.HashMatch);
+        Assert.Equal(ModelCacheState.Corrupt, entry.State);
+        Assert.Contains("denoiser_48k.nvam", entry.FailureReason, StringComparison.Ordinal);
+        Assert.True(repaired.Success, repaired.FailureReason);
+        Assert.Equal(2, harness.Http.Requested.Count);
+        Assert.True(File.Exists(model));
+    }
+
+    [Fact]
+    public async Task LipSync_installed_for_another_gpu_reads_corrupt_and_a_download_installs_this_gpus_models()
+    {
+        using var harness = ComponentPackageHarness.Create(sms: [86]);
+        await harness.AcceptLipSyncLicenseAsync();
+        Assert.True((await harness.Orchestrator.DownloadAsync(ComponentPackageHarness.LipSyncAlias, cancellationToken: Ct)).Success);
+
+        (ComponentPackageService service, ModelDownloadOrchestrator orchestrator) = harness.WithGpu(75);
+        BundledModelManifestEntry lipSync = harness.Entry(ComponentPackageHarness.LipSyncModelId);
+        ComponentPackageInspection before = service.Inspect(lipSync);
+        ModelDownloadResult result = await orchestrator.DownloadAsync(ComponentPackageHarness.LipSyncAlias, cancellationToken: Ct);
+        ComponentPackageInspection after = service.Inspect(lipSync);
+
+        Assert.Equal(ModelCacheState.Corrupt, before.State);
+        Assert.Contains("models-linux-x64-sm86", before.Reason, StringComparison.Ordinal);
+        Assert.Contains("models-linux-x64-sm75", before.Reason, StringComparison.Ordinal);
+        Assert.True(result.Success, result.FailureReason);
+        Assert.Equal("https://downloads.test/models-linux-x64-sm75.zip", harness.Http.Requested[^1]);
+        Assert.Equal(ModelCacheState.Installed, after.State);
+        Assert.Equal(ModelCacheState.Corrupt, harness.Service.Inspect(lipSync).State);
+    }
+
+    [Theory]
+    [InlineData(ComponentPackageHarness.LipSyncAlias)]
+    [InlineData(ComponentPackageHarness.StudioVoiceAlias)]
+    public async Task A_variant_request_for_a_component_package_is_refused_with_no_network(string alias)
+    {
+        using var harness = ComponentPackageHarness.Create();
+        await harness.AcceptLipSyncLicenseAsync();
+        await harness.Settings.SaveAsync(
+            harness.Settings.CurrentSettings with { NvidiaAfxLicenseAccepted = true }, Ct);
+
+        ModelDownloadResult result = await harness.Orchestrator.DownloadAsync(alias, "fp16", null, Ct);
+
+        Assert.False(result.Success);
+        Assert.Contains("has no variant 'fp16'", result.FailureReason, StringComparison.Ordinal);
+        Assert.Empty(harness.Http.Requested);
+        Assert.False(harness.Store.IsInstalled("maxine-arsdk-lipsync"));
+        Assert.False(harness.Store.IsInstalled(NvidiaAfxRuntimeDownloader.ComponentId));
+    }
+
+    [Fact]
     public async Task Studio_voice_without_license_refuses_with_no_network()
     {
         using var harness = ComponentPackageHarness.Create();
@@ -193,6 +260,8 @@ public sealed class ComponentPackageOrchestratorTests
         string directory = harness.Store.EnsureComponentDirectory(NvidiaAfxRuntimeDownloader.ComponentId);
         await File.WriteAllTextAsync(
             Path.Join(directory, NvidiaAfxRuntimeLayout.NativeLibraryFileNames[0]), "dll", Ct);
+        Directory.CreateDirectory(Path.Join(directory, "models"));
+        await File.WriteAllTextAsync(Path.Join(directory, ComponentPackageHarness.AfxModelRelativePath), "model", Ct);
         harness.Store.MarkInstalled(NvidiaAfxRuntimeDownloader.ComponentId);
 
         ComponentPackageInspection inspection = harness.Service.Inspect(harness.Entry(ComponentPackageHarness.StudioVoiceModelId));

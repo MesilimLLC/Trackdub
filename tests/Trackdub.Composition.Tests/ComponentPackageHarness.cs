@@ -27,9 +27,13 @@ internal sealed class ComponentPackageHarness : IDisposable
     public const string StudioVoiceAlias = "nvidia-afx-studio-voice";
     public const string LibsText = "libs";
     public const string ModelsText = "models";
+    /// <summary>The model file the fake AFX manifest's package requires, as the hosted archives ship it.</summary>
+    public const string AfxModelRelativePath = "models/denoiser_48k.nvam";
 
     private const string Zero = "0000000000000000000000000000000000000000000000000000000000000000";
     private readonly HttpClient httpClient;
+    private readonly HostPlatform host;
+    private readonly List<ModelDownloadOrchestrator> extraOrchestrators = [];
 
     private ComponentPackageHarness(
         string root,
@@ -39,6 +43,7 @@ internal sealed class ComponentPackageHarness : IDisposable
         bool afxPublished)
     {
         Root = root;
+        this.host = host;
         Directory.CreateDirectory(root);
         Paths = new TrackdubStoragePaths(Path.Join(root, "data"));
         Store = new ComponentStore(Path.Join(root, "components"), new NoopLogger());
@@ -48,9 +53,12 @@ internal sealed class ComponentPackageHarness : IDisposable
 
         LibsZip = Zip(("bin/libs.txt", LibsText));
         ModelsZip = Zip(("bin/models/m.bin", ModelsText));
-        AfxZip = Zip((NvidiaAfxRuntimeLayout.NativeLibraryFileNames[0], "dll"));
+        AfxZip = Zip(
+            (NvidiaAfxRuntimeLayout.NativeLibraryFileNames[0], "dll"),
+            (AfxModelRelativePath, "model"));
         Http.Map["https://downloads.test/libs-linux-x64.zip"] = LibsZip;
         Http.Map["https://downloads.test/models-linux-x64-sm86.zip"] = ModelsZip;
+        Http.Map["https://downloads.test/models-linux-x64-sm75.zip"] = ModelsZip;
         Http.Map["https://downloads.test/afx.zip"] = AfxZip;
 
         AfxManifestPath = Path.Join(root, "afx.manifest.json");
@@ -118,6 +126,33 @@ internal sealed class ComponentPackageHarness : IDisposable
             sms ?? [86],
             afxPublished);
 
+    /// <summary>
+    /// A service and orchestrator over the same component store and settings, on a machine whose
+    /// GPU now reports <paramref name="sms"/>; simulates a GPU swap after an install.
+    /// </summary>
+    public (ComponentPackageService Service, ModelDownloadOrchestrator Orchestrator) WithGpu(params int[] sms)
+    {
+        var afxInstaller = new NvidiaAfxRuntimeInstaller(
+            new NvidiaAfxRuntimeDownloader(Store, httpClient, new NoopLogger()),
+            Settings,
+            new FixedArchitecture(),
+            AfxManifestPath,
+            isStubbed: static () => false);
+        var service = new ComponentPackageService(
+            Store,
+            new ComponentPackageDownloader(Store, httpClient, new NoopLogger()),
+            () => afxInstaller,
+            () => new FixedArchitecture(),
+            new FixedProbe(sms),
+            AfxManifestPath,
+            host,
+            isAfxStubbed: static () => false);
+        var orchestrator = new ModelDownloadOrchestrator(
+            Registry, CacheStore, ModelDownloader, Paths, settingsService: Settings, componentPackageService: service);
+        extraOrchestrators.Add(orchestrator);
+        return (service, orchestrator);
+    }
+
     public BundledModelManifestEntry Entry(string modelId) =>
         Registry.Entries.Single(entry => entry.ModelId == modelId);
 
@@ -129,6 +164,10 @@ internal sealed class ComponentPackageHarness : IDisposable
     public void Dispose()
     {
         Orchestrator.Dispose();
+        foreach (ModelDownloadOrchestrator orchestrator in extraOrchestrators)
+        {
+            orchestrator.Dispose();
+        }
         httpClient.Dispose();
         if (Directory.Exists(Root))
         {
@@ -223,7 +262,7 @@ internal sealed class ComponentPackageHarness : IDisposable
               "sizeBytes": {{(published ? archive.Length : 0)}},
               "runtimeVersion": "1.0.0",
               "licenseUrl": "https://example.com/license",
-              "modelRelativePaths": [ "models/denoiser_48k.nvam" ]
+              "modelRelativePaths": [ "{{AfxModelRelativePath}}" ]
             }
           ]
         }

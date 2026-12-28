@@ -23,6 +23,49 @@ public sealed class NvidiaMaxineLipSynthesisEngine : ILipSynthesisEngine, IDispo
     public const string ModelAliasPrefix = "nvidia-maxine-lipsync";
     public const string ModelIdValue = "nvidia/maxine/nvarlipsync";
 
+    /// <summary>Short alias of the catalog entry; accepts the same language suffixes.</summary>
+    public const string CatalogAliasPrefix = "maxine-lipsync";
+
+    /// <summary>Model id of the catalog entry that installs the AR SDK LipSync packages.</summary>
+    public const string CatalogModelId = "nvidia/maxine-arsdk-lipsync";
+
+    /// <summary>
+    /// True when <paramref name="alias"/> names the Maxine engine: the engine alias
+    /// (<c>nvidia-maxine-lipsync[-lang]</c>), the catalog alias (<c>maxine-lipsync[-lang]</c>)
+    /// or the catalog model id.
+    /// </summary>
+    public static bool IsMaxineAlias(string? alias) => MatchedAliasPrefix(alias) is not null;
+
+    /// <summary>
+    /// The alias prefix <paramref name="alias"/> starts with, or null when it does not name Maxine.
+    /// A prefix only matches on its own or when followed by a <c>-</c> or <c>:</c> separator.
+    /// </summary>
+    internal static string? MatchedAliasPrefix(string? alias)
+    {
+        if (string.IsNullOrWhiteSpace(alias))
+        {
+            return null;
+        }
+        foreach (string prefix in (ReadOnlySpan<string>)[ModelAliasPrefix, CatalogAliasPrefix, CatalogModelId])
+        {
+            if (NamesPrefix(alias, prefix))
+            {
+                return prefix;
+            }
+        }
+        return null;
+    }
+
+    private static bool NamesPrefix(string alias, string prefix)
+    {
+        if (!alias.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return alias.Length == prefix.Length || alias[prefix.Length] is '-' or ':';
+    }
+
     /// <summary>
     /// LipSync buffers 14 frames (its NumInitialFrames) before it outputs an animated frame, so
     /// shorter turns would come back unchanged or as flush frames.

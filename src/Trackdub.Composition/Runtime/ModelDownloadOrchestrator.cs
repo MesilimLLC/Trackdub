@@ -6,9 +6,9 @@ using Trackdub.Composition.Tts;
 using Trackdub.Contracts;
 using Trackdub.Contracts.Licensing;
 using Trackdub.Domain;
+using Trackdub.Inference.Runtime.ModelManifest;
 using Trackdub.Infrastructure.Persistence.Repositories;
 using Trackdub.Infrastructure.Settings;
-using Trackdub.Inference.Runtime.ModelManifest;
 
 namespace Trackdub.Composition.Runtime;
 
@@ -65,7 +65,7 @@ public sealed partial class ModelDownloadOrchestrator(
         modelId = entry.ModelId;
         if (entry.ComponentPackage is not null)
         {
-            return await DownloadComponentPackageAsync(entry, progress, cancellationToken).ConfigureAwait(false);
+            return await DownloadComponentPackageAsync(entry, variantAlias, progress, cancellationToken).ConfigureAwait(false);
         }
 
         string modelRootDirectory = ModelDownloadPathGuard.ResolveConfiguredModelRootDirectory(
@@ -529,6 +529,7 @@ public sealed partial class ModelDownloadOrchestrator(
             results.Where(item => !item.Result.IsValid)
                 // A confirmed failure shared with the default variant must take precedence
                 // over an optional failure, regardless of the selected variant's file order.
+
                 .OrderByDescending(item => IsVerifiedDefaultArtifactFailure(entry, item.Result, item.Candidate.RelativePath))
                 .Select(item => ((RequiredModelFileHashVerifier.Candidate Candidate, HashVerificationResult Result)?)item)
                 .FirstOrDefault();

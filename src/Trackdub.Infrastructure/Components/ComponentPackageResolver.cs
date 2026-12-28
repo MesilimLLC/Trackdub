@@ -1,5 +1,6 @@
 using Trackdub.Domain;
 namespace Trackdub.Infrastructure.Components;
+
 public enum ComponentPackageResolutionFailure
 {
     None,

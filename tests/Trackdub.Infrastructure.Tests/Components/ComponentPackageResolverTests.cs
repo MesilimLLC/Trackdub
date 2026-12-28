@@ -1,6 +1,7 @@
 using Trackdub.Domain;
 using Trackdub.Infrastructure.Components;
 namespace Trackdub.Infrastructure.Tests.Components;
+
 public sealed class ComponentPackageResolverTests
 {
     private static readonly (string Os, string Arch, int[] Sms)[] Rows =

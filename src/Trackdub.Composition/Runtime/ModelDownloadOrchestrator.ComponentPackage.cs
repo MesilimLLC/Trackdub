@@ -12,10 +12,21 @@ public sealed partial class ModelDownloadOrchestrator
 {
     private async Task<ModelDownloadResult> DownloadComponentPackageAsync(
         BundledModelManifestEntry entry,
+        string? variantAlias,
         IProgress<ModelDownloadProgress>? progress,
         CancellationToken cancellationToken)
     {
         string modelId = entry.ModelId;
+        if (!string.IsNullOrWhiteSpace(variantAlias))
+        {
+            // Component packages have no selectable variants: the installer picks the package
+            // for this machine's OS, CPU and GPU. Refuse rather than install the default and
+            // report the requested variant as downloaded.
+            return RefuseComponent(modelId, ModelCacheState.Missing,
+                $"'{modelId}' is a component package and has no variant '{variantAlias}'. " +
+                "Download it without a variant; the package for this machine is chosen automatically.");
+        }
+
         if (componentPackageService is null)
         {
             return RefuseComponent(modelId, ModelCacheState.Missing, "Component packages are not available in this host.");

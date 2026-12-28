@@ -94,15 +94,65 @@ public sealed class ComponentPackageService(
         string componentDirectory = componentStore.GetComponentDirectory(spec.ComponentId);
         if (componentStore.IsInstalled(spec.ComponentId))
         {
-            // Installs predate any sidecar, so the native library is the proof of a usable install.
-            return NvidiaAfxRuntimeLayout.HasNativeLibrary(componentDirectory)
+            // Installs predate any sidecar, so the native library plus the hosted package's model
+            // files are the proof of a usable install.
+            if (!NvidiaAfxRuntimeLayout.HasNativeLibrary(componentDirectory))
+            {
+                return new ComponentPackageInspection(
+                    ModelCacheState.Corrupt, true, "Installed AFX runtime is missing its native library; reinstall.", componentDirectory);
+            }
+
+            string? missingModel = FindMissingAfxModel(componentDirectory);
+            return missingModel is null
                 ? new ComponentPackageInspection(ModelCacheState.Installed, true, null, componentDirectory)
                 : new ComponentPackageInspection(
-                    ModelCacheState.Corrupt, true, "Installed AFX runtime is missing its native library; reinstall.", componentDirectory);
+                    ModelCacheState.Corrupt, true, $"Installed AFX runtime is missing model '{missingModel}'; reinstall.", componentDirectory);
         }
 
         (bool downloadable, string? reason) = DescribeAfxDownloadability();
         return new ComponentPackageInspection(ModelCacheState.Missing, downloadable, reason, null);
+    }
+
+    /// <summary>
+    /// Returns a model path the hosted package for this GPU requires but the install lacks, or null
+    /// when every required model is present. Each architecture candidate is tried, as readiness does,
+    /// and the install passes when one candidate's models are all present. Null also when the
+    /// manifest cannot be read or no candidate has a hosted package, because then there is no
+    /// required model list to check against.
+    /// </summary>
+    private string? FindMissingAfxModel(string componentDirectory)
+    {
+        NvidiaAfxRuntimeManifest manifest;
+        try
+        {
+            manifest = NvidiaAfxRuntimeManifestLoader.Load(afxManifestPath);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
+
+        string? firstMissing = null;
+        foreach (string architecture in afxArchitectureDetectorFactory().DetectArchitectureBuckets())
+        {
+            NvidiaAfxRuntimePackage? package = manifest.Packages
+                .FirstOrDefault(candidate => string.Equals(candidate.Architecture, architecture, StringComparison.OrdinalIgnoreCase));
+            if (package is null)
+            {
+                continue;
+            }
+
+            string? missing = package.ModelRelativePaths
+                .FirstOrDefault(relative => !File.Exists(Path.Join(componentDirectory, relative)));
+            if (missing is null)
+            {
+                return null;
+            }
+
+            firstMissing ??= missing;
+        }
+
+        return firstMissing;
     }
 
     private (bool Downloadable, string? Reason) DescribeAfxDownloadability()
@@ -157,13 +207,16 @@ public sealed class ComponentPackageService(
         }
 
         string directory = componentStore.GetComponentDirectory(spec.ComponentId);
-        string? corruption = DescribeCorruption(spec, directory);
+        string? corruption = DescribeCorruption(spec, directory, resolution);
         return corruption is null
             ? new ComponentPackageInspection(ModelCacheState.Installed, downloadable, null, directory)
             : new ComponentPackageInspection(ModelCacheState.Corrupt, downloadable, corruption, directory);
     }
 
-    private static string? DescribeCorruption(ComponentPackageSpec spec, string directory)
+    private static string? DescribeCorruption(
+        ComponentPackageSpec spec,
+        string directory,
+        ComponentPackageResolution resolution)
     {
         ComponentPackageSidecar? sidecar = ComponentPackageDownloader.TryReadSidecar(directory);
         if (sidecar is null)
@@ -171,26 +224,59 @@ public sealed class ComponentPackageService(
             return "Component install record is missing; reinstall.";
         }
 
-        foreach (ComponentPackageSidecarEntry installed in sidecar.Packages)
+        return DescribeHostMismatch(sidecar, resolution)
+            ?? DescribeCatalogMismatch(spec, sidecar)
+            ?? DescribeMissingRequiredPath(spec, directory);
+    }
+
+    private static string? DescribeCatalogMismatch(ComponentPackageSpec spec, ComponentPackageSidecar sidecar)
+    {
+        ComponentPackageSidecarEntry? stale = sidecar.Packages.FirstOrDefault(installed =>
         {
             ComponentPackageFile? catalog = spec.Packages.FirstOrDefault(p =>
                 string.Equals(p.PackageId, installed.PackageId, StringComparison.OrdinalIgnoreCase));
-            if (catalog is null || !string.Equals(catalog.Sha256, installed.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                return $"Installed package '{installed.PackageId}' does not match the catalog; reinstall.";
-            }
-        }
+            return !string.Equals(catalog?.Sha256, installed.Sha256, StringComparison.OrdinalIgnoreCase);
+        });
+        return stale is null
+            ? null
+            : $"Installed package '{stale.PackageId}' does not match the catalog; reinstall.";
+    }
 
-        foreach (string relative in spec.RequiredPaths)
+    private static string? DescribeMissingRequiredPath(ComponentPackageSpec spec, string directory)
+    {
+        string? missing = spec.RequiredPaths.FirstOrDefault(relative =>
         {
             string path = Path.Join(directory, relative);
-            if (!File.Exists(path) && !Directory.Exists(path))
-            {
-                return $"Installed component is missing required path '{relative}'; reinstall.";
-            }
+            return !File.Exists(path) && !Directory.Exists(path);
+        });
+        return missing is null
+            ? null
+            : $"Installed component is missing required path '{missing}'; reinstall.";
+    }
+
+    /// <summary>
+    /// When this machine resolves to a package set (for example after a GPU swap to another SM),
+    /// the install must be exactly that set. When resolution fails (no GPU detected right now),
+    /// there is nothing to compare against, so this returns null and only the catalog hash check applies.
+    /// </summary>
+    private static string? DescribeHostMismatch(ComponentPackageSidecar sidecar, ComponentPackageResolution resolution)
+    {
+        if (!resolution.IsSuccess)
+        {
+            return null;
         }
 
-        return null;
+        var installedIds = sidecar.Packages
+            .Select(static p => p.PackageId)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string[] requiredIds = [.. resolution.Packages.Select(static p => p.PackageId)];
+        if (installedIds.SetEquals(requiredIds))
+        {
+            return null;
+        }
+
+        return $"Installed packages ({string.Join(", ", installedIds.Order(StringComparer.OrdinalIgnoreCase))}) " +
+            $"do not match the packages this machine needs ({string.Join(", ", requiredIds)}); reinstall.";
     }
 
     private static ComponentPackageSpec RequireSpec(BundledModelManifestEntry entry) =>
