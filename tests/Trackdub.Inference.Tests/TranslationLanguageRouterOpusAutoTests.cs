@@ -160,5 +160,4 @@ public sealed partial class TranslationLanguageRouterTests
         Assert.True(explicitRoute.IsAvailable);
         Assert.Equal("test/opus-en-es-int8", explicitRoute.ModelId);
     }
-
 }

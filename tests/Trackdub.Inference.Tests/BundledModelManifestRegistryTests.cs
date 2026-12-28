@@ -117,5 +117,4 @@ public sealed class BundledModelManifestRegistryTests
         Assert.NotNull(entry.Variants[0].SupportedProviders);
         Assert.Equal(new[] { "cuda" }, entry.Variants[0].SupportedProviders!);
     }
-
 }
