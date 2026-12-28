@@ -632,102 +632,110 @@ public sealed partial class PortableStageBenchmarkRunner
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(Math.Max(1, options.TimeoutSeconds)));
             watchdog ??= StartWatchdog();
 
-            if (outcome == PortableBenchmarkOutcomes.Pass)
+            async Task RunStageSamplesAsync()
             {
-                preRunWs = sampler.CaptureWorkingSetBytes();
-                preRunGpu = TryReadGpuBytes(gpuReader);
-                if (!preRunGpu.HasValue) unavailableTelemetry.Add("processGpuDedicatedBytes");
-                unavailableTelemetry.Add("sharedUmaMemoryBytes");
-                unavailableTelemetry.Add("npuMemoryBytes");
-                runPeakMonitor = new WorkingSetPeakMonitorFactory().Create(sampler, preRunWs);
-                if (gpuReader is not null) gpuPeakMonitor = new GpuPeakMonitor(gpuReader, preRunGpu);
-
-                (Func<CancellationToken, Task<(StageRuntimeExecutionSummary? Summary, string? OutputText, double? OutputDurationSec)>> runAction, double? inputDuration) =
-                    BuildStageAction(scope.ServiceProvider, options, wavMeta, tempOutDir);
-                refDuration = inputDuration;
-
-                // Cold run
-                var coldClock = Stopwatch.StartNew();
-                (StageRuntimeExecutionSummary? summary, string? outputText, double? outDur) =
-                    await runAction(runToken).ConfigureAwait(false);
-                coldClock.Stop();
-                double coldMs = coldClock.Elapsed.TotalMilliseconds;
-                double? effectiveDur = refDuration ?? outDur;
-                actualProvider = summary?.SelectedProvider;
-                actualVariant = summary?.ModelVariant;
-                bootstrapDetail = summary?.BootstrapDetail;
-
-                coldRun = new PortableRunSample
+                if (outcome == PortableBenchmarkOutcomes.Pass)
                 {
-                    RunIndex = 0,
-                    IsCold = true,
-                    WallMilliseconds = coldMs,
-                    AudioDurationSeconds = effectiveDur,
-                    Rtf = effectiveDur is > 0 ? coldMs / 1000.0 / effectiveDur.Value : null,
-                    WorkingSetBeforeBytes = preRunWs,
-                };
+                    preRunWs = sampler.CaptureWorkingSetBytes();
+                    preRunGpu = TryReadGpuBytes(gpuReader);
+                    if (!preRunGpu.HasValue) unavailableTelemetry.Add("processGpuDedicatedBytes");
+                    unavailableTelemetry.Add("sharedUmaMemoryBytes");
+                    unavailableTelemetry.Add("npuMemoryBytes");
+                    runPeakMonitor = new WorkingSetPeakMonitorFactory().Create(sampler, preRunWs);
+                    if (gpuReader is not null) gpuPeakMonitor = new GpuPeakMonitor(gpuReader, preRunGpu);
 
-                if (string.IsNullOrWhiteSpace(actualProvider) ||
-                    !BenchmarkComparison.ProviderMatches(options.Provider, actualProvider))
-                {
-                    // On CPU-only requested runs without reporter summary, report honest fallback/missing telemetry.
-                    outcome = PortableBenchmarkOutcomes.UnintendedFallback;
-                    fallbackOccurred = true;
-                    failureReason = string.IsNullOrWhiteSpace(actualProvider)
-                        ? $"Actual execution provider was not reported for requested provider '{options.Provider}'."
-                        : $"Requested provider '{options.Provider}', but actual provider was '{actualProvider}'.";
-                }
-                else
-                {
-                    if (options.Stage == "translation" &&
-                        !string.IsNullOrWhiteSpace(options.ReferenceText) &&
-                        !string.IsNullOrWhiteSpace(outputText))
+                    (Func<CancellationToken, Task<(StageRuntimeExecutionSummary? Summary, string? OutputText, double? OutputDurationSec)>> runAction, double? inputDuration) =
+                        BuildStageAction(scope.ServiceProvider, options, wavMeta, tempOutDir);
+                    refDuration = inputDuration;
+
+                    // Cold run
+                    var coldClock = Stopwatch.StartNew();
+                    (StageRuntimeExecutionSummary? summary, string? outputText, double? outDur) =
+                        await runAction(runToken).ConfigureAwait(false);
+                    coldClock.Stop();
+                    double coldMs = coldClock.Elapsed.TotalMilliseconds;
+                    double? effectiveDur = refDuration ?? outDur;
+                    actualProvider = summary?.SelectedProvider;
+                    actualVariant = summary?.ModelVariant;
+                    bootstrapDetail = summary?.BootstrapDetail;
+
+                    coldRun = new PortableRunSample
                     {
-                        qualityChrF = ComputeChrF(outputText, options.ReferenceText);
+                        RunIndex = 0,
+                        IsCold = true,
+                        WallMilliseconds = coldMs,
+                        AudioDurationSeconds = effectiveDur,
+                        Rtf = effectiveDur is > 0 ? coldMs / 1000.0 / effectiveDur.Value : null,
+                        WorkingSetBeforeBytes = preRunWs,
+                    };
+
+                    if (string.IsNullOrWhiteSpace(actualProvider) ||
+                        !BenchmarkComparison.ProviderMatches(options.Provider, actualProvider))
+                    {
+                        // On CPU-only requested runs without reporter summary, report honest fallback/missing telemetry.
+                        outcome = PortableBenchmarkOutcomes.UnintendedFallback;
+                        fallbackOccurred = true;
+                        failureReason = string.IsNullOrWhiteSpace(actualProvider)
+                            ? $"Actual execution provider was not reported for requested provider '{options.Provider}'."
+                            : $"Requested provider '{options.Provider}', but actual provider was '{actualProvider}'.";
                     }
+                    else
+                    {
+                        if (options.Stage == "translation" &&
+                            !string.IsNullOrWhiteSpace(options.ReferenceText) &&
+                            !string.IsNullOrWhiteSpace(outputText))
+                        {
+                            qualityChrF = ComputeChrF(outputText, options.ReferenceText);
+                        }
 
-                    for (int i = 1; i <= warmTarget; i++)
-                    {
-                        runToken.ThrowIfCancellationRequested();
-                        var clock = Stopwatch.StartNew();
-                        (_, outputText, outDur) = await runAction(runToken).ConfigureAwait(false);
-                        clock.Stop();
-                        double ms = clock.Elapsed.TotalMilliseconds;
-                        double? dur = refDuration ?? outDur;
-                        warmRuns.Add(new PortableRunSample
+                        for (int i = 1; i <= warmTarget; i++)
                         {
-                            RunIndex = i,
-                            IsCold = false,
-                            WallMilliseconds = ms,
-                            AudioDurationSeconds = dur,
-                            Rtf = dur is > 0 ? ms / 1000.0 / dur.Value : null,
-                        });
-                    }
-                    if (outcome == PortableBenchmarkOutcomes.Pass &&
-                        !string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
-                    {
-                        if (partitionProfiler is not null)
-                        {
-                            Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileSummary profileSummary =
-                                partitionProfiler.CompleteAndAnalyze(requestedEp);
-                            if (profileSummary.TotalNodeCount > 0)
+                            runToken.ThrowIfCancellationRequested();
+                            var clock = Stopwatch.StartNew();
+                            (_, outputText, outDur) = await runAction(runToken).ConfigureAwait(false);
+                            clock.Stop();
+                            double ms = clock.Elapsed.TotalMilliseconds;
+                            double? dur = refDuration ?? outDur;
+                            warmRuns.Add(new PortableRunSample
                             {
-                                partitionCoverageJson = System.Text.Json.JsonSerializer.Serialize(
-                                    profileSummary.ToPartitionCoverageMap(),
-                                    PortableBenchmarkJson.Options);
-                                if (profileSummary.IsPathologicalFallback)
+                                RunIndex = i,
+                                IsCold = false,
+                                WallMilliseconds = ms,
+                                AudioDurationSeconds = dur,
+                                Rtf = dur is > 0 ? ms / 1000.0 / dur.Value : null,
+                            });
+                        }
+                        if (outcome == PortableBenchmarkOutcomes.Pass &&
+                            !string.Equals(options.Provider, "cpu", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (partitionProfiler is not null)
+                            {
+                                Trackdub.Inference.Onnx.Diagnostics.OrtPartitionProfileSummary profileSummary =
+                                    partitionProfiler.CompleteAndAnalyze(requestedEp);
+                                if (profileSummary.TotalNodeCount > 0)
                                 {
-                                    outcome = PortableBenchmarkOutcomes.UnintendedFallback;
-                                    fallbackOccurred = true;
-                                    executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
-                                    failureReason =
-                                        $"Pathological EP fallback detected: target={profileSummary.TargetProviderNodeCount}, " +
-                                        $"cpu={profileSummary.CpuNodeCount}, memcpy={profileSummary.MemcpyNodeCount} " +
-                                        $"({profileSummary.TargetProviderDurationPercent:F1}% duration on {profileSummary.TargetExecutionProviderName}).";
+                                    partitionCoverageJson = System.Text.Json.JsonSerializer.Serialize(
+                                        profileSummary.ToPartitionCoverageMap(),
+                                        PortableBenchmarkJson.Options);
+                                    if (profileSummary.IsPathologicalFallback)
+                                    {
+                                        outcome = PortableBenchmarkOutcomes.UnintendedFallback;
+                                        fallbackOccurred = true;
+                                        executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                                        failureReason =
+                                            $"Pathological EP fallback detected: target={profileSummary.TargetProviderNodeCount}, " +
+                                            $"cpu={profileSummary.CpuNodeCount}, memcpy={profileSummary.MemcpyNodeCount} " +
+                                            $"({profileSummary.TargetProviderDurationPercent:F1}% duration on {profileSummary.TargetExecutionProviderName}).";
+                                    }
+                                    else
+                                    {
+                                        executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                                    }
                                 }
                                 else
                                 {
-                                    executionVerificationLevel = ExecutionVerificationLevels.PerOperatorPartitionVerified;
+                                    executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
+                                    caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
                                 }
                             }
                             else
@@ -736,24 +744,20 @@ public sealed partial class PortableStageBenchmarkRunner
                                 caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
                             }
                         }
-                        else
+                        else if (outcome == PortableBenchmarkOutcomes.Pass && !string.IsNullOrWhiteSpace(actualProvider))
                         {
                             executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
-                            caveats.Add("Execution verified via SelectedProvider only; per-operator EP partition coverage was not profiled.");
                         }
                     }
-                    else if (outcome == PortableBenchmarkOutcomes.Pass && !string.IsNullOrWhiteSpace(actualProvider))
-                    {
-                        executionVerificationLevel = ExecutionVerificationLevels.SelectedProviderOnly;
-                    }
-                }
 
-                long? endGpu = TryReadGpuBytes(gpuReader);
-                long? sampledGpuPeak = gpuPeakMonitor?.Stop();
-                gpuPeakMonitor = null;
-                peakGpu = sampledGpuPeak ?? (preRunGpu.HasValue && endGpu.HasValue ? Math.Max(preRunGpu.Value, endGpu.Value) : endGpu ?? preRunGpu);
-                peakWs = runPeakMonitor.Stop();
+                    long? endGpu = TryReadGpuBytes(gpuReader);
+                    long? sampledGpuPeak = gpuPeakMonitor?.Stop();
+                    gpuPeakMonitor = null;
+                    peakGpu = sampledGpuPeak ?? (preRunGpu.HasValue && endGpu.HasValue ? Math.Max(preRunGpu.Value, endGpu.Value) : endGpu ?? preRunGpu);
+                    peakWs = runPeakMonitor.Stop();
+                }
             }
+            await RunStageSamplesAsync().ConfigureAwait(false);
         }
         catch (OutOfMemoryException ex)
         {

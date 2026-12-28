@@ -28,12 +28,12 @@ if (-not (Test-Path -LiteralPath $script)) {
     throw "Missing smoke script: $script"
 }
 
-$args = @($script)
+$commandArguments = @($script)
 if ($Quick) {
-    $args += '--quick'
+    $commandArguments += '--quick'
 }
 
-python @args
+python @commandArguments
 if ($LASTEXITCODE -ne 0) {
     throw "Premade pack variant smoke failed with exit code $LASTEXITCODE"
 }

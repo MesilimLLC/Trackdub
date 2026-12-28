@@ -132,73 +132,40 @@ public sealed partial class PortableStageBenchmarkRunner
         var warmSamples = new List<double>(warmTarget);
         IReadOnlyList<DiarizedSpeakerTurn> lastTurns = [];
 
-        try
+        return await RunAppleWorkerBenchmarkAsync().ConfigureAwait(false);
+
+        async Task<(PortableBenchmarkReport Report, string ReportPath, int ExitCode)> RunAppleWorkerBenchmarkAsync()
         {
-            probeResponse = await client.ProbeEngineAsync(
-                engineFamily: AppleWorkerConstants.FluidAudioEngineFamily,
-                locale: options.SourceLanguage,
-                modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory,
-                requestedAcceleration: options.RequestedAcceleration,
-                cancellationToken: runToken).ConfigureAwait(false);
-            lastResponse = probeResponse;
-
-            if (!probeResponse.Ok || probeResponse.Probe is null || !probeResponse.Probe.Available)
+            try
             {
-                string reason = probeResponse.Error?.Message
-                    ?? probeResponse.Probe?.Reason
-                    ?? "Apple native FluidAudio worker is unavailable on this host.";
-                string outcome = PortableAsrBenchmarkRunner.IsProbeInfrastructureFailure(probeResponse.Error?.Code)
-                    ? PortableBenchmarkOutcomes.Failed
-                    : PortableBenchmarkOutcomes.Unsupported;
-                PortableBenchmarkReport unavailable = BuildAppleNativeFluidAudioReport(
-                    reportId,
-                    options,
-                    fixtureSha,
-                    wavMeta,
-                    outcome,
-                    reason,
-                    probeResponse,
-                    acquireResponse,
-                    coldResponse,
-                    probeResponse,
-                    downloadMs: null,
-                    coldMs: null,
-                    warmSamples: [],
-                    lastTurns: [],
-                    referenceTurns: referenceTurns,
-                    evidenceClass: evidenceClass,
-                    hostEligibility: hostEligibility,
-                    caveats: caveats);
-                await WriteReportAsync(reportPath, unavailable).ConfigureAwait(false);
-                return (unavailable, reportPath, 1);
-            }
-
-            if (options.Acquire)
-            {
-                acquireResponse = await client.AcquireEngineAsync(
+                probeResponse = await client.ProbeEngineAsync(
                     engineFamily: AppleWorkerConstants.FluidAudioEngineFamily,
                     locale: options.SourceLanguage,
                     modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory,
-                    timeoutSeconds: options.TimeoutSeconds,
-                    maxCacheGb: options.MaxCacheGb,
+                    requestedAcceleration: options.RequestedAcceleration,
                     cancellationToken: runToken).ConfigureAwait(false);
-                lastResponse = acquireResponse;
-                downloadMs = acquireResponse.Acquire?.FluidAudioModels?.DownloadDurationMs;
-                if (!acquireResponse.Ok || acquireResponse.Acquire?.Acquired != true)
+                lastResponse = probeResponse;
+
+                if (!probeResponse.Ok || probeResponse.Probe is null || !probeResponse.Probe.Available)
                 {
-                    string reason = acquireResponse.Error?.Message ?? "FluidAudio model acquisition failed.";
-                    PortableBenchmarkReport acquireFail = BuildAppleNativeFluidAudioReport(
+                    string reason = probeResponse.Error?.Message
+                        ?? probeResponse.Probe?.Reason
+                        ?? "Apple native FluidAudio worker is unavailable on this host.";
+                    string outcome = PortableAsrBenchmarkRunner.IsProbeInfrastructureFailure(probeResponse.Error?.Code)
+                        ? PortableBenchmarkOutcomes.Failed
+                        : PortableBenchmarkOutcomes.Unsupported;
+                    PortableBenchmarkReport unavailable = BuildAppleNativeFluidAudioReport(
                         reportId,
                         options,
                         fixtureSha,
                         wavMeta,
-                        PortableBenchmarkOutcomes.Failed,
+                        outcome,
                         reason,
                         probeResponse,
                         acquireResponse,
                         coldResponse,
-                        acquireResponse,
-                        downloadMs,
+                        probeResponse,
+                        downloadMs: null,
                         coldMs: null,
                         warmSamples: [],
                         lastTurns: [],
@@ -206,58 +173,149 @@ public sealed partial class PortableStageBenchmarkRunner
                         evidenceClass: evidenceClass,
                         hostEligibility: hostEligibility,
                         caveats: caveats);
-                    await WriteReportAsync(reportPath, acquireFail).ConfigureAwait(false);
-                    return (acquireFail, reportPath, 1);
+                    await WriteReportAsync(reportPath, unavailable).ConfigureAwait(false);
+                    return (unavailable, reportPath, 1);
+                }
+
+                if (options.Acquire)
+                {
+                    acquireResponse = await client.AcquireEngineAsync(
+                        engineFamily: AppleWorkerConstants.FluidAudioEngineFamily,
+                        locale: options.SourceLanguage,
+                        modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory,
+                        timeoutSeconds: options.TimeoutSeconds,
+                        maxCacheGb: options.MaxCacheGb,
+                        cancellationToken: runToken).ConfigureAwait(false);
+                    lastResponse = acquireResponse;
+                    downloadMs = acquireResponse.Acquire?.FluidAudioModels?.DownloadDurationMs;
+                    if (!acquireResponse.Ok || acquireResponse.Acquire?.Acquired != true)
+                    {
+                        string reason = acquireResponse.Error?.Message ?? "FluidAudio model acquisition failed.";
+                        PortableBenchmarkReport acquireFail = BuildAppleNativeFluidAudioReport(
+                            reportId,
+                            options,
+                            fixtureSha,
+                            wavMeta,
+                            PortableBenchmarkOutcomes.Failed,
+                            reason,
+                            probeResponse,
+                            acquireResponse,
+                            coldResponse,
+                            acquireResponse,
+                            downloadMs,
+                            coldMs: null,
+                            warmSamples: [],
+                            lastTurns: [],
+                            referenceTurns: referenceTurns,
+                            evidenceClass: evidenceClass,
+                            hostEligibility: hostEligibility,
+                            caveats: caveats);
+                        await WriteReportAsync(reportPath, acquireFail).ConfigureAwait(false);
+                        return (acquireFail, reportPath, 1);
+                    }
+                }
+
+                var engine = new FluidAudioDiarizationEngine(
+                    client,
+                    modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory,
+                    commandTimeoutSeconds: options.TimeoutSeconds > 0 ? options.TimeoutSeconds : null);
+                double dur = wavMeta?.DurationSeconds ?? 1.0;
+                var request = new SpeakerDiarizationRequest(
+                    NormalizedAudioPath: Path.GetFullPath(options.FixturePath),
+                    DurationSeconds: dur,
+                    SpeechRegions: [new SpeechRegion(0, 0.0, dur)]);
+                var plan = new StageRuntimePlan
+                {
+                    Stage = RuntimeStage.Diarization,
+                    Status = StageRuntimePlanStatus.Ready,
+                    ModelId = AppleWorkerConstants.FluidAudioModelId,
+                    ModelAlias = options.ModelAlias,
+                    EngineFamily = AppleWorkerConstants.FluidAudioEngineFamily,
+                    ExecutionProvider = ExecutionProviderKind.Cpu,
+                    BackendId = RuntimeBackendIds.AppleNative,
+                    RequestedAcceleration = ParseAppleAcceleration(options.RequestedAcceleration),
+                    PlannedAcceleration = ParseAppleAcceleration(options.RequestedAcceleration),
+                };
+
+                var coldClock = Stopwatch.StartNew();
+                lastTurns = await engine.DiarizeAsync(request, plan, runToken).ConfigureAwait(false);
+                coldClock.Stop();
+                coldMs = coldClock.Elapsed.TotalMilliseconds;
+                coldResponse = engine.LastWorkerResponse ?? lastResponse;
+                lastResponse = coldResponse;
+
+                for (int w = 0; w < warmTarget; w++)
+                {
+                    var warmClock = Stopwatch.StartNew();
+                    lastTurns = await engine.DiarizeAsync(request, plan, runToken).ConfigureAwait(false);
+                    warmClock.Stop();
+                    warmSamples.Add(warmClock.Elapsed.TotalMilliseconds);
+                    lastResponse = engine.LastWorkerResponse ?? lastResponse;
+                }
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                PortableBenchmarkReport timeoutReport = BuildAppleNativeFluidAudioReport(
+                    reportId,
+                    options,
+                    fixtureSha,
+                    wavMeta,
+                    PortableBenchmarkOutcomes.Failed,
+                    $"FluidAudio benchmark timed out after {options.TimeoutSeconds}s.",
+                    probeResponse,
+                    acquireResponse,
+                    coldResponse,
+                    lastResponse,
+                    downloadMs,
+                    coldMs,
+                    warmSamples,
+                    lastTurns,
+                    referenceTurns,
+                    evidenceClass,
+                    hostEligibility,
+                    caveats);
+                await WriteReportAsync(reportPath, timeoutReport).ConfigureAwait(false);
+                return (timeoutReport, reportPath, 1);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                PortableBenchmarkReport failReport = BuildAppleNativeFluidAudioReport(
+                    reportId,
+                    options,
+                    fixtureSha,
+                    wavMeta,
+                    PortableBenchmarkOutcomes.Failed,
+                    ex.Message,
+                    probeResponse,
+                    acquireResponse,
+                    coldResponse,
+                    lastResponse,
+                    downloadMs,
+                    coldMs,
+                    warmSamples,
+                    lastTurns,
+                    referenceTurns,
+                    evidenceClass,
+                    hostEligibility,
+                    caveats);
+                await WriteReportAsync(reportPath, failReport).ConfigureAwait(false);
+                return (failReport, reportPath, 1);
+            }
+            finally
+            {
+                if (ownedSession is not null)
+                {
+                    await ownedSession.DisposeAsync().ConfigureAwait(false);
                 }
             }
 
-            var engine = new FluidAudioDiarizationEngine(
-                client,
-                modelDirectory: options.ModelDirectory ?? options.ModelCacheDirectory,
-                commandTimeoutSeconds: options.TimeoutSeconds > 0 ? options.TimeoutSeconds : null);
-            double dur = wavMeta?.DurationSeconds ?? 1.0;
-            var request = new SpeakerDiarizationRequest(
-                NormalizedAudioPath: Path.GetFullPath(options.FixturePath),
-                DurationSeconds: dur,
-                SpeechRegions: [new SpeechRegion(0, 0.0, dur)]);
-            var plan = new StageRuntimePlan
-            {
-                Stage = RuntimeStage.Diarization,
-                Status = StageRuntimePlanStatus.Ready,
-                ModelId = AppleWorkerConstants.FluidAudioModelId,
-                ModelAlias = options.ModelAlias,
-                EngineFamily = AppleWorkerConstants.FluidAudioEngineFamily,
-                ExecutionProvider = ExecutionProviderKind.Cpu,
-                BackendId = RuntimeBackendIds.AppleNative,
-                RequestedAcceleration = ParseAppleAcceleration(options.RequestedAcceleration),
-                PlannedAcceleration = ParseAppleAcceleration(options.RequestedAcceleration),
-            };
-
-            var coldClock = Stopwatch.StartNew();
-            lastTurns = await engine.DiarizeAsync(request, plan, runToken).ConfigureAwait(false);
-            coldClock.Stop();
-            coldMs = coldClock.Elapsed.TotalMilliseconds;
-            coldResponse = engine.LastWorkerResponse ?? lastResponse;
-            lastResponse = coldResponse;
-
-            for (int w = 0; w < warmTarget; w++)
-            {
-                var warmClock = Stopwatch.StartNew();
-                lastTurns = await engine.DiarizeAsync(request, plan, runToken).ConfigureAwait(false);
-                warmClock.Stop();
-                warmSamples.Add(warmClock.Elapsed.TotalMilliseconds);
-                lastResponse = engine.LastWorkerResponse ?? lastResponse;
-            }
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            PortableBenchmarkReport timeoutReport = BuildAppleNativeFluidAudioReport(
+            PortableBenchmarkReport success = BuildAppleNativeFluidAudioReport(
                 reportId,
                 options,
                 fixtureSha,
                 wavMeta,
-                PortableBenchmarkOutcomes.Failed,
-                $"FluidAudio benchmark timed out after {options.TimeoutSeconds}s.",
+                PortableBenchmarkOutcomes.Pass,
+                failureReason: null,
                 probeResponse,
                 acquireResponse,
                 coldResponse,
@@ -270,62 +328,9 @@ public sealed partial class PortableStageBenchmarkRunner
                 evidenceClass,
                 hostEligibility,
                 caveats);
-            await WriteReportAsync(reportPath, timeoutReport).ConfigureAwait(false);
-            return (timeoutReport, reportPath, 1);
+            await WriteReportAsync(reportPath, success).ConfigureAwait(false);
+            return (success, reportPath, 0);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            PortableBenchmarkReport failReport = BuildAppleNativeFluidAudioReport(
-                reportId,
-                options,
-                fixtureSha,
-                wavMeta,
-                PortableBenchmarkOutcomes.Failed,
-                ex.Message,
-                probeResponse,
-                acquireResponse,
-                coldResponse,
-                lastResponse,
-                downloadMs,
-                coldMs,
-                warmSamples,
-                lastTurns,
-                referenceTurns,
-                evidenceClass,
-                hostEligibility,
-                caveats);
-            await WriteReportAsync(reportPath, failReport).ConfigureAwait(false);
-            return (failReport, reportPath, 1);
-        }
-        finally
-        {
-            if (ownedSession is not null)
-            {
-                await ownedSession.DisposeAsync().ConfigureAwait(false);
-            }
-        }
-
-        PortableBenchmarkReport success = BuildAppleNativeFluidAudioReport(
-            reportId,
-            options,
-            fixtureSha,
-            wavMeta,
-            PortableBenchmarkOutcomes.Pass,
-            failureReason: null,
-            probeResponse,
-            acquireResponse,
-            coldResponse,
-            lastResponse,
-            downloadMs,
-            coldMs,
-            warmSamples,
-            lastTurns,
-            referenceTurns,
-            evidenceClass,
-            hostEligibility,
-            caveats);
-        await WriteReportAsync(reportPath, success).ConfigureAwait(false);
-        return (success, reportPath, 0);
     }
 
     private static IReadOnlyList<DiarizationTurn> ResolveReferenceTurns(PortableStageBenchmarkOptions options)

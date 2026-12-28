@@ -120,6 +120,116 @@ public interface IAppleWorkerSession : IAppleWorkerClient, IAsyncDisposable
 {
 }
 
+internal delegate Task<AppleWorkerResponse> AppleWorkerCommandSender(
+    AppleWorkerRequest request,
+    TimeSpan timeout,
+    CancellationToken cancellationToken);
+
+internal static class AppleWorkerCommandFactory
+{
+    internal static Task<AppleWorkerResponse> AcquireAsync(
+        IAppleWorkerClient client,
+        string locale,
+        int? timeoutSeconds,
+        double? maxCacheGb,
+        CancellationToken cancellationToken) =>
+        client.AcquireEngineVariantAsync(
+            engineFamily: AppleWorkerConstants.SpeechAnalyzerEngineFamily,
+            locale: locale,
+            modelVariant: null,
+            modelDirectory: null,
+            requestedAcceleration: null,
+            allowUnquantizedTurbo: false,
+            timeoutSeconds: timeoutSeconds,
+            maxCacheGb: maxCacheGb,
+            cancellationToken: cancellationToken);
+
+    internal static Task<AppleWorkerResponse> AcquireEngineAsync(
+        IAppleWorkerClient client,
+        string engineFamily,
+        string locale,
+        string? modelDirectory,
+        int? timeoutSeconds,
+        double? maxCacheGb,
+        CancellationToken cancellationToken) =>
+        client.AcquireEngineVariantAsync(
+            engineFamily: engineFamily,
+            locale: locale,
+            modelVariant: null,
+            modelDirectory: modelDirectory,
+            requestedAcceleration: null,
+            allowUnquantizedTurbo: false,
+            timeoutSeconds: timeoutSeconds,
+            maxCacheGb: maxCacheGb,
+            cancellationToken: cancellationToken);
+
+    internal static Task<AppleWorkerResponse> ProbeEngineVariantAsync(
+        AppleWorkerCommandSender send,
+        string engineFamily,
+        string? modelVariant,
+        string? locale,
+        string? modelDirectory,
+        string? requestedAcceleration,
+        bool allowUnquantizedTurbo,
+        CancellationToken cancellationToken) =>
+        send(
+            new AppleWorkerRequest(
+                Id: Guid.NewGuid().ToString("N"),
+                Command: "probe",
+                EngineFamily: engineFamily,
+                Locale: locale,
+                ModelDirectory: modelDirectory,
+                RequestedAcceleration: requestedAcceleration ?? "automatic",
+                ModelVariant: modelVariant,
+                AllowUnquantizedTurbo: allowUnquantizedTurbo ? true : null),
+            TimeSpan.FromSeconds(AppleWorkerConstants.DefaultProbeTimeoutSeconds),
+            cancellationToken);
+
+    internal static Task<AppleWorkerResponse> AcquireEngineVariantAsync(
+        AppleWorkerCommandSender send,
+        bool validateArguments,
+        string engineFamily,
+        string locale,
+        string? modelVariant,
+        string? modelDirectory,
+        string? requestedAcceleration,
+        bool allowUnquantizedTurbo,
+        int? timeoutSeconds,
+        double? maxCacheGb,
+        CancellationToken cancellationToken)
+    {
+        if (validateArguments)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(engineFamily);
+            ArgumentException.ThrowIfNullOrWhiteSpace(locale);
+        }
+
+        int boundedTimeout = Math.Clamp(
+            timeoutSeconds ?? AppleWorkerConstants.DefaultAcquireTimeoutSeconds,
+            10,
+            1800);
+        double boundedCacheGb = Math.Clamp(
+            maxCacheGb ?? AppleWorkerConstants.DefaultMaxCacheGb,
+            0.5,
+            32.0);
+
+        return send(
+            new AppleWorkerRequest(
+                Id: Guid.NewGuid().ToString("N"),
+                Command: "acquire",
+                EngineFamily: engineFamily,
+                Locale: locale,
+                ModelDirectory: modelDirectory,
+                TimeoutSeconds: boundedTimeout,
+                MaxCacheGb: boundedCacheGb,
+                RequestedAcceleration: requestedAcceleration,
+                ModelVariant: modelVariant,
+                AllowUnquantizedTurbo: allowUnquantizedTurbo ? true : null),
+            TimeSpan.FromSeconds(boundedTimeout),
+            cancellationToken);
+    }
+}
+
 public static class AppleWorkerLocator
 {
     public const string EnvironmentVariableName = "TRACKDUB_APPLE_WORKER_PATH";
@@ -205,17 +315,14 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         string? requestedAcceleration = null,
         bool allowUnquantizedTurbo = false,
         CancellationToken cancellationToken = default) =>
-        InvokeAsync(
-            new AppleWorkerRequest(
-                Id: Guid.NewGuid().ToString("N"),
-                Command: "probe",
-                EngineFamily: engineFamily,
-                Locale: locale,
-                ModelDirectory: modelDirectory,
-                RequestedAcceleration: requestedAcceleration ?? "automatic",
-                ModelVariant: modelVariant,
-                AllowUnquantizedTurbo: allowUnquantizedTurbo ? true : null),
-            TimeSpan.FromSeconds(AppleWorkerConstants.DefaultProbeTimeoutSeconds),
+        AppleWorkerCommandFactory.ProbeEngineVariantAsync(
+            InvokeAsync,
+            engineFamily,
+            modelVariant,
+            locale,
+            modelDirectory,
+            requestedAcceleration,
+            allowUnquantizedTurbo,
             cancellationToken);
 
     public Task<AppleWorkerResponse> AcquireAsync(
@@ -223,16 +330,7 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         int? timeoutSeconds = null,
         double? maxCacheGb = null,
         CancellationToken cancellationToken = default) =>
-        AcquireEngineVariantAsync(
-            AppleWorkerConstants.SpeechAnalyzerEngineFamily,
-            locale: locale,
-            modelVariant: null,
-            modelDirectory: null,
-            requestedAcceleration: null,
-            allowUnquantizedTurbo: false,
-            timeoutSeconds: timeoutSeconds,
-            maxCacheGb: maxCacheGb,
-            cancellationToken: cancellationToken);
+        AppleWorkerCommandFactory.AcquireAsync(this, locale, timeoutSeconds, maxCacheGb, cancellationToken);
 
     public Task<AppleWorkerResponse> AcquireEngineAsync(
         string engineFamily,
@@ -241,16 +339,14 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         int? timeoutSeconds = null,
         double? maxCacheGb = null,
         CancellationToken cancellationToken = default) =>
-        AcquireEngineVariantAsync(
+        AppleWorkerCommandFactory.AcquireEngineAsync(
+            this,
             engineFamily,
-            locale: locale,
-            modelVariant: null,
-            modelDirectory: modelDirectory,
-            requestedAcceleration: null,
-            allowUnquantizedTurbo: false,
-            timeoutSeconds: timeoutSeconds,
-            maxCacheGb: maxCacheGb,
-            cancellationToken: cancellationToken);
+            locale,
+            modelDirectory,
+            timeoutSeconds,
+            maxCacheGb,
+            cancellationToken);
 
     public Task<AppleWorkerResponse> AcquireEngineVariantAsync(
         string engineFamily,
@@ -261,33 +357,19 @@ public sealed class AppleWorkerProcessClient : IAppleWorkerClient
         bool allowUnquantizedTurbo = false,
         int? timeoutSeconds = null,
         double? maxCacheGb = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(engineFamily);
-        ArgumentException.ThrowIfNullOrWhiteSpace(locale);
-        int boundedTimeout = Math.Clamp(
-            timeoutSeconds ?? AppleWorkerConstants.DefaultAcquireTimeoutSeconds,
-            10,
-            1800);
-        double boundedCacheGb = Math.Clamp(
-            maxCacheGb ?? AppleWorkerConstants.DefaultMaxCacheGb,
-            0.5,
-            32.0);
-        return InvokeAsync(
-            new AppleWorkerRequest(
-                Id: Guid.NewGuid().ToString("N"),
-                Command: "acquire",
-                EngineFamily: engineFamily,
-                Locale: locale,
-                ModelDirectory: modelDirectory,
-                TimeoutSeconds: boundedTimeout,
-                MaxCacheGb: boundedCacheGb,
-                RequestedAcceleration: requestedAcceleration,
-                ModelVariant: modelVariant,
-                AllowUnquantizedTurbo: allowUnquantizedTurbo ? true : null),
-            TimeSpan.FromSeconds(boundedTimeout),
+        CancellationToken cancellationToken = default) =>
+        AppleWorkerCommandFactory.AcquireEngineVariantAsync(
+            InvokeAsync,
+            validateArguments: true,
+            engineFamily,
+            locale,
+            modelVariant,
+            modelDirectory,
+            requestedAcceleration,
+            allowUnquantizedTurbo,
+            timeoutSeconds,
+            maxCacheGb,
             cancellationToken);
-    }
 
     public Task<AppleWorkerResponse> DiarizeAsync(
         string audioPath,
@@ -757,17 +839,14 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
         string? requestedAcceleration = null,
         bool allowUnquantizedTurbo = false,
         CancellationToken cancellationToken = default) =>
-        SendAsync(
-            new AppleWorkerRequest(
-                Id: Guid.NewGuid().ToString("N"),
-                Command: "probe",
-                EngineFamily: engineFamily,
-                Locale: locale,
-                ModelDirectory: modelDirectory,
-                RequestedAcceleration: requestedAcceleration ?? "automatic",
-                ModelVariant: modelVariant,
-                AllowUnquantizedTurbo: allowUnquantizedTurbo ? true : null),
-            TimeSpan.FromSeconds(AppleWorkerConstants.DefaultProbeTimeoutSeconds),
+        AppleWorkerCommandFactory.ProbeEngineVariantAsync(
+            SendAsync,
+            engineFamily,
+            modelVariant,
+            locale,
+            modelDirectory,
+            requestedAcceleration,
+            allowUnquantizedTurbo,
             cancellationToken);
 
     public Task<AppleWorkerResponse> AcquireAsync(
@@ -775,16 +854,7 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
         int? timeoutSeconds = null,
         double? maxCacheGb = null,
         CancellationToken cancellationToken = default) =>
-        AcquireEngineVariantAsync(
-            AppleWorkerConstants.SpeechAnalyzerEngineFamily,
-            locale: locale,
-            modelVariant: null,
-            modelDirectory: null,
-            requestedAcceleration: null,
-            allowUnquantizedTurbo: false,
-            timeoutSeconds: timeoutSeconds,
-            maxCacheGb: maxCacheGb,
-            cancellationToken: cancellationToken);
+        AppleWorkerCommandFactory.AcquireAsync(this, locale, timeoutSeconds, maxCacheGb, cancellationToken);
 
     public Task<AppleWorkerResponse> AcquireEngineAsync(
         string engineFamily,
@@ -793,16 +863,14 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
         int? timeoutSeconds = null,
         double? maxCacheGb = null,
         CancellationToken cancellationToken = default) =>
-        AcquireEngineVariantAsync(
+        AppleWorkerCommandFactory.AcquireEngineAsync(
+            this,
             engineFamily,
-            locale: locale,
-            modelVariant: null,
-            modelDirectory: modelDirectory,
-            requestedAcceleration: null,
-            allowUnquantizedTurbo: false,
-            timeoutSeconds: timeoutSeconds,
-            maxCacheGb: maxCacheGb,
-            cancellationToken: cancellationToken);
+            locale,
+            modelDirectory,
+            timeoutSeconds,
+            maxCacheGb,
+            cancellationToken);
 
     public Task<AppleWorkerResponse> AcquireEngineVariantAsync(
         string engineFamily,
@@ -813,25 +881,19 @@ internal sealed class AppleWorkerProcessSession : IAppleWorkerSession
         bool allowUnquantizedTurbo = false,
         int? timeoutSeconds = null,
         double? maxCacheGb = null,
-        CancellationToken cancellationToken = default)
-    {
-        int boundedTimeout = Math.Clamp(timeoutSeconds ?? AppleWorkerConstants.DefaultAcquireTimeoutSeconds, 10, 1800);
-        double boundedCacheGb = Math.Clamp(maxCacheGb ?? AppleWorkerConstants.DefaultMaxCacheGb, 0.5, 32.0);
-        return SendAsync(
-            new AppleWorkerRequest(
-                Id: Guid.NewGuid().ToString("N"),
-                Command: "acquire",
-                EngineFamily: engineFamily,
-                Locale: locale,
-                ModelDirectory: modelDirectory,
-                TimeoutSeconds: boundedTimeout,
-                MaxCacheGb: boundedCacheGb,
-                RequestedAcceleration: requestedAcceleration,
-                ModelVariant: modelVariant,
-                AllowUnquantizedTurbo: allowUnquantizedTurbo ? true : null),
-            TimeSpan.FromSeconds(boundedTimeout),
+        CancellationToken cancellationToken = default) =>
+        AppleWorkerCommandFactory.AcquireEngineVariantAsync(
+            SendAsync,
+            validateArguments: false,
+            engineFamily,
+            locale,
+            modelVariant,
+            modelDirectory,
+            requestedAcceleration,
+            allowUnquantizedTurbo,
+            timeoutSeconds,
+            maxCacheGb,
             cancellationToken);
-    }
 
     public Task<AppleWorkerResponse> TranscribeAsync(
         string audioPath,
