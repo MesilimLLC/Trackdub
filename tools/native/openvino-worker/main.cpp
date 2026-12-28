@@ -38,8 +38,10 @@ static ov::AnyMap qwen_properties(const std::vector<fs::path>& args, const std::
     return {ov::inference_num_threads(*threads)};
 }
 
-static std::string requested_threads(const std::vector<fs::path>& args) {
-    return args.size() == 8 ? std::to_string(std::stoi(ascii_arg(args[7]))) : "null";
+static std::string requested_threads(const std::vector<fs::path>& args, const std::string& device) {
+    const auto threads = parse_qwen_cpu_threads(args.size(), device,
+        args.size() == 8 ? ascii_arg(args[7]) : std::string());
+    return threads ? std::to_string(*threads) : "null";
 }
 
 static double elapsed_ms(Clock::time_point start, Clock::time_point end) {
@@ -143,7 +145,7 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
     const auto alignment_ms = elapsed_ms(align_started, Clock::now());
     return emit_aligned_words(core, device, code, transcript, words, duration, init_ms,
                               json_number(asr_ms), alignment_ms, "transcribe-and-align",
-                              requested_threads(args));
+                              requested_threads(args, device));
 }
 
 static int align_qwen(const std::vector<fs::path>& args, ov::Core& core,
@@ -183,7 +185,7 @@ static int align_qwen(const std::vector<fs::path>& args, ov::Core& core,
     const auto alignment_ms = elapsed_ms(started, Clock::now());
     return emit_aligned_words(core, device, code, transcript, words, duration,
                               elapsed_ms(initialized, started), "null", alignment_ms, "align-only",
-                              requested_threads(args));
+                              requested_threads(args, device));
 }
 
 static int run(const std::vector<fs::path>& args) {

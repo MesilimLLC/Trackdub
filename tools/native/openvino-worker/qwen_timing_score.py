@@ -13,14 +13,41 @@ def normalize(text):
                    if unicodedata.category(c)[0] in "LN" or unicodedata.category(c)[0] == "M")
 
 
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def validate_inputs(reference, predicted):
+    """Raise ValueError with a descriptive message for malformed reference or prediction shapes."""
+    for key in ("fixtureSha256", "sampleRate", "durationSamples", "words"):
+        if key not in reference:
+            raise ValueError(f"Reference is missing required key: {key}")
+    if not isinstance(reference["fixtureSha256"], str):
+        raise ValueError("Reference fixtureSha256 must be a string")
+    if not isinstance(reference["words"], list):
+        raise ValueError("Reference words must be a list")
+    if not isinstance(predicted, list):
+        raise ValueError("Predicted words must be a list")
+    for label, words, keys in (("Reference", reference["words"], ("startSample", "endSample")),
+                               ("Predicted", predicted, ("startSeconds", "endSeconds"))):
+        for index, w in enumerate(words):
+            if not isinstance(w, dict):
+                raise ValueError(f"{label} word {index} must be an object")
+            if not isinstance(w.get("text"), str):
+                raise ValueError(f"{label} word {index} requires string text")
+            for key in keys:
+                if key not in w:
+                    raise ValueError(f"{label} word {index} is missing required key: {key}")
+                if not _number(w[key]):
+                    raise ValueError(f"{label} word {index} {key} must be numeric")
+
+
 def score(reference, predicted, fixture_sha):
     if not isinstance(reference, dict):
         raise ValueError("Reference must be a JSON object")
     for key in ("referenceKind", "fixtureSha256", "sampleRate", "durationSamples", "words"):
         if key not in reference:
             raise ValueError(f"Reference missing required key {key!r}")
-    if not isinstance(predicted, list):
-        raise ValueError("Prediction words must be a JSON array")
     if reference.get("referenceKind") not in ("controlled-synthetic-known-placement", "human-adjudicated"):
         raise ValueError("Independent controlled or adjudicated reference required")
     if reference["referenceKind"] == "human-adjudicated":
@@ -35,6 +62,7 @@ def score(reference, predicted, fixture_sha):
         digest = reference["reviewedTsvSha256"]
         if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest.lower()):
             raise ValueError("Invalid reviewed TSV checksum")
+    validate_inputs(reference, predicted)
     if reference["fixtureSha256"] != fixture_sha:
         raise ValueError("Fixture SHA mismatch")
     rate, duration = reference["sampleRate"], reference["durationSamples"]
@@ -70,10 +98,12 @@ def score(reference, predicted, fixture_sha):
             result.append((text,a,b))
         return result
     g,p = checked(gold,True),checked(predicted,False)
-    # Longest common subsequence of normalized exact tokens; ties use only
-    # text order, never timestamps (which would bias the measured error).
-    # Matching equal tokens immediately can pair a surviving repeated word
-    # with an earlier occurrence when another occurrence was omitted.
+    # Longest common subsequence of normalized exact tokens. Ties use text
+    # order only, never timestamps (which would bias the measured error). The
+    # traceback pairs greedily with the earliest equal-text occurrence, so a
+    # repeated word (e.g. "the") may pair with an earlier occurrence when
+    # another occurrence was omitted. This is intentional and pinned by
+    # test_repeated_words.
     n,m=len(g),len(p)
     dp=[[0]*(m+1) for _ in range(n+1)]
     for i in range(n-1,-1,-1):
@@ -89,7 +119,9 @@ def score(reference, predicted, fixture_sha):
     ends=[abs(g[i][2]-p[j][2])*1000 for i,j in pairs]
     errors=starts+ends
     mean=lambda x: statistics.mean(x) if x else None
-    return {"schemaVersion":1,"referenceKind":reference["referenceKind"],"fixtureSha256":fixture_sha,
+    return {"schemaVersion":1,"referenceKind":reference["referenceKind"],
+            # human-adjudicated is only format-checked above, never verified against a reviewed TSV.
+            "reviewVerified":False,"fixtureSha256":fixture_sha,
             "referenceWords":n,"predictedWords":m+len(skipped),"matchedWords":len(pairs),"coverage":len(pairs)/n,
             "unmatchedReferenceWords":n-len(pairs),"unmatchedPredictedWords":m-len(pairs)+len(skipped),
             "startMaeMs":mean(starts),"endMaeMs":mean(ends),"boundaryMaeMs":mean(errors),

@@ -58,4 +58,29 @@ class ScoreTests(unittest.TestCase):
         r=reference();r["words"][0].pop("startSample")
         with self.assertRaises(ValueError): score(r,[],"a"*64)
 
+    def test_review_verified_is_false_for_both_reference_kinds(self):
+        self.assertIs(score(reference(),[],"a"*64)["reviewVerified"],False)
+        r=reference();r.update(referenceKind="human-adjudicated",reviewStatus="gold",reviewerId="r",
+                               annotationRevision="1",attestation="a",reviewedTsvSha256="b"*64)
+        self.assertIs(score(r,[],"a"*64)["reviewVerified"],False)
+    def test_missing_reference_keys_raise_value_error(self):
+        for key in ("fixtureSha256","sampleRate","durationSamples","words"):
+            r=reference();del r[key]
+            with self.assertRaisesRegex(ValueError,key): score(r,[],"a"*64)
+        for key in ("text","startSample","endSample"):
+            r=reference();del r["words"][0][key]
+            with self.assertRaisesRegex(ValueError,key): score(r,[],"a"*64)
+    def test_missing_prediction_keys_raise_value_error(self):
+        for key in ("text","startSeconds","endSeconds"):
+            w=word("one",.1,.3);del w[key]
+            with self.assertRaisesRegex(ValueError,key): score(reference(),[w],"a"*64)
+    def test_non_string_text_and_bad_types_raise_value_error(self):
+        r=reference();r["words"][0]["text"]=5
+        with self.assertRaisesRegex(ValueError,"string text"): score(r,[],"a"*64)
+        with self.assertRaisesRegex(ValueError,"string text"): score(reference(),[word(None,.1,.3)],"a"*64)
+        with self.assertRaisesRegex(ValueError,"numeric"): score(reference(),[word("one","x",.3)],"a"*64)
+        r=reference();r["words"]="nope"
+        with self.assertRaisesRegex(ValueError,"list"): score(r,[],"a"*64)
+        with self.assertRaisesRegex(ValueError,"list"): score(reference(),None,"a"*64)
+
 if __name__=="__main__": unittest.main()

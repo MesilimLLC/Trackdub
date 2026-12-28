@@ -22,7 +22,7 @@ def invoke(cmd, expected_error=None, timeout=600):
         if isinstance(stderr, bytes):
             stderr = stderr.decode("utf-8", errors="replace")
         details = f": {stderr.strip()}" if stderr.strip() else ""
-        raise SystemExit(f"worker timed out after {timeout} seconds{details}") from None
+        raise SystemExit(f"worker timed out after {timeout} seconds: {' '.join(cmd)}{details}") from None
     if expected_error is None:
         require(result.returncode == 0, f"worker failed: {result.stderr.strip()}")
         try:

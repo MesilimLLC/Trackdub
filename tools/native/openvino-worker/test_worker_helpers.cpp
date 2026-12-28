@@ -250,6 +250,8 @@ static void test_qwen_input_validation() {
     require_utf8("plain ASCII", "invalid");
     require_utf8(std::string("\xe4\xb8\xad", 3), "invalid");
     require_utf8(std::string("\xf4\x8f\xbf\xbf", 4), "invalid");
+    require_utf8("", "invalid");
+    require_utf8("ascii \xc3\xa9 \xe2\x82\xac \xf0\x9f\x98\x80", "invalid");
     const auto utf8_rejected = [](const std::string& value) {
         try {
             require_utf8(value, "invalid UTF-8");
@@ -263,6 +265,7 @@ static void test_qwen_input_validation() {
     check(utf8_rejected(std::string("\xed\xa0\x80", 3)), "Surrogate UTF-8 was accepted");
     check(utf8_rejected(std::string("\xf4\x90\x80\x80", 4)), "Out-of-range UTF-8 was accepted");
     check(utf8_rejected(std::string(1, static_cast<char>(0x80))), "Stray continuation byte was accepted");
+    check(utf8_rejected(std::string("ok\xe2\x82")), "Truncated sequence after valid text was accepted");
 
     // Optional CPU thread count: absent, valid, and each rejection path.
     check(!parse_qwen_cpu_threads(7, "CPU", "").has_value(), "Missing thread count was not reported as absent");
@@ -272,6 +275,8 @@ static void test_qwen_input_validation() {
     check(one && *one == 1, "Lower thread bound was rejected");
     const auto max_threads = parse_qwen_cpu_threads(8, "CPU", "256");
     check(max_threads && *max_threads == 256, "Upper thread bound was rejected");
+    const auto leading_zero = parse_qwen_cpu_threads(8, "CPU", "008");
+    check(leading_zero && *leading_zero == 8, "Leading-zero thread count was rejected");
     const auto threads_error = [](std::size_t count, const std::string& device, const std::string& raw) {
         try {
             (void)parse_qwen_cpu_threads(count, device, raw);
@@ -290,6 +295,10 @@ static void test_qwen_input_validation() {
           "Empty thread count was not rejected");
     check(threads_error(8, "CPU", "1000") == "Invalid CPU thread count",
           "Overlong thread count was not rejected");
+    check(threads_error(8, "CPU", "-1") == "Invalid CPU thread count",
+          "Negative thread count was not rejected");
+    check(threads_error(8, "CPU", "1 ") == "Invalid CPU thread count",
+          "Whitespace-padded thread count was not rejected");
     check(threads_error(8, "CPU", "0") == "CPU threads must be 1-256",
           "Zero thread count was not rejected");
     check(threads_error(8, "CPU", "257") == "CPU threads must be 1-256",
