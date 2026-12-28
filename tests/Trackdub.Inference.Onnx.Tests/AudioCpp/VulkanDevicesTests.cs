@@ -130,6 +130,42 @@ public sealed class VulkanDevicesTests
             Assert.True(Enum.IsDefined(device.Type));
         });
 
+    [Fact]
+    public void A_legacy_non_strict_override_selecting_a_different_gpu_is_preserved()
+    {
+        // Legacy SAM-Audio models have no strict VRAM floor. The manual override
+        // should select a different non-excluded GPU even when the plan names another one.
+        VulkanDeviceRouting routing = new(Entry(0, luid: 10), [], StrictAdmission: false);
+
+        Assert.Equal(
+            new VulkanDeviceChoice(1, null),
+            Choose([Integrated, Discrete], routing, deviceOverride: "1"));
+    }
+
+    [Fact]
+    public void A_strict_override_selecting_a_different_gpu_is_rejected()
+    {
+        // Strict VRAM admission models must not bypass the memory floor via override.
+        VulkanDeviceRouting routing = new(Entry(0, luid: 10), [], StrictAdmission: true);
+
+        // Override selects device 1 (Discrete, luid 20) but plan names device 0 (Integrated, luid 10).
+        // The override should be rejected and the planned GPU selected instead.
+        Assert.Equal(
+            new VulkanDeviceChoice(0, Integrated.Name),
+            Choose([Integrated, Discrete], routing, deviceOverride: "1"));
+    }
+
+    [Fact]
+    public void A_strict_override_matching_the_planned_gpu_is_honored()
+    {
+        // Strict model with override matching the planned GPU should be honored.
+        VulkanDeviceRouting routing = new(Entry(1, luid: 20), [], StrictAdmission: true);
+
+        Assert.Equal(
+            new VulkanDeviceChoice(1, null),
+            Choose([Integrated, Discrete], routing, deviceOverride: "1"));
+    }
+
     [Theory]
     [InlineData(0, 6, true)]
     [InlineData(0, 9, true)]

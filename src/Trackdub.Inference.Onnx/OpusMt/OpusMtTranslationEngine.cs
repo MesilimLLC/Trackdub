@@ -115,7 +115,7 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
                     translatedText));
             }
 
-            LastExecutionSummary = CreateExecutionSummary(effectivePlan, sessionLease);
+            LastExecutionSummary = CreateExecutionSummary(plan, effectivePlan, sessionLease);
             return translatedSegments;
         }
     }
@@ -224,7 +224,7 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
                     cancellationToken).ConfigureAwait(false);
                 translated = new TranslatedTextSegment(
                     segment.Index, segment.StartSeconds, segment.EndSeconds, translatedText);
-                LastExecutionSummary = CreateExecutionSummary(effectivePlan, sessionLease);
+                LastExecutionSummary = CreateExecutionSummary(plan, effectivePlan, sessionLease);
             }
 
             yield return PipelineStreamItemFactory.CreateTranslation(
@@ -250,17 +250,18 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
                 .ConfigureAwait(false);
             return (lease, plan, encoderModelPath, decoderModelPath);
         }
-        catch (OpusCoreMlPlacementException) when (!request.RequirePreferredExecutionProvider &&
+        catch (OpusCoreMlPlacementException ex) when (!request.RequirePreferredExecutionProvider &&
                                                    plan.ExecutionProvider == ExecutionProviderKind.CoreMl)
         {
             StageRuntimePlan cpuPlan = await runtimePlanner.PlanAsync(
                 await StageRuntimePlanningRequestFactory.ApplyPreferredModelTierAsync(new StageRuntimePlanningRequest(
                     RuntimeStage.Translation,
-                    PreferredModelAlias: plan.ModelAlias ?? request.PreferredModelAlias,
+                    PreferredModelAlias: plan.ModelId ?? plan.ModelAlias ?? request.PreferredModelAlias,
                     SourceLanguage: request.SourceLanguage,
                     TargetLanguage: request.TargetLanguage,
                     PreferredExecutionProvider: ExecutionProviderKind.Cpu,
-                    RequirePreferredExecutionProvider: false,
+                    RequirePreferredModelAlias: true,
+                    RequirePreferredExecutionProvider: true,
                     PreferredModelVariantAlias: request.PreferredModelVariantAlias),
                 runtimePlanningPreferences,
                 cancellationToken),
@@ -278,7 +279,10 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
                     PooledProviderRequest.ForPlan(cpuPlan).ToSessionRequest("opus-mt", cancellationToken),
                     new OnnxExecutionSessionFactory.DualModelPaths { Encoder = cpuEncoderPath, Decoder = cpuDecoderPath })
                 .ConfigureAwait(false);
-            return (cpuLease, cpuPlan, cpuEncoderPath, cpuDecoderPath);
+            return (cpuLease, cpuPlan with
+            {
+                Fallback = new RuntimePlanFallback(RuntimePlanFallbackCode.ProviderSmokeTestFailed, ex.Message),
+            }, cpuEncoderPath, cpuDecoderPath);
         }
     }
 
@@ -570,15 +574,30 @@ public sealed class OpusMtTranslationEngine(IRuntimePlanner runtimePlanner,
         (File.Exists(Path.Join(directory, "target.spm")) || File.Exists(Path.Join(directory, "target.model")));
 
     private static StageRuntimeExecutionSummary CreateExecutionSummary(
+        StageRuntimePlan requestedPlan,
         StageRuntimePlan plan,
-        OnnxExecutionSessionFactory.OpusSessionLease sessionLease) =>
-        new(
-            sessionLease.RequestedProvider,
+        OnnxExecutionSessionFactory.OpusSessionLease sessionLease)
+    {
+        bool fellBackFromCoreMl = requestedPlan.ExecutionProvider == ExecutionProviderKind.CoreMl &&
+            plan.ExecutionProvider == ExecutionProviderKind.Cpu;
+        string? detail = sessionLease.BootstrapDetail;
+        if (fellBackFromCoreMl)
+        {
+            detail = "Core ML placement check failed. OPUS-MT used CPU for both graphs.";
+            if (plan.Fallback?.Detail is { } fallbackDetail && !string.IsNullOrWhiteSpace(fallbackDetail))
+            {
+                detail += $" {fallbackDetail}";
+            }
+        }
+
+        return new(
+            fellBackFromCoreMl ? "coreml" : sessionLease.RequestedProvider,
             sessionLease.SelectedProvider,
             plan.ModelId,
             plan.ModelAlias,
             plan.Variant,
-            sessionLease.BootstrapDetail);
+            detail);
+    }
 
     private static StageRuntimeExecutionSummary CreatePlannedOnlySummary(
         StageRuntimePlan plan,

@@ -209,6 +209,11 @@ public sealed partial class PortableAsrBenchmarkRunner
                     request,
                     plan,
                     runToken).ConfigureAwait(false);
+                if (lastSegments.All(static segment => string.IsNullOrWhiteSpace(segment.Text)))
+                {
+                    throw new InvalidOperationException("SpeechAnalyzer returned an empty transcript for the benchmark fixture.");
+                }
+
                 sw.Stop();
 
                 lastResponse = engine.LastWorkerResponse ?? lastResponse;

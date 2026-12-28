@@ -10,33 +10,33 @@ namespace Trackdub.Inference.Apple;
 /// from the bundled model manifest entry (engine family + task), never from alias strings, and the entry's
 /// license / commercial-safe metadata gates every Apple model.
 /// </summary>
-public sealed class AppleNativeRuntimePlanner : IRuntimePlanner
+public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContributor
 {
     /// <summary>How long a worker probe result is reused before the worker is probed again.</summary>
     public static readonly TimeSpan DefaultProbeCacheTtl = TimeSpan.FromSeconds(30);
 
-    private readonly IRuntimePlanner manifestPlanner;
     private readonly IAppleWorkerClient worker;
     private readonly BundledModelManifestRegistry manifestRegistry;
     private readonly TimeProvider timeProvider;
     private readonly TimeSpan probeCacheTtl;
     private readonly ConcurrentDictionary<(string EngineFamily, string Locale), CachedProbe> probeCache = new();
 
-    public AppleNativeRuntimePlanner(
-        IRuntimePlanner manifestPlanner,
+    public AppleNativeRuntimePlanContributor(
         IAppleWorkerClient worker,
         BundledModelManifestRegistry manifestRegistry,
         TimeProvider? timeProvider = null,
         TimeSpan? probeCacheTtl = null)
     {
-        this.manifestPlanner = manifestPlanner ?? throw new ArgumentNullException(nameof(manifestPlanner));
         this.worker = worker ?? throw new ArgumentNullException(nameof(worker));
         this.manifestRegistry = manifestRegistry ?? throw new ArgumentNullException(nameof(manifestRegistry));
         this.timeProvider = timeProvider ?? TimeProvider.System;
         this.probeCacheTtl = probeCacheTtl ?? DefaultProbeCacheTtl;
     }
 
-    public async Task<StageRuntimePlan> PlanAsync(
+    public string BackendId => RuntimeBackendIds.AppleNative;
+    public int Priority => 200;
+
+    public async Task<StageRuntimePlan?> TryPlanAsync(
         StageRuntimePlanningRequest request,
         CancellationToken cancellationToken = default)
     {
@@ -47,7 +47,7 @@ public sealed class AppleNativeRuntimePlanner : IRuntimePlanner
         BundledModelManifestEntry? entry = ResolveAppleEntry(request.Stage, alias);
         if (entry is null)
         {
-            return await manifestPlanner.PlanAsync(request, cancellationToken).ConfigureAwait(false);
+            return null;
         }
 
         var plan = new StageRuntimePlan
@@ -119,7 +119,6 @@ public sealed class AppleNativeRuntimePlanner : IRuntimePlanner
     public void InvalidatePlanCache()
     {
         probeCache.Clear();
-        manifestPlanner.InvalidatePlanCache();
     }
 
     /// <summary>

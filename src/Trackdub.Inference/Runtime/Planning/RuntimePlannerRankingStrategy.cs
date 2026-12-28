@@ -17,6 +17,8 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
             .Where(entry => !entry.IsComponentPackage)
             .Where(entry => string.Equals(entry.Task, requirements.RequiredTask.ToManifestValue(), StringComparison.OrdinalIgnoreCase))
             .Where(entry => IsEngineFamilyAllowed(entry, requirements, request))
+            .Where(entry => !entry.ExplicitSelectionOnly ||
+                (request.NormalizedPreferredModelAlias is string explicitAlias && ManifestEntryMatchesPreferredAlias(entry, explicitAlias)))
             .Where(entry => !entry.Capabilities.Contains("video-prompted-separation", StringComparer.OrdinalIgnoreCase) ||
                 (request.NormalizedPreferredModelAlias is string alias && ManifestEntryMatchesPreferredAlias(entry, alias)))
             .Where(entry => HasRequiredCapabilities(entry, requirements))
@@ -45,7 +47,10 @@ internal sealed class RuntimePlannerRankingStrategy(BundledModelManifestRegistry
 
         // Explicit preferred alias may still target a model outside the auto-planning
         // allowlist (e.g. diagnostic Nemotron). Auto/quality ranking must not.
-        return !string.IsNullOrWhiteSpace(request.NormalizedPreferredModelAlias) &&
+        // Stages that set AllowExplicitEngineFamilyOverride to false (e.g. LipSync,
+        // which always requires phoneme timings) never honor this override.
+        return requirements.AllowExplicitEngineFamilyOverride &&
+            !string.IsNullOrWhiteSpace(request.NormalizedPreferredModelAlias) &&
             ManifestEntryMatchesPreferredAlias(entry, request.NormalizedPreferredModelAlias);
     }
 

@@ -15,7 +15,9 @@ public sealed partial class CatalogTranslationModelProvisioner(
     TrackdubStoragePaths storagePaths,
     IModelCacheInventory? cacheInventory = null,
     IHardwareProfileProvider? hardwareProfileProvider = null,
-    IExecutionProviderDiscovery? providerDiscovery = null) : ITranslationModelProvisioner
+    IExecutionProviderDiscovery? providerDiscovery = null,
+    IDeviceEnumerator? deviceEnumerator = null,
+    IPipelineDeviceExclusionProvider? exclusionProvider = null) : ITranslationModelProvisioner
 {
     private readonly ITranslationModelCatalog catalog = catalog;
     private readonly BundledModelManifestRegistry registry = registry;
@@ -25,6 +27,8 @@ public sealed partial class CatalogTranslationModelProvisioner(
     private readonly IModelCacheInventory? cacheInventory = cacheInventory;
     private readonly IHardwareProfileProvider? hardwareProfileProvider = hardwareProfileProvider;
     private readonly IExecutionProviderDiscovery? providerDiscovery = providerDiscovery;
+    private readonly IDeviceEnumerator? deviceEnumerator = deviceEnumerator;
+    private readonly IPipelineDeviceExclusionProvider? exclusionProvider = exclusionProvider;
     private readonly SemaphoreSlim refreshGate = new(1, 1);
     private DateTimeOffset lastRefresh;
     private Task? refreshTask;

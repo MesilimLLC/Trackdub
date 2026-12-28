@@ -15,7 +15,7 @@ public sealed class SpeechAnalyzerEngineTests
     public async Task ExplicitSpeechAnalyzer_UsesWorkerReadiness(
         string alias, string installStatus, StageRuntimePlanStatus expectedStatus)
     {
-        var planner = new AppleNativeRuntimePlanner(new ManifestPlannerStub(), new FakeAppleWorkerClient(
+        var planner = CreatePlanner(new ManifestPlannerStub(), new FakeAppleWorkerClient(
             probeHandler: (locale, _) =>
             {
                 Assert.Equal("es_ES", locale);
@@ -37,7 +37,7 @@ public sealed class SpeechAnalyzerEngineTests
     public async Task ExplicitFluidAudio_IdentifiesLicenseBlockAndLeavesAutomaticSelectionToManifestPlanner()
     {
         var fallback = new ManifestPlannerStub();
-        var planner = new AppleNativeRuntimePlanner(fallback, new FakeAppleWorkerClient(isWorkerAvailable: false), LoadRegistry());
+        var planner = CreatePlanner(fallback, new FakeAppleWorkerClient(isWorkerAvailable: false), LoadRegistry());
 
         StageRuntimePlan blocked = await planner.PlanAsync(
             new StageRuntimePlanningRequest(RuntimeStage.Diarization, AppleWorkerConstants.FluidAudioModelRepo),
@@ -80,7 +80,7 @@ public sealed class SpeechAnalyzerEngineTests
     [InlineData("apple/speech-analyzer")]
     public async Task SpeechAnalyzer_ResolvesFromManifestEntry(string alias)
     {
-        var planner = new AppleNativeRuntimePlanner(
+        var planner = CreatePlanner(
             new ManifestPlannerStub(), new FakeAppleWorkerClient(), LoadSpeechAnalyzerRegistry("custom", commercialAllowed: true));
 
         StageRuntimePlan plan = await planner.PlanAsync(
@@ -95,7 +95,7 @@ public sealed class SpeechAnalyzerEngineTests
     public async Task SpeechAnalyzer_WithBundledManifest_IsBlockedBecauseItsLicenseIsUnknown()
     {
         var probes = 0;
-        var planner = new AppleNativeRuntimePlanner(
+        var planner = CreatePlanner(
             new ManifestPlannerStub(),
             new FakeAppleWorkerClient(probeHandler: (_, _) =>
             {
@@ -121,7 +121,7 @@ public sealed class SpeechAnalyzerEngineTests
     public async Task SpeechAnalyzer_WithoutExplicitSourceLanguage_IsBlockedInsteadOfDefaultingToEnglish(string? language)
     {
         var probes = 0;
-        var planner = new AppleNativeRuntimePlanner(
+        var planner = CreatePlanner(
             new ManifestPlannerStub(),
             new FakeAppleWorkerClient(probeHandler: (_, _) =>
             {
@@ -145,7 +145,7 @@ public sealed class SpeechAnalyzerEngineTests
     {
         string manifestPath = WriteManifestWithSpeechAnalyzerLicense("unknown", commercialAllowed: true);
         var probes = 0;
-        var planner = new AppleNativeRuntimePlanner(
+        var planner = CreatePlanner(
             new ManifestPlannerStub(),
             new FakeAppleWorkerClient(probeHandler: (_, _) =>
             {
@@ -168,7 +168,7 @@ public sealed class SpeechAnalyzerEngineTests
     public async Task SpeechAnalyzer_WithCommercialUseDisallowedManifestEntry_IsBlocked()
     {
         string manifestPath = WriteManifestWithSpeechAnalyzerLicense("custom", commercialAllowed: false);
-        var planner = new AppleNativeRuntimePlanner(
+        var planner = CreatePlanner(
             new ManifestPlannerStub(), new FakeAppleWorkerClient(), BundledModelManifestRegistry.Load(manifestPath));
 
         StageRuntimePlan plan = await planner.PlanAsync(
@@ -183,7 +183,7 @@ public sealed class SpeechAnalyzerEngineTests
     public async Task AppleAliasOnWrongStage_FallsThroughToManifestPlanner()
     {
         var fallback = new ManifestPlannerStub();
-        var planner = new AppleNativeRuntimePlanner(fallback, new FakeAppleWorkerClient(), LoadRegistry());
+        var planner = CreatePlanner(fallback, new FakeAppleWorkerClient(), LoadRegistry());
         var request = new StageRuntimePlanningRequest(RuntimeStage.Diarization, "speech-analyzer");
 
         await planner.PlanAsync(request, TestContext.Current.CancellationToken);
@@ -196,7 +196,7 @@ public sealed class SpeechAnalyzerEngineTests
     {
         var time = new FakeTimeProvider();
         var probes = new List<string?>();
-        var planner = new AppleNativeRuntimePlanner(
+        var planner = CreatePlanner(
             new ManifestPlannerStub(),
             new FakeAppleWorkerClient(probeHandler: (locale, _) =>
             {
@@ -259,6 +259,14 @@ public sealed class SpeechAnalyzerEngineTests
 
         public void Advance(TimeSpan delta) => now += delta;
     }
+
+    private static CompositeRuntimePlanner CreatePlanner(
+        IRuntimePlanner fallback,
+        IAppleWorkerClient worker,
+        BundledModelManifestRegistry registry,
+        TimeProvider? timeProvider = null,
+        TimeSpan? probeCacheTtl = null) =>
+        new(fallback, [new AppleNativeRuntimePlanContributor(worker, registry, timeProvider, probeCacheTtl)]);
 
     private sealed class ManifestPlannerStub : IRuntimePlanner
     {

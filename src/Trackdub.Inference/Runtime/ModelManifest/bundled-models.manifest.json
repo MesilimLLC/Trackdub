@@ -5197,6 +5197,63 @@
       }
     },
     {
+      "model_id": "qwen3-forced-aligner-0.6b-fp32-onnx",
+      "display_name": "Qwen3 Forced Aligner 0.6B (FP32, word-level alignment; 16 GiB RAM recommended)",
+      "task": "forced-alignment",
+      "engine_family": "onnx-qwen-forced-aligner",
+      "provider_id": "onnx-qwen-forced-aligner",
+      "tier": "quality",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "commercial_use_verified": true,
+      "redistribution_allowed": true,
+      "requires_attribution": false,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "aliases": [
+        "qwen3-forced-aligner-0.6b-fp32-onnx"
+      ],
+      "expected_runtime": "onnxruntime-cpu",
+      "source_url": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX",
+      "revision": "261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c",
+      "sha256": "7b2bff8b7a8df4120b450673d65915488e5fd43e107f87f3816d9e2c830a9e8b",
+      "root_path": "../../../../models/qwen3-forced-aligner-0.6b-fp32-onnx",
+      "benchmark_entry": "onnx/model.onnx",
+      "download_files": [
+        "onnx/model.onnx",
+        "onnx/model.onnx_data",
+        "config.json",
+        "vocab.json",
+        "merges.txt"
+      ],
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "onnx/model.onnx",
+          "supported_providers": [
+            "cpu"
+          ]
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/model.onnx": "7b2bff8b7a8df4120b450673d65915488e5fd43e107f87f3816d9e2c830a9e8b",
+        "onnx/model.onnx_data": "429a19b51f5f8a2504b5e573de87c8f74e2ad0be68e0ff7ba1e645663507bcdc",
+        "config.json": "91f38394bd8117ad2ccbdfc0942d9c100a7482d4c43688674ef2a40fe64eb061",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/model.onnx": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/onnx/model.onnx",
+        "onnx/model.onnx_data": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/onnx/model.onnx_data",
+        "config.json": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/config.json",
+        "vocab.json": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/vocab.json",
+        "merges.txt": "https://huggingface.co/valoomba/Qwen3-ForcedAligner-0.6B-ONNX/resolve/261c9ed100c1b18a4a1fbc488e05625dc9a4ae5c/merges.txt"
+      }
+    },
+    {
       "model_id": "MediaPipe/blaze-face-full-range",
       "display_name": "MediaPipe BlazeFace full-range (face detection)",
       "task": "face-detection",
@@ -8050,6 +8107,90 @@
       }
     },
     {
+      "model_id": "Qwen/Qwen3-8B",
+      "task": "translation",
+      "engine_family": "qwen-genai",
+      "capabilities": [
+        "translation",
+        "pivot-translation"
+      ],
+      "language_coverage": {
+        "target_languages": [
+          "multi"
+        ],
+        "source_languages": [
+          "multi"
+        ]
+      },
+      "tier": "quality",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX",
+      "revision": "eab7c5b1ac4637f6745e5e1d21ffa0bec4228186",
+      "sha256": "49b70e1d9e957452a390e7a6c00ef100192f665be04ceb8b4e5f0201df38f165",
+      "aliases": [
+        "qwen3-8b-translation"
+      ],
+      "root_path": "../../../../models/qwen3-8b-translation",
+      "benchmark_entry": "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+      "variants": [
+        {
+          "alias": "cuda-int4",
+          "entry_path": "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+          "is_default": true,
+          "supported_providers": [
+            "cuda"
+          ],
+          "download_files": [
+            "LICENSE",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/config.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json"
+          ]
+        }
+      ],
+      "download_file_hashes": {
+        "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/config.json": "24c139e93c8511b48498e8367b7d6c71f79e94f12704138812a5f11ab699f73b",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json": "49b70e1d9e957452a390e7a6c00ef100192f665be04ceb8b4e5f0201df38f165",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json": "0410e54edc452249eb32ac631062567f659961744f4ba2ae903bf8eaf9cf3f8c",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx": "733ec0d373a36953554b800cd30dbc7a277c8a071736497dbee679f94e1d9bf4",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data": "c8b4fdf4952081b983732598fc3f553fd2435f833d924491d79216e0c2056f3f",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json": "979d160e081df25a1bf7f4e2e8f4c441b5dfdc9a8e84aec9f32e80445e1b59b8",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json": "bfd13b57b2e0c2cb582f311c0895f077d16a868c0dc61e4dbbba544a835341d6"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/LICENSE",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/config.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/config.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json": "https://huggingface.co/onnx-community/Qwen3-8B-ONNX/resolve/eab7c5b1ac4637f6745e5e1d21ffa0bec4228186/onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json"
+      },
+      "display_name": "Qwen3 8B (CUDA INT4, translation)",
+      "min_vram_mb": 15800,
+      "estimated_vram_mb": 11800,
+      "strict_min_vram": true,
+      "explicit_selection_only": true
+    },
+    {
       "model_id": "tonythethompson/sam-audio-small-onnx",
       "display_name": "SAM-Audio small (ONNX)",
       "task": "separation",
@@ -8268,6 +8409,2186 @@
           "entry_path": "sam-audio-small-q8_0.gguf"
         }
       ]
+    },
+    {
+      "model_id": "sam-audio-base-q8_0-gguf",
+      "display_name": "SAM-Audio Base (Q8_0, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 11500,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "e5529e940218981b67be2c58904ffca7b7eecba20b65e2e99e7d23eb5eb7bd9b",
+      "aliases": [
+        "sam-audio-base-q8_0-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-base-q8_0-gguf",
+      "benchmark_entry": "sam-audio-base-q8_0.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-base-q8_0.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-base-q8_0.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-base-q8_0.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-base-q8_0.gguf": "e5529e940218981b67be2c58904ffca7b7eecba20b65e2e99e7d23eb5eb7bd9b"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-base-q8_0.gguf"
+        }
+      ],
+      "estimated_vram_mb": 9216,
+      "strict_min_vram": true
+    },
+    {
+      "model_id": "sam-audio-base-bf16-gguf",
+      "display_name": "SAM-Audio Base (BF16, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 16384,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "90f658f0043859e195ef08a298dd61d1747bc65245c0768f2d0863f3e42849b2",
+      "aliases": [
+        "sam-audio-base-bf16-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-base-bf16-gguf",
+      "benchmark_entry": "sam-audio-base-bf16.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-base-bf16.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-base-bf16.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-base-bf16.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-base-bf16.gguf": "90f658f0043859e195ef08a298dd61d1747bc65245c0768f2d0863f3e42849b2"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-base-bf16.gguf"
+        }
+      ],
+      "estimated_vram_mb": 12288,
+      "strict_min_vram": true
+    },
+    {
+      "model_id": "sam-audio-large-q8_0-gguf",
+      "display_name": "SAM-Audio Large (Q8_0, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 23500,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "2ff2d4599da19353105156582f995aa433899450c27e0274f0e45cc51369abf3",
+      "aliases": [
+        "sam-audio-large-q8_0-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-large-q8_0-gguf",
+      "benchmark_entry": "sam-audio-large-q8_0.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-large-q8_0.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-large-q8_0.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-large-q8_0.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-large-q8_0.gguf": "2ff2d4599da19353105156582f995aa433899450c27e0274f0e45cc51369abf3"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-large-q8_0.gguf"
+        }
+      ],
+      "estimated_vram_mb": 18432,
+      "strict_min_vram": true
+    },
+    {
+      "model_id": "sam-audio-large-bf16-gguf",
+      "display_name": "SAM-Audio Large (BF16, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 32768,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "d3582311e5a43ae1e067b3a36c2c85a5dea946757114c611892a0fdb3e67b3ee",
+      "aliases": [
+        "sam-audio-large-bf16-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-large-bf16-gguf",
+      "benchmark_entry": "sam-audio-large-bf16.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-large-bf16.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-large-bf16.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-large-bf16.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-large-bf16.gguf": "d3582311e5a43ae1e067b3a36c2c85a5dea946757114c611892a0fdb3e67b3ee"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-large-bf16.gguf"
+        }
+      ],
+      "estimated_vram_mb": 24576,
+      "strict_min_vram": true
+    },
+    {
+      "model_id": "sam-audio-base-f32-gguf",
+      "display_name": "SAM-Audio Base (FP32, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 24576,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "34b1fec64c1e07027e7b30feb744f59cd00bc10a02daa8f86140f0fe054242cc",
+      "aliases": [
+        "sam-audio-base-f32-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-base-f32-gguf",
+      "benchmark_entry": "sam-audio-base-f32.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-base-f32.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-base-f32.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-base-f32.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-base-f32.gguf": "34b1fec64c1e07027e7b30feb744f59cd00bc10a02daa8f86140f0fe054242cc"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-base-f32.gguf"
+        }
+      ],
+      "estimated_vram_mb": 18432,
+      "strict_min_vram": true
+    },
+    {
+      "model_id": "Qwen/Qwen3-14B",
+      "task": "translation",
+      "engine_family": "qwen-genai",
+      "capabilities": [
+        "translation",
+        "pivot-translation"
+      ],
+      "language_coverage": {
+        "target_languages": [
+          "multi"
+        ],
+        "source_languages": [
+          "multi"
+        ]
+      },
+      "tier": "quality",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX",
+      "revision": "8a58d280ce227fe9bcbcff80704f957dd6cb70f0",
+      "sha256": "80b6e81c2fb54fd91640bfdeafd15c5ac0410d4a82c30c7ee42eb81b269eab08",
+      "aliases": [
+        "qwen3-14b-translation"
+      ],
+      "root_path": "../../../../models/qwen3-14b-translation",
+      "benchmark_entry": "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+      "variants": [
+        {
+          "alias": "cuda-int4",
+          "entry_path": "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+          "is_default": true,
+          "supported_providers": [
+            "cuda"
+          ],
+          "download_files": [
+            "LICENSE",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/config.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json",
+            "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json"
+          ]
+        }
+      ],
+      "download_file_hashes": {
+        "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/config.json": "428391f6d400fa700f684f99e7883544ae6029ee5915e7404aba4ef8595ea871",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json": "80b6e81c2fb54fd91640bfdeafd15c5ac0410d4a82c30c7ee42eb81b269eab08",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json": "bb52972898e5a6115f41925f1513c438e5a074c98c907ba484801a28bdbde06d",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx": "4d8edd30dd034028abf56761fe0453480f4a94dc7c6faefea83874e9604a0428",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data": "2fd4db6a76a6160bc00a6fad485fd11ff8b9d53c86bbe3811459a4fa3b8552f8",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json": "979d160e081df25a1bf7f4e2e8f4c441b5dfdc9a8e84aec9f32e80445e1b59b8",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json": "bfd13b57b2e0c2cb582f311c0895f077d16a868c0dc61e4dbbba544a835341d6"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX/resolve/8a58d280ce227fe9bcbcff80704f957dd6cb70f0/LICENSE",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX/resolve/8a58d280ce227fe9bcbcff80704f957dd6cb70f0/onnxruntime/cuda/cuda-int4-kld-block-128/chat_template.jinja",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/config.json": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX/resolve/8a58d280ce227fe9bcbcff80704f957dd6cb70f0/onnxruntime/cuda/cuda-int4-kld-block-128/config.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX/resolve/8a58d280ce227fe9bcbcff80704f957dd6cb70f0/onnxruntime/cuda/cuda-int4-kld-block-128/genai_config.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX/resolve/8a58d280ce227fe9bcbcff80704f957dd6cb70f0/onnxruntime/cuda/cuda-int4-kld-block-128/model_config.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX/resolve/8a58d280ce227fe9bcbcff80704f957dd6cb70f0/onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX/resolve/8a58d280ce227fe9bcbcff80704f957dd6cb70f0/onnxruntime/cuda/cuda-int4-kld-block-128/model.onnx.data",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX/resolve/8a58d280ce227fe9bcbcff80704f957dd6cb70f0/onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer.json",
+        "onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json": "https://huggingface.co/onnx-community/Qwen3-14B-ONNX/resolve/8a58d280ce227fe9bcbcff80704f957dd6cb70f0/onnxruntime/cuda/cuda-int4-kld-block-128/tokenizer_config.json"
+      },
+      "display_name": "Qwen3 14B (CUDA INT4, translation)",
+      "min_vram_mb": 24576,
+      "estimated_vram_mb": 20480,
+      "strict_min_vram": true,
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "sam-audio-large-f32-gguf",
+      "display_name": "SAM-Audio Large (FP32, Vulkan)",
+      "task": "separation",
+      "engine_family": "sam-audio-vulkan",
+      "capabilities": [
+        "speech-music-sfx-separation"
+      ],
+      "tier": "quality",
+      "lane": "commercial",
+      "min_vram_mb": 49152,
+      "license": "custom",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF",
+      "revision": "d429aa7d3a8a5a41ad05d83a57177a98e596ee7f",
+      "sha256": "bdfe2614aca0a85eebf2304959f9783125655ecb9475e56cd180f4551d32043a",
+      "aliases": [
+        "sam-audio-large-f32-gguf"
+      ],
+      "root_path": "../../../../models/sam-audio-large-f32-gguf",
+      "benchmark_entry": "sam-audio-large-f32.gguf",
+      "download_files": [
+        "LICENSE",
+        "LICENSE-T5",
+        "sam-audio-large-f32.gguf"
+      ],
+      "download_file_sources": {
+        "LICENSE": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE",
+        "LICENSE-T5": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/LICENSE-T5",
+        "sam-audio-large-f32.gguf": "https://huggingface.co/audio-cpp/SAM-Audio-GGUF/resolve/d429aa7d3a8a5a41ad05d83a57177a98e596ee7f/sam-audio-large-f32.gguf"
+      },
+      "download_file_hashes": {
+        "LICENSE": "4dea99bfaa016e21bc860d73f344236bd1e5c4977d1a9a8fd32f822b500ae1be",
+        "LICENSE-T5": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "sam-audio-large-f32.gguf": "bdfe2614aca0a85eebf2304959f9783125655ecb9475e56cd180f4551d32043a"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "variants": [
+        {
+          "alias": "default",
+          "entry_path": "sam-audio-large-f32.gguf"
+        }
+      ],
+      "estimated_vram_mb": 36864,
+      "strict_min_vram": true
+    },
+    {
+      "model_id": "opus-es-fr-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "fr"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-fr",
+      "revision": "3bef5f612825d503f6fb85e0527a1fe30f2578c2",
+      "sha256": "4a8ab0f9ae3d53b991e06f5d8246a6b086cbdd43105deb11c40ae5c239964342",
+      "aliases": [
+        "opus-es-fr-int8"
+      ],
+      "root_path": "../../../../models/opus/Xenova-opus-mt-es-fr-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "4a8ab0f9ae3d53b991e06f5d8246a6b086cbdd43105deb11c40ae5c239964342",
+        "source.spm": "0807c7b3dabe387a083700920a4b406c7656db09922bf934c25c2fab24706c4d",
+        "target.spm": "74ffc930c4af87e3bdec6dde479eb36f05152e1a657ec65dfb923baf4b5d27a9",
+        "vocab.json": "00298f6b835a284fc55779eb3af674807e71984169682d5156ed92184b3b0f0a",
+        "onnx/decoder_model_merged.onnx": "2ce4ec4569e942147b2429512c2798bef8da896af3158da1a90738d35088e06a"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/encoder_model_int8.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT ES-FR (INT8, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-de-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "de"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-de",
+      "revision": "7f493e4b81b684478396f37de4c1ebc28ecd5855",
+      "sha256": "2246312e769813e00c768b21037084eafb7b873bf2f0f94317a61dd7e8fc5966",
+      "aliases": [
+        "opus-es-de-int8"
+      ],
+      "root_path": "../../../../models/opus/Xenova-opus-mt-es-de-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "2246312e769813e00c768b21037084eafb7b873bf2f0f94317a61dd7e8fc5966",
+        "source.spm": "d15fb47311fe1d385213350041a25dcb2f2b0ceb7d7102b7853b1405b33fd794",
+        "target.spm": "4c6cf9cacbfbf82db361e3e07df76172cce7d1ef683d4e7d090349c84246caf0",
+        "vocab.json": "d5789816a8a925181ad70fd1c452cd48d6658040e74208512ce18eee55e8e1f9",
+        "onnx/decoder_model_merged.onnx": "6572af43949ea43dbd077df55213d52375a270cf8089e7754e8c71e0a930eb3b"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/encoder_model_int8.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT ES-DE (INT8, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-it-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "it"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-it",
+      "revision": "596c67cda7cb919f0d67221f3a31bd7df79f19d0",
+      "sha256": "8ce52ad2d78e124c74bb812c5db4eb1e06389affaac2dd1363e33f9ae71654b3",
+      "aliases": [
+        "opus-es-it-int8"
+      ],
+      "root_path": "../../../../models/opus/Xenova-opus-mt-es-it-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "8ce52ad2d78e124c74bb812c5db4eb1e06389affaac2dd1363e33f9ae71654b3",
+        "source.spm": "65513650404974598f0fb0a3156a243c12ad57c38fcc3367c2c6aef7ed4d3865",
+        "target.spm": "03264679b2a1831b20d3ef2cc946ac99e3acab74ad965d77c637e8253ea30cd3",
+        "vocab.json": "38a184f18ecef75da7e18105aeaeb0e3286cbfc66ab4c03a5238938c3fd1ee86",
+        "onnx/decoder_model_merged.onnx": "11a3bb388acdcd2f22ee652e07f5f2b28a135600a8fd30d3fd351ca94464da51"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/encoder_model_int8.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT ES-IT (INT8, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-en-es-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "en",
+            "target": "es"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-en-es",
+      "revision": "b5eba94a023a1954c90401b43537f479f962981d",
+      "sha256": "13ec84a3afebfe97cae004a5f39881ea38541308514ec26c18a0b807476d6fba",
+      "aliases": [
+        "opus-en-es-int8"
+      ],
+      "root_path": "../../../../models/opus/onnx-community-opus-mt-en-es-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "13ec84a3afebfe97cae004a5f39881ea38541308514ec26c18a0b807476d6fba",
+        "source.spm": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791",
+        "target.spm": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3",
+        "vocab.json": "b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163",
+        "onnx/decoder_model_merged.onnx": "832c4e0c1630a401f3115f0fcb08922f473b7f4996a5371d02ff880dc55f9399"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/encoder_model_int8.onnx",
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT EN-ES (INT8, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-en-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "en"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-es-en",
+      "revision": "0ca6ea53b39356aece8a15bd92eaf7bb40035ea6",
+      "sha256": "b888df16d3a7708182beb241f1ad50d2b4cf20a7133a2888bb95cb8dcbff9c98",
+      "aliases": [
+        "opus-es-en-int8"
+      ],
+      "root_path": "../../../../models/opus/onnx-community-opus-mt-es-en-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/encoder_model.onnx",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "source.spm": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3",
+        "target.spm": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791",
+        "vocab.json": "b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163",
+        "onnx/encoder_model.onnx": "b888df16d3a7708182beb241f1ad50d2b4cf20a7133a2888bb95cb8dcbff9c98",
+        "onnx/decoder_model_merged.onnx": "5ddb433bf02cb87f48dc4ff2c0cf4c96ed4b4c154ba5089027f90031f3564efc"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/vocab.json",
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/onnx/encoder_model_int8.onnx",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT ES-EN (INT8, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-en-fr-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "en",
+            "target": "fr"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-en-fr",
+      "revision": "060ab253b6aae185f277c1e048fb0cf61a02c6c0",
+      "sha256": "b6190be92972c9674abb94561dcffc12d89463269748be0db459974037319b79",
+      "aliases": [
+        "opus-en-fr-int8"
+      ],
+      "root_path": "../../../../models/opus/onnx-community-opus-mt-en-fr-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "b6190be92972c9674abb94561dcffc12d89463269748be0db459974037319b79",
+        "source.spm": "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838",
+        "target.spm": "78d0e717c77053f1c4b856d8661d9cb87c64f083a35418c087b9146300e4f585",
+        "vocab.json": "f2ba9c69ae20f96b8bd821239a9152be422394f980350b77907cffc183db5f2d",
+        "onnx/decoder_model_merged.onnx": "6e95be4cb0e4243202a6ab6ad77db65a419eea13cfda7b05735c3cf1306de2f8"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/encoder_model_int8.onnx",
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT EN-FR (INT8, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-en-de-int8",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "en",
+            "target": "de"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-en-de",
+      "revision": "b4306231768977e5956c21c26c3ae14d6b2713c4",
+      "sha256": "94ae6a9149aca29ef31a58bb8ccc1c3df3720840caef890ccc6cde73c94cb0f4",
+      "aliases": [
+        "opus-en-de-int8"
+      ],
+      "root_path": "../../../../models/opus/onnx-community-opus-mt-en-de-int8",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "94ae6a9149aca29ef31a58bb8ccc1c3df3720840caef890ccc6cde73c94cb0f4",
+        "source.spm": "678f2a1177d8389f67b66299762dcc4fc567e89b07e212ba91b0c56daecf47ce",
+        "target.spm": "bbd1f495eea99c8e21ae086d9146e0fa7b096c3dfdd9ba07ab8b631889df5c9b",
+        "vocab.json": "d5acea957b265a78554999144459c5e391e0df525864edc8287bc090290baa44",
+        "onnx/decoder_model_merged.onnx": "492004d70327f4552fbddba033f8d8ce946edb87b66cbf8f9a7b41d14fe683cc"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/encoder_model_int8.onnx",
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/decoder_model_merged_int8.onnx"
+      },
+      "display_name": "OPUS-MT EN-DE (INT8, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "parakeet-tdt-0.6b-v3-int8",
+      "display_name": "Parakeet TDT 0.6B v3 (INT8, CPU)",
+      "task": "asr",
+      "engine_family": "parakeet-tdt",
+      "capabilities": [
+        "asr",
+        "language-detection",
+        "punctuation-restoration",
+        "word-timestamps"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "bg",
+          "cs",
+          "da",
+          "de",
+          "el",
+          "en",
+          "es",
+          "et",
+          "fi",
+          "fr",
+          "hr",
+          "hu",
+          "it",
+          "lt",
+          "lv",
+          "mt",
+          "nl",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sk",
+          "sl",
+          "sv",
+          "uk"
+        ]
+      },
+      "tier": "balanced",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx",
+      "revision": "14bad591109f9512ad41f964d38c55b3c5d4a67e",
+      "sha256": "9aae7296cc0207f48dab8f983a8a359ec21cf7bdc224d0e70af1a817681cc441",
+      "download_file_hashes": {
+        "README.md": "a3ed68d5fb108721adc3bf59bf9a0d99c17d017372e97fe5701630197760a209",
+        "config.json": "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c",
+        "vocab.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+        "nemo128.onnx": "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07",
+        "encoder-model.onnx": "9aae7296cc0207f48dab8f983a8a359ec21cf7bdc224d0e70af1a817681cc441",
+        "decoder_joint-model.onnx": "4a4a463225c6fb65618ce2d26b4a38e825a372a170b7dcbc1cd23a3e6d6dc5b0"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "aliases": [
+        "parakeet-tdt-0.6b-v3-int8"
+      ],
+      "root_path": "../../../../models/parakeet-tdt-0.6b-v3-int8",
+      "benchmark_entry": "encoder-model.onnx",
+      "download_files": [
+        "README.md",
+        "config.json",
+        "vocab.txt",
+        "nemo128.onnx",
+        "encoder-model.onnx",
+        "decoder_joint-model.onnx"
+      ],
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/README.md",
+        "config.json": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/config.json",
+        "vocab.txt": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/vocab.txt",
+        "nemo128.onnx": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/nemo128.onnx",
+        "encoder-model.onnx": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/encoder-model.int8.onnx",
+        "decoder_joint-model.onnx": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/decoder_joint-model.int8.onnx"
+      },
+      "expected_runtime": "onnxruntime-cpu",
+      "variants": [
+        {
+          "alias": "cpu-int8",
+          "entry_path": "encoder-model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "explicit_selection_only": true,
+      "optimization": {
+        "olive": {
+          "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
+          "components": [
+            "encoder-model.onnx",
+            "decoder_joint-model.onnx"
+          ],
+          "supported_providers": [
+            "cpu",
+            "dml",
+            "cuda",
+            "tensorrt",
+            "trt-rtx"
+          ]
+        }
+      }
+    },
+    {
+      "model_id": "qwen3-asr-0.6b-decoder-int4",
+      "display_name": "Qwen3 ASR 0.6B (INT4 decoder, CPU)",
+      "task": "asr",
+      "engine_family": "qwen3-asr",
+      "capabilities": [
+        "asr",
+        "language-detection"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "en",
+          "zh",
+          "ja",
+          "ko",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt",
+          "ru",
+          "ar",
+          "hi",
+          "th",
+          "vi",
+          "id",
+          "ms",
+          "tl",
+          "tr",
+          "pl",
+          "nl",
+          "sv",
+          "no",
+          "da",
+          "fi",
+          "cs",
+          "sk",
+          "hu",
+          "ro",
+          "uk",
+          "el",
+          "he",
+          "fa",
+          "ur",
+          "bn",
+          "ta",
+          "te",
+          "mr",
+          "gu",
+          "kn",
+          "ml",
+          "si",
+          "my",
+          "km",
+          "lo",
+          "ka",
+          "am",
+          "sw",
+          "zu",
+          "xh",
+          "af",
+          "is",
+          "ga",
+          "cy",
+          "eu",
+          "ca",
+          "gl",
+          "ast",
+          "oc",
+          "br",
+          "gd",
+          "mt",
+          "sq",
+          "mk",
+          "bg",
+          "sr",
+          "hr",
+          "bs",
+          "me",
+          "sl",
+          "lv",
+          "lt",
+          "et",
+          "be",
+          "kk",
+          "ky",
+          "uz",
+          "tk",
+          "mn",
+          "tg",
+          "ps",
+          "sd",
+          "ne",
+          "dz",
+          "bo",
+          "ti",
+          "om",
+          "so",
+          "rw",
+          "rn",
+          "ny",
+          "sn",
+          "st",
+          "tn",
+          "ts",
+          "ss",
+          "ve",
+          "nr",
+          "nso",
+          "yo",
+          "ig",
+          "ha",
+          "ff",
+          "wo",
+          "bm",
+          "ee",
+          "tw",
+          "ak",
+          "lg",
+          "luo",
+          "ach",
+          "teo",
+          "kar",
+          "nub",
+          "fur",
+          "din",
+          "nus",
+          "shilluk",
+          "anuak",
+          "murle",
+          "toposa",
+          "jiye",
+          "surma",
+          "mursi",
+          "hamer",
+          "banna",
+          "ari",
+          "dorze",
+          "gamo",
+          "gofa",
+          "dawro",
+          "kafa",
+          "sheko",
+          "bench",
+          "she",
+          "dizin",
+          "nayi",
+          "kullo",
+          "wolaytta",
+          "sidamo",
+          "hadiyya",
+          "kembata",
+          "alaba",
+          "tambaro",
+          "qimant",
+          "kwama",
+          "komo",
+          "ganza",
+          "kenuzi",
+          "dongolawi",
+          "nobin",
+          "fadicca",
+          "mahas",
+          "halfawi",
+          "danagla",
+          "robtab",
+          "artaiga",
+          "hasaniya",
+          "tamasheq",
+          "tamahaq",
+          "tawellemmet",
+          "tayart",
+          "ghat",
+          "ahaggar",
+          "air",
+          "adagh",
+          "ifoghas",
+          "kel-adagh",
+          "ulliminden",
+          "tadghaq",
+          "taghlamt",
+          "tamesghist",
+          "targhum",
+          "taznatit",
+          "tugurt",
+          "tumzabt",
+          "tagargrent",
+          "senhaja",
+          "ghomara",
+          "ketama",
+          "sanhadja",
+          "zenaga",
+          "tashelhit",
+          "tarifit",
+          "kabyle",
+          "shawiya",
+          "mozabite",
+          "chenoua",
+          "tachelhit",
+          "chaoui"
+        ]
+      },
+      "tier": "balanced",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": false,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx",
+      "revision": "f67698ca2bffd70570a81db6fd9aeca15c73a8da",
+      "sha256": "3c027f880f677615de85e1f6934906e1d5d77624b724096d33accef99c753eed",
+      "aliases": [
+        "qwen3-asr-0.6b-decoder-int4"
+      ],
+      "root_path": "../../../../models/qwen3-asr-0.6b-decoder-int4",
+      "benchmark_entry": "encoder.onnx",
+      "download_files": [
+        "README.md",
+        "added_tokens.json",
+        "config.json",
+        "embed_tokens.bin",
+        "preprocessor_config.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "decoder_weights.int4.data",
+        "decoder_init.onnx",
+        "decoder_step.onnx"
+      ],
+      "expected_runtime": "onnxruntime-cpu",
+      "variants": [
+        {
+          "alias": "cpu-decoder-int4",
+          "entry_path": "encoder.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "README.md": "d138aa17d5cd131ffcd038504cdb07d3fe83032e59b264f55e9998f8e1a7ca69",
+        "added_tokens.json": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a",
+        "config.json": "df31c4689abe9d782366fffd2454b546291d0205d082b3fd01b99fb76a45b11f",
+        "encoder.onnx": "3c027f880f677615de85e1f6934906e1d5d77624b724096d33accef99c753eed",
+        "embed_tokens.bin": "e80150119fa5f7e56e85aed64c3a02d5c78eb7a37cfdcb973d0987316f15bee2",
+        "preprocessor_config.json": "9c7c558a05f326fe4365e5e59e486383ff127dfd93ce1cd5e6e23f883cd02281",
+        "tokenizer.json": "bd2a97b55c8f7f9c328c73ee9b9178771037e9f566dfca8e238a063d41cbac92",
+        "tokenizer_config.json": "784c92a0a81fbbc440afb89842f8c16c8da28dfb9ff381fcea585b84f4eed7d1",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "decoder_weights.int4.data": "d68cd1c0695a7ba42651d06b1bc1158e2e58af5f9adbb6dba874fbbb8a4f22cf",
+        "decoder_init.onnx": "6d54633bbb9e6b1ecf372f218d04adb3bf6f2bfc442ce55c988526d532896faa",
+        "decoder_step.onnx": "7eaa4f31d5eb6ae2937ff45222c32f692f2d5ac29b46cbae9046da332a9f317d"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/README.md",
+        "added_tokens.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/added_tokens.json",
+        "config.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/config.json",
+        "encoder.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/encoder.onnx",
+        "embed_tokens.bin": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/embed_tokens.bin",
+        "preprocessor_config.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/preprocessor_config.json",
+        "tokenizer.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/tokenizer.json",
+        "tokenizer_config.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/tokenizer_config.json",
+        "vocab.json": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/vocab.json",
+        "decoder_weights.int4.data": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/decoder_weights.int4.data",
+        "decoder_init.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/decoder_init.int4.onnx",
+        "decoder_step.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-0.6b-onnx/resolve/f67698ca2bffd70570a81db6fd9aeca15c73a8da/decoder_step.int4.onnx"
+      },
+      "explicit_selection_only": true,
+      "optimization": {
+        "olive": {
+          "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
+          "components": [
+            "encoder.onnx",
+            "decoder_init.onnx",
+            "decoder_step.onnx"
+          ],
+          "supported_providers": [
+            "cpu",
+            "dml",
+            "cuda",
+            "tensorrt",
+            "trt-rtx"
+          ]
+        }
+      }
+    },
+    {
+      "model_id": "qwen3-asr-1.7b-decoder-int4",
+      "display_name": "Qwen3 ASR 1.7B (INT4 decoder, CPU)",
+      "task": "asr",
+      "engine_family": "qwen3-asr",
+      "capabilities": [
+        "asr",
+        "language-detection"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "en",
+          "zh",
+          "ja",
+          "ko",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt",
+          "ru",
+          "ar",
+          "hi",
+          "th",
+          "vi",
+          "id",
+          "ms",
+          "tl",
+          "tr",
+          "pl",
+          "nl",
+          "sv",
+          "no",
+          "da",
+          "fi",
+          "cs",
+          "sk",
+          "hu",
+          "ro",
+          "uk",
+          "el",
+          "he",
+          "fa",
+          "ur",
+          "bn",
+          "ta",
+          "te",
+          "mr",
+          "gu",
+          "kn",
+          "ml",
+          "si",
+          "my",
+          "km",
+          "lo",
+          "ka",
+          "am",
+          "sw",
+          "zu",
+          "xh",
+          "af",
+          "is",
+          "ga",
+          "cy",
+          "eu",
+          "ca",
+          "gl",
+          "ast",
+          "oc",
+          "br",
+          "gd",
+          "mt",
+          "sq",
+          "mk",
+          "bg",
+          "sr",
+          "hr",
+          "bs",
+          "me",
+          "sl",
+          "lv",
+          "lt",
+          "et",
+          "be",
+          "kk",
+          "ky",
+          "uz",
+          "tk",
+          "mn",
+          "tg",
+          "ps",
+          "sd",
+          "ne",
+          "dz",
+          "bo",
+          "ti",
+          "om",
+          "so",
+          "rw",
+          "rn",
+          "ny",
+          "sn",
+          "st",
+          "tn",
+          "ts",
+          "ss",
+          "ve",
+          "nr",
+          "nso",
+          "yo",
+          "ig",
+          "ha",
+          "ff",
+          "wo",
+          "bm",
+          "ee",
+          "tw",
+          "ak",
+          "lg",
+          "luo",
+          "ach",
+          "teo",
+          "kar",
+          "nub",
+          "fur",
+          "din",
+          "nus",
+          "shilluk",
+          "anuak",
+          "murle",
+          "toposa",
+          "jiye",
+          "surma",
+          "mursi",
+          "hamer",
+          "banna",
+          "ari",
+          "dorze",
+          "gamo",
+          "gofa",
+          "dawro",
+          "kafa",
+          "sheko",
+          "bench",
+          "she",
+          "dizin",
+          "nayi",
+          "kullo",
+          "wolaytta",
+          "sidamo",
+          "hadiyya",
+          "kembata",
+          "alaba",
+          "tambaro",
+          "qimant",
+          "kwama",
+          "komo",
+          "ganza",
+          "kenuzi",
+          "dongolawi",
+          "nobin",
+          "fadicca",
+          "mahas",
+          "halfawi",
+          "danagla",
+          "robtab",
+          "artaiga",
+          "hasaniya",
+          "tamasheq",
+          "tamahaq",
+          "tawellemmet",
+          "tayart",
+          "ghat",
+          "ahaggar",
+          "air",
+          "adagh",
+          "ifoghas",
+          "kel-adagh",
+          "ulliminden",
+          "tadghaq",
+          "taghlamt",
+          "tamesghist",
+          "targhum",
+          "taznatit",
+          "tugurt",
+          "tumzabt",
+          "tagargrent",
+          "senhaja",
+          "ghomara",
+          "ketama",
+          "sanhadja",
+          "zenaga",
+          "tashelhit",
+          "tarifit",
+          "kabyle",
+          "shawiya",
+          "mozabite",
+          "chenoua",
+          "tachelhit",
+          "chaoui"
+        ]
+      },
+      "tier": "quality",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": false,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx",
+      "revision": "558a1bb7c9557bebae98032b1fc829d8218453c8",
+      "sha256": "c19ff8d702707693877a509ba1867472b0ad964593b93751091891a143edffec",
+      "aliases": [
+        "qwen3-asr-1.7b-decoder-int4"
+      ],
+      "root_path": "../../../../models/qwen3-asr-1.7b-decoder-int4",
+      "benchmark_entry": "encoder.onnx",
+      "download_files": [
+        "README.md",
+        "added_tokens.json",
+        "config.json",
+        "embed_tokens.bin",
+        "preprocessor_config.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "decoder_weights.int4.data",
+        "decoder_init.onnx",
+        "decoder_step.onnx"
+      ],
+      "expected_runtime": "onnxruntime-cpu",
+      "variants": [
+        {
+          "alias": "cpu-decoder-int4",
+          "entry_path": "encoder.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "README.md": "348f3202f2c894fe31a082930bb32bc25edc5b938709b59fbad13cb22cf241e4",
+        "added_tokens.json": "de40784677cbd1843cabe5fbee078c7e042cd0b62155f0810af5a13842e5722a",
+        "config.json": "d82437248b7c4674fe4091f98819a2a6167355b0fa66c0198f70622d1b778b49",
+        "encoder.onnx": "c19ff8d702707693877a509ba1867472b0ad964593b93751091891a143edffec",
+        "embed_tokens.bin": "1489075dbd08fcd6b87bc69c5feca278014d29fa5693bd4aa61e47c1a3a160d4",
+        "preprocessor_config.json": "9c7c558a05f326fe4365e5e59e486383ff127dfd93ce1cd5e6e23f883cd02281",
+        "tokenizer.json": "bd2a97b55c8f7f9c328c73ee9b9178771037e9f566dfca8e238a063d41cbac92",
+        "tokenizer_config.json": "784c92a0a81fbbc440afb89842f8c16c8da28dfb9ff381fcea585b84f4eed7d1",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        "decoder_weights.int4.data": "3f8d8fb695bcffc20ce8d8e823471e011404420785adf7678aac31057ef67333",
+        "decoder_init.onnx": "c638585ada629b3cf65ce9cb068b7b980fccc9454a7f05e2333b8813730c1999",
+        "decoder_step.onnx": "fa138c025c26f6559e12be51cfbba5204a0b6993a1f3bb1177f80a0a65873bb5"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/README.md",
+        "added_tokens.json": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/added_tokens.json",
+        "config.json": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/config.json",
+        "encoder.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/encoder.onnx",
+        "embed_tokens.bin": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/embed_tokens.bin",
+        "preprocessor_config.json": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/preprocessor_config.json",
+        "tokenizer.json": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/tokenizer.json",
+        "tokenizer_config.json": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/tokenizer_config.json",
+        "vocab.json": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/vocab.json",
+        "decoder_weights.int4.data": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/decoder_weights.int4.data",
+        "decoder_init.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/decoder_init.int4.onnx",
+        "decoder_step.onnx": "https://huggingface.co/tonythethompson/qwen3-asr-1.7b-onnx/resolve/558a1bb7c9557bebae98032b1fc829d8218453c8/decoder_step.int4.onnx"
+      },
+      "explicit_selection_only": true,
+      "optimization": {
+        "olive": {
+          "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
+          "components": [
+            "encoder.onnx",
+            "decoder_init.onnx",
+            "decoder_step.onnx"
+          ],
+          "supported_providers": [
+            "cpu",
+            "dml",
+            "cuda",
+            "tensorrt",
+            "trt-rtx"
+          ]
+        }
+      }
+    },
+    {
+      "model_id": "opus-es-fr-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "fr"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-fr",
+      "revision": "3bef5f612825d503f6fb85e0527a1fe30f2578c2",
+      "sha256": "38fc412f5dc343a35b89cb09c6b4a24f6bcb290e0ed90c718c3f0b59dc580201",
+      "aliases": [
+        "opus-es-fr-q4"
+      ],
+      "root_path": "../../../../models/opus-es-fr-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "38fc412f5dc343a35b89cb09c6b4a24f6bcb290e0ed90c718c3f0b59dc580201",
+        "source.spm": "0807c7b3dabe387a083700920a4b406c7656db09922bf934c25c2fab24706c4d",
+        "target.spm": "74ffc930c4af87e3bdec6dde479eb36f05152e1a657ec65dfb923baf4b5d27a9",
+        "vocab.json": "00298f6b835a284fc55779eb3af674807e71984169682d5156ed92184b3b0f0a",
+        "onnx/decoder_model_merged.onnx": "7265e6e9738dbdb84a84691d9e907d88bac1e15e03b953f20206eb53c4af5631"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-fr/resolve/3bef5f612825d503f6fb85e0527a1fe30f2578c2/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT ES-FR (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-de-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "de"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-de",
+      "revision": "7f493e4b81b684478396f37de4c1ebc28ecd5855",
+      "sha256": "c4288ca5b45ebe24a605e3e34b6f6a62d2236da8e5bda12ebfadbb06bb7ccd57",
+      "aliases": [
+        "opus-es-de-q4"
+      ],
+      "root_path": "../../../../models/opus-es-de-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "c4288ca5b45ebe24a605e3e34b6f6a62d2236da8e5bda12ebfadbb06bb7ccd57",
+        "source.spm": "d15fb47311fe1d385213350041a25dcb2f2b0ceb7d7102b7853b1405b33fd794",
+        "target.spm": "4c6cf9cacbfbf82db361e3e07df76172cce7d1ef683d4e7d090349c84246caf0",
+        "vocab.json": "d5789816a8a925181ad70fd1c452cd48d6658040e74208512ce18eee55e8e1f9",
+        "onnx/decoder_model_merged.onnx": "c298e11ae93e8c0a7903327017ca0d0d7daa0a0c0789bc9939ba1f31adcb97c8"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-de/resolve/7f493e4b81b684478396f37de4c1ebc28ecd5855/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT ES-DE (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-it-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "it"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/Xenova/opus-mt-es-it",
+      "revision": "596c67cda7cb919f0d67221f3a31bd7df79f19d0",
+      "sha256": "8c21f39f09a07f8e28ad3f0985a814a7759c14e21c12fc43a541e2ec15f8974a",
+      "aliases": [
+        "opus-es-it-q4"
+      ],
+      "root_path": "../../../../models/opus-es-it-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "8c21f39f09a07f8e28ad3f0985a814a7759c14e21c12fc43a541e2ec15f8974a",
+        "source.spm": "65513650404974598f0fb0a3156a243c12ad57c38fcc3367c2c6aef7ed4d3865",
+        "target.spm": "03264679b2a1831b20d3ef2cc946ac99e3acab74ad965d77c637e8253ea30cd3",
+        "vocab.json": "38a184f18ecef75da7e18105aeaeb0e3286cbfc66ab4c03a5238938c3fd1ee86",
+        "onnx/decoder_model_merged.onnx": "342cf7ee96f3e7fde97f95c2426d04e3940bf1d466282f6e89dbef451480108f"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/source.spm",
+        "target.spm": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/target.spm",
+        "vocab.json": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/Xenova/opus-mt-es-it/resolve/596c67cda7cb919f0d67221f3a31bd7df79f19d0/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT ES-IT (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-en-es-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "en",
+            "target": "es"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-en-es",
+      "revision": "b5eba94a023a1954c90401b43537f479f962981d",
+      "sha256": "ff36047ba68e08026bf6d7924e35fdee4c4cbc706d8aa20661c1211fc284fe8b",
+      "aliases": [
+        "opus-en-es-q4"
+      ],
+      "root_path": "../../../../models/opus-en-es-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "ff36047ba68e08026bf6d7924e35fdee4c4cbc706d8aa20661c1211fc284fe8b",
+        "source.spm": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791",
+        "target.spm": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3",
+        "vocab.json": "b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163",
+        "onnx/decoder_model_merged.onnx": "64ca6ef91efe93d8de7d6d1ab869320208db32b63e734911337574b0d85e5882"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-es/resolve/b5eba94a023a1954c90401b43537f479f962981d/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT EN-ES (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-es-en-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "es",
+            "target": "en"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-es-en",
+      "revision": "0ca6ea53b39356aece8a15bd92eaf7bb40035ea6",
+      "sha256": "b8282d912d64acd498dbc366e8409304024558534dbf386e0223f9aa5aefce36",
+      "aliases": [
+        "opus-es-en-q4"
+      ],
+      "root_path": "../../../../models/opus-es-en-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/encoder_model.onnx",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "source.spm": "e236ee6d866b635c0142114f8647f39831f9d92534aa2aad75c942f6a78ad0e3",
+        "target.spm": "4dd547c24816a335e7b0b2e63376a8f1b3cbfc671eda5ab808dd44fdadaa8791",
+        "vocab.json": "b074b4cca0036ade5a39ea97faabd534e1015482c480fc2cb02c6481983eb163",
+        "onnx/encoder_model.onnx": "b8282d912d64acd498dbc366e8409304024558534dbf386e0223f9aa5aefce36",
+        "onnx/decoder_model_merged.onnx": "1b24924f3cb2cd7c4102cded9858bf64cfcfaf052f636baa4bf3d44cc37e4403"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/vocab.json",
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/onnx/encoder_model_q4.onnx",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-es-en/resolve/0ca6ea53b39356aece8a15bd92eaf7bb40035ea6/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT ES-EN (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-en-fr-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "en",
+            "target": "fr"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-en-fr",
+      "revision": "060ab253b6aae185f277c1e048fb0cf61a02c6c0",
+      "sha256": "01f3b41a1c9cdcb2e3fb002cb7f10d6dd00ddd94a867be097a39caa16b6d51b3",
+      "aliases": [
+        "opus-en-fr-q4"
+      ],
+      "root_path": "../../../../models/opus-en-fr-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "01f3b41a1c9cdcb2e3fb002cb7f10d6dd00ddd94a867be097a39caa16b6d51b3",
+        "source.spm": "173e9f493a668fe396d599e28d414a201193094e6ffd7a4678e5aab0f6d3d838",
+        "target.spm": "78d0e717c77053f1c4b856d8661d9cb87c64f083a35418c087b9146300e4f585",
+        "vocab.json": "f2ba9c69ae20f96b8bd821239a9152be422394f980350b77907cffc183db5f2d",
+        "onnx/decoder_model_merged.onnx": "ec027d7bbdc9dd556aab376ebb337a43fe434ec764691cb97e355aa19ae7f76c"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-fr/resolve/060ab253b6aae185f277c1e048fb0cf61a02c6c0/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT EN-FR (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "opus-en-de-q4",
+      "task": "translation",
+      "engine_family": "opus-mt",
+      "capabilities": [
+        "translation",
+        "direct-translation"
+      ],
+      "language_coverage": {
+        "language_pairs": [
+          {
+            "source": "en",
+            "target": "de"
+          }
+        ]
+      },
+      "tier": "fast",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/onnx-community/opus-mt-en-de",
+      "revision": "b4306231768977e5956c21c26c3ae14d6b2713c4",
+      "sha256": "bc64c92e62e6123eb9a31710514b4e9c13d36512511c1cad371e5804442518c1",
+      "aliases": [
+        "opus-en-de-q4"
+      ],
+      "root_path": "../../../../models/opus-en-de-q4",
+      "benchmark_entry": "onnx/encoder_model.onnx",
+      "download_files": [
+        "onnx/encoder_model.onnx",
+        "source.spm",
+        "target.spm",
+        "vocab.json",
+        "onnx/decoder_model_merged.onnx"
+      ],
+      "variants": [
+        {
+          "alias": "cpu-q4",
+          "entry_path": "onnx/encoder_model.onnx",
+          "supported_providers": [
+            "cpu"
+          ],
+          "is_default": true
+        }
+      ],
+      "download_file_hashes": {
+        "onnx/encoder_model.onnx": "bc64c92e62e6123eb9a31710514b4e9c13d36512511c1cad371e5804442518c1",
+        "source.spm": "678f2a1177d8389f67b66299762dcc4fc567e89b07e212ba91b0c56daecf47ce",
+        "target.spm": "bbd1f495eea99c8e21ae086d9146e0fa7b096c3dfdd9ba07ab8b631889df5c9b",
+        "vocab.json": "d5acea957b265a78554999144459c5e391e0df525864edc8287bc090290baa44",
+        "onnx/decoder_model_merged.onnx": "f7ba067289c271ce9e30a0cc3521d7a7b105ecd8dee86985909050e5f79d6d09"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "download_file_sources": {
+        "onnx/encoder_model.onnx": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/encoder_model_q4.onnx",
+        "source.spm": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/source.spm",
+        "target.spm": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/target.spm",
+        "vocab.json": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/vocab.json",
+        "onnx/decoder_model_merged.onnx": "https://huggingface.co/onnx-community/opus-mt-en-de/resolve/b4306231768977e5956c21c26c3ae14d6b2713c4/onnx/decoder_model_merged_q4.onnx"
+      },
+      "display_name": "OPUS-MT EN-DE (Q4, CPU)",
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "parakeet-tdt-0.6b-v3-mixed-fp16",
+      "display_name": "Parakeet TDT 0.6B v3 (Mixed FP16, CUDA)",
+      "task": "asr",
+      "engine_family": "parakeet-tdt",
+      "capabilities": [
+        "asr",
+        "language-detection",
+        "punctuation-restoration",
+        "word-timestamps"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "bg",
+          "cs",
+          "da",
+          "de",
+          "el",
+          "en",
+          "es",
+          "et",
+          "fi",
+          "fr",
+          "hr",
+          "hu",
+          "it",
+          "lt",
+          "lv",
+          "mt",
+          "nl",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "sk",
+          "sl",
+          "sv",
+          "uk"
+        ]
+      },
+      "tier": "balanced",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": true,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "source_url": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx",
+      "revision": "14bad591109f9512ad41f964d38c55b3c5d4a67e",
+      "sha256": "ad144c3745d9f87b6832e8e6cff0dc39f38d6f46e75989cc4c1229e8df235bd9",
+      "download_file_hashes": {
+        "README.md": "a3ed68d5fb108721adc3bf59bf9a0d99c17d017372e97fe5701630197760a209",
+        "config.json": "eaab520009b972fb278a2ecdadb80661031aac7d14cda8b23b6a89eefe1ddd1c",
+        "vocab.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+        "nemo128.onnx": "52a876971ab68a567d3654ae5790234601146ca2808381204e00fdc5b99a3c07",
+        "encoder-model.onnx": "ad144c3745d9f87b6832e8e6cff0dc39f38d6f46e75989cc4c1229e8df235bd9",
+        "decoder_joint-model.onnx": "71908bef686a06e9be1c75479cc9137bd577709ad1384bd197e432c1dc1da583"
+      },
+      "hash_verification": {
+        "mode": "required"
+      },
+      "aliases": [
+        "parakeet-tdt-0.6b-v3-mixed-fp16"
+      ],
+      "root_path": "../../../../models/parakeet-tdt-0.6b-v3-mixed-fp16",
+      "benchmark_entry": "encoder-model.onnx",
+      "download_files": [
+        "README.md",
+        "config.json",
+        "vocab.txt",
+        "nemo128.onnx",
+        "encoder-model.onnx",
+        "decoder_joint-model.onnx"
+      ],
+      "download_file_sources": {
+        "README.md": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/README.md",
+        "config.json": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/config.json",
+        "vocab.txt": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/vocab.txt",
+        "nemo128.onnx": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/nemo128.onnx",
+        "encoder-model.onnx": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/encoder-model.fp16.onnx",
+        "decoder_joint-model.onnx": "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/14bad591109f9512ad41f964d38c55b3c5d4a67e/decoder_joint-model.fp16.onnx"
+      },
+      "expected_runtime": "onnxruntime-cuda",
+      "variants": [
+        {
+          "alias": "cuda-mixed-fp16",
+          "entry_path": "encoder-model.onnx",
+          "supported_providers": [
+            "cuda"
+          ],
+          "is_default": true
+        }
+      ],
+      "explicit_selection_only": true,
+      "optimization": {
+        "olive": {
+          "mode": "existing-onnx-components",
+          "fallback_policy": "auto_opt_allowed",
+          "components": [
+            "encoder-model.onnx",
+            "decoder_joint-model.onnx"
+          ],
+          "supported_providers": [
+            "cpu",
+            "dml",
+            "cuda",
+            "tensorrt",
+            "trt-rtx"
+          ]
+        }
+      }
     },
     {
       "model_id": "apple/speech-analyzer",
