@@ -17,7 +17,7 @@ enum AppleWorkerConstants {
     static let fluidAudioModelRepo = "FluidInference/speaker-diarization-coreml"
     static let fluidAudioModelRevision = "df2625ac79a7ac6b65ad868fee6d80f320da4232"
     static let fluidAudioParakeetModelRepo = "FluidInference/parakeet-tdt-0.6b-v3-coreml"
-    static let fluidAudioKokoroModelRepo = "FluidInference/kokoro-82m-coreml-v3"
+    static let fluidAudioKokoroModelRepo = "FluidInference/kokoro-82m-coreml"
 
     static let whisperKitPackageRevision = "65e902c3126d23ee1c0bfe1bbecea5216b108a68"
     static let whisperKitModelRepo = "argmaxinc/whisperkit-coreml"

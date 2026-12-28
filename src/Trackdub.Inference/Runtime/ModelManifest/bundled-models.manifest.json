@@ -10731,6 +10731,165 @@
         "mlx-qwen3-tts-0.6b-8bit"
       ],
       "explicit_selection_only": true
+    },
+    {
+      "model_id": "fluid-inference/parakeet-tdt-0.6b-v3-coreml",
+      "display_name": "FluidAudio Parakeet TDT v3 (Apple Core ML)",
+      "task": "asr",
+      "engine_family": "fluid-audio-parakeet",
+      "capabilities": [
+        "asr",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "en",
+          "es",
+          "fr",
+          "de",
+          "it",
+          "pt",
+          "ru",
+          "uk",
+          "bg",
+          "hr",
+          "cs",
+          "da",
+          "nl",
+          "et",
+          "fi",
+          "el",
+          "hu",
+          "lv",
+          "lt",
+          "mt",
+          "pl",
+          "ro",
+          "sk",
+          "sl",
+          "sv"
+        ]
+      },
+      "tier": "balanced",
+      "license": "CC-BY-4.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "runtime_managed_asset": true,
+      "commercial_license_evidence_url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml",
+      "source_url": "https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml",
+      "revision": "v3",
+      "root_path": "../../../../models/apple-native/fluid-audio-parakeet",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "fluid-audio-parakeet"
+      ],
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "fluid-inference/kokoro-82m-coreml-v3",
+      "display_name": "FluidAudio Kokoro 82M v3 (Apple Core ML)",
+      "task": "tts",
+      "engine_family": "fluid-audio-kokoro",
+      "capabilities": [
+        "tts",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "target_languages": [
+          "en",
+          "es",
+          "fr",
+          "ja",
+          "zh"
+        ]
+      },
+      "tier": "balanced",
+      "license": "Apache-2.0",
+      "commercial_allowed": true,
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "runtime_managed_asset": true,
+      "commercial_license_evidence_url": "https://huggingface.co/FluidInference/kokoro-82m-coreml",
+      "source_url": "https://huggingface.co/FluidInference/kokoro-82m-coreml",
+      "revision": "v3",
+      "root_path": "../../../../models/apple-native/fluid-audio-kokoro",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "fluid-audio-kokoro"
+      ],
+      "explicit_selection_only": true
+    },
+    {
+      "model_id": "argmaxinc/whisperkit-coreml",
+      "display_name": "WhisperKit (Apple Core ML)",
+      "task": "asr",
+      "engine_family": "whisperkit",
+      "capabilities": [
+        "asr",
+        "apple-native"
+      ],
+      "language_coverage": {
+        "source_languages": [
+          "en",
+          "es",
+          "fr",
+          "de",
+          "it",
+          "pt",
+          "ja",
+          "ko",
+          "zh",
+          "ru",
+          "ar",
+          "hi",
+          "nl",
+          "pl",
+          "uk",
+          "tr",
+          "vi",
+          "th",
+          "id",
+          "sv",
+          "fi",
+          "da",
+          "no",
+          "cs",
+          "el",
+          "he",
+          "ro",
+          "hu"
+        ]
+      },
+      "tier": "balanced",
+      "license": "MIT",
+      "commercial_allowed": true,
+      "redistribution_allowed": false,
+      "requires_attribution": true,
+      "requires_user_consent": false,
+      "voice_cloning": false,
+      "commercial_use_verified": true,
+      "runtime_managed_asset": true,
+      "commercial_license_evidence_url": "https://huggingface.co/argmaxinc/whisperkit-coreml",
+      "source_url": "https://huggingface.co/argmaxinc/whisperkit-coreml",
+      "revision": "openai_whisper-large-v3-v20240930_turbo_632MB",
+      "root_path": "../../../../models/apple-native/whisperkit",
+      "benchmark_entry": "apple-managed-asset",
+      "aliases": [
+        "whisperkit",
+        "whisperkit-large-v3-turbo",
+        "whisperkit-large-v3-turbo-632mb",
+        "whisperkit-large-v3-turbo-954mb",
+        "whisperkit-base",
+        "whisperkit-small"
+      ],
+      "explicit_selection_only": true
     }
   ]
 }

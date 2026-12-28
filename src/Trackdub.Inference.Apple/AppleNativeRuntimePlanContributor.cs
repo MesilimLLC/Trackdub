@@ -19,7 +19,7 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
     private readonly BundledModelManifestRegistry manifestRegistry;
     private readonly TimeProvider timeProvider;
     private readonly TimeSpan probeCacheTtl;
-    private readonly ConcurrentDictionary<(string EngineFamily, string Locale), CachedProbe> probeCache = new();
+    private readonly ConcurrentDictionary<(string EngineFamily, string Locale, string Variant), CachedProbe> probeCache = new();
 
     public AppleNativeRuntimePlanContributor(
         IAppleWorkerClient worker,
@@ -90,18 +90,50 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
              string.Equals(request.SourceLanguage.Trim(), "auto", StringComparison.OrdinalIgnoreCase)))
         {
             return Block(plan, RuntimePlanFallbackCode.UnsupportedLanguagePair,
-                "Apple SpeechAnalyzer cannot detect the source language. Pass an explicit source language (for example --source-language en).");
+                "Apple native ASR requires an explicit source language (for example --source-language en).");
         }
 
-        if (request.Stage == RuntimeStage.Asr && !DeclaresSpeechLanguage(entry, request.SourceLanguage!))
+        if (request.Stage == RuntimeStage.Asr && !DeclaresLanguage(entry.LanguageCoverage.SourceLanguages, request.SourceLanguage!))
         {
             return Block(plan, RuntimePlanFallbackCode.UnsupportedLanguagePair,
                 $"'{entry.ModelId}' does not declare source language '{request.SourceLanguage}' in the bundled model manifest.");
         }
 
-        string locale = SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(request.SourceLanguage);
-        AppleWorkerResponse response = await ProbeAsync(plan.EngineFamily!, locale, cancellationToken).ConfigureAwait(false);
-        bool speech = request.Stage == RuntimeStage.Asr;
+        string? language = request.SourceLanguage;
+        if (entry.EngineFamily.Equals(AppleWorkerConstants.FluidAudioKokoroEngineFamily, StringComparison.OrdinalIgnoreCase))
+        {
+            language = request.TargetLanguage ?? request.SourceLanguage;
+            if (string.IsNullOrWhiteSpace(language) || !DeclaresLanguage(entry.LanguageCoverage.TargetLanguages, language))
+            {
+                return Block(plan, RuntimePlanFallbackCode.UnsupportedLanguagePair,
+                    $"'{entry.ModelId}' does not declare target language '{language}' in the bundled model manifest.");
+            }
+        }
+
+        if (entry.EngineFamily.Equals(AppleWorkerConstants.WhisperKitEngineFamily, StringComparison.OrdinalIgnoreCase))
+        {
+            string? requestedVariant = request.NormalizedPreferredModelVariantAlias;
+            if (requestedVariant is null && !string.Equals(alias, entry.ModelId, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(alias, AppleWorkerConstants.WhisperKitEngineFamily, StringComparison.OrdinalIgnoreCase))
+            {
+                requestedVariant = alias;
+            }
+
+            string variant = AppleNativeNextWaveModelSpecs.ResolveWhisperKitVariant(requestedVariant);
+            if (variant is not (AppleWorkerConstants.WhisperKitDefaultQuantizedTurboVariant or
+                AppleWorkerConstants.WhisperKitTurbo954MbVariant or AppleWorkerConstants.WhisperKitBaseVariant or
+                AppleWorkerConstants.WhisperKitSmallVariant))
+            {
+                return Block(plan, RuntimePlanFallbackCode.NoCompatibleVariant,
+                    $"WhisperKit variant '{variant}' is not in the supported product selection.");
+            }
+
+            plan = plan with { Variant = variant };
+        }
+
+        string locale = SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(language);
+        AppleWorkerResponse response = await ProbeAsync(plan.EngineFamily!, locale, plan.Variant, cancellationToken).ConfigureAwait(false);
+        bool speech = string.Equals(entry.EngineFamily, AppleWorkerConstants.SpeechAnalyzerEngineFamily, StringComparison.OrdinalIgnoreCase);
         string? status = speech ? response.Probe?.Asset?.InstallStatus : response.Probe?.FluidAudioModels?.InstallStatus;
         plan = plan with { BackendVersion = response.WorkerVersion, ExecutionVerificationLevel = "Unverified" };
         if (response.Ok && response.Probe?.Available == true)
@@ -228,12 +260,12 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
             : $"'{entry.ModelId}' does not declare the required task and capability for {stage} in the bundled model manifest.";
     }
 
-    private static bool DeclaresSpeechLanguage(BundledModelManifestEntry entry, string language)
+    private static bool DeclaresLanguage(IReadOnlyList<string> languages, string language)
     {
         string normalized = language.Trim().Replace('_', '-');
         // A base language authorizes a locale in that language, while a regional entry does
         // not authorize a different region. The worker must still confirm the actual locale.
-        return entry.LanguageCoverage.SourceLanguages.Any(candidate =>
+        return languages.Any(candidate =>
         {
             string declared = candidate.Replace('_', '-');
             return normalized.Equals(declared, StringComparison.OrdinalIgnoreCase) ||
@@ -262,35 +294,35 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
         }
 
         BundledModelManifestEntry entry = resolution.Entry;
-        string? requiredFamily = stage switch
+        string family = entry.EngineFamily.ToLowerInvariant();
+        bool matchingFamily = stage switch
         {
-            RuntimeStage.Asr => AppleWorkerConstants.SpeechAnalyzerEngineFamily,
-            RuntimeStage.Translation => AppleWorkerConstants.MlxQwen3TranslationEngineFamily,
-            RuntimeStage.Tts => AppleWorkerConstants.MlxQwen3TtsEngineFamily,
-            RuntimeStage.Diarization => AppleWorkerConstants.FluidAudioEngineFamily,
-            _ => null,
+            RuntimeStage.Asr => family is AppleWorkerConstants.SpeechAnalyzerEngineFamily or
+                AppleWorkerConstants.FluidAudioParakeetEngineFamily or AppleWorkerConstants.WhisperKitEngineFamily,
+            RuntimeStage.Translation => family == AppleWorkerConstants.MlxQwen3TranslationEngineFamily,
+            RuntimeStage.Tts => family is AppleWorkerConstants.MlxQwen3TtsEngineFamily or AppleWorkerConstants.FluidAudioKokoroEngineFamily,
+            RuntimeStage.Diarization => family == AppleWorkerConstants.FluidAudioEngineFamily,
+            _ => false,
         };
 
-        return requiredFamily is not null &&
-            string.Equals(entry.EngineFamily, requiredFamily, StringComparison.OrdinalIgnoreCase)
-            ? entry
-            : null;
+        return matchingFamily ? entry : null;
     }
 
     private async Task<AppleWorkerResponse> ProbeAsync(
         string engineFamily,
         string locale,
+        string? variant,
         CancellationToken cancellationToken)
     {
-        var key = (engineFamily.ToLowerInvariant(), locale.ToLowerInvariant());
+        var key = (engineFamily.ToLowerInvariant(), locale.ToLowerInvariant(), variant ?? string.Empty);
         DateTimeOffset now = timeProvider.GetUtcNow();
         if (probeCache.TryGetValue(key, out CachedProbe? cached) && now - cached.CapturedAt < probeCacheTtl)
         {
             return cached.Response;
         }
 
-        AppleWorkerResponse response = await worker.ProbeEngineAsync(
-            engineFamily, locale, cancellationToken: cancellationToken).ConfigureAwait(false);
+        AppleWorkerResponse response = await worker.ProbeEngineVariantAsync(
+            engineFamily, modelVariant: variant, locale: locale, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (response.Ok && response.Probe is not null)
         {
             probeCache[key] = new CachedProbe(response, now);

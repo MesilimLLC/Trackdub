@@ -531,13 +531,13 @@ public sealed class SpeechAnalyzerEngineTests
     public async Task AppleNativeModelArtifactContributor_ReportsHonestOsProvidedAssetReadinessWithoutSyntheticSha256()
     {
         var unavailableClient = new FakeAppleWorkerClient(isWorkerAvailable: false);
-        var unavailableContributor = new AppleNativeModelArtifactContributor(unavailableClient);
+        var unavailableContributor = new AppleNativeModelArtifactContributor(unavailableClient, includeNextWaveCatalog: false);
         Assert.Empty(await unavailableContributor.GetArtifactsAsync(TestContext.Current.CancellationToken));
 
         var installedClient = new FakeAppleWorkerClient(
             isWorkerAvailable: true,
             probeHandler: (_, _) => Task.FromResult(CreateProbeResponse(available: true, installStatus: "installed", assetVersion: "3100.53002.200000")));
-        var installedContributor = new AppleNativeModelArtifactContributor(installedClient);
+        var installedContributor = new AppleNativeModelArtifactContributor(installedClient, includeNextWaveCatalog: false);
         RuntimeModelArtifactDescriptor installed = Assert.Single(
             await installedContributor.GetArtifactsAsync(TestContext.Current.CancellationToken),
             static a => a.Stage == RuntimeStage.Asr);
@@ -551,7 +551,7 @@ public sealed class SpeechAnalyzerEngineTests
         var notInstalledClient = new FakeAppleWorkerClient(
             isWorkerAvailable: true,
             probeHandler: (_, _) => Task.FromResult(CreateProbeResponse(available: true, installStatus: "supported", assetVersion: null)));
-        var notInstalledContributor = new AppleNativeModelArtifactContributor(notInstalledClient);
+        var notInstalledContributor = new AppleNativeModelArtifactContributor(notInstalledClient, includeNextWaveCatalog: false);
         RuntimeModelArtifactDescriptor notInstalled = Assert.Single(
             await notInstalledContributor.GetArtifactsAsync(TestContext.Current.CancellationToken),
             static a => a.Stage == RuntimeStage.Asr);

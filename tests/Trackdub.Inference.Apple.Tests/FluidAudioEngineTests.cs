@@ -170,7 +170,7 @@ public sealed class FluidAudioEngineTests
     [Fact]
     public async Task AppleNativeModelArtifactContributor_EmitsBothSpeechAnalyzerAndFluidAudio()
     {
-        var contributor = new AppleNativeModelArtifactContributor(new FakeFluidAudioWorkerClient());
+        var contributor = new AppleNativeModelArtifactContributor(new FakeFluidAudioWorkerClient(), includeNextWaveCatalog: false);
         IReadOnlyList<RuntimeModelArtifactDescriptor> artifacts =
             await contributor.GetArtifactsAsync(TestContext.Current.CancellationToken);
 

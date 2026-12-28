@@ -45,6 +45,37 @@ public sealed partial class ModelManifestLoaderTests
         }
     }
 
+    [Theory]
+    [InlineData("MIT", false, false, true)]
+    [InlineData("unknown", false, false, false)]
+    [InlineData("MIT", true, false, false)]
+    [InlineData("MIT", false, true, false)]
+    public void RuntimeManagedCommercialUseDoesNotPermitUnknownOrRedistributedAssets(
+        string license, bool redistribution, bool hasDownload, bool valid)
+    {
+        var input = new
+        {
+            model_id = "example/runtime-managed", task = "asr", engine_family = "managed-worker",
+            capabilities = new[] { "asr" }, license, commercial_allowed = true, redistribution_allowed = redistribution,
+            requires_attribution = true, requires_user_consent = false, voice_cloning = false,
+            commercial_use_verified = true, runtime_managed_asset = true, explicit_selection_only = true,
+            commercial_license_evidence_url = "https://example.invalid/license",
+            download_files = hasDownload ? new[] { "model.bin" } : Array.Empty<string>(),
+        };
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
+        if (valid)
+        {
+            ModelManifest manifest = Assert.Single(ModelManifestLoader.LoadCatalog(json, "runtime-managed-test").Models);
+            Assert.True(manifest.RuntimeManagedAsset);
+            Assert.True(manifest.CommercialSafeMode);
+            Assert.Empty(manifest.Sha256);
+        }
+        else
+        {
+            Assert.Throws<ModelManifestValidationException>(() => ModelManifestLoader.LoadCatalog(json, "runtime-managed-test"));
+        }
+    }
+
     [Fact]
     public void LoadCatalog_LoadsValidManifest()
     {
@@ -1696,7 +1727,7 @@ public sealed partial class ModelManifestLoaderTests
                 Assert.True(manifest.CommercialAllowed);
                 Assert.True(
                     !string.IsNullOrWhiteSpace(manifest.Sha256) ||
-                    manifest.OsManagedAsset ||
+                    manifest.OsManagedAsset || manifest.RuntimeManagedAsset ||
                     (manifest.BenchmarkEntry is not null && manifest.DownloadFileHashes.ContainsKey(manifest.BenchmarkEntry)) ||
                     manifest.EngineFamily.Equals("whisper-onnx", StringComparison.Ordinal),
                     "Commercial-safe file-backed entries must provide hash evidence; explicitly non-redistributable OS services use the OS trust boundary.");

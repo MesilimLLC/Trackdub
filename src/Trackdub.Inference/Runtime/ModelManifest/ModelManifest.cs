@@ -50,6 +50,8 @@ public sealed record ModelManifest(
 
     public bool OsManagedAsset { get; init; }
 
+    public bool RuntimeManagedAsset { get; init; }
+
     public string? CommercialLicenseEvidenceUrl { get; init; }
 
     public IReadOnlyDictionary<string, string> DownloadFileHashes { get; init; } =

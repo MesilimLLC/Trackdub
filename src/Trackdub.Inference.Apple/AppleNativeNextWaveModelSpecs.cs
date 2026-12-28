@@ -45,7 +45,7 @@ public static class AppleNativeNextWaveModelSpecs
         License: "Apache-2.0",
         CommercialAllowed: true,
         RedistributionAllowed: true,
-        ProvenanceUrl: "https://huggingface.co/FluidInference/kokoro-82m-coreml-v3",
+        ProvenanceUrl: "https://huggingface.co/FluidInference/kokoro-82m-coreml",
         Notes: "Kokoro-82M Core ML v3 static-bucket pipeline (Apache-2.0). Measured 326.2 ms P50 (0.0630 RTF, 0.0000 Parakeet readback WER) on M1.");
 
     public static readonly AppleNativeModelGovernanceSpec WhisperKit = new(
