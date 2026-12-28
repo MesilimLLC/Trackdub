@@ -66,6 +66,10 @@ public sealed class SpeechAnalyzerEngineTests
         Assert.Equal("unknown", speech.Entry.License);
         Assert.False(speech.Entry.CommercialAllowed);
         Assert.False(speech.Entry.CommercialUseVerified);
+        Assert.False(speech.Entry.RedistributionAllowed);
+        Assert.True(speech.Entry.ExplicitSelectionOnly);
+        Assert.Empty(speech.Entry.DownloadFiles);
+        Assert.Empty(speech.Entry.DownloadMirrors);
 
         Assert.True(registry.TryResolve(AppleWorkerConstants.FluidAudioModelRepo, out BundledModelManifestResolution? fluid));
         Assert.Equal(AppleWorkerConstants.FluidAudioModelId, fluid!.Entry.ModelId);
@@ -73,6 +77,9 @@ public sealed class SpeechAnalyzerEngineTests
         Assert.Equal(AppleWorkerConstants.FluidAudioEngineFamily, fluid.Entry.EngineFamily);
         Assert.Equal("unknown", fluid.Entry.License);
         Assert.False(fluid.Entry.CommercialAllowed);
+        Assert.False(fluid.Entry.CommercialUseVerified);
+        Assert.False(fluid.Entry.RedistributionAllowed);
+        Assert.True(fluid.Entry.ExplicitSelectionOnly);
     }
 
     [Theory]
@@ -143,7 +150,7 @@ public sealed class SpeechAnalyzerEngineTests
     [Fact]
     public async Task SpeechAnalyzer_WithUnknownLicenseManifestEntry_IsBlockedWithoutProbingWorker()
     {
-        string manifestPath = WriteManifestWithSpeechAnalyzerLicense("unknown", commercialAllowed: true);
+        string manifestPath = WriteManifestWithSpeechAnalyzerLicense("unknown", commercialAllowed: true, commercialUseVerified: false);
         var probes = 0;
         var planner = CreatePlanner(
             new ManifestPlannerStub(),
@@ -167,7 +174,7 @@ public sealed class SpeechAnalyzerEngineTests
     [Fact]
     public async Task SpeechAnalyzer_WithCommercialUseDisallowedManifestEntry_IsBlocked()
     {
-        string manifestPath = WriteManifestWithSpeechAnalyzerLicense("custom", commercialAllowed: false);
+        string manifestPath = WriteManifestWithSpeechAnalyzerLicense("custom", commercialAllowed: false, commercialUseVerified: false);
         var planner = CreatePlanner(
             new ManifestPlannerStub(), new FakeAppleWorkerClient(), BundledModelManifestRegistry.Load(manifestPath));
 
@@ -177,6 +184,59 @@ public sealed class SpeechAnalyzerEngineTests
 
         Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
         Assert.Equal(RuntimePlanFallbackCode.CommercialSafeExcluded, plan.Fallback?.Code);
+    }
+
+    [Fact]
+    public async Task SpeechAnalyzer_WithUnverifiedCommercialUse_IsBlockedWithoutProbingWorker()
+    {
+        var worker = new FakeAppleWorkerClient(probeHandler: (_, _) =>
+            throw new InvalidOperationException("An unverified model must not probe the worker."));
+        var registry = LoadSpeechAnalyzerRegistry("custom", commercialAllowed: true, commercialUseVerified: false);
+        var planner = CreatePlanner(new ManifestPlannerStub(), worker, registry);
+        var request = new StageRuntimePlanningRequest(RuntimeStage.Asr, "speech-analyzer", SourceLanguage: "en", RequirePreferredModelAlias: true);
+
+        StageRuntimePlan plan = await planner.PlanAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+        Assert.Equal(RuntimePlanFallbackCode.CommercialSafeExcluded, plan.Fallback?.Code);
+        Assert.Contains("not verified", plan.Fallback?.Detail, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("diarization", "asr")]
+    [InlineData("asr", "translation")]
+    public async Task SpeechAnalyzer_WithIncompatibleManifestTaskOrCapability_IsBlocked(string task, string capability)
+    {
+        var worker = new FakeAppleWorkerClient(probeHandler: (_, _) =>
+            throw new InvalidOperationException("An incompatible model must not probe the worker."));
+        var registry = LoadSpeechAnalyzerRegistry("custom", commercialAllowed: true, task: task, capability: capability);
+        var fallback = new ManifestPlannerStub();
+        var planner = CreatePlanner(fallback, worker, registry);
+        var request = new StageRuntimePlanningRequest(RuntimeStage.Asr, "speech-analyzer", SourceLanguage: "en", RequirePreferredModelAlias: true);
+
+        StageRuntimePlan plan = await planner.PlanAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+        Assert.Equal(RuntimePlanFallbackCode.NoCompatibleVariant, plan.Fallback?.Code);
+        Assert.Null(fallback.LastRequest);
+    }
+
+    [Theory]
+    [InlineData("ru-RU", "[\"en\",\"es\"]")]
+    [InlineData("en-US", "[]")]
+    [InlineData("en-US", "[\"en-GB\"]")]
+    public async Task SpeechAnalyzer_WithoutDeclaredLanguageCoverage_IsBlockedWithoutProbe(string language, string languages)
+    {
+        var worker = new FakeAppleWorkerClient(probeHandler: (_, _) =>
+            throw new InvalidOperationException("An undocumented locale must not probe the worker."));
+        var registry = LoadSpeechAnalyzerRegistry("custom", commercialAllowed: true, languages: languages);
+        var planner = CreatePlanner(new ManifestPlannerStub(), worker, registry);
+        var request = new StageRuntimePlanningRequest(RuntimeStage.Asr, "speech-analyzer", SourceLanguage: language, RequirePreferredModelAlias: true);
+
+        StageRuntimePlan plan = await planner.PlanAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(StageRuntimePlanStatus.Blocked, plan.Status);
+        Assert.Equal(RuntimePlanFallbackCode.UnsupportedLanguagePair, plan.Fallback?.Code);
     }
 
     [Fact]
@@ -233,19 +293,24 @@ public sealed class SpeechAnalyzerEngineTests
         return registry!;
     }
 
-    private static BundledModelManifestRegistry LoadSpeechAnalyzerRegistry(string license, bool commercialAllowed) =>
-        BundledModelManifestRegistry.Load(WriteManifestWithSpeechAnalyzerLicense(license, commercialAllowed));
+    private static BundledModelManifestRegistry LoadSpeechAnalyzerRegistry(
+        string license, bool commercialAllowed, bool commercialUseVerified = true,
+        string task = "asr", string capability = "asr", string languages = "[\"en\",\"es\"]") =>
+        BundledModelManifestRegistry.Load(WriteManifestWithSpeechAnalyzerLicense(license, commercialAllowed, commercialUseVerified, task, capability, languages));
 
-    private static string WriteManifestWithSpeechAnalyzerLicense(string license, bool commercialAllowed)
+    private static string WriteManifestWithSpeechAnalyzerLicense(
+        string license, bool commercialAllowed, bool commercialUseVerified = true,
+        string task = "asr", string capability = "asr", string languages = "[\"en\",\"es\"]")
     {
         string dir = Path.Join(Path.GetTempPath(), $"trackdub-apple-manifest-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         string path = Path.Join(dir, "test.manifest.json");
         File.WriteAllText(path, $$"""
-            {"models":[{"model_id":"apple/speech-analyzer","task":"asr","engine_family":"speech-analyzer",
-            "capabilities":["asr"],"license":"{{license}}","commercial_allowed":{{(commercialAllowed ? "true" : "false")}},
+            {"models":[{"model_id":"apple/speech-analyzer","task":"{{task}}","engine_family":"speech-analyzer",
+            "capabilities":["{{capability}}"],"language_coverage":{"source_languages":{{languages}}},"license":"{{license}}","commercial_allowed":{{(commercialAllowed ? "true" : "false")}},
             "redistribution_allowed":false,"requires_attribution":false,"requires_user_consent":false,
-            "voice_cloning":false,"commercial_use_verified":false,"root_path":"models/x","benchmark_entry":"x",
+            "voice_cloning":false,"commercial_use_verified":{{(commercialUseVerified ? "true" : "false")}},"root_path":"models/x","benchmark_entry":"x",
+            "sha256":"0000000000000000000000000000000000000000000000000000000000000000",
             "aliases":["speech-analyzer"]}]}
             """);
         return path;

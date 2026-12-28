@@ -66,6 +66,11 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
             return Block(plan, RuntimePlanFallbackCode.CommercialSafeExcluded, licenseBlock);
         }
 
+        if (EvaluateStageMetadata(entry, request.Stage) is { } metadataBlock)
+        {
+            return Block(plan, RuntimePlanFallbackCode.NoCompatibleVariant, metadataBlock);
+        }
+
         if (request.RequirePreferredExecutionProvider && request.PreferredExecutionProvider is not null)
         {
             return Block(plan, RuntimePlanFallbackCode.ProviderUnavailable,
@@ -86,6 +91,12 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
         {
             return Block(plan, RuntimePlanFallbackCode.UnsupportedLanguagePair,
                 "Apple SpeechAnalyzer cannot detect the source language. Pass an explicit source language (for example --source-language en).");
+        }
+
+        if (request.Stage == RuntimeStage.Asr && !DeclaresSpeechLanguage(entry, request.SourceLanguage!))
+        {
+            return Block(plan, RuntimePlanFallbackCode.UnsupportedLanguagePair,
+                $"'{entry.ModelId}' does not declare source language '{request.SourceLanguage}' in the bundled model manifest.");
         }
 
         string locale = SpeechAnalyzerAudioTranscriptionEngine.NormalizeLocale(request.SourceLanguage);
@@ -137,6 +148,11 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
             return $"'{entry.ModelId}' is unavailable in the product pipeline: the bundled model manifest does not allow commercial use (license: {entry.License}).";
         }
 
+        if (!entry.CommercialSafeMode)
+        {
+            return $"'{entry.ModelId}' is unavailable in the product pipeline: commercial use is not verified and the manifest has no accepted risk decision.";
+        }
+
         if (string.Equals(entry.EngineFamily, AppleWorkerConstants.FluidAudioEngineFamily, StringComparison.OrdinalIgnoreCase) &&
             !FluidAudioModelSpec.IsCommercialAllowed)
         {
@@ -144,6 +160,36 @@ public sealed class AppleNativeRuntimePlanContributor : IRuntimeBackendPlanContr
         }
 
         return null;
+    }
+
+    internal static string? EvaluateStageMetadata(BundledModelManifestEntry entry, RuntimeStage stage)
+    {
+        (string task, string capability) = stage switch
+        {
+            RuntimeStage.Asr => ("asr", "asr"),
+            RuntimeStage.Diarization => ("diarization", "speaker-diarization"),
+            RuntimeStage.Translation => ("translation", "translation"),
+            RuntimeStage.Tts => ("tts", "tts"),
+            _ => (string.Empty, string.Empty),
+        };
+        return task.Length > 0 &&
+            string.Equals(entry.Task, task, StringComparison.OrdinalIgnoreCase) &&
+            entry.Capabilities.Contains(capability, StringComparer.OrdinalIgnoreCase)
+            ? null
+            : $"'{entry.ModelId}' does not declare the required task and capability for {stage} in the bundled model manifest.";
+    }
+
+    private static bool DeclaresSpeechLanguage(BundledModelManifestEntry entry, string language)
+    {
+        string normalized = language.Trim().Replace('_', '-');
+        // A base language authorizes a locale in that language, while a regional entry does
+        // not authorize a different region. The worker must still confirm the actual locale.
+        return entry.LanguageCoverage.SourceLanguages.Any(candidate =>
+        {
+            string declared = candidate.Replace('_', '-');
+            return normalized.Equals(declared, StringComparison.OrdinalIgnoreCase) ||
+                (!declared.Contains('-') && normalized.StartsWith(declared + "-", StringComparison.OrdinalIgnoreCase));
+        });
     }
 
     private BundledModelManifestEntry? ResolveAppleEntry(RuntimeStage stage, string? alias)

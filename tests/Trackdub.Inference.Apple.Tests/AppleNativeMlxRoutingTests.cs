@@ -246,6 +246,40 @@ public sealed class AppleNativeMlxRoutingTests
     }
 
     [Fact]
+    public async Task MlxTranslationRoute_UnverifiedCommercialUse_FailsClosedWithoutProbing()
+    {
+        var worker = new FakeMlxWorkerClient(installStatus: "installed");
+        var contributor = new AppleNativeTranslationRouteContributor(
+            worker, LoadMlxTranslationRegistry("Apache-2.0", commercialAllowed: true));
+
+        TranslationRouteSelection route = await contributor.ResolveRouteAsync(
+            "en", "es", TestContext.Current.CancellationToken, TranslationAlias);
+
+        Assert.False(route.IsAvailable);
+        Assert.False(route.IsSelectable);
+        Assert.Contains("not verified", route.UnavailableReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, worker.ProbeCount);
+    }
+
+    [Theory]
+    [InlineData("tts", "translation")]
+    [InlineData("translation", "tts")]
+    public async Task MlxTranslationRoute_IncompatibleManifestMetadata_FailsClosed(string task, string capability)
+    {
+        var worker = new FakeMlxWorkerClient(installStatus: "installed");
+        var contributor = new AppleNativeTranslationRouteContributor(worker,
+            LoadMlxTranslationRegistry("Apache-2.0", commercialAllowed: true, commercialUseVerified: true, task: task, capability: capability));
+
+        TranslationRouteSelection route = await contributor.ResolveRouteAsync(
+            "en", "es", TestContext.Current.CancellationToken, TranslationAlias);
+
+        Assert.False(route.IsAvailable);
+        Assert.False(route.IsSelectable);
+        Assert.Contains("required task and capability", route.UnavailableReason, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, worker.ProbeCount);
+    }
+
+    [Fact]
     public async Task CompositeRouter_MlxAlias_PrefersAvailableAppleRouteOverOnnxUnavailable()
     {
         var onnxRoute = new TranslationRouteSelection(
@@ -315,16 +349,19 @@ public sealed class AppleNativeMlxRoutingTests
         return registry!;
     }
 
-    private static BundledModelManifestRegistry LoadMlxTranslationRegistry(string license, bool commercialAllowed)
+    private static BundledModelManifestRegistry LoadMlxTranslationRegistry(
+        string license, bool commercialAllowed, bool commercialUseVerified = false,
+        string task = "translation", string capability = "translation")
     {
         string dir = Path.Join(Path.GetTempPath(), $"trackdub-mlx-manifest-{Guid.NewGuid():N}");
         Directory.CreateDirectory(dir);
         string path = Path.Join(dir, "test.manifest.json");
         File.WriteAllText(path, $$"""
-            {"models":[{"model_id":"mlx-community/Qwen3-4B-Instruct-2507-4bit","task":"translation","engine_family":"mlx-qwen3-translation",
-            "capabilities":["translation"],"license":"{{license}}","commercial_allowed":{{(commercialAllowed ? "true" : "false")}},
+            {"models":[{"model_id":"mlx-community/Qwen3-4B-Instruct-2507-4bit","task":"{{task}}","engine_family":"mlx-qwen3-translation",
+            "capabilities":["{{capability}}"],"license":"{{license}}","commercial_allowed":{{(commercialAllowed ? "true" : "false")}},
             "redistribution_allowed":false,"requires_attribution":false,"requires_user_consent":false,
-            "voice_cloning":false,"commercial_use_verified":false,"root_path":"models/x","benchmark_entry":"x",
+            "voice_cloning":false,"commercial_use_verified":{{(commercialUseVerified ? "true" : "false")}},"root_path":"models/x","benchmark_entry":"x",
+            "sha256":"0000000000000000000000000000000000000000000000000000000000000000",
             "aliases":["mlx-qwen3-translation"]}]}
             """);
         return BundledModelManifestRegistry.Load(path);
