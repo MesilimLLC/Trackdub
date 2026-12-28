@@ -147,12 +147,12 @@ def main() -> None:
         if args.platform not in SMOKE:
             parser.error(f"Smoke tier is not defined for {args.platform}; use full")
         for project, pattern in COMMON_SMOKE + SMOKE[args.platform]:
-            # Windows-only device binding/provider classes are not compiled
-            # into the portable TFM, so select the Windows TFM for these.
-            # Smoke runs each class only once; common tests use the portable
-            # module and explicitly Windows-only tests use the Windows module.
-            framework = ("net11.0-windows10.0.19041.0"
-                         if pattern.startswith("*Windows") else "net11.0")
+            # Windows-only classes and admission registration must exercise the
+            # Windows host. Other common tests run once in the portable TFM.
+            native_windows = windows and (
+                pattern.startswith("*Windows") or pattern == "*ResourceTelemetryRegistrationTests"
+            )
+            framework = "net11.0-windows10.0.19041.0" if native_windows else "net11.0"
             flags = ["-f", framework]
             execute(common + ["--project", f"tests/{project}/{project}.csproj",
                               "--max-parallel-test-modules", "1", *flags,
