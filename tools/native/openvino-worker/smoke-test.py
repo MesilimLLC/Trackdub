@@ -11,6 +11,7 @@ def invoke(exe, *args, ok=True):
         return json.loads(result.stdout)
     assert result.returncode != 0, result.stdout
     assert not result.stdout.strip(), result.stdout
+    return None
 
 def main():
     p = argparse.ArgumentParser()
