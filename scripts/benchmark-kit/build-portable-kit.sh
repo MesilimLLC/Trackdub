@@ -44,7 +44,7 @@ publish_kit() {
     flavor_suffix="-${FLAVOR}"
   fi
   local out_dir="$REPO_ROOT/$OUTPUT_ROOT/${rid}${flavor_suffix}"
-  rm -rf "$out_dir"
+  rm -rf "${out_dir:?...}"
   mkdir -p "$out_dir"
 
   echo "Publishing portable ${FLAVOR} benchmark kit v${VERSION} for ${rid} (${CONFIGURATION})..."
@@ -217,7 +217,7 @@ publish_kit() {
       echo "Building native Apple worker (trackdub-apple-worker) for ${rid}..."
       local swift_scratch="$REPO_ROOT/$OUTPUT_ROOT/.swift-build-${rid}"
       local swift_pkg_stage="$swift_scratch/package"
-      rm -rf "$swift_pkg_stage"
+      rm -rf "${swift_pkg_stage:?...}"
       mkdir -p "$swift_pkg_stage"
       cp -R "$apple_worker_src/." "$swift_pkg_stage/"
       local apple_native_dir
@@ -252,7 +252,7 @@ publish_kit() {
       if [[ -n "$built_products_dir" ]]; then
         for bundle_dir in "$built_products_dir"/*.bundle; do
           [[ -d "$bundle_dir" ]] || continue
-          rm -rf "$apple_native_dir/$(basename "$bundle_dir")"
+          rm -rf "${apple_native_dir:?...}/$(basename "$bundle_dir")"
           cp -R "$bundle_dir" "$apple_native_dir/"
         done
         local built_metallib=""
