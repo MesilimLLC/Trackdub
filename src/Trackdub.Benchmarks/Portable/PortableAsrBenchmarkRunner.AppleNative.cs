@@ -425,8 +425,8 @@ public sealed partial class PortableAsrBenchmarkRunner
                 ArtifactTotalBytes = asset?.AssetSizeBytes is ulong assetSizeBytes ? (long)assetSizeBytes : null,
                 ArtifactFileCount = null,
                 ProvenanceUrl = "https://developer.apple.com/documentation/speech/speechanalyzer",
-                License = "unknown",
-                CommercialAllowed = false,
+                License = "Apple OS-managed Speech framework API (commercial use; asset redistribution prohibited)",
+                CommercialAllowed = true,
                 RedistributionAllowed = false,
             },
             HardwareRuntime = new PortableHardwareRuntime

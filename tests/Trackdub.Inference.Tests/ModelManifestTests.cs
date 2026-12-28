@@ -11,6 +11,40 @@ public sealed partial class ModelManifestLoaderTests
 {
     private const string ValidSha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
+    [Theory]
+    [InlineData(false, true, false, "https://example.invalid/terms", true)]
+    [InlineData(true, true, false, "https://example.invalid/terms", false)]
+    [InlineData(false, false, false, "https://example.invalid/terms", false)]
+    [InlineData(false, true, true, "https://example.invalid/terms", false)]
+    [InlineData(false, true, false, "http://example.invalid/terms", false)]
+    [InlineData(false, true, false, "", false)]
+    public void LoadCatalog_OsManagedCommercialVerificationRequiresNoRedistributionOrDownloadFiles(
+        bool redistribute, bool explicitSelection, bool hasDownloads, string evidence, bool valid)
+    {
+        var input = new
+        {
+            model_id = "example/os-service", task = "asr", engine_family = "os-service",
+            capabilities = new[] { "asr" }, license = "custom", commercial_allowed = true,
+            redistribution_allowed = redistribute, requires_attribution = false, requires_user_consent = false,
+            voice_cloning = false, commercial_use_verified = true, os_managed_asset = true,
+            commercial_license_evidence_url = evidence, explicit_selection_only = explicitSelection,
+            download_files = hasDownloads ? new[] { "model.bin" } : Array.Empty<string>(),
+        };
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
+        if (valid)
+        {
+            ModelManifest manifest = Assert.Single(ModelManifestLoader.LoadCatalog(json, "os-service-test").Models);
+            Assert.True(manifest.OsManagedAsset);
+            Assert.True(manifest.CommercialSafeMode);
+            Assert.Empty(manifest.Sha256);
+            Assert.False(manifest.RedistributionAllowed);
+        }
+        else
+        {
+            Assert.Throws<ModelManifestValidationException>(() => ModelManifestLoader.LoadCatalog(json, "os-service-test"));
+        }
+    }
+
     [Fact]
     public void LoadCatalog_LoadsValidManifest()
     {
@@ -1662,8 +1696,10 @@ public sealed partial class ModelManifestLoaderTests
                 Assert.True(manifest.CommercialAllowed);
                 Assert.True(
                     !string.IsNullOrWhiteSpace(manifest.Sha256) ||
+                    manifest.OsManagedAsset ||
+                    (manifest.BenchmarkEntry is not null && manifest.DownloadFileHashes.ContainsKey(manifest.BenchmarkEntry)) ||
                     manifest.EngineFamily.Equals("whisper-onnx", StringComparison.Ordinal),
-                    "Commercial-safe entries must provide a sha256 unless they are legacy whisper-onnx manifests.");
+                    "Commercial-safe file-backed entries must provide hash evidence; explicitly non-redistributable OS services use the OS trust boundary.");
             });
         Assert.Contains(catalog.Models, manifest => manifest.ModelId.Equals("onnx-community/silero-vad", StringComparison.Ordinal));
         Assert.All(

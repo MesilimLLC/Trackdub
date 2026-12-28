@@ -33,22 +33,26 @@ when no mlx.metallib can be produced or supplied.
 
 Hosted CI runners on macOS 15 compile cleanly with the macOS 26+ SpeechAnalyzer code path guarded by `#if compiler(>=6.2) && canImport(Speech)` and `@available(macOS 26.0, *)`.
 
-## SpeechAnalyzer and FluidAudio evaluation and product eligibility
+## SpeechAnalyzer and FluidAudio product eligibility
 
-SpeechAnalyzer is an OS-provided asset on macOS 26 or later, installed by Apple's
-asset APIs on the host. Trackdub does not mirror, copy, or redistribute that asset.
-Use the standalone worker or the portable benchmark kit only for separately
-authorized evaluation. A successful probe or benchmark does not establish commercial rights.
+On macOS 26 or later, SpeechAnalyzer is a documented OS-provided service. Trackdub
+invokes Apple's Speech and AssetInventory APIs, which manage and update the local
+assets; Trackdub does not copy, mirror, redistribute or claim a hash for them.
+Commercial application use was reviewed against the [Apple Developer Program
+License Agreement](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/)
+and [AssetInventory documentation](https://developer.apple.com/documentation/speech/assetinventory).
 
-The bundled catalog registers `speech-analyzer` / `apple/speech-analyzer` and the
-FluidAudio diarization bundle as explicit-selection-only. Both currently report a
-product license block: the Apple asset's applicable commercial terms and the
-FluidAudio Core ML model components' commercial terms remain unverified. Explicit
-selection cannot bypass this gate or trigger automatic installation. A future verified
-entry must declare the matching task/capability and, for SpeechAnalyzer, the source
-language; the worker must also confirm the requested locale. An entry must pass the
-manifest's commercial-safe policy and the engine-specific license checks before
-it can become ready or download-required.
+The bundled catalog makes `speech-analyzer` and `apple/speech-analyzer` explicit
+ASR selections. The source language must be declared in the manifest and the
+worker must confirm the locale and asset status before the plan is runnable.
+
+FluidAudio diarization is limited to the two exact legacy Core ML bundles
+(`pyannote_segmentation.mlmodelc`, `wespeaker_v2.mlmodelc`) under MIT and
+CC-BY-4.0 respectively. The pinned downloader and planner verify every byte-bearing
+file against the ten expected SHA-256 digests; no floating revision or alternate
+bundle is accepted. See [license and attribution evidence](../../docs/legal/APPLE_NATIVE_MODEL_CLEARANCE.md).
+The worker does not select CampPlus or Sortformer. The manifest's commercial-safe,
+capability, and locale gates remain mandatory; a benchmark pass is not a license grant.
 
 ## Engine family routing status (next-wave families)
 

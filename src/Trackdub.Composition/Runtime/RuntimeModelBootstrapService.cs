@@ -733,6 +733,11 @@ public sealed class RuntimeModelBootstrapService(
             return "Apple OS-provided asset";
         }
 
+        if (string.Equals(plan.EngineFamily, AppleWorkerConstants.FluidAudioEngineFamily, StringComparison.OrdinalIgnoreCase))
+        {
+            return FluidAudioModelSpec.AggregateLicenseSummary;
+        }
+
         return TryResolveEntry(plan, out BundledModelManifestEntry? entry) && !string.IsNullOrWhiteSpace(entry.License)
             ? entry.License
             : FluidAudioModelSpec.AggregateLicenseSummary;
