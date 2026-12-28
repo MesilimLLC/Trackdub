@@ -1,0 +1,22 @@
+name: OpenVINO worker tools
+
+on:
+  pull_request:
+    paths:
+      - "tools/native/openvino-worker/**"
+      - ".github/workflows/openvino-worker-tools.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Run SDK-free regression tests
+        run: python3 tools/native/openvino-worker/test_tools.py
+      - name: Build SDK-free C++ helper tests
+        run: g++ -std=c++17 -Wall -Wextra -Wpedantic tools/native/openvino-worker/test_worker_helpers.cpp -o "$RUNNER_TEMP/openvino-worker-helper-tests"
+      - name: Run C++ helper tests
+        run: "$RUNNER_TEMP/openvino-worker-helper-tests"
