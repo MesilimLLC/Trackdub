@@ -78,6 +78,18 @@ if ($LASTEXITCODE -ne 0) {
 $ReleasesDir = Join-Path $RepoRoot (Join-Path $OutputRoot "releases")
 New-Item -ItemType Directory -Path $ReleasesDir -Force | Out-Null
 
+# Validate the OpenVINO pack root early: when configured, it must contain at
+# least one supported RID directory (linux-x64 or win-x64). A missing or
+# unrecognized root would otherwise silently publish kits without the worker.
+if ($env:TRACKDUB_OPENVINO_PACK_ROOT) {
+    $packRoot = $env:TRACKDUB_OPENVINO_PACK_ROOT
+    $hasLinuxPack = Test-Path -LiteralPath (Join-Path $packRoot "linux-x64") -PathType Container
+    $hasWinPack = Test-Path -LiteralPath (Join-Path $packRoot "win-x64") -PathType Container
+    if (-not $hasLinuxPack -and -not $hasWinPack) {
+        throw "TRACKDUB_OPENVINO_PACK_ROOT='$packRoot' does not contain a linux-x64 or win-x64 pack directory."
+    }
+}
+
 function Publish-Kit([string]$Rid) {
     $flavorSuffix = if ($Flavor -eq "cpu") { "" } else { "-$Flavor" }
     $tfm = if ($Flavor -eq "winml") { "net11.0-windows10.0.19041.0" } else { "net11.0" }

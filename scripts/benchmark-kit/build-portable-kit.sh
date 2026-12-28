@@ -37,6 +37,16 @@ dotnet restore "$PROJECT" --locked-mode -m:1
 RELEASES_DIR="$REPO_ROOT/$OUTPUT_ROOT/releases"
 mkdir -p "$RELEASES_DIR"
 
+# Validate the OpenVINO pack root early: when configured, it must contain at
+# least one supported RID directory (linux-x64 or win-x64). A missing or
+# unrecognized root would otherwise silently publish kits without the worker.
+if [[ -n "${TRACKDUB_OPENVINO_PACK_ROOT:-}" ]]; then
+  if [[ ! -d "$TRACKDUB_OPENVINO_PACK_ROOT/linux-x64" && ! -d "$TRACKDUB_OPENVINO_PACK_ROOT/win-x64" ]]; then
+    echo "ERROR: TRACKDUB_OPENVINO_PACK_ROOT='$TRACKDUB_OPENVINO_PACK_ROOT' does not contain a linux-x64 or win-x64 pack directory." >&2
+    exit 1
+  fi
+fi
+
 publish_kit() {
   local rid="$1"
   local flavor_suffix=""
