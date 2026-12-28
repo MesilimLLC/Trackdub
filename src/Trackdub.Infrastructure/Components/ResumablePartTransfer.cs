@@ -5,7 +5,7 @@ using Trackdub.Contracts;
 
 namespace Trackdub.Infrastructure.Components;
 
-/// <summary>What <see cref="ResumablePartTransfer"/> fetches: one archive, split into parts, with pinned size and SHA-256.</summary>
+/// <summary>What <see cref="ResumablePartTransfer"/> fetches: one archive, split into parts, with pinned size and SHA-256. <c>VerifyArchiveAsync</c> checks the assembled archive while it is still in the cache.</summary>
 public sealed record PartTransferRequest(
     string ComponentId,
     string PackageId,
@@ -13,7 +13,8 @@ public sealed record PartTransferRequest(
     string RuntimeVersion,
     int PartCount,
     long SizeBytes,
-    string Sha256);
+    string Sha256,
+    Func<string, CancellationToken, Task> VerifyArchiveAsync);
 
 /// <summary>
 /// Downloads the parts of one component archive into a cache that survives across runs, resuming
@@ -75,8 +76,7 @@ public sealed class ResumablePartTransfer(
         string cacheDirectory,
         string destinationPath,
         Action<long>? onBytes,
-        CancellationToken cancellationToken,
-        Func<string, CancellationToken, Task>? verifyArchiveAsync = null)
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(cacheDirectory);
@@ -196,12 +196,10 @@ public sealed class ResumablePartTransfer(
             }
         }
 
-        if (verifyArchiveAsync is not null)
-        {
-            // Verified while the archive is still in the cache, so a failure other than a terminal
-            // mismatch leaves the resume state intact.
-            await verifyArchiveAsync(archivePath, cancellationToken).ConfigureAwait(false);
-        }
+        // Verified while the archive is still in the cache, so a failure other than a terminal
+        // mismatch leaves the resume state intact.
+        await request.VerifyArchiveAsync(archivePath, cancellationToken).ConfigureAwait(false);
+
         string? destinationDirectory = Path.GetDirectoryName(destinationPath);
         if (!string.IsNullOrEmpty(destinationDirectory))
         {

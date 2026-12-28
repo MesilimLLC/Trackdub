@@ -271,7 +271,7 @@ public sealed class ResumablePartTransferTests : IDisposable
     }
 
     private static PartTransferRequest Request(byte[] archive, int partCount) =>
-        new("component", "package", "https://cdn.test/package.zip", "1.0", partCount, archive.Length, Hex(archive));
+        new("component", "package", "https://cdn.test/package.zip", "1.0", partCount, archive.Length, Hex(archive), static (_, _) => Task.CompletedTask);
 
     private static int PartIndex(HttpRequestMessage request)
     {

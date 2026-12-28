@@ -97,7 +97,8 @@ public sealed class NvidiaAfxRuntimeDownloader(
             package.RuntimeVersion,
             package.PartCount,
             package.SizeBytes,
-            package.Sha256);
+            package.Sha256,
+            (path, token) => VerifyArchiveAsync(path, package.Sha256, package.SizeBytes, token));
         string cacheDirectory = ResumablePartTransfer.GetCacheDirectory(componentStore.RootDirectory, request);
         try
         {
@@ -112,8 +113,7 @@ public sealed class NvidiaAfxRuntimeDownloader(
                         progress?.Report((double)written / package.SizeBytes * 0.9d);
                     }
                 },
-                cancellationToken,
-                (path, token) => VerifyArchiveAsync(path, package.Sha256, package.SizeBytes, token)).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false);
         }
         catch (InvalidOperationException ex)
         {

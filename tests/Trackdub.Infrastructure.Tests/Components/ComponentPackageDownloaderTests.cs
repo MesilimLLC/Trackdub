@@ -148,6 +148,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         Assert.Contains("not yet published", ex.Message, StringComparison.Ordinal);
         Assert.Empty(handler.Requested);
     }
+
     [Fact]
     public async Task CorruptCachedArchive_IsDiscardedAndRefetchedOnRetry()
     {
@@ -155,7 +156,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         var handler = new MapHandler(new() { ["https://cdn.test/libs.zip"] = libs });
         (ComponentPackageDownloader dl, ComponentStore store) = Create(handler);
         ComponentPackageFile pkg = Pkg("libs", "libs", libs, 1);
-        SeedCache(store, pkg, corrupted: true);
+        SeedCorruptCache(store, pkg);
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => dl.DownloadAndInstallAsync(Spec("a.txt"), [pkg], null, CancellationToken.None));
         Assert.Empty(handler.Requested);
@@ -164,6 +165,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         Assert.Equal("x", await File.ReadAllTextAsync(Path.Join(path, "a.txt")));
         Assert.Equal(["https://cdn.test/libs.zip"], handler.Requested);
     }
+
     [Fact]
     public async Task InterruptedDownload_KeepsCompletedPartsAndResumes()
     {
@@ -189,18 +191,21 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
             handler.Requested);
         Assert.False(Directory.Exists(cache));
     }
+
     private static PartTransferRequest ToRequest(ComponentPackageFile pkg) =>
-        new(Id, pkg.PackageId, pkg.DownloadUrl, pkg.RuntimeVersion, pkg.PartCount, pkg.SizeBytes, pkg.Sha256);
+        new(Id, pkg.PackageId, pkg.DownloadUrl, pkg.RuntimeVersion, pkg.PartCount, pkg.SizeBytes, pkg.Sha256, static (_, _) => Task.CompletedTask);
+
     /// <summary>A finished single-part cache whose archive has the right length but a flipped byte.</summary>
-    private static void SeedCache(ComponentStore store, ComponentPackageFile pkg, bool corrupted)
+    private static void SeedCorruptCache(ComponentStore store, ComponentPackageFile pkg)
     {
         string cache = ResumablePartTransfer.GetCacheDirectory(store.RootDirectory, ToRequest(pkg));
         Directory.CreateDirectory(cache);
         byte[] bytes = new byte[pkg.SizeBytes];
-        bytes[0] = corrupted ? (byte)1 : (byte)0;
+        bytes[0] = 1;
         File.WriteAllBytes(Path.Join(cache, ResumablePartTransfer.ArchiveFileName), bytes);
         File.WriteAllText(Path.Join(cache, "part001.done"), pkg.SizeBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
+
     private void AssertNothingLeft(ComponentStore store)
     {
         Assert.False(store.IsInstalled(Id));

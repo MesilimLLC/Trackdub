@@ -148,7 +148,8 @@ public sealed class ComponentPackageDownloader(
             package.RuntimeVersion,
             package.PartCount,
             package.SizeBytes,
-            package.Sha256);
+            package.Sha256,
+            (path, token) => VerifyArchiveAsync(package, path, token));
         string cacheDirectory = ResumablePartTransfer.GetCacheDirectory(componentStore.RootDirectory, request);
         try
         {
@@ -163,8 +164,7 @@ public sealed class ComponentPackageDownloader(
                         progress?.Report((double)(completedBytes + written) / totalBytes * 0.9d);
                     }
                 },
-                cancellationToken,
-                (path, token) => VerifyArchiveAsync(package, path, token)).ConfigureAwait(false);
+                cancellationToken).ConfigureAwait(false);
         }
         catch (InvalidOperationException)
         {
