@@ -1,0 +1,1 @@
+Continue the work in progress on feat/maxine-component-catalog: look at the uncommitted changes, tell me what state they’re in, and finish what’s started.
