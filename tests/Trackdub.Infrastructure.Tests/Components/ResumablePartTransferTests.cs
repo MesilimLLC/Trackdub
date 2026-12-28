@@ -230,6 +230,33 @@ public sealed class ResumablePartTransferTests : IDisposable
     }
 
     [Fact]
+    public async Task PlainHttpPartUrlOnARemoteHost_IsRejectedBeforeAnyRequest()
+    {
+        byte[] archive = Bytes(1_000);
+        var handler = new ScriptedHandler(_ => Full(archive));
+        var authorizer = new CountingAuthorizer { UrlBase = "http://blob.test" };
+        PartTransferRequest request = Request(archive, partCount: 1);
+        ComponentPackageAuthorizationException ex = await Assert.ThrowsAsync<ComponentPackageAuthorizationException>(
+            () => Transfer(handler, authorizer).DownloadAsync(
+                request, ResumablePartTransfer.GetCacheDirectory(_root, request), Path.Join(_root, "a.zip"), null, Ct));
+        Assert.Equal(ResumablePartTransfer.InvalidAuthorizationCode, ex.Code);
+        Assert.False(ex.Retryable);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public void PartUrlPolicy_AllowsHttpsAndLoopbackHttp() =>
+        Assert.All(
+            ["https://blob.test/p.zip", "http://127.0.0.1:8787/p.zip", "http://[::1]:8787/p.zip", "http://localhost:8787/p.zip"],
+            static url => Assert.True(ResumablePartTransfer.IsAllowedPartUrl(new Uri(url)), url));
+
+    [Fact]
+    public void PartUrlPolicy_RejectsRemotePlainHttpAndOtherSchemes() =>
+        Assert.All(
+            ["http://blob.test/p.zip", "http://192.168.1.10/p.zip", "ftp://blob.test/p.zip"],
+            static url => Assert.False(ResumablePartTransfer.IsAllowedPartUrl(new Uri(url)), url));
+
+    [Fact]
     public async Task AfxDownloader_RenewsARefusedUrlAndInstalls()
     {
         byte[] archive = Zip(("NVAudioEffects.dll", "dll"));
@@ -336,6 +363,7 @@ public sealed class ResumablePartTransferTests : IDisposable
         public int TransientFailures { get; set; }
 
         public int? PartsOverride { get; init; }
+        public string UrlBase { get; init; } = "https://blob.test";
 
         private int generation = -1;
 
@@ -358,8 +386,8 @@ public sealed class ResumablePartTransferTests : IDisposable
             int count = PartsOverride ?? request.PartCount;
             ComponentPackagePartLocation[] parts = [.. Enumerable.Range(1, count).Select(i =>
                 new ComponentPackagePartLocation(i, new Uri(count == 1 && request.PartCount == 1
-                    ? $"https://blob.test/package.zip?gen={generation}"
-                    : $"https://blob.test/package.zip.part{i:D3}?gen={generation}")))];
+                    ? $"{UrlBase}/package.zip?gen={generation}"
+                    : $"{UrlBase}/package.zip.part{i:D3}?gen={generation}")))];
             DateTimeOffset expires = generation == 0 && FirstExpiresIn is TimeSpan soon
                 ? DateTimeOffset.UtcNow + soon
                 : DateTimeOffset.UtcNow.AddMinutes(30);

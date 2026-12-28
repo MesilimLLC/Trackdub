@@ -277,16 +277,23 @@ public sealed class ResumablePartTransfer(
         bool valid = authorization?.Parts is { } parts &&
             parts.Count == request.PartCount &&
             Enumerable.Range(1, request.PartCount).All(index => parts.Count(part => part.Index == index) == 1) &&
-            parts.All(static part => part.Url is { IsAbsoluteUri: true } url &&
-                (url.Scheme == Uri.UriSchemeHttps || url.Scheme == Uri.UriSchemeHttp));
+            parts.All(static part => IsAllowedPartUrl(part.Url));
         if (!valid)
         {
             throw new ComponentPackageAuthorizationException(
                 InvalidAuthorizationCode,
                 retryable: false,
-                $"Authorization for package '{request.PackageId}' did not return exactly one URL for each of its {request.PartCount} parts.");
+                $"Authorization for package '{request.PackageId}' did not return exactly one HTTPS URL for each of its {request.PartCount} parts.");
         }
     }
+
+    /// <summary>
+    /// Part URLs can carry credentials (a signed SAS query), so they must be HTTPS. Plain HTTP is
+    /// accepted only for a loopback host (127.0.0.1, ::1, localhost) used in local development.
+    /// </summary>
+    internal static bool IsAllowedPartUrl(Uri? url) =>
+        url is { IsAbsoluteUri: true } &&
+        (url.Scheme == Uri.UriSchemeHttps || (url.Scheme == Uri.UriSchemeHttp && url.IsLoopback));
 
     private bool IsExpiring(ComponentPackageAuthorization authorization) =>
         authorization.ExpiresAt is DateTimeOffset expiresAt && expiresAt - time.GetUtcNow() <= RenewalLeadTime;
