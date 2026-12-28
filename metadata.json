@@ -1,0 +1,35 @@
+{
+  "cli_version": "0.14.1",
+  "checkpoint_id": "01MAXZ6H87RX7QDXXMBSZN9WVQ",
+  "strategy": "manual-commit",
+  "branch": "pr-927-work",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "src/Trackdub.Composition/Runtime/ModelDownloadManifestFiles.cs",
+    "src/Trackdub.Inference/Runtime/ModelManifest/ModelManifestLoader.cs",
+    "tools/ci/manifest_schema_common.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "redaction": {
+    "replacements": 464,
+    "layers": {
+      "betterleaks": 2,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 85,
+      "credentialed_uri": 0,
+      "entropy": 557,
+      "key_context": 53,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
