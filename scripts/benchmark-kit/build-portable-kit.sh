@@ -207,11 +207,13 @@ publish_kit() {
     # Build/copy semantics and failure paths live in build-apple-worker.sh (covered by tests/build-apple-worker.test.sh).
     local apple_worker_src="$REPO_ROOT/workers/apple"
     local apple_worker_dest="$out_dir/runtimes/${rid}/native/trackdub-apple-worker"
-    REPO_ROOT="$REPO_ROOT" \
+    local worker_repo_root="$REPO_ROOT"
+    local worker_scratch_root="$REPO_ROOT/$OUTPUT_ROOT"
+    REPO_ROOT="$worker_repo_root" \
     RID="$rid" \
     OUT_DIR="$out_dir" \
     FLAVOR="$FLAVOR" \
-    SCRATCH_ROOT="$REPO_ROOT/$OUTPUT_ROOT" \
+    SCRATCH_ROOT="$worker_scratch_root" \
     APPLE_WORKER_SRC="$apple_worker_src" \
     APPLE_WORKER_DEST="$apple_worker_dest" \
     APPLE_WORKER_BIN="${APPLE_WORKER_BIN:-}" \
