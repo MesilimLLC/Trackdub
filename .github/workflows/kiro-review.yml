@@ -53,12 +53,46 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: kirodotdev/kiro-reviewer-action@a8e5d5bfca9ce2bcbb1daf88266db9a488ab4a67 # v0.0.2
+        id: kiro-review
         # The Kiro service rejects diffs over 200 KB with a validation error that
-        # fail-on-skipped does not cover. Keep the job green; the "Kiro Reviewer"
-        # commit status still shows the error, so check it when a run fails.
+        # fail-on-skipped does not cover. continue-on-error hands the failure to
+        # the next step, which passes only that case and fails on anything else.
         continue-on-error: true
         with:
           kiro-api-key: ${{ secrets.KIRO_API_KEY }}
           # Oversized PRs (over 50 files, 8,000 lines or 1 MB of diff) are not
           # reviewed; warn instead of failing the check.
           fail-on-skipped: false
+      - name: Fail on Kiro review errors other than an oversized diff
+        if: steps.kiro-review.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          RESULT: ${{ steps.kiro-review.outputs.result }}
+          BLOCKING: ${{ steps.kiro-review.outputs.blocking }}
+          SERVICE_DIFF_LIMIT: "200000"
+        run: |
+          set -euo pipefail
+          # A finished review (failed iteration or blocking findings) sets these outputs.
+          if [ -n "$RESULT" ] || [ -n "$BLOCKING" ]; then
+            echo "::error::Kiro review failed with result '${RESULT:-none}' and ${BLOCKING:-0} blocking findings. See the review step above."
+            exit 1
+          fi
+          # Errors before a review leave the outputs empty. Rebuild the diff the
+          # action sends (kiro-reviewer-action v0.0.2: the widest of 50, 6 or 3
+          # context lines that fits in 1 MB) and compare it with the service limit.
+          base=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json baseRefName --jq .baseRefName)
+          merge_base=$(git merge-base "origin/${base}" HEAD)
+          size=0
+          for context in 50 6 3; do
+            size=$(git diff --no-color --no-ext-diff --no-textconv "-U${context}" -M "$merge_base" HEAD -- | wc -c)
+            if [ "$size" -le 1000000 ]; then
+              break
+            fi
+          done
+          if [ "$size" -gt "$SERVICE_DIFF_LIMIT" ]; then
+            echo "::warning::Kiro review skipped: the diff sent was $size bytes, over the $SERVICE_DIFF_LIMIT byte service limit. Split the PR to get a review."
+            exit 0
+          fi
+          echo "::error::Kiro review could not run, and the diff ($size bytes) is within the service limit. See the review step above; check the KIRO_API_KEY secret."
+          exit 1
