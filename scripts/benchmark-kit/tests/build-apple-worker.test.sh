@@ -7,7 +7,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_SCRIPT="$SCRIPT_DIR/../build-apple-worker.sh"
 TEST_ROOT="$(cd -- "$(mktemp -d)" && pwd)"
-cleanup() { rm -rf -- "$TEST_ROOT"; }
+cleanup() { rm -rf -- "${TEST_ROOT:?TEST_ROOT is required}"; }
 trap cleanup EXIT
 
 PASS=0
@@ -119,7 +119,7 @@ run_build() { # run_build <out-dir> [extra env assignments...]
 }
 
 reset_case() {
-  rm -rf "$TEST_ROOT/scratch" "$TEST_ROOT/out"
+  rm -rf "${TEST_ROOT:?TEST_ROOT is required}/scratch" "${TEST_ROOT:?TEST_ROOT is required}/out"
   unset FAKE_XCODEBUILD_STATUS FAKE_XCODEBUILD_PLANT_STALE FAKE_SWIFT_STATUS FAKE_SWIFT_EMIT_METALLIB FAKE_UNAME_S FAKE_UNAME_M 2>/dev/null || true
 }
 
