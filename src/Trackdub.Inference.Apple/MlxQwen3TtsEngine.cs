@@ -8,15 +8,19 @@ namespace Trackdub.Inference.Apple;
 /// <summary>
 /// Apple-native Metal MLX TTS adapter backed by pinned 8-bit <c>Qwen3-TTS-12Hz-0.6B-CustomVoice</c>
 /// in <c>trackdub-apple-worker</c>. Supports stock voices (<c>aiden</c>, <c>ryan</c>) and reference-clip
-/// voice cloning while clearing MLX's Metal buffer cache after each request.
+/// voice cloning while clearing MLX's Metal buffer cache after each request. Clone requests require
+/// session voice-clone consent (<see cref="IConsentService"/>) and a reference transcript; the pinned
+/// engine exposes no speaking-rate control, so non-1.0 speeds are rejected rather than ignored.
 /// </summary>
 public sealed class MlxQwen3TtsEngine(
     IAppleWorkerClient workerClient,
+    IConsentService? consentService = null,
     string? modelDirectory = null,
     int? commandTimeoutSeconds = null)
     : ITtsEngineAdapter, ITtsEngineWithExecutionSummary, IStageRuntimeExecutionReporter
 {
     private readonly IAppleWorkerClient workerClient = workerClient ?? throw new ArgumentNullException(nameof(workerClient));
+    private readonly IConsentService? consentService = consentService;
     private readonly string? modelDirectory = string.IsNullOrWhiteSpace(modelDirectory) ? null : modelDirectory;
 
     public string EngineFamily => AppleWorkerConstants.MlxQwen3TtsEngineFamily;
@@ -32,15 +36,28 @@ public sealed class MlxQwen3TtsEngine(
         CancellationToken cancellationToken) =>
         SynthesizeAsync(request, CreateDefaultPlan(), cancellationToken);
 
+    public async Task<TtsSynthesisResult> SynthesizeAsync(
+        TtsSynthesisRequest request,
+        StageRuntimePlan plan,
+        CancellationToken cancellationToken)
+    {
+        (TtsSynthesisResult result, StageRuntimeExecutionSummary? summary) = await SynthesizeCoreAsync(request, plan, cancellationToken).ConfigureAwait(false);
+        LastExecutionSummary = summary;
+        return result;
+    }
+
     public async Task<(TtsSynthesisResult Result, StageRuntimeExecutionSummary? Summary)> SynthesizeWithSummaryAsync(
         TtsSynthesisRequest request,
         CancellationToken cancellationToken)
     {
-        TtsSynthesisResult result = await SynthesizeAsync(request, CreateDefaultPlan(), cancellationToken).ConfigureAwait(false);
-        return (result, LastExecutionSummary);
+        // The summary travels with the call result instead of being read back from the shared
+        // LastExecutionSummary property, so concurrent calls cannot receive each other's summary.
+        (TtsSynthesisResult result, StageRuntimeExecutionSummary? summary) = await SynthesizeCoreAsync(request, CreateDefaultPlan(), cancellationToken).ConfigureAwait(false);
+        LastExecutionSummary = summary;
+        return (result, summary);
     }
 
-    public async Task<TtsSynthesisResult> SynthesizeAsync(
+    private async Task<(TtsSynthesisResult Result, StageRuntimeExecutionSummary? Summary)> SynthesizeCoreAsync(
         TtsSynthesisRequest request,
         StageRuntimePlan plan,
         CancellationToken cancellationToken)
@@ -52,6 +69,29 @@ public sealed class MlxQwen3TtsEngine(
         if (string.IsNullOrWhiteSpace(request.Text))
         {
             throw new ArgumentException("Synthesis text must not be empty.", nameof(request));
+        }
+
+        if (request.VoiceCloneReference is not null)
+        {
+            // Fail closed: a clone request without verifiable session consent is rejected,
+            // including when no consent service is wired into this adapter. Cloud-egress
+            // consent is a separate gate and is not a substitute for voice-clone consent.
+            if (consentService?.IsVoiceCloningConsentGranted != true)
+            {
+                throw new ConsentRequiredException();
+            }
+
+            if (string.IsNullOrWhiteSpace(request.VoiceCloneReference.ReferenceTranscript))
+            {
+                throw new TtsReferenceTextRequiredException();
+            }
+        }
+
+        if (request.Speed != 1.0f)
+        {
+            throw new NotSupportedException(
+                $"MLX Qwen3-TTS does not support speaking-rate adjustment (requested speed {request.Speed}); " +
+                "the pinned mlx-audio engine exposes no speed control. Use speed 1.0 or select an engine that supports speed.");
         }
 
         string? referenceAudioPath = request.VoiceCloneReference?.ReferenceClipPath;
@@ -115,14 +155,14 @@ public sealed class MlxQwen3TtsEngine(
                 throw new AppleWorkerException("empty_synthesized_audio", "MLX Qwen3-TTS returned an empty WAV payload.");
             }
 
-            LastExecutionSummary = BuildExecutionSummary(plan, response, bootstrapDetail: null);
-            return new TtsSynthesisResult(
+            StageRuntimeExecutionSummary summary = BuildExecutionSummary(plan, response, bootstrapDetail: null);
+            return (new TtsSynthesisResult(
                 WavBytes: wavBytes,
                 DurationSamples: payload.DurationSamples,
                 SampleRate: payload.SampleRateHz,
                 ModelId: plan.ModelId ?? AppleWorkerConstants.MlxQwen3TtsModelId,
                 VoiceId: payload.VoiceId,
-                Provider: RuntimeBackendIds.AppleNative);
+                Provider: RuntimeBackendIds.AppleNative), summary);
         }
         finally
         {
@@ -185,11 +225,15 @@ public sealed class MlxQwen3TtsEngine(
                 File.Delete(path);
             }
         }
-        catch (IOException)
+        catch (IOException ex)
         {
+            // Intentional best-effort cleanup: a failed temp-file delete must not fail synthesis.
+            System.Diagnostics.Trace.TraceWarning($"Could not delete temporary file '{path}': {ex.Message}");
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
+            // Intentional best-effort cleanup: insufficient permissions must not fail synthesis.
+            System.Diagnostics.Trace.TraceWarning($"Could not delete temporary file '{path}': {ex.Message}");
         }
     }
 }

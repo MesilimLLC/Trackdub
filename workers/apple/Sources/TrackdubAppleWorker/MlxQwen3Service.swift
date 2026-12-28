@@ -647,6 +647,23 @@ actor MlxQwen3Service {
         guard let outputAudioPath = request.outputAudioPath, !outputAudioPath.isEmpty else {
             return errorResponse(id: request.id, code: "missing_output_path", message: "outputAudioPath is required for synthesize.")
         }
+        let requestedSpeed = request.speed ?? 1.0
+        guard requestedSpeed == 1.0 else {
+            return errorResponse(
+                id: request.id,
+                code: "speed_unsupported",
+                message: "MLX Qwen3-TTS does not support speed adjustment (requested \(requestedSpeed)); the pinned mlx-audio engine exposes no speaking-rate control. Use speed 1.0."
+            )
+        }
+        let hasReferenceAudio = !(request.referenceAudioPath?.isEmpty ?? true)
+        let referenceTranscript = request.referenceText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if hasReferenceAudio && referenceTranscript.isEmpty {
+            return errorResponse(
+                id: request.id,
+                code: "reference_text_required",
+                message: "Voice cloning with a reference clip requires a non-empty referenceText transcript for ICL mode; refusing to fall back to a stock voice."
+            )
+        }
         #if canImport(Metal) && canImport(MLX) && canImport(MLXAudioCore) && canImport(MLXAudioTTS)
         let metalStatus = MlxRuntimeEnvironment.configureMetalRuntime()
         guard metalStatus.available, let gpu = MTLCreateSystemDefaultDevice() else {

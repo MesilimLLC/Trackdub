@@ -1,6 +1,7 @@
 using Trackdub.Contracts.Pipeline;
 using Trackdub.Domain;
 using Trackdub.Inference.Runtime.Planning;
+using Trackdub.TestDoubles;
 using Xunit;
 
 namespace Trackdub.Inference.Apple.Tests;
@@ -188,7 +189,9 @@ public sealed class AppleNativeNextWaveEnginesTests
             SynthesizeVoiceId = "aiden",
             MetalCacheCleared = true,
         };
-        var engine = new MlxQwen3TtsEngine(fakeClient);
+        var consent = new FakeConsentService();
+        consent.GrantVoiceCloningConsent();
+        var engine = new MlxQwen3TtsEngine(fakeClient, consent);
         var voice = new VoiceCatalogEntry(
             VoiceId: "aiden",
             LanguageCode: "es-ES",
@@ -203,6 +206,7 @@ public sealed class AppleNativeNextWaveEnginesTests
         Assert.Equal("aiden", okResult.VoiceId);
         Assert.True(engine.LastWorkerResponse!.Synthesize!.MetalCacheCleared);
 
+        // Consent granted and transcript supplied, so the request reaches the clip-existence check.
         await Assert.ThrowsAsync<FileNotFoundException>(() =>
             engine.SynthesizeAsync(
                 new TtsSynthesisRequest(
@@ -214,8 +218,132 @@ public sealed class AppleNativeNextWaveEnginesTests
                         Guid.NewGuid(),
                         Path.Join(Path.GetTempPath(), $"missing-ref-{Guid.NewGuid():N}.wav"),
                         5.0,
+                        4.5,
+                        ReferenceTranscript: "El tren sale a mediodía.")),
+                TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task MlxQwen3TtsEngine_CloneRequestWithoutConsent_ThrowsBeforeTouchingWorker()
+    {
+        var fakeClient = new FakeNextWaveWorkerClient { WriteValidWavOnSynthesize = true };
+        var consent = new FakeConsentService();
+        var engine = new MlxQwen3TtsEngine(fakeClient, consent);
+        var voice = new VoiceCatalogEntry(VoiceId: "aiden", LanguageCode: "es-ES", Gender: "male", DisplayName: "Aiden");
+
+        await Assert.ThrowsAsync<ConsentRequiredException>(() =>
+            engine.SynthesizeAsync(
+                new TtsSynthesisRequest(
+                    "El tren sale a mediodía.",
+                    "es",
+                    voice,
+                    VoiceCloneReference: new VoiceCloneReference(
+                        Guid.NewGuid(),
+                        Guid.NewGuid(),
+                        Path.Join(Path.GetTempPath(), $"ref-{Guid.NewGuid():N}.wav"),
+                        5.0,
+                        4.5,
+                        ReferenceTranscript: "El tren sale a mediodía.")),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(0, fakeClient.SynthesizeCallCount);
+    }
+
+    [Fact]
+    public async Task MlxQwen3TtsEngine_CloneRequestWithoutConsentService_FailsClosed()
+    {
+        var fakeClient = new FakeNextWaveWorkerClient { WriteValidWavOnSynthesize = true };
+        var engine = new MlxQwen3TtsEngine(fakeClient);
+        var voice = new VoiceCatalogEntry(VoiceId: "aiden", LanguageCode: "es-ES", Gender: "male", DisplayName: "Aiden");
+
+        await Assert.ThrowsAsync<ConsentRequiredException>(() =>
+            engine.SynthesizeAsync(
+                new TtsSynthesisRequest(
+                    "El tren sale a mediodía.",
+                    "es",
+                    voice,
+                    VoiceCloneReference: new VoiceCloneReference(
+                        Guid.NewGuid(),
+                        Guid.NewGuid(),
+                        Path.Join(Path.GetTempPath(), $"ref-{Guid.NewGuid():N}.wav"),
+                        5.0,
+                        4.5,
+                        ReferenceTranscript: "El tren sale a mediodía.")),
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(0, fakeClient.SynthesizeCallCount);
+    }
+
+    [Fact]
+    public async Task MlxQwen3TtsEngine_CloneRequestWithoutTranscript_ThrowsBeforeTouchingWorker()
+    {
+        var fakeClient = new FakeNextWaveWorkerClient { WriteValidWavOnSynthesize = true };
+        var consent = new FakeConsentService();
+        consent.GrantVoiceCloningConsent();
+        var engine = new MlxQwen3TtsEngine(fakeClient, consent);
+        var voice = new VoiceCatalogEntry(VoiceId: "aiden", LanguageCode: "es-ES", Gender: "male", DisplayName: "Aiden");
+
+        await Assert.ThrowsAsync<TtsReferenceTextRequiredException>(() =>
+            engine.SynthesizeAsync(
+                new TtsSynthesisRequest(
+                    "El tren sale a mediodía.",
+                    "es",
+                    voice,
+                    VoiceCloneReference: new VoiceCloneReference(
+                        Guid.NewGuid(),
+                        Guid.NewGuid(),
+                        Path.Join(Path.GetTempPath(), $"ref-{Guid.NewGuid():N}.wav"),
+                        5.0,
                         4.5)),
                 TestContext.Current.CancellationToken));
+
+        Assert.Equal(0, fakeClient.SynthesizeCallCount);
+    }
+
+    [Fact]
+    public async Task MlxQwen3TtsEngine_NonUnitSpeed_ThrowsNotSupportedBeforeTouchingWorker()
+    {
+        var fakeClient = new FakeNextWaveWorkerClient { WriteValidWavOnSynthesize = true };
+        var engine = new MlxQwen3TtsEngine(fakeClient);
+        var voice = new VoiceCatalogEntry(VoiceId: "aiden", LanguageCode: "es-ES", Gender: "male", DisplayName: "Aiden");
+
+        NotSupportedException ex = await Assert.ThrowsAsync<NotSupportedException>(() =>
+            engine.SynthesizeAsync(
+                new TtsSynthesisRequest("El tren sale a mediodía.", "es", voice, Speed: 1.5f),
+                TestContext.Current.CancellationToken));
+
+        Assert.Contains("speed", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, fakeClient.SynthesizeCallCount);
+    }
+
+    [Fact]
+    public async Task MlxQwen3TtsEngine_SynthesizeWithSummaryAsync_ReturnsPerCallSummaryUnderConcurrency()
+    {
+        var fakeClient = new FakeNextWaveWorkerClient
+        {
+            WriteValidWavOnSynthesize = true,
+            SynthesizeModelId = AppleWorkerConstants.MlxQwen3TtsModelRepo,
+            YieldOnSynthesize = true,
+            SynthesizeDetailForCall = i => $"call-{i}",
+        };
+        var engine = new MlxQwen3TtsEngine(fakeClient);
+        var voice = new VoiceCatalogEntry(VoiceId: "aiden", LanguageCode: "es-ES", Gender: "male", DisplayName: "Aiden");
+
+        var tasks = Enumerable.Range(0, 8)
+            .Select(_ => engine.SynthesizeWithSummaryAsync(
+                new TtsSynthesisRequest("El tren sale a mediodía.", "es", voice),
+                TestContext.Current.CancellationToken))
+            .ToArray();
+        var results = await Task.WhenAll(tasks);
+
+        // Every call must return the summary built from its own response: the multiset of
+        // returned details must equal the multiset issued by the worker, with no crosses
+        // (reading the shared LastExecutionSummary after the await could duplicate one
+        // call's summary into another call's tuple and drop another's).
+        string[] returned = results.Select(r => r.Summary!.BootstrapDetail!).OrderBy(d => d, StringComparer.Ordinal).ToArray();
+        string[] expected = Enumerable.Range(1, 8).Select(i => $"call-{i}").OrderBy(d => d, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, returned);
+        Assert.All(results, r => Assert.True(r.Result.WavBytes.Length > 44));
     }
 
     [Fact]
@@ -346,9 +474,15 @@ public sealed class AppleNativeNextWaveEnginesTests
 
         public bool MetalCacheCleared { get; init; }
 
+        public bool YieldOnSynthesize { get; init; }
+
+        public Func<int, string>? SynthesizeDetailForCall { get; init; }
+
         public string? LastEngineFamily { get; private set; }
 
         public string? LastModelVariant { get; private set; }
+
+        public int SynthesizeCallCount { get; private set; }
 
         public Task<AppleWorkerResponse> ProbeAsync(
             string? locale = null,
@@ -472,7 +606,7 @@ public sealed class AppleNativeNextWaveEnginesTests
             return Task.FromResult(TranslateResponse ?? CreateWorkerFailure("unconfigured", "Unconfigured"));
         }
 
-        public Task<AppleWorkerResponse> SynthesizeAsync(
+        public async Task<AppleWorkerResponse> SynthesizeAsync(
             string engineFamily,
             string text,
             string outputAudioPath,
@@ -487,14 +621,21 @@ public sealed class AppleNativeNextWaveEnginesTests
             CancellationToken cancellationToken = default)
         {
             LastEngineFamily = engineFamily;
+            SynthesizeCallCount++;
+            int callIndex = SynthesizeCallCount;
+            if (YieldOnSynthesize)
+            {
+                await Task.Yield();
+            }
+
             if (!WriteValidWavOnSynthesize)
             {
-                return Task.FromResult(CreateWorkerFailure("synthesize_failed", "Simulated failure"));
+                return CreateWorkerFailure("synthesize_failed", "Simulated failure");
             }
 
             byte[] wav = CreateMinimalPcmWavBytes(24000, 24000);
             File.WriteAllBytes(outputAudioPath, wav);
-            return Task.FromResult(new AppleWorkerResponse(
+            return new AppleWorkerResponse(
                 Id: "tts-1",
                 ProtocolVersion: AppleWorkerConstants.ProtocolVersion,
                 WorkerVersion: AppleWorkerConstants.DefaultWorkerVersion,
@@ -505,7 +646,7 @@ public sealed class AppleNativeNextWaveEnginesTests
                     Planned: "ane+cpu",
                     Verified: null,
                     VerificationLevel: RuntimeExecutionVerificationLevels.CompilePlanOnly,
-                    Detail: "CompilePlanOnly"),
+                    Detail: SynthesizeDetailForCall?.Invoke(callIndex) ?? "CompilePlanOnly"),
                 Synthesize: new AppleSynthesizePayload(
                     ModelId: SynthesizeModelId,
                     VoiceId: voiceId ?? SynthesizeVoiceId,
@@ -517,7 +658,7 @@ public sealed class AppleNativeNextWaveEnginesTests
                     ModelLoadMs: 0.0,
                     TotalInferenceMs: 326.2,
                     MetalCacheCleared: MetalCacheCleared,
-                    Cancelled: false)));
+                    Cancelled: false));
         }
     }
 }

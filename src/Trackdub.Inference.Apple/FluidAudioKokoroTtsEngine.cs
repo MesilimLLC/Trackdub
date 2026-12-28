@@ -31,15 +31,28 @@ public sealed class FluidAudioKokoroTtsEngine(
         CancellationToken cancellationToken) =>
         SynthesizeAsync(request, CreateDefaultPlan(), cancellationToken);
 
+    public async Task<TtsSynthesisResult> SynthesizeAsync(
+        TtsSynthesisRequest request,
+        StageRuntimePlan plan,
+        CancellationToken cancellationToken)
+    {
+        (TtsSynthesisResult result, StageRuntimeExecutionSummary? summary) = await SynthesizeCoreAsync(request, plan, cancellationToken).ConfigureAwait(false);
+        LastExecutionSummary = summary;
+        return result;
+    }
+
     public async Task<(TtsSynthesisResult Result, StageRuntimeExecutionSummary? Summary)> SynthesizeWithSummaryAsync(
         TtsSynthesisRequest request,
         CancellationToken cancellationToken)
     {
-        TtsSynthesisResult result = await SynthesizeAsync(request, CreateDefaultPlan(), cancellationToken).ConfigureAwait(false);
-        return (result, LastExecutionSummary);
+        // The summary travels with the call result instead of being read back from the shared
+        // LastExecutionSummary property, so concurrent calls cannot receive each other's summary.
+        (TtsSynthesisResult result, StageRuntimeExecutionSummary? summary) = await SynthesizeCoreAsync(request, CreateDefaultPlan(), cancellationToken).ConfigureAwait(false);
+        LastExecutionSummary = summary;
+        return (result, summary);
     }
 
-    public async Task<TtsSynthesisResult> SynthesizeAsync(
+    private async Task<(TtsSynthesisResult Result, StageRuntimeExecutionSummary? Summary)> SynthesizeCoreAsync(
         TtsSynthesisRequest request,
         StageRuntimePlan plan,
         CancellationToken cancellationToken)
@@ -104,14 +117,14 @@ public sealed class FluidAudioKokoroTtsEngine(
                 throw new AppleWorkerException("empty_synthesized_audio", "FluidAudio Kokoro returned an empty WAV payload.");
             }
 
-            LastExecutionSummary = BuildExecutionSummary(plan, response, bootstrapDetail: null);
-            return new TtsSynthesisResult(
+            StageRuntimeExecutionSummary summary = BuildExecutionSummary(plan, response, bootstrapDetail: null);
+            return (new TtsSynthesisResult(
                 WavBytes: wavBytes,
                 DurationSamples: payload.DurationSamples,
                 SampleRate: payload.SampleRateHz,
                 ModelId: plan.ModelId ?? AppleWorkerConstants.FluidAudioKokoroModelId,
                 VoiceId: payload.VoiceId,
-                Provider: RuntimeBackendIds.AppleNative);
+                Provider: RuntimeBackendIds.AppleNative), summary);
         }
         finally
         {
@@ -174,11 +187,15 @@ public sealed class FluidAudioKokoroTtsEngine(
                 File.Delete(path);
             }
         }
-        catch (IOException)
+        catch (IOException ex)
         {
+            // Intentional best-effort cleanup: a failed temp-file delete must not fail synthesis.
+            System.Diagnostics.Trace.TraceWarning($"Could not delete temporary file '{path}': {ex.Message}");
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
+            // Intentional best-effort cleanup: insufficient permissions must not fail synthesis.
+            System.Diagnostics.Trace.TraceWarning($"Could not delete temporary file '{path}': {ex.Message}");
         }
     }
 }
