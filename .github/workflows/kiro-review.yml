@@ -92,6 +92,11 @@ jobs:
           done
           if [ "$size" -gt "$SERVICE_DIFF_LIMIT" ]; then
             echo "::warning::Kiro review skipped: the diff sent was $size bytes, over the $SERVICE_DIFF_LIMIT byte service limit. Split the PR to get a review."
+            # The action already set its commit status to error. Replace it with the
+            # result the action gives oversized PRs when fail-on-skipped is false.
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/statuses/$(git rev-parse HEAD)" \
+              -f state=success -f context="Kiro Reviewer" -f description="Too large to review" >/dev/null ||
+              echo "::warning::Could not update the Kiro Reviewer commit status."
             exit 0
           fi
           echo "::error::Kiro review could not run, and the diff ($size bytes) is within the service limit. See the review step above; check the KIRO_API_KEY secret."
