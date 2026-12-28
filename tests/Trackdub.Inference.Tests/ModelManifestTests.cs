@@ -23,11 +23,20 @@ public sealed partial class ModelManifestLoaderTests
     {
         var input = new
         {
-            model_id = "example/os-service", task = "asr", engine_family = "os-service",
-            capabilities = new[] { "asr" }, license = "custom", commercial_allowed = true,
-            redistribution_allowed = redistribute, requires_attribution = false, requires_user_consent = false,
-            voice_cloning = false, commercial_use_verified = true, os_managed_asset = true,
-            commercial_license_evidence_url = evidence, explicit_selection_only = explicitSelection,
+            model_id = "example/os-service",
+            task = "asr",
+            engine_family = "os-service",
+            capabilities = new[] { "asr" },
+            license = "custom",
+            commercial_allowed = true,
+            redistribution_allowed = redistribute,
+            requires_attribution = false,
+            requires_user_consent = false,
+            voice_cloning = false,
+            commercial_use_verified = true,
+            os_managed_asset = true,
+            commercial_license_evidence_url = evidence,
+            explicit_selection_only = explicitSelection,
             download_files = hasDownloads ? new[] { "model.bin" } : Array.Empty<string>(),
         };
         var json = System.Text.Json.JsonSerializer.SerializeToElement(input);
@@ -55,10 +64,19 @@ public sealed partial class ModelManifestLoaderTests
     {
         var input = new
         {
-            model_id = "example/runtime-managed", task = "asr", engine_family = "managed-worker",
-            capabilities = new[] { "asr" }, license, commercial_allowed = true, redistribution_allowed = redistribution,
-            requires_attribution = true, requires_user_consent = false, voice_cloning = false,
-            commercial_use_verified = true, runtime_managed_asset = true, explicit_selection_only = true,
+            model_id = "example/runtime-managed",
+            task = "asr",
+            engine_family = "managed-worker",
+            capabilities = new[] { "asr" },
+            license,
+            commercial_allowed = true,
+            redistribution_allowed = redistribution,
+            requires_attribution = true,
+            requires_user_consent = false,
+            voice_cloning = false,
+            commercial_use_verified = true,
+            runtime_managed_asset = true,
+            explicit_selection_only = true,
             commercial_license_evidence_url = "https://example.invalid/license",
             download_files = hasDownload ? new[] { "model.bin" } : Array.Empty<string>(),
         };

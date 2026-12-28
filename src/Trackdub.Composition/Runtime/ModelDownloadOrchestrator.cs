@@ -458,6 +458,14 @@ public sealed partial class ModelDownloadOrchestrator(
     private ModelDownloadResult? TryResolveDownloadableEntry(string modelId, out BundledModelManifestEntry? entry)
     {
         entry = FindEntry(modelId);
+        if (entry is not null && (entry.OsManagedAsset || entry.RuntimeManagedAsset))
+        {
+            string managedBy = entry.OsManagedAsset ? "OS-managed" : "runtime-managed";
+            string managedReason = $"Model '{entry.ModelId}' is {managedBy} and must be installed by the Apple worker, not the CLI downloader. Use the Apple worker setup instead.";
+            logger?.LogError($"Model download failed for '{modelId}': {managedReason}");
+            return new ModelDownloadResult(entry.ModelId, false, ModelCacheState.Missing, managedReason);
+        }
+
         string? reason = entry is null
             ? $"Model '{modelId}' not found in manifest."
             : ModelDownloadManifestFiles.IsCommerciallyCleared(entry) ? null : ModelDownloadManifestFiles.DescribeGateRefusal(entry);

@@ -94,22 +94,34 @@ def is_managed_asset(model: dict) -> bool:
     return model.get("os_managed_asset") is True or model.get("runtime_managed_asset") is True
 
 
+NON_COMMERCIAL_LICENSES = frozenset(
+    {"non-commercial", "noncommercial", "cc-by-nc-4.0", "cc-by-nc-4", "ccbync-4.0", "ccby-nc-4.0", "ccbync4", "ccbync40"}
+)
+MISSING_LICENSES = frozenset({"", "unknown", "none"})
+
+
+def license_text(model: dict) -> str:
+    value = model.get("license")
+    return "" if value is None else str(value).strip()
+
+
 def managed_asset_problem(model: dict) -> str | None:
     if not is_managed_asset(model):
         return None
     forbidden = ("download_files", "download_file_sources", "download_file_hashes",
                  "download_mirrors", "download_file_mirrors", "variants", "sha256", "olive_optimizable")
+    hash_mode = str((model.get("hash_verification") or {}).get("mode", "none")).lower()
     if ((model.get("os_managed_asset") is True and model.get("runtime_managed_asset") is True)
             or model.get("redistribution_allowed") is not False
             or model.get("explicit_selection_only") is not True
             or any(model.get(field) for field in forbidden)
-            or (model.get("hash_verification") or {}).get("mode") == "required"):
+            or hash_mode == "required"):
         return "managed assets must be explicit, non-redistributable, and omit file-backed distribution metadata"
     if model.get("commercial_use_verified") is True:
         evidence = urlparse(str(model.get("commercial_license_evidence_url", "")))
         if (model.get("commercial_allowed") is not True
-                or str(model.get("license", "")).strip().lower() in ("", "unknown", "non-commercial", "noncommercial", "cc-by-nc-4.0")
-                or evidence.scheme != "https" or not evidence.netloc):
+                or license_text(model).lower() in NON_COMMERCIAL_LICENSES | MISSING_LICENSES
+                or evidence.scheme != "https" or not evidence.hostname):
             return "verified managed assets require commercial permission, a known commercial license and HTTPS evidence"
     return None
 
@@ -131,16 +143,7 @@ def commercial_verified_models(catalog: dict) -> list[dict]:
     return [model for model in catalog.get("models", []) if model.get("commercial_use_verified") is True]
 
 
-NON_COMMERCIAL_LICENSES = frozenset(
-    {"non-commercial", "noncommercial", "cc-by-nc-4.0", "cc-by-nc-4", "ccbync-4.0", "ccby-nc-4.0", "ccbync4", "ccbync40"}
-)
-MISSING_LICENSES = frozenset({"", "unknown", "none"})
 _ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-
-
-def license_text(model: dict) -> str:
-    value = model.get("license")
-    return "" if value is None else str(value).strip()
 
 
 def is_missing_license(name: str) -> bool:
