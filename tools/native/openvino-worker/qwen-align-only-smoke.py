@@ -9,6 +9,35 @@ import wave
 from qwen_timing_score import normalize, score
 
 
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def invoke(cmd, expected_error=None, timeout=600):
+    try:
+        result = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as error:
+        stderr = error.stderr or ""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        details = f": {stderr.strip()}" if stderr.strip() else ""
+        raise SystemExit(f"worker timed out after {timeout} seconds{details}") from None
+    if expected_error is None:
+        require(result.returncode == 0, f"worker failed: {result.stderr.strip()}")
+        try:
+            return json.loads(result.stdout)
+        except json.JSONDecodeError as error:
+            raise SystemExit(
+                f"worker returned invalid JSON ({error}); stdout={result.stdout[:1000]!r}"
+            ) from None
+    require(result.returncode != 0, f"expected a failing exit code, got 0: {result.stdout.strip()}")
+    require(not result.stdout.strip(), f"expected empty stdout, got {result.stdout.strip()!r}")
+    require(expected_error in result.stderr,
+            f"expected stderr to contain {expected_error!r}, got {result.stderr.strip()!r}")
+    return None
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--worker", type=Path, required=True)
@@ -28,26 +57,25 @@ def main():
         ([*base, "257"], "CPU threads"),
         ([*base, "abc"], "Invalid CPU thread count"),
     ]:
-        failed = subprocess.run(cmd, capture_output=True, encoding="utf-8", timeout=30)
-        assert failed.returncode and not failed.stdout.strip() and reason in failed.stderr, failed.stderr
+        invoke(cmd, expected_error=reason, timeout=30)
     cmd = base + ([] if a.cpu_threads is None else [str(a.cpu_threads)])
-    run = subprocess.run(cmd, capture_output=True, encoding="utf-8", timeout=600)
-    assert run.returncode == 0, run.stderr
-    j = json.loads(run.stdout)
-    assert j["mode"] == "align-only" and j["asrMs"] is None
-    assert j["requestedDevice"] == "CPU" and j["language"] == a.language
-    assert j["cpuThreadsRequested"] == a.cpu_threads
+    j = invoke(cmd)
+    require(j["mode"] == "align-only" and j["asrMs"] is None, "expected align-only mode with asrMs null")
+    require(j["requestedDevice"] == "CPU" and j["language"] == a.language, "device or language mismatch")
+    require(j["cpuThreadsRequested"] == a.cpu_threads, "cpuThreadsRequested mismatch")
     transcript = a.transcript.read_text(encoding="utf-8-sig")
-    assert normalize(j["text"]) == normalize(transcript)
+    require(normalize(j["text"]) == normalize(transcript), "transcript mismatch")
     with wave.open(str(a.fixture), "rb") as wav:
         duration = wav.getnframes() / wav.getframerate()
-    assert j["words"]
+    require(bool(j["words"]), "expected aligned words")
     previous = 0
     for word in j["words"]:
         begin, end = word["startSeconds"], word["endSeconds"]
-        assert word["text"].strip() and 0 <= begin <= end <= duration + .08 and begin + .001 >= previous
+        require(word["text"].strip() and 0 <= begin <= end <= duration + .08 and begin + .001 >= previous,
+                f"invalid word span: {word}")
         previous = end
-    assert normalize(" ".join(w["text"] for w in j["words"])) == normalize(transcript)
+    require(normalize(" ".join(w["text"] for w in j["words"])) == normalize(transcript),
+            "aligned words do not cover the transcript")
     if a.reference:
         j["quality"] = score(json.loads(a.reference.read_text(encoding="utf-8-sig")), j["words"],
                              hashlib.sha256(a.fixture.read_bytes()).hexdigest())

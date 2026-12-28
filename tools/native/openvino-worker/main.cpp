@@ -26,30 +26,16 @@ using trackdub::openvino_worker::json_number;
 using trackdub::openvino_worker::json_string;
 using trackdub::openvino_worker::normalize_segments;
 using trackdub::openvino_worker::TimestampedSegment;
+using trackdub::openvino_worker::parse_qwen_cpu_threads;
 using trackdub::openvino_worker::read_pcm;
-using trackdub::openvino_worker::utf8_sequence_length;
+using trackdub::openvino_worker::require_utf8;
 using trackdub::openvino_worker::word_span;
 
-static void require_utf8(const std::string& value, const char* error) {
-    for (std::size_t i = 0; i < value.size();) {
-        const std::size_t width = static_cast<unsigned char>(value[i]) < 0x80
-            ? 1 : utf8_sequence_length(value, i);
-        if (width == 0) throw std::runtime_error(error);
-        i += width;
-    }
-}
-
 static ov::AnyMap qwen_properties(const std::vector<fs::path>& args, const std::string& device) {
-    if (args.size() == 7) return {};
-    if (args.size() != 8) throw std::runtime_error("Unexpected extra Qwen arguments");
-    if (device != "CPU") throw std::runtime_error("Optional thread count is CPU-only");
-    const auto raw = ascii_arg(args[7]);
-    if (raw.empty() || raw.size() > 3 ||
-        !std::all_of(raw.begin(), raw.end(), [](char c) { return c >= '0' && c <= '9'; }))
-        throw std::runtime_error("Invalid CPU thread count");
-    const auto threads = std::stoi(raw);
-    if (threads < 1 || threads > 256) throw std::runtime_error("CPU threads must be 1-256");
-    return {ov::inference_num_threads(threads)};
+    const auto threads = parse_qwen_cpu_threads(args.size(), device,
+        args.size() == 8 ? ascii_arg(args[7]) : std::string());
+    if (!threads) return {};
+    return {ov::inference_num_threads(*threads)};
 }
 
 static std::string requested_threads(const std::vector<fs::path>& args) {
@@ -147,6 +133,7 @@ static int transcribe_qwen(const std::vector<fs::path>& args, ov::Core& core,
         transcript = result.texts.front();
     }
     require_utf8(transcript, "Invalid UTF-8 in Qwen ASR output");
+    if (transcript.size() > 65536) throw std::runtime_error("Qwen ASR output exceeds 65536 bytes");
     // The ASR pipeline is out of scope here, so only one model is resident at a time.
     const auto aligner_init_started = Clock::now();
     ov::genai::ASRForcedAligner aligner(args[3], device, props);
@@ -169,12 +156,19 @@ static int align_qwen(const std::vector<fs::path>& args, ov::Core& core,
     const std::string code = ascii_arg(args[5]);
     const auto language = alignment_language(code);
     const auto props = qwen_properties(args, device);
-    const auto length = fs::file_size(args[6]);
-    if (length == 0 || length > 65536) throw std::runtime_error("Transcript file must contain 1-65536 bytes");
+    std::error_code ec;
+    if (!fs::is_regular_file(args[6], ec) || ec) throw std::runtime_error("Transcript file is not a regular file");
     std::ifstream input(args[6], std::ios::binary);
-    std::string transcript(static_cast<size_t>(length), '\0');
-    if (!input.read(transcript.data(), static_cast<std::streamsize>(length)))
-        throw std::runtime_error("Cannot read transcript");
+    if (!input) throw std::runtime_error("Cannot read transcript");
+    // Read at most 64 KiB + 1 byte so an oversized file is rejected without a
+    // separate size query that could race with the read, and so filesystem
+    // errors never leak the machine-local path to stderr.
+    std::string transcript(65537, '\0');
+    input.read(transcript.data(), 65537);
+    if (input.bad()) throw std::runtime_error("Cannot read transcript");
+    transcript.resize(static_cast<std::size_t>(input.gcount()));
+    if (transcript.empty() || transcript.size() > 65536)
+        throw std::runtime_error("Transcript file must contain 1-65536 bytes");
     if (transcript.rfind("\xef\xbb\xbf", 0) == 0) transcript.erase(0, 3);
     if (transcript.find_first_not_of(" \t\r\n") == std::string::npos || transcript.find('\0') != std::string::npos)
         throw std::runtime_error("Invalid transcript");

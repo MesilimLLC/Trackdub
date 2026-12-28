@@ -314,9 +314,10 @@ not a global default.
 One matched full CC0 transcription/alignment run was 144.1 s at default and
 31.4 s with four requested threads (init included); transcripts and word
 spans were identical. This is an observation, not a reproducible speedup.
-Known-transcript alignment avoids the ASR pass entirely and returned the
-same spans with `asrMs: null`. That option is the validated workflow
-improvement regardless of host contention.
+Known-transcript alignment avoids the ASR pass entirely by construction and
+returned the same spans with `asrMs: null` in the observed runs. No matched
+align-only versus full-route comparison was run, so this is a workflow
+simplification, not a measured improvement.
 
 ### Independent timing control
 
@@ -368,8 +369,13 @@ not as a benchmark of the latest worker that releases ASR first. See
 
 ### Final rebased native worker regression
 
-The Release build against the current #915 worker passed all four native
-cases (including 8 negative checks) and 8 scorer unit tests. The independent
+The native regression record in qwen-cpu-quality-evidence.json
+(finalRegression) was captured at source commit edb1097f: the Release build
+passed all four native cases (including 8 negative checks) and the 8 scorer
+unit tests that existed at that commit. The scorer suite has grown since;
+run `python -m unittest -v test_qwen_timing_score` to execute it on the
+current code. Native build and smoke evidence has not been regenerated for
+later commits. The independent
 control again returned 41.54 ms MAE, 100% word coverage and 90% within 80 ms.
 On the CC0 English clip, alignment-only (4 requested CPU threads) took
 7.381 s init + 15.958 s alignment. The full default-thread route took

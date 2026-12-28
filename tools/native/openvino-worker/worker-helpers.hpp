@@ -43,6 +43,17 @@ inline std::size_t utf8_sequence_length(const std::string& v, std::size_t i) {
     return 0;
 }
 
+// Throws unless the whole value is well-formed UTF-8. ASCII bytes are always
+// valid; multi-byte sequences are checked by utf8_sequence_length.
+inline void require_utf8(const std::string& value, const char* error) {
+    for (std::size_t i = 0; i < value.size();) {
+        const std::size_t width = static_cast<unsigned char>(value[i]) < 0x80
+            ? 1 : utf8_sequence_length(value, i);
+        if (width == 0) throw std::runtime_error(error);
+        i += width;
+    }
+}
+
 // Emits model-controlled text as JSON. Invalid UTF-8 (truncated, overlong,
 // surrogate, > U+10FFFF, or 0xF8+ leads) is replaced with U+FFFD so output is
 // always valid UTF-8.
@@ -94,6 +105,23 @@ inline std::string ascii_arg(const std::filesystem::path& path) {
         result.push_back(static_cast<char>(code));
     }
     return result;
+}
+
+// Validates the optional Qwen CPU thread count. arg_count is the total worker
+// argument count (7 without the option, 8 with it), device is the requested
+// OpenVINO device and raw is the optional thread argument (empty when absent).
+// Returns nullopt when no thread count was requested.
+inline std::optional<int> parse_qwen_cpu_threads(std::size_t arg_count, const std::string& device,
+                                                 const std::string& raw) {
+    if (arg_count == 7) return std::nullopt;
+    if (arg_count != 8) throw std::runtime_error("Unexpected extra Qwen arguments");
+    if (device != "CPU") throw std::runtime_error("Optional thread count is CPU-only");
+    if (raw.empty() || raw.size() > 3 ||
+        !std::all_of(raw.begin(), raw.end(), [](char c) { return c >= '0' && c <= '9'; }))
+        throw std::runtime_error("Invalid CPU thread count");
+    const int threads = std::stoi(raw);
+    if (threads < 1 || threads > 256) throw std::runtime_error("CPU threads must be 1-256");
+    return threads;
 }
 
 inline std::string alignment_language(const std::string& code) {

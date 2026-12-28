@@ -45,5 +45,17 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(result["matchedWords"],1)
         self.assertAlmostEqual(result["startMaeMs"],300)
         self.assertAlmostEqual(result["endMaeMs"],300)
+    def test_malformed_reference_raises_value_error(self):
+        with self.assertRaises(ValueError): score(["not","a","dict"],[],"a"*64)
+        r=reference();del r["fixtureSha256"]
+        with self.assertRaises(ValueError): score(r,[],"a"*64)
+        r=reference();r["words"]="not-a-list"
+        with self.assertRaises(ValueError): score(r,[],"a"*64)
+    def test_malformed_word_entries_raise_value_error(self):
+        with self.assertRaises(ValueError): score(reference(),[{"text":"one","endSeconds":.3}],"a"*64)
+        with self.assertRaises(ValueError): score(reference(),[{"text":123,"startSeconds":.1,"endSeconds":.3}],"a"*64)
+        with self.assertRaises(ValueError): score(reference(),["not-a-dict"],"a"*64)
+        r=reference();r["words"][0].pop("startSample")
+        with self.assertRaises(ValueError): score(r,[],"a"*64)
 
 if __name__=="__main__": unittest.main()

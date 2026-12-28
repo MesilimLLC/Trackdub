@@ -14,6 +14,13 @@ def normalize(text):
 
 
 def score(reference, predicted, fixture_sha):
+    if not isinstance(reference, dict):
+        raise ValueError("Reference must be a JSON object")
+    for key in ("referenceKind", "fixtureSha256", "sampleRate", "durationSamples", "words"):
+        if key not in reference:
+            raise ValueError(f"Reference missing required key {key!r}")
+    if not isinstance(predicted, list):
+        raise ValueError("Prediction words must be a JSON array")
     if reference.get("referenceKind") not in ("controlled-synthetic-known-placement", "human-adjudicated"):
         raise ValueError("Independent controlled or adjudicated reference required")
     if reference["referenceKind"] == "human-adjudicated":
@@ -34,13 +41,15 @@ def score(reference, predicted, fixture_sha):
     if not isinstance(rate, int) or rate <= 0 or not isinstance(duration, int) or duration <= 0:
         raise ValueError("Invalid timebase")
     gold = reference["words"]
-    if not gold or max(len(gold), len(predicted)) > 2048:
-        raise ValueError("Nonempty reference required; maximum 2048 words per scored excerpt")
+    if not isinstance(gold, list) or not gold or max(len(gold), len(predicted)) > 2048:
+        raise ValueError("Nonempty reference word array required; maximum 2048 words per scored excerpt")
     skipped = []
     def checked(words, is_gold):
         result = []
         previous = 0.0
         for w in words:
+            if not isinstance(w, dict) or not isinstance(w.get("text"), str):
+                raise ValueError("Word entries must be objects with string text")
             text = normalize(w["text"])
             if not text and not is_gold:
                 # Standalone punctuation in a prediction is counted as unmatched
@@ -48,11 +57,13 @@ def score(reference, predicted, fixture_sha):
                 skipped.append(w)
                 continue
             if is_gold:
-                a, b = w["startSample"], w["endSample"]
+                a, b = w.get("startSample"), w.get("endSample")
                 if not isinstance(a,int) or not isinstance(b,int): raise ValueError("Gold boundaries must be integer samples")
                 a,b = a/rate,b/rate
             else:
-                a,b = w["startSeconds"],w["endSeconds"]
+                a, b = w.get("startSeconds"), w.get("endSeconds")
+                if not isinstance(a,(int,float)) or not isinstance(b,(int,float)):
+                    raise ValueError("Predicted boundaries must be numbers")
             if not text or not (math.isfinite(a) and math.isfinite(b) and 0 <= a <= b <= duration/rate + (0 if is_gold else .08)) or a + (.001 if not is_gold else 0) < previous:
                 raise ValueError("Invalid word or nonmonotonic/out-of-bounds span")
             previous = b
