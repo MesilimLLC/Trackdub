@@ -115,7 +115,7 @@ public sealed class NvidiaAfxRuntimeDownloader(
                 },
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (InvalidOperationException ex)
+        catch (ComponentPackageIntegrityException ex)
         {
             // Size overrun or size/checksum mismatch: the cached bytes are bad, discard them.
             ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
@@ -134,14 +134,14 @@ public sealed class NvidiaAfxRuntimeDownloader(
         var fileInfo = new FileInfo(archivePath);
         if (expectedBytes > 0 && fileInfo.Length != expectedBytes)
         {
-            throw new InvalidOperationException($"NVIDIA AFX runtime archive size mismatch. Expected {expectedBytes}, got {fileInfo.Length}.");
+            throw new ComponentPackageIntegrityException($"NVIDIA AFX runtime archive size mismatch. Expected {expectedBytes}, got {fileInfo.Length}.");
         }
 
         await using FileStream stream = File.OpenRead(archivePath);
         string actualHash = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
         if (!string.Equals(actualHash, expectedSha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("NVIDIA AFX runtime archive checksum verification failed.");
+            throw new ComponentPackageIntegrityException("NVIDIA AFX runtime archive checksum verification failed.");
         }
     }
 

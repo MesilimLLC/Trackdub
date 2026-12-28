@@ -166,7 +166,7 @@ public sealed class ComponentPackageDownloader(
                 },
                 cancellationToken).ConfigureAwait(false);
         }
-        catch (InvalidOperationException)
+        catch (ComponentPackageIntegrityException)
         {
             // Size overrun or size/checksum mismatch: the cached bytes are bad, discard them.
             ResumablePartTransfer.DeleteCache(componentStore.RootDirectory, cacheDirectory);
@@ -182,14 +182,14 @@ public sealed class ComponentPackageDownloader(
         long length = new FileInfo(archivePath).Length;
         if (length != package.SizeBytes)
         {
-            throw new InvalidOperationException(
+            throw new ComponentPackageIntegrityException(
                 $"Package '{package.PackageId}' size mismatch. Expected {package.SizeBytes}, got {length}.");
         }
         await using FileStream stream = File.OpenRead(archivePath);
         string actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken).ConfigureAwait(false)).ToLowerInvariant();
         if (!string.Equals(actual, package.Sha256, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"Package '{package.PackageId}' checksum verification failed.");
+            throw new ComponentPackageIntegrityException($"Package '{package.PackageId}' checksum verification failed.");
         }
     }
     private static void VerifyRequiredPaths(ComponentPackageSpec spec, string staging)

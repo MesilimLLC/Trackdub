@@ -71,29 +71,34 @@ public sealed class ResumablePartTransferTests : IDisposable
     [Fact]
     public async Task FullBodyInsteadOfPartial_RestartsThePart()
     {
-        byte[] archive = Bytes(4_000);
-        bool dropOnce = true;
-        var handler = new ScriptedHandler(_ =>
-        {
-            if (dropOnce)
-            {
-                dropOnce = false;
-                return Full(archive, failAfter: 1_500);
-            }
+        // Server ignores Range and sends the whole part again.
+        ScriptedHandler handler = await ResumeAfterDropAsync(static (_, archive) => Full(archive));
 
-            // Server ignores Range and sends the whole part again.
-            return Full(archive);
-        });
+        Assert.Equal(1_500, handler.Requests[^1].Headers.Range!.Ranges.Single().From);
+    }
+
+    [Fact]
+    public async Task PartialContentForAnotherOffset_RestartsThePartWithoutSplicingBytes()
+    {
+        // Asked for bytes 1500-, the server answers 206 from byte 0: those bytes must not be appended.
+        ScriptedHandler handler = await ResumeAfterDropAsync(static (request, archive) =>
+            request.Headers.Range is null ? Full(archive) : Partial(archive, 0));
+
+        Assert.Equal(1_500, handler.Requests[^2].Headers.Range!.Ranges.Single().From);
+        Assert.Null(handler.Requests[^1].Headers.Range);
+    }
+
+    [Fact]
+    public async Task PartialContentForAnotherOffsetTwice_FailsAsTransientAndKeepsTheCache()
+    {
+        byte[] archive = Bytes(4_000);
+        var handler = new ScriptedHandler(_ => Partial(archive, 10));
         PartTransferRequest request = Request(archive, partCount: 1);
         string cache = ResumablePartTransfer.GetCacheDirectory(_root, request);
-        string destination = Path.Join(_root, "archive.zip");
-
-        await Assert.ThrowsAsync<IOException>(
-            () => Transfer(handler, new CountingAuthorizer()).DownloadAsync(request, cache, destination, null, Ct));
-        await Transfer(handler, new CountingAuthorizer()).DownloadAsync(request, cache, destination, null, Ct);
-
-        Assert.Equal(Hex(archive), Hex(await File.ReadAllBytesAsync(destination, Ct)));
-        Assert.Equal(1_500, handler.Requests[^1].Headers.Range!.Ranges.Single().From);
+        await Assert.ThrowsAsync<HttpRequestException>(
+            () => Transfer(handler, new CountingAuthorizer()).DownloadAsync(request, cache, Path.Join(_root, "a.zip"), null, Ct));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.True(Directory.Exists(cache));
     }
 
     [Fact]
@@ -214,35 +219,12 @@ public sealed class ResumablePartTransferTests : IDisposable
     }
 
     [Fact]
-    public async Task AuthorizationWithTheWrongPartList_IsRejectedBeforeAnyRequest()
-    {
-        byte[] archive = Bytes(1_000);
-        var handler = new ScriptedHandler(_ => Full(archive));
-        var authorizer = new CountingAuthorizer { PartsOverride = 1 };
-        PartTransferRequest request = Request(archive, partCount: 2);
-
-        ComponentPackageAuthorizationException ex = await Assert.ThrowsAsync<ComponentPackageAuthorizationException>(
-            () => Transfer(handler, authorizer).DownloadAsync(
-                request, ResumablePartTransfer.GetCacheDirectory(_root, request), Path.Join(_root, "a.zip"), null, Ct));
-
-        Assert.Equal(ResumablePartTransfer.InvalidAuthorizationCode, ex.Code);
-        Assert.Empty(handler.Requests);
-    }
+    public Task AuthorizationWithTheWrongPartList_IsRejectedBeforeAnyRequest() =>
+        AssertRejectedBeforeAnyRequestAsync(new CountingAuthorizer { PartsOverride = 1 }, partCount: 2);
 
     [Fact]
-    public async Task PlainHttpPartUrlOnARemoteHost_IsRejectedBeforeAnyRequest()
-    {
-        byte[] archive = Bytes(1_000);
-        var handler = new ScriptedHandler(_ => Full(archive));
-        var authorizer = new CountingAuthorizer { UrlBase = "http://blob.test" };
-        PartTransferRequest request = Request(archive, partCount: 1);
-        ComponentPackageAuthorizationException ex = await Assert.ThrowsAsync<ComponentPackageAuthorizationException>(
-            () => Transfer(handler, authorizer).DownloadAsync(
-                request, ResumablePartTransfer.GetCacheDirectory(_root, request), Path.Join(_root, "a.zip"), null, Ct));
-        Assert.Equal(ResumablePartTransfer.InvalidAuthorizationCode, ex.Code);
-        Assert.False(ex.Retryable);
-        Assert.Empty(handler.Requests);
-    }
+    public Task PlainHttpPartUrlOnARemoteHost_IsRejectedBeforeAnyRequest() =>
+        AssertRejectedBeforeAnyRequestAsync(new CountingAuthorizer { UrlBase = "http://blob.test" }, partCount: 1);
 
     [Fact]
     public void PartUrlPolicy_AllowsHttpsAndLoopbackHttp() =>
@@ -282,6 +264,52 @@ public sealed class ResumablePartTransferTests : IDisposable
         Assert.False(Directory.Exists(Path.Join(_root, ResumablePartTransfer.DownloadsDirectoryName)));
     }
 
+    /// <summary>
+    /// A 4000-byte single-part archive whose first response drops after 1500 bytes; the next run's
+    /// responses come from <paramref name="afterDrop"/>. Asserts the assembled archive is exact.
+    /// </summary>
+    private async Task<ScriptedHandler> ResumeAfterDropAsync(Func<HttpRequestMessage, byte[], HttpResponseMessage> afterDrop)
+    {
+        byte[] archive = Bytes(4_000);
+        bool dropOnce = true;
+        var handler = new ScriptedHandler(request =>
+        {
+            if (dropOnce)
+            {
+                dropOnce = false;
+                return Full(archive, failAfter: 1_500);
+            }
+
+            return afterDrop(request, archive);
+        });
+        PartTransferRequest request = Request(archive, partCount: 1);
+        string cache = ResumablePartTransfer.GetCacheDirectory(_root, request);
+        string destination = Path.Join(_root, "archive.zip");
+
+        await Assert.ThrowsAsync<IOException>(
+            () => Transfer(handler, new CountingAuthorizer()).DownloadAsync(request, cache, destination, null, Ct));
+        await Transfer(handler, new CountingAuthorizer()).DownloadAsync(request, cache, destination, null, Ct);
+
+        Assert.Equal(Hex(archive), Hex(await File.ReadAllBytesAsync(destination, Ct)));
+        return handler;
+    }
+
+    /// <summary>The authorization is refused as invalid (not retryable) and no part is requested.</summary>
+    private async Task AssertRejectedBeforeAnyRequestAsync(CountingAuthorizer authorizer, int partCount)
+    {
+        byte[] archive = Bytes(1_000);
+        var handler = new ScriptedHandler(_ => Full(archive));
+        PartTransferRequest request = Request(archive, partCount);
+
+        ComponentPackageAuthorizationException ex = await Assert.ThrowsAsync<ComponentPackageAuthorizationException>(
+            () => Transfer(handler, authorizer).DownloadAsync(
+                request, ResumablePartTransfer.GetCacheDirectory(_root, request), Path.Join(_root, "a.zip"), null, Ct));
+
+        Assert.Equal(ResumablePartTransfer.InvalidAuthorizationCode, ex.Code);
+        Assert.False(ex.Retryable);
+        Assert.Empty(handler.Requests);
+    }
+
     private ResumablePartTransfer Transfer(ScriptedHandler handler, IComponentPackageAuthorizer authorizer, List<TimeSpan>? delays = null)
     {
         var client = new HttpClient(handler);
@@ -318,8 +346,13 @@ public sealed class ResumablePartTransferTests : IDisposable
     private static HttpResponseMessage Full(byte[] body, int? failAfter = null) =>
         new(HttpStatusCode.OK) { Content = new StreamContent(new FailingStream(body, failAfter)) };
 
-    private static HttpResponseMessage Partial(byte[] body, long from) =>
-        new(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(body[(int)from..]) };
+    /// <summary>A 206 carrying <c>body[from..]</c> with the matching <c>Content-Range</c>.</summary>
+    private static HttpResponseMessage Partial(byte[] body, long from)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(body[(int)from..]) };
+        response.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, body.Length - 1, body.Length);
+        return response;
+    }
 
     private static byte[] Bytes(int length)
     {

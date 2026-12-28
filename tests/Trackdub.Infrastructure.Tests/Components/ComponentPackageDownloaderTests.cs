@@ -60,7 +60,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         byte[] libs = Zip(("a.txt", "x"));
         (ComponentPackageDownloader dl, ComponentStore store) = Create(new MapHandler(new() { ["https://cdn.test/libs.zip"] = libs }));
         ComponentPackageFile bad = Pkg("libs", "libs", libs, 1) with { Sha256 = new string('a', 64) };
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<ComponentPackageIntegrityException>(
             () => dl.DownloadAndInstallAsync(Spec("a.txt"), [bad], null, CancellationToken.None));
         AssertNothingLeft(store);
     }
@@ -119,7 +119,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         byte[] libs = Zip(("a.txt", "x"));
         (ComponentPackageDownloader dl, ComponentStore store) = Create(new MapHandler(new() { ["https://cdn.test/libs.zip"] = libs }));
         ComponentPackageFile bad = Pkg("libs", "libs", libs, 1) with { SizeBytes = libs.Length - 1 };
-        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        ComponentPackageIntegrityException ex = await Assert.ThrowsAsync<ComponentPackageIntegrityException>(
             () => dl.DownloadAndInstallAsync(Spec("a.txt"), [bad], null, CancellationToken.None));
         Assert.Contains("exceeds the declared size", ex.Message, StringComparison.Ordinal);
         AssertNothingLeft(store);
@@ -157,7 +157,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
         (ComponentPackageDownloader dl, ComponentStore store) = Create(handler);
         ComponentPackageFile pkg = Pkg("libs", "libs", libs, 1);
         SeedCorruptCache(store, pkg);
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<ComponentPackageIntegrityException>(
             () => dl.DownloadAndInstallAsync(Spec("a.txt"), [pkg], null, CancellationToken.None));
         Assert.Empty(handler.Requested);
         AssertNothingLeft(store);
@@ -190,6 +190,28 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
             ["https://cdn.test/models.zip.part001", "https://cdn.test/models.zip.part002", "https://cdn.test/models.zip.part002"],
             handler.Requested);
         Assert.False(Directory.Exists(cache));
+    }
+
+    [Fact]
+    public async Task NonIntegrityInvalidOperation_KeepsCompletedPartsForResume()
+    {
+        byte[] models = Zip(("models/m.bin", "model"));
+        int split = models.Length / 2;
+        var handler = new MapHandler(new()
+        {
+            ["https://cdn.test/models.zip.part001"] = models[..split],
+            ["https://cdn.test/models.zip.part002"] = models[split..],
+        });
+        handler.ThrowOnce.Add("https://cdn.test/models.zip.part002");
+        (ComponentPackageDownloader dl, ComponentStore store) = Create(handler);
+        ComponentPackageFile pkg = Pkg("models", "models", models, 2);
+        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => dl.DownloadAndInstallAsync(Spec("models/m.bin"), [pkg], null, CancellationToken.None));
+        Assert.IsNotType<ComponentPackageIntegrityException>(ex);
+        string cache = ResumablePartTransfer.GetCacheDirectory(store.RootDirectory, ToRequest(pkg));
+        Assert.True(File.Exists(Path.Join(cache, "part001.done")));
+        await dl.DownloadAndInstallAsync(Spec("models/m.bin"), [pkg], null, CancellationToken.None);
+        Assert.Equal(1, handler.Requested.Count(static url => url.EndsWith(".part001", StringComparison.Ordinal)));
     }
 
     private static PartTransferRequest ToRequest(ComponentPackageFile pkg) =>
@@ -267,6 +289,7 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
     {
         public List<string> Requested { get; } = [];
         public HashSet<string> FailOnce { get; } = [];
+        public HashSet<string> ThrowOnce { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string url = request.RequestUri!.AbsoluteUri;
@@ -274,6 +297,11 @@ public sealed class ComponentPackageDownloaderTests : IDisposable
             if (FailOnce.Remove(url))
             {
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            }
+            if (ThrowOnce.Remove(url))
+            {
+                // An InvalidOperationException that is not an integrity failure (e.g. from the HTTP stack).
+                throw new InvalidOperationException("handler failure");
             }
             return Task.FromResult(map.TryGetValue(url, out byte[]? c)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(c) }

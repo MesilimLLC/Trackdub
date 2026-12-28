@@ -104,7 +104,7 @@ public sealed class ResumablePartTransfer(
                 }
 
                 DeleteMarkersFrom(cacheDirectory, partIndex, request.PartCount);
-                bool restartedAfterRangeError = false;
+                bool restartedPart = false;
                 while (true)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -142,27 +142,25 @@ public sealed class ResumablePartTransfer(
                         continue;
                     }
 
-                    if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+                    RangeOutcome outcome = CheckRange(response, resumeFrom);
+                    if (outcome == RangeOutcome.PartComplete)
                     {
-                        // The server has nothing past our offset: the part is complete only when the
-                        // server's total equals what we hold; otherwise restart the part once.
-                        long? total = response.Content.Headers.ContentRange?.Length;
-                        if (resumeFrom > 0 && total == resumeFrom)
-                        {
-                            break;
-                        }
+                        break;
+                    }
 
-                        if (restartedAfterRangeError)
-                        {
-                            response.EnsureSuccessStatusCode();
-                        }
-
-                        restartedAfterRangeError = true;
+                    if (outcome == RangeOutcome.RestartPart)
+                    {
+                        // Restart once; a second mismatch is a transient HTTP failure that keeps the cache.
+                        restartedPart = !restartedPart
+                            ? true
+                            : throw new HttpRequestException(
+                                $"Part {partIndex} of '{request.PackageId}' does not continue at byte {resumeFrom} after a restart ({(int)response.StatusCode}).",
+                                null,
+                                response.StatusCode);
                         output.SetLength(doneOffset);
                         continue;
                     }
 
-                    response.EnsureSuccessStatusCode();
                     if (response.StatusCode != HttpStatusCode.PartialContent)
                     {
                         // A full body (200) replaces whatever partial bytes this part had.
@@ -176,7 +174,7 @@ public sealed class ResumablePartTransfer(
                     {
                         if (output.Length + read > request.SizeBytes)
                         {
-                            throw new InvalidOperationException(
+                            throw new ComponentPackageIntegrityException(
                                 $"Package '{request.PackageId}' exceeds the declared size of {request.SizeBytes} bytes.");
                         }
 
@@ -285,6 +283,37 @@ public sealed class ResumablePartTransfer(
                 retryable: false,
                 $"Authorization for package '{request.PackageId}' did not return exactly one HTTPS URL for each of its {request.PartCount} parts.");
         }
+    }
+
+    private enum RangeOutcome
+    {
+        WriteBody,
+        PartComplete,
+        RestartPart,
+    }
+
+    /// <summary>
+    /// Decides what a part response means for the bytes already held. 416: the part is complete only
+    /// when the server's total equals what we hold. 206: it must start exactly at
+    /// <paramref name="resumeFrom"/>, otherwise its bytes would be spliced in at the wrong place.
+    /// A full 200 body always replaces the part. The caller restarts the part once on a mismatch.
+    /// </summary>
+    private static RangeOutcome CheckRange(HttpResponseMessage response, long resumeFrom) =>
+        response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable
+            ? ClassifyRangeNotSatisfiable(response.Content.Headers.ContentRange, resumeFrom)
+            : ClassifySuccess(response, resumeFrom);
+
+    /// <summary>416 with <c>Content-Range: bytes */N</c>: complete only when N equals the bytes we hold.</summary>
+    private static RangeOutcome ClassifyRangeNotSatisfiable(ContentRangeHeaderValue? range, long resumeFrom) =>
+        resumeFrom > 0 && range?.Length == resumeFrom ? RangeOutcome.PartComplete : RangeOutcome.RestartPart;
+
+    /// <summary>A 200 always replaces the part; a 206 must start exactly at <paramref name="resumeFrom"/>.</summary>
+    private static RangeOutcome ClassifySuccess(HttpResponseMessage response, long resumeFrom)
+    {
+        response.EnsureSuccessStatusCode();
+        return response.StatusCode != HttpStatusCode.PartialContent || response.Content.Headers.ContentRange?.From == resumeFrom
+            ? RangeOutcome.WriteBody
+            : RangeOutcome.RestartPart;
     }
 
     /// <summary>
