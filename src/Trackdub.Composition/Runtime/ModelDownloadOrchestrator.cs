@@ -444,8 +444,15 @@ public sealed partial class ModelDownloadOrchestrator(
         for (int i = 0; i < total; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            results.Add(await VerifyAsync(manifestRegistry.Entries[i].ModelId, cancellationToken).ConfigureAwait(false));
+            ModelVerificationResult result = await VerifyAsync(manifestRegistry.Entries[i].ModelId, cancellationToken).ConfigureAwait(false);
             progress?.Report((i + 1) * 100 / Math.Max(total, 1));
+            if (result.PreviousState is ModelCacheState.WorkerManaged)
+            {
+                // Native worker owns these assets; the generic verifier cannot attest to them and its
+                // result must not fail the aggregate verify. Single-model verify still reports the state.
+                continue;
+            }
+            results.Add(result);
         }
 
         return results;

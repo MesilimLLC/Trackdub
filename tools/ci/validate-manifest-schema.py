@@ -141,7 +141,12 @@ def validate_download_mirrors(model: dict, prefix: str) -> list[str]:
     if "download_file_mirrors" in model and file_mirrors is None:
         errors.append(f"{prefix} download_file_mirrors must be an object; omit the field instead of setting null.")
 
-    if not model.get("commercial_allowed") or not model.get("redistribution_allowed"):
+    def has_populated_mirror_collection(value: object) -> bool:
+        return isinstance(value, (list, dict)) and len(value) > 0
+
+    if (has_populated_mirror_collection(mirrors) or has_populated_mirror_collection(file_mirrors)) and (
+        not model.get("commercial_allowed") or not model.get("redistribution_allowed")
+    ):
         errors.append(
             f"{prefix} download mirrors are forbidden unless commercial_allowed=true and redistribution_allowed=true."
         )

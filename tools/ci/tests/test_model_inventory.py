@@ -200,6 +200,21 @@ class MirrorFieldPresenceTests(unittest.TestCase):
         model.update(fields)
         return model
 
+    def test_empty_mirror_collections_do_not_require_redistribution(self) -> None:
+        model = self._model(redistribution_allowed=False, download_mirrors=[], download_file_mirrors={})
+        self.assertEqual(validator_mod.validate_download_mirrors(model, "[org/ok]"), [])
+
+    def test_nonempty_mirrors_still_require_redistribution(self) -> None:
+        model = self._model(redistribution_allowed=False, download_mirrors=[dict(self.MIRROR)])
+        errors = validator_mod.validate_download_mirrors(model, "[org/ok]")
+        self.assertTrue(any("redistribution_allowed" in e for e in errors), errors)
+        file_model = self._model(
+            redistribution_allowed=False,
+            download_file_mirrors={"model.bin": ["https://models.trackdub.com/blobs/sha256"]},
+        )
+        file_errors = validator_mod.validate_download_mirrors(file_model, "[org/ok]")
+        self.assertTrue(any("redistribution_allowed" in e for e in file_errors), file_errors)
+
     def test_omitted_mirror_fields_are_valid(self) -> None:
         self.assertEqual(validator_mod.validate_download_mirrors(self._model(), "[org/ok]"), [])
 
@@ -376,6 +391,7 @@ class OsManagedAssetValidationTests(unittest.TestCase):
             self._model(commercial_license_evidence_url="http://example.com/terms"),
             self._model(download_files=["model.bin"]),
             self._model(redistribution_allowed=True),
+            self._model(redistribution_allowed=None),
             self._model(explicit_selection_only=False),
             self._model(optimization={"olive": {"mode": "ort-genai-builder"}}),
         )
@@ -462,6 +478,35 @@ class OsManagedAssetValidationTests(unittest.TestCase):
         self.assertIn("[org/invalid-downloads]", output.getvalue())
         self.assertIn("[org/invalid-port]", output.getvalue())
         self.assertIn("[org/malformed-evidence]", summary)
+
+    def test_null_redistribution_fails_validator_and_audit(self) -> None:
+        model = self._model(redistribution_allowed=None, model_id="org/null-redistribution")
+        profiles = {"capabilities": {}, "language_coverage": {}}
+        errors = validator_mod.validate_model(model, profiles, index=0)
+        self.assertTrue(any("os_managed_asset is invalid" in error for error in errors), errors)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "manifest.json"
+            notices_path = root / "THIRD_PARTY_NOTICES.md"
+            summary_path = root / "audit-summary.md"
+            manifest_path.write_text(json.dumps({"models": [model]}), encoding="utf-8")
+            notices_path.write_text("", encoding="utf-8")
+            old_paths = audit_mod.MANIFEST_PATH, audit_mod.NOTICES_PATH, audit_mod.SUMMARY_PATH
+            audit_mod.MANIFEST_PATH, audit_mod.NOTICES_PATH, audit_mod.SUMMARY_PATH = (
+                manifest_path,
+                notices_path,
+                summary_path,
+            )
+            try:
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    result = audit_mod.main()
+            finally:
+                audit_mod.MANIFEST_PATH, audit_mod.NOTICES_PATH, audit_mod.SUMMARY_PATH = old_paths
+
+        self.assertEqual(result, 1)
+        self.assertIn("org/null-redistribution", output.getvalue())
 
     def test_benchmark_hash_is_required_when_top_level_hash_is_absent(self) -> None:
         model = {

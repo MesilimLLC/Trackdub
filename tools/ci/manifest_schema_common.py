@@ -243,8 +243,10 @@ def os_managed_asset_problem(model: dict) -> str | None:
     if model.get("os_managed_asset") is not True:
         return None
 
-    if model.get("redistribution_allowed") is True:
-        return "redistribution_allowed must be false"
+    if model.get("redistribution_allowed") is not False:
+        # The runtime loader requires the explicit Boolean false; null and other
+        # values are rejected before the entry can load.
+        return "'redistribution_allowed' must be the Boolean false"
     if model.get("explicit_selection_only") is not True:
         return "explicit_selection_only must be true"
     for field, expected_type in (

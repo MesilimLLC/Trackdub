@@ -259,12 +259,20 @@ actor FluidAudioService {
         }
 
         let preExistingBundles = findModelBundlePaths(in: modelsDir)
-        let cacheHit = !preExistingBundles.isEmpty
+        // A fully verified cache (pinned or legacy) is reusable as-is; re-downloading the pinned
+        // set would fail offline even though a valid cache is already present.
+        let preExistingSetValid = !preExistingBundles.isEmpty
+            && validateModelSet(
+                bundles: preExistingBundles.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) },
+                modelsDir: modelsDir) == nil
+        let cacheHit = preExistingSetValid
         do {
             try FileManager.default.createDirectory(at: modelsDir, withIntermediateDirectories: true)
             let diarizerDir = pinnedDirectory(in: modelsDir)
             let start = Date()
-            try await acquirePinnedFiles(in: diarizerDir, cacheRoot: modelsDir, maxCacheBytes: maxCacheBytes)
+            if !preExistingSetValid {
+                try await acquirePinnedFiles(in: diarizerDir, cacheRoot: modelsDir, maxCacheBytes: maxCacheBytes)
+            }
             let downloadMs = Date().timeIntervalSince(start) * 1000.0
             let bundlePaths = findModelBundlePaths(in: modelsDir)
             let bundles = bundlePaths.map { inspectBundle(at: URL(fileURLWithPath: $0, isDirectory: true)) }
