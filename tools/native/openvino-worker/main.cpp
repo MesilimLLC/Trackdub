@@ -161,7 +161,7 @@ static std::string alignment_language(const std::string& code) {
 
 static ov::AnyMap qwen_properties(const std::vector<fs::path>& args, const std::string& device) {
     if (args.size() == 7) return {};
-    if (args.size() != 8) throw std::runtime_error("Unexpected Qwen argument count");
+    if (args.size() != 8) throw std::runtime_error("Unexpected extra Qwen arguments");
     if (device != "CPU") throw std::runtime_error("Optional thread count is CPU-only");
     const auto raw = ascii_arg(args[7]);
     if (raw.empty() || raw.size() > 3 ||

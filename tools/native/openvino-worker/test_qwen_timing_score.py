@@ -30,6 +30,13 @@ class ScoreTests(unittest.TestCase):
         with self.assertRaises(ValueError): score(r,[],"a"*64)
     def test_nonfinite(self):
         with self.assertRaises(ValueError): score(reference(),[word("one",float("nan"),.3)],"a"*64)
+    def test_punctuation_only_prediction_is_unmatched(self):
+        result=score(reference(),[word("one",.1,.3),word("...",.31,.32),word("two",.4,.6)],"a"*64)
+        self.assertEqual(result["predictedWords"],3); self.assertEqual(result["unmatchedPredictedWords"],1)
+        self.assertEqual(result["coverage"],1)
+    def test_punctuation_only_gold_rejected(self):
+        r=reference();r["words"][0]["text"]="..."
+        with self.assertRaises(ValueError): score(r,[],"a"*64)
     def test_repeated_words(self):
         r=reference();r["words"][1]["text"]="one"
         result=score(r,[word("one",.4,.6)],"a"*64)
